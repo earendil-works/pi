@@ -16,7 +16,7 @@ import type { LiveNestedSlot, LiveSlot, LiveStore, SliceKey, SliceOf } from "./l
 import type { PictureUrls } from "./picture-urls.ts";
 import type { PictureItem } from "./picture-viewer.tsx";
 import type { Reveals } from "./reveals.ts";
-import type { CallRef } from "./rows.ts";
+import type { AnswerRowOf, CallRef } from "./rows.ts";
 import type { ShownTracker } from "./shown.ts";
 
 /** A transcript's shared parts (see the file's head). */
@@ -103,6 +103,20 @@ export function useCallStatus(call: CallRef): CallStatus {
 
 /** What a settled call's status follows: nothing. */
 const NOTHING_FOLLOWED = (): void => {};
+
+/**
+ * The answer being written while `row` is its streaming row, re-rendering at the frames that change it; a committed
+ * answer's row follows nothing (it reads its entry) and gets `undefined`.
+ */
+export function useStreamingAnswer(row: AnswerRowOf): SliceOf<"answer"> {
+	const { live } = useTranscript().model;
+	const streaming = row.kind === "streaming";
+	const follow = useCallback(
+		(listener: () => void) => (streaming ? live.subscribe("answer", listener) : NOTHING_FOLLOWED),
+		[live, streaming],
+	);
+	return useSyncExternalStore(follow, () => (streaming ? live.get("answer") : undefined));
+}
 
 /**
  * `call`'s live slot and its nested slots (a script's calls) while it runs, re-rendering at the frames that change

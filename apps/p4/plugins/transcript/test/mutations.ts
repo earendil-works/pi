@@ -347,10 +347,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only a committed answer reports itself shown",
 		file: `${T}/rows/answer-row.tsx`,
-		find: "final={false}",
-		replace: "final={false}\n\t\t\ttracker={useTranscript().shown}",
+		find: "tracker={committed ? shown : undefined}",
+		replace: "tracker={shown}",
 		tests: PAGE,
 	},
+
 	{
 		rule: "only code mode's result lists nested calls",
 		file: `${T}/cards.ts`,

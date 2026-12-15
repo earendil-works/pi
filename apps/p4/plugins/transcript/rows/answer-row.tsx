@@ -1,73 +1,53 @@
 // The agent's answer (Max's Answer spec): Elanor's Markdown in an article of its own, never a `Message` (a Message is
-// what was said to the model). The streaming answer is the same row, keyed as its committed entry will be: only it
-// re-renders per frame, and its Markdown treats only its last block as growing.
+// what was said to the model). The streaming answer is the same row and the same component, keyed as its committed
+// entry will be, so committing it keeps its elements: only it re-renders per frame, and its Markdown treats only the
+// block it grows in as growing.
 
 import { CopyButton, IconButton, TextReveal } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
-import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { type AssistantMessage, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { answerOf } from "../content.ts";
 import { useMessageTime } from "../message-time.ts";
 import { messages } from "../messages.ts";
 import type { Reveal } from "../reveals.ts";
-import { answerKey } from "../rows.ts";
+import { type AnswerRowOf, answerKey } from "../rows.ts";
 import type { ShownTracker } from "../shown.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useStreamingAnswer, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
 import styles from "./rows.module.css";
 
 /**
- * A committed answer: `final` when its turn is over (its footer); `alone`, the key of the run's line it stands in place
- * of. Written in only when it came while the transcript showed (its reveal kept since).
+ * An answer, committed (`answer`: `final` when its turn is over, its footer) or being written (`streaming`, from the
+ * live slice); `alone`, the key of the run's line it stands in place of. One component for both, so the answer keeps
+ * its elements as it is committed (a code block scrolled sideways). A committed answer that mounts so is
+ * written in only when it came while the transcript showed (its reveal kept since).
  */
-export function AnswerRow(props: {
-	readonly entry: EntryRecord;
-	readonly final: boolean;
-	readonly alone: string | undefined;
-}) {
-	const message = props.entry.model![0] as AssistantMessage;
-	const { text } = useMemo(() => answerOf(message), [message]);
-	// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
+export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
+	const partial = useStreamingAnswer(row);
 	const { shown, quote, reveals } = useTranscript();
+	// SAFETY: a committed answer's entry holds its assistant message; the live answer is the JSON form of one.
+	const message =
+		row.kind === "answer" ? (row.entry.model![0] as AssistantMessage) : (partial as AssistantMessage | undefined);
+	const text = useMemo(() => (message === undefined ? "" : answerOf(message).text), [message]);
+	const [reveal] = useState(() => (row.kind === "streaming" ? reveals.of(row.key) : reveals.kept(row.streamingKey)));
+	if (message === undefined || text === "") return null;
 	const key = answerKey(message);
-	const [reveal] = useState(() => reveals.kept(key));
+	const committed = row.kind === "answer";
 	return (
 		<Answer
 			id={key}
-			tracker={shown}
+			// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
+			tracker={committed ? shown : undefined}
 			text={text}
-			writing={false}
+			writing={!committed}
 			answeredAt={answerTime(message.timestamp)}
-			final={props.final}
-			complete
+			final={committed && row.final}
+			complete={committed}
 			reveal={reveal}
-			alone={props.alone}
-			onQuote={quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
-		/>
-	);
-}
-
-/**
- * The answer `id` being written, from the live slice (nothing once it is committed); `alone`, the key of the run's line
- * it stands in place of.
- */
-export function StreamingRow(props: { readonly id: string; readonly alone: string | undefined }) {
-	const partial = useLiveSlice("answer");
-	const { reveals } = useTranscript();
-	if (partial === undefined) return null;
-	const { text } = answerOf(partial as unknown as AssistantMessage);
-	if (text === "") return null;
-	return (
-		<Answer
-			id={props.id}
-			writing={true}
-			text={text}
-			answeredAt={answerTime(partial.timestamp)}
-			final={false}
-			complete={false}
-			reveal={reveals.of(props.id)}
-			alone={props.alone}
+			alone={row.alone}
+			onQuote={!committed || quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
 		/>
 	);
 }

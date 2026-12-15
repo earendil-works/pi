@@ -1,11 +1,11 @@
 // One row of the list, drawn by its kind's component; memoized by the row object, so an unchanged row (the row cache
 // keeps it the same object) never renders again. A live row and the committed row that takes its place under the same
-// key (a run's line, a compaction's marker) are the same component, so their element stays.
+// key (a run's line, a compaction's marker, an answer) are the same component, so their element stays.
 
 import { memo } from "react";
 import type { AnyRow } from "../rows.ts";
 import { ActivityRow, NO_STEPS } from "./activity-row.tsx";
-import { AnswerRow, StreamingRow } from "./answer-row.tsx";
+import { AnswerRow } from "./answer-row.tsx";
 import { CallRow } from "./call-row.tsx";
 import { EdgeRow, GapRow } from "./edge-row.tsx";
 import { EntryRow } from "./entry-row.tsx";
@@ -33,7 +33,8 @@ export const RowView = memo(function RowView({
 		case "user":
 			return <UserRow entry={row.entry} expand={expand} />;
 		case "answer":
-			return <AnswerRow entry={row.entry} final={row.final} alone={row.alone} />;
+		case "streaming":
+			return <AnswerRow row={row} />;
 		case "activity":
 			return (
 				<ActivityRow line={row.key} steps={row.steps} state={row.state} after={false} answeredAt={row.answeredAt} />
@@ -62,8 +63,6 @@ export const RowView = memo(function RowView({
 			return <MarkerRow marks={row.marks} active={false} text={row.handoffText} />;
 		case "failed":
 			return <FailedRow entry={row.entry} />;
-		case "streaming":
-			return <StreamingRow id={row.key} alone={row.alone} />;
 		case "queued":
 			return <QueuedRow item={row.item} />;
 		case "compacting":

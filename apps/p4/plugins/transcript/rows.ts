@@ -181,6 +181,9 @@ export type TailRow =
 /** Any row the list draws. */
 export type AnyRow = Row | TailRow;
 
+/** An answer's row: committed (`answer`) or being written (`streaming`); one component draws both. */
+export type AnswerRowOf = Extract<AnyRow, { readonly kind: "answer" | "streaming" }>;
+
 /** The committed entry of a message row, including a drawn plugin input. */
 export function messageEntry(row: AnyRow): EntryId | undefined {
 	return row.kind === "answer" || row.kind === "user" || row.kind === "entry" ? row.entry.id : undefined;
