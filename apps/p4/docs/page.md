@@ -415,6 +415,11 @@ ref, effect and render closure made before the end goes with it, and so does wha
 kept (another plugin's component in a memoized prop, a first render's callback): the old generation is collected without
 any rule for it in plugin code ([plugins.md](plugins.md) §7).
 
+A bound, not growth: an object a reload restarts whose successor goes live only after the reload ended (a slow
+`self.open`) still contributes its old generation's entries when the page mounts anew, so that generation can stay until
+the next client reload; with slow successors in two reloads in a row, that is a generation older than the previous one
+(`test/remount-swap.test.tsx`).
+
 What comes back, because it lives outside the components:
 - **The address** and the page's history: nothing navigates (but for an open sheet stack's entry, below).
 - **Held objects** (`useHeld`, `useThing`, the list hooks): a reference that was ready is given back by the old

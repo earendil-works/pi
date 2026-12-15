@@ -8541,7 +8541,9 @@ its last good code; the owner sees the error on the page and in the title bar's 
 page's UI anew**, at once, at its end (one whose setup fails too; never at its start; an apply that leaves the page's
 scripts as they were, a server-only edit or a failed build, moves nothing): the root under the page's host is keyed by
 the reloads that ended, so every component, memo and render closure made before it goes, and with them whatever code of
-a replaced generation they kept. The address, the held objects (a reference ready before is taken again in the
+a replaced generation they kept. A restarted object whose successor goes live only after the reload ended (a slow open)
+is still drawn at the remount, so its old generation can stay until the next client reload: a bound, never growth. The
+address, the held objects (a reference ready before is taken again in the
 remount's commit: no loading, nothing sent for it; what a replaced facet holds anew goes as at any mount), page slots,
 page state and the scroll positions the chrome keeps per entry come back; the focus and caret, an open menu, popover or
 sheet stack, a text selection, an IME composition, a drag, a component's own state and a page still drawn while the next
