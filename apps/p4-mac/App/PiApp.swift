@@ -34,7 +34,8 @@ struct PiApp: App {
 			PiWindow.Value(pi: .defaultPi)
 		}
 		.defaultSize(width: 1100, height: 720)
-		.windowToolbarStyle(.unified)
+		// No toolbar: the window's corner is the smaller one of a window without one (TitleBarLayout.swift).
+		.windowStyle(.hiddenTitleBar)
 		.commands {
 			PiCommands(directory: delegate.directory, windows: delegate.windows)
 			UpdateCommands(updater: delegate.updater)

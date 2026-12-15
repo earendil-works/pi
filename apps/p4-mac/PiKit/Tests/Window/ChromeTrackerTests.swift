@@ -3,7 +3,7 @@
 // tracker follows next, neither in full screen nor on its way there, gets no display link; a fade of the window buttons
 // under way at the last event is followed frame by frame, to its end, and no longer after it. Each change is reported
 // once, a window followed again after `detach` from anew; a defaults change and a change of the content's layout with
-// no resize measure the window again. The Pi switcher's toolbar item is a region, the titlebar area after it, and a
+// no resize measure the window again. The Pi switcher in the title bar is a region, the titlebar area after it, and a
 // change of its frame alone (its width follows the Pi's name) measures the window again.
 
 import AppKit
@@ -210,30 +210,22 @@ extension OnScreen {
 			return rect.quantized
 		}
 
-		@Test func `the switcher's toolbar item is a region, the titlebar area after it, and its frame followed`()
+		@Test func `the switcher in the title bar is a region, the titlebar area after it, and its frame followed`()
 			async throws
 		{
-			// The app's switcher in a SwiftUI toolbar, its Pi named by a directory the test changes.
+			// The app's switcher in the title bar, its Pi named by a directory the test changes.
 			let source = StandInSource(.loaded([.standIn("dev")]))
 			let directory = PiDirectory(sources: [source])
 			let window = windowWithButtons()
-			let host = NSHostingController(
-				rootView: Color.clear
-					.toolbar {
-						ToolbarItem(placement: .navigation) {
-							PiSwitcher(value: .constant(PiWindow.Value(pi: .local(name: "dev"))))
-						}
-						ToolbarSpacer(.flexible)
-					}
-					.toolbar(removing: .title)
-					.environment(directory))
-			host.sceneBridgingOptions = [.toolbars]
-			window.contentViewController = host
+			window.titlebarAppearsTransparent = true
 			window.setContentSize(CGSize(width: 800, height: 400))
 			window.orderBack(nil)
+			let layout = TitleBarLayout(
+				switcher: PiSwitcher(value: .constant(PiWindow.Value(pi: .local(name: "dev")))).environment(directory))
+			layout.attach(window)
 			defer {
+				layout.detach()
 				window.orderOut(nil)
-				window.contentViewController = nil
 			}
 			let (tracker, reported) = following(window)
 			defer { tracker.detach() }

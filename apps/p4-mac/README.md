@@ -430,8 +430,8 @@ Each window shows one Pi and can be switched to another in place:
   Mac's Pis). The app's open windows (`OpenWindows.swift`, values only) and `openPi` (`OpenPiAction.swift`) open a Pi in
   a new window, or bring forward the window showing it.
 - **The menus**: one SwiftUI view of the Pis (`PiMenuContent.swift`: a section per source, a line while it loads or
-  failed, each Pi's state dot and name) in the switcher (`PiSwitcher.swift`: a toolbar menu after the window buttons,
-  the window's Pi checked; the page gets it as the region `pi-switcher`, its titlebar area after it), in File › New
+  failed, each Pi's state dot and name) in the switcher (`PiSwitcher.swift`: a menu in the title bar after the window
+  buttons, the window's Pi checked; the page gets it as the region `pi-switcher`, its titlebar area after it), in File › New
   Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's Pi) and in the Dock's menu
   (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else opens one). ⌥ held as a Pi is
   picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`). A Pi's dot
@@ -470,8 +470,12 @@ Each window shows one Pi and can be switched to another in place:
   (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,
   and the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
   under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
-- The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
-  the page gets no context menu there.
+- The window has no toolbar, for the smaller corner macOS gives such a window. The app lays out the title bar itself
+  (`TitleBarLayout.swift`): it makes it 52 points tall, centres the window buttons in it and hosts the switcher after
+  them, again each time AppKit lays the title bar out. That relies on the title bar's view structure, which AppKit does
+  not document: a macOS that changes it leaves the buttons at AppKit's place, 16 points from the top, and the switcher
+  out of the window. In full screen the bar with the window buttons and the switcher shows only while the menu bar
+  does.
 - In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
   and scrolls on to the page, but neither the pointer's moves (WebKit drops a move made for its window while another
   window is under the pointer), so the page's top bar shows no hover, tooltip or cursor of its own there, nor gestures
@@ -502,5 +506,5 @@ Each window shows one Pi and can be switched to another in place:
 - The bundle identifier is `com.earendil.pi.dev`, so it never collides with an installed app (`com.earendil.pi`).
 - **Debug › Full-Screen Bar** switches how the bar with the window buttons behaves over a full-screen window, kept as
   the user default `fullScreenBar`: `transparent` (the default; the page keeps its top bar in the bar's row, the app
-  passes the clicks and scrolls there on to the page; hiding the bar's background is the one use of a macOS internal, a
+  passes the clicks and scrolls there on to the page; hiding the bar's background uses a macOS internal, a
   view's class name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).
