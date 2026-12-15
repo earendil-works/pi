@@ -216,7 +216,7 @@ describe("a widget's state", () => {
 		const change = (ops: string) =>
 			script(`return await tools.pi__html_widgets__widget__change_state({ widget: "${widget}", ops: ${ops} });`);
 		assert.deepEqual(await change(`[["s", ["n"], 1], ["s", ["missing", "key"], 2]]`), {
-			error: 'Error: html-widgets: unresolvable path: ["missing"]',
+			error: 'Error: html-widgets: nothing at ["missing"]',
 		});
 		assert.deepEqual(await change(`[["r", {}]]`), {
 			error: "Error: html-widgets: a change can't replace the whole state",
