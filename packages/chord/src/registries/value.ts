@@ -3,11 +3,12 @@
 // `accepts[old].value`, once per composition, kept only while someone reads or follows it; a version the provider
 // cannot serve fails `contract_mismatch`. Its readers (attempts that declared it) keep the mapping; its waiters
 // (attempts parked on it, a waiting `host.registry`) are woken at every change of whether it is usable, and of its
-// failure while it is not (dependency model §9); waited for while it is not, it is on the host's `UnboundClock`.
+// failure while it is not (dependency model §9); waited for while it is not, it is on the host's `UnboundClock`. The
+// registries it is contributed to learn when its composition is retired, and drop what they built from it (§17).
 
 import { ChordError, isChordError } from "../data/index.ts";
 import { asChordError } from "../data/internal.ts";
-import { type Batch, FollowedSource, type NativeStart } from "../state/internal.ts";
+import { type Batch, FollowedSource, handedOut, type NativeStart } from "../state/internal.ts";
 import type { RegistryContribution } from "./contribution.ts";
 import type { RegistryRecord } from "./record.ts";
 
@@ -41,18 +42,17 @@ function sameError(a: unknown, b: unknown): boolean {
 }
 
 /**
- * The last good mapping for an older version, the composition it was made from, and the contributions that composition
- * was built from (kept only while all are in the table, decision 5).
+ * The last good mapping for an older version and the composition it was made from; dropped when that composition is
+ * retired (a contribution it was built from left, decision 5) or the provider is replaced.
  */
 type Mapped = {
 	readonly from: unknown;
-	/** The adapter it was made with: a reload's provider brings another, which maps again. */
+	/** The adapter it was made with. */
 	readonly map: (current: never) => unknown;
 	readonly value: unknown;
-	readonly contributions: readonly RegistryContribution[] | undefined;
 };
 
-/** A failed mapping of composition `from` by `map`, until another composition or adapter maps. */
+/** A failed mapping of composition `from` by `map` (its error's stack text), until another composition or adapter maps. */
 type MapFailure = { readonly from: unknown; readonly map: (current: never) => unknown; readonly error: unknown };
 
 /**
@@ -79,6 +79,10 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 	#told: { readonly kind: "usable" } | { readonly kind: "failed"; readonly error: unknown } | undefined;
 	#mapped: Mapped | undefined;
 	#mapFailure: MapFailure | undefined;
+	/** A mapping failure episode is open (reported once): kept apart from the failure, which goes with its inputs. */
+	#mapFailing = false;
+	/** The contributions of this value to registries (`self.contribute(B, self.registry(A))`), told of a retirement. */
+	readonly #contributions = new Set<RegistryContribution>();
 
 	constructor(record: RegistryRecord, version: number, batch: Batch) {
 		super(batch);
@@ -152,6 +156,37 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 	}
 
 	/**
+	 * The registry's provider came, went or was replaced (inside a batch): the old adapter's mapping and its failure
+	 * go, a new episode of mapping failures starts, its dependents are marked, and the registries it is contributed to
+	 * drop what they built from it (`visited`: the records whose values were retired in this walk).
+	 */
+	providerChanged(visited: Set<RegistryRecord>): void {
+		this.#mapFailing = false;
+		this.changed();
+		this.compositionRetired(visited);
+	}
+
+	/**
+	 * The registry's good composition was retired (inside a batch): the mapping made from it and any mapping failure go,
+	 * and the registries it is contributed to drop what they built from it.
+	 */
+	compositionRetired(visited: Set<RegistryRecord>): void {
+		this.#mapped = undefined;
+		this.#mapFailure = undefined;
+		for (const contribution of [...this.#contributions]) contribution.sourceCompositionRetired(visited);
+	}
+
+	/** `contribution` (to another registry) follows this value: it is told when the composition is retired. */
+	contributedAs(contribution: RegistryContribution): void {
+		this.#contributions.add(contribution);
+	}
+
+	/** `contribution` stopped following this value. */
+	uncontributedAs(contribution: RegistryContribution): void {
+		this.#contributions.delete(contribution);
+	}
+
+	/**
 	 * The registry's table changed again while not composed since (inside a batch): its dependents are marked already
 	 * (none read it meanwhile, or it would be composed); its followers get the next frame. Marking stops here, so a
 	 * cycle of registries through their values ends.
@@ -210,9 +245,11 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 		for (const { waiter } of this.#waiters) waiter.dependencyMoved();
 	}
 
+	/** Nobody needs the mapping now: it goes, and a later failure starts a new episode. */
 	#dropMapping(): void {
 		this.#mapped = undefined;
 		this.#mapFailure = undefined;
+		this.#mapFailing = false;
 	}
 
 	#start(record: RegistryRecord): NativeStart<unknown> {
@@ -228,7 +265,8 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 
 	/**
 	 * The composition `current` mapped back with `map`, once per composition; a throwing mapping fails this version
-	 * only (reported once per episode), keeping its last good mapping; a composition mapped before heals it.
+	 * only (reported once per episode, kept as its stack text), keeping its last good mapping until its composition is
+	 * retired or the provider changes; a composition mapped before heals it.
 	 */
 	#mappedStart(
 		record: RegistryRecord,
@@ -238,22 +276,22 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 		if (current.kind === "failed" && current.last === undefined) return current;
 		const from = current.kind === "value" ? current.value : current.last!.value;
 		// `undefined` is a composition too: the records, not their fields, say whether there is one.
-		// A mapping built from a contribution that left is no last good value any more (decision 5).
-		if (this.#mapped?.contributions !== undefined && !record.inTable(this.#mapped.contributions)) {
-			this.#mapped = undefined;
-		}
 		const mapped = this.#mapped;
 		const failure = this.#mapFailure;
 		if (mapped !== undefined && mapped.from === from && mapped.map === map) {
 			this.#mapFailure = undefined;
+			this.#mapFailing = false;
 		} else if (failure === undefined || failure.from !== from || failure.map !== map) {
 			try {
 				const value = record.adapt(() => map(from as never));
-				this.#mapped = { from, map, value, contributions: record.composedFrom };
+				this.#mapped = { from, map, value };
 				this.#mapFailure = undefined;
+				this.#mapFailing = false;
 			} catch (error) {
-				if (failure === undefined) record.failed(error);
-				this.#mapFailure = { from, map, error };
+				const kept = handedOut(error);
+				if (!this.#mapFailing) record.failed(kept);
+				this.#mapFailing = true;
+				this.#mapFailure = { from, map, error: kept };
 			}
 		}
 		const last = this.#mapped === undefined ? undefined : { value: this.#mapped.value };

@@ -1,9 +1,12 @@
 // One contributor's contribution to a registry (slice 8 §1): its table entry, made once per value (an older version's
 // adapted once per value), followed when it is a Chord watchable, left out and reported when it fails or is refused.
+// What it made of its value goes when the provider changes, when it is left out, and when it is another registry's
+// value whose composition was retired (§17).
 
 import { type Dependent, type DeriveSource, handedOut, type NativeSource, Source } from "../state/internal.ts";
 import type { RegistryRecord } from "./record.ts";
 import type { RegistryEntry, RegistryProvider } from "./registry.ts";
+import { RegistryValueSource } from "./value.ts";
 
 /** Who contributes: a facet (by plugin) or a host-lifetime object (by plugin and type). */
 export type Contributor = { readonly plugin: string; readonly type: string | undefined };
@@ -50,15 +53,36 @@ export class RegistryContribution implements Dependent {
 	/** A retirement of its source's document changes nothing beyond the value. */
 	sourceRetired(): void {}
 
-	/** Starts following its source, if it has one. */
+	/** Starts following its source, if it has one; another registry's value also tells it of a retirement. */
 	follow(): void {
 		const source = this.#followed();
 		source?.dependents.add(this);
+		if (source instanceof RegistryValueSource) source.contributedAs(this);
 	}
 
 	/** Stops following its source. */
 	unfollow(): void {
-		this.#followed()?.dependents.delete(this);
+		const source = this.#followed();
+		source?.dependents.delete(this);
+		if (source instanceof RegistryValueSource) source.uncontributedAs(this);
+	}
+
+	/**
+	 * The registry's provider came, went or was replaced (inside a batch): its entry and adaptation, made for the
+	 * provider before (by its adapter), go.
+	 */
+	providerChanged(): void {
+		this.#dropEntry();
+	}
+
+	/**
+	 * It is another registry's value, and that registry's composition was retired (inside a batch): its entry, which
+	 * holds the retired value, goes, and its registry drops what it built from it (`visited`: the records whose values
+	 * were retired in this walk, so a ring ends).
+	 */
+	sourceCompositionRetired(visited: Set<RegistryRecord>): void {
+		this.#dropEntry();
+		this.record.entryRetired(this, visited);
 	}
 
 	/** Its source when it changes (a constant never does). */
@@ -75,6 +99,7 @@ export class RegistryContribution implements Dependent {
 	entry(version: number, provider: RegistryProvider<unknown, unknown>): RegistryEntry<unknown> | undefined {
 		const adapter = this.version < version ? provider.accepts?.[this.version]?.contribution : undefined;
 		if (this.version > version || (this.version < version && adapter === undefined)) {
+			this.#dropEntry();
 			if (this.#out !== "refused") this.#refused();
 			return undefined;
 		}
@@ -83,6 +108,7 @@ export class RegistryContribution implements Dependent {
 			const raw = this.#raw();
 			value = adapter === undefined ? raw : this.#adapt(raw, adapter);
 		} catch (error) {
+			this.#dropEntry();
 			if (this.#out !== "failed") this.#failed(error);
 			return undefined;
 		}
@@ -109,6 +135,12 @@ export class RegistryContribution implements Dependent {
 			case "native":
 				return content.source.current();
 		}
+	}
+
+	/** Left out, or made for what is gone: nothing of its last value is kept. */
+	#dropEntry(): void {
+		this.#entry = undefined;
+		this.#adapted = undefined;
 	}
 
 	#adapt(raw: unknown, adapter: (old: never) => unknown): unknown {

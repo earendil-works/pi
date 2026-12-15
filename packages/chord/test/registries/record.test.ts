@@ -23,6 +23,7 @@ import {
 	instancesOf,
 	loadedPlugins,
 	metered,
+	settledHeap,
 	storeRestartable,
 } from "../support.ts";
 
@@ -640,9 +641,11 @@ describe("contributions", () => {
 		expect(names.value).toEqual([]);
 		await retry();
 		expect(names.value).toEqual(["@test/app:app.store=attempt 2"]);
-		await host.close(context);
-		// Closed: nothing composes any more; a value a reader keeps reads the last composition.
 		expect(names.value).toEqual(["@test/app:app.store=attempt 2"]);
+		await host.close(context);
+		// Closed: nothing composes any more. The object ended before the registries closed, so its entry and the
+		// composition built from it are gone: a value a reader keeps says the host closed.
+		expect(() => names.value).toThrow("registry app.names: closed");
 	});
 });
 
@@ -1047,16 +1050,22 @@ describe("a provider of another version", () => {
 	});
 });
 
-// Astra, round 6 of ERNDL-1191 (control): a provider of the same version keeps the last good composition.
+// Astra, round 6 of ERNDL-1191; changed by the hot-swap fix: a newly installed provider retires the old one's
+// composition at any version, so its first failure has no fallback to retired code.
 describe("a provider of the same version", () => {
-	it("retains the previous value when the same version is served by new code and its first compose fails", async () => {
-		const R = defineRegistry<number, string>("app.keep", { version: 1 }),
+	it("keeps no composition of the code it replaced: a first failing compose of the new code fails its readers", async () => {
+		const R = defineRegistry<number, () => string>("app.keep", { version: 1 }),
 			name = "@test/keep";
 		const host = createHost({ onError() {} });
 		try {
-			await host.load([{ name, facet: defineFacet((h) => h.serve(R, { compose: () => "first" })) }], context);
+			const ref = await (async () => {
+				const token = { text: "first" };
+				const facet = defineFacet((h) => h.serve(R, { compose: () => () => token.text }));
+				await host.load([{ name, facet }], context);
+				return new WeakRef(token);
+			})();
 			const current = await host.registry(R, context);
-			expect(current.value).toBe("first");
+			expect(current.value()).toBe("first");
 			await host.reload(
 				[
 					{
@@ -1072,8 +1081,248 @@ describe("a provider of the same version", () => {
 				],
 				context,
 			);
-			expect([(await host.registry(R, context)).value, current.value]).toEqual(["first", "first"]);
+			expect(() => current.value).toThrow("failed on same version");
+			expect(host.usableRegistry(R)).toBeUndefined();
+			await expectCollected(ref);
 		} finally {
+			await host.close(context);
+		}
+	});
+});
+
+/** A registry of functions: its composition calls each entry, so a composition keeps its contributors' code. */
+const Fns = defineRegistry<() => number, readonly (() => number)[]>("app.fns", { version: 1 });
+
+/** Serves `Fns`; its compose throws once an entry gives a negative number. */
+const fnsProvider = {
+	name: "@test/fns",
+	facet: defineFacet((h) =>
+		h.serve(Fns, {
+			compose: (table) => {
+				const fns = table.map(({ value }) => value);
+				if (fns.some((fn) => fn() < 0)) throw new Error("negative");
+				return fns;
+			},
+		}),
+	),
+};
+
+/**
+ * One generation of plugin `@test/source` contributing a function of a token of its own, and a weak reference to
+ * that token: it is collected once nothing keeps the generation's code. Made apart, so the caller keeps no facet.
+ */
+function generation(n: number) {
+	const token = { n };
+	const facet = defineFacet((_h, self) => self.contribute(Fns, () => token.n));
+	return { ref: new WeakRef(token), plugin: { name: "@test/source", facet } };
+}
+
+/** Loads `plugins` and generation 0 of `@test/source` on `host`, returning only the weak reference to its token. */
+async function loadedGeneration(
+	host: ReturnType<typeof createHost>,
+	plugins: readonly { name: string; facet: ReturnType<typeof defineFacet> }[],
+): Promise<WeakRef<object>> {
+	const { ref, plugin } = generation(0);
+	const report = await host.load([...plugins, plugin], context);
+	expect(report.failed).toEqual([]);
+	return ref;
+}
+
+/** Reloads `plugins` with generation `n` of `@test/source`, keeping nothing of it. */
+async function reloadedGeneration(
+	host: ReturnType<typeof createHost>,
+	plugins: readonly { name: string; facet: ReturnType<typeof defineFacet> }[],
+	n: number,
+): Promise<void> {
+	const report = await host.reload([...plugins, generation(n).plugin], context);
+	expect(report.failed).toEqual([]);
+}
+
+// Hot swap: what a registry derived from a contribution or its provider goes in the batch where that input leaves, so
+// a reloaded plugin's code is collected though nobody reads the registry again (decision "Registries drop what a
+// reload retired").
+describe("retirement", () => {
+	it("drops the table and composition built from a contribution that left, unread", async () => {
+		const host = createHost({ onError() {} });
+		const ref = await loadedGeneration(host, [fnsProvider]);
+		expect((await host.registry(Fns, context)).value.map((fn) => fn())).toEqual([0]);
+		await reloadedGeneration(host, [fnsProvider], 1);
+		await expectCollected(ref);
+		expect((await host.registry(Fns, context)).value.map((fn) => fn())).toEqual([1]);
+		await host.close(context);
+	});
+
+	it("has no fallback to a retired composition: the new table's compose throwing fails its readers, its failure kept as text", async () => {
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		const ref = await loadedGeneration(host, [fnsProvider]);
+		const fns = await host.registry(Fns, context);
+		const calls: string[] = [];
+		// The watch keeps the value it was given, as its contract says: it is dropped with the watch.
+		await (async () => {
+			const watch = await fns.watch(context);
+			watch.start(async (call) => void calls.push(call.kind));
+			await reloadedGeneration(host, [fnsProvider], -1);
+			await delivered();
+			await watch.stop();
+		})();
+		expect(() => fns.value).toThrow("negative");
+		// The loss reached the watch (design §11).
+		expect(calls).toEqual(["failed"]);
+		await expectCollected(ref);
+		expect(kinds(errors)).toEqual(["registry_failed"]);
+		await host.close(context);
+	});
+
+	it("keeps the value and a kept last good one when a contribution left out of the table leaves: nothing composes", async () => {
+		const { telemetry, counts } = await metered();
+		const Newer = defineRegistry<() => number, unknown>(Fns.name, { version: 2 });
+		const refused = { name: "@test/newer", facet: defineFacet((_h, self) => self.contribute(Newer, () => 9)) };
+		const setting = {
+			name: "@test/setter",
+			facet: defineFacet(
+				setter(
+					Fns,
+					() => 1,
+					(n) => () => n,
+				),
+			),
+		};
+		const host = createHost({ onError() {}, telemetry });
+		await host.load([fnsProvider, refused, setting], context);
+		const fns = await host.registry(Fns, context);
+		const good = fns.value;
+		await (await host.get(Setter, {}, context)).set(-1, context);
+		// `compose` throws now: the last good composition stays.
+		expect(fns.value).toBe(good);
+		const composes = counts()["chord.registry.composes"]!;
+		await host.reload([fnsProvider, setting], context);
+		expect(fns.value).toBe(good);
+		expect(counts()["chord.registry.composes"]).toBe(composes);
+		await host.close(context);
+	});
+
+	it("drops what another registry built from a retired composition, transitively, unread (B built from A)", async () => {
+		const Sink = defineRegistry<readonly (() => number)[], readonly (() => number)[]>("app.sink", { version: 1 });
+		const Bridge = local("app.bridge", { version: 1, params: {}, members: {} });
+		for (const broken of [false, true]) {
+			const bridge = {
+				name: "@test/bridge",
+				facet: defineFacet((h) => {
+					h.serve(Sink, {
+						compose: (table) => {
+							const fns = table.flatMap(({ value }) => value);
+							if (broken && fns.some((fn) => fn() === 1)) throw new Error("sink broke");
+							return fns;
+						},
+					});
+					h.serve(Bridge, (_, self) => {
+						self.contribute(Sink, self.registry(Fns));
+						return {};
+					});
+				}),
+			};
+			const host = createHost({ onError() {} });
+			const ref = await loadedGeneration(host, [fnsProvider, bridge]);
+			expect((await host.registry(Sink, context)).value.map((fn) => fn())).toEqual([0]);
+			await reloadedGeneration(host, [fnsProvider, bridge], 1);
+			// Neither registry read since: the sink's table, entry and composition held generation 0's function.
+			await expectCollected(ref);
+			// The sink composes generation 1; broken, it has no fallback to what it built from generation 0.
+			if (broken) expect(host.usableRegistry(Sink)).toBeUndefined();
+			else expect(host.usableRegistry(Sink)?.value.map((fn) => fn())).toEqual([1]);
+			await host.close(context);
+		}
+	});
+
+	it("ends its walk in a ring of registries, dropping what the ring built from the retired code", async () => {
+		const A = defineRegistry<unknown, readonly unknown[]>(Fns.name, { version: 1 });
+		const B = defineRegistry<unknown, readonly unknown[]>("app.ring-back", { version: 1 });
+		const ToA = local("app.ring-to-a", { version: 1, params: {}, members: {} });
+		const ToB = local("app.ring-to-b", { version: 1, params: {}, members: {} });
+		const ring = {
+			name: "@test/fns",
+			facet: defineFacet((h) => {
+				h.serve(A, { compose: (table) => table.map(({ value }) => value) });
+				h.serve(B, { compose: (table) => table.map(({ value }) => value) });
+				h.serve(ToA, (_, self) => {
+					self.contribute(A, self.registry(B));
+					return {};
+				});
+				h.serve(ToB, (_, self) => {
+					self.contribute(B, self.registry(A));
+					return {};
+				});
+			}),
+		};
+		const host = createHost({ onError() {} });
+		const ref = await loadedGeneration(host, [ring]);
+		// B holds A's composition, which holds generation 0's function.
+		expect((await host.registry(B, context)).value).toHaveLength(1);
+		await reloadedGeneration(host, [ring], 1);
+		await expectCollected(ref);
+		expect((await host.registry(A, context)).value).toHaveLength(2);
+		await host.close(context);
+	});
+
+	it("keeps the old provider and its composition when the new provider's staging fails: it still serves", async () => {
+		const host = createHost({ onError() {} });
+		const ref = await (async () => {
+			const token = { n: 4 };
+			const provider = {
+				name: "@test/fns",
+				facet: defineFacet((h) => h.serve(Fns, { compose: () => [() => token.n] })),
+			};
+			await host.load([provider], context);
+			return new WeakRef(token);
+		})();
+		const fns = await host.registry(Fns, context);
+		const failing = {
+			name: "@test/fns",
+			facet: defineFacet(() => {
+				throw new Error("setup failed");
+			}),
+		};
+		const report = await host.reload([failing], context);
+		expect(report.failed.map(({ plugin }) => plugin)).toEqual(["@test/fns"]);
+		await settledHeap();
+		expect(ref.deref()).toBeDefined();
+		expect(fns.value.map((fn) => fn())).toEqual([4]);
+		await host.close(context);
+	});
+
+	it("drops a contribution's adaptation by the provider it replaced or removed, unread", async () => {
+		const Current = defineRegistry<() => number, readonly (() => number)[]>("app.adapting", { version: 2 });
+		const Old = defineRegistry<number, unknown>("app.adapting", { version: 1 });
+		const old = { name: "@test/old", facet: defineFacet((_h, self) => self.contribute(Old, 5)) };
+		for (const next of ["replaced", "removed"] as const) {
+			const host = createHost({ onError() {} });
+			const ref = await (async () => {
+				const token = { factor: 2 };
+				const provider = {
+					name: "@test/adapting",
+					facet: defineFacet((h) =>
+						h.serve(Current, {
+							compose: (table) => table.map(({ value }) => value),
+							accepts: { 1: { contribution: (n: number) => () => n * token.factor } },
+						}),
+					),
+				};
+				await host.load([provider, old], context);
+				return new WeakRef(token);
+			})();
+			expect((await host.registry(Current, context)).value.map((fn) => fn())).toEqual([10]);
+			const replacement = {
+				name: "@test/adapting",
+				facet: defineFacet((h) =>
+					h.serve(Current, {
+						compose: (table) => table.map(({ value }) => value),
+						accepts: { 1: { contribution: (n: number) => () => n } },
+					}),
+				),
+			};
+			await host.reload(next === "replaced" ? [replacement, old] : [old], context);
+			await expectCollected(ref);
 			await host.close(context);
 		}
 	});

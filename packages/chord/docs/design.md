@@ -2988,7 +2988,11 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
     component is mounted (D5) and shows the member once it heals. While it waits its snapshot is `undefined`: only a
     read of the member shows its failure (it throws it); `ref.state` is the object's state, `live` in these cases. A
     failure that arrives during the wait is not pushed to it, since a watch starts at a value (`WatchHandle.value` is
-    `T`). Reading `.value` follows nothing: it throws `not_ready` or the failure.
+    `T`). Reading `.value` follows nothing: it throws `not_ready` or the failure. A writable's or a registry value's
+    store follows it without a watch (decision "Registries drop what a reload retired"): notified once after each
+    batch that gave its followers a call, in a microtask outside the batch, attached also while the registry has no
+    value (so a store subscribed after it lost its value sees the recovery), keeping no value: the snapshot reads the
+    source (`undefined` once the value is lost), so a retired registry value is held by no store.
   - **Native sources reject:** a `NativeWatchable`'s `watch` (a writable, a registry value) with a failure and no last
     value (a registry whose first `compose` threw) rejects with the failure (the owner's decision). A native has no
     followed member behind it that a watch's follow would make run, and a registry's readers wait for a usable value
@@ -3025,7 +3029,12 @@ type NativeWatchCall<T> = { kind: "value"; value: T } | { kind: "failed"; error:
 - **Failures are calls, watches end only for good (owner, 2026-10-27):** a source that fails and can recover (a
   derive whose compute throws, a replica member a hold lists as failed, a member a new binding lacks, a registry whose
   `compose` throws, slice 8) gives its watches one `{ kind: "failed", error }` call and keeps them open; its next good
-  value arrives as `[["r", value]]` (folded with the failure for a busy listener). A failed derive recomputes on every
+  value arrives as `[["r", value]]` (folded with the failure for a busy listener). **A native source that loses its
+  value** after its followers had one (a registry whose provider went, or whose last good composition was retired,
+  §17) gives them one `failed` call, also after a failure that kept a last good value, never to a follower that never
+  had one and not again while it has none; its next value is delivered whatever its identity. A native watch's
+  `value` still keeps the last value it was given (its type is `T`): a follower that must keep nothing (a UI store)
+  follows without a watch (below, "What a UI shows meanwhile"). A failed derive recomputes on every
   later change of its sources and on a re-bind (self-healing). Nor does a recoverable failure reject a JSON source's
   `watch`: one asked for before the source's first value waits for it (section 11, "A source with nothing to start a
   watch at", which also says why natives and the direct keyed opens reject). A watch ends only when nothing can come
@@ -3482,11 +3491,22 @@ host.usableRegistry(Http)?.value;             // outside objects, synchronously:
   first by plugin name wins) and reports conflicts through `report` (owner notices and telemetry events); readers get
   a plain value and never handle conflicts. If `compose` throws, the failure is reported and its
   watches get a `failed` call, while `.value` keeps the last good composition (slice 8), **but only while every
-  contribution it was built from is still in the table** (dependency model decision 5, slice 7a): when one leaves (its
-  contributor ended, failed or restarted), the last good value is dropped and `.value` throws until `compose`
-  succeeds, so it never hands out a native whose contributor ended; only before any good composition, or after such a
-  drop, do readers get the error. Work that started earlier keeps the value it read (a pinned Durable phase keeps
-  its old table). Helpers: `keyedEntries(table, entriesOf, report)` (a map, the first by plugin name wins, a duplicate
+  contribution it was built from is still in the table and its provider still serves** (dependency model decision 5,
+  slice 7a; decision "Registries drop what a reload retired"): when one leaves (its contributor ended, failed or
+  restarted), the last good value is dropped and `.value` throws until `compose` succeeds, so it never hands out a
+  native whose contributor ended; only before any good composition, or after such a drop, do readers get the error.
+  Work that started earlier keeps the value it read (a pinned Durable phase keeps its old table).
+- **What a registry derived from an input goes in the batch where the input leaves** (decision "Registries drop what a
+  reload retired"), never at a later read, so a reload's retired code is kept by no table nobody reads again: the
+  table and good composition built with a contribution that left, with the failure composed from that table; an older
+  reader's mapping and its failure once their composition was retired; a contribution's entry and adaptation once the
+  provider changed or it was left out. **A newly installed provider retires its predecessor's computed values at any
+  version** (composition, mappings, adaptations): the new code's first failing `compose` or mapping has no fallback to
+  retired code (its readers wait or fail as before a first composition); a staging that failed keeps the old provider,
+  which still serves. Nothing composes eagerly: the registry is left dirty and composes at its next read or delivery,
+  and a dynamic write (a writable set) retires nothing. A contribution that left without an entry in the table
+  (refused, failed) changes neither table nor value. A stored failure is kept as its stack text (no live frames) and
+  goes with its inputs; its report stays once per episode. Helpers: `keyedEntries(table, entriesOf, report)` (a map, the first by plugin name wins, a duplicate
   reported), `orderedEntries(table, itemsOf, orderOf?)`; both keep each item's plugin (named so beside the contracts'
   `keyed`, slice 8 build).
 - **Who contributes (R21):** only facets and host-lifetime objects (`local`, empty params); their factory's `self` has `contribute`, a
@@ -3497,8 +3517,8 @@ host.usableRegistry(Http)?.value;             // outside objects, synchronously:
 - **One authoritative declaration (Q8):** only the facet of the plugin that defines a registry declares it to the host
   (`compose`, version, `accepts`); other plugins' tokens only identify it by name and types (contribute and read,
   never bring their own `compose`). A reload of the defining plugin replaces the declaration atomically (`serve`
-  replaces; a removed defining plugin's provider goes, its readers wait `not_served`) and the table
-  recomposes. Without a declaration (the defining plugin is not loaded) the registry has no composed value: readers
+  replaces; a removed defining plugin's provider goes, its readers wait `not_served`), what the old provider computed
+  goes (above), and the table recomposes. Without a declaration (the defining plugin is not loaded) the registry has no composed value: readers
   wait `failed { waiting }` (`unavailable/undeclared`), like a request for a type nobody serves, reported
   `unbound_long` after 5 s (§3); contributions wait in the table, and the registry is reported `registry_undeclared
   { registry, plugins }` at the publication (decision "Mistakes that wait are reported at once" (b)).
@@ -3520,7 +3540,7 @@ host.usableRegistry(Http)?.value;             // outside objects, synchronously:
   every change of whether the value is usable; `host.registry` waits the same way up to its `readyTimeout`, and
   `host.usableRegistry` answers synchronously by the same predicate (the value while usable, else `undefined`);
   contributions never fail a registry (a failed one is left out and reported); a throwing `compose` keeps the last
-  good composition (above); `retryOn` retries on value calls only; `host.root(fn, context, { principal? })` seals its
+  good composition while its provider serves (above); `retryOn` retries on value calls only; `host.root(fn, context, { principal? })` seals its
   context at settle, abort and `host.close`.
 - **Registries may carry natives.** An entry lives exactly as long as its contributor; consumers look up at each use
   or follow the composed value and keep nothing from an entry beyond a use.
@@ -3543,7 +3563,9 @@ host.usableRegistry(Http)?.value;             // outside objects, synchronously:
   Tools, sections, hooks, wraps and tasks reach the harness as one Durable `Extension` per plugin contributed to
   p3's core registry; `compose` builds Durable's registry snapshot (Durable applies selection and wraps, and pins a
   snapshot per task phase). Skills and other lists work the same way.
-- **A contribution may be another registry's value** (it is followed: its change recomposes). A ring of registries
+- **A contribution may be another registry's value** (it is followed: its change recomposes). When that registry's
+  composition is retired (above), the entry holding it goes, and with it what this registry built from it, along such
+  edges as far as they reach; each registry is visited once, so a ring ends. A ring of registries
   reading each other is caught when one composes (audit A2): a registry read while it composes throws `invalid/cycle`,
   the contribution that read it is left out and reported `contribution_failed`, the rest of the registry works.
 - **Removing a contribution:** there is no remove call (`contribute` is declarative, in the factory). An entry leaves
@@ -3736,7 +3758,9 @@ type ReloadReport = {
 - **The commit** (one batch): the served types become the staged ones (an unchanged plugin's entries stay as they
   are); a removed plugin's registry provider goes (its readers wait `not_served`), a reloaded one's replaces the old
   (`RegistryRecord.serve` replaces), the reloaded plugins' facet contributions are replaced by plugin (object
-  contributions follow their objects), every changed registry composes once; a removed type's presence list goes.
+  contributions follow their objects), every registry a published plugin serves composes once (what a replaced or
+  removed provider, and a leaving contribution, had derived is dropped in the batch, §17); a removed type's presence
+  list goes.
   After the batch, each object takes its fate, host-lifetime objects of new types start (no barrier), and the
   publication wakes the requests indexed under the names the reload serves (taken out of the index per name,
   `UnboundIndex.take(names)`, then each woken by itself, its old wait off the clock first), refused holds of those names re-run their start. **A reload
@@ -4948,7 +4972,7 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
 - `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value
   usable when the component renders is there in its first render, read with `host.usableRegistry`, one commit; otherwise
   it comes once usable, through `host.registry`; a value read for another registry or host is never shown after `R` or
-  the host changes), `useRefState`, `useEvents(member, listener)` (an event member subscribed while mounted, below
+  the host changes; a value lost later shows `undefined` and its recovery re-renders, §11), `useRefState`, `useEvents(member, listener)` (an event member subscribed while mounted, below
   "Channels"), and `usePageState(key, initial)`: `useState`'s pair kept by the page's host under a key, so a component
   remounted by a plugin reload (a new function) keeps it (§21, "UI on client hosts"), and `useSettled(value)`: the
   settle every Chord reader runs after a client reload (§21), for an app's own reader of a host value that may carry
@@ -5052,7 +5076,9 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
   `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`, then `Intl`'s, passed in the bridge's start), else English (the source of
   truth), else the first offered. The result, a `Language` (`{ locale, dir, chain, translations, report }`; `dir` from
   the locale's likely script), is the host's page state under `chord.language`, which `useMessages` and `scope.messages`
-  follow; it changes only when the locale or the index does, nothing reloads. A page writes `lang` and `dir` on its root
+  follow; it changes only when the locale or the index does, nothing reloads. The follower keeps no index of its own:
+  when `Translations` loses its value (its provider went, or a reload retired its composition and the next one throws)
+  the language falls back to no translations until the registry has one again (§17). A page writes `lang` and `dir` on its root
   element. Reports go to the client's `onError` once each (`{ kind: "messages", report }`).
 - **Messages as data:** `t.message(key, ...args)` returns `MessageData<"notes", "saved">` (`{ namespace, key, params }`;
   `Message` is the link protocol's), only for keys whose arguments are JSON scalars (`MessageParam`), so a `Date`

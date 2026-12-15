@@ -534,3 +534,96 @@ describe("a reload's new value adapter (fix round 1)", () => {
 		expect(actual).toBe(21);
 	});
 });
+
+// Hot swap: an older reader's mapping and its failure go in the batch where the composition or the provider they were
+// made from is retired, so a reloaded plugin's code is collected though the reader does not read again.
+describe("retirement of mappings", () => {
+	const Fns = defineRegistry<() => number, readonly (() => number)[]>("app.mapped-fns", { version: 2 });
+	const FnsV1 = defineRegistry<() => number, () => number>("app.mapped-fns", { version: 1 });
+
+	/** A provider of `Fns` mapping the composition for version 1 readers with `map`, made with a token of its own. */
+	function provider(map: (fns: readonly (() => number)[], token: { n: number }) => () => number) {
+		const token = { n: 1 };
+		const facet = defineFacet((h) =>
+			h.serve(Fns, {
+				compose: (table) => table.map(({ value }) => value),
+				accepts: { 1: { value: (fns) => map(fns, token) } },
+			}),
+		);
+		return { ref: new WeakRef(token), plugin: { name: "@test/provider", facet } };
+	}
+
+	const first = (fns: readonly (() => number)[]) => () => fns[0]?.() ?? 0;
+
+	it("drops a mapping made by a provider that was replaced or removed", async () => {
+		for (const next of ["replaced", "removed"] as const) {
+			const host = createHost({ onError: () => {} });
+			const ref = await (async () => {
+				const { ref, plugin } = provider((fns, token) => () => token.n + fns.length);
+				await host.load([plugin], context);
+				return ref;
+			})();
+			const old = await host.registry(FnsV1, context);
+			expect(old.value()).toBe(1);
+			await host.reload(next === "replaced" ? [provider(first).plugin] : [], context);
+			await expectCollected(ref);
+			await host.close(context);
+		}
+	});
+
+	it("drops a mapping of a composition built from a contribution that left", async () => {
+		const host = createHost({ onError: () => {} });
+		const contributor = (n: number) => {
+			const token = { n };
+			const facet = defineFacet((_h, self) => self.contribute(Fns, () => token.n));
+			return { ref: new WeakRef(token), plugin: { name: "@test/contributor", facet } };
+		};
+		const { plugin: mapping } = provider(first);
+		const ref = await (async () => {
+			const { ref, plugin } = contributor(7);
+			await host.load([mapping, plugin], context);
+			return ref;
+		})();
+		const old = await host.registry(FnsV1, context);
+		expect(old.value()).toBe(7);
+		await host.reload([mapping, contributor(8).plugin], context);
+		await expectCollected(ref);
+		expect(old.value()).toBe(8);
+		await host.close(context);
+	});
+
+	it("drops a mapping failure with the provider that made it: its error's cause may hold the provider's code", async () => {
+		const host = createHost({ onError: () => {} });
+		const ref = await (async () => {
+			const { ref, plugin } = provider((_fns, token) => {
+				throw new Error("cannot map", { cause: () => token.n });
+			});
+			await host.load([plugin], context);
+			return ref;
+		})();
+		expect(await rejection(host.registry(FnsV1, context, { readyTimeout: 5 }))).toMatchObject({
+			message: "cannot map",
+		});
+		await host.reload([provider(first).plugin], context);
+		await expectCollected(ref);
+		expect((await host.registry(FnsV1, context)).value()).toBe(0);
+		await host.close(context);
+	});
+
+	it("has no fallback to a mapping by retired code: the new provider's first mapping failure fails its readers", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load([provider(first).plugin], context);
+		const old = await host.registry(FnsV1, context);
+		expect(old.value()).toBe(0);
+		await host.reload(
+			[
+				provider(() => {
+					throw new Error("new mapping fails");
+				}).plugin,
+			],
+			context,
+		);
+		expect(() => old.value).toThrow("new mapping fails");
+		await host.close(context);
+	});
+});

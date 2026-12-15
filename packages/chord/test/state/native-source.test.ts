@@ -2,11 +2,12 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, method, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
-import type { Self } from "../../src/host/index.ts";
+import { createHost, defineFacet, type Self } from "../../src/host/index.ts";
+import type { ChordHost } from "../../src/host/internal.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { constant } from "../../src/state/index.ts";
-import type { NativeWatchCall, Watchable } from "../../src/watch.ts";
+import type { NativeWatchCall, Watchable, WatchEnd } from "../../src/watch.ts";
 import { delivered, failLive, flushed, instancesOf, loaded, rejection } from "../support.ts";
 
 const objects = instancesOf(ChordObject, "attempt");
@@ -147,6 +148,124 @@ describe("watching a native source that fails", () => {
 		await delivered();
 		expect(seen).toEqual([4]);
 		follower.release();
+		await host.close(context);
+	});
+});
+
+/** What a follower was given: values, failures by message, and ends. */
+type Seen = unknown[];
+
+/** Records a native call or end as `Seen` does. */
+function seen(into: Seen): (call: NativeWatchCall<unknown> | WatchEnd) => void {
+	return (call) => {
+		if (call.kind === "value") into.push(call.value);
+		else if (call.kind === "failed") into.push(`failed: ${(call.error as Error).message}`);
+		else into.push(call.kind);
+	};
+}
+
+// Hot swap (design §11): a registry that loses its value (its provider went, or its last good composition was
+// retired by a reload) tells followers that had one, once, so a store that keeps no value of its own learns of it.
+describe("a native source that loses its value", () => {
+	/** `Count`'s provider, and its contributor apart, so a reload can remove the provider alone. */
+	const provider = {
+		name: "@test/count",
+		facet: defineFacet((h) =>
+			h.serve(Count, {
+				compose: (table) => {
+					const sum = table.reduce((n, { value }) => n + value, 0);
+					if (sum < 0) throw new Error(`negative: ${sum}`);
+					return sum;
+				},
+			}),
+		),
+	};
+	const setter = {
+		name: "@test/setter",
+		facet: defineFacet((h) =>
+			h.serve(Setter, (_, self) => {
+				const value = self.writable(1);
+				self.contribute(Count, value);
+				return {
+					set: async (n: number) => {
+						value.set(n);
+						return null;
+					},
+				};
+			}),
+		),
+	};
+	const counting = [provider, setter];
+	const without = [setter];
+	const other = [setter, { name: "@test/other", facet: defineFacet(() => {}) }];
+
+	it("gives watches and observers one failed call; its recovery is a value call though the value is the same", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load(counting, context);
+		const count = await host.registry(Count, context);
+		const watched: Seen = [];
+		const observed: Seen = [];
+		const watch = await count.watch(context);
+		watch.start(async (call) => seen(watched)(call));
+		count.observe({ advance: seen(observed), end: seen(observed) }, context);
+		await host.reload(without, context);
+		await delivered();
+		// Again while it has none: no second call.
+		await host.reload(other, context);
+		await delivered();
+		await host.reload(counting, context);
+		await delivered();
+		const lost = "failed: registry app.count: no plugin serves it here";
+		expect(watched).toEqual([lost, 1]);
+		expect(observed).toEqual([lost, 1]);
+		// The watch's contract: its value is the last one it was given, also across the loss.
+		expect(watch.value).toBe(1);
+		await host.close(context);
+	});
+
+	it("tells the loss once more after a failure that kept a last good value", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load(counting, context);
+		const count = await host.registry(Count, context);
+		const observed: Seen = [];
+		count.observe({ advance: seen(observed), end: seen(observed) }, context);
+		await (await host.get(Setter, {}, context)).set(-1, context);
+		expect(count.value).toBe(1);
+		await host.reload(without, context);
+		await host.reload(other, context);
+		expect(observed).toEqual(["failed: negative: -1", "failed: registry app.count: no plugin serves it here"]);
+		await host.close(context);
+	});
+
+	it("tells a follower that never had a value no failure; it gets the first value", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load(without, context);
+		const count = (host as unknown as ChordHost).registryRecord(Count.name).value(Count.version);
+		const observed: Seen = [];
+		count.subscribe({ advance: seen(observed), end: seen(observed) });
+		await host.reload(other, context);
+		expect(observed).toEqual([]);
+		await host.reload(counting, context);
+		expect(observed).toEqual([1]);
+		await host.close(context);
+	});
+
+	it("notifies a value-free follower once after each batch that gave a call, until stopped", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load(without, context);
+		const count = (host as unknown as ChordHost).registryRecord(Count.name).value(Count.version);
+		let notified = 0;
+		const stop = count.notifyChanges(() => notified++, context);
+		await host.reload(counting, context);
+		await flushed();
+		expect([notified, count.value]).toEqual([1, 1]);
+		await host.reload(without, context);
+		await flushed();
+		expect(notified).toBe(2);
+		stop();
+		await host.reload(counting, context);
+		await flushed();
+		expect(notified).toBe(2);
 		await host.close(context);
 	});
 });

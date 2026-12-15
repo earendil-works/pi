@@ -96,16 +96,23 @@ export abstract class NativeSource<T = unknown> implements NativeWatchable<T> {
 }
 
 /**
- * What the watches and observers were last given: a value, a failure (one call per failure episode), or nothing yet
- * (a source with no value, followed for its first one).
+ * What the watches and observers were last given: a value; a failure while the source keeps a last good value (one
+ * call per failure episode); the loss of the value they had (one call, design §11); or nothing yet (a source with no
+ * value, followed for its first one).
  */
-type Shown<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "failed" } | { readonly kind: "none" };
+type Shown<T> =
+	| { readonly kind: "value"; readonly value: T }
+	| { readonly kind: "failed" }
+	| { readonly kind: "lost" }
+	| { readonly kind: "none" };
 
 const ENDED: WatchEnd = { kind: "ended" };
 
 const ABORTED: WatchEnd = { kind: "aborted" };
 
 const FAILED: Shown<never> = { kind: "failed" };
+
+const LOST: Shown<never> = { kind: "lost" };
 
 const NONE = { kind: "none" } as const;
 
@@ -114,7 +121,9 @@ const NOTHING = (): void => {};
 /**
  * A native source its followers get through the batch (a writable, a registry value): a change lists it for one frame
  * when someone follows it; the frame is its value then, delivered only when it is another value (identity) than the
- * one its followers have, or after a failure, whose call comes once per episode.
+ * one its followers have, or after a failure, whose call comes once per episode. A source that loses its value (a
+ * registry whose provider went, or whose last good composition was retired) gives followers that had one a failed
+ * call, once, also after a failure that kept a last good value; its next value is delivered whatever its identity.
  */
 export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 	readonly #watches = new Set<NativeWatch<T>>();
@@ -198,6 +207,44 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 		this.#observers.set(observer, NOTHING);
 	}
 
+	/**
+	 * Calls `changed` once after each batch that gave this source's followers a call (a new value, a failure, the loss
+	 * of its value), in a microtask outside the batch, until the returned stop or `context`'s abort. It follows also
+	 * while the source has no value, so a recovery reaches it, and keeps no value: the caller reads the source (a UI
+	 * store's snapshot). A `changed` that throws is reported as a watch listener's (`listener_error`) and stops it.
+	 */
+	notifyChanges(changed: () => void, context: Context): () => void {
+		const batch = this.batch;
+		const signal = context.abortSignal;
+		if (batch === undefined || signal?.aborted) return NOTHING;
+		let scheduled = false;
+		let stopped = false;
+		const stop = (): void => {
+			if (stopped) return;
+			stopped = true;
+			signal?.removeEventListener("abort", stop);
+			this.unsubscribe(observer);
+		};
+		const notify = (): void => {
+			if (scheduled || stopped) return;
+			scheduled = true;
+			queueMicrotask(() => {
+				scheduled = false;
+				if (stopped) return;
+				try {
+					changed();
+				} catch (error) {
+					stop();
+					batch.reportListener(error);
+				}
+			});
+		};
+		const observer: NativeObserver<T> = { advance: notify, end: notify };
+		signal?.addEventListener("abort", stop, { once: true });
+		this.subscribe(observer);
+		return stop;
+	}
+
 	unsubscribe(observer: NativeObserver<T>): void {
 		const cleanup = this.#observers.get(observer);
 		if (cleanup === undefined) return;
@@ -256,17 +303,23 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 	}
 
 	#deliver(shown: Shown<T>, context: Context): void {
-		const start = this.#startOrNone();
+		const start = this.start();
 		if (start.kind === "failed") {
-			// A failure reaches followers that had a value: those without one wait for the first.
-			if (shown.kind !== "value") return;
-			this.#shown = FAILED;
+			// A failure reaches followers that had a value, once per episode; the loss of the value once more, also after
+			// such a failure. Followers that never had one wait for the first; a loss already told is not told again.
+			if (start.last === undefined) {
+				if (shown.kind !== "value" && shown.kind !== "failed") return;
+				this.#shown = LOST;
+			} else {
+				if (shown.kind !== "value") return;
+				this.#shown = FAILED;
+			}
 			const error = handedOut(start.error);
 			for (const watch of this.#watches) watch.fail(error, context);
 			for (const observer of [...this.#observers.keys()]) observer.advance({ kind: "failed", error }, context);
 			return;
 		}
-		if (start.kind !== "value" || (shown.kind === "value" && shown.value === start.value)) return;
+		if (shown.kind === "value" && shown.value === start.value) return;
 		const { value } = start;
 		this.#shown = start;
 		for (const watch of this.#watches) watch.advance(value, context);
