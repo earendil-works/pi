@@ -15,7 +15,7 @@
 // things list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every
 // built-in plugin is in, the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi,
 // `DefaultApp`), so it adds no wave to a reload or a typed link (ERNDL-1510). A place's Settings face from the coding
-// app's header button: a project needs its settings lists together in one wave, reopening it needs none.
+// app's header button: a project needs its settings lists and the kinds together in one wave, reopening it needs none.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -389,10 +389,11 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 				);
 				await b.wait(QUIET);
 				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));
-				// A plain Place is already in Settings. From a project's ordinary view only the lists are new,
-				// never a hold per ancestor in the title.
+				// A plain Place is already in Settings. From a project's ordinary view only the lists are new, with the
+				// kinds the face reads its lists by (nothing on the project's view holds them: its start composer shows
+				// the first-login ask only once a send finds no model), never a hold per ancestor in the title.
 				assert.deepEqual(held, [
-					["pi.things.invite-links", "pi.things.share-list", "pi.things.managed-things-list"],
+					["pi.things.invite-links", "pi.things.share-list", "pi.things.managed-things-list", "pi.things.kinds"],
 				]);
 				assert.equal(await waves(page, click("[data-coding-settings-close]"), present("[data-coding-project]")), 0);
 				assert.equal(await waves(page, click("[data-coding-settings-gear]"), present("[data-things-list]")), 0);
