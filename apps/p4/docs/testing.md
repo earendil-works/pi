@@ -725,8 +725,13 @@ retained closure keeps its whole generation: a facet's files are one script with
   over; the probe throws if one happens): the session in the coding app with an agent turn and every side entry its
   "+" menu adds, the start screen, every app the switcher lists, every view and Settings face Opens with offers on
   Pi, the project, the session and the owner, and the `targets` you add;
-- the report (`HotSwapReport`): `retained` (each with its retaining path from that host's heap snapshot, the
-  snapshots in `out`), `notAdopted`, `applyFailures`, and the Markdown `text`.
+- "the page is idle": two frames drawn, then an idle callback, once every host runs the new generation (the client's
+  apply has ended then); the page runs production React (the page base is bundled so), whose fibers keep no debug
+  records;
+- a retaining path counts a WeakMap entry only once both its key and the map are reached (an ephemeron), and skips the
+  probe's own `WeakRef` reads;
+- the report (`HotSwapReport`): `retained` (each with its retaining path from that host's heap snapshot; the snapshots
+  are read and removed, kept in `out` with `keepSnapshots`), `notAdopted`, `applyFailures`, and the Markdown `text`.
 
 ```ts
 const report = await hotSwapProbe({ lane: "idle", plugins: [PLUGIN] }, context);
@@ -735,7 +740,8 @@ assert.deepEqual(report.retained, [], report.text);
 
 Run it with `--expose-gc` (the server is in the test's process) and as a browser test. The built-ins run under it in
 `test/hot-swap/built-ins.test.ts`, its controls (a leak it must report, a kept-old failed staging, a removal, a late
-contribution of a restarted object) in `test/hot-swap/controls.test.ts`. What a plugin must do to pass is the plugin
+contribution of a restarted object, a memoized child given another plugin's handler as a prop next to one reading it
+itself) in `test/hot-swap/controls.test.ts`. What a plugin must do to pass is the plugin
 guide's rule on what outlives its owner (`plugins.md`).
 
 ## Footguns
