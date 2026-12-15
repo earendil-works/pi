@@ -113,7 +113,7 @@ const INSTRUCTIONS = [
 		"for live Pi data, files or machines while open, or what needs more than one JSON object.",
 	`Make one with make, then show it to the people viewing the session beside the transcript with ${OPEN}.`,
 	"Change it with edit (exact replacements in the newest version, each old text occurring exactly once), or write when " +
-		"most of it changes. Every version is kept; read reads one. state reads its state; changeState changes it (Chord " +
+		"most of it changes. Every version is kept; read reads one. state reads its state; change_state changes it (Chord " +
 		'Delta\'s ops: `["s", ["done", "a1"], true]` sets, `["d", ["done", "a1"]]` deletes, paths from the state\'s root).',
 	"Who has a widget open now: frames, one row per open frame (the same person in two browsers is two rows). run runs " +
 		"JavaScript in one of those frames, as the body of an async function, and answers what it returns (as JSON) or " +
@@ -226,10 +226,10 @@ function state() {
 	});
 }
 
-/** `changeState`: a change of a widget's state, by Chord Delta's ops. */
+/** `change-state`: a change of a widget's state, by Chord Delta's ops. */
 function changeState() {
 	return defineTool({
-		name: "changeState",
+		name: "change-state",
 		description:
 			`Changes the state of a widget (${WIDGET_FROM}) in one step, all or none; every open frame shows it at once. ` +
 			'`ops`: Chord Delta\'s ops, paths from the state\'s root: `["s", ["done", "a1"], true]` sets a value, ' +

@@ -5133,7 +5133,7 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   plugin's web bundle: the view posts its code into the frame once the bridge listens (the frame's opaque origin makes a
   script from the Pi's route another site's request, which Chord serves no bytes), and the inline bridge queues what
   the widget asks of `pi.state` until then. Two people changing one key: the last change wins; collections are objects
-  keyed by id, not arrays changed by index. The agents' `state` and `changeState` tools read and change it.
+  keyed by id, not arrays changed by index. The agents' `state` and `change-state` tools read and change it.
 - **Open frames:** each frame the view loads holds a `WidgetFrame { workspace, widget, version, frame }` (a new `frame`
   id per address loaded) while it shows, admitted for a person who may read the widget. It reports its size and
   whether it is in front (its tab and its pane: a kept pane hidden behind another is not), and says `closed` as it
