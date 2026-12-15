@@ -43,7 +43,7 @@ An app nobody should pick registers with `listed: false`: Switch app, the corner
 leave it out (Opens with still shows it where it is the choice already), and it is never home's first app; it draws
 wherever the address names it (the test app's `p4-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
 
-An app that decides on the chrome itself (a child's game lab) registers with `frame: "app"` and calls
+An app that decides on the chrome itself (a child's game lab) registers with `chrome: "app"` and calls
 `useChrome(visible)` (`/v1/web/chrome`) while it renders: the frame (`chrome/frame.tsx`, through the chrome's own
 `ChromeChoice`, no export) keeps the chrome hidden until the first call, so it never flashes, then shows or hides it as
 the app says, live; unmounted, the app's choice is forgotten. While the page's first address loads, no chrome draws for
@@ -196,7 +196,7 @@ fit into ⋯ from the end, the same rule at both widths.
 
 An app draws the main area to its edges below the bar: no padding, so the app insets what it draws itself (the coding
 app's sidebar and screens; home's `Container`). A view and an app whose view failed are inset by the chrome.
-`appView`'s `frame: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
+`appView`'s `chrome: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
 shows (the game lab hides it from a child) (target §21).
 
 Its test hooks: [testing.md "UI tests"](testing.md#ui-tests).

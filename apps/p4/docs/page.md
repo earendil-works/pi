@@ -985,7 +985,7 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
   (no `open` or `onOpenChange` beside it). A sheet's `SheetFrame` and the small sheets are modal scopes already.
 - **No `keydown` listener on `window` or `document`:** the base's dispatcher is the one. A gesture's own key on an element
   it holds (Escape during a drag) stays the element's.
-- An app keeping the reader in (`frame: "app"` without `useChrome(true)`) gets no page-level commands: the chrome's frame
+- An app keeping the reader in (`chrome: "app"` without `useChrome(true)`) gets no page-level commands: the chrome's frame
   calls `usePageCommands(false)` for it.
 
 ## Browser tests

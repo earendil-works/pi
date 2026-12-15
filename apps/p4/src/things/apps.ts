@@ -60,12 +60,11 @@ export type AppView<R = undefined> = (
 	readonly icon: ComponentType;
 	readonly listed?: boolean;
 	/**
-	 * How the page's frame (the title bar with the statuses and the account) goes with the app: `"app"`, the app decides
-	 * whether the frame shows, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, and until its first call
-	 * the frame stays hidden (a reader the app keeps in never sees it flash). Without it the frame shows above the app as
-	 * always.
+	 * Who decides whether the chrome (the title bar with the statuses and the account) shows with the app: `"app"`, the
+	 * app, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, the chrome hidden until its first call (a
+	 * reader the app keeps in never sees it flash). Left out, the chrome shows above the app as always.
 	 */
-	readonly frame?: "app";
+	readonly chrome?: "app";
 };
 
 /** What the page hands a registered app: `AppProps` with its route erased (`ErasedRoute`), as its shape is. */
@@ -81,7 +80,7 @@ export type RegisteredApp = {
 	/** Its piece showing the focus's Settings face (`AppView.settingsPiece` formatted), if it has one. */
 	readonly settingsPiece: readonly string[] | undefined;
 	readonly listed: boolean;
-	readonly frame: "app" | undefined;
+	readonly chrome: "app" | undefined;
 };
 
 /**
@@ -95,7 +94,8 @@ export type RegisteredApps = {
 };
 
 /** Every app (see `RegisteredApps`). */
-export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 1 });
+// 2: `chrome` (it was `frame`).
+export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 2 });
 
 /** Registers an app. */
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
@@ -110,7 +110,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			route: app.route,
 			settingsPiece: app.settingsPiece === undefined ? undefined : app.route?.format(app.settingsPiece),
 			listed: app.listed ?? true,
-			frame: app.frame,
+			chrome: app.chrome,
 		},
 	]);
 }

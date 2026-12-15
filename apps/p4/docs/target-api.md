@@ -21,7 +21,7 @@ kinds without view ids), 207 (apps chosen by the address: the full-path address 
 app, workspace names on a reader's own path; no inherited app), 217 (the home app), 231 (no `appView` with a root
 kind), 245 to 253 (a built-in plugin's API its contract files, bundled as copies; the things layer in the base; the
 harness owning what a kind gives the agent; records bound to things with owners; `PersonsRemoved`; generic make
-requirements; an app's `frame`; the base's invite address; host packages). Numbers appear below only where a builder needs to look one up.
+requirements; an app's `chrome`; the base's invite address; host packages). Numbers appear below only where a builder needs to look one up.
 
 Contents:
 1. The model in one page
@@ -6821,7 +6821,7 @@ shows the focus's Settings face in the app (the coding app's `~settings`); with 
 in the app asks (`useLinks()`'s `{ kind: "settings" }`) stays in it (without it, a game lab's ⚙ would open a page no app
 draws); without it the base's full-page face shows, no app. A `/settings` address is always the base's face, whatever
 app its path picks. An app draws the main area to its edges below the title bar and insets what it draws itself ("The
-chrome"). **`frame`** says how the page's frame goes with the app. **`frame: "app"`**: the app decides whether the
+chrome"). **`chrome`** says who decides whether the chrome shows with the app. **`chrome: "app"`**: the app decides whether the
 chrome shows around it (the bar with its statuses and account, the corner button): it calls `useChrome(visible)`
 (`/v1/web/chrome`) while it renders, and the frame follows each call at once; until the first call the chrome stays
 hidden, so a reader the app keeps in never sees it flash (a game lab shows its child the robot alone, `useChrome(editor
@@ -7825,7 +7825,7 @@ chrome knows nothing of apps beyond the routes and views above.
   the surface behind it, so it stays visible over any view. On a desktop it opens a menu (Home, the listed apps, the
   drawing one ✓, then the person's own modal route, "Your settings"); on a phone the apps sheet with the same rows; a
   viewport widening with the sheet open takes the sheet and the stack's history entry with it.
-- **An app deciding on the chrome** (`appView`'s `frame: "app"`, section 21 "Views and apps") gets the whole page
+- **An app deciding on the chrome** (`appView`'s `chrome: "app"`, section 21 "Views and apps") gets the whole page
   without the bar or the corner button until it says otherwise with `useChrome(visible)`; the frame follows each call
   at once and forgets the app's word when it goes. While the page's first address loads, no chrome draws (what draws it
   isn't known yet); a later address keeps the previous page drawn.
@@ -7952,7 +7952,7 @@ useCommand(NewTerminal, () => create.run((ctx) => terminals.create({ at: workspa
 | `useCommandTakes()` | for a widget taking keys itself (the terminal): whether the dispatcher would take a press from where the focus is (a command runs, or a two-step key's first step); the widget leaves such a press alone |
 | `useCommandKeys(command)` | the first key in effect on this device written for people ("⇧⌘T", "Ctrl+Shift+T"); `null` for none |
 | `CommandScope { modal?, keeps? }` | a scope: the handlers below it belong to it (a list whose Backspace deletes the selected row). `modal`: an overlay; `keeps: "ctrl"`: off a Mac, Ctrl chords inside stay with the content (below) |
-| `usePageCommands(enabled)` | the page-level scope off while mounted with `false`; the chrome's frame calls it while an app keeps the reader in (`frame: "app"` without `useChrome(true)`): no Cmd+K, no text size, no command with no view; the app's own handlers still run |
+| `usePageCommands(enabled)` | the page-level scope off while mounted with `false`; the chrome's frame calls it while an app keeps the reader in (`chrome: "app"` without `useChrome(true)`): no Cmd+K, no text size, no command with no view; the app's own handlers still run |
 | `Menu`, `ContextMenu`, `Popover` | Elanor's, their `Root` taking `usePopup` (its own, or the caller's as `popup`, whose open state is then the one the popup and its overlay follow: no `open` or `onOpenChange` beside it) and their `Popup` drawn as the popup's modal scope. A press "outside" on an element no longer in the page (a step's row the content replaced at that press) is inside: the popup stays. Plugins use these, never Elanor's own |
 
 **Decided** (owner, for this design): a command is a contract's constant, registered with `command(self, Command)`. A
@@ -8512,7 +8512,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | the things store's secret records, read by the secrets plugin's server code | `ThingRecords` (records any plugin binds to a thing, by `owner`) and `ThingCleanups` (each owner's step when such a thing is deleted) |
 | the sign-in plugin's sign-out hook in the things layer, End sign-ins on the things store | `PersonsRemoved` (every plugin's step for removed persons); End sign-ins is `PeopleSignIns.endSignIns` (the sign-in plugin's) |
 | a make's model requirement in the things layer | a generic `check` requirement; the sessions plugin's `modelOfferedCheck` |
-| an app's three chrome flags (its own switcher and statuses, its own account, the chrome its choice) | `frame: "app"` (the chrome's items the same for every app); `useChrome` in `/v1/web/chrome` (its `ChromeChoice` the chrome plugin's own) |
+| an app's three chrome flags (its own switcher and statuses, its own account, the chrome its choice) | `chrome: "app"` (the chrome's items the same for every app); `useChrome` in `/v1/web/chrome` (its `ChromeChoice` the chrome plugin's own) |
 | the invite page under the sign-in providers' routes | `INVITE_PATH` (`/_p4/invite/`) in `/v1`, served by the sign-in plugin |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`; nothing stored keyed by ticks (roles are rows of rungs) |

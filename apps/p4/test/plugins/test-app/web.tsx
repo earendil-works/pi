@@ -3,7 +3,7 @@
 // no app list, tile or Opens with offers it, nor is it home's first app), the app `p4-test-app.global` (home's first by
 // plugin name; `test-home` brings a second), the app `p4-test-app.app`, which its workspace kind `p4-test-app.app`
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
-// (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome, `frame: "app"`:
+// (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome, `chrome: "app"`:
 // hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `p4-test-app.filled` (not listed;
 // it fills the title bar with two items; it throws at its piece `throws`), and
 // the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
@@ -130,7 +130,7 @@ export default defineFacet((_host, self) => {
 		component: KioskApp,
 		route: ONE,
 		listed: false,
-		frame: "app",
+		chrome: "app",
 	});
 	// It fills the title bar with its items.
 	appView(self, {

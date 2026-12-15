@@ -98,7 +98,7 @@ export const PluginsPage = chromeWeb.component<{
 
 /**
  * Says whether the chrome shows around the app drawing the page, while the calling component is mounted (an app
- * registered with `frame: "app"`; anywhere else it changes nothing). Called again with another value, the chrome
+ * registered with `chrome: "app"`; anywhere else it changes nothing). Called again with another value, the chrome
  * follows at once; unmounted, the frame forgets it (hidden again until the next app with the option says otherwise).
  */
 export function useChrome(visible: boolean): void {

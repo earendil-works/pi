@@ -81,7 +81,7 @@ function Chrome() {
 	// stays.
 	const [decided, setDecided] = useState(false);
 	if (!decided && page.kind !== "loading") setDecided(true);
-	const keptIn = page.kind === "app" && page.app.frame === "app" && said !== true;
+	const keptIn = page.kind === "app" && page.app.chrome === "app" && said !== true;
 	const bare = (page.kind === "loading" && !decided) || keptIn;
 	// An app keeping the reader in (no chrome) gets no page-level commands either: no Cmd+K, no text size.
 	usePageCommands(!keptIn);

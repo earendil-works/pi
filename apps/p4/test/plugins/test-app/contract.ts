@@ -11,7 +11,7 @@ export const TestAppApp = testAppPlugin.app("app");
 
 /** The app `p4-test-app.nested`, which `TestNested` workspaces open with. */
 export const TestNestedApp = testAppPlugin.app("nested");
-/** An app that decides whether the chrome shows (`frame: "app"`), not listed. */
+/** An app that decides whether the chrome shows (`chrome: "app"`), not listed. */
 export const TestKioskApp = testAppPlugin.app("kiosk");
 /** An app filling the title bar with its items, not listed. */
 export const TestFilledApp = testAppPlugin.app("filled");

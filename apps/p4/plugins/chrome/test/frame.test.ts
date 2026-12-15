@@ -163,7 +163,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	// An app deciding on the chrome (`frame: "app"`, the game lab's: hidden for a child, shown for a parent).
+	// An app deciding on the chrome (`chrome: "app"`, the game lab's: hidden for a child, shown for a parent).
 	for (const [width, viewport] of [
 		["desktop", DESKTOP],
 		["phone", PHONE],
