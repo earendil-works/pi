@@ -335,9 +335,9 @@ The transcript opens with ordinary Read admission and says when a message cannot
   keeping it while closed, so its holds stay) and draws rows through `RailRowView` (so they open and have the menu).
 - **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, line?, actions? }` (the first in plugin order wins
   a kind).
-- **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (50-89 sit
-  between the base items), or a kind's own in its `CodingRailRows` entry. `run(row, ctx, links)` calls, or moves through
-  `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
+- **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (among the
+  base items by `order`, 70-89 between Share and Settings), or a kind's own in its `CodingRailRows` entry.
+  `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`).
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions

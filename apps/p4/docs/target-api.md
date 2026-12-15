@@ -6148,7 +6148,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
   type CodingRailRow = { kind: KindName; icon?: ComponentType<{ row: RailRow }>;
     line?: ComponentType<{ row: RailRow }>; actions?: readonly RailAction[] };
-  /** A menu item on rows of any kind; order 50-89 sits between the base items; `run` moves through `links.open`. */
+  /** A menu item on rows of any kind, among the base items by `order` (section 20, "The rail"); `run` moves through `links.open`. */
   type RailAction = { id: string; title: MessageData; order: number; icon?: ComponentType;
     appliesTo?: (row: RailRow) => boolean;
     run: (row: RailRow, ctx: Context, links: Pick<Links, "open">) => Promise<void> };
@@ -6191,13 +6191,18 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   target by id from the app drawing the rail (`useLinks().href`, an arrival address the page resolves by the target's
   `Locate` and replaces with its full path: one step), a thing let in its view in the app, a thing only managed its
   Settings face in the app (`~settings`). A row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press,
-  as the row's `RowSheet`): "Open in Coding" where it applies (below); for a place New in W…, Settings, Rename (in
-  place: the sheet's head on a phone, a rename-only `RowSheet` on a desktop), Copy link, Share…, Move…, Archive; for a
-  thing Settings, Rename, Move… (never for a thing the reader isn't let in on), Disable here or Enable here (a thing
-  from above; on an `override` kind Disable here disables every one of that kind from above, section 14); then the row
-  kind's `CodingRailRows` actions and every `CodingRailActions` item that applies (by order); Delete… last in the danger
-  colour (`ConfirmSheet`). Each by the roles rules (the row's own Rename and Share, the parent's Move, the level's
-  Hide), read when the menu opens; the root offers only New, Settings, Rename and Copy link; an inert row nothing. At
+  as the row's `RowSheet`), one flat list by slot on `RailAction.order`'s scale: Archive (5, a place or session: the
+  most common act, first), "Open in Coding" where it applies (10, below), New in W… (20, a place), Rename (30; in
+  place: the sheet's head on a phone, a rename-only `RowSheet` on a desktop), Move… (40; never for a thing the reader
+  isn't let in on), Copy link (50, a place), Share… (60, a place), Disable here or Enable here (65, a thing from above;
+  on an `override` kind Disable here disables every one of that kind from above, section 14), Settings (90); the row
+  kind's `CodingRailRows` actions and every `CodingRailActions` item that applies sit among them by their `order` (a
+  tie after the base item, then the kind's own first, then plugin order; 70-89 is the usual place, after Share and
+  before Settings); Delete… last, apart, in the danger colour (`ConfirmSheet`). Each by the roles rules (the row's own Rename and Share, the parent's Move, the
+  level's Hide), read when the menu opens; the root offers only New, Copy link and Settings; an inert row nothing.
+  Archive or Delete… of the session the main area shows (or a thing in it) first opens the present session below it at
+  its level (the last one: the one above) in its place, no history step, so the page never shows the place above in
+  between; with no other session, or the level not read yet, the page goes up as for any target gone (section 21). At
   its foot: on a desktop the sidebar's collapse control (below), then the things switch, an icon toggle (layers,
   `LayersIcon`) pressed while the tree shows things, named and tipped by what a press does ("Show things" / "Hide
   things"), per person on this device (the coding plugin's stored page slot `pi.coding.sidebar`; it becomes the person's

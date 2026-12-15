@@ -6,6 +6,7 @@
 // view over a fixture has its menus too.
 
 import { IconButton, Text } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -76,7 +77,8 @@ export function RowActions({
 	const levels = menus.levelsOf(row);
 	const own = menus.source.useFacts(state.held ? levels.own : undefined);
 	const parent = menus.source.useFacts(state.held ? levels.parent : undefined);
-	const menu = state.held ? menus.menu(row, { own, parent }) : LOADING;
+	const sessions = menus.source.useLevel(state.held ? levels.sessions?.at(-1) : undefined, levels.sessions ?? NO_PATH);
+	const menu = state.held ? menus.menu(row, { own, parent, sessions }) : LOADING;
 	return (
 		<MenuActions head={head} menu={menu} name={name} narrow={narrow} state={state}>
 			{children}
@@ -150,6 +152,9 @@ export function MenuActions({
 
 /** A menu closed: no items asked for. */
 const LOADING: RowMenu = { kind: "loading" };
+
+/** A row with no sessions level: its path, never read. */
+const NO_PATH: readonly WorkspaceId[] = [];
 
 /**
  * The desktop's row: right click opens the menu (`context`'s popup), and so does its ⋯ (`more`'s); the row holds what

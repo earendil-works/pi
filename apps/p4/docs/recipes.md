@@ -1123,16 +1123,18 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 
 ### I want a menu item on the coding rail's rows
 
-A row's menu (right click or ⋯; on a phone ⋯ only) shows the base items by the roles rules, then your
-`CodingRailActions` (`/v1/web/coding`) by `order` (50-89 sit between Copy link and Hide): on every row, or where
-`appliesTo` holds; a kind's own items go in its `CodingRailRows` entry's `actions`.
+A row's menu (right click or ⋯; on a phone ⋯ only) is one flat list: the base items by the roles rules, your
+`CodingRailActions` (`/v1/web/coding`) among them by `order`, on the base items' scale: Archive 5, Open in 10, New 20,
+Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90, Delete… always last (70-89 is the usual
+place; a tie sits after the base item). Yours show on every row, or where `appliesTo` holds; a kind's own items go in
+its `CodingRailRows` entry's `actions`.
 
 ```tsx
 // rc-team/coding.tsx
 export const OPEN_BOARD: RailAction = {
 	id: teamPlugin.id("open-board"),
 	title: messages.message("openBoard"),
-	order: 60,
+	order: 70,
 	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
 	run: async (row, _ctx, links) =>
 		links.open({ kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView }),

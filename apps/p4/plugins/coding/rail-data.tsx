@@ -131,8 +131,11 @@ export function useRailModel(
 			setSwitches,
 			toggle,
 			copyLink: (href) => navigator.clipboard.writeText(new URL(href, location.href).href),
+			leave: (session, next) => {
+				if (frame.selected()?.workspace === session) links.replace({ kind: "workspace", workspace: next });
+			},
 		}),
-		[setSwitches, toggle],
+		[setSwitches, toggle, frame, links],
 	);
 	const rootPath = useSameIds(
 		useMemo(() => {

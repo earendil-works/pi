@@ -85,7 +85,11 @@ export const CodingRailSections = codingPlugin.registry<readonly CodingRailSecti
 	{ version: 1 },
 );
 
-/** A menu item of the rail's rows: on every row, or where `appliesTo` holds; `order` 50-89 sits between the base's. */
+/**
+ * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Archive 5,
+ * Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90; a tie after the base's;
+ * Delete… always last), 70-89 its usual place.
+ */
 export type RailAction = {
 	readonly id: string;
 	readonly title: MessageData;
