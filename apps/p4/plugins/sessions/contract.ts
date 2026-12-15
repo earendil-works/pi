@@ -565,8 +565,8 @@ export type Returned = Static<typeof Returned>;
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
  * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only
- * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back into a
- * draft once, on any device) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess`
+ * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back
+ * into a draft once, on any device) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess`
  * grants each one the caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it.

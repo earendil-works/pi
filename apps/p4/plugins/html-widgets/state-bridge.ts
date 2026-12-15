@@ -11,12 +11,14 @@
 // only draws from `watch` and changes through `change`: the optimism is this module's.
 
 import { applyImmutable, type Draft, type Op, track } from "@earendil-works/chord/delta";
+import type { Static } from "@earendil-works/p4/v1";
+import type { WidgetStateValue } from "./contract.ts";
 
 /** A widget's state: one JSON object. */
-type State = Record<string, unknown>;
+type State = Static<typeof WidgetStateValue>;
 
 /** What the inline bridge gives: post to the view, and hear what it posts (already checked to be this channel's). */
-export type StateChannel = {
+type StateChannel = {
 	readonly post: (message: Record<string, unknown>) => void;
 	readonly listen: (heard: (message: Record<string, unknown>) => void) => void;
 };
@@ -146,7 +148,7 @@ export function stateBridge(channel: StateChannel): WidgetStateApi {
 			prepared.abort();
 			if (ops.length === 0) return Promise.resolve();
 			changes += 1;
-			const id = `${changes}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+			const id = String(changes);
 			const settled = new Promise<void>((resolve, reject) => {
 				batches.push({ id, ops, revision: undefined, resolve, reject });
 			});

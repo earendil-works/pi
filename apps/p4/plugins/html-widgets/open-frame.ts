@@ -16,7 +16,10 @@ import { BRIDGE_CHANNEL, sameSeen, type ViewMessage } from "./own.ts";
 /** What a frame's hold reads: the asks waiting in it. */
 const FRAME_READ = ["asks"] as const;
 
-/** The frame loaded now: where it is seen from, the widget, the version, its address, its element and whether it listens. */
+/**
+ * The frame loaded now: where it is seen from, the widget, the version, its address, its element and whether it
+ * listens.
+ */
 export type OpenFrame = {
 	readonly workspace: WorkspaceId;
 	readonly widget: WidgetId;

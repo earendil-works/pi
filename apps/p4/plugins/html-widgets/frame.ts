@@ -22,9 +22,9 @@ const PRESENCE_MS = 100;
  * reads and changes, and hands them over then. `pi.presence` lists who has the widget open (`people`, each with
  * `me` for this frame and the live value they set last; `watch` calls its watcher at once only once the parent posted
  * them, as `pi.state.watch` waits for the state) and sets this frame's value (`set`: sent at most every
- * `PRESENCE_MS`, the latest winning; `null` clears it; never saved). The widget's own address (its one-time token in it, new at
- * every open) reads as `widget` in an error's text, so one error is one text however often the widget is opened (the
- * store keeps each text once).
+ * `PRESENCE_MS`, the latest winning; `null` clears it; never saved). The widget's own address (its one-time token in
+ * it, new at every open) reads as `widget` in an error's text, so one error is one text however often the widget is
+ * opened (the store keeps each text once).
  */
 const BRIDGE_SCRIPT = `(() => {
 	const channel = ${JSON.stringify(BRIDGE_CHANNEL)};

@@ -209,16 +209,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				);
 				return { revision };
 			},
-			clear: async ({ widget }, ctx) => {
-				await self.tx(async (tx) => {
+			clear: ({ widget }, ctx) =>
+				self.tx(async (tx) => {
 					// The key's prefix: one statement.
 					tx.deleteWhere(versions, (row) => eq(row.widget, widget));
 					tx.delete(errors, { widget });
 					await tx.retire(states, widget);
 					return null;
-				}, ctx);
-				return null;
-			},
+				}, ctx),
 		};
 	});
 }
@@ -245,7 +243,7 @@ function checkStateSize(value: unknown): void {
 	const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
 	if (bytes <= STATE_BYTES_MAX) return;
 	const kib = Math.ceil(bytes / 1024);
-	throw invalid("args", `html-widgets: the state would be ${kib} KiB of JSON; at most 1024 KiB`, {
+	throw invalid("args", `html-widgets: the state would be ${kib} KiB of JSON; at most ${STATE_BYTES_MAX / 1024} KiB`, {
 		message: messages.message("stateTooLarge"),
 	});
 }

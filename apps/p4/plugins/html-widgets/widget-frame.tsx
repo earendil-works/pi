@@ -1,8 +1,8 @@
 // A version of a widget in its sandboxed frame, as the widget view draws it.
 // The one-time address is asked again for each version shown, and again when the frame loads a second time (its pane
 // moved, which reloads an iframe, or the widget reloaded itself): an address is good for one load. A refused one shows
-// its words, never another version's frame. The bridge's messages are taken from that frame alone and are untrusted (`bridge-message.ts`). Each reported
-// text goes once per frame, in batches. The frame loaded now is linked to the server while it is open (`open-frame.ts`);
+// its words, never another version's frame. The bridge's messages are taken from that frame alone and are untrusted
+// (`bridge-message.ts`). Each reported text goes once per frame, in batches. The frame loaded now is linked to the server while it is open (`open-frame.ts`);
 // a value the widget sends (`pi.send`) goes to the widget's `send`, and the bridge is told whether it was delivered.
 // The widget's state (`pi.state`) goes into the frame once its bridge listens and again at each change (Chord's deltas
 // on the hold, the value whole across the frame's boundary); a change the frame makes goes to the widget's
@@ -99,12 +99,14 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 		listening: url !== undefined && listening === url,
 	});
 	const { answered } = opened;
-	// A send goes to the widget; the bridge that sent it hears whether it was delivered, and no other: a frame loaded
-	// since (another version, a reload) gets no reply to a send it never made.
+	/** Posts to the bridge of window `from` and no other: a frame loaded since gets no reply to what it never asked. */
+	const replyTo = (from: MessageEventSource) => (message: ViewMessage) => {
+		if (frame.current?.contentWindow === from) frame.current.contentWindow.postMessage(message, "*");
+	};
+	// A send goes to the widget; the bridge that sent it hears whether it was delivered (another version or a reload
+	// since hears nothing).
 	const deliver = useEffectEvent((id: string, json: string, from: MessageEventSource) => {
-		const reply = (message: ViewMessage) => {
-			if (frame.current?.contentWindow === from) frame.current.contentWindow.postMessage(message, "*");
-		};
+		const reply = replyTo(from);
 		if (!withinSend(json)) {
 			reply({ channel: BRIDGE_CHANNEL, kind: "sent", id, ok: false, error: "html-widgets: the value is too long" });
 			return;
@@ -158,12 +160,10 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 	const presentValue = useEffectEvent((json: string) => opened.present(json));
 	// A change of the frame's goes to the widget; the bridge that made it hears the revision that holds it, or why not,
 	// then the latest value if one waited for the answer.
-	const change = useEffectEvent((id: string, ops: readonly unknown[], from: MessageEventSource) => {
-		const reply = (message: ViewMessage) => {
-			if (frame.current?.contentWindow === from) frame.current.contentWindow.postMessage(message, "*");
-		};
+	const change = useEffectEvent((id: string, ops: unknown[], from: MessageEventSource) => {
+		const reply = replyTo(from);
 		flight.current.changes += 1;
-		void run((ctx) => read.changeState({ ops: [...ops] }, ctx)).then((done) => {
+		void run((ctx) => read.changeState({ ops }, ctx)).then((done) => {
 			reply(
 				done.kind === "done"
 					? { channel: BRIDGE_CHANNEL, kind: "changed", id, ok: true, revision: done.value.revision }
