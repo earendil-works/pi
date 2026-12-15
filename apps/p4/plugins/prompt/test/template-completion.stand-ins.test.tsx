@@ -20,7 +20,7 @@ import { byLocation, type PromptWorld, promptComposer, WORK } from "./composer-s
 const REVISE = {
 	name: "revise",
 	description: "Revise the last answer.",
-	path: "/home/anna/.pi/p4/prompts/revise.md",
+	path: "/home/anna/.config/pi/prompts/revise.md",
 	source: "user",
 } as const;
 

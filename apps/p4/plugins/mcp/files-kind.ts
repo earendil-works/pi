@@ -27,7 +27,7 @@ import { mcpPlugin } from "./plugin.ts";
 
 /** An MCP files thing's switches, each saying whether its file's servers run. */
 const SWITCHES = {
-	/** The machine's own file, `~/.pi/p4/mcp.json` on the session's machine. */
+	/** The machine's own file, `~/.config/pi/mcp.json` on the session's machine. */
 	machineFile: bool(),
 	/** The project's file, `.pi/mcp.json` in the working folder. */
 	projectFile: bool(),

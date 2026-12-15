@@ -73,7 +73,7 @@ export const catalog = {
 		filesTickEdit: "Ändern, welche Dateien ihre Server starten",
 		filesNote:
 			"Startet die MCP-Server aus mcp.json-Dateien dort, wo die Agenten arbeiten: Programme auf dem Rechner der Sitzung und Adressen, die er erreicht.",
-		machineFile: "Die Datei des Rechners (~/.pi/p4/mcp.json)",
+		machineFile: "Die Datei des Rechners (~/.config/pi/mcp.json)",
 		projectFile: "Die Datei des Projekts (.pi/mcp.json)",
 		filesHidden: "Hier deaktiviert: Hier und darunter laufen keine mcp.json-Server.",
 		noMachine: "Die Agenten dürfen hier nicht auf diesem Rechner arbeiten, daher kann sein Programm nicht starten.",

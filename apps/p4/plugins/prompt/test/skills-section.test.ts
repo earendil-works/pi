@@ -127,7 +127,7 @@ describe("the skills in the agent's prompt", () => {
 
 	it("drops the user's skills once their switch is off", async () => {
 		await putSkill(work, ".pi/skills", "review", "description: Reviews code.");
-		await putSkill(t!.home, ".pi/p4/skills", "commit", "description: Writes commits.");
+		await putSkill(t!.home, ".config/pi/skills", "commit", "description: Writes commits.");
 		await sections((now) => now.get("skills")?.includes("<name>commit</name>") === true);
 		await (await t!.host.get(SkillsStore, {}, context)).set(
 			{ thing: await pis(), switches: { user: false } },
@@ -139,7 +139,7 @@ describe("the skills in the agent's prompt", () => {
 
 	it("lists only the project's skill of a name the user has too", async () => {
 		const project = await putSkill(work, ".pi/skills", "review", "description: Reviews as the project does.");
-		await putSkill(t!.home, ".pi/p4/skills", "review", "description: Reviews as the user does.");
+		await putSkill(t!.home, ".config/pi/skills", "review", "description: Reviews as the user does.");
 		const now = await sections((value) => value.get("skills") !== undefined);
 		assert.ok(now.get("skills")!.includes(`<location>${project}</location>`), "the project's file");
 		assert.doesNotMatch(now.get("skills")!, /Reviews as the user does/);
@@ -147,7 +147,7 @@ describe("the skills in the agent's prompt", () => {
 
 	it("lists the user's skill of a name the project has too while the project switch is off", async () => {
 		await putSkill(work, ".pi/skills", "review", "description: Reviews as the project does.");
-		const user = await putSkill(t!.home, ".pi/p4/skills", "review", "description: Reviews as the user does.");
+		const user = await putSkill(t!.home, ".config/pi/skills", "review", "description: Reviews as the user does.");
 		await (await t!.host.get(SkillsStore, {}, context)).set(
 			{ thing: await pis(), switches: { project: false } },
 			context,

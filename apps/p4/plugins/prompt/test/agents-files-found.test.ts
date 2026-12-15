@@ -33,8 +33,8 @@ beforeEach(async () => {
 	home = process.env.HOME;
 	// The global folder's `~` is Node's home, which reads `HOME`.
 	process.env.HOME = join(folder, "home");
-	await mkdir(join(folder, "home/.pi/p4"), { recursive: true });
-	await writeFile(join(folder, "home/.pi/p4/AGENTS.md"), "Answer briefly.");
+	await mkdir(join(folder, "home/.config/pi"), { recursive: true });
+	await writeFile(join(folder, "home/.config/pi/AGENTS.md"), "Answer briefly.");
 	await mkdir(join(folder, "work"));
 	await writeFile(join(folder, "work/AGENTS.md"), "Use npm.");
 });
@@ -61,7 +61,7 @@ describe("the files found at a location", () => {
 		const files = await foundFiles(where(join(folder!, "work/gone")), context);
 		assert.deepEqual(
 			files.map((file) => file.path).filter((path) => path.startsWith(`${folder}${sep}`)),
-			[join(folder!, "home/.pi/p4/AGENTS.md"), join(folder!, "work/AGENTS.md")],
+			[join(folder!, "home/.config/pi/AGENTS.md"), join(folder!, "work/AGENTS.md")],
 			"the global file and the existing folder's",
 		);
 	});
@@ -75,9 +75,9 @@ describe("the files found at a location", () => {
 
 	it("lists a folder reached twice at each place, one file, so a switch off keeps the other place's", async () => {
 		// The working folder is the machine's global folder: the global switch off, the walk still gives its file.
-		const at = { ...where(join(folder!, "home/.pi/p4")), ownMachine: false };
+		const at = { ...where(join(folder!, "home/.config/pi")), ownMachine: false };
 		const files = (await foundFiles(at, context)).filter((file) => file.path.startsWith(`${folder}${sep}`));
-		const global = join(folder!, "home/.pi/p4/AGENTS.md");
+		const global = join(folder!, "home/.config/pi/AGENTS.md");
 		const twice = files.filter((file) => file.path === global && file.source !== "serverGlobal");
 		assert.deepEqual(
 			twice.map((file) => file.source),

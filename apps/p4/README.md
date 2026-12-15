@@ -36,7 +36,9 @@ its default is `~/.config`, `~/.local/share`, `~/.local/state` or `~/.cache`. On
 started from Finder does not see a shell's variables, and the command and the Mac app must find a Pi in one place).
 Every Pi also loads the plugins of `~/.config/pi/plugins` (the config family folder, which every Pi tool may read);
 of two plugins with one name, the Pi's own loads and the other is listed as a problem on the Plugins page (Chord's
-discovery reports every copy it leaves out). `--dir <path>` keeps all of a Pi in one directory (its log in `logs/`,
+discovery reports every copy it leaves out). The agents' files (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) are in
+`~/.config/pi` on every machine the agents work on, whatever `XDG_CONFIG_HOME` says (`%USERPROFILE%\.config\pi` on
+Windows). `--dir <path>` keeps all of a Pi in one directory (its log in `logs/`,
 its cache in `cache/`), its plugins in `plugins/` there alone. An agent's tools on this device are told to leave the
 data and state directories alone; the config is not hidden, so an agent can work on your plugins (with `--dir` it is in
 the data directory, so hidden too).
@@ -56,7 +58,9 @@ on POSIX systems, `%USERPROFILE%` on Windows). Folders keep their machine's spel
 A Pi of the earlier layout (`~/.pi/p4/<name>`) is not moved for you: stop it, then move `pi.json` and `plugins/` to its
 config directory, `logs/` to its state directory, the vault's key folders (`~/.pi/p4/.<name>.secrets-key-*`) beside
 its data directory, and the rest to its data directory itself, as `p4 paths --pi <name>` names them; its cache can
-go. The Mac app then signs in once more (it keeps its website data per data directory).
+go. The Mac app then signs in once more (it keeps its website data per data directory). The agents' files in
+`~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) are not moved for you either: move them to `~/.config/pi`
+on each machine the agents work on.
 
 The command talks to its Pi's server over a socket in the data directory (`server.sock`; the directory is private),
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or
@@ -144,7 +148,7 @@ first apply; a release records none, its code changes by an upgrade).
   `mcp` (the MCP server kind: a Model Context Protocol server Pi's server connects to over HTTP or as a program on This
   device, its status and tools, its alias naming its tools, an HTTP server's OAuth sign-in kept in Secrets, its tools in
   the agents' code mode; the MCP files kind ("mcp.json" in Settings): the servers of `mcp.json` files, the session's
-  machine's `~/.pi/p4/mcp.json` and the project's `.pi/mcp.json`, run where the agents work (a program started there,
+  machine's `~/.config/pi/mcp.json` and the project's `.pi/mcp.json`, run where the agents work (a program started there,
   or an address reached from there, its sign-in the MCP files thing's, made from the session's Settings, an MCP server
   added in Settings for the same server used instead), by two switches, one seeded in Pi; a session's Settings lists
   them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is

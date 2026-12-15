@@ -27,7 +27,7 @@ const files = ids.thing("agents-files", AgentsFilesKind);
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
 /** The global file on the server's machine, and the working folder's. */
-const GLOBAL = "/home/anna/.pi/p4/AGENTS.md";
+const GLOBAL = "/home/anna/.config/pi/AGENTS.md";
 const WORK_FILE = `${WORK}/AGENTS.md`;
 
 /** Pi's AGENTS.md files' part as a place's Settings face draws it at `place` (read only below Pi). */

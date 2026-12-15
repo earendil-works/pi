@@ -171,7 +171,7 @@ describe("the MCP files' sheets", () => {
 
 	it("two entries of one name left out of two files open one sheet each", async () => {
 		const both = [
-			{ path: "/home/anna/.pi/p4/mcp.json", server: "x" },
+			{ path: "/home/anna/.config/pi/mcp.json", server: "x" },
 			{ path: "/work/.pi/mcp.json", server: "x" },
 		];
 		page = await opened(standInValue<FileStatus>(placed([], both)));

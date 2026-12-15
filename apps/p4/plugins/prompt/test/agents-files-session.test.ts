@@ -68,8 +68,8 @@ async function filesWorld(viewport: Viewport): Promise<FilesWorld> {
 	homeBefore = process.env.HOME;
 	// The server's machine's global file is read with Node's `homedir()`, which reads `HOME` (the worker inherits it).
 	process.env.HOME = home;
-	await mkdir(join(home, ".pi/p4"), { recursive: true });
-	const global = join(home, ".pi/p4/AGENTS.md");
+	await mkdir(join(home, ".config/pi"), { recursive: true });
+	const global = join(home, ".config/pi/AGENTS.md");
 	await writeFile(global, "Answer briefly.");
 	const work = join(
 		folder,

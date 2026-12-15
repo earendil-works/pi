@@ -128,7 +128,7 @@ export async function watchTargets(
 }
 
 /** The global file's folder on the machine, before `~` is resolved. */
-export const GLOBAL_FOLDER = "~/.pi/p4";
+export const GLOBAL_FOLDER = "~/.config/pi";
 
 /** The files `switches` ask for, read on the server's machine and through `env`, in order (see the file's head). */
 async function agentsFiles(

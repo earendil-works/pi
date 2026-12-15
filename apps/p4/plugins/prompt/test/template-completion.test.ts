@@ -79,7 +79,7 @@ describe("which templates `/` lists", () => {
 	it("offers the user's template of a name the project has too while the project switch is off", () => {
 		const both = found(template("review", "The project's review"), {
 			...template("review", "The user's review", undefined, "user"),
-			path: "/home/.pi/p4/prompts/review.md",
+			path: "/home/.config/pi/prompts/review.md",
 		});
 		const hints = matchingTemplates(offeredTemplates(both.templates, { user: true, project: false }), "").map(
 			({ label, hint }) => [label, hint],
@@ -104,7 +104,7 @@ describe("which templates `/` lists", () => {
 	it("offers only the project's template of a name the user has too while both switches are on", () => {
 		const both = found(template("review", "The project's review"), {
 			...template("review", "The user's review", undefined, "user"),
-			path: "/home/.pi/p4/prompts/review.md",
+			path: "/home/.config/pi/prompts/review.md",
 		});
 		const hints = matchingTemplates(offeredTemplates(both.templates, { user: true, project: true }), "").map(
 			({ label, hint }) => [label, hint],
@@ -178,8 +178,8 @@ async function templateWorld(
 		},
 		context,
 	);
-	await mkdir(join(page.server.home, ".pi/p4/prompts"), { recursive: true });
-	await writeFile(join(page.server.home, ".pi/p4/prompts/revise.md"), "Revise the last answer.\n");
+	await mkdir(join(page.server.home, ".config/pi/prompts"), { recursive: true });
+	await writeFile(join(page.server.home, ".config/pi/prompts/revise.md"), "Revise the last answer.\n");
 	await page.open(addressOf(made.path));
 	await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
 	return {

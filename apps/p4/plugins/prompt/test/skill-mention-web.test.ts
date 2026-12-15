@@ -77,7 +77,7 @@ describe("which skills `@` lists", () => {
 	it("offers the user's skill of a name the project has too while the project switch is off", () => {
 		const both = found(skill("review", "The project's review."), {
 			...skill("review", "The user's review.", "user"),
-			path: "/home/.pi/p4/skills/review/SKILL.md",
+			path: "/home/.config/pi/skills/review/SKILL.md",
 		});
 		const hints = matchingSkills(offeredSkills(both.skills, { user: true, project: false }), "").map(
 			({ label, hint }) => [label, hint],

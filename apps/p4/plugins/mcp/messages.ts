@@ -70,7 +70,7 @@ export const messages = mcpPlugin.messages({
 		filesTickEdit: "Change which files' servers run",
 		filesNote:
 			"Runs the MCP servers of mcp.json files where the agents work: programs on the session's machine, and addresses reached from it.",
-		machineFile: "The machine's file (~/.pi/p4/mcp.json)",
+		machineFile: "The machine's file (~/.config/pi/mcp.json)",
 		projectFile: "The project's file (.pi/mcp.json)",
 		filesHidden: "Disabled here: no mcp.json servers run here and below.",
 		noMachine: "The agents can't work on this machine here, so its program can't start.",

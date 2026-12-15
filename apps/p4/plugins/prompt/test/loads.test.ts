@@ -211,8 +211,8 @@ describe("the AGENTS.md loads", () => {
 		await request(conversationId(SUB));
 		assert.equal(watching.get("server"), 1, "one watcher of the server's file");
 		// Read by each load at its next request (here the locations' own watchers see the folder too: one machine).
-		await mkdir(join(folder, "home", ".pi", "p4"), { recursive: true });
-		await writeFile(join(folder, "home", ".pi", "p4", "AGENTS.md"), "Global rules.");
+		await mkdir(join(folder, "home", ".config", "pi"), { recursive: true });
+		await writeFile(join(folder, "home", ".config", "pi", "AGENTS.md"), "Global rules.");
 		await eventually(request, (text) => text.includes("Global rules."));
 		await eventually(
 			() => request(conversationId(SUB)),
@@ -430,8 +430,8 @@ describe("the AGENTS.md sections over the loads", () => {
 
 	it("key a file on another machine by the machine's name and its path", async () => {
 		remote = true;
-		await mkdir(join(folder, "home", ".pi", "p4"), { recursive: true });
-		await writeFile(join(folder, "home", ".pi", "p4", "AGENTS.md"), "Global rules.");
+		await mkdir(join(folder, "home", ".config", "pi"), { recursive: true });
+		await writeFile(join(folder, "home", ".config", "pi", "AGENTS.md"), "Global rules.");
 		const work = await workIn("work", "Use npm.");
 		// The agents hold the machine they work on, named by people "gpu"; its home has the server's path.
 		const machine = { thing: MACHINE, implements: MachineV1.name, ref: { name: { value: "gpu" } } };
@@ -439,7 +439,7 @@ describe("the AGENTS.md sections over the loads", () => {
 		locations = { [ROOT_CONVERSATION]: work };
 		loads.sync(locations);
 		await loads.ready(context);
-		const global = join(folder, "home", ".pi", "p4", "AGENTS.md");
+		const global = join(folder, "home", ".config", "pi", "AGENTS.md");
 		assert.deepEqual(
 			ownKeys(),
 			[global, `gpu:${global}`, `gpu:${join(work.folder, "AGENTS.md")}`],
