@@ -28,8 +28,8 @@ import { sessionsPlugin } from "./plugin.ts";
 
 /**
  * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`),
- * every reported conversation, the newest message's and the newest answer's times over the top-level conversations,
- * and the next wake (`null`: none).
+ * every reported conversation, the newest message's (an input or a final answer, never a run's step) and the newest
+ * answer's times over the top-level conversations, and the next wake (`null`: none).
  */
 const WholeReport = obj({
 	kind: lit("whole"),

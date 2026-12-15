@@ -3050,7 +3050,8 @@ implement: ({ thing, workspace, caller, self }) => {               // A's one wo
   writes a setting (nor the `archived` flag); the worker follows the settings.
 - **Reports** go through `OwnAgent { session }`, an object admitted for worker S only:
   `report({ kind: "whole", ... })` or `report({ kind: "changes", ... })`, carrying run states, the conversations,
-  the newest message's and newest final answer's times (`lastMessageAt`, `answeredAt`: only forward) and the next wake
+  the newest message's and newest final answer's times (`lastMessageAt`, an input or a final answer, never a run's
+  step; `answeredAt`: both only forward) and the next wake
   (`wakeAt`), sent on transitions only, one at a time. The fence is decided in the report's transaction: A's row keeps
   the incarnation (Chord's `ctx.incarnation` of the reporting worker, never from input) and `seq` of the last applied
   report; an incarnation other than the one the base records for S's current worker is refused (`stale`), a new
@@ -6191,7 +6192,7 @@ which its agent thing publishes after its own commits (section 9):
 // things: a row as a Selection shows it, for any kind
 SelectionRow = { row, kind, name, parent, touchedAt, attention, summary, marks /* the viewer's stored, by name */, ... }
 // sessions (section 9): what the agent thing publishes for S
-touchedAt = its newest message's time (its making's at first)
+touchedAt = its newest input's or final answer's time (its making's at first; a run's steps never move it)
 attention = "failed" | "working" (a conversation busy) | "none"
 summary   = SessionSummary { run, reason?, busy, answeredAt }
 ```

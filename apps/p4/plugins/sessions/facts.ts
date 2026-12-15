@@ -49,9 +49,9 @@ type FactsSource = {
 };
 
 /**
- * The facts of a session whose agent thing's row is `row`: last active at its newest message (its making before the
- * first); failed, else working, else nothing (the World's `needs-you` has no producer in a session); the summary
- * without a failure's detail.
+ * The facts of a session whose agent thing's row is `row`: last active at its newest message, an input or a final
+ * answer (its making before the first), so a run's steps never move it in a list; failed, else working, else nothing
+ * (the World's `needs-you` has no producer in a session); the summary without a failure's detail.
  */
 export function factsOf(row: FactsSource): Facts {
 	const { run, busy, answeredAt } = row;

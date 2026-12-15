@@ -1211,7 +1211,8 @@ describe("the reporter", () => {
 });
 
 // Mario, 2026-12-09: two sessions told to sleep 60 s showed unread while they slept: the step's message, saying what it
-// does before its tool call, moved `answeredAt`, and unread ranked above working.
+// does before its tool call, moved `answeredAt`, and unread ranked above working. The rail re-sorted at every step of a
+// working session: a step moved `lastMessageAt`, its place in the lists.
 describe("the reporter's answers", () => {
 	it("moves answeredAt with a run's final answer only: a step and a long tool call read working, unread after", async () => {
 		const session = await s.session("Robot");
@@ -1257,16 +1258,26 @@ describe("the reporter's answers", () => {
 		const first = await eventually(facts, (row) => row.attention === "none" && answeredAt(row) > 0);
 		const read = answeredAt(first);
 		// The next run: a step saying what it does with a call of a long tool, then its final answer.
+		// The step is stamped far ahead, so a step that moved the session's newest message would show.
+		const stepAt = Date.now() + 3_600_000;
 		FAUX.setResponses([
 			fauxAssistantMessage([fauxText("Sleeping for 60 seconds."), fauxToolCall("sleep_call", {})], {
 				stopReason: "toolUse",
+				timestamp: stepAt,
 			}),
 			fauxAssistantMessage("Slept 60 seconds."),
 		]);
 		const asked = ask("sleep for 60 seconds");
 		await slept.entered.promise;
-		// The step is reported (its time the newest message's), the tool runs: working, the answer still the first.
+		// The step is reported, the tool runs: working, the answer still the first; the input moved the session, the
+		// step did not.
+		const agent = await s.agentOf(session);
+		await eventually(
+			async () => (await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 2, context)).items[0]?.run,
+			(run) => run?.kind === "busy" && run.work?.step.kind === "tools",
+		);
 		const during = await eventually(facts, (row) => row.attention === "working" && row.touchedAt > first.touchedAt);
+		assert.ok(during.touchedAt < stepAt);
 		assert.equal(answeredAt(during), read);
 		for (const mark of [read, read - 1]) {
 			assert.equal(markOf({ ...during, marks: { [ReadAt.name]: mark } }), "working", `read at ${mark - read}`);
@@ -1275,6 +1286,7 @@ describe("the reporter's answers", () => {
 		await asked;
 		// Ended: its final answer moved answeredAt; unread for a viewer who read the first, read for one who saw it.
 		const after = await eventually(facts, (row) => row.attention === "none" && answeredAt(row) > read);
+		assert.ok(after.touchedAt < stepAt);
 		assert.equal(markOf({ ...after, marks: { [ReadAt.name]: read } }), "unread");
 		assert.equal(markOf({ ...after, marks: { [ReadAt.name]: answeredAt(after) } }), "idle");
 	});

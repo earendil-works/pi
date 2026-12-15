@@ -6,6 +6,9 @@
 // Where each works is the harness's resolution, read again only after a settings change or a run starting or ending (a
 // run pins it), and only outside the observers.
 //
+// The session's newest message (`lastMessageAt`, its place in the lists) is its newest input or final answer, never a
+// step of a run: a working agent's tool calls would move its session in every list at each step.
+//
 // It sends on a change of what a report carries (streamed partials and tool output change none of it), one report at a
 // time, the changes since the last applied one folded into the next. A report after one whose answer didn't arrive is
 // whole: whether that one applied is unknown. The fence's `seq` is the server's: a reporter started again on the same
@@ -29,7 +32,7 @@ import {
 	reportError,
 	untilAborted,
 } from "@earendil-works/p4/v1";
-import { type ConversationKey, conversationId, type ModelChoice } from "@earendil-works/p4/v1/harness";
+import { type ConversationKey, conversationId, INPUT_ENTRY, type ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
 import {
 	type ConversationView,
@@ -90,7 +93,7 @@ type Seen = {
 	 * in no report: its run, model and times are unknown, never an idle stand-in.
 	 */
 	observed: boolean;
-	/** No owner: a top-level conversation, whose newest message and answer are the session's. */
+	/** No owner: a top-level conversation, whose newest message and answer are the session's (`#now`). */
 	topLevel: boolean;
 	model: ModelChoiceOrNull;
 	run: RunState;
@@ -98,6 +101,8 @@ type Seen = {
 	startedAt: EpochMs;
 	/** Its newest entry's time (`NO_TIME`: none with a time yet). */
 	lastActivityAt: EpochMs;
+	/** Its newest input's or final answer's time (see the file's head). */
+	lastMessageAt: EpochMs;
 	/** Its newest final answer's time (`finalAnswer`). */
 	answeredAt: EpochMs;
 	/** Where it works, as last resolved, with the reporter's `moves` then (resolved again once they moved on). */
@@ -232,6 +237,7 @@ export class Reporter {
 			run: IDLE,
 			startedAt: NO_TIME,
 			lastActivityAt: NO_TIME,
+			lastMessageAt: NO_TIME,
 			answeredAt: NO_TIME,
 			location: undefined,
 			info: undefined,
@@ -277,8 +283,9 @@ export class Reporter {
 	}
 
 	/**
-	 * Records conversation `seen`'s view `value`: its run (`pi.live`), model (`pi.agent`) and times (its newest entry);
-	 * a report is due only when one of them changed (a streamed partial or tool output changes none).
+	 * Records conversation `seen`'s view `value`: its run (`pi.live`), model (`pi.agent`) and times (its newest entry,
+	 * input or final answer); a report is due only when one of them changed (a streamed partial or tool output changes
+	 * none).
 	 */
 	#record(seen: Seen, value: ConversationView): void {
 		// The view's documents are JSON by kind; `pi.live`'s shape is Durable's `LiveState` (absent: no run yet).
@@ -286,12 +293,16 @@ export class Reporter {
 		const run = runOf(live ?? NO_LIVE, seen);
 		const model = modelOf(value);
 		const topLevel = value.conversation.owner === undefined;
-		let { lastActivityAt, answeredAt } = seen;
+		let { lastActivityAt, lastMessageAt, answeredAt } = seen;
 		for (const entry of value.entries) {
 			const at = timeOf(entry.model);
 			if (at === undefined) continue;
 			lastActivityAt = latest(lastActivityAt, at);
-			if (entry.kind === "pi.assistant" && finalAnswer(entry.model)) answeredAt = latest(answeredAt, at);
+			if (entry.kind === INPUT_ENTRY) lastMessageAt = latest(lastMessageAt, at);
+			else if (entry.kind === "pi.assistant" && finalAnswer(entry.model)) {
+				answeredAt = latest(answeredAt, at);
+				lastMessageAt = latest(lastMessageAt, at);
+			}
 		}
 		const sameRunNow = sameRun(seen.run, run);
 		if (
@@ -300,6 +311,7 @@ export class Reporter {
 			sameModel(seen.model, model) &&
 			seen.topLevel === topLevel &&
 			seen.lastActivityAt === lastActivityAt &&
+			seen.lastMessageAt === lastMessageAt &&
 			seen.answeredAt === answeredAt
 		)
 			return;
@@ -307,7 +319,7 @@ export class Reporter {
 		if (seen.observed && (run.kind === "busy") !== (seen.run.kind === "busy")) this.#moves++;
 		if (!sameRunNow) seen.run = run;
 		if (!sameModel(seen.model, model)) seen.model = model;
-		Object.assign(seen, { observed: true, topLevel, lastActivityAt, answeredAt, info: undefined });
+		Object.assign(seen, { observed: true, topLevel, lastActivityAt, lastMessageAt, answeredAt, info: undefined });
 		this.changed();
 	}
 
@@ -357,7 +369,7 @@ export class Reporter {
 			if (!seen.observed || seen.location?.moves !== this.#moves) return undefined;
 			if (seen.run.kind === "busy") busy++;
 			if (seen.topLevel) {
-				lastMessageAt = latest(lastMessageAt, seen.lastActivityAt);
+				lastMessageAt = latest(lastMessageAt, seen.lastMessageAt);
 				answeredAt = latest(answeredAt, seen.answeredAt);
 			}
 			seen.info ??= {
