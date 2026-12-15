@@ -6,8 +6,8 @@
 # app's own commit, installed and built (`npm ci --ignore-scripts`, `npm run hydrate:model-data`, `npm run build`): the
 # probe, p4's socket client and the release test come from the checkout, so a checkout of another commit (by
 # build.json) is refused, and for a release (a team) also one with changes, or an app built with them; the release test
-# reaches pi-ai's built `dist/utils/` through Durable, which has no source export (payload.sh's release build leaves it
-# behind locally, a fresh checkout lacks it).
+# reaches pi-ai's built `dist/utils/` through Durable, which has no source export (the release build of p4's build,
+# `pieces:p4:local`, leaves it behind locally, a fresh checkout lacks it).
 #
 #   0. the app's seal is valid and its bundle id is Config/App.xcconfig's; each file of the payload's code
 #      (scripts/pins/payload-code.txt's, each there and of its one architecture) is valid, with sign-app.sh's identifier
@@ -288,8 +288,8 @@ echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted
 #   which macOS lacks, until the test support finds them on macOS too (written up for Mario on ERNDL-1376). Step 3
 #   checks what it checks.
 # - "under a nested install too" installs the release again from its tarballs with npm: a test of npm's layouts, not
-#   of this install. Neither is here: the tarballs are removed after the build (payload.sh), and the bare PATH has no
-#   npm.
+#   of this install. Neither is here: the tarballs are removed after the build (install-pieces.ts), and the bare PATH
+#   has no npm.
 (cd "$p4_dir" && bounded 1800 env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" \
 	TMPDIR="$work/tmp" P4_RELEASE="$copy/p4" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
 	--test-concurrency=1 --test-timeout=900000 --test-force-exit \

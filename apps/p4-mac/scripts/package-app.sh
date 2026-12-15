@@ -1,8 +1,10 @@
 #!/bin/bash
-# Builds Pi.app as it ships, locally (ERNDL-1375): the payload, the unsigned app, its signature from the inside out and
-# the smoke test, one script each, in the order CI's jobs run them (ERNDL-1089); then the app starting its own Pi end to
-# end (the PackagedApp test plan, AppTests/LaunchTests.swift's start test, ERNDL-1198: it takes the screen briefly).
-# scripts/dmg.sh packs the result.
+# Builds Pi.app as it ships, locally (ERNDL-1375): this commit's p4 build (`npm run pieces:p4:local`, as CI's p4-build
+# job makes it, without its trial), the payload assembled from it, the unsigned app, its signature from the inside out
+# and the smoke test, one script each, in the order CI's jobs run them (ERNDL-1089); then the app starting its own Pi
+# end to end (the PackagedApp test plan, AppTests/LaunchTests.swift's start test, ERNDL-1198: it takes the screen
+# briefly). scripts/dmg.sh packs the result. The build goes into a folder of this run's own in $TMPDIR, removed at the
+# end; it needs what the README's "Package" names.
 #
 #   ./scripts/package-app.sh   signed by the identity scripts/release-env.sh names (the environment, else .env), ad hoc
 #                              without one
@@ -18,7 +20,10 @@ set -euo pipefail
 	exit 1
 }
 cd "$(dirname "$0")/.."
-./scripts/payload.sh
+build="$(mktemp -d "${TMPDIR:-/tmp}/p4-mac-build-XXXXXX")"
+trap 'rm -rf "$build"' EXIT
+(cd ../.. && npm run pieces:p4:local -- --out "$build")
+./scripts/payload.sh "$build"
 ./scripts/build-app.sh
 ./scripts/sign-app.sh build/Pi.app
 ./scripts/smoke-app.sh build/Pi.app

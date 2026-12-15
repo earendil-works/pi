@@ -13,8 +13,8 @@
 #      scripts/payload-code.sh checks first that each listed file is a Mach-O file of its architecture and that no other
 #      Mach-O file is in the payload, found by content whatever its mode or name: this is the allowlist of CI's release
 #      job (ERNDL-1089), so a build job that added a binary gets nothing signed, and native code nobody listed is never
-#      shipped unsigned. A listed file's bytes are pinned for Node and pi-env's daemons (above); esbuild is signed as
-#      npm installed it;
+#      shipped unsigned. A listed file's bytes are pinned for Node and pi-env's daemons (above); esbuild is the Node
+#      piece's binary, which p4's build checked against the lock's integrity (apps/p4/scripts/install-pieces.ts);
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;

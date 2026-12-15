@@ -129,17 +129,20 @@ Until the page-shown signpost comes, the start test prints one page-shown time f
 ## Package
 
 ```sh
-scripts/package-app.sh       # build/Pi.app as it ships: payload, unsigned build, signature, smoke test
+scripts/package-app.sh       # build/Pi.app as it ships: p4's build, payload, unsigned app, signature, smoke test
 scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 100 MB
 ```
 
-It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Xcode,
-perl, the npm registry and nodejs.org (Node's archive, kept in `build/cache/`), and in `packages/env/bin/` the daemons
-of the pi-env release `scripts/pins/pi-env-daemons.txt` pins (every file by sha256), which `release:p4:local` requires
-and ships: `npm pack @earendil-works/pi-env@<version>`, then the tarball's `package/bin/` into `packages/env/bin/`, each
-file mode 0755. `payload.sh` and `sign-app.sh` refuse any other daemon. The pinned release need not be the checkout's
-pi-env version: every release bumps that before its daemons are on npm, and the daemons speak a versioned protocol. The
-pins move by hand, when the app should get newer daemons (the list's header says how).
+It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Node 26 on
+the `PATH`, Xcode, perl, jq, nodejs.org (the official Node archives of the four platforms with a Node piece) and the npm
+registry (esbuild's packages of those platforms and the pinned pi-env release), downloads kept in
+`$TMPDIR/p4-pieces-cache/`. `release:p4:local` refuses to build without every system's daemon in `packages/env/bin/`,
+but those do not ship: they need only be there, as CI puts them there (`npm pack @earendil-works/pi-env@<version>`
+of the pinned release, then the tarball's `package/bin/` into `packages/env/bin/`, each file mode 0755). The app ships
+the pi-env pieces `pieces:p4:local` makes of the release `scripts/pins/pi-env-daemons.txt` pins, every file checked
+against the list, and `sign-app.sh` refuses any other daemon. The pinned release need not be the checkout's pi-env
+version: every release bumps that before its daemons are on npm, and the daemons speak a versioned protocol. The pins
+move by hand, when the app should get newer daemons (the list's header says how).
 
 Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
 the kind of certificate, which `p4-mac-release.yml` sets from its `RELEASE_TEAM` and `RELEASE_IDENTITY` (ERNDL-1089)
@@ -161,12 +164,18 @@ release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326
 update channel in the environment, `PI_FEED_URL` and `PI_SPARKLE_PUBLIC_KEY`, for the build, which puts them into the
 app, and for the signature, which checks them ("Updates").
 
-The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` runs
-four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp` test plan ("Starting the Pi", below):
+The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` builds
+this commit's p4, then runs four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp` test plan
+("Starting the Pi", below):
 
-- `scripts/payload.sh` builds the payload: Node v26.13.1, the official build checked against its pinned sha256
-  (`scripts/pins/pins.env`); the `node_modules` of `npm run release:p4:local`'s isolated install, built by that Node
-  (p4, its dependencies, esbuild, pi-env with every system's daemon); and `build.json`, which build this is.
+- `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds p4 as CI's `p4-build` job does, into a
+  temporary folder: the pieces of the command-line install and their manifest (`apps/p4/docs/install.md`, "The
+  pieces"), the p4 piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the smoke
+  test runs that against the app. It makes every platform's pieces, about 272 MB, where the app takes three kinds.
+- `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
+  v26.13.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the p4
+  piece's `node_modules` (p4, its dependencies, esbuild) with its links replaced by what they name, every pi-env
+  piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
   `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's

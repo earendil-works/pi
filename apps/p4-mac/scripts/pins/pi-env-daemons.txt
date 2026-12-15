@@ -1,11 +1,12 @@
 # pi-env's daemons the payload ships (ERNDL-1376): `version <version>`, the pi-env release they come from (CI fetches
 # it), then the output of scripts/pi-env-daemons.sh for that release, every file of its bin/ with its sha256 and mode
-# 755. release:p4:local ships whatever packages/env/bin/ holds, and the release job (ERNDL-1089) trusts its checkout,
-# never the build job: payload.sh and sign-app.sh compare the daemons with this list, so a daemon of another build or
-# system, or one that cannot run, is never signed or shipped. The checkout's pi-env version is not compared: every
-# release bumps it before its daemons are on npm, and the daemons speak a versioned protocol (pi-env's
-# docs/protocol.md). Also read by scripts/contents.ts, apps/p4/scripts/install-pieces.ts and, for the version,
-# p4-mac-build.yml and p4-mac-release.yml. The pins move by hand, when the app should get newer daemons:
+# 755. p4's build makes its pi-env pieces of that release, checked against this list
+# (apps/p4/scripts/install-pieces.ts), and the release job (ERNDL-1089) trusts its checkout, never the build job:
+# sign-app.sh compares the payload's daemons with this list again, so a daemon of another build or system, or one that
+# cannot run, is never signed or shipped. The checkout's pi-env version is not compared: every release bumps it before
+# its daemons are on npm, and the daemons speak a versioned protocol (pi-env's docs/protocol.md). Also read by
+# scripts/contents.ts and, for the version, by p4-build.yml, which puts that release's daemons into packages/env/bin/
+# for release:p4:local. The pins move by hand, when the app should get newer daemons:
 #   npm pack @earendil-works/pi-env@<version>, unpack it, then ./scripts/pi-env-daemons.sh <unpacked>/package
 version 1.9.0
 folder 755 bin/
