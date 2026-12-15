@@ -17,8 +17,10 @@ export type HostProbe = {
 	readonly name: "page" | "server" | "worker";
 	/** The facet kind this host evaluates. */
 	readonly kind: FacetKind;
-	/** The host's tokens of the run, garbage collected first. */
+	/** The host's tokens of the run, garbage collected first: what the check reads. */
 	tokens(): Promise<TokenState[]>;
+	/** The host's tokens of the run as they are, no garbage collected: what waiting for a new generation reads. */
+	peek(): Promise<TokenState[]>;
 	/** Writes the host's heap snapshot to `path`. */
 	snapshot(path: string): Promise<void>;
 };
@@ -34,6 +36,7 @@ export function pageHost(page: OpenedPage, heap: DevToolsHeap, run: string): Hos
 			await heap.collect();
 			return heap.evaluate<TokenState[]>(tokensExpression(run));
 		},
+		peek: () => heap.evaluate<TokenState[]>(tokensExpression(run)),
 		snapshot: (path) => heap.snapshot(path),
 	};
 }
@@ -56,6 +59,7 @@ export function serverHost(run: string): HostProbe {
 			await collect();
 			return tokenStates(run);
 		},
+		peek: async () => tokenStates(run),
 		snapshot: async (path) => {
 			await collect();
 			writeHeapSnapshot(path);
@@ -75,6 +79,7 @@ export async function workerHost(
 		name: "worker",
 		kind: "worker",
 		tokens: async () => (await ref.tokens(context)).filter((state) => state.run === run),
+		peek: async () => (await ref.peek(context)).filter((state) => state.run === run),
 		snapshot: async (path) => {
 			await ref.snapshot(path, context);
 		},

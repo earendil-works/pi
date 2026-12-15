@@ -8,7 +8,7 @@
 // whose `hsTokenName` is `tokenName(...)`).
 
 import { cp, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { discoverPlugins } from "@earendil-works/chord/plugins";
 import { KINDS } from "../../../../app.ts";
@@ -63,13 +63,7 @@ export async function copyBuiltIns(temp: string): Promise<string> {
 export async function copyPlugins(dirs: readonly string[], root: string): Promise<string[]> {
 	const copies: string[] = [];
 	for (const dir of dirs) {
-		const copy = join(
-			root,
-			dir
-				.replace(/[/\\]+$/, "")
-				.split(/[/\\]/)
-				.at(-1)!,
-		);
+		const copy = join(root, basename(dir));
 		await cp(dir, copy, { recursive: true, filter: (source) => !inTests(dir, source) });
 		copies.push(copy);
 	}

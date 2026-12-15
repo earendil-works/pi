@@ -3,11 +3,15 @@
 // reclaimed by the GC; design §21). The plugins under test are copied and every facet file of theirs that Chord's
 // discovery finds ends with a generation token (`generations.ts`); a real server, a session's worker and one page
 // document run them. The first load must succeed with every generation 0 alive. Each apply edits the marked facets;
-// the server and the workers run the new code once the apply resolves, the page once it took the published scripts
-// (or failed: a page error, which keeps the plugin on its old code there); then the page is idle, every host's garbage
-// is collected and checked at once: every current generation alive, every replaced or removed one gone. A retained one
-// is reported with its retaining path from that host's heap snapshot (`heap-snapshot.ts`). A stopped rollout, or a
-// generation a host neither runs nor keeps for a reported failure, ends the run at once, rejecting with the report.
+// each host's outcome is its own: the server's and the session worker's reload reports and the page's publication
+// (the rollout's steps `server`, `workers`, `web`), and the page client's reports of the plugins it kept on their old
+// code (`devtools-heap.ts`). A plugin a host kept is expected on its old generation there, the rejected one counting as
+// replaced; every other edited facet on its new one. The server and the worker run what they will once the apply
+// resolved, the page once it took the scripts or reported a failure; then the page is idle, every host's garbage is
+// collected and checked at once: every expected generation alive, every other one gone. A retained one is reported
+// with its retaining path from that host's heap snapshot (`heap-snapshot.ts`). A stopped rollout, a host outcome the
+// probe can't place, or an expected generation a host doesn't run ends the run at once: it rejects with an Error
+// carrying the report's text.
 //
 // Lanes: `together` edits every marked facet per apply and tours the page between (`tour.ts`); `idle` the same with no
 // tour (readers that never render again); `alone` applies one plugin at a time, the others untouched (a kept plugin or
@@ -34,7 +38,7 @@ import { TEST_MODEL_PROVIDER, testModelProvider } from "../test-model-provider.t
 import type { TestServer } from "../test-server.ts";
 import { thingsStore } from "../things-store.ts";
 import { within } from "../waits.ts";
-import { DevToolsHeap } from "./devtools-heap.ts";
+import { DevToolsHeap, type PageFailure } from "./devtools-heap.ts";
 import {
 	copyBuiltIns,
 	copyPlugins,
@@ -51,7 +55,7 @@ import {
 } from "./generations.ts";
 import { nodesByStringProperty, readHeapSnapshot, retainingPaths } from "./heap-snapshot.ts";
 import { type HostProbe, pageHost, serverHost, workerHost } from "./hosts.ts";
-import { answerText, type HotSwapTarget, idle, tour } from "./tour.ts";
+import { answerText, type HotSwapTarget, idle, type TourWorld, tour } from "./tour.ts";
 
 /** The probe plugin: the map app the tour reads, a session worker's tokens and heap. */
 const HOT_SWAP_PROBE = join(ROOT, "src", "api", "v1", "testing", "hot-swap", "plugin");
@@ -118,8 +122,6 @@ export type HotSwapRetained = {
 /** What a probe found. */
 export type HotSwapReport = {
 	readonly retained: readonly HotSwapRetained[];
-	/** Current generations a host does not run (neither the new one nor, after a reported failure, the old one). */
-	readonly notAdopted: readonly string[];
 	/** Each apply's failures (a plugin kept on its old code), `<step>: <where>: <plugin or host>: <error>`. */
 	readonly applyFailures: readonly string[];
 	/** The marked facets, `<plugin>/<kind>`. */
@@ -131,8 +133,8 @@ export type HotSwapReport = {
 };
 
 /**
- * Runs the probe in `options.lane` over `options.plugins` and reports what it found; a test asserts `retained`,
- * `notAdopted` and `applyFailures` empty. Rejects, with the report, when the run cannot go on (see the file head).
+ * Runs the probe in `options.lane` over `options.plugins` and reports what it found; a test asserts `retained` and
+ * `applyFailures` empty. Rejects with an Error carrying the report's text when the run can't go on (the file head).
  */
 export function hotSwapProbe(options: HotSwapProbeOptions, context: Context): Promise<HotSwapReport> {
 	return hotSwapRun(options, context);
@@ -140,107 +142,168 @@ export function hotSwapProbe(options: HotSwapProbeOptions, context: Context): Pr
 
 /** `hotSwapProbe` with p4's own run options (`HotSwapRunOptions`). */
 export async function hotSwapRun(options: HotSwapRunOptions, context: Context): Promise<HotSwapReport> {
-	const run = randomUUID();
-	const kinds = options.kinds ?? FACET_KINDS;
-	const ends: (() => Promise<void> | void)[] = [];
-	const temp = options.temp ?? tmpdir();
-	try {
-		// Snapshots go to `out`, else to a folder of the run's own, removed at its end.
-		const out = options.out;
-		if (out !== undefined) await mkdir(out, { recursive: true });
-		const snapshots = out ?? (await mkdtemp(join(temp, "p4-hot-swap-snapshots-")));
-		if (out === undefined) ends.push(() => removeTree(snapshots));
-		const builtIn = options.builtIns === "marked" ? await copyBuiltIns(temp) : undefined;
-		if (builtIn !== undefined) ends.push(() => removeTree(builtIn));
-		const pluginsRoot = await mkdtemp(join(temp, "p4-hot-swap-plugins-"));
-		ends.push(() => removeTree(pluginsRoot));
-		const copies = await copyPlugins(options.plugins ?? [], pluginsRoot);
-		const discovered: Discovered[] = [await discover(pluginsRoot, kinds, context)];
-		if (builtIn !== undefined) discovered.push(await discover(builtIn, kinds, context));
-		const files = markedFiles(discovered, options.unmarked ?? {});
-		const removed = removedPlugins(discovered[0]!, options.remove ?? []);
-		const folder = await realpath(await mkdtemp(join(temp, "p4-hot-swap-folder-")));
-		ends.push(() => removeTree(folder));
-		const state = new ProbeRun(run, files, options.edit, { snapshots, report: out }, options.keepSnapshots === true);
-		ends.push(() => releaseTokens(run));
-		await state.mark(files, 0);
-		const applies = options.applies ?? 3;
-		const groups: readonly (readonly string[] | undefined)[] =
-			options.lane === "alone"
-				? (options.alone ?? [...new Set(files.map((file) => file.plugin))]).map((plugin) => [plugin])
-				: [undefined];
-		for (const group of groups) {
-			if (group !== undefined && !files.some((file) => group.includes(file.plugin))) {
-				throw new Error(`hotSwapProbe: no marked facet of ${group.join(", ")} to apply`);
-			}
-		}
-		// One agent turn per tour: the first, and one after each apply unless the lane is idle.
-		const tours = 1 + (options.lane === "idle" ? 0 : applies * groups.length);
-		let made: HotSwapMade | undefined;
-		const page = await openPage(
-			{
-				plugins: [TEST_MODEL_PROVIDER, HOT_SWAP_PROBE, ...copies],
-				...(builtIn === undefined ? {} : { builtIn }),
-				viewport: options.viewport ?? DESKTOP,
-				as: async (server, ctx) => {
-					made = await makeWorld(server, folder, tours, ctx);
-					return { kind: "person", person: made.owner, name: "Anna" };
-				},
-			},
-			context,
+	const applies = options.applies ?? 3;
+	if (!Number.isInteger(applies) || applies < 1) {
+		throw new Error(
+			`hotSwapProbe: applies is a positive whole number, not ${applies}: a run that applies nothing proves nothing`,
 		);
-		ends.push(() => page.close(context));
-		const world = made!;
-		const heap = await DevToolsHeap.open(page.browser);
-		ends.push(() => heap.close());
-		// The sign-in page loads no plugins: the session's app page does. From here on one document.
-		await page.open(`/w/${world.pi}/${world.project}/${world.session}?app=pi.coding.app`);
-		const hosts: HostProbe[] = [pageHost(page, heap, run)];
-		if (kinds.includes("server")) hosts.push(serverHost(run));
-		if (kinds.includes("worker"))
-			hosts.push(await workerHost(page.server.host, sessionOf(world.session), run, context));
-		state.hosts = hosts;
-		await state.adopt("first load", page, new Map(files.map((file) => [keyOf(file), 0])), new Set(), 0);
-		if (page.server.errors.length > 0) {
-			throw new Error(
-				`hotSwapProbe: the first load failed on the server: ${page.server.errors.map(String).join("; ")}`,
-			);
-		}
-		await page.browser.evaluate("void (window.__hotSwapDocument = true)");
-		const tourWorld = {
-			page,
-			session: [world.pi, world.project, world.session] as const,
-			targets: [
-				{ path: `/w/${world.pi}/p/${world.owner}` },
-				...((await options.targets?.(page.server, world, context)) ?? []),
-			],
-		};
-		const tourOnce = async () => {
-			state.toured.push(...(await tour(tourWorld, ++state.turns, (where) => state.sameDocument(page, where))));
-		};
-		await tourOnce();
-		for (const group of groups) {
-			const edited = group === undefined ? files : files.filter((file) => group.includes(file.plugin));
-			for (let apply = 1; apply <= applies; apply++) {
-				const step = `${group === undefined ? "" : `${group.join(",")} `}apply ${apply}`;
-				await state.apply(edited, step, page, context);
-				await state.check(step, page);
-				await options.afterStep?.(page, step);
-				if (options.lane !== "idle") await tourOnce();
-			}
-		}
-		if (removed.folders.length > 0) {
-			for (const name of removed.folders) await rm(join(pluginsRoot, name), { recursive: true, force: true });
-			state.remove(removed.plugins);
-			await state.apply([], "removal", page, context);
-			await state.check("removal", page);
-			await options.afterStep?.(page, "removal");
-		}
-		await state.sameDocument(page, "the end");
-		return await state.report(options.lane);
+	}
+	const ends: (() => Promise<void> | void)[] = [];
+	try {
+		const setup = await prepare(options, ends, context);
+		const world = await openWorld(options, setup, ends, context);
+		await walk(options, setup, world, applies, context);
+		return await setup.state.report(options.lane);
 	} finally {
 		await endAll(ends.reverse());
 	}
+}
+
+/** What a run prepared before the page opens: its copies and folders, what it marks, removes and applies. */
+type Setup = {
+	readonly state: ProbeRun;
+	readonly files: readonly FacetFile[];
+	readonly kinds: readonly FacetKind[];
+	readonly pluginsRoot: string;
+	readonly copies: readonly string[];
+	readonly builtIn: string | undefined;
+	readonly folder: string;
+	readonly removed: { readonly folders: readonly string[]; readonly plugins: readonly string[] };
+	/** The plugins each round of applies edits: every marked one at once, or (`alone`) one at a time. */
+	readonly groups: readonly (readonly string[] | undefined)[];
+};
+
+/**
+ * Copies the plugins (and the built-ins when marked) into the run's folders, discovers and marks generation 0, and
+ * resolves what the run removes and applies; each folder made is removed by `ends`.
+ */
+async function prepare(
+	options: HotSwapRunOptions,
+	ends: (() => Promise<void> | void)[],
+	context: Context,
+): Promise<Setup> {
+	const run = randomUUID();
+	const kinds = options.kinds ?? FACET_KINDS;
+	const temp = options.temp ?? tmpdir();
+	// Snapshots go to `out`, else to a folder of the run's own.
+	const out = options.out;
+	if (out !== undefined) await mkdir(out, { recursive: true });
+	const snapshots = out ?? (await mkdtemp(join(temp, "p4-hot-swap-snapshots-")));
+	if (out === undefined) ends.push(() => removeTree(snapshots));
+	const builtIn = options.builtIns === "marked" ? await copyBuiltIns(temp) : undefined;
+	if (builtIn !== undefined) ends.push(() => removeTree(builtIn));
+	const pluginsRoot = await mkdtemp(join(temp, "p4-hot-swap-plugins-"));
+	ends.push(() => removeTree(pluginsRoot));
+	const copies = await copyPlugins(options.plugins ?? [], pluginsRoot);
+	const discovered: Discovered[] = [await discover(pluginsRoot, kinds, context)];
+	if (builtIn !== undefined) discovered.push(await discover(builtIn, kinds, context));
+	const files = markedFiles(discovered, options.unmarked ?? {});
+	const removed = removedPlugins(discovered[0]!, options.remove ?? []);
+	const folder = await realpath(await mkdtemp(join(temp, "p4-hot-swap-folder-")));
+	ends.push(() => removeTree(folder));
+	const groups =
+		options.lane === "alone"
+			? (options.alone ?? [...new Set(files.map((file) => file.plugin))]).map((plugin) => [plugin])
+			: [undefined];
+	for (const group of groups) {
+		if (group !== undefined && !files.some((file) => group.includes(file.plugin))) {
+			throw new Error(`hotSwapProbe: no marked facet of ${group.join(", ")} to apply`);
+		}
+	}
+	const state = new ProbeRun(run, files, options.edit, { snapshots, report: out }, options.keepSnapshots === true);
+	ends.push(() => releaseTokens(run));
+	await state.mark(files, 0);
+	return { state, files, kinds, pluginsRoot, copies, builtIn, folder, removed, groups };
+}
+
+/** The opened world: the page, its heap session, the hosts read, what the probe made, the tour's places. */
+type OpenedWorld = { readonly page: OpenedPage; readonly heap: DevToolsHeap; readonly tour: TourWorld };
+
+/**
+ * Opens the server and the page on the copies, the hosts read (the page, the server, the session's worker), checks the
+ * first load ran every generation 0, and marks the one document the run keeps.
+ */
+async function openWorld(
+	options: HotSwapRunOptions,
+	setup: Setup,
+	ends: (() => Promise<void> | void)[],
+	context: Context,
+): Promise<OpenedWorld> {
+	const { state, kinds } = setup;
+	// One agent turn per tour: the first, and one after each apply unless the lane is idle.
+	const tours = 1 + (options.lane === "idle" ? 0 : (options.applies ?? 3) * setup.groups.length);
+	let made: HotSwapMade | undefined;
+	const page = await openPage(
+		{
+			plugins: [TEST_MODEL_PROVIDER, HOT_SWAP_PROBE, ...setup.copies],
+			...(setup.builtIn === undefined ? {} : { builtIn: setup.builtIn }),
+			viewport: options.viewport ?? DESKTOP,
+			as: async (server, ctx) => {
+				made = await makeWorld(server, setup.folder, tours, ctx);
+				return { kind: "person", person: made.owner, name: "Anna" };
+			},
+		},
+		context,
+	);
+	ends.push(() => page.close(context));
+	const world = made!;
+	const heap = await DevToolsHeap.open(page.browser);
+	ends.push(() => heap.close());
+	// The sign-in page loads no plugins: the session's app page does. From here on one document.
+	await page.open(`/w/${world.pi}/${world.project}/${world.session}?app=pi.coding.app`);
+	const hosts: HostProbe[] = [pageHost(page, heap, state.run)];
+	if (kinds.includes("server")) hosts.push(serverHost(state.run));
+	if (kinds.includes("worker"))
+		hosts.push(await workerHost(page.server.host, sessionOf(world.session), state.run, context));
+	state.hosts = hosts;
+	state.session = sessionOf(world.session);
+	await state.firstLoad(page, heap);
+	await page.browser.evaluate("void (window.__hotSwapDocument = true)");
+	const tourWorld: TourWorld = {
+		page,
+		session: [world.pi, world.project, world.session],
+		targets: [
+			{ path: `/w/${world.pi}/p/${world.owner}` },
+			...((await options.targets?.(page.server, world, context)) ?? []),
+		],
+	};
+	return { page, heap, tour: tourWorld };
+}
+
+/** Tours, then the lane's applies (each checked, the page toured after unless idle), then the removals. */
+async function walk(
+	options: HotSwapRunOptions,
+	setup: Setup,
+	world: OpenedWorld,
+	applies: number,
+	context: Context,
+): Promise<void> {
+	const { state, files } = setup;
+	const { page, heap } = world;
+	const tourOnce = async () => {
+		state.toured.push(...(await tour(world.tour, ++state.turns, (where) => state.sameDocument(page, where))));
+	};
+	await tourOnce();
+	await options.afterStep?.(page, "first load");
+	for (const group of setup.groups) {
+		const edited = group === undefined ? files : files.filter((file) => group.includes(file.plugin));
+		for (let apply = 1; apply <= applies; apply++) {
+			const step = `${group === undefined ? "" : `${group.join(",")} `}apply ${apply}`;
+			await state.apply(edited, step, page, heap, context);
+			await state.check(step, page);
+			await options.afterStep?.(page, step);
+			if (options.lane !== "idle") await tourOnce();
+		}
+	}
+	if (setup.removed.folders.length > 0) {
+		for (const name of setup.removed.folders)
+			await rm(join(setup.pluginsRoot, name), { recursive: true, force: true });
+		state.remove(setup.removed.plugins);
+		await state.apply([], "removal", page, heap, context);
+		await state.check("removal", page);
+		await options.afterStep?.(page, "removal");
+	}
+	await state.sameDocument(page, "the end");
 }
 
 /** Runs each end, all of them whatever one throws; throws the first failure once all ran. */
@@ -310,16 +373,23 @@ async function makeWorld(server: TestServer, folder: string, tours: number, cont
 	}, context);
 }
 
+/** What one host's apply came to: a failure of the whole host, and the plugins it kept on their old code, with why. */
+type Outcome = { readonly whole: string | undefined; readonly plugins: ReadonlyMap<string, string> };
+
+/** No failure on a host. */
+const CLEAN: Outcome = { whole: undefined, plugins: new Map() };
+
 /** One probe run's state: the generations each marked facet should run, what was found, the hosts. */
 class ProbeRun {
-	readonly #run: string;
+	/** This run's id, in every token it writes. */
+	readonly run: string;
 	readonly #files: readonly FacetFile[];
 	readonly #edit: HotSwapRunOptions["edit"];
 	/** Where snapshots are written, and the report when the run was given a folder for it. */
 	readonly #out: { readonly snapshots: string; readonly report: string | undefined };
 	/** Whether the snapshots stay once read. */
 	readonly #keep: boolean;
-	/** The generation each marked facet runs now (`<plugin>/<kind>`), as the hosts showed it. */
+	/** The generation each marked facet runs now (`<plugin>/<kind>`), as its host showed it. */
 	readonly #current = new Map<string, number>();
 	/** The generation last written into each marked facet: an apply writes the next. */
 	readonly #written = new Map<string, number>();
@@ -327,12 +397,15 @@ class ProbeRun {
 	readonly #originals = new Map<string, string>();
 	/** The plugins removed: none of their generations may live. */
 	readonly #removed = new Set<string>();
+	/** What a stopped run could not place, for its report. */
+	readonly #notAdopted: string[] = [];
 	#snapshots = 0;
 	hosts: readonly HostProbe[] = [];
+	/** The session whose worker is read: the workers step's host of that name is the worker's. */
+	session: string | undefined;
 	turns = 0;
 	readonly toured: string[] = [];
 	readonly retained: HotSwapRetained[] = [];
-	readonly notAdopted: string[] = [];
 	readonly applyFailures: string[] = [];
 	readonly steps: string[] = [];
 
@@ -343,7 +416,7 @@ class ProbeRun {
 		out: { readonly snapshots: string; readonly report: string | undefined },
 		keep: boolean,
 	) {
-		this.#run = run;
+		this.run = run;
 		this.#files = files;
 		this.#edit = edit;
 		this.#out = out;
@@ -361,7 +434,7 @@ class ProbeRun {
 		await markGeneration(
 			files,
 			gen,
-			this.#run,
+			this.run,
 			edit === undefined ? undefined : (file) => edit(file, gen, this.#originals.get(file.path)!),
 		);
 		for (const file of files) this.#written.set(keyOf(file), gen);
@@ -373,98 +446,156 @@ class ProbeRun {
 	}
 
 	/**
-	 * Edits `files` to their next generation and applies; a stopped rollout ends the run. Each host's failures are kept
-	 * (a whole host failing is a failure of every plugin there); then every host must run each edited facet's new
-	 * generation, or keep its old one for a failure (`adopt`), and the page is idle.
+	 * The first load: every host runs every generation 0, with no failure on the server or reported by the page's client
+	 * (a plugin left out at load has no old code to keep); else the run ends.
 	 */
-	async apply(files: readonly FacetFile[], step: string, page: OpenedPage, context: Context): Promise<void> {
+	async firstLoad(page: OpenedPage, heap: DevToolsHeap): Promise<void> {
+		const expected = new Map(this.#files.map((file) => [keyOf(file), 0]));
+		for (const host of this.hosts) {
+			const wanted = this.#wanted(host);
+			let states = await host.peek();
+			while (host.kind === "web" && heap.heard === 0 && !wanted.every((file) => runs(states, file, 0))) {
+				await nextTurn();
+				states = await host.peek();
+			}
+			const failures = host.kind === "web" ? await heap.failures(0) : [];
+			const lost = wanted.filter((file) => !runs(states, file, 0)).map((file) => `${host.name} ${keyOf(file)}#0`);
+			if (failures.length > 0 || lost.length > 0) {
+				this.applyFailures.push(...failures.map((failure) => `first load: page: ${failure.text}`));
+				await this.#stop("first load", lost);
+			}
+		}
+		if (page.server.errors.length > 0) {
+			this.applyFailures.push(...page.server.errors.map((error) => `first load: server: ${String(error)}`));
+			await this.#stop("first load", []);
+		}
+		for (const [key, gen] of expected) this.#current.set(key, gen);
+		await idle(page);
+	}
+
+	/**
+	 * Edits `files` to their next generation and applies; a stopped rollout, or a host outcome the probe can't place,
+	 * ends the run. Then every host must run each facet's expected generation: the new one, or the old one where that
+	 * host kept the plugin for a reported failure (`#adopt`); then the page is idle.
+	 */
+	async apply(
+		files: readonly FacetFile[],
+		step: string,
+		page: OpenedPage,
+		heap: DevToolsHeap,
+		context: Context,
+	): Promise<void> {
 		const next = new Map<string, number>();
 		for (const file of files) next.set(keyOf(file), (this.#written.get(keyOf(file)) ?? 0) + 1);
 		for (const file of files) await this.mark([file], next.get(keyOf(file))!);
-		const errors = page.browser.errors.length;
+		const heard = heap.heard;
 		const result = await page.server.apply(context);
-		const failed = new Set<string>();
-		let wholeHost = false;
+		const outcomes = new Map<HostProbe["name"], Outcome>();
 		for (const { name, hosts } of result.steps) {
 			for (const host of hosts) {
-				if (host.kind !== "reloaded") {
-					wholeHost = true;
-					this.applyFailures.push(`${step}: ${name} ${host.host}: ${host.kind}`);
-					continue;
+				const probe = this.#hostOf(name, host.host);
+				if (probe === undefined) {
+					this.applyFailures.push(
+						`${step}: ${name} ${host.host}: an outcome the probe can't place (${host.kind})`,
+					);
+					await this.#stop(step, []);
 				}
-				for (const { plugin, error } of host.report.failed) {
-					this.applyFailures.push(`${step}: ${name} ${host.host}: ${plugin}: ${String(error)}`);
-					failed.add(plugin);
-				}
+				const outcome: Outcome =
+					host.kind === "reloaded"
+						? {
+								whole: undefined,
+								plugins: new Map(host.report.failed.map(({ plugin, error }) => [plugin, String(error)])),
+							}
+						: { whole: host.kind === "failed" ? String(host.error) : host.kind, plugins: new Map() };
+				outcomes.set(probe!, outcome);
 			}
 		}
 		if (result.stopped !== undefined) {
 			this.applyFailures.push(
 				`${step}: the rollout stopped at ${result.stopped.step}: ${String(result.stopped.error)}`,
 			);
-			throw new Error(`hotSwapProbe: ${step}: the rollout stopped\n\n${await this.text("stopped")}`);
+			await this.#stop(step, []);
 		}
-		const expected = new Map(this.#current);
-		for (const [key, gen] of next) expected.set(key, gen);
-		await this.adopt(step, page, expected, wholeHost ? new Set(files.map((file) => file.plugin)) : failed, errors);
+		for (const host of this.hosts)
+			await this.#adopt(step, host, files, next, outcomes.get(host.name) ?? CLEAN, heap, heard);
+		await idle(page);
 	}
 
 	/**
-	 * Takes `expected` as each host's current generations where the host runs them. The server and the workers run what
-	 * they will once the apply resolved; the page once it took the published scripts or logged a failure after
-	 * `errorsFrom` (its client keeps a failing plugin's old code and reports it on its console). A facet a host doesn't
-	 * run the expected generation of, but its earlier one alive with its plugin among `failed` (or a page failure), stays
-	 * at its earlier one, recorded; anything else ends the run: the probe can't tell what that host runs.
+	 * Takes `host`'s expected generations of `edited` (`next`, or the current one where `outcome` or the page client's
+	 * reports since `heard` say the host kept the plugin) and checks the host runs every marked facet's expected one. The
+	 * page is waited for until it runs them or its client reported a failure; any other host already runs what it will.
 	 */
-	async adopt(
+	async #adopt(
 		step: string,
-		page: OpenedPage,
-		expected: ReadonlyMap<string, number>,
-		failed: ReadonlySet<string>,
-		errorsFrom: number,
+		host: HostProbe,
+		edited: readonly FacetFile[],
+		next: ReadonlyMap<string, number>,
+		outcome: Outcome,
+		heap: DevToolsHeap,
+		heard: number,
 	): Promise<void> {
-		for (const host of this.hosts) {
-			const wanted = this.#files.filter((file) => file.kind === host.kind && !this.#removed.has(file.plugin));
-			const runs = (states: readonly TokenState[], file: FacetFile, gen: number | undefined) =>
-				states.some((state) => matches(state, file, gen) && state.alive);
-			// Neither running the expected generation nor kept on its earlier one for a reported failure (yet).
-			const pending = (states: readonly TokenState[]) =>
-				wanted.some(
-					(file) =>
-						!runs(states, file, expected.get(keyOf(file))) &&
-						!(failed.has(file.plugin) && runs(states, file, this.#current.get(keyOf(file)))),
-				);
-			let states = await host.tokens();
-			// The page takes the published scripts after the apply: wait until it runs them, or logged a failure.
-			while (host.kind === "web" && page.browser.errors.length === errorsFrom && pending(states)) {
-				await nextTurn();
-				states = await host.tokens();
-			}
-			const pageFailed = host.kind === "web" && page.browser.errors.length > errorsFrom;
-			if (pageFailed) {
-				await idle(page);
-				states = await host.tokens();
-				const lines = page.browser.errors.slice(errorsFrom).join(" | ");
-				this.applyFailures.push(`${step}: page: ${lines}`);
-			}
-			const lost: string[] = [];
-			for (const file of wanted) {
-				const key = keyOf(file);
-				const gen = expected.get(key);
-				if (runs(states, file, gen)) {
-					this.#current.set(key, gen ?? 0);
-					continue;
+		const wanted = this.#wanted(host);
+		const ofHost = edited.filter((file) => file.kind === host.kind && !this.#removed.has(file.plugin));
+		const expected = (kept: (plugin: string) => string | undefined) =>
+			new Map(
+				wanted.map((file) => {
+					const key = keyOf(file);
+					const edits = ofHost.includes(file);
+					return [key, edits && kept(file.plugin) === undefined ? next.get(key)! : (this.#current.get(key) ?? 0)];
+				}),
+			);
+		const keptBy = (client: Outcome) => (plugin: string) =>
+			outcome.whole ?? outcome.plugins.get(plugin) ?? client.whole ?? client.plugins.get(plugin);
+		let client = CLEAN;
+		let states = await host.peek();
+		if (host.kind === "web") {
+			for (;;) {
+				client = outcomeOf(await heap.failures(heard));
+				const want = expected(keptBy(client));
+				if (wanted.every((file) => runs(states, file, want.get(keyOf(file))))) break;
+				if (client !== CLEAN && heap.heard > heard) {
+					// The client reported: what it reports is all it will; read once more after its reload settled.
+					states = await host.peek();
+					break;
 				}
-				const before = this.#current.get(key);
-				const kept = (failed.has(file.plugin) || pageFailed) && runs(states, file, before);
-				if (!kept) lost.push(`${host.name} ${key}#${gen}`);
-			}
-			if (lost.length > 0) {
-				this.notAdopted.push(...lost.map((each) => `${step}: ${each}`));
-				throw new Error(`hotSwapProbe: ${step}: not running ${lost.join(", ")}\n\n${await this.text("stopped")}`);
+				await nextTurn();
+				states = await host.peek();
 			}
 		}
-		await idle(page);
+		const kept = keptBy(client);
+		for (const file of ofHost) {
+			const why = kept(file.plugin);
+			if (why !== undefined) this.applyFailures.push(`${step}: ${host.name}: ${file.plugin}: ${why}`);
+		}
+		const want = expected(kept);
+		const lost = wanted
+			.filter((file) => !runs(states, file, want.get(keyOf(file))))
+			.map((file) => `${host.name} ${keyOf(file)}#${want.get(keyOf(file))}`);
+		if (lost.length > 0) await this.#stop(step, lost);
+		for (const [key, gen] of want) this.#current.set(key, gen);
+	}
+
+	/** The marked facets `host` evaluates, its removed plugins' left out. */
+	#wanted(host: HostProbe): FacetFile[] {
+		return this.#files.filter((file) => file.kind === host.kind && !this.#removed.has(file.plugin));
+	}
+
+	/**
+	 * The host a rollout step's host is: p4's steps are `server` (the server), `workers` (a worker, by its session) and
+	 * `web` (the page's scripts, published); `undefined` for any other (another session's worker, an unknown step).
+	 */
+	#hostOf(step: string, host: string): HostProbe["name"] | undefined {
+		if (step === "server" && host === "server") return "server";
+		if (step === "workers" && host === this.session) return "worker";
+		if (step === "web" && host === "web") return "page";
+		return undefined;
+	}
+
+	/** Ends the run: `lost` names what a host doesn't run; rejects with the report's text. */
+	async #stop(step: string, lost: readonly string[]): Promise<never> {
+		this.#notAdopted.push(...lost.map((each) => `${step}: ${each}`));
+		throw new Error(`hotSwapProbe: ${step}: the run can't go on\n\n${await this.text("stopped")}`);
 	}
 
 	/**
@@ -501,7 +632,6 @@ class ProbeRun {
 		const text = await this.text(lane);
 		return {
 			retained: this.retained,
-			notAdopted: this.notAdopted,
 			applyFailures: this.applyFailures,
 			marked: this.#files.map(keyOf),
 			toured: this.toured,
@@ -528,8 +658,8 @@ class ProbeRun {
 						"",
 					])),
 			"",
-			"## Not adopted",
-			...list(this.notAdopted),
+			"## Not running what they should",
+			...list(this.#notAdopted),
 			"",
 			"## Apply failures",
 			...list(this.applyFailures),
@@ -549,7 +679,7 @@ class ProbeRun {
 			await host.snapshot(snapshot);
 			const graph = await readHeapSnapshot(snapshot);
 			const tokens = nodesByStringProperty(graph, "hsTokenName");
-			const nodes = retired.map((state) => tokens.get(tokenName(this.#run, state.plugin, state.kind, state.gen)));
+			const nodes = retired.map((state) => tokens.get(tokenName(this.run, state.plugin, state.kind, state.gen)));
 			const known = nodes.filter((node) => node !== undefined);
 			const paths = retainingPaths(graph, known);
 			return nodes.map((node) => {
@@ -572,7 +702,21 @@ function keyOf(file: FacetFile): string {
 	return `${file.plugin}/${file.kind}`;
 }
 
-/** Whether `state` is `file`'s generation `gen`. */
-function matches(state: TokenState, file: FacetFile, gen: number | undefined): boolean {
-	return state.plugin === file.plugin && state.kind === file.kind && state.gen === gen;
+/** Whether `states` has `file`'s generation `gen` alive. */
+function runs(states: readonly TokenState[], file: FacetFile, gen: number | undefined): boolean {
+	return states.some(
+		(state) => state.plugin === file.plugin && state.kind === file.kind && state.gen === gen && state.alive,
+	);
+}
+
+/** The page client's failures as an outcome: an update that failed is the whole page's. */
+function outcomeOf(failures: readonly PageFailure[]): Outcome {
+	if (failures.length === 0) return CLEAN;
+	const whole = failures.find((failure) => failure.plugins === "all");
+	const plugins = new Map<string, string>();
+	for (const failure of failures) {
+		if (failure.plugins === "all") continue;
+		for (const plugin of failure.plugins) plugins.set(plugin, failure.text);
+	}
+	return { whole: whole?.text, plugins };
 }

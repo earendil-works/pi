@@ -15,12 +15,17 @@ const TokenStateSchema = obj({
 
 /**
  * Session `session`'s worker's heap (the server only): `tokens` collects garbage (a few rounds, a turn apart) and
- * answers the worker's generation tokens; `snapshot(path)` writes a heap snapshot to `path` and answers it.
+ * answers the worker's generation tokens; `peek` answers them as they are; `snapshot(path)` writes a heap snapshot to
+ * `path` and answers it.
  */
 export const WorkerHeap = hotSwapPlugin.remote("worker-heap", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
-	methods: { tokens: method(undefined, arr(TokenStateSchema)), snapshot: method(str(), str()) },
+	methods: {
+		tokens: method(undefined, arr(TokenStateSchema)),
+		peek: method(undefined, arr(TokenStateSchema)),
+		snapshot: method(str(), str()),
+	},
 });

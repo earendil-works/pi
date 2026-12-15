@@ -798,6 +798,8 @@ type Message = {
 
 /** A console call's argument as DevTools sends it: a value, or an object's description and preview. */
 type ConsoleArg = {
+	/** The argument's object in the session that heard it (an enabled Runtime's), to read more of it. */
+	readonly objectId?: string;
 	readonly value?: unknown;
 	readonly description?: string;
 	readonly preview?: { readonly properties?: readonly { readonly name: string; readonly value?: string }[] };

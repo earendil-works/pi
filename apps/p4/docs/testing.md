@@ -717,12 +717,15 @@ retained closure keeps its whole generation: a facet's files are one script with
 - it copies `plugins`, finds their facets as Chord's discovery does (every layout it accepts) and ends each facet file
   with a generation token (an object kept in the script's scope, held weakly by its host), and opens a real server, a
   session's worker and one page document; a run that marks nothing, or names a removal no copied folder is, is refused;
-- the first load must run every generation 0. Each apply edits the marked facets; the server and the worker run the new
-  code once the apply resolved, the page once it took the published scripts or logged a failure (its client keeps a
-  failing plugin's old code). A plugin a host kept on its old code for a reported failure stays there, listed in
-  `applyFailures`; a host running neither ends the run at once (`notAdopted`), as does a stopped rollout: the probe
-  rejects with its report. Then the page is idle (two frames drawn, then an idle callback), every host's garbage is
-  collected, and it checks at once: every current generation alive, every replaced or removed one gone;
+- the first load must run every generation 0. Each apply edits the marked facets; each host's outcome is its own (the
+  server's and the worker's reload reports, the page's publication, the plugins the page's client reports it kept on
+  their old code). A plugin a host kept is expected on its old generation there, listed in `applyFailures`, and its
+  rejected generation must be gone like any replaced one; every other edited facet on its new one. The server and the
+  worker run what they will once the apply resolved, the page once it took the scripts or its client reported. Then the
+  page is idle (two frames drawn, then an idle callback), every host's garbage is collected, and it checks at once:
+  every expected generation alive, every other one gone. A stopped rollout, a host outcome it can't place, an expected
+  generation a host doesn't run, or `applies` that isn't a positive whole number ends the run: the probe rejects with
+  an Error carrying the report's text;
 - `lane`: `together` (every marked plugin per apply, the page toured between), `idle` (no tour: readers that never
   render again), `alone` (one plugin at a time, the others untouched); `remove` takes plugins out at the end;
 - the tour is what a person reaches, in the same document (never a page load, which would start every generation
@@ -733,21 +736,23 @@ retained closure keeps its whole generation: a facet's files are one script with
   counts a WeakMap entry only once both its key and the map are reached (an ephemeron), and skips the probe's own
   `WeakRef` reads;
 - the report (`HotSwapReport`): `retained` (each with its retaining path from that host's heap snapshot, read once per
-  host and step, then removed unless `keepSnapshots` keeps it in `out`), `notAdopted`, `applyFailures`, and the
-  Markdown `text`, which a failing assertion prints whole.
+  host and step, then removed unless `keepSnapshots` keeps it in `out`), `applyFailures`, and the Markdown `text`,
+  which a failing assertion prints whole.
 
 ```ts
 const report = await hotSwapProbe({ lane: "idle", plugins: [PLUGIN] }, context);
-assert.deepEqual([...report.retained, ...report.notAdopted, ...report.applyFailures], [], report.text);
+assert.deepEqual([...report.retained, ...report.applyFailures], [], report.text);
 ```
 
 Run it as a browser test; it collects garbage on the server, in the test's process, without a flag. The built-ins run
-under it in four browser files the runner takes like any other, and runs whenever a range changes any plugin (the
-files load every built-in without importing one, so `--changed` names them for any plugin; `scripts/test-changes.ts`):
+under it in four browser files the runner takes like any other, and runs whenever a range changes any plugin, the
+base, Chord or Durable (the files load every built-in without importing one, so `--changed` names them for any plugin;
+`scripts/test-changes.ts`):
 `test/hot-swap-together.test.ts` and `test/hot-swap-idle.test.ts` (every built-in, all kinds), `test/hot-swap-alone.test.ts`
 (one case per built-in, sharded by the runner from its recorded timings), and its controls in
 `test/hot-swap-controls.test.ts` (a leak it must report on every host with its holder, a plugin in `src/`, a removal
-naming no folder, a failed first load, a kept-old failed staging on the server and on the page, a removal, a late
+naming no folder, a run applying nothing, a failed first load, a kept-old failed staging on the server and on the page
+(and a rejected generation that leaked, reported with its path), a removal, a late
 contribution of a restarted object, a memoized child given another plugin's handler as a prop next to one reading it
 itself, nothing left behind). Their cost in a gate: COST. What a plugin must do to pass is the plugin guide's rule on
 what outlives its owner (`plugins.md` §7).

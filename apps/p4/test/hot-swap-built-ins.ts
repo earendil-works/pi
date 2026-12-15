@@ -21,10 +21,7 @@ export async function builtInsCollected(
 	assertClean(report);
 }
 
-/** Asserts `report` clean: nothing retained, every generation adopted, no apply failed; the message is the report. */
+/** Asserts `report` clean: nothing retained, no apply failed; the message is the report. */
 export function assertClean(report: HotSwapReport): void {
-	assert.ok(
-		report.retained.length === 0 && report.notAdopted.length === 0 && report.applyFailures.length === 0,
-		report.text,
-	);
+	assert.ok(report.retained.length === 0 && report.applyFailures.length === 0, report.text);
 }

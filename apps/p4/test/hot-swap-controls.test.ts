@@ -70,7 +70,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 						`${each.host}'s path names its holder\n${report.text}`,
 					);
 				}
-				assert.deepEqual([...report.notAdopted, ...report.applyFailures], [], report.text);
+				assert.deepEqual(report.applyFailures, [], report.text);
 			} finally {
 				delete (globalThis as { hotSwapLeak?: unknown }).hotSwapLeak;
 			}
@@ -107,7 +107,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 				{ lane: "idle", kinds: ["web"], plugins: [testPlugin("hot-swap-sample")], edit: throwing("setup", 0) },
 				context,
 			),
-			/first load: not running page hot-swap-sample\/web#0/,
+			/first load: the run can't go on[\s\S]*first load: page: hot-swap-sample: [^\n]*setup throws/,
 		);
 	});
 
@@ -128,7 +128,11 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 				},
 				context,
 			);
-			assert.deepEqual([...report.retained.map((each) => each.plugin), ...report.notAdopted], [], report.text);
+			assert.deepEqual(
+				report.retained.map((each) => each.plugin),
+				[],
+				report.text,
+			);
 			assert.ok(
 				report.applyFailures.length === 1 && report.applyFailures[0]!.includes("kept old"),
 				`one failure, the throwing setup's:\n${report.text}`,
@@ -148,13 +152,68 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 				},
 				context,
 			);
-			assert.deepEqual([...report.retained.map((each) => each.plugin), ...report.notAdopted], [], report.text);
+			assert.deepEqual(
+				report.retained.map((each) => each.plugin),
+				[],
+				report.text,
+			);
 			assert.ok(
 				report.applyFailures.length === 1 && report.applyFailures[0]!.startsWith("apply 1: page:"),
 				`the page's failure, at apply 1:\n${report.text}`,
 			);
 		});
 	}
+
+	for (const kind of ["web", "server"] as const) {
+		it(
+			`reports the rejected generation a failing ${kind} setup leaked, and keeps the old one unblamed`,
+			BUILDS,
+			async () => {
+				try {
+					const report = await hotSwapRun(
+						{
+							lane: "idle",
+							kinds: [kind],
+							plugins: [testPlugin("hot-swap-sample")],
+							applies: 1,
+							// Generation 1's setup leaks a closure of its own, then throws: kept on generation 0.
+							edit: (file, gen, source) =>
+								file.kind === kind && gen === 1
+									? source.replace(
+											SETUP,
+											`${SETUP}\n\t(globalThis as { leakedSetup?: (() => void)[] }).leakedSetup ??= [];\n\t(globalThis as { leakedSetup?: (() => void)[] }).leakedSetup!.push(() => {});\n\tthrow new Error("leaks, then throws");`,
+										)
+									: source,
+						},
+						context,
+					);
+					const host = kind === "web" ? "page" : "server";
+					assert.deepEqual(
+						report.retained.map((each) => `${each.host} ${each.plugin}#${each.gen}`),
+						[`${host} hot-swap-sample#1`],
+						report.text,
+					);
+					assert.ok(
+						report.retained[0]!.path.join("\n").includes("leakedSetup"),
+						`the path names the leak\n${report.text}`,
+					);
+					assert.ok(
+						report.applyFailures.length === 1 && report.applyFailures[0]!.includes("leaks, then throws"),
+						`the setup's failure, kept on generation 0:\n${report.text}`,
+					);
+				} finally {
+					delete (globalThis as { leakedSetup?: unknown }).leakedSetup;
+				}
+			},
+		);
+	}
+
+	it("rejects a run that applies nothing", BUILDS, async () => {
+		await assert.rejects(
+			hotSwapRun({ lane: "idle", kinds: ["web"], plugins: [testPlugin("hot-swap-sample")], applies: 0 }, context),
+			/applies is a positive whole number, not 0/,
+		);
+	});
 
 	it("sees a removed plugin's every generation go", BUILDS, async () => {
 		const report = await hotSwapRun(
@@ -169,7 +228,8 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 		"collects a generation whose restarted object contributes after the reload, to a reader that changed first",
 		BUILDS,
 		async () => {
-			const logs: string[][] = [];
+			// Each step's commits, as the reader logged them: `"<plain>/<late>"` value numbers.
+			const logs = new Map<string, string[]>();
 			const report = await hotSwapRun(
 				{
 					lane: "idle",
@@ -177,17 +237,31 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 					plugins: [testPlugin("hot-swap-reader"), testPlugin("hot-swap-plain"), testPlugin("hot-swap-late")],
 					// The reader stays: only its contributors are applied.
 					unmarked: { "hot-swap-reader/web": "the reader, never reloaded" },
-					afterStep: async (page) => {
-						logs.push(await page.browser.evaluate<string[]>("globalThis.__hotSwapReaderLog?.splice(0) ?? []"));
+					afterStep: async (page, step) => {
+						logs.set(
+							step,
+							await page.browser.evaluate<string[]>("globalThis.__hotSwapReaderLog?.splice(0) ?? []"),
+						);
 					},
 				},
 				context,
 			);
 			assertClean(report);
-			// Each apply: the plain contribution changed the reader alone first, the restarted object's after.
-			for (const log of logs) {
-				const plain = log.indexOf("plain");
-				assert.ok(plain >= 0 && log.indexOf("late", plain) > plain, `the split, then the late change: ${log}`);
+			// Each apply: a commit with only the plain value new, then a later one with the late value new.
+			let before = logs.get("first load")?.at(-1);
+			assert.ok(before !== undefined, `the first load drew both: ${[...logs]}`);
+			for (const [step, log] of logs) {
+				if (step === "first load") continue;
+				const pairs = [before, ...log].map((pair) => pair.split("/"));
+				const plainOnly = pairs.findIndex(
+					(pair, i) => i > 0 && pair[0] !== pairs[i - 1]![0] && pair[1] === pairs[i - 1]![1],
+				);
+				const lateAfter = pairs.findIndex((pair, i) => i > plainOnly && pair[1] !== pairs[i - 1]![1]);
+				assert.ok(
+					plainOnly > 0 && lateAfter > plainOnly,
+					`${step}: the plain change alone, then the late one: ${log}`,
+				);
+				before = log.at(-1) ?? before;
 			}
 		},
 	);
@@ -216,7 +290,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 			!kept.has("hot-swap-handler-id"),
 			`the self-read handler's replaced generation is gone:\n${report.text}`,
 		);
-		assert.deepEqual([...report.notAdopted, ...report.applyFailures], [], report.text);
+		assert.deepEqual(report.applyFailures, [], report.text);
 	});
 
 	it("leaves nothing behind: no tokens, no folders, after a run and after a failing one", BUILDS, async () => {

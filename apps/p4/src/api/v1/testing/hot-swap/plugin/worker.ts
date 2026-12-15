@@ -1,5 +1,5 @@
-// The hot-swap probe plugin's worker facet: the worker's generation tokens after garbage collection, and its heap
-// snapshot. A session's worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
+// The hot-swap probe plugin's worker facet: the worker's generation tokens, after garbage collection or as they are,
+// and its heap snapshot. A session's worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 
 import { writeHeapSnapshot } from "node:v8";
 import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
@@ -24,21 +24,27 @@ async function collect(): Promise<void> {
 	}
 }
 
+/** The worker's tokens now. */
+function states() {
+	const tokens = (globalThis as { __hsTokens?: HeldToken[] }).__hsTokens ?? [];
+	return tokens.map(({ run, plugin, kind, gen, ref }) => ({
+		run,
+		plugin,
+		kind,
+		gen,
+		alive: ref.deref() !== undefined,
+	}));
+}
+
 export default defineFacet((host) => {
 	host.serve(
 		WorkerHeap,
 		() => ({
 			tokens: async () => {
 				await collect();
-				const tokens = (globalThis as { __hsTokens?: HeldToken[] }).__hsTokens ?? [];
-				return tokens.map(({ run, plugin, kind, gen, ref }) => ({
-					run,
-					plugin,
-					kind,
-					gen,
-					alive: ref.deref() !== undefined,
-				}));
+				return states();
 			},
+			peek: async () => states(),
 			snapshot: async (path) => {
 				await collect();
 				return writeHeapSnapshot(path);
