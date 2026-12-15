@@ -4,11 +4,20 @@
 // carriers) reports each stop once, however many inputs it ended.
 //
 // The abort withdraws the people's queued inputs and keeps everyone else's (the harness submits those with
-// `onAbort: "keep"`: nobody could send them again). Each sender's composer learns of its own withdrawn input from that
-// input's settlement (`AgentConversation.settled`) and takes it back into the draft.
+// `onAbort: "keep"`: nobody could send them again). It answers what it withdrew, decided in the commit that marks the
+// run, so none queued meanwhile is missed: each person's are recorded in the conversation's `ReturnsDoc` until a
+// composer of theirs takes them back into the draft (`AgentConversation.returns`, `take`), on any device.
 
-import type { Context } from "@earendil-works/p4/v1";
-import { type ConversationKey, conversationId } from "@earendil-works/p4/v1/harness";
+import type { Context, JsonValue, PersonId } from "@earendil-works/p4/v1";
+import {
+	type ConversationKey,
+	conversationId,
+	drawnInput,
+	inputAuthor,
+	inputMentions,
+	type SentMention,
+	saidParts,
+} from "@earendil-works/p4/v1/harness";
 import { defineDoc, InboxDoc } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { sessionsPlugin } from "./plugin.ts";
@@ -25,7 +34,36 @@ export const StopsDoc = defineDoc<{ count: number }>({
 	checkpointWhen: () => true,
 });
 
-/** Stops conversation `conversation` of `open`'s session: counts the stop, then aborts it (Durable's abort). */
+/**
+ * A person's queued message a Stop withdrew, kept until a composer of theirs takes it: its item, words and mentions
+ * (each as the input stored it: its subject JSON its type's schema checked at send).
+ */
+export type ReturnRow = {
+	item: number;
+	person: PersonId;
+	said: string;
+	mentions: (Omit<SentMention, "subject"> & { subject: JsonValue })[];
+};
+
+/**
+ * The people's queued messages Stops withdrew from a conversation, in the order queued, until each is taken (one take
+ * each). A fork starts with none: a withdrawn message belongs to the conversation it was sent to.
+ */
+export const ReturnsDoc = defineDoc<{ items: ReturnRow[] }>({
+	kind: sessionsPlugin.id("returns"),
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ items: [] }),
+	checkpointWhen: (value) => value.items.length === 0,
+});
+
+/**
+ * Stops conversation `conversation` of `open`'s session: counts the stop, aborts it (Durable's abort), and records the
+ * people's queued messages it withdrew for their senders (`ReturnsDoc`). A drawn input (a widget's send) has no words to
+ * take back and is kept through a Stop anyway (`inputDraft`).
+ */
 export async function stopConversation(
 	open: OpenHarness,
 	conversation: ConversationKey,
@@ -35,7 +73,21 @@ export async function stopConversation(
 	await open.durable.commit(async (tx) => {
 		(await tx.doc(StopsDoc, id)).count++;
 	}, context);
-	await (await open.durable.conversation(id, context))!.abort(context);
+	const { withdrawn } = await (await open.durable.conversation(id, context))!.abort(context);
+	const returned = withdrawn.flatMap((item): ReturnRow[] => {
+		const author = inputAuthor(item.entry);
+		if (author?.kind !== "person" || drawnInput(item.entry) !== undefined) return [];
+		// An input the harness placed: its user message is parts, the sender block first (`inputDraft`).
+		const parts = saidParts(item.content as readonly { type: string; text?: string }[], item.entry);
+		const said = parts.flatMap((part) => (part.type === "text" ? [part.text ?? ""] : [])).join("\n\n");
+		// Cast: a stored mention's subject is JSON (its type's schema checked it at send); `SentMention` says `unknown`.
+		const mentions = [...inputMentions(item.entry)] as ReturnRow["mentions"];
+		return [{ item: item.id, person: author.person, said, mentions }];
+	});
+	if (returned.length === 0) return;
+	await open.durable.commit(async (tx) => {
+		(await tx.doc(ReturnsDoc, id)).items.push(...returned);
+	}, context);
 }
 
 /**

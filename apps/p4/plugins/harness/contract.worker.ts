@@ -295,4 +295,5 @@ export type OpenHarness = {
 };
 
 /** The open harness (see `OpenHarness`); `undefined` until it is open. */
-export const SessionHarness = harnessPlugin.registry<OpenHarness, OpenHarness | undefined>("session", { version: 1 });
+// 2: `submit` takes `entry` (a drawn input): a consumer built against 1 never binds to an open harness that ignores it.
+export const SessionHarness = harnessPlugin.registry<OpenHarness, OpenHarness | undefined>("session", { version: 2 });

@@ -1,4 +1,4 @@
-// A widget's send in the transcript (`send-row.tsx`) on widget stand-ins: the widget named by its mention (its words outside a
+// A widget's send in the transcript (`send-row.tsx`) on page stand-ins: the widget named by its mention (its words outside a
 // transcript, where no chip opens anything), the version its frame showed, and the value laid out as JSON. Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
 // plugins/html-widgets/test/send-row.stand-ins.test.tsx`.
 

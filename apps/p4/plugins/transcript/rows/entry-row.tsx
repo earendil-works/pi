@@ -3,11 +3,11 @@
 // bubble, sender line and time the transcript's, by its author, its body the renderer's. Its data is typed by its
 // entry kind and never checked here.
 
-import { epochOf, type JsonValue } from "@earendil-works/p4/v1";
+import type { JsonValue } from "@earendil-works/p4/v1";
 import { drawnInput } from "@earendil-works/p4/v1/harness";
 import { type EntryRecord, useRegistry } from "@earendil-works/p4/v1/web";
 import { type ReactNode, use, useMemo } from "react";
-import { contentOf, imagesOf, textOf } from "../content.ts";
+import { contentOf, imagesOf, sentAtOf, textOf } from "../content.ts";
 import { type EntryRendererEntry, EntryRenderers } from "../contract.web.ts";
 import { SendersContext, SOMEONE, senderOf } from "../senders.ts";
 import { useTranscript } from "../transcript-context.ts";
@@ -24,13 +24,12 @@ export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
 	if (drawn !== undefined) {
 		// A drawn input whose plugin draws nothing (gone, not installed): its words, as a person's message is drawn.
 		if (Render === undefined) return <UserRow entry={entry} />;
-		const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
 		return (
 			<div data-transcript-entry={entry.kind}>
 				<UserMessage
 					body={<DrawnBody committed={entry} data={drawn.data} kind={entry.kind} Render={Render} />}
 					sender={senderOf(drawn.author, senders)}
-					sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
+					sentAt={sentAtOf(entry)}
 					text=""
 				/>
 			</div>

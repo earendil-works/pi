@@ -99,8 +99,6 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		say: method(obj({ text: str(), images: opt(int({ min: 1 })), from: opt(InputAuthor) })),
 		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). */
 		queue: method(obj({ text: str(), from: InputAuthor })),
-		/** Withdraws every queued input, as a Stop does (each settles unanswered, aborted, never placed). */
-		clearQueue: method(obj({})),
 		/**
 		 * Another plugin's message saying `text`, of a kind nothing draws (`probe.foreign`): appended with its model
 		 * message, or `queued` as a follow-up input placed as that kind.

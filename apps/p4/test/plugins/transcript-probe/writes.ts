@@ -14,7 +14,7 @@ import {
 	UserEntry,
 } from "@earendil-works/p4/v1";
 import { type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
-import { InboxDoc, LiveDoc, ROOT_CONVERSATION_ID, type Tx } from "@earendil-works/p4/v1/worker";
+import { LiveDoc, ROOT_CONVERSATION_ID, type Tx } from "@earendil-works/p4/v1/worker";
 import type { Harness } from "@earendil-works/pi-durable";
 import { ProbeNote, type TranscriptProbe } from "./contract.ts";
 
@@ -168,12 +168,6 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 					}),
 				ctx,
 			);
-			return null;
-		},
-		clearQueue: async (_args, ctx) => {
-			const harness = await durable(ctx);
-			for (const item of (await harness.snapshot(InboxDoc, MAIN, ctx))?.items ?? [])
-				await harness.abortSubmission(item.id, ctx, MAIN);
 			return null;
 		},
 		queue: async ({ text, from }, ctx) => {

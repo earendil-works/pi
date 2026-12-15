@@ -62,7 +62,9 @@ export async function sent(
 	const watching = new AbortController();
 	try {
 		const sends = (answer: { readonly ticks: readonly string[] } | null) => answer?.ticks.includes("send") === true;
-		if (!sends(access.answer.value)) throw forbidden("html-widgets: you may not send to this session's agent");
+		// Its first answer once loaded (`undefined` until then), as `terminals/locations.ts` waits for it.
+		if (!sends(await until(access.answer, (now) => now !== undefined, ctx)))
+			throw forbidden("html-widgets: you may not send to this session's agent");
 		void until(access.answer, (now) => !sends(now), withAbortSignal(watching.signal, ctx)).then(
 			() => lost.abort(),
 			// The watch ended: the session's access is gone; else the delivery is over and stopped watching.
@@ -79,7 +81,8 @@ export async function sent(
 						text: tag("widget-send", { widget, name, version: String(version) }, value),
 						author: { kind: "person", person: principal.person, name: principal.name },
 						entry: { kind: WidgetSend.kind, data },
-						requestId,
+						// Per widget: one widget's send never passes for another's with the same id.
+						requestId: `${widget}:${requestId}`,
 						whenBusy: "followUp",
 					},
 					root,

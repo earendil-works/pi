@@ -253,8 +253,7 @@ await host.root(async (root) =>
 		text: tag("widget-send", { widget, name, version: String(version) }, json), // its values and markup escaped
 		author: { kind: "person", person: principal.person, name: principal.name },
 		entry: { kind: WidgetSend.kind, data: { widget, name, version, json } },
-		requestId,
-		whenBusy: "followUp",
+		requestId: `${widget}:${requestId}`, // per widget: one widget's send never passes for another's
 	}, root), ctx);
 ```
 

@@ -2,7 +2,8 @@
 // One local object per conversation follows Durable's view once, however many people read it (every holder reads),
 // across the harnesses the worker opens (a reload of the harness plugin replaces the harness and the view continues),
 // and maps it once to images as references. A send's author is the call's caller. A queued send is taken back only by
-// its sender, never by a Stop holder: a Stop withdraws everyone's at once, this one message alone is its sender's.
+// its sender, never by a Stop holder: a Stop withdraws every person's typed message at once, each kept for its sender
+// (`returns`, `take`), this one message alone is its sender's.
 import {
 	type Context,
 	type FacetHost,
@@ -23,12 +24,12 @@ import { MENTIONS_MAX, type MentionPart } from "@earendil-works/p4/v1/mentions";
 import { admitBySessionAccess, type Conversation, type ConversationView } from "@earendil-works/p4/v1/worker";
 import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
-import type { InboxItem, InboxState, SubmissionId } from "@earendil-works/pi-durable";
+import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
 import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
-import { stopConversation } from "./stop.ts";
+import { ReturnsDoc, stopConversation } from "./stop.ts";
 
 /**
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
@@ -132,18 +133,27 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const result = await found.durable.abortSubmission(queued.id, ctx, id);
 					return result === "aborted" ? "withdrawn" : "gone";
 				},
-				// Where `submission` (an input of this conversation) stands now, from its record: answered at once (the page
-				// asks once it saw the input leave the queue). It tells no more than that, so anyone with Send may ask.
-				end: async ({ submission }, ctx) => {
+				// The caller's queued messages Stops withdrew (`ReturnsDoc`), in the order queued; read now, nothing waits.
+				returns: async (_args, ctx) => {
+					const caller = authorOf(ctx.principal);
 					const { harness: found } = await open(ctx);
-					// Schema-checked: an id Durable's submissions may hold (a number; `submission` answers none for no input).
-					const record = await (await found.durable.submission(submission as SubmissionId, ctx))?.status(ctx);
-					if (record === undefined || record.conversationId !== id)
-						throw invalid("args", `sessions: no input ${submission} of this conversation`);
-					if (record.status === "queued") return "queued";
-					return record.status === "unanswered" && record.reason === "aborted" && record.entry === undefined
-						? "withdrawn"
-						: "placed";
+					const kept = (await found.durable.snapshot(ReturnsDoc, id, ctx))?.items ?? [];
+					return kept
+						.filter((returned) => returned.person === caller.person)
+						.map(({ item, said, mentions }) => ({ item, said, mentions }));
+				},
+				// Takes one back for the caller: true for the one take that removed it (two composers, two devices: one gets
+				// it), false when it is gone already or another person's.
+				take: async ({ item }, ctx) => {
+					const caller = authorOf(ctx.principal);
+					const { harness: found } = await open(ctx);
+					return found.durable.commit(async (tx) => {
+						const kept = (await tx.doc(ReturnsDoc, id)).items;
+						const at = kept.findIndex((each) => each.item === item && each.person === caller.person);
+						if (at < 0) return false;
+						kept.splice(at, 1);
+						return true;
+					}, ctx);
 				},
 				// A person's Stop, counted: its subagents' reporters report each stop once.
 				abort: async (ctx) => {

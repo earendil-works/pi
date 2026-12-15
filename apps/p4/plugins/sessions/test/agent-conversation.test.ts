@@ -147,7 +147,19 @@ describe("admission by the agent thing's ticks", () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const reading = ["entries", "image", "read", "view"];
-		const writing = ["abort", "end", "entries", "image", "read", "send", "stop", "submit", "view", "withdraw"];
+		const writing = [
+			"abort",
+			"entries",
+			"image",
+			"read",
+			"returns",
+			"send",
+			"stop",
+			"submit",
+			"take",
+			"view",
+			"withdraw",
+		];
 		await s.n.role(session, agent, person, "viewer");
 		assert.deepEqual(await grantedTo(ann), reading);
 		await s.n.role(session, agent, person, "participant");
@@ -535,7 +547,7 @@ describe("taking back a queued message", () => {
 });
 
 describe("a Stop", () => {
-	it("withdraws the people's queued messages, each one's end saying so; keeps anyone else's for the next run", async () => {
+	it("withdraws the people's queued messages, each kept for its sender until one take; keeps anyone else's queued", async () => {
 		const ann = await s.n.person("Ann");
 		const bob = await s.n.person("Bob");
 		const harness = await w.harness(context);
@@ -562,13 +574,13 @@ describe("a Stop", () => {
 			// A plugin's news, which nobody could send again.
 			const news = { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" } as const;
 			await harness.submit(undefined, { text: "CI passed", requestId: "ci-1", author: news }, ctx);
-			const view = (await until(
+			await feed.submit({ parts: ["and test"], whenBusy: "steer", requestId: "r4" }, ctx);
+			await until(
 				feed.view,
-				(value) => queuedIds(value as ConversationView | null).length === 3,
-				within("three queued", ctx),
-			)) as ConversationView;
-			const [pnpm, bobs] = queuedIds(view);
-			assert.equal(await feed.end({ submission: pnpm! }, ctx), "queued");
+				(value) => queuedIds(value as ConversationView | null).length === 4,
+				within("four queued", ctx),
+			);
+			assert.deepEqual(await feed.returns({}, ctx), [], "nothing withdrawn yet");
 			const stopping = withTicks(feed, "stop")!.abort(ctx);
 			await until(
 				feed.view,
@@ -578,8 +590,31 @@ describe("a Stop", () => {
 			// The run waits for the model, which hears no abort here: it answers, and the stop completes.
 			gate.resolve();
 			await stopping;
-			const ends = [await feed.end({ submission: pnpm! }, ctx), await feed.end({ submission: bobs! }, ctx)];
-			assert.deepEqual(ends, ["withdrawn", "withdrawn"], "each sender's, withdrawn");
+			const mine = await feed.returns({}, ctx);
+			assert.deepEqual(
+				mine.map(({ said, mentions }) => [said, mentions.length]),
+				[
+					["use pnpm", 0],
+					["and test", 0],
+				],
+				"Ann's, in queue order",
+			);
+			await feeding(bob, async (bobs, bobCtx) => {
+				const his = await bobs.returns({}, bobCtx);
+				assert.deepEqual(
+					his.map(({ said }) => said),
+					["Bob's"],
+					"Bob's are his",
+				);
+				assert.equal(await bobs.take({ item: mine[0]!.item }, bobCtx), false, "never another's");
+			});
+			// One take wins: a second composer or device gets nothing.
+			assert.equal(await feed.take({ item: mine[0]!.item }, ctx), true);
+			assert.equal(await feed.take({ item: mine[0]!.item }, ctx), false);
+			assert.deepEqual(
+				(await feed.returns({}, ctx)).map(({ said }) => said),
+				["and test"],
+			);
 			// The next input places the kept news before it, and its run answers both.
 			await feed.submit({ parts: ["again"], whenBusy: "steer", requestId: "r5" }, ctx);
 			await harness.durable.waitForIdle(ctx);
@@ -589,14 +624,6 @@ describe("a Stop", () => {
 			);
 			const said = inputs.map((entry) => (entry.model?.[0]?.content as { text: string }[])[1]!.text);
 			assert.deepEqual(said, ["first", "CI passed", "again"]);
-			// One that ran: placed.
-			const placed = await harness.submit(undefined, { text: "later", requestId: "ci-2", author: news }, ctx);
-			await until(
-				feed.view,
-				(value) => !queuedIds(value as ConversationView | null).includes(placed),
-				within("placed", ctx),
-			);
-			assert.equal(await feed.end({ submission: placed }, ctx), "placed");
 		});
 	});
 });

@@ -35,15 +35,26 @@ afterEach(async () => {
  * The answers of the page's calls: a message sent (`submit`), taken back (`withdraw`) or a run stopped (`abort`) taken;
  * every mention readable (`Mentions.check`).
  */
-const ANSWERS: StandInAnswers = ({ method, args }) =>
-	method === "check"
-		? (args as { mentions: unknown[] }).mentions.map(() => "readable")
-		: method === "end"
-			? ends
-			: null;
+const ANSWERS: StandInAnswers = ({ method, args }) => {
+	switch (method) {
+		case "check":
+			return (args as { mentions: unknown[] }).mentions.map(() => "readable");
+		case "returns":
+			return [...returned];
+		case "take": {
+			// One take wins, as the worker's commit does.
+			const at = returned.findIndex(({ item }) => item === (args as { item: number }).item);
+			if (at < 0) return false;
+			returned.splice(at, 1);
+			return true;
+		}
+		default:
+			return null;
+	}
+};
 
-/** Where a message that left the queue stands (`end`): a case that stops sets `withdrawn`. */
-let ends: "placed" | "withdrawn" = "placed";
+/** The reader's queued messages a Stop withdrew, as the worker keeps them (`ReturnsDoc`): a case that stops sets them. */
+const returned: { item: number; said: string; mentions: [] }[] = [];
 
 /**
  * The probe's page on Deploy fix at `query`, drawn: the reader's ticks on its conversations (`ticks`), Anna in its
@@ -347,32 +358,18 @@ describe("the composer on page stand-ins", () => {
 		}
 	});
 
-	it("puts the reader's own queued messages a Stop withdrew back into the draft, in queue order; no one else's", async () => {
-		ends = "withdrawn";
-		try {
-			await opened("");
-			await present("[data-composer] [data-message]");
-			await probe().busy({ on: true }, context);
-			for (const text of ["use pnpm", "and run the tests"]) await probe().queue({ from: READER, text }, context);
-			await probe().queue(
-				{ from: { kind: "person", person: ids.person("bob"), name: "Bob" }, text: "Bob's" },
-				context,
-			);
-			await waitFor(() =>
-				assert.equal(document.querySelectorAll("[data-transcript-user]").length, 3, "three queued"),
-			);
-			assert.equal(calls("end").length, 0, "nothing asked while they wait");
-			// The Stop: the run ends and the queue empties.
-			await probe().stopped({ text: "half" }, context);
-			await probe().busy({ on: false }, context);
-			await probe().clearQueue({}, context);
-			await waitFor(() => assert.match(field(), /use pnpm[\s\S]*and run the tests/, "both, in the order queued"));
-			assert.doesNotMatch(field(), /Bob/, "Bob's stays his");
-			assert.equal(calls("end").length, 2, "only the reader's own are asked about");
-			assert.deepEqual(w!.page.errors, []);
-		} finally {
-			ends = "placed";
-		}
+	it("puts the reader's own queued messages a Stop withdrew back into the draft, in queue order, each once", async () => {
+		await opened("");
+		await present("[data-composer] [data-message]");
+		assert.ok(calls("returns").length >= 1, "asked as it mounts");
+		returned.push({ item: 7, said: "use pnpm", mentions: [] }, { item: 9, said: "and run the tests", mentions: [] });
+		// The Stop's run end: the composer asks again.
+		await probe().busy({ on: true }, context);
+		await probe().busy({ on: false }, context);
+		await waitFor(() => assert.match(field(), /use pnpm[\s\S]*and run the tests/, "both, in the order queued"));
+		assert.deepEqual(returned, [], "each taken");
+		assert.equal(calls("take").length, 2, "one take each");
+		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// The browser's run keeps an input method's Escape and the run the abort stops.

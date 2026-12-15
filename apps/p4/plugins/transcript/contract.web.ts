@@ -344,7 +344,7 @@ export type EntryRendererEntry = {
 export const EntryRenderers = transcriptPlugin.registry<
 	readonly EntryRendererEntry[],
 	ReadonlyMap<string, TableItem<EntryRendererEntry>>
->("entry-renderers", { version: 1 });
+>("entry-renderers", { version: 2 }); // 2: a renderer gets `{ kind, data }` and `committed`, not the entry record
 
 /**
  * Draws the entries of `entry`'s kind with `Render` in every transcript (its data typed by the kind, never checked).

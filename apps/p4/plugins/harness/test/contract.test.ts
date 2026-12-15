@@ -89,7 +89,7 @@ describe("an input's draft", () => {
 		);
 	});
 
-	it("is kept through a Stop for anyone but a person: nobody could send it again", () => {
+	it("is kept through a Stop but for a person's typed message: nobody could send it again", () => {
 		const person = inputDraft({ kind: "person", person: ids.person("p1"), name: "Anna" }, "hi", []);
 		const report = inputDraft(
 			{ kind: "subagent", conversation: ids.conversation("3"), name: "reviewer", outcome: "answered" },
@@ -97,7 +97,15 @@ describe("an input's draft", () => {
 			[],
 		);
 		const news = inputDraft({ kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" }, "CI passed", []);
-		assert.deepEqual([person.onAbort, report.onAbort, news.onAbort], [undefined, "keep", "keep"]);
+		const send = inputDraft({ kind: "person", person: ids.person("p1"), name: "Anna" }, "{}", [], {
+			kind: "pi.html-widgets.send",
+			data: {},
+		});
+		assert.deepEqual(
+			[person.onAbort, report.onAbort, news.onAbort, send.onAbort],
+			[undefined, "keep", "keep", "keep"],
+			"a person's typed message is theirs to take back; a widget's send has no words to take back",
+		);
 	});
 
 	it("places each mention's expansion after the said text, in order, and stores its place and block count", () => {

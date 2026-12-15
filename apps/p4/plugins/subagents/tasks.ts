@@ -387,8 +387,8 @@ export function requestOf(carrierId: TaskId, input: Pick<CarrierInput, "plainReq
 
 /**
  * A message to a subagent: `text` by `author`, a steer (messages between agents join the run under way at its next
- * step, never waiting for it to end), kept through a Stop of the subagent (`onAbort: "keep"`: another agent's message,
- * which a person's Stop must not drop), under `requestId` (a resubmission after a restart is admitted once), settling
+ * step, never waiting for it to end), kept through a Stop of the subagent (`inputDraft`'s rule for an agent's message),
+ * under `requestId` (a resubmission after a restart is admitted once), settling
  * into carrier `notify`'s signal for `attempt` when one is given.
  */
 export function messageDraft(
@@ -401,7 +401,6 @@ export function messageDraft(
 	return {
 		...inputDraft(author, text, []),
 		whenBusy: "steer" as const,
-		onAbort: "keep" as const,
 		requestId,
 		...(notify === undefined ? {} : { notify: { taskId: notify, key: settledKey(attempt) } }),
 	};
@@ -415,7 +414,6 @@ export function report(to: ConversationId, name: string, outcome: Outcome) {
 	return {
 		...inputDraft(reportAuthor(to, name, outcome), outcome.text, []),
 		whenBusy: "steer" as const,
-		onAbort: "keep" as const,
 	};
 }
 

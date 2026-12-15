@@ -1,7 +1,8 @@
 // The subagents plugin on a session's worker (target §9, "Subagents").
 // The anchor and carrier tasks are in every conversation, given the tool or not: pending carriers resume after a
 // restart and queued messages are delivered whatever happens to the subagent tools thing. An archived subagent's work
-// stops as a person's Stop does: counted, its conversation aborted, its queued messages kept. Anchors no registry row
+// stops as a person's Stop does (counted, its conversation aborted), then what stays queued is withdrawn too, kept
+// inputs included: nobody places a put-away conversation's queue. Anchors no registry row
 // names (a spawn cut off between its Durable conversation and A's row) are ended when the harness opens.
 
 import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
@@ -52,7 +53,7 @@ export default defineFacet((host) => {
 					stopped.add(key);
 					// Only a run under way is work to stop (an abort commits even with nothing to stop). What stays queued
 					// (another agent's message, which a Stop keeps) goes too: nobody places a put-away conversation's queue, and
-					// its senders' carriers hear it withdrawn.
+					// a carrier waiting on one settles.
 					if ((await open.durable.snapshot(LiveDoc, conversationId(key), context))?.run !== undefined)
 						await stopConversation(open, key, context);
 					await emptyQueue(open, key, context);

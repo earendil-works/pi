@@ -13,7 +13,8 @@ server and worker side.
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary` and
 `AgentConversation` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent` through `/v1/web/sessions`,
-`modelOfferedCheck` through `/v1/server/sessions`, `placeOf` and `stopConversation` through `/v1/worker/sessions`;
+`modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation`, `emptyQueue` and `ReturnsDoc` through
+`/v1/worker/sessions`;
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
@@ -130,7 +131,9 @@ the `conversation`) and gives what it shows its opener (`OpenConversationProvide
 `SessionLocation` takes the subagent's `conversation`.
 
 A Stop (`stop.ts`, `stopConversation`) is a commit counting it in the conversation's `pi.sessions.stops`
-(`StopsDoc`), then Durable's abort. A person's Stop (`AgentConversation.abort`) and an archive's (the subagents'
+(`StopsDoc`), then Durable's abort, then a commit keeping the people's typed messages it withdrew (the abort answers
+them) in `pi.sessions.returns` (`ReturnsDoc`) for their senders' composers; an archive's empties what stays queued
+after it (`emptyQueue`). A person's Stop (`AgentConversation.abort`) and an archive's (the subagents'
 follower) go through it, so the subagents' carriers report a stop that ended several inputs once (target §9,
 "Subagents"); the main agent's own `stop` of a subagent aborts directly, quieted.
 
@@ -219,14 +222,15 @@ references, mentions' expansions emptied), `entries(query)` (earlier pages, at m
 `submit({ parts, whenBusy, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
 `steer`, at its next step, or `followUp`, once the run ended), `withdraw({ item })` (takes back a queued input, by its item id in
 `pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when the run already took it from the
-queue), `end({ submission })` (where an input stands now: `queued`, `placed` or `withdrawn`), `abort()`. One local object per
-conversation follows Durable's view once, however many people read it. Its contract is at version 6: a page's holder
+queue), `returns()` and `take({ item })` (the caller's queued messages Stops withdrew, each taken back once), `abort()`.
+One local object per
+conversation follows Durable's view once, however many people read it. Its contract is at version 7: a page's holder
 built against an older version gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
 person: any of their sign-ins), never a holder of Stop: Stop withdraws every person's queued input at once (each
-sender's composer sees its own leave the queue, asks `end`, and puts one a Stop withdrew back into the draft, in queue
-order, `transcript/taken-back.tsx`; agents' and plugins' inputs are kept queued for the next run, Durable's `onAbort:
+Stop keeps each person's in the conversation's `ReturnsDoc`, `stop.ts`, and a composer of theirs takes them back into
+the draft, in queue order, on any device, `transcript/taken-back.ts`; agents' and plugins' inputs are kept queued for the next run, Durable's `onAbort:
 "keep"`), a person's own
 message is theirs alone. The session's own worker and the server are refused, as for `submit`.
 

@@ -40,7 +40,7 @@ import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import { type WidgetId, WidgetKind } from "../contract.ts";
 
 /** The HTML widgets plugin's folder: its worker facet is the session's. */
-const PAGES = fileURLToPath(new URL("../", import.meta.url));
+const WIDGETS = fileURLToPath(new URL("../", import.meta.url));
 
 /** The mentions plugin: a widget's mention expands on the session's worker. */
 const MENTIONS = fileURLToPath(new URL("../../mentions/", import.meta.url));
@@ -54,7 +54,7 @@ let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof ma
 before(async () => {
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
-	h = await testHarness(t, { plugins: [PAGES, MENTIONS] }, context);
+	h = await testHarness(t, { plugins: [WIDGETS, MENTIONS] }, context);
 	store = await thingsStore(t.host, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });

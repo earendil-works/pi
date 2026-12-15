@@ -116,8 +116,6 @@ function OwnQueued(props: {
 	const draft = useDraftStore(props.person, conversationDraft(session, conversation));
 	const { message, item, withdraw } = props;
 	const takeBack = async (kind: "edit" | "cancel") => {
-		// Its withdrawal is the reader's: no Stop's take-back puts it back too.
-		draft.takes(item);
 		const result = await action.run((ctx) => withdraw(item, ctx));
 		// Busy: the take-back pressed before is still out (its buttons show it), and its outcome is what counts.
 		if (result.kind === "busy") return;

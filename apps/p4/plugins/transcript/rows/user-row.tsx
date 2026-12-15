@@ -4,13 +4,13 @@
 // message of this session is agent output, drawn as Markdown as an answer's.
 
 import { IconButton, Menu, Message } from "@earendil-works/elanor-react";
-import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
+import type { EpochMs } from "@earendil-works/p4/v1";
 import type { SentMention } from "@earendil-works/p4/v1/harness";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { type EntryRecord, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useMemo } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
-import { imagesOf, saidOf, textOf } from "../content.ts";
+import { imagesOf, saidOf, sentAtOf, textOf } from "../content.ts";
 import { SenderLine } from "../contract.web.ts";
 import { MentionChipView } from "../mention-chip.tsx";
 import { useMessageLabels } from "../message-labels.ts";
@@ -25,7 +25,6 @@ import styles from "./rows.module.css";
 export function UserRow({ entry }: { readonly entry: EntryRecord }) {
 	const senders = use(SendersContext);
 	const { author, content, mentions } = saidOf(entry, entry.model?.[0]?.content);
-	const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
 	const sender = senderOf(author, senders);
 	return (
 		<UserMessage
@@ -33,7 +32,7 @@ export function UserRow({ entry }: { readonly entry: EntryRecord }) {
 			text={textOf(content)}
 			mentions={mentions}
 			images={<Images images={imagesOf(content)} />}
-			sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
+			sentAt={sentAtOf(entry)}
 			// The main agent's messages to a subagent (`main` as it wrote, whichever is main now) are instructions, shown
 			// whole there; another agent's message is output, Markdown under Show more.
 			agentOutput={sender.kind === "subagent" && !(author?.kind === "conversation" && author.main === true)}

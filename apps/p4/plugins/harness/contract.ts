@@ -213,9 +213,10 @@ type DrawnData = { readonly harness: "drawn"; readonly author: InputAuthor; read
  * mention's expansion blocks in order) and the entry it is placed as: the harness's input entry (the author, the
  * mentions with their block counts; none: no `mentions` field), or `drawn`'s kind with its data beside the author (no
  * mentions). The one writer of both, so the sender block is always the message's first part and the expansions its
- * last (`saidParts`). Anyone's but a person's is kept through a Stop (Durable's `onAbort: "keep"`): a subagent's report,
- * another agent's message or a plugin's news has no sender who could send it again, so a Stop leaves it queued for the
- * next run; a person's queued input is withdrawn and handed back to them (`AgentConversation.abort`).
+ * last (`saidParts`). Everything but a person's own typed message is kept through a Stop (Durable's `onAbort: "keep"`):
+ * a subagent's report, another agent's message, a plugin's news or a widget's send (a drawn input) has nobody who could
+ * send it again, so a Stop leaves it queued for the next run; a person's typed message is withdrawn, and the Stop keeps
+ * it for its sender's composer to take back (the sessions plugin's `ReturnsDoc`).
  */
 export function inputDraft(
 	author: InputAuthor,
@@ -253,7 +254,7 @@ export function inputDraft(
 			...expansions.flatMap(({ content }) => content),
 		],
 		entry,
-		...(author.kind === "person" ? {} : { onAbort: "keep" as const }),
+		...(author.kind === "person" && drawn === undefined ? {} : { onAbort: "keep" as const }),
 	};
 }
 
@@ -326,7 +327,7 @@ const NO_MENTIONS: readonly SentMention[] = [];
  */
 export const ServerInput = obj({
 	conversation: opt(ConversationKey),
-	text: str({ min: 1, max: 1_000_000 }),
+	text: str({ min: 1, max: 1_000_000 }), // the sessions plugin's SAID_MAX (sessions builds on the harness, not back)
 	author: InputAuthor,
 	entry: opt(obj({ kind: str({ min: 1, max: 200 }), data: unknown() })),
 	requestId: str({ min: 1, max: 200 }),

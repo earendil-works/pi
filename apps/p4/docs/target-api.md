@@ -183,6 +183,7 @@ The contracts' names (each described in its section):
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry`, `UPLOADS_FOLDER` |  |  | `FilePane`, `FilePicker`, `FilePlace`, `FilePreview`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `ViewedFile`, `ViewerStatus` |
 | harness | `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `ServerInput`, `SessionInputs`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
 | home | `HomeApp`, `messages` |  |  |  |
+| html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetVersion`, `WidgetView` |  |  |  |
 | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
 | login-import | `messages` |  |  | `ImportLogins` |
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
@@ -194,7 +195,7 @@ The contracts' names (each described in its section):
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultRecovery`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `Sealed`, `secretError`, `Secrets`, `valueDamaged`, `valueUnavailable`, `VaultBackend`, `VaultBackends`, `withSecret` |  | `RecoveryKeyRow` |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
-| sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentKindV4`, `AgentThingId`, `CompactionOrNull`, `CompactionSettings`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionPresence`, `SessionStart`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
+| sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentKindV4`, `AgentThingId`, `CompactionOrNull`, `CompactionSettings`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `Returned`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionPresence`, `SessionStart`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `emptyQueue`, `PlaceInput`, `placeOf`, `ReturnsDoc`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
 | sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
 | ssh | `KeyFacts`, `messages`, `SecretHandle`, `SignInChoice`, `SignInView`, `SshAddress`, `SshHost`, `SshHostId`, `SshHostInput`, `SshHostKey`, `SshHostKeys`, `SshHostName` |  |  |  |
 | subagents | `messages`, `SubagentToolsId`, `SubagentToolsKind` |  |  | `SubagentsBar`, `SubagentTitle` |
@@ -1366,12 +1367,14 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
   context, such as a summary or a handoff (Durable's own user messages), may have no sender, and the model infers none;
   a block inside an input's text does not change its sender.
 - **Queued inputs** keep their entry in Durable's inbox and are placed as it. A Stop (`AgentConversation.abort`,
-  Durable's abort) withdraws the people's; each sender's composer follows the queue live and, when one of its own
-  queued messages leaves it (also one queued before the page loaded), asks where it stands
-  (`AgentConversation.end({ submission })`: `queued`, `placed` or `withdrawn`, answered at once from the input's
-  record) and puts one withdrawn not by its sender there (Edit, Cancel) back into the draft, several in the order
-  queued, whoever pressed Stop, while a page of theirs shows the conversation. Everyone else's (a subagent's report, an agent's message, a
-  plugin's news) the harness submits with Durable's `onAbort: "keep"` (`inputDraft`): nobody could send it again, so
+  Durable's abort) withdraws the people's typed messages; Durable's abort answers what it withdrew, decided in the
+  commit that marks the run, and the Stop keeps each person's in the conversation's `ReturnsDoc` (the sessions plugin's,
+  in the worker's Durable store) until a composer of theirs takes it back: `AgentConversation.returns()` (the caller's,
+  in queue order) and `take({ item })` (one take wins, so of two composers or two devices one puts it back), both
+  answered at once; the composer asks as it mounts and whenever its queue or the run's busy changes, and puts each
+  into the draft, several in queue order, on any device, after any reload. Edit and Cancel take a message back
+  themselves and never reach the list. Everything else (a subagent's report, an agent's message, a plugin's news, a
+  widget's send) the harness submits with Durable's `onAbort: "keep"` (`inputDraft`): nobody could send it again, so
   it stays queued and the next input places it before itself. A subagent archived has its queue emptied, kept inputs
   too (nobody places a put-away conversation's queue).
 - **Who writes which author:** the transcript's Send a person, from the admitted principal (section 9); a subagent's
@@ -2861,7 +2864,8 @@ export const RunState = union([
   `self.list(name, source)` without options (Chord's list read whole), followed only while watched.
 - **Archiving the session itself is the parent's** (section 8), never a tick on A.
 - **Archive subagents (`archive`)** gives `archiveAgent`: an archived subagent leaves
-  `subagents` for the fold `archivedSubagents` and stops its work on the worker (its queued messages kept); a
+  `subagents` for the fold `archivedSubagents` and stops its work on the worker (its queued inputs withdrawn, kept ones
+  too: nobody places a put-away conversation's queue; queued writes stay); a
   send to it restores it; the main conversation can't be archived. Participant and above, Stop's level (archiving stops
   work); the session's own agents through their Editor role.
 - `RunState`, `ModelChoiceOrNull`, `LocationOrNull` and `StartLocation` are declared here and promised in `/v1/sessions`;
@@ -3161,8 +3165,8 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   answer is its final text.
 - **Settings:** `configure({ model: null })` drops the subagent's own model: it takes its owner conversation's model
   again, as at its spawn.
-- **Archive** stops a subagent's work as a person's Stop does (`stopConversation` on the worker, its queued messages
-  kept); Durable's
+- **Archive** stops a subagent's work as a person's Stop does (`stopConversation` on the worker), then withdraws what
+  stays queued, kept inputs too (`emptyQueue`: nobody places a put-away conversation's queue; queued writes stay); Durable's
   Stop of the main conversation never reaches a subagent (the background anchor is a boundary). No cap: subagents run
   on the session's one worker and share its budget; people see and stop them.
 - **On the page**, all read from A on the server (never waking the worker), in the session's own
@@ -3365,10 +3369,10 @@ What the session does with it:
   the routed subject.
 - **The worker's objects stay on the worker,** as on main: the sessions plugin's `AgentConversation { session,
   conversation }` (`pi.sessions.agent-conversation`, drawn by the transcript plugin; one conversation: Durable's
-  conversation view, earlier pages, an image's bytes, `submit`, `withdraw` and `abort`) and the conversation objects
+  conversation view, earlier pages, an image's bytes, `submit`, `withdraw`, `returns`, `take` and `abort`) and the conversation objects
   check their caller's ticks on A (`read`, `send`, `stop`) through `SessionAccess`: `host.serve(AgentConversation,
   factory, { admit: admitBySessionAccess(AgentConversation) })` grants each of its ticks, named like A's (`read` gives
-  `view`, `entries` and `image`; `send` gives `submit` and `withdraw`; `stop` gives `abort`), when the caller's answer
+  `view`, `entries` and `image`; `send` gives `submit`, `withdraw`, `returns` and `take`; `stop` gives `abort`), when the caller's answer
   carries it (every tick on A includes Read, above, so every holder reads). Behind it one local object per conversation
   follows Durable's view once (`self.follow(harness, ...)` across the harnesses the worker opens), however many people
   read it, and maps it once to images as references (`ImageReference`: the type, where its bytes are, `ImageRef`, and
@@ -3383,8 +3387,8 @@ What the session does with it:
   Send is the people's tick, so they refuse them (`forbidden`), and their code submits through `SessionHarness` with an
   author of its own. `withdraw({ item })` (`Withdraw`: a queued item's id in Durable's `pi.inbox`) takes back a queued
   input, only its sender's (the item's author is the caller, by person), never a Stop holder's (Stop withdraws every
-  person's queued input at once, each sender's composer taking theirs back through `end`; one person's message is
-  theirs alone), through
+  person's queued input at once, each kept for its sender's composer to take back, `returns` and `take`; one person's
+  message is theirs alone), through
   Durable's abort of a queued submission:
   `withdrawn`, or `gone` when it is not queued (the run took it, or a Stop withdrew it), nothing changed. The worker
   follows its settings through the sessions plugin's `SessionSettings`, contributed from `OwnAgent` (above).
@@ -5058,18 +5062,24 @@ the people who open it: anything several people change, or that keeps data, is a
   id per address loaded) while it shows, admitted for a person who may read the widget. It reports its size and
   whether it is in front (its tab and its pane: a kept pane hidden behind another is not), and says `closed` as it
   unmounts. `frames` lists each from its first report until it closes or its hold ends (Chord's presence), nothing
-  guessed before; the agents' `frames` tool reads it.
+  guessed before; the agents' `frames` tool reads it. The first report claims the frame id for the
+  widget and the person whose hold made it: another hold of that id gets no asks and can't report, answer or close it.
+  When the page's connection comes back the frame reports again (the server may have lost it meanwhile: a restart, a
+  reload of the plugin).
 - **`run({ frame, code, waitMs? })`:** runs `code`, the body of an async function, in that frame, on that person's
   screen only; answers `{ ok: true, value }` (what it returned, through JSON, at most 1 MiB) or `{ ok: false, error }`
-  (what it threw, a frame not listed, no answer within `waitMs`, 10 s by default, at most 60 s, or a frame that closed).
-  Write alone gates it: whoever may write a widget runs code in every frame of it anyway.
+  (what it threw, a frame not listed, no answer within `waitMs`, 10 s by default, at most 60 s, or a frame that closed
+  or whose hold ended meanwhile, answered at once). Write alone gates it: whoever may write a widget runs code in every
+  frame of it anyway.
 - **`pi.send(value)`** in a widget's script: the value as JSON (at most 64 KB, refused in the frame past it) goes through
-  the view to the widget's `send`, by the person whose signed-in tab it is (never anything the widget says), to the main
+  the view to the widget's `send`, by the person whose signed-in tab it is (never anything the widget says; a retried
+  send with the same id is taken once per widget), to the main
   agent of the session the widget lives in (refused for one living in no session, and for a person without Send on that
   session's agents). The server places it through the harness's `SessionInputs` as a drawn input of `WidgetSend`
   (`pi.html-widgets.send`, data `{ widget, name, version, json }`), the model reading the person's sender block, then
   `<widget-send widget="…" name="…" version="…">` with the value; the transcript draws it as their message: the
-  widget's chip (`MessageMention`), its version, the value as JSON laid out. The promise settles when it was delivered.
+  widget's chip (`MessageMention`), its version, the value as JSON laid out. The promise settles when it was delivered;
+  a Stop keeps it queued (`onAbort: "keep"`: a widget's send has no words to take back), so the next run reads it.
 - **The view** keeps its frame mounted while another pane shows (`keepMounted`, section 21); moving its pane to another
   group reloads the frame (an iframe moved in the document reloads), a known limit.
 - **Errors** an open frame hits (its console's errors, uncaught ones, blocked resources) are kept for the newest version,

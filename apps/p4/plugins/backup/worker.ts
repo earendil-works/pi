@@ -7,7 +7,7 @@
 // An upload in flight and a state report on its way to the server keep the worker alive (`WorkerBusy`).
 
 import { BACKGROUND_CONTEXT, contribute, defineFacet } from "@earendil-works/p4/v1";
-import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
+import { drawnInput, INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import {
 	FileSyncStateStore,
 	FlushScheduler,
@@ -132,7 +132,8 @@ type CommitPublication = Parameters<Parameters<Harness["observeCommits"]>[0]["ad
 
 /**
  * Entries that should leave the machine soon: an input (`INPUT_ENTRY`: what a person sent, a subagent's report;
- * `pi.user`: Durable's own continuation) and an answer (`pi.assistant`).
+ * `pi.user`: Durable's own continuation; a drawn input of another plugin's kind, `drawnInput`) and an answer
+ * (`pi.assistant`).
  */
 const URGENT_ENTRIES: ReadonlySet<string> = new Set([INPUT_ENTRY, "pi.user", "pi.assistant"]);
 
@@ -144,7 +145,8 @@ const URGENT_ENTRIES: ReadonlySet<string> = new Set([INPUT_ENTRY, "pi.user", "pi
 export function isUrgentCommit(publication: CommitPublication): boolean {
 	return publication.changes.some(
 		(change) =>
-			(change.type === "entry" && URGENT_ENTRIES.has(change.value.kind)) ||
+			(change.type === "entry" &&
+				(URGENT_ENTRIES.has(change.value.kind) || drawnInput(change.value) !== undefined)) ||
 			(change.type === "submission" && (change.value.status === "done" || change.value.status === "unanswered")),
 	);
 }
