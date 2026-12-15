@@ -9,7 +9,6 @@
 // runs in a process group of its own, killed with everything it started and awaited when the context aborts
 // (`command.ts`).
 
-import { once } from "node:events";
 import { createReadStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -333,11 +332,11 @@ const PAST_BOUND = new Error("past the bound");
  * with the context's reason when that aborts; the file is closed before it settles.
  */
 async function archiveSize(file: string, max: number, what: string, context: Context): Promise<number> {
-	const input = createReadStream(file);
 	let total = 0;
 	try {
+		// Settles only once every stage finished, the file closed.
 		await pipeline(
-			input,
+			createReadStream(file),
 			createGunzip(),
 			async (archive: AsyncIterable<Buffer>) => {
 				for await (const chunk of archive) {
@@ -345,7 +344,7 @@ async function archiveSize(file: string, max: number, what: string, context: Con
 					if (total > max) throw PAST_BOUND;
 				}
 			},
-			context.abortSignal === undefined ? {} : { signal: context.abortSignal },
+			{ signal: context.abortSignal },
 		);
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
@@ -353,8 +352,6 @@ async function archiveSize(file: string, max: number, what: string, context: Con
 			const why = error instanceof Error ? error.message : String(error);
 			throw new Error(`${what}: the packed archive can't be read: ${why}`, { cause: error });
 		}
-	} finally {
-		if (!input.closed) await once(input, "close");
 	}
 	return total;
 }

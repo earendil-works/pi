@@ -4019,13 +4019,13 @@ Order: the server, then every running worker by the same rules, then the clients
   A new repository comes from git (a shallow fetch of a ref) or npm (the packed package, its scripts not run,
   extracted): `installPlugin` stages it in a hidden folder of the root, checks it as discovery sees it, renames it into
   place and installs its dependencies; `fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` is its fetch
-  alone, for an app that checks a repository before anything reads it (an inert preview): it writes the repository
-  into `dir` (made: an existing one is refused) and nothing else (no discovery, no naming, no dependencies), refusing
-  an npm package whose archive holds more than the bound decompressed (its entries with their tar headers, counted from
-  the gzip stream: the most extracting it can write, whatever the headers claim) before extracting it. Every command of an install (git, npm, tar) runs in a process group of its
-  own (`command.ts`; a process tree through `taskkill` on Windows), killed with whatever it started and awaited, its
-  killer too, when the context aborts (rejecting with its reason), its output bounded to its last 64 KiB in a failure's
-  message.
+  alone, for an app that checks a repository before anything reads it (an inert preview): it writes the repository into
+  `dir` (made: an existing one is refused) and nothing else (no discovery, no naming, no dependencies), refusing an npm
+  package whose archive holds more than the bound decompressed (its entries with their tar headers, counted from the
+  gzip stream: the most extracting it can write, whatever the headers claim) before extracting it. Every command of an
+  install (git, npm, tar) runs in a process group of its own (`command.ts`; a process tree through `taskkill` on
+  Windows), killed with whatever it started and awaited, its killer too, when the context aborts (rejecting with its
+  reason), its output bounded to its last 64 KiB in a failure's message.
 - **The reload loop:** the marks say what an apply would change, computed by comparing disk with what runs (decision
   "One file watcher: changed is what differs from what runs"), never latched from file events: a read (Windows reports
   one as an event), a `touch`, a `chmod`, a checkout or a save of the same bytes mark nothing, and a change and its
