@@ -96,6 +96,7 @@ function served(
 				ModelProviderModels,
 				({ provider }, _principal, _admitted, self) => ({
 					providerName: constant(`${provider} name`),
+					refreshedAt: constant({ kind: "none" as const }),
 					models:
 						provider === delta
 							? self.list("models", self.get(DeltaRows, {}).rows).value

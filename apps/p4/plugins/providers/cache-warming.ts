@@ -7,11 +7,13 @@
 // Every time is counted from the entry: a request's entry is written when it is sent, and a refresh's when the refresh
 // is sent, only once it answered. A refresh is sent before the entry's safe deadline (pi-ai's delay plus half the margin
 // left to the entry's end, for a timer that fires late) or not at all, since a refresh past the entry's end writes the
-// whole prompt again; it is aborted at the entry's end; a failed one ends the run. A warmed conversation's live doc is
-// followed until its run ends there: a subagent's conversation (not top-level) stops warming then, nobody answers it; a
-// top-level one goes idle. A run never keeps the worker past the hour after its request, nor past the half hour once
-// idle: its timer never fires beyond either. A request of the conversation ends its run before it is sent (Durable's
-// `beforeRequest`), so a refresh never overlaps it.
+// whole prompt again: checked right before the send, and once more by the held provider after the request's auth
+// (`dispatchable`). A run ends at the earlier of its entry's end and its phase's limit (the hour after its request, the
+// half hour once idle), whatever is under way then; a failed refresh ends it too. A warmed conversation's live doc is
+// followed until the run that answered ends there (told by its first entry: the next run may start in the same
+// commit): a subagent's conversation (not top-level) stops warming then, nobody answers it; a top-level one goes idle.
+// A request of the conversation, and its compaction (whose summary is a request of the same model), end its run before
+// they are sent (Durable's `beforeRequest`, `beforeCompact`), so a refresh never overlaps them.
 
 import { isDeepStrictEqual } from "node:util";
 import { BACKGROUND_CONTEXT, type Context, reportError, withCancel } from "@earendil-works/p4/v1";
@@ -22,7 +24,9 @@ import {
 	CACHE_WARMING_MAX_AGE_MS,
 	CACHE_WARMING_MAX_IDLE_AGE_MS,
 	type CacheWarmingPhase,
+	CompactionTask,
 	type ConversationId,
+	type DocumentWatch,
 	type Extension,
 	evaluateCacheWarming,
 	GenerationTask,
@@ -34,6 +38,7 @@ import {
 	hook,
 	isCacheWarmingReplayable,
 	LiveDoc,
+	type LiveState,
 	type Message,
 	type Model,
 	recordUsage,
@@ -82,14 +87,19 @@ type Run = {
 	entryAt: number;
 	/**
 	 * `streaming` until the conversation's run is seen to end (its live doc followed meanwhile), then `idle`: the half
-	 * hour after the request is its limit from then on.
+	 * hour after the request is its limit from then on. Never back: a later run ends this one at its first request.
 	 */
 	phase: CacheWarmingPhase;
-	/** The follow of the conversation's live doc: cancelled when the run ends. */
+	/** Whether the conversation is top-level (no owner: never changes), read once as the run starts. */
+	readonly top: Promise<boolean>;
+	/** The follow of the conversation's live doc: cancelled when the run ends, or as its conversation's run ends. */
 	readonly follow: { readonly context: Context; readonly cancel: () => void };
 	/** Aborts the refresh in flight; aborted once the run ends. */
 	readonly controller: AbortController;
+	/** The next refresh. */
 	timer?: ReturnType<typeof setTimeout>;
+	/** The run's end: at the earlier of its entry's end and its phase's limit, whatever is under way then. */
+	ends?: ReturnType<typeof setTimeout>;
 };
 
 /**
@@ -101,6 +111,8 @@ export class CacheWarming {
 	readonly #host: WarmingHost;
 	readonly #requests = new WeakMap<AssistantMessage, Sent>();
 	readonly #runs = new Map<ConversationId, Run>();
+	/** Each refresh's latest send time, by its signal: `dispatchable` checks it where the request is dispatched. */
+	readonly #deadlines = new WeakMap<AbortSignal, number>();
 	/**
 	 * The newest hook call's `HookApi`, whose `models` reads the harness's current `Models` at each access: one for the
 	 * worker, so no run keeps a finished task's for its hour.
@@ -126,7 +138,24 @@ export class CacheWarming {
 					this.#start(api.conversationId, message);
 				},
 			}),
+			// A compaction's summary is a request of the conversation's model too: it ends the run before it is sent.
+			hook(CompactionTask, {
+				beforeCompact: (_compaction, api) => {
+					this.#end(api.conversationId);
+					return undefined;
+				},
+			}),
 		];
+	}
+
+	/**
+	 * Whether a request with `signal` may still be dispatched now, told by the held provider after its auth, right
+	 * before it calls the provider's code: a refresh not once cancelled or past its safe deadline (its auth may take as
+	 * long as it likes); any other request always.
+	 */
+	dispatchable(signal: AbortSignal | undefined): boolean {
+		const until = signal === undefined ? undefined : this.#deadlines.get(signal);
+		return until === undefined || (signal?.aborted !== true && Date.now() <= until);
 	}
 
 	/**
@@ -201,9 +230,12 @@ export class CacheWarming {
 			startedAt: at,
 			entryAt: at,
 			phase: "streaming",
+			top: topLevel({ commit: harness.commit.bind(harness), conversationId }, BACKGROUND_CONTEXT),
 			follow: withCancel(BACKGROUND_CONTEXT),
 			controller: new AbortController(),
 		};
+		// Awaited where it is read; a read refused (the harness closing) ends the run there.
+		run.top.catch(() => {});
 		this.#runs.set(conversationId, run);
 		this.#host.busy(1);
 		this.#arm(run);
@@ -211,40 +243,55 @@ export class CacheWarming {
 	}
 
 	/**
-	 * Follows `run`'s conversation's live doc until its run ends there (`pi.live.run` gone), then settles `run`; a
-	 * follow that can't be made ends `run` (its limit couldn't be kept).
+	 * Follows `run`'s conversation's live doc until the run that answered ends there, then settles `run`. That run is
+	 * told by its first entry (assigned once, while it goes on, if it had none): Durable may end it and start the next
+	 * (a queued input) in one commit, so a run with another first entry is its end too. A follow that can't be made ends
+	 * `run` (its limit couldn't be kept).
 	 */
 	async #follow(run: Run): Promise<void> {
+		let watch: DocumentWatch<LiveState> | undefined;
 		try {
-			const watch = await run.harness.watchDoc(LiveDoc, run.conversationId, run.follow.context);
-			if (!this.#current(run)) return;
-			if (watch?.value.run === undefined) return await this.#settled(run);
-			watch.start(async (call) => {
-				if (call.kind === "value" && call.value.run === undefined) {
-					run.follow.cancel();
-					await this.#settled(run);
-				}
-			});
+			watch = await run.harness.watchDoc(LiveDoc, run.conversationId, run.follow.context);
 		} catch (error) {
 			if (run.follow.context.abortSignal?.aborted !== true && this.#host.harness() === run.harness)
 				reportError("providers: following a warmed conversation", error, BACKGROUND_CONTEXT);
 			this.#stop(run);
+			return;
 		}
+		if (!this.#current(run)) return;
+		const origin = watch?.value.run;
+		if (watch === undefined || origin === undefined) return this.#settled(run);
+		let { first, taskId } = origin;
+		watch.start(async (call) => {
+			if (call.kind !== "value") return;
+			const now = call.value.run;
+			// The same run: its first entry kept, or assigned now by the task that holds it (a run begun without one).
+			const same = now !== undefined && (now.first === first || (first === undefined && now.taskId === taskId));
+			if (!same) return this.#settled(run);
+			first = now.first;
+			taskId = now.taskId;
+		});
 	}
 
 	/**
-	 * `run`'s conversation's run ended: a conversation that isn't top-level (a subagent's) is done, nobody answers it,
-	 * so its warming ends at once; a top-level one goes idle, its limit the half hour after its request, ending now when
-	 * its next refresh would come after that.
+	 * `run`'s conversation's run ended: its follow ends; a conversation that isn't top-level (a subagent's) is done,
+	 * nobody answers it, so its warming ends at once; a top-level one goes idle, its limit the half hour after its
+	 * request, ending now when its next refresh would come after that.
 	 */
 	async #settled(run: Run): Promise<void> {
-		const top = await topLevel(
-			{ commit: run.harness.commit.bind(run.harness), conversationId: run.conversationId },
-			BACKGROUND_CONTEXT,
-		);
-		if (!this.#current(run)) return;
-		run.phase = "idle";
-		if (!top || run.entryAt + run.delayMs > run.startedAt + CACHE_WARMING_MAX_IDLE_AGE_MS) this.#stop(run);
+		run.follow.cancel();
+		try {
+			const top = await run.top;
+			if (!this.#current(run) || run.phase === "idle") return;
+			run.phase = "idle";
+			if (!top || run.entryAt + run.delayMs > run.startedAt + CACHE_WARMING_MAX_IDLE_AGE_MS) this.#stop(run);
+			else this.#armEnd(run);
+		} catch (error) {
+			// A harness closing refuses its reads: that ends the run, no failure.
+			if (this.#host.harness() === run.harness)
+				reportError("providers: settling a warmed conversation", error, BACKGROUND_CONTEXT);
+			this.#stop(run);
+		}
 	}
 
 	/**
@@ -259,6 +306,18 @@ export class CacheWarming {
 			return;
 		}
 		run.timer = setTimeout(() => void this.#wake(run), Math.max(0, refreshAt - Date.now()));
+		this.#armEnd(run);
+	}
+
+	/**
+	 * Arms `run`'s end at the earlier of its entry's end (a refresh past it would write the whole prompt again) and its
+	 * phase's limit: it ends the run whatever is under way then, a refresh in flight aborted, the worker let go.
+	 */
+	#armEnd(run: Run): void {
+		const limit = run.phase === "idle" ? CACHE_WARMING_MAX_IDLE_AGE_MS : CACHE_WARMING_MAX_AGE_MS;
+		const at = Math.min(run.entryAt + run.ttlMs, run.startedAt + limit);
+		clearTimeout(run.ends);
+		run.ends = setTimeout(() => this.#stop(run), Math.max(0, at - Date.now()));
 	}
 
 	/** `run`'s refresh is due. Any failure ends the run: nothing arms again after one. */
@@ -283,8 +342,8 @@ export class CacheWarming {
 			return;
 		}
 		const sentAt = Date.now();
-		// Past the entry's end the refresh would be a full write: aborted then, which also bounds a stalled request.
-		const expiry = setTimeout(() => run.controller.abort(), run.entryAt + run.ttlMs - sentAt);
+		// Checked again where the request is dispatched, after its auth (`dispatchable`).
+		this.#deadlines.set(run.controller.signal, safeUntil(run));
 		let message: AssistantMessage | undefined;
 		try {
 			const { model, messages, options } = run.request;
@@ -297,8 +356,6 @@ export class CacheWarming {
 		} catch (error) {
 			if (!run.controller.signal.aborted)
 				reportError("providers: a prompt cache refresh", error, BACKGROUND_CONTEXT);
-		} finally {
-			clearTimeout(expiry);
 		}
 		// What the provider answered was charged, also an error, an abort or an answer after the run ended.
 		if (message !== undefined) await this.#record(run, message);
@@ -318,11 +375,9 @@ export class CacheWarming {
 	 */
 	#wanted(run: Run, phase: CacheWarmingPhase): boolean {
 		const now = Date.now();
-		// Half the margin pi-ai leaves before the entry's end is for a late timer and the send; past it, none is sent.
-		const safeUntil = run.entryAt + run.delayMs + Math.floor((run.ttlMs - run.delayMs) / 2);
 		const maxAge = phase === "idle" ? CACHE_WARMING_MAX_IDLE_AGE_MS : CACHE_WARMING_MAX_AGE_MS;
 		return (
-			now <= safeUntil &&
+			now <= safeUntil(run) &&
 			now <= run.startedAt + maxAge &&
 			evaluateCacheWarming(run.request.model, run.promptTokens, phase).action === "warm" &&
 			this.#host.warm(run.request.provider) &&
@@ -331,13 +386,15 @@ export class CacheWarming {
 	}
 
 	/**
-	 * `streaming` while the conversation's run is under way, `idle` after it in a top-level conversation; `undefined`
-	 * when warming it is pointless: another model, a context that no longer starts with the request's messages (a reset,
-	 * a compaction, an edit), an idle conversation that isn't top-level (a subagent's work is usually done), or a request
-	 * of it in flight, backing off or being polled. The live state is read last, so a request that starts while the
-	 * others are read is seen.
+	 * `streaming` while the conversation's run is under way (never again once `run` went idle), `idle` after it in a
+	 * top-level conversation; `undefined` when warming it is pointless or would overlap another request of its model:
+	 * another model, a context that no longer starts with the request's messages (a reset, a compaction, an edit), an
+	 * idle conversation that isn't top-level (a subagent's work is done), a request of it in flight, backing off or
+	 * being polled, or a compaction of it under way (its summary is a request too). The live state is read last, so a
+	 * request that starts while the others are read is seen.
 	 */
-	async #phase({ harness, conversationId, request }: Run): Promise<CacheWarmingPhase | undefined> {
+	async #phase(run: Run): Promise<CacheWarmingPhase | undefined> {
+		const { harness, conversationId, request } = run;
 		const context = BACKGROUND_CONTEXT;
 		const conversation = await harness.conversation(conversationId, context);
 		if (conversation === undefined) return undefined;
@@ -345,10 +402,10 @@ export class CacheWarming {
 		if (model?.provider !== request.provider || model.modelId !== request.model.id) return undefined;
 		const current = (await conversation.context(context)).messages;
 		if (!startsWith(current, request.messages)) return undefined;
-		const top = await topLevel({ commit: harness.commit.bind(harness), conversationId }, context);
+		const top = await run.top;
 		const live = await harness.snapshot(LiveDoc, conversationId, context);
-		if (live?.generation !== undefined) return undefined;
-		if (live?.run !== undefined) return "streaming";
+		if (live?.generation !== undefined || live?.compactions !== undefined) return undefined;
+		if (run.phase === "streaming" && live?.run !== undefined) return "streaming";
 		return top ? "idle" : undefined;
 	}
 
@@ -391,8 +448,17 @@ export class CacheWarming {
 /** Ends `run`: its timer cleared, a refresh in flight aborted. */
 function end(run: Run): void {
 	clearTimeout(run.timer);
+	clearTimeout(run.ends);
 	run.controller.abort();
 	run.follow.cancel();
+}
+
+/**
+ * The latest time `run`'s refresh is sent: its delay after the entry was written plus half the margin pi-ai leaves
+ * before the entry's end, kept for a late timer and the send; past it a refresh is none.
+ */
+function safeUntil(run: Run): number {
+	return run.entryAt + run.delayMs + Math.floor((run.ttlMs - run.delayMs) / 2);
 }
 
 /** Whether `current` starts with `sent`, message by message (an edit keeping a message's role and time is a change). */

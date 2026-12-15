@@ -19,6 +19,7 @@ import {
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { FauxModelProvider } from "../../../test/faux-model-provider.ts";
+import { eventually } from "../../../test/until.ts";
 import { ModelDefinitions } from "../contract.server.ts";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
@@ -29,8 +30,10 @@ import {
 	type ProviderId,
 } from "../contract.ts";
 import { ModelRows, modelRows } from "../model-rows.ts";
+import { ProviderCatalog } from "../own.server.ts";
 import { ModelProviderModels } from "../own.ts";
 import { tiersIn } from "../prompt-cache-tiers.ts";
+import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -54,12 +57,12 @@ const Listed = plugin("pi.test-model-provider").local("tiers-listed", {
 
 /**
  * The faux kind served with the models the test lists (`list`) and definitions the test gives (`defined`: a model's
- * `promptCache` by id; `fails`: every definition read throws).
+ * `promptCache` by id; `fails`: every definition read throws; `held`: a definition read waits for it once set).
  */
 function listedKind() {
 	let list: (models: readonly ModelInfo[]) => void = () => {};
 	const defined = new Map<string, Model<Api>["promptCache"]>();
-	const state = { fails: false };
+	const state: { fails: boolean; held?: Promise<void> } = { fails: false };
 	const facet = defineFacet((host, self) => {
 		host.serve(Listed, (_params, object) => {
 			const models = object.writable<ModelInfo[]>([]);
@@ -98,6 +101,7 @@ function listedKind() {
 				kind: FauxModelProvider.name,
 				definition: async (_provider, model) => {
 					if (state.fails) throw new Error("the test's definitions can't be read");
+					await state.held;
 					const promptCache = defined.get(model);
 					return { id: model, ...(promptCache === undefined ? {} : { promptCache }) };
 				},
@@ -120,15 +124,27 @@ afterEach(async () => {
 	mock.restoreAll();
 });
 
-/** Runs `fn` with `provider`'s tiers held, and a wait until they are `expected` (named `what`). */
+/**
+ * Runs `fn` with `provider`'s tiers held, and a wait until they are `expected` (or `expected` holds for them), named
+ * `what`.
+ */
 function withTiers(
 	provider: ProviderId,
-	fn: (become: (expected: readonly PromptCacheTier[], what: string) => Promise<void>) => Promise<void>,
+	fn: (
+		become: (
+			expected: readonly PromptCacheTier[] | ((tiers: readonly PromptCacheTier[]) => boolean),
+			what: string,
+		) => Promise<void>,
+	) => Promise<void>,
 ): Promise<void> {
 	return s!.host.root(async (ctx) => {
 		const ref = await ctx.get(ModelProviderPromptCache, { provider });
 		await fn(async (expected, what) => {
-			await until(ref.tiers, (tiers) => isDeepStrictEqual(tiers, expected), within(what, ctx));
+			const done =
+				typeof expected === "function"
+					? expected
+					: (tiers: readonly PromptCacheTier[]) => isDeepStrictEqual(tiers, expected);
+			await until(ref.tiers, done, within(what, ctx));
 		});
 	}, context);
 }
@@ -172,8 +188,12 @@ describe("a model provider's prompt cache tiers", () => {
 			assert.equal(reported.mock.callCount(), 0);
 			listed.state.fails = true;
 			listed.list([info("b")]);
-			await become([], "none while a definition can't be read");
+			await eventually(
+				() => reported.mock.callCount(),
+				(count) => count > 0,
+			);
 			assert.match(String(reported.mock.calls[0]?.arguments[0]), /reading the prompt cache tiers/);
+			await become([], "none while a definition can't be read");
 		});
 		await s.host.root(async (ctx) => {
 			const models = await ctx.get(ModelProviderModels, { provider });
@@ -184,6 +204,74 @@ describe("a model provider's prompt cache tiers", () => {
 				["b"],
 			);
 		}, context);
+	});
+});
+
+describe("a model provider's prompt cache tiers while read again", () => {
+	it("are none while a new list's definitions are read, then its own", async () => {
+		const listed = listedKind();
+		s = await providersServer([], [listed.facet]);
+		const ann = await s.person("Ann");
+		const workspace = await s.workspace("s1");
+		const provider = await testModelProvider(s, { workspace, by: ann }, context);
+		listed.defined.set("a", { short: 300 });
+		listed.defined.set("b", { short: 600 });
+		listed.list([info("a")]);
+		await withTiers(provider, async (become) => {
+			await become([{ retention: "short", seconds: 300 }], "the first list's tier");
+			const held = Promise.withResolvers<void>();
+			listed.state.held = held.promise;
+			listed.list([info("b")]);
+			await become([], "none while the new list's definitions are read");
+			listed.state.held = undefined;
+			held.resolve();
+			await become([{ retention: "short", seconds: 600 }], "the new list's tier");
+		});
+	});
+
+	it("follow a built-in kind's live catalog refresh that changes only its models' tiers", async () => {
+		const stand = await catalogStandIn();
+		s = await providersServer([], [], { modelCatalogOrigin: stand.origin });
+		const providerType = own.providerType("anthropic");
+		const model = own.model("new-id");
+		const listedModel = {
+			id: model,
+			name: model,
+			api: "anthropic-messages",
+			provider: providerType,
+			baseUrl: "https://example.invalid",
+			reasoning: true,
+			input: ["text"],
+			cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 200_000,
+			maxTokens: 8000,
+		};
+		let short = 420;
+		stand.answer = () => ({
+			status: 200,
+			headers: { "last-modified": "Tue, 01 Dec 2099 12:00:00 GMT", etag: `"${short}"` },
+			body: [{ ...listedModel, promptCache: { short } }],
+		});
+		try {
+			const provider = await s.make(await s.person("Ann"), s.pi, kindNamed("anthropic"));
+			/** Whether `tiers` give the catalog's model's short lifetime `seconds`, beside the shipped models' tiers. */
+			const withShort = (seconds: number) => (tiers: readonly PromptCacheTier[]) =>
+				tiers.some((tier) => tier.retention === "short" && tier.seconds === seconds);
+			await withTiers(provider, async (become) => {
+				await become(withShort(420), "the catalog's tier");
+				short = 540;
+				await s!.host.root(
+					async (ctx) => (await ctx.get(ProviderCatalog, { providerType })).refresh({}, ctx),
+					context,
+				);
+				await become(
+					(tiers) => withShort(540)(tiers) && !withShort(420)(tiers),
+					"the refreshed catalog's tier, its rows unchanged",
+				);
+			});
+		} finally {
+			await stand.close();
+		}
 	});
 });
 

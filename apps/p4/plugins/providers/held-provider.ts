@@ -30,7 +30,15 @@ export type ProviderSource = {
 	readonly code: (kind: KindName) => Promise<Provider>;
 	/** Told each request `streamSimple` sends, with its stream. */
 	readonly sent: (stream: AssistantMessageEventStream, request: SentRequest) => void;
+	/**
+	 * Whether a request with `signal` may still be dispatched now, asked after its auth, right before the request code
+	 * sends it (a prompt cache refresh past its safe deadline may not).
+	 */
+	readonly dispatchable: (signal: AbortSignal | undefined) => boolean;
 };
+
+/** The source's two calls about a request's warming (`ProviderSource`'s `sent` and `dispatchable`). */
+export type RequestWarming = Pick<ProviderSource, "sent" | "dispatchable">;
 
 /** Model provider `held`'s provider: see the file's head. */
 export function heldProvider(held: InterfaceHeld<typeof ModelProviderV4>, source: ProviderSource): Provider {
@@ -49,6 +57,9 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV4>, source
 			model,
 			async () => {
 				const provider = await source.code(kind);
+				// The last step before the request code sends it, after its auth: a refresh late by then is not sent.
+				if (!source.dispatchable(signal))
+					throw new Error("providers: a prompt cache refresh past its entry's safe deadline is not sent");
 				const now = source.models(thing).find(({ id }) => id === model.id);
 				if (now === undefined)
 					throw new PluginError(NOT_OFFERED, `providers: ${thing} offers no model ${model.id}`);

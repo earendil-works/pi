@@ -32,6 +32,7 @@ import {
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { eventually } from "../../../test/until.ts";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
 	type ModelId,
@@ -41,7 +42,9 @@ import {
 	SessionModels,
 } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
+import { ProviderCatalog } from "../own.server.ts";
 import { NOT_OFFERED } from "../own.ts";
+import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -103,6 +106,9 @@ const objectsOf = (session: SessionId) =>
 /** `give` carrying the test host as the worker's (`hold` holds there, as the server: the worker's tick is its too). */
 const onTestHost = (give: Context) => withChordHost(s.host, give);
 
+/** No warming: no request remembered, every one dispatched. */
+const UNWARMED = { sent: () => {}, dispatchable: () => true };
+
 /** Settings choosing `model` of `provider` for the session. */
 const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
 	model: { provider, model, thinking: "off" },
@@ -150,7 +156,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => settings,
 				() => code.entry,
-				() => {},
+				UNWARMED,
 			);
 			let refreshes = 0;
 			inUse.listen(() => refreshes++);
@@ -174,7 +180,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => code.entry,
-				() => {},
+				UNWARMED,
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -203,7 +209,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => code.entry,
-				() => {},
+				UNWARMED,
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -240,7 +246,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => settings,
 				() => recordingCode().entry,
-				() => {},
+				UNWARMED,
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -264,7 +270,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => recordingCode().entry,
-				() => {},
+				UNWARMED,
 			);
 			let refreshes = 0;
 			// The harness gives the part again at a refresh, and the new give's `again` listens anew.
@@ -287,7 +293,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, own.model("no-such-model")),
 				() => recordingCode().entry,
-				() => {},
+				UNWARMED,
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -302,7 +308,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => recordingCode().entry,
-				() => {},
+				UNWARMED,
 			);
 			// Never attached: `SessionModels` never arrives.
 			const { context: bound, cancel } = withCancel(context);
@@ -363,7 +369,7 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 		hold: (Type: { name: string }) =>
 			Type.name === SessionModels.name
 				? { providers, complete, definition, release: () => {} }
-				: { models: offered, release: () => {} },
+				: { models: offered, refreshedAt: settable({ kind: "none" }), release: () => {} },
 	} as unknown as Parameters<typeof withChordHost>[0];
 	const objects = objectsOf(STAND_IN);
 	const holding = (give: Context) => withChordHost(host, give);
@@ -377,7 +383,7 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 			main: conversationKey(ROOT_CONVERSATION_ID),
 		}),
 		() => undefined,
-		() => {},
+		UNWARMED,
 	);
 	const effect = withCancel(context);
 	inUse.attach(objects, holding(effect.context));
@@ -552,6 +558,59 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 			replacement.cancel();
 		} finally {
 			t.effect.cancel();
+		}
+	});
+});
+
+describe("the models in use after a refresh of their provider's models", () => {
+	it("fetch a model in use again when only its definition changed (its prompt cache tier), no row", async () => {
+		const stand = await catalogStandIn();
+		await s.close();
+		s = await providersServer([], [], { modelCatalogOrigin: stand.origin });
+		const providerType = own.providerType("anthropic");
+		const model = own.model("new-id");
+		let short = 420;
+		stand.answer = () => ({
+			status: 200,
+			headers: { "last-modified": "Tue, 01 Dec 2099 12:00:00 GMT", etag: `"${short}"` },
+			body: [
+				{
+					id: model,
+					name: model,
+					api: "anthropic-messages",
+					provider: providerType,
+					baseUrl: "https://example.invalid",
+					reasoning: true,
+					input: ["text"],
+					cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+					contextWindow: 200_000,
+					maxTokens: 8000,
+					promptCache: { short },
+				},
+			],
+		});
+		try {
+			await withSession(async ({ session, held, ctx }) => {
+				const inUse = new ModelsInUse(
+					() => choosing(held.thing, model),
+					() => recordingCode().entry,
+					UNWARMED,
+				);
+				const { context: give, cancel } = withCancel(context);
+				try {
+					inUse.attach(objectsOf(session), onTestHost(give));
+					const shortOf = () => inUse.models(held.thing).find(({ id }) => id === model)?.promptCache?.short;
+					// Defined once the catalog's model is listed.
+					await eventually(shortOf, (now) => now === 420);
+					short = 540;
+					await (await ctx.get(ProviderCatalog, { providerType })).refresh({}, ctx);
+					await eventually(shortOf, (now) => now === 540);
+				} finally {
+					cancel();
+				}
+			});
+		} finally {
+			await stand.close();
 		}
 	});
 });

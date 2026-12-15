@@ -32,19 +32,20 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingAs } from "@earendil-works/p4/v1/server";
-import { type ModelInfo, type ModelProviderInfo, ModelProviderV4, ProviderId } from "./contract.ts";
+import { type ModelInfo, type ModelProviderInfo, ModelProviderV4, ModelsRefreshedAt, ProviderId } from "./contract.ts";
 import { ModelRows } from "./model-rows.ts";
 import { ModelProviderModels } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /**
  * One model provider thing as the server reads it, for its `ModelProviderModels`: its provider's name (from its
- * `info`), and its models as an ordered member (`rows`) the remote object lists.
+ * `info`), when its models were last refreshed (`refreshedAt`, its `modelsRefreshedAt`: a refresh may change their
+ * definitions alone), and its models as an ordered member (`rows`) the remote object lists.
  */
 export const ProviderModelRows = providersPlugin.local("provider-model-rows", {
-	version: 2,
+	version: 3,
 	params: { provider: ProviderId },
-	members: { providerName: str(), rows: ModelRows },
+	members: { providerName: str(), refreshedAt: ModelsRefreshedAt, rows: ModelRows },
 });
 
 /** Serves `ModelProviderModels` and its source (`ProviderModelRows`) on `host`. */
@@ -66,19 +67,23 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 			root.catch((error: unknown) => held.reject(error));
 			return held.promise;
 		};
-		// The thing's `info` live for as long as this object lives.
-		const info = self.follow<ModelProviderInfo>(async (observer, context) => {
-			const { context: lifetime, cancel } = withCancel(context);
-			try {
-				const watch = await (await heldThing((ref) => ref.info, lifetime)).watch(lifetime);
-				watch.start(async (call) => observer.advance(call, context));
-				void watch.closed.then((end) => (lifetime.abortSignal?.aborted === true ? undefined : observer.end(end)));
-				return { value: watch.value, detach: cancel };
-			} catch (error) {
-				cancel();
-				throw error;
-			}
-		});
+		/** Member `read` of the thing, live for as long as this object lives. */
+		const followed = <T>(read: (ref: InterfaceRef<typeof ModelProviderV4>) => Watchable<T>) =>
+			self.follow<T>(async (observer, context) => {
+				const { context: lifetime, cancel } = withCancel(context);
+				try {
+					const watch = await (await heldThing(read, lifetime)).watch(lifetime);
+					watch.start(async (call) => observer.advance(call, context));
+					void watch.closed.then((end) =>
+						lifetime.abortSignal?.aborted === true ? undefined : observer.end(end),
+					);
+					return { value: watch.value, detach: cancel };
+				} catch (error) {
+					cancel();
+					throw error;
+				}
+			});
+		const info = followed<ModelProviderInfo>((ref) => ref.info);
 		// The attach waiting for the thing's first models (a list that fails before its first value is waited for
 		// through failures; after `info.catalog`, only a broken kind's does). At most one waits per object: it is let go
 		// at the next attach (Chord attaches a source again only after letting go of the one before), at the first value
@@ -122,6 +127,7 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 		);
 		return {
 			providerName: self.derive([info], ([now]) => now.providerName),
+			refreshedAt: followed<ModelsRefreshedAt>((ref) => ref.modelsRefreshedAt),
 			// Attached only while a list reads it and the thing is given: the thing's models now (held as the server for
 			// as long), in its list's order (the interface's), then each change told as the splices that make it; while
 			// not given, none, and attached anew once it is.
@@ -172,7 +178,11 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 		({ provider }, _principal, _admitted, self) => {
 			const source = self.get(ProviderModelRows, { provider });
 			// Read whole: a model list shows every model of its provider.
-			return { providerName: source.providerName, models: self.list("models", source.rows).value };
+			return {
+				providerName: source.providerName,
+				refreshedAt: source.refreshedAt,
+				models: self.list("models", source.rows).value,
+			};
 		},
 		{ admit: admitSignedIn },
 	);

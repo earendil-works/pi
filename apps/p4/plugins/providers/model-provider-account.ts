@@ -3,7 +3,9 @@
 // object goes live with its catalog (no holder reads an account before it knows its models); a provider whose module
 // won't load is told as data, so a session's list never waits for it. A catalog's models are shared by every account
 // of its provider, each one's summary made once by the catalog and its plain definition once here, at the first account
-// that asks for it, so a model no account uses is never copied.
+// that asks for it, so a model no account uses is never copied, unless a Settings part reads every listed model's
+// definition for its prompt cache tiers (`ModelProviderPromptCache`: again at each change of the models, at the
+// catalog's rate).
 
 import type { Api, Ctx, FacetHost, JsonValue, Model, P4Principal } from "@earendil-works/p4/v1";
 import type { ModelCatalog, ModelId, ModelInfo, ProviderId, ProviderTypeId } from "./contract.ts";

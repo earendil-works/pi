@@ -221,7 +221,8 @@ export const ModelProviderV3 = evolveInterface(ModelProviderV2, (e) =>
 
 /**
  * Which of pi-ai's prompt cache retention tiers a request asks for: `short` or `long`. How long each lasts is the
- * model's (pi-ai's `model.promptCache`, in seconds); a model without that tier ignores it.
+ * model's (pi-ai's `model.promptCache`, in seconds); what a request asking for it sends is pi-ai's, per API, also on a
+ * model without that tier.
  */
 export const PromptCacheRetention = oneOf("short", "long");
 
@@ -273,7 +274,8 @@ export type PromptCacheTier = Static<typeof PromptCacheTier>;
 /**
  * The prompt cache tiers model provider `provider`'s models offer (`tiers`: each tier and lifetime once, short first,
  * then by lifetime), derived on the server from each listed model's definition (its kind's `ModelDefinitions` entry,
- * whatever the kind) and again at each change of its models. None while no model has tiers, while they are being read,
+ * whatever the kind) and again at each change of its models or their refresh time (a refresh may change their tiers
+ * alone). None while no model has tiers, while they are being read,
  * and while a definition can't be read: its Settings part then shows no prompt cache rows. Its own object, apart from
  * the model lists, so a picker's or a session list's hold never reads the definitions. For any signed-in person: what
  * `PromptCacheSettings` (`/v1/web/providers`) holds to show the rows.

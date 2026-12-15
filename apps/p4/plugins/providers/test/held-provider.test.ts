@@ -53,6 +53,7 @@ describe("a held model provider's request", () => {
 			models: () => [catalog],
 			code: async () => code,
 			sent: unheard,
+			dispatchable: () => true,
 		});
 		const models = createModels();
 		models.setProvider(provider);
@@ -78,6 +79,7 @@ describe("a held model provider's request", () => {
 			models: () => held_,
 			code: async () => code,
 			sent: unheard,
+			dispatchable: () => true,
 		});
 		const models = createModels();
 		models.setProvider(provider);
@@ -103,6 +105,7 @@ describe("a held model provider's request", () => {
 			models: () => [catalog],
 			code: async () => code,
 			sent: unheard,
+			dispatchable: () => true,
 		});
 		const models = createModels();
 		models.setProvider(provider);
@@ -118,6 +121,7 @@ describe("a held model provider's request", () => {
 		const provider = heldProvider(held({ apiKey: "test" }), {
 			models: () => [catalog],
 			code: async () => faux.provider,
+			dispatchable: () => true,
 			sent: (stream, request) =>
 				void stream.result().then((message) => {
 					const text = message.content.map((part) => (part.type === "text" ? part.text : "")).join("");

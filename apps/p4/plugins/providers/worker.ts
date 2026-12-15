@@ -1,8 +1,10 @@
 // The providers plugin on a session's worker (target §6, §7).
 // The interface has one part over every held model provider whatever its kind, a provider only for one held with Use;
 // pi-ai's built-in provider is loaded at the first request.
-// Prompt cache warming (`cache-warming.ts`) is the part's Durable hook; a conversation being warmed keeps the worker
-// alive, and its run ends at once when its provider stops warming or loses Use, or the harness closes.
+// Prompt cache warming (`cache-warming.ts`) is the part's Durable hooks (`beforeRequest`, `afterResponse`,
+// `beforeCompact`), and each held provider asks it whether a refresh may still be dispatched; a conversation being
+// warmed keeps the worker alive, and its run ends at once when its provider stops warming or loses Use, or the harness
+// closes.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -61,7 +63,7 @@ export default defineFacet((host, self) => {
 		const inUse = new ModelsInUse(
 			() => settings.value,
 			(kind) => code.value.get(kind)?.value,
-			(stream, request) => warming.sent(stream, request),
+			warming,
 		);
 		object.on(settings, () => inUse.sync());
 		// One tool object for every give: an unchanged give installs nothing again.

@@ -65,7 +65,8 @@ describe("testModelProvider", () => {
 						main: ids.conversation("1"),
 					}),
 					() => ({ kind: FauxModelProvider.name, load: async () => scripted() }),
-					() => {},
+					// No warming: no request remembered, every one dispatched.
+					{ sent: () => {}, dispatchable: () => true },
 				);
 				const { context: give, cancel } = withCancel(context);
 				inUse.attach(objects, withChordHost(s.host, give));

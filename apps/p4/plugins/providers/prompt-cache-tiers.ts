@@ -1,8 +1,10 @@
 // The prompt cache tiers of a model provider's models on the server (`ModelProviderPromptCache`): read from each listed
 // model's pi-ai definition (`model.promptCache`), as the thing's kind gives it (`ModelDefinitions`), so any kind's
 // Settings part shows the prompt cache rows exactly where its models have tiers, and p4 names no provider for it.
-// Read again at each change of the models and of the kinds' definitions; a definition that can't be read leaves the
-// tiers unknown (none), reported, never a failed object.
+// Read again at each change of the models, of their refresh time (a catalog refresh may change only their tiers) and
+// of the kinds' definitions, none published while a read is under way; a definition that can't be read leaves the
+// tiers unknown (none), reported, never a failed object. Every listed model's definition is read (copied, for a
+// built-in kind's account) while a Settings part holds the object, again at each such change.
 
 import {
 	type Api,
@@ -34,8 +36,9 @@ export function servePromptCacheTiers(host: FacetHost<P4Principal>): void {
 	host.serve(
 		ModelProviderPromptCache,
 		({ provider }, _principal, _admitted, self) => {
+			const source = self.get(ProviderModelRows, { provider });
 			// The thing's models read whole, as `ModelProviderModels` reads them.
-			const models = self.list("models", self.get(ProviderModelRows, { provider }).rows).value;
+			const models = self.list("models", source.rows).value;
 			const things = self.get(Things, {});
 			const definitions = self.registry(ModelDefinitions);
 			const tiers = self.writable(NO_TIERS);
@@ -46,6 +49,8 @@ export function servePromptCacheTiers(host: FacetHost<P4Principal>): void {
 			const read = async (ctx: Ctx<P4Principal>) => {
 				if (rows === undefined) return;
 				const own = ++reading;
+				// The tiers being read are unknown: none shown meanwhile.
+				tiers.set(NO_TIERS);
 				const found = await tiersOf(provider, rows, things, definitions.value, ctx);
 				if (own === reading) tiers.set(found);
 			};
@@ -53,12 +58,25 @@ export function servePromptCacheTiers(host: FacetHost<P4Principal>): void {
 				rows = value.rows;
 				await read(ctx);
 			});
-			self.on(definitions, async (_call, ctx) => read(ctx));
+			// Their first values are the ones the models' first read reads: only a change reads again.
+			self.on(definitions, changes(read));
+			self.on(source.refreshedAt, changes(read));
 			return { tiers: self.derive([tiers], ([now]) => now) };
 		},
 		// As `ModelProviderModels`: the tiers carry no secret and name no workspace or thing.
 		{ admit: admitSignedIn },
 	);
+}
+
+/** A routine's handler calling `read` at each call but the first (the value it started on). */
+function changes(
+	read: (ctx: Ctx<P4Principal>) => Promise<void>,
+): (call: unknown, ctx: Ctx<P4Principal>) => Promise<void> {
+	let started = false;
+	return async (_call, ctx) => {
+		if (started) await read(ctx);
+		started = true;
+	};
 }
 
 /**

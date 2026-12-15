@@ -715,8 +715,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an idle conversation is warmed only where it is top-level",
 		file: `${P}/cache-warming.ts`,
-		find: 'return top ? "idle" : undefined;',
-		replace: 'return "idle";',
+		find: "if (!top || run.entryAt + run.delayMs",
+		replace: "if (run.entryAt + run.delayMs",
 		tests: [`${P}/test/cache-warming.test.ts`],
 		fails: "a refresh sent although it idles where it isn't top-level (a subagent's)",
 	},
