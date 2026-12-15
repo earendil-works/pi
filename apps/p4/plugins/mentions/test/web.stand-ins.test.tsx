@@ -2,17 +2,17 @@
 // beside her, a card in Team, the mention probes): a picked mention goes out as its part, a hand-typed `@Leo` as words;
 // the composer marks a mention the agent can't read once the check answered, and a check that goes clears the marks; a
 // restored draft is checked again when its `check` comes or changes, with no focus or edit; at most `MENTIONS_MAX`
-// chips are checked; a draft's mention whose
-// subject its type refuses shows as its words; the suggestions' groups come in a fixed order (people and agents, things
-// here, then the others in plugin order) and a late group joins below; a thing's hint says where it comes from; an
-// answer for an older query never shows, from a source that reports directly too, and a changed query cancels its
-// search; the composer's parts: a button beside Send inserts, a
-// `/` completion inserts its text, two `@` entries whose triggers match alike merge; a query holds two spaces and words
-// matching nothing after an `@` show no list; a space typed after a mention's text makes its chip, a text naming none
-// stays words; a refused send comes back with its chips; a stored draft of the old shape is dropped. In a browser
-// (`web.test.ts`): the sent message's chips in the transcript and what they open, one desktop run each of the cases the
-// real editor's picks and edits need, Escape on the list (the list takes keys only while its anchor is in view, which
-// jsdom, laying nothing out, never says), and a page facet reloaded with the composer open.
+// chips are checked; a draft's mention whose subject its type refuses shows as its words; the suggestions' groups come
+// in a fixed order (people and agents, things here, then the others in plugin order) and a late group joins below; a
+// thing's hint says where it comes from; an answer for an older query never shows, from a source that reports directly
+// too, and a changed query cancels its search; a refused search says why in the list (the refusal's words), never
+// "Nothing found"; the composer's parts: a button beside Send inserts, a `/` completion inserts its text, two `@`
+// entries whose triggers match alike merge; a query holds two spaces and words matching nothing after an `@` show no
+// list; a space typed after a mention's text makes its chip, a text naming none stays words; a refused send comes back
+// with its chips; a stored draft of the old shape is dropped. In a browser (`web.test.ts`): the sent message's chips in
+// the transcript and what they open, one desktop run each of the cases the real editor's picks and edits need, Escape
+// on the list (the list takes keys only while its anchor is in view, which jsdom, laying nothing out, never says), and
+// a page facet reloaded with the composer open.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -313,6 +313,20 @@ for (const viewport of [PHONE, DESKTOP]) {
 			probe().probeSearches.plan!.answer(["Plan B"]);
 			await shows('[data-suggestion="Plan B"]');
 			assert.deepEqual(groups(), ["p4-test-mention-probe.plan", "p4-test-mention-probe.slow"]);
+		});
+
+		// Opus, ERNDL-710 path completion review: a failed search read as "Nothing found".
+		it("a refused search says why in the list, not Nothing found", async () => {
+			const { page } = await open(viewport);
+			await type(page, "@yy");
+			await waitFor(() => assert.ok(probe().probeSearches?.yy !== undefined));
+			probe().probeSearches.yy!.refuse("the plans are away");
+			await waitFor(() =>
+				assert.ok(
+					document.querySelector("[data-suggestions]")?.textContent?.includes("the plans are away") === true,
+					"the refusal's words, not Nothing found",
+				),
+			);
 		});
 
 		it("an answer for an older query never shows; a changed query cancels its search", async () => {

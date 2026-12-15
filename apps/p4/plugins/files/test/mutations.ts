@@ -692,8 +692,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/suggestions.tsx",
 		find: '{done ? (error ?? t("nothingFound")) : t("searching")}',
 		replace: '{done ? t("nothingFound") : t("searching")}',
-		tests: ["plugins/mentions/test/mention-search.test.ts"],
-		fails: "the plans are away",
+		tests: ["plugins/mentions/test/web.stand-ins.test.tsx"],
+		fails: "the refusal's words, not Nothing found",
 	},
 	{
 		rule: "the text viewer colors a file in the language its name says",
