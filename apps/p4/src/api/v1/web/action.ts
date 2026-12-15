@@ -2,9 +2,11 @@
 // `run` takes one call at a time (a second answers `busy`), so a control pressed twice writes once. While a call is
 // out the page keeps its object held, so no linger or cap cancels it. A change of object starts a new visit, clean: an
 // earlier visit's call still answers its caller but changes nothing shown now. Each render derives its visit from the
-// committed one, kept in a ref written at commit (a layout effect), so a render React abandons stores nothing and a
-// change of object renders nothing more than that change; state holds only what is shown, the calls of the last visit
-// that made any.
+// committed one, kept in a ref written at commit (a layout effect: before any event or passive effect can call; a
+// child's layout effect, which runs first, calls as the new visit), so a render React abandons stores nothing and a
+// change of object renders nothing more than that change. State holds only what is shown, the calls of the newest
+// visit that made any, by `seq` alone (no object: one released stays collectable); it never moves to an earlier visit,
+// and an earlier visit's call sets none of it (no render).
 //
 // An optimistic guess composes: `startTransition(async () => { guess(); await action.run(call); })` drops the guess
 // after the answering host's commits (Chord settles a call after its changes reached the page).
@@ -47,8 +49,8 @@ export type Action = {
 /** A visit by its key: its object and `seq` (rising at each change of object, per component). */
 type Visit = { readonly owner: object; readonly seq: number };
 
-/** One visit's calls: whose (`owner`), which visit (`seq`), how many are out, the last refusal. */
-type Calls = Visit & { readonly running: number; readonly error: string | undefined };
+/** One visit's calls: which visit (`seq`), how many are out, the last refusal. */
+type Calls = { readonly seq: number; readonly running: number; readonly error: string | undefined };
 
 /**
  * The calls of the component on the object `of` names (none: the component's own); see the file's head. The answer is
@@ -69,29 +71,32 @@ export function useAction(of?: Owned): Action {
 	useLayoutEffect(() => {
 		visited.current = { owner, seq };
 	}, [owner, seq]);
-	// What is shown: the calls of the last visit that made any; this visit's while it is that one, else none.
+	// What is shown: the calls of the newest visit that made any; this visit's while it is that one, else none.
 	const [shown, setShown] = useState<Calls>();
-	const calls = shown !== undefined && same(shown, owner, seq) ? shown : undefined;
-	// The calls out per visit, by owner and `seq` (the visit's key, as `same` reads it): made and written only by the
-	// calls, never read in a render. Busy is decided at the call: two presses in one turn see the same render.
+	const calls = shown?.seq === seq ? shown : undefined;
+	// The calls out per visit, by owner and `seq`: made and written only by the calls, never read in a render. Busy is
+	// decided at the call: two presses in one turn see the same render.
 	const out = useRef<WeakMap<object, Map<number, number>>>(undefined);
 	const members = useMemo(() => {
+		// Whether this visit is earlier than the committed one now (read at a call's start and again at its end).
+		const earlier = (): boolean => visited.current !== undefined && seq < visited.current.seq;
 		const settle = async <T>(call: (context: Context) => T | Promise<T>): Promise<Settled<T>> => {
 			out.current ??= new WeakMap();
 			const visits = out.current.get(owner) ?? new Map<number, number>();
 			out.current.set(owner, visits);
 			visits.set(seq, (visits.get(seq) ?? 0) + 1);
-			// A call of an earlier visit (a saved callback) changes nothing shown. One of a visit committed but not
-			// written yet (a child's layout effect runs before this hook's) is this visit's: only an earlier `seq` is
-			// earlier.
-			const earlier = visited.current !== undefined && seq < visited.current.seq;
-			setShown((before) =>
-				before !== undefined && same(before, owner, seq)
-					? { ...before, running: before.running + 1, error: undefined }
-					: earlier
-						? before
-						: { owner, seq, running: 1, error: undefined },
-			);
+			// A call of an earlier visit (a saved callback) sets nothing shown, at its start or its end: no render. One of a
+			// visit committed but not written yet (a child's layout effect runs before this hook's) is this visit's: only
+			// an earlier `seq` is earlier. Two such calls in that window (a new one and a saved one) both reach the
+			// updater, which keeps the newer visit's.
+			if (!earlier())
+				setShown((before) =>
+					before === undefined || before.seq < seq
+						? { seq, running: 1, error: undefined }
+						: before.seq === seq
+							? { seq, running: before.running + 1, error: undefined }
+							: before,
+				);
 			const give = resource === undefined ? NOTHING_KEPT : store.keep(Resource.refOf(resource));
 			let error: string | undefined;
 			try {
@@ -107,11 +112,10 @@ export function useAction(of?: Owned): Action {
 				if (left === 0) visits.delete(seq);
 				else visits.set(seq, left);
 				give();
-				setShown((before) =>
-					before !== undefined && same(before, owner, seq)
-						? { ...before, running: before.running - 1, error: error ?? before.error }
-						: before,
-				);
+				if (!earlier())
+					setShown((before) =>
+						before?.seq === seq ? { seq, running: before.running - 1, error: error ?? before.error } : before,
+					);
 			}
 		};
 		return {
@@ -123,11 +127,6 @@ export function useAction(of?: Owned): Action {
 	const pending = calls !== undefined && calls.running > 0;
 	const error = calls?.error;
 	return useMemo(() => ({ pending, error, ...members }), [pending, error, members]);
-}
-
-/** Whether `calls` are visit `seq` of `owner`. */
-function same(calls: Calls, owner: object, seq: number): boolean {
-	return calls.seq === seq && calls.owner === owner;
 }
 
 const BUSY = { kind: "busy" } as const;

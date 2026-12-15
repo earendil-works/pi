@@ -765,9 +765,9 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction is pending while its call runs",
 		file: "src/api/v1/web/action.ts",
-		find: "? { ...before, running: before.running + 1, error: undefined }\n\t\t\t\t\t: earlier\n\t\t\t\t\t\t? before\n\t\t\t\t\t\t: { owner, seq, running: 1, error: undefined },",
+		find: "? { seq, running: 1, error: undefined }\n\t\t\t\t\t\t: before.seq === seq\n\t\t\t\t\t\t\t? { seq, running: before.running + 1, error: undefined }",
 		replace:
-			"? { ...before, running: before.running, error: undefined }\n\t\t\t\t\t: earlier\n\t\t\t\t\t\t? before\n\t\t\t\t\t\t: { owner, seq, running: 0, error: undefined },",
+			"? { seq, running: 0, error: undefined }\n\t\t\t\t\t\t: before.seq === seq\n\t\t\t\t\t\t\t? { seq, running: before.running, error: undefined }",
 		tests: [HOOKS.action],
 		fails: '[data-action][data-pending=\\"true\\"]") !== null',
 	},
@@ -782,16 +782,16 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction stays pending until the last of two calls ends (in a browser)",
 		file: "src/api/v1/web/action.ts",
-		find: "? { ...before, running: before.running - 1, error: error ?? before.error }",
-		replace: "? { ...before, running: 0, error: error ?? before.error }",
+		find: "{ seq, running: before.running - 1, error: error ?? before.error }",
+		replace: "{ seq, running: 0, error: error ?? before.error }",
 		tests: [HOOKS.action],
 		fails: "Ring is still out",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's next call clears the last error",
 		file: "src/api/v1/web/action.ts",
-		find: "? { ...before, running: before.running + 1, error: undefined }",
-		replace: "? { ...before, running: before.running + 1 }",
+		find: "{ seq, running: before.running + 1, error: undefined }",
+		replace: "{ ...before, running: before.running + 1 }",
 		tests: [HOOKS.action],
 		fails: '[data-action][data-pending=\\"true\\"][data-error=\\"\\"]") !== null',
 	},
@@ -5270,8 +5270,8 @@ const MUTATIONS: readonly Mutation[] = [
 		// The hook's Node cases, on page stand-ins (`test/action.test.tsx`).
 		rule: "useAction stays pending while any of overlapping calls is out",
 		file: "src/api/v1/web/action.ts",
-		find: "? { ...before, running: before.running - 1, error: error ?? before.error }",
-		replace: "? { ...before, running: 0, error: error ?? before.error }",
+		find: "{ seq, running: before.running - 1, error: error ?? before.error }",
+		replace: "{ seq, running: 0, error: error ?? before.error }",
 		tests: ["test/action.test.tsx"],
 		fails: "the first is still out",
 	},
@@ -5334,12 +5334,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no old spinner while the earlier call is still out",
 	},
 	{
-		rule: "ERNDL-1793: a late start of an earlier visit leaves the visit shown now alone",
+		// A late start of an earlier visit sets nothing (its start is skipped: the next rules); this one holds where both
+		// calls start before the new visit is written.
+		rule: "ERNDL-1793: the shown state never moves to an earlier visit (a saved call beside the new visit's)",
 		file: "src/api/v1/web/action.ts",
-		find: "\t\t\t\t\t: earlier\n\t\t\t\t\t\t? before\n",
-		replace: "\t\t\t\t\t: false\n\t\t\t\t\t\t? before\n",
+		find: "\t\t\t\t\t\t\t: before,\n\t\t\t\t);",
+		replace: "\t\t\t\t\t\t\t: { seq, running: 1, error: undefined },\n\t\t\t\t);",
 		tests: ["test/action.test.tsx"],
-		fails: "B's call still shows",
+		fails: "the new visit's call shows",
 	},
 	{
 		// Opus, sessions cut: the visit was stored by an effect's state change, one more render per change of object.
@@ -5347,7 +5349,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/action.ts",
 		find: "\t\tvisited.current = { owner, seq };\n",
 		replace:
-			"\t\tvisited.current = { owner, seq };\n\t\tsetShown((before) => (before !== undefined && same(before, owner, seq) ? before : { owner, seq, running: 0, error: undefined }));\n",
+			"\t\tvisited.current = { owner, seq };\n\t\tsetShown((before) => (before?.seq === seq ? before : { seq, running: 0, error: undefined }));\n",
 		tests: ["test/action.test.tsx", "plugins/subagents/test/rows.test.tsx"],
 		fails: "as often as its twin",
 	},
@@ -5366,6 +5368,40 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "seq !== visited.current.seq;",
 		tests: ["test/action.test.tsx"],
 		fails: "the new visit's call shows",
+	},
+	{
+		// Opus N2, round 1: a later write would leave a child's effect at the change (it runs first) the visit before.
+		rule: "useAction: the visit is written at commit, before a child's effect can call",
+		file: "src/api/v1/web/action.ts",
+		find: "\tuseLayoutEffect(() => {\n\t\tvisited.current = { owner, seq };\n\t}, [owner, seq]);",
+		replace:
+			"\tuseLayoutEffect(() => {\n\t\tqueueMicrotask(() => {\n\t\t\tvisited.current = { owner, seq };\n\t\t});\n\t}, [owner, seq]);",
+		tests: ["test/action.test.tsx"],
+		fails: "the change alone",
+	},
+	{
+		rule: "useAction: a call of an earlier visit sets nothing shown at its start (no render)",
+		file: "src/api/v1/web/action.ts",
+		find: "\t\t\tif (!earlier())\n\t\t\t\tsetShown((before) =>\n\t\t\t\t\tbefore === undefined",
+		replace: "\t\t\tif (true)\n\t\t\t\tsetShown((before) =>\n\t\t\t\t\tbefore === undefined",
+		tests: ["test/action.test.tsx"],
+		fails: "the change alone",
+	},
+	{
+		rule: "useAction: a call of an earlier visit sets nothing shown at its end (no render)",
+		file: "src/api/v1/web/action.ts",
+		find: "\t\t\t\tif (!earlier())\n\t\t\t\t\tsetShown((before) =>\n\t\t\t\t\t\tbefore?.seq === seq",
+		replace: "\t\t\t\tif (true)\n\t\t\t\t\tsetShown((before) =>\n\t\t\t\t\t\tbefore?.seq === seq",
+		tests: ["test/action.test.tsx"],
+		fails: "nothing of the visit shown changed",
+	},
+	{
+		rule: "useAction: the shown state holds no object (a released one stays collectable)",
+		file: "src/api/v1/web/action.ts",
+		find: "{ seq, running: before.running - 1, error: error ?? before.error }",
+		replace: "{ seq, running: before.running - 1, error: error ?? before.error, owner }",
+		tests: ["test/action.test.tsx"],
+		fails: "collected while the component stays on the other bell",
 	},
 	{
 		rule: "ERNDL-1793: the read tracker's wrapper names its snapshot's object",

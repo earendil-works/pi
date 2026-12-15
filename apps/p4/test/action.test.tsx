@@ -8,8 +8,15 @@
 // before still answers its caller but sets nothing shown now; back on the first bell after another (A, B, A) nothing of
 // the earlier visit shows or makes the new one busy (also across two synchronous commits and a redirect straight back),
 // and a late start of the earlier visit leaves the new one's state alone; a call out keeps its object held past its
-// view's end and the page's eviction (`drain`) until it settles, then the object lingers as any just left; a
-// component's own calls (`useAction()`) keep nothing.
+// view's end and the page's eviction (`drain`) until it settles, then the object lingers as any just left (also at the
+// last of two calls, the last refused); a component's own calls (`useAction()`) keep nothing. A change of object renders
+// nothing more than that change (its hold's first answer, a switch of bells: as often as a twin without `useAction`); a
+// transition render that changed the object and was abandoned leaves the visit as it was; a call a child starts in its
+// layout effect at the change belongs to the new visit, also beside a saved call of the visit before (started in that
+// layout effect or a synchronous event); a call of the visit before renders nothing, settling after the change or
+// started by a child's effect at it (the visit is written by a layout effect); the visit before's object is collected
+// once released, a call refused on it or not; a parent's and a child's calls on one object hold while a sibling
+// suspends (urgent, in a transition, abandoned).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -18,10 +25,20 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace, standIn } from "@earendil-works/p4/v1/testing/page";
 import { type Action, type Held, type Result, useAction, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { type ReactNode, StrictMode, startTransition, use, useEffect, useLayoutEffect, useState } from "react";
+import {
+	type ReactNode,
+	StrictMode,
+	Suspense,
+	startTransition,
+	use,
+	useEffect,
+	useLayoutEffect,
+	useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { BellKind } from "./plugins/hooks-probe/contract.ts";
+import { collected } from "./until.ts";
 
 const pi = ids.workspace("pi");
 const webshop = ids.workspace("webshop");
@@ -461,6 +478,23 @@ function Both({ view: View }: { readonly view: (props: { one: BellHeld; two: Bel
 /** A bell as `Both` hands it on. */
 type BellHeld = Held<typeof BellKind.contract>;
 
+/** A page with both bells, their `ring` answering 0 (the cases' calls are their own promises). */
+function bellsPage(): Promise<PageStandIns> {
+	return pageStandIns(
+		{
+			tree: TREE,
+			serve: [
+				standIn(BellKind, ({ self }) => ({
+					rings: () => self.derive([], () => 0),
+					rang: () => self.events(),
+					ring: async () => 0,
+				})),
+			],
+		},
+		context,
+	);
+}
+
 // Astra, ERNDL-1793 round 1: visits across synchronous commits and a redirect straight back (both held).
 describe("useAction's visits across fast switches, under StrictMode", () => {
 	let page: PageStandIns | undefined;
@@ -471,19 +505,7 @@ describe("useAction's visits across fast switches, under StrictMode", () => {
 
 	/** The page with both bells, their `ring` answering 0. */
 	async function opened(): Promise<PageStandIns> {
-		page = await pageStandIns(
-			{
-				tree: TREE,
-				serve: [
-					standIn(BellKind, ({ self }) => ({
-						rings: () => self.derive([], () => 0),
-						rang: () => self.events(),
-						ring: async () => 0,
-					})),
-				],
-			},
-			context,
-		);
+		page = await bellsPage();
 		return page;
 	}
 
@@ -566,6 +588,12 @@ function Ticker() {
 	return <p>{`tick ${n}`}</p>;
 }
 
+/** Commits a tick and waits for it: what was queued before it (a state change in an effect) is committed too. */
+async function settled(p: PageStandIns, n: number): Promise<void> {
+	tick(n);
+	await p.screen.findByText(`tick ${n}`);
+}
+
 /** A bell's calls, drawn: counted against `Drawn`, its twin without `useAction`. */
 function Calling({ held }: { readonly held: BellHeld }) {
 	const action = useAction(held);
@@ -599,28 +627,10 @@ describe("useAction's renders, under StrictMode", () => {
 		page = undefined;
 	});
 
-	/** The page with both bells. */
+	/** The page with both bells, their `ring` answering 0. */
 	async function opened(): Promise<PageStandIns> {
-		page = await pageStandIns(
-			{
-				tree: TREE,
-				serve: [
-					standIn(BellKind, ({ self }) => ({
-						rings: () => self.derive([], () => 0),
-						rang: () => self.events(),
-						ring: async () => 0,
-					})),
-				],
-			},
-			context,
-		);
+		page = await bellsPage();
 		return page;
-	}
-
-	/** Commits a tick and waits for it: what was queued before it (a state change in an effect) is committed too. */
-	async function settled(p: PageStandIns, n: number): Promise<void> {
-		tick(n);
-		await p.screen.findByText(`tick ${n}`);
 	}
 
 	it("renders no more than its twin without useAction when its object's hold answers", async () => {
@@ -746,5 +756,334 @@ describe("useAction's renders, under StrictMode", () => {
 		out.resolve(3);
 		assert.deepEqual(await call, { kind: "done", value: 3 });
 		await p.screen.findByText("idle");
+	});
+});
+
+// Astra and Opus, round 1 of this hook's committed visit: calls at a commit's edges (before the visit is written, a
+// saved one of the visit before), what they render, and what they keep.
+describe("useAction's visits at a commit's edges, under StrictMode", () => {
+	let page: PageStandIns | undefined;
+	afterEach(async () => {
+		await page?.close(context);
+		page = undefined;
+	});
+
+	/** The page with both bells, their `ring` answering 0. */
+	async function opened(): Promise<PageStandIns> {
+		page = await bellsPage();
+		return page;
+	}
+
+	for (const by of ["layout effect", "event"] as const)
+		it(`keeps the new visit's call when a saved one of the visit before starts beside it, both before the visit is written (a child's ${by})`, async () => {
+			const p = await opened();
+			const out = deferred();
+			let first: Action | undefined;
+			let latest: Action | undefined;
+			let go = () => {};
+			let call: Promise<Result<number>> | undefined;
+			let late: Promise<Result<number>> | undefined;
+			// A child's layout effect runs before its parent's: the new visit is committed, not written yet.
+			function Starter({ action, second }: { readonly action: Action; readonly second: boolean }) {
+				useLayoutEffect(() => {
+					if (!second) return;
+					call = action.run(() => out.promise);
+					if (by === "layout effect") late = first!.run(async () => 4);
+					else window.dispatchEvent(new Event("save"));
+				}, [second, action.run]);
+				return null;
+			}
+			function View({ one, two }: { one: BellHeld; two: BellHeld }) {
+				const [second, setSecond] = useState(false);
+				const action = useAction(second ? two : one);
+				useLayoutEffect(() => {
+					latest = action;
+					go = () => setSecond(true);
+					if (!second) first = action;
+				});
+				// A listener added once, by the first visit: a synchronous event runs its saved `run`.
+				// biome-ignore lint/correctness/useExhaustiveDependencies: the first visit's action, saved on purpose.
+				useLayoutEffect(() => {
+					const save = () => {
+						late = action.run(async () => 4);
+					};
+					window.addEventListener("save", save);
+					return () => window.removeEventListener("save", save);
+				}, []);
+				return (
+					<>
+						<Starter action={action} second={second} />
+						<p>{`${second ? "B" : "A"} ${action.pending ? "out" : "idle"} ${action.error ?? "-"}`}</p>
+					</>
+				);
+			}
+			p.render(<Both view={View} />);
+			await p.screen.findByText("A idle -");
+			flushSync(() => go());
+			assert.equal(p.screen.queryByText("B out -")?.textContent, "B out -", "the new visit's call shows");
+			assert.deepEqual(await latest!.run(() => 5), { kind: "busy" }, "and makes it busy");
+			assert.deepEqual(await late, { kind: "done", value: 4 }, "the saved call answers its caller");
+			out.reject(new Error("B refused"));
+			assert.equal((await call)?.kind, "failed");
+			await p.screen.findByText("B idle B refused");
+		});
+
+	it("renders nothing when a call of the visit before settles", async () => {
+		const p = await opened();
+		const out = deferred();
+		let latest: Action | undefined;
+		let go = () => {};
+		function Switching({ one, two }: { one: BellHeld; two: BellHeld }) {
+			const [second, setSecond] = useState(false);
+			const action = useAction(second ? two : one);
+			useLayoutEffect(() => {
+				latest = action;
+				go = () => setSecond(true);
+			});
+			return <p>{`${second ? "B" : "A"} ${action.pending ? "out" : "idle"}`}</p>;
+		}
+		p.render(
+			<>
+				<Both view={Switching} />
+				<Ticker />
+			</>,
+		);
+		await p.screen.findByText("A idle");
+		const call = latest!.run(() => out.promise);
+		await p.screen.findByText("A out");
+		flushSync(() => go());
+		await settled(p, 1);
+		p.rendered("Switching");
+		out.reject(new Error("too late"));
+		assert.equal((await call).kind, "failed", "it answers its caller");
+		await settled(p, 2);
+		assert.equal(p.rendered("Switching").length, 0, "nothing of the visit shown changed");
+		assert.equal(p.screen.queryByText("B idle")?.textContent, "B idle");
+	});
+
+	// The visit is written by a layout effect: a child's (passive) effect, which runs after every layout effect of the
+	// commit, already finds the new one, so a saved call of the visit before sets nothing.
+	it("renders nothing for a saved call of the visit before that a child's effect starts at the change", async () => {
+		const p = await opened();
+		const out = deferred();
+		let first: Action | undefined;
+		let go = () => {};
+		let late: Promise<Result<number>> | undefined;
+		function Saver({ second }: { readonly second: boolean }) {
+			useEffect(() => {
+				if (second) late = first!.run(() => out.promise);
+			}, [second]);
+			return null;
+		}
+		function View({ one, two }: { one: BellHeld; two: BellHeld }) {
+			const [second, setSecond] = useState(false);
+			const action = useAction(second ? two : one);
+			useLayoutEffect(() => {
+				go = () => setSecond(true);
+				if (!second) first = action;
+			});
+			return (
+				<>
+					<Saver second={second} />
+					<p>{`${second ? "B" : "A"} ${action.pending ? "out" : "idle"}`}</p>
+				</>
+			);
+		}
+		p.render(
+			<>
+				<Both view={View} />
+				<Ticker />
+			</>,
+		);
+		await p.screen.findByText("A idle");
+		await settled(p, 1);
+		p.rendered("View");
+		flushSync(() => go());
+		await settled(p, 2);
+		assert.equal(p.rendered("View").length, 1, "the change alone");
+		out.resolve(4);
+		assert.deepEqual(await late, { kind: "done", value: 4 }, "the saved call answers its caller");
+		await settled(p, 3);
+		assert.equal(p.rendered("View").length, 0, "its end renders nothing either");
+	});
+
+	for (const called of [false, true])
+		it(`lets go of the visit before's object once the page released it (${called ? "a call refused on it" : "no call on it"})`, async () => {
+			const p = await opened();
+			const store = heldStoreOf(p.host);
+			let latest: Action | undefined;
+			let go: (step: number) => void = () => {};
+			function Starting() {
+				const [step, setStep] = useState(0);
+				const hold = useThing(BellKind, webshop, step === 0 ? bell : other, NO_READ);
+				const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+				useLayoutEffect(() => {
+					latest = action;
+					go = setStep;
+				});
+				return <p>{`${step} ${hold.kind} ${action.error ?? "-"}`}</p>;
+			}
+			p.render(<Starting />);
+			await p.screen.findByText("0 ready -");
+			const key = paramsKey({ workspace: webshop, thing: bell });
+			const weak = new WeakRef(store.peek(BellKind.contract, key)!);
+			if (called) {
+				await latest!.run(() => {
+					throw new Error("refused");
+				});
+				await p.screen.findByText("0 ready refused");
+			}
+			flushSync(() => go(1));
+			await p.screen.findByText("1 ready -");
+			// More commits: React's spare copy of the component (its fiber before) holds the first bell's state no more.
+			for (const step of [2, 3, 4]) flushSync(() => go(step));
+			store.drain();
+			assert.ok(store.peek(BellKind.contract, key) === undefined, "released");
+			assert.ok(await collected([weak]), "collected while the component stays on the other bell");
+		});
+
+	for (const mode of ["urgent", "transition", "abandoned"] as const)
+		it(`keeps a parent's and a child's calls on one object while a sibling suspends (${mode})`, async () => {
+			const p = await opened();
+			const gate = Promise.withResolvers<void>();
+			const entered = Promise.withResolvers<void>();
+			const parentCall = deferred();
+			const childCall = deferred();
+			const nextCall = deferred();
+			let latest: Action | undefined;
+			let young: Action | undefined;
+			let go: (step: number) => void = () => {};
+			let replayed = 0;
+			let called = 0;
+			function Nested({ held, initial }: { readonly held: BellHeld; readonly initial: BellHeld }) {
+				const child = useAction(held);
+				useLayoutEffect(() => {
+					young = child;
+				});
+				// biome-ignore lint/correctness/useExhaustiveDependencies: once per visit (its `run`), as a child's mount.
+				useLayoutEffect(() => {
+					replayed++;
+					if (held === initial)
+						void child.run(() => {
+							called++;
+							return childCall.promise;
+						});
+				}, [child.run]);
+				return <span>{`child ${child.pending}`}</span>;
+			}
+			function Parent({ held, initial }: { readonly held: BellHeld; readonly initial: BellHeld }) {
+				const action = useAction(held);
+				useLayoutEffect(() => {
+					latest = action;
+				});
+				return (
+					<>
+						<Nested held={held} initial={initial} />
+						<div>{`parent ${action.pending}`}</div>
+					</>
+				);
+			}
+			function Sibling({ step }: { readonly step: number }) {
+				if (step === 1) {
+					entered.resolve();
+					use(gate.promise);
+				}
+				return <b>{`step ${step}`}</b>;
+			}
+			function View({ one, two }: { one: BellHeld; two: BellHeld }) {
+				const [step, setStep] = useState(0);
+				useLayoutEffect(() => {
+					go = setStep;
+				}, []);
+				return (
+					<Suspense fallback={<p>wait</p>}>
+						<Parent held={step === 1 ? two : one} initial={one} />
+						<Sibling step={step} />
+					</Suspense>
+				);
+			}
+			p.render(<Both view={View} />);
+			await p.screen.findByText("child true");
+			assert.ok(replayed >= 2, "StrictMode replayed the child's layout effect");
+			assert.equal(called, 1, "the replay's second run was busy");
+			const first = latest!;
+			const work = first.run(() => parentCall.promise);
+			await p.screen.findByText("parent true");
+			if (mode === "urgent") flushSync(() => go(1));
+			else startTransition(() => go(1));
+			await entered.promise;
+			if (mode === "urgent") await p.screen.findByText("wait");
+			assert.deepEqual(await latest!.run(() => 0), { kind: "busy" }, "the parent's visit is the first bell's");
+			assert.deepEqual(await young!.run(() => 0), { kind: "busy" }, "the child's too");
+			if (mode === "abandoned") {
+				flushSync(() => go(2));
+				gate.resolve();
+				await p.screen.findByText("step 2");
+				assert.equal(latest!.run, first.run, "the first bell's visit, never left");
+				assert.equal(latest!.pending, true);
+				assert.equal(young!.pending, true);
+			} else {
+				gate.resolve();
+				await p.screen.findByText("step 1");
+				assert.equal(latest!.pending, false, "the other bell's visit: clean");
+				assert.equal(young!.pending, false);
+				const fresh = latest!.overlap(() => nextCall.promise);
+				await p.screen.findByText("parent true");
+				assert.deepEqual(await latest!.run(() => 0), { kind: "busy" });
+				assert.deepEqual(await young!.run(() => 3), { kind: "done", value: 3 }, "the child's own visit");
+				flushSync(() => go(2));
+				await p.screen.findByText("step 2");
+				assert.equal(latest!.pending, false, "back on the first bell: a new visit, clean");
+				assert.notEqual(latest!.run, first.run);
+				nextCall.reject(new Error("late"));
+				assert.equal((await fresh).kind, "failed");
+				assert.deepEqual(await latest!.run(() => 5), { kind: "done", value: 5 });
+			}
+			parentCall.reject(new Error("first refused"));
+			childCall.resolve(9);
+			await work;
+			await p.screen.findByText("child false");
+			await p.screen.findByText("parent false");
+			assert.equal(latest!.error, mode === "abandoned" ? "first refused" : undefined);
+			assert.deepEqual(p.errors, []);
+		});
+
+	it("gives its object back at the last of two calls, after the view's end and a drain, the last refused", async () => {
+		const p = await opened();
+		const store = heldStoreOf(p.host);
+		const [first, last] = [deferred(), deferred()];
+		let latest: Action | undefined;
+		function View({ one }: { one: BellHeld }) {
+			const action = useAction(one);
+			useLayoutEffect(() => {
+				latest = action;
+			});
+			return <div>{`pending ${action.pending}`}</div>;
+		}
+		p.render(<Both view={View} />);
+		await p.screen.findByText("pending false");
+		const key = paramsKey({ workspace: webshop, thing: bell });
+		const one = latest!.run(() => first.promise);
+		const two = latest!.overlap(() => last.promise);
+		assert.deepEqual(await latest!.run(() => 0), { kind: "busy" });
+		await p.screen.findByText("pending true");
+		await (async () => {
+			const unmounted = Promise.withResolvers<void>();
+			function Away() {
+				useEffect(() => unmounted.resolve(), []);
+				return null;
+			}
+			p.render(<Away />);
+			await unmounted.promise;
+		})();
+		first.resolve(42);
+		assert.deepEqual(await one, { kind: "done", value: 42 });
+		store.drain();
+		assert.equal(store.peek(BellKind.contract, key)?.state.value.kind, "live", "the last call keeps it");
+		last.reject(new Error("late"));
+		assert.deepEqual(await two, { kind: "failed", error: "late" });
+		store.drain();
+		assert.ok(store.peek(BellKind.contract, key) === undefined, "given back at the last call's end");
+		assert.deepEqual(p.errors, []);
 	});
 });
