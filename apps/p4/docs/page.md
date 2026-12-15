@@ -564,7 +564,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   latest title mounted shows; order your buttons inside one item. Inside a hosted view both render nothing. A page no
   app draws is named in the bar by the chrome already (`TargetTitle`, its Settings by their path): an app and the
   screens it draws name themselves, a view opened alone doesn't. Everything else is content below the bar, clear of the
-  window's controls (recipes.md, "I want my screen's title and buttons in the window's title bar").
+  window's controls (recipes.md, "I want my screen's title and buttons in the window's title bar"). The bar is on the
+  page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an app's own frame
+  around its content (the coding app's rail, a session's bands of tabs) is `canvas` too, parted from the content by
+  hairlines, as Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's `fill-secondary` (the
+  focused band's tab in use) or the ghost fills (the rail's selected row).
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below

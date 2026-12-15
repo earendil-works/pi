@@ -5645,8 +5645,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     alone at first under its one tab (Chat), the band of tabs always there; the person drags tabs and panes anywhere in
     the area to split, move or tab them, and resizes by the dividers; a pane of one view shows its one tab. Each tab
     has its view's icon (the transcript's, a side entry's; none for a thing) and title. Closing the last view gives the
-    transcript the whole area. The session's header has the bands' tone, the two one head from the rail's edge to the
-    window's.
+    transcript the whole area. The window's title bar, the rail, the bands of tabs and the views are on the page's
+    canvas, parted by hairlines: under the title bar, at the rail's edge, at each band's foot, between panes.
   - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
     start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways (no
     scrollbar, momentum, fading edges), each chip readable however many there are (its name cut at about twelve
@@ -6609,10 +6609,11 @@ rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab k
 absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). Each
 group has a band of tabs along its top, a group of one pane its one tab too, also a pane alone in its layout that can't
 close; groups are set apart by hairlines. A tab is the pane's icon (`Pane`'s `icon`, if it has one), its title and its ×
-where it closes; the tab in use has the content's tone and runs into it, and reads at full strength only in the group
-holding the focused pane (no other mark of the focus). The person focuses a pane by its tab (on a phone its chip or a
-swipe to it) or by a press inside it with the primary button (a middle or right press moves no focus), its header or
-its body (a grid nested in it included); the grid tells its host
+where it closes; the tab in use stands on its content, the band's foot hairline tracing its edge, and only in the group
+holding the focused pane also has Elanor's subtle selected fill and its title at full strength (no other mark of the
+focus). The person focuses a pane by its tab
+(on a phone its chip or a swipe to it) or by a press inside it with the primary button (a middle or right press moves
+no focus), its header or its body (a grid nested in it included); the grid tells its host
 which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves
 the focus in place (the host replaces it), and a press in the focused pane tells nothing. A press on a control inside a
 pane (a link, a button, a select, a summary, a button-like or check input, an element with a control's role: `button`,
