@@ -342,7 +342,7 @@ final class PiWindowModel {
 		case .ask:
 			(try? await connection.origin()).map { .connected(origin: $0) } ?? .noPi
 		case .check(let origin):
-			.checked(checked(await checkKeptSignIn(on: origin, in: page)))
+			.checked(checked(await PageSignIn.checkKept(on: origin, in: page)))
 		// The wait is `Pending.wait`'s, numbered, the redeem `redeem(_:)`'s; the rest are done at once.
 		case .wait, .redeem, .open, .load, .reload, .hello, .giveAgain:
 			nil
@@ -430,7 +430,7 @@ final class PiWindowModel {
 	private func foundSignIn(_ origin: URL, _ signIn: Int, _ run: Int) async -> Found? {
 		guard counts(signIn, run) else { return nil }
 		let held: String?
-		let own = await checkKeptSignIn(on: origin, in: page)
+		let own = await PageSignIn.checkKept(on: origin, in: page)
 		guard counts(signIn, run) else { return nil }
 		switch own {
 		case .valid(let token):
@@ -441,7 +441,7 @@ final class PiWindowModel {
 		case .refused(let token): held = token
 		}
 		if let kept = SignInFlights.kept[storeID], kept.origin == origin {
-			let checked = await checkSignIn(kept.token, on: origin, in: page)
+			let checked = await PageSignIn.check(kept.token, on: origin, in: page)
 			guard counts(signIn, run) else { return nil }
 			switch checked {
 			case .valid: return .done(await reuse(kept.token, over: held, origin, signIn, run))
@@ -484,7 +484,7 @@ final class PiWindowModel {
 			// finishes, with its window). The post alone needs only the page: it finishes without the window held too
 			// (aWindowSwitchedAwayWhileItsPostIsUnderWay… passes either way).
 			guard let self, let page = pageToPost(signIn, run) else { return .failed }
-			let redemption = await PiKit.redeem(link, on: origin, in: page)
+			let redemption = await PageSignIn.redeem(link, on: origin, in: page)
 			extendLifetime(self)
 			return redemption
 		}
@@ -542,13 +542,13 @@ final class PiWindowModel {
 		var over = over
 		for _ in 0..<Self.keepTries {
 			guard counts(signIn, run) else { return .failed }
-			switch await keep(token, over: over, on: origin, in: page) {
+			switch await PageSignIn.keep(token, over: over, on: origin, in: page) {
 			case .kept: return .kept
 			case .failed: return .failed
 			case .other: break
 			}
 			guard counts(signIn, run) else { return .failed }
-			let checked = await checkKeptSignIn(on: origin, in: page)
+			let checked = await PageSignIn.checkKept(on: origin, in: page)
 			// A late check touches no kept sign-in of the Pi's windows.
 			guard counts(signIn, run) else { return .failed }
 			switch checked {

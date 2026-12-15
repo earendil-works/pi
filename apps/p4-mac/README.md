@@ -539,7 +539,7 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
   with `PiAppDelegate.swift`, the loggers (`Logger+Pi.swift`) and what the app's parts observe (`Observers.swift`) at
   the root. The tests mirror the areas, plus `Support/` (helpers several test files share) and `Scripts/` (tests of
   `scripts/`). The files that need no UI (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`,
-  `BridgeOutbox.swift`, `PagePointer.swift`, `PageRoute.swift`, `ChildProcess.swift`, `CommandChannel.swift`,
+  `BridgeOutbox.swift`, `PagePointer.swift`, `PageRoute.swift`, `PageSignIn.swift`, `ChildProcess.swift`, `CommandChannel.swift`,
   `LocalSocket.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `Pi.swift`, `PiConnection.swift`, `PiDataStore.swift`,
   `PiDirectoryState.swift`, `Quarantine.swift`,
   `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit,

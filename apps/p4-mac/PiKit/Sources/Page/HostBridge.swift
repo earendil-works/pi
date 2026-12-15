@@ -84,3 +84,12 @@ extension WebPage: BridgeOutbox.Page {
 			HostBridge.script, arguments: ["origin": origin.serialized, "json": message.json], contentWorld: .page)
 	}
 }
+
+extension WebPage: PageSignIn.Evaluator {
+	/// Runs `script` in the page's main frame and world (`callJavaScript`).
+	///
+	/// - Throws: The script threw, or its document went away under it.
+	func evaluate(_ script: String, arguments: sending [String: Any]) async throws -> Any? {
+		try await callJavaScript(script, arguments: arguments)
+	}
+}
