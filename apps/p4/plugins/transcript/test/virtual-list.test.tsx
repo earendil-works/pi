@@ -61,9 +61,7 @@ describe("the transcript's virtual list", () => {
 		page = undefined;
 	});
 
-	// Hot swap review of the reverts (Astra): the unmount stopped the glide and the stay timer but not a queued placing
-	// frame, whose `place` read the list's props through `latest`: a frame held back kept the transcript's render scope
-	// and the retired tool cards in it.
+	// A held `place` frame reads the props through `latest`, keeping the transcript's render scope and its tool cards.
 	it("cancels a queued placing frame as it unmounts, keeping nothing of its props", async () => {
 		const standIns = await pageStandIns(
 			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
