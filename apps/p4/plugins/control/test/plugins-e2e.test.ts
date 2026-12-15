@@ -8,6 +8,7 @@
 // their own starts, a facet still broken stays failing across an unrelated apply, the last apply's record is history);
 // an apply that reloads the control plugin itself recorded and followed again by the owner's page; each host's reports
 // complete; a wrap's late reports of a session's older worker dropped, and a clean apply publishing no failures.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";

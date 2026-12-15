@@ -4,6 +4,7 @@
 // plugin's writer, until the transcript lands: ERNDL-1267) reaches the chosen folder through the server, the owner's
 // list shows the session synced, and a restore from the folder holds what the session committed. The catch-up uploads
 // sessions nobody opens once backup is on, and goes on after a restart in the middle.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";

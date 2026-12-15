@@ -2,6 +2,7 @@
 // `testPlugin`, `starting`, the sessions' and environments' worlds; a launched `p4` gets `homeEnv`'s `HOME`). The files
 // using them run in a child whose `HOME` is an empty folder, and whose `XDG_*` variables name folders in another empty
 // folder; both are still empty after (`os.homedir()` reads `HOME`; on Linux a Pi's folders follow the variables).
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

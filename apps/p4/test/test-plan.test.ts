@@ -16,6 +16,7 @@ import {
 	fileJobs,
 	groupJobs,
 	hasSlowCases,
+	isHeavy,
 	mergeParts,
 	partsOf,
 	SLOW,
@@ -48,11 +49,17 @@ describe("the files' jobs", () => {
 				c: { seconds: 20 },
 			},
 		},
-		"heavy.test.ts": { seconds: 50, heavy: true },
+		"heavy.test.ts": { seconds: 50 },
 	};
 
 	it("runs an unknown file first, then the longest", () => {
-		const jobs = fileJobs(["short.test.ts", "new.test.ts", "heavy.test.ts"], timings, 60);
+		const jobs = fileJobs(
+			["short.test.ts", "new.test.ts", "heavy.test.ts"],
+			timings,
+			60,
+			new Set(),
+			new Set(["heavy.test.ts"]),
+		);
 		assert.deepEqual(
 			jobs.map((job) => [job.name, job.heavy]),
 			[
@@ -76,6 +83,11 @@ describe("the files' jobs", () => {
 			],
 		);
 		assert.ok(jobs.every((job) => job.shardOf === "long.test.ts" && job.files[0] === "long.test.ts"));
+	});
+
+	it("finds a file marked heavy by a line of its own", () => {
+		assert.equal(isHeavy("// What it tests.\n// p4-test: heavy (launches a copy of p4)\nimport x from 'y';"), true);
+		assert.equal(isHeavy("// What it tests.\nconst note = '// p4-test: heavy';"), false);
 	});
 
 	it("keeps a file whole below the bound, or without parts", () => {

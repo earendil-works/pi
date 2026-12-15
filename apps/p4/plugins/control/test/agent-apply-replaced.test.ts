@@ -3,6 +3,7 @@
 // the call's answer is lost. The tool says so as no failure (`{ kind: "replaced" }`, not an error result), and the
 // apply goes on to its end: its record arrives as the owner's `lastApply`. On a real server (`testServer`) whose
 // built-in plugins are a copy the case edits, its runner's worker step held until the old object's drain ran out.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { appendFile, cp, mkdtemp, rm } from "node:fs/promises";

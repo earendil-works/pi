@@ -1,5 +1,6 @@
 // The plan of a test run (`scripts/test.ts`, `npm test`): which processes run which test files, in what order, and how
-// many at once. Pure: it reads the recorded timings (`test/timings.json`) and the machine's size, and answers jobs.
+// many at once. Pure: it reads the recorded timings (`test/timings.json`, this checkout's own, not in git) and the
+// machine's size, and answers jobs.
 // - Longest first: a pool starts its longest jobs first, by the seconds recorded for each file (a file with none first:
 //   it may be long), so no long file starts last and holds the run alone.
 // - A long file split: a file recorded longer than the split bound runs as several processes at once, each a share of
@@ -10,14 +11,14 @@
 // - Page stand-ins grouped: the `*.test.tsx` files are packed into groups, each one process with
 //   `--test-isolation=none`, so their module graph (jsdom, React, the register's compiles) loads once per group instead
 //   of once per file (measured 2026-12-14: 569 CPU-s to 151 for the 157 files).
-// - Heavy files (recorded `heavy`: end-to-end files that launch a copy of p4 or apply with builds) run at most a few at
-//   once inside their pool.
+// - Heavy files (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of p4 or apply with
+//   builds) run at most a few at once inside their pool.
 // - Slow cases (a title ending in " (slow)": a case that waits out a real product bound, testing.md rule 3) run in a
 //   lane of their own that starts with the run, one job per file (`--test-name-pattern`), beside the pools; the rest of
 //   their file skips them (`--test-skip-pattern`). Their waits are idle time, so they never lengthen the run.
 
-/** What `test/timings.json` keeps for a test file: its seconds, whether it is heavy, and its parts' seconds. */
-export type FileTiming = { readonly seconds: number; readonly heavy?: true; readonly parts?: Parts };
+/** What `test/timings.json` keeps for a test file: its seconds and its parts' seconds. */
+export type FileTiming = { readonly seconds: number; readonly parts?: Parts };
 
 /** A file's top-level tests and suites by name: each one's seconds, a suite's own children's by name. */
 export type Parts = Readonly<Record<string, Part>>;
@@ -72,6 +73,11 @@ export function concurrencyFor(cpus: number, memory: number): Concurrency {
 /** A slow case's title, as a test-name pattern: it ends in " (slow)". */
 export const SLOW = "\\(slow\\)$";
 
+/** Whether a test file's `source` marks it heavy: a line `// p4-test: heavy` (with its reason after it). */
+export function isHeavy(source: string): boolean {
+	return /^\/\/ p4-test: heavy\b/m.test(source);
+}
+
 /** Whether a test file's `source` has a slow case: a title, a string literal, ending in "(slow)". */
 export function hasSlowCases(source: string): boolean {
 	return /\(slow\)["'`]/.test(source);
@@ -79,15 +85,18 @@ export function hasSlowCases(source: string): boolean {
 
 /**
  * The jobs running `files` one process each (a long one split), longest first; a file of `slow` without its slow cases,
- * which `slowJobs` runs.
+ * which `slowJobs` runs; a file of `heavy` counts against the pool's heavy bound.
  */
 export function fileJobs(
 	files: readonly string[],
 	timings: Timings,
 	splitAbove: number,
 	slow: ReadonlySet<string> = new Set(),
+	heavy: ReadonlySet<string> = new Set(),
 ): Job[] {
-	return longestFirst(files.flatMap((file) => shards(file, timings[file], splitAbove, slow.has(file))));
+	return longestFirst(
+		files.flatMap((file) => shards(file, timings[file], splitAbove, slow.has(file), heavy.has(file))),
+	);
 }
 
 /** The slow lane's jobs: each file's slow cases, one process per file. */
@@ -139,8 +148,13 @@ const DEFAULT_SECONDS = 5;
  * more. With `withoutSlow`, every job skips the file's slow cases (each is then one of the file's shards, with its slow
  * job).
  */
-function shards(file: string, timing: FileTiming | undefined, splitAbove: number, withoutSlow: boolean): Job[] {
-	const heavy = timing?.heavy === true;
+function shards(
+	file: string,
+	timing: FileTiming | undefined,
+	splitAbove: number,
+	withoutSlow: boolean,
+	heavy: boolean,
+): Job[] {
 	const slowArgs = withoutSlow ? [`--test-skip-pattern=${SLOW}`] : [];
 	const ofFile = withoutSlow ? { shardOf: file } : {};
 	const seconds = timing === undefined ? undefined : timing.seconds - slowSeconds(timing.parts);

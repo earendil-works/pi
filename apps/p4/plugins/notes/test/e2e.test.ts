@@ -6,6 +6,7 @@
 // edit reloads again. A rename of the notebook keeps its holder bound (no re-bind: the name is no part of the
 // admission) and every row object of its list, and a call sent right before it answers. The agent's tools are the
 // worker test's (`giving`).
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

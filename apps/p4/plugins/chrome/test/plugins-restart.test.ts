@@ -5,6 +5,7 @@
 // has Restart, which asks first in the one confirm; confirmed, the server answers and restarts (a new server pid), and
 // the page comes back on the new base: reloaded (the page's base changed), the row gone. Phone (400 px) and desktop
 // (1300 px), with screenshots of the row and the confirm. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";

@@ -56,12 +56,8 @@ describe("the browser files a change runs", () => {
 		});
 	});
 
-	it("are none for a change outside p4's code, a test file of the base or the timings", () => {
-		const selection = browserSelection(
-			["apps/p4/docs/testing.md", "apps/p4/test/timings.json", "apps/p2/src/x.ts"],
-			BROWSER,
-			source,
-		);
+	it("are none for a change outside p4's code", () => {
+		const selection = browserSelection(["apps/p4/docs/testing.md", "apps/p2/src/x.ts"], BROWSER, source);
 		assert.deepEqual(selection, { kind: "some", files: new Map() });
 	});
 });

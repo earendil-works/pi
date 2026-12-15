@@ -7,6 +7,7 @@
 // socket, a held take guard (the supervisor's named in the log), a store that fails, two starts at once and the
 // supervisor's waits (a stop after a crash, none after a restart the server asked for), and `p4 list` as text and as
 // the JSON programs read. The cases run at once: each has its own home, so nothing but the machine is shared.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";

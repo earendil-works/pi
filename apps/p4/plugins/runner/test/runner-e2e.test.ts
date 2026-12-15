@@ -12,6 +12,7 @@
 // before the runner's close: none is reported as a crash or a failed start. Through a wrap that adapts the link
 // (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before its channel's close
 // fails the session with the exit's reason and arms no kill after it, a stop asked while the start ran is a stop.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";

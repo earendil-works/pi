@@ -82,7 +82,7 @@ export function browserSelection(
 
 /** Whether `file` (a repository path) is p4's shared test code: under `test/`, but not a test file itself. */
 function sharedTestCode(file: string): boolean {
-	return file.startsWith("apps/p4/test/") && !/\.test\.tsx?$/.test(file) && file !== "apps/p4/test/timings.json";
+	return file.startsWith("apps/p4/test/") && !/\.test\.tsx?$/.test(file);
 }
 
 /** The plugin a file of apps/p4 belongs to (`plugins/<p>/…`), or undefined. */

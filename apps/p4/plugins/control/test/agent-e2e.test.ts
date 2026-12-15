@@ -7,6 +7,7 @@
 // answer. Restart: the server restarts (a new server pid) and the worker with it; the restart's call answers on the
 // next worker and the run goes on after it. In both the script's one call did not fail and the model's next answer
 // reaches the transcript. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, writeFile } from "node:fs/promises";

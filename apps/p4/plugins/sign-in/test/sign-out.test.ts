@@ -7,6 +7,7 @@
 // code built and evaluated again) between a request's authentication and its handler. On p4's real server: the answer,
 // then its links close, another sign-in of the same person staying; a request without a token, or with one ended
 // already, gets Chord's 401, as every route that needs a principal answers.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

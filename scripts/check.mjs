@@ -36,7 +36,7 @@ const STEPS = [
 		[TSC, "--noEmit", "-p", "packages/coding-agent/examples/tsconfig.json", ...incremental("examples")],
 	],
 	["browser smoke", ROOT, ["scripts/check-browser-smoke.mjs"]],
-	["p4 biome", P4, ["../../scripts/biome-check.mjs", ...BIOME_SCOPE]],
+	["p4 biome", P4, ["../../scripts/biome-check.mjs", "--write", ...BIOME_SCOPE]],
 	["p4 tsc", P4, [TSC, "--noEmit", ...incremental("p4")]],
 	["p4 machine paths", P4, ["--disable-warning=ExperimentalWarning", "scripts/check-machine-paths.ts"]],
 ];

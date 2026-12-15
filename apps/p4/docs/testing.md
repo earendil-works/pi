@@ -20,7 +20,7 @@ server's start itself.
 | `npm run check:doc-imports` | every name the docs' code imports from `@earendil-works/p4/v1…` type-checked against the entry points and contracts, each miss with its doc and line (`scripts/check-doc-imports.sh`; prose mentions such as "`X` (`/v1/web`)" are grepped by hand) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
 | `npm test` | the whole suite through the runner (`scripts/test.ts`, "Running the suite" below), the stand-ins included; with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too: in the background after a change to the base, `/v1*`, the things layer, the harness, Chord or Durable; not a condition for the push ([process.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md) "Check"). `npm test -- <files>` runs some files the same way |
-| `npm run test:timings` | the whole suite, then its timings written into `test/timings.json` (commit it) |
+| `npm run test:timings` | the whole suite, then its timings written into `test/timings.json` (this checkout's own, gitignored) |
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
 | `npm run test:page`; one file: `node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below), grouped ("Running the suite"); `npm test` runs them beside the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a browser test of its name is `<name>.stand-ins.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`); `npm run check` type-checks them all |
 | a third party's plugin repository: `node --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"`; its page tests with `--import @earendil-works/p4/v1/testing/page` (which loads the register first) | p4 installed as the repository's dev dependency, resolved as anyone who installs it gets it: no `--conditions=source`, so `/v1*` load from p4's `dist`. Node strips types from no file under `node_modules`, and plugins ship as source, so a test importing another plugin's contract from npm needs the register's hook: it strips the types of an ESM `.ts` (a `type: module` package) or `.mts` there; CommonJS TypeScript fails in Node's own loader, with or without it (`test/testing-register.test.ts`). A facet importing either register is refused at its build (`test/plugin-api-boundary.test.ts`) |
@@ -38,7 +38,7 @@ server's start itself.
   GiB a browser file). More is slower: on 24 CPUs 12 at once ran fastest, 16 and 24 only made each file slower. Set
   them with `--concurrency`, `--browser-concurrency`, `--heavy-concurrency`, `--groups` or `P4_TEST_CONCURRENCY`.
 - **Longest first**, by the seconds `test/timings.json` records for each file (a file it doesn't know first), so no long
-  file starts last. `npm run test:timings` records a run's into it; refresh and commit it when files come or grow.
+  file starts last. The file is each checkout's own (gitignored); `npm run test:timings` records a run's into it.
 - **A long file split:** a file recorded past 60 s (`--split-above`, `--no-split`) runs as several processes at once
   (at most six), each a share of its cases chosen by name (`--test-name-pattern`), from the parts the timings keep
   for each file of 30 s or more (its top-level tests and suites, a suite's children). The first shard skips what the
@@ -48,8 +48,8 @@ server's start itself.
   in a lane of their own that starts with the run, all at once, one process per file (`--test-name-pattern`); the rest
   of the file skips them (`--test-skip-pattern`). Their waits are idle time beside the other files, so they never
   lengthen the run, and nothing skips them.
-- **Heavy files** (`"heavy": true` in the timings: end-to-end files that launch a copy of p4 or apply with builds)
-  run at most a few at once.
+- **Heavy files** (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of p4 or apply with
+  builds) run at most a few at once.
 - **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
   are asked for; without, they run with the rest and their browser cases skip.
 - **Only what a change needs** (`--changed`, the landing gates; `scripts/test-changes.ts`): every non-browser file and
