@@ -66,7 +66,9 @@ import {
 	hasSlowCases,
 	isHeavy,
 	type Job,
+	STAND_IN_FILES,
 	slowJobs,
+	TEST_FILES,
 	type Timings,
 } from "./test-plan.ts";
 import { setTestTemp } from "./test-temp.ts";
@@ -251,21 +253,10 @@ function selectFiles(): {
 		named.length > 0
 			? named
 			: [
-					...(values.page
-						? []
-						: globSync(
-								[
-									"test/*.test.ts",
-									"test/things/*.test.ts",
-									"test/plugin-sources/*.test.ts",
-									"test/config/*.test.ts",
-									"plugins/*/test/*.test.ts",
-								],
-								{ cwd: P4 },
-							)),
+					...(values.page ? [] : globSync([...TEST_FILES], { cwd: P4 })),
 					...(values["no-page"]
 						? []
-						: globSync(["test/*.test.tsx", "test/things/*.test.tsx", "plugins/*/test/*.test.tsx"], {
+						: globSync([...STAND_IN_FILES], {
 								cwd: P4,
 							}).map((file) => `./${file}`)),
 				];

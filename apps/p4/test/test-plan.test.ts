@@ -6,7 +6,16 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	globSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, it } from "node:test";
@@ -20,6 +29,7 @@ import {
 	isHeavy,
 	SLOW,
 	slowJobs,
+	TEST_FILES,
 	type Timings,
 } from "../scripts/test-plan.ts";
 
@@ -27,6 +37,20 @@ const GIB = 1024 ** 3;
 
 /** A slow case's title suffix, spelled so that this file's own source has no slow case for the runner to find. */
 const SLOW_SUFFIX = `(${"slow"})`;
+
+describe("the files a whole run takes", () => {
+	it("include the hot-swap lanes and controls, which no plugin's test folder holds", () => {
+		const files = globSync([...TEST_FILES], { cwd: P4 });
+		for (const file of [
+			"test/hot-swap-controls.test.ts",
+			"test/hot-swap-together.test.ts",
+			"test/hot-swap-idle.test.ts",
+			"test/hot-swap-alone.test.ts",
+		]) {
+			assert.ok(files.includes(file), `${file} runs`);
+		}
+	});
+});
 
 describe("the concurrency", () => {
 	it("takes half the CPUs for test files, a third for browser files, bounded by memory", () => {

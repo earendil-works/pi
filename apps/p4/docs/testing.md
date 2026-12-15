@@ -714,35 +714,43 @@ collected, or every apply keeps another copy of the plugin's module state (Chord
 retained closure keeps its whole generation: a facet's files are one script with one scope.
 `hotSwapProbe({ lane, plugins }, ctx)` (`/v1/testing`, `src/api/v1/testing/hot-swap/`) checks it for your plugin:
 
-- it copies `plugins` and ends each facet file with a generation token (an object kept in the script's scope, held
-  weakly by the host), opens a real server, a session's worker and one page document;
-- each apply edits the marked facets, waits until every host runs the new generation and the page is idle, collects
-  garbage on each host and checks at once: every current generation alive, every replaced or removed one gone;
+- it copies `plugins`, finds their facets as Chord's discovery does (every layout it accepts) and ends each facet file
+  with a generation token (an object kept in the script's scope, held weakly by its host), and opens a real server, a
+  session's worker and one page document; a run that marks nothing, or names a removal no copied folder is, is refused;
+- the first load must run every generation 0. Each apply edits the marked facets; the server and the worker run the new
+  code once the apply resolved, the page once it took the published scripts or logged a failure (its client keeps a
+  failing plugin's old code). A plugin a host kept on its old code for a reported failure stays there, listed in
+  `applyFailures`; a host running neither ends the run at once (`notAdopted`), as does a stopped rollout: the probe
+  rejects with its report. Then the page is idle (two frames drawn, then an idle callback), every host's garbage is
+  collected, and it checks at once: every current generation alive, every replaced or removed one gone;
 - `lane`: `together` (every marked plugin per apply, the page toured between), `idle` (no tour: readers that never
-  render again), `alone` (one plugin at a time, the others untouched); `remove` takes plugins out at the end, `edit`
-  changes a facet's source at a generation (a control);
+  render again), `alone` (one plugin at a time, the others untouched); `remove` takes plugins out at the end;
 - the tour is what a person reaches, in the same document (never a page load, which would start every generation
   over; the probe throws if one happens): the session in the coding app with an agent turn and every side entry its
   "+" menu adds, the start screen, every app the switcher lists, every view and Settings face Opens with offers on
   Pi, the project, the session and the owner, and the `targets` you add;
-- "the page is idle": two frames drawn, then an idle callback, once every host runs the new generation (the client's
-  apply has ended then); the page runs production React (the page base is bundled so), whose fibers keep no debug
-  records;
-- a retaining path counts a WeakMap entry only once both its key and the map are reached (an ephemeron), and skips the
-  probe's own `WeakRef` reads;
-- the report (`HotSwapReport`): `retained` (each with its retaining path from that host's heap snapshot; the snapshots
-  are read and removed, kept in `out` with `keepSnapshots`), `notAdopted`, `applyFailures`, and the Markdown `text`.
+- the page runs production React (the page base is bundled so), whose fibers keep no debug records; a retaining path
+  counts a WeakMap entry only once both its key and the map are reached (an ephemeron), and skips the probe's own
+  `WeakRef` reads;
+- the report (`HotSwapReport`): `retained` (each with its retaining path from that host's heap snapshot, read once per
+  host and step, then removed unless `keepSnapshots` keeps it in `out`), `notAdopted`, `applyFailures`, and the
+  Markdown `text`, which a failing assertion prints whole.
 
 ```ts
 const report = await hotSwapProbe({ lane: "idle", plugins: [PLUGIN] }, context);
-assert.deepEqual(report.retained, [], report.text);
+assert.deepEqual([...report.retained, ...report.notAdopted, ...report.applyFailures], [], report.text);
 ```
 
-Run it with `--expose-gc` (the server is in the test's process) and as a browser test. The built-ins run under it in
-`test/hot-swap/built-ins.test.ts`, its controls (a leak it must report, a kept-old failed staging, a removal, a late
+Run it as a browser test; it collects garbage on the server, in the test's process, without a flag. The built-ins run
+under it in four browser files the runner takes like any other, and runs whenever a range changes any plugin (the
+files load every built-in without importing one, so `--changed` names them for any plugin; `scripts/test-changes.ts`):
+`test/hot-swap-together.test.ts` and `test/hot-swap-idle.test.ts` (every built-in, all kinds), `test/hot-swap-alone.test.ts`
+(one case per built-in, sharded by the runner from its recorded timings), and its controls in
+`test/hot-swap-controls.test.ts` (a leak it must report on every host with its holder, a plugin in `src/`, a removal
+naming no folder, a failed first load, a kept-old failed staging on the server and on the page, a removal, a late
 contribution of a restarted object, a memoized child given another plugin's handler as a prop next to one reading it
-itself) in `test/hot-swap/controls.test.ts`. What a plugin must do to pass is the plugin
-guide's rule on what outlives its owner (`plugins.md`).
+itself, nothing left behind). Their cost in a gate: COST. What a plugin must do to pass is the plugin guide's rule on
+what outlives its owner (`plugins.md` §7).
 
 ## Footguns
 

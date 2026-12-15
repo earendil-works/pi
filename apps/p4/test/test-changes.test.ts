@@ -17,6 +17,7 @@ const SOURCES: Readonly<Record<string, string>> = {
 	"test/page-tools.ts":
 		'import { thing } from "../plugins/things/contract.ts";\nimport { x } from "../src/api/v1/index.ts";',
 	"test/until.ts": "export const until = 1;",
+	"test/hot-swap-idle.test.ts": 'import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";',
 };
 const BROWSER = Object.keys(SOURCES).filter((file) => file.endsWith(".test.ts"));
 const source = (path: string): string | undefined => SOURCES[path];
@@ -54,7 +55,17 @@ describe("the browser files a change runs", () => {
 				"imports plugins/markdown-documents/contract.ts (plugin markdown-documents changed)",
 			"plugins/chrome/test/menu.test.ts": "imports plugins/layout/contract.web.ts (plugin layout changed)",
 			"plugins/files/test/drop.test.ts": "changed",
+			"test/hot-swap-idle.test.ts": "loads every built-in plugin (plugin files changed)",
 		});
+	});
+
+	it("are the files loading every built-in plugin for any plugin's change, which no import shows", () => {
+		const selection = browserSelection(["apps/p4/plugins/markdown-documents/server.ts"], BROWSER, source);
+		assert.ok(selection.kind === "some");
+		assert.equal(
+			selection.files.get("test/hot-swap-idle.test.ts"),
+			"loads every built-in plugin (plugin markdown-documents changed)",
+		);
 	});
 
 	it("are none for a change outside p4's code", () => {

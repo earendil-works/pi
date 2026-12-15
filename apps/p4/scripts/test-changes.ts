@@ -5,7 +5,8 @@
 //   Chord, Durable, p4's shared test code (`test/` but its test files, `test/plugins/`) or p4's dependencies (its
 //   `package.json`, the lockfile); else the browser files of each plugin the range changes, its own (`plugins/<p>/test/`)
 //   and every one that imports that plugin's code (through relative imports or `@earendil-works/p4/v1/<p>`, followed
-//   through the files they import), and a browser file the range changes itself.
+//   through the files they import), the files that load every built-in plugin (`test/hot-swap-*.test.ts`) for any
+//   plugin's change, and a browser file the range changes itself.
 // - Chord's suite: when the range changes `packages/chord`, a workspace package Chord depends on (its `package.json`'s
 //   dependencies, peer and dev dependencies, followed through theirs), or the lockfile.
 //
@@ -53,6 +54,12 @@ const EVERYTHING = [
 ];
 
 /**
+ * Browser files that load every built-in plugin without importing one (the hot-swap probe's lanes and controls): a
+ * change of any plugin runs them, which the import graph can't see.
+ */
+const EVERY_PLUGIN = /^test\/hot-swap-[^/]*\.test\.ts$/;
+
+/**
  * The browser files (paths relative to apps/p4) that `changed` (repository paths) runs, with why; `source` reads a file
  * of apps/p4 by its path there (undefined when there is none).
  */
@@ -72,7 +79,9 @@ export function browserSelection(
 		const own = /^plugins\/([^/]+)\/test\//.exec(file)?.[1];
 		if (changed.includes(`apps/p4/${file}`)) files.set(file, "changed");
 		else if (own !== undefined && plugins.has(own)) files.set(file, `its plugin ${own} changed`);
-		else {
+		else if (plugins.size > 0 && EVERY_PLUGIN.test(file)) {
+			files.set(file, `loads every built-in plugin (plugin ${[...plugins].sort()[0]} changed)`);
+		} else {
 			const via = importsOf(file, source, direct).find((imported) => plugins.has(pluginOf(imported) ?? ""));
 			if (via !== undefined) files.set(file, `imports ${via} (plugin ${pluginOf(via)} changed)`);
 		}
