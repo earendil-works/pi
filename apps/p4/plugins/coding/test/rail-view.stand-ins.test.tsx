@@ -333,7 +333,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 	const form = viewport.phone ? "phone" : "desktop";
 
 	describe(`a plugin's section in the rail (${form})`, () => {
-		it(`draws its rows: they open and have menus; the gear opens Settings, Back returns (${form})`, async () => {
+		it(`draws its rows: they open and have menus; a menu's Settings opens Settings, Back returns (${form})`, async () => {
 			page = await codingStandIns(
 				{ address: at([PI, P3]), viewport, facets: [{ name: "coding-pins", facet: codingPins }] },
 				context,
@@ -356,12 +356,13 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await waitFor(() => assert.ok(document.querySelector("[data-coding-action]") === null, "the menu closed"));
 			if (viewport.phone)
 				await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer] [data-coding-rail]") === null));
-			// The main area's gear opens the session's Settings face in one push; Back returns.
+			// The session's header has no gear: its row menu's Settings opens its Settings face; Back returns.
+			assert.ok(document.querySelector("[data-coding-settings-gear]") === null, "no gear");
 			const here = page.history.url;
-			const before = page.log.moves.length;
-			await page.user.click(await present("[data-coding-settings-gear]"));
+			await openRail(page, viewport);
+			await page.user.click(await present(`${rail} [data-test-pinned] [data-coding-more]`));
+			await page.user.click(await present("[data-coding-action='pi.coding.settings']"));
 			await present('[data-things-settings="workspace"]');
-			assert.equal(page.log.moves[before]?.kind, "push", "one push");
 			page.back();
 			await waitFor(() => assert.ok(document.querySelector("[data-things-settings]") === null, "Back returns"));
 			assert.equal(page.history.url, here);

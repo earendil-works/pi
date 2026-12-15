@@ -18,7 +18,6 @@ import {
 	useHeld,
 	useHost,
 	useHostedRoute,
-	useLinks,
 	usePageSlot,
 	useRegistry,
 	useWorkspace,
@@ -50,7 +49,6 @@ import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
-import { OpenSettings } from "./settings-route.tsx";
 
 /** Session `session`'s frame placed by another app: `SessionFrame`'s implementation (see the file's head). */
 export function PlacedSessionFrame({ session }: SessionFrameProps) {
@@ -62,25 +60,14 @@ export function PlacedSessionFrame({ session }: SessionFrameProps) {
 function Placed({ session }: SessionFrameProps) {
 	const [piece, setPiece] = useState<readonly string[]>([]);
 	const route = useHostedRoute(codingRoute, piece, setPiece);
-	const links = useLinks();
-	// The settings button opens the session's Settings face where moves go (the placing app's Settings piece, else the
-	// base's face): it never shows in the frame, so there is nothing to close.
-	const settings = useCallback(
-		() => links.open({ kind: "workspace", workspace: session }, SETTINGS_FACE),
-		[links, session],
-	);
 	return (
-		<OpenSettings.Provider value={settings}>
-			<HeaderPlace.Provider value="frame">
-				<div className={styles.placed}>
-					<RoutedSessionFrame route={route} session={session} />
-				</div>
-			</HeaderPlace.Provider>
-		</OpenSettings.Provider>
+		<HeaderPlace.Provider value="frame">
+			<div className={styles.placed}>
+				<RoutedSessionFrame route={route} session={session} />
+			</div>
+		</HeaderPlace.Provider>
 	);
 }
-
-const SETTINGS_FACE = { kind: "settings" } as const;
 
 /**
  * The frame holds the session's workspace for its states alone (denied, failed, ready): its header holds `info` and

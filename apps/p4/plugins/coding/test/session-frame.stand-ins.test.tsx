@@ -57,8 +57,8 @@ describe("the session frame", () => {
 			context,
 		);
 		await present(`[data-test-transcript='${DEPLOY_FIX}']`);
-		// Every plugin's items in plugin order, then the gear at the row's end (the items once the main conversation is
-		// known: they get it).
+		// Every plugin's items in plugin order, and no gear (a session's Settings are its rail row's ⋯; the items once the
+		// main conversation is known: they get it).
 		await waitFor(() =>
 			assert.deepEqual(
 				[
@@ -66,7 +66,7 @@ describe("the session frame", () => {
 						":is([data-coding-session-header], [data-title-bar]) :is([data-coding-settings-gear], [data-test-header])",
 					),
 				].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear")),
-				["first", "second", "gear"],
+				["first", "second"],
 			),
 		);
 		// The default composer: no plugin swaps it. The model is the composer's: with no model here, its state above the

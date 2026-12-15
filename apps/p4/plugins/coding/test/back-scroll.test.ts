@@ -19,11 +19,22 @@ import { frames, leaveTheEnd, loadAll, rest } from "../../../test/transcript-pag
 
 const ANSWER = "test/plugins/transcript-answer";
 
-/** Global Settings' scroller in the main area, its Plugins row; a session's transcript scroller and its ⚙. */
+/** Global Settings' scroller in the main area, its Plugins row; a session's transcript scroller. */
 const SETTINGS = "[data-coding-hosted-settings]";
 const PLUGINS_ROW = "[data-chrome-plugins-row]";
 const TRANSCRIPT = "[data-transcript-scroller]";
-const SESSION_GEAR = '[data-coding-settings-gear="off"]';
+
+/**
+ * Leaves session `w.deployFix` for its Settings through its rail row's ⋯ Settings (its header has no ⚙), on a phone
+ * with the rail's drawer opened first.
+ */
+async function openSessionSettings(w: CodingWorld, viewport: Viewport): Promise<void> {
+	const { browser } = w.page;
+	if (viewport.phone) await browser.click("[data-coding-rail-open]");
+	const rail = viewport.phone ? "[data-coding-drawer]" : "[data-coding-sidebar]";
+	await browser.click(`${rail} [data-coding-item='${w.deployFix}'] [data-coding-more]`);
+	await browser.click("[data-coding-action='pi.coding.settings']");
+}
 
 /** One frame's look at the scroller: what `look` read of it (null: not drawn), whether it is the node first drawn. */
 type Sample<T> = readonly [look: T | null, same: boolean];
@@ -166,7 +177,7 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 			});
 
 	for (const viewport of [PHONE, DESKTOP] as const satisfies readonly Viewport[])
-		it(`a session's transcript scrolled up, its ⚙, Back (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`a session's transcript scrolled up, its Settings, Back (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
 			try {
 				const { browser } = w.page;
@@ -177,7 +188,7 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				await leaveTheEnd(browser);
 				assert.equal(await scrollTo(browser, TRANSCRIPT, 600), 600);
 				const left = await browser.evaluate<TopRow>(TOP_ROW);
-				await browser.click(SESSION_GEAR);
+				await openSessionSettings(w, viewport);
 				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
 				heldRow(await back(browser, TRANSCRIPT, TOP_ROW_OF, "history.back"), left);
 				assert.deepEqual(browser.errors, []);
@@ -206,7 +217,7 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				await frames(browser, 5);
 				await rest(browser);
 				const left = await browser.evaluate<TopRow>(TOP_ROW);
-				await browser.click(SESSION_GEAR);
+				await openSessionSettings(w, viewport);
 				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
 				heldRow(await back(browser, TRANSCRIPT, TOP_ROW_OF, "history.back"), left);
 				// And once the rows above settled.
@@ -244,7 +255,7 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				await frames(browser, 5);
 				await rest(browser);
 				const left = await browser.evaluate<TopRow>(TOP_ROW);
-				await browser.click(SESSION_GEAR);
+				await openSessionSettings(w, viewport);
 				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
 				await browser.reload();
 				await browser.wait(drawn(SETTINGS));
@@ -276,7 +287,7 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				await converse(w, 10);
 				await browser.wait(`document.querySelectorAll("[data-transcript-answer]").length > 2`);
 				await rest(browser);
-				await browser.click(SESSION_GEAR);
+				await openSessionSettings(w, viewport);
 				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
 				await converse(w, 3, 10);
 				await browser.evaluate("void history.back()");

@@ -1,18 +1,17 @@
 // The session frame's header (`MainHeader`; target §20, "The session frame").
 // The status mark has a slot of its own (empty until its facts are in), so the name never moves; its row facts are held
 // by the mark alone, so a turn renders the mark, not the header, its actions or the frame. No model chip: the
-// composer's pickers are the one place to see and set the model.
+// composer's pickers are the one place to see and set the model. No ⚙: a session's Settings are its rail row's ⋯.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ChatBubbleIcon, useMessages, useMessageText, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ChatBubbleIcon, useMessageText, useWorkspace } from "@earendil-works/p4/v1/web";
 import { markOf, type RowStatus, reasonOf, SessionLocation, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
 import { HeaderItem, MainHeader } from "./main-header.tsx";
-import { messages } from "./messages.ts";
 import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
 
@@ -47,7 +46,6 @@ export function SessionHeader({
 	/** Things · N, the header's on a desktop (on a phone it ends the area's strip); none: not here. */
 	readonly things: ReactNode;
 }) {
-	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const held = useWorkspace(session, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
@@ -101,7 +99,6 @@ export function SessionHeader({
 		<MainHeader
 			actions={actions}
 			data={{ "data-coding-session-header": "" }}
-			settingsFor={t("sessionName")}
 			line={<SessionLocation conversation={subagent ? conversation : undefined} session={session} />}
 			mark={subagent ? null : <HeaderMark session={session} />}
 			name={info?.name}

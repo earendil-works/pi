@@ -211,7 +211,9 @@ describe("the coding app's main area on stand-ins", () => {
 	it("Settings shows the session path, links to parent Settings and closes back to the session (desktop)", async () => {
 		const session = at([PI, P3, DEPLOY_FIX]);
 		page = await codingStandIns({ address: session, viewport: DESKTOP }, context);
-		await page.user.click(await present('[data-coding-settings-gear][aria-label="Session settings"]'));
+		// The session's Settings from its rail row's ⋯ (its header has no gear).
+		await page.user.click(await present(`[data-coding-item='${DEPLOY_FIX}'] [data-coding-more]`));
+		await page.user.click(await present('[data-coding-action="pi.coding.settings"]'));
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-things-settings-path] [aria-current]")?.textContent, "Deploy fix"),
 		);

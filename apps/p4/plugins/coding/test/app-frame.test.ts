@@ -559,9 +559,14 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal(
 					await browser.evaluate(
-						`document.querySelector("[data-coding-settings-gear]")?.closest("[data-title-bar-slot]")?.dataset.titleBarSlot`,
+						`document.querySelector("[data-coding-side-toggle]")?.closest("[data-title-bar-slot]")?.dataset.titleBarSlot`,
 					),
 					"items",
+				);
+				assert.equal(
+					await browser.evaluate(none("[data-coding-settings-gear]")),
+					true,
+					"no gear: Settings are the row's ⋯",
 				);
 				// The sidebar and the main area start right below the bar.
 				const bar = await browser.box(BAR);
@@ -641,8 +646,11 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 					await setTitlebarArea(browser, area);
 					const bar = await browser.box(BAR);
 					assert.ok((await browser.box(first)).x >= area.x, `its first control after the window's: ${where}`);
-					const gear = await browser.box(`${BAR} [data-coding-settings-gear]`);
-					assert.ok(gear.x + gear.width <= area.x + area.width, `its last control before the window's: ${where}`);
+					const items = await browser.box(ITEMS);
+					assert.ok(
+						items.x + items.width <= area.x + area.width,
+						`its last control before the window's: ${where}`,
+					);
 					assert.equal((await browser.box("[data-coding-app]")).y, bar.y + bar.height, `the app below: ${where}`);
 				}
 				assert.deepEqual(browser.errors, []);

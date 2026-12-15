@@ -225,7 +225,7 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 
 In the coding app the rail foot's gear opens Global settings. Pressing it again while Global settings is open
 does the same as Close. The title bar's gear opens settings for the
-current project, session or thing. Only Settings shows a path: `Settings › Global › p3 › Deploy fix`. The ancestors
+current project or thing; a session has none there, its Settings are its rail row's ⋯ Settings. Only Settings shows a path: `Settings › Global › p3 › Deploy fix`. The ancestors
 the reader is present in link to their Settings (in a menu when space runs out); the current name can be changed
 in place. Back undoes one move. Close returns to the view where the reader entered Settings, even after changing
 levels. With no previous view it shows the target's ordinary view or, for a target with none, the app's start. A
@@ -341,8 +341,8 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   session in its pane as the coding app shows it (header, area with its side views, subagents' bar, Things · N,
   composer), its header at the frame's top, not in the window's title bar. Its focused view and conversation are its
   own state, never the address (no history step: Back is the placing app's); its layout is the session's stored area,
-  as in the coding app; its settings button opens the session's Settings
-  face where moves go; several frames on one page keep theirs apart (`test/plugins/coding-frame-probe`).
+  as in the coding app; its header has no settings button (a session's Settings are the coding rail row's ⋯); several
+  frames on one page keep theirs apart (`test/plugins/coding-frame-probe`).
 
 ## Latency and cost
 

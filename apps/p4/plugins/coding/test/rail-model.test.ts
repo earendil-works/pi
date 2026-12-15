@@ -386,6 +386,7 @@ describe("the rail model's menus", () => {
 		const open = new Map(fixture.levels).set(RAIL.fixDeploy, held);
 		// A session's own settings are its header's ⚙ once open.
 		assert.deepEqual(menuOf(model, open, row), [
+			"pi.coding.settings",
 			"pi.coding.rename",
 			"pi.coding.copy-link",
 			"pi.coding.share",
@@ -412,6 +413,7 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(model.menus.menu(row, { own: ready, parent: failed }), failed);
 		const noParent = model.menus.menu(row, { own: ready, parent: refused });
 		assert.deepEqual(noParent.kind === "ready" ? noParent.items.map((item) => item.id) : noParent.kind, [
+			"pi.coding.settings",
 			"pi.coding.rename",
 			"pi.coding.copy-link",
 			"pi.coding.share",

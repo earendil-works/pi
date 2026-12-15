@@ -107,7 +107,10 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const session = w.at([w.pi, w.p3, w.deployFix]);
 			await w.page.open(session);
-			await browser.click('[data-coding-settings-gear][aria-label="Session settings"]');
+			// The session's Settings from its rail row's ⋯ in the drawer (its header has no gear).
+			await browser.click("[data-coding-rail-open]");
+			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
+			await browser.click("[data-coding-action='pi.coding.settings']");
 			const path = "[data-things-settings-path]";
 			await browser.wait(`document.querySelector("${path} [aria-current]")?.textContent === "Deploy fix"`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-things-settings-up]") === null`), true);

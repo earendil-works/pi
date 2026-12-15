@@ -632,26 +632,24 @@ function itemsOf(row: RailRow, own: LevelFacts, parent: LevelFacts | undefined, 
 				kind: "link",
 				href: inputs.links.href(target, { kind: "app", app: CodingApp }),
 			});
-		// A session's own settings are its header's ⚙ once open; what it makes, its own composer's.
-		if (row.workspaceKind !== SessionWorkspace.name) {
-			if (own.makes.length > 0)
-				base.push({
-					id: "pi.coding.new",
-					title: m("newThing"),
-					icon: "new",
-					danger: false,
-					kind: "dialog",
-					dialog: { kind: "new", workspace: row.workspace },
-				});
+		// What a session makes is its own composer's; its Settings are here, as a place's (its header has no ⚙).
+		if (row.workspaceKind !== SessionWorkspace.name && own.makes.length > 0)
 			base.push({
-				id: "pi.coding.settings",
-				title: m("settings"),
-				icon: "settings",
+				id: "pi.coding.new",
+				title: m("newThing"),
+				icon: "new",
 				danger: false,
-				kind: "link",
-				href: inputs.links.href(target, SETTINGS_FACE),
+				kind: "dialog",
+				dialog: { kind: "new", workspace: row.workspace },
 			});
-		}
+		base.push({
+			id: "pi.coding.settings",
+			title: m("settings"),
+			icon: "settings",
+			danger: false,
+			kind: "link",
+			href: inputs.links.href(target, SETTINGS_FACE),
+		});
 		const rename = own.may.rename;
 		// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
 		if (rename !== undefined && row.workspaceKind !== Pi.name)
