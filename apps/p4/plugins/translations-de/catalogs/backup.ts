@@ -46,7 +46,7 @@ export const catalog = {
 		radius: "Dein Radius-Konto",
 		useRadius: "In deinem Radius-Konto sichern",
 		restoreTitle: "Ein Pi wiederherstellen",
-		restoreWhy: "Hol eines deiner Pis aus seiner Sicherung zurück.",
+		restoreWhy: "Ein Pi aus seiner Sicherung wiederherstellen",
 		restoreFolder: "Ein Ordner",
 		restoreOnMachine:
 			"Ein Sicherungsordner liegt auf einem der Rechner dieses Pi. Liegt er auf einem Rechner, den du übersprungen hast, füge diesen zuerst hinzu.",

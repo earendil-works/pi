@@ -1,4 +1,5 @@
-// The first start's Machines card (`MachinesCard`): where the owner's agents work.
+// The first start's Machines card (`MachinesCard`): where the owner's agents work, unpadded and compact (Home's box
+// pads it), its buttons a right-aligned row, the primary last.
 // For the owner while the Pi is new (the backup thing's `isNew`, as the restore card asks), so it goes with the restore
 // once the Pi is in use.
 
@@ -73,14 +74,12 @@ function Machines({ pi }: { readonly pi: WorkspaceId }) {
 		accounts.kind === "ready" ? accounts.rows.map((row) => idOf(RadiusAccount, row)).find(Boolean) : undefined;
 	const [adding, setAdding] = useState(false);
 	return (
-		<Card data-home-machines="">
-			<Stack gap="medium">
-				<Stack gap="small">
-					<Heading level={2} size={4}>
-						{t("machinesTitle")}
-					</Heading>
-					<Text>{t("machinesWhy")}</Text>
-				</Stack>
+		<Card data-home-machines="" padded={false}>
+			<Stack align="stretch" gap="small">
+				<Heading level={3} size={4}>
+					{t("machinesTitle")}
+				</Heading>
+				<Text>{t("machinesWhy")}</Text>
 				{machines.kind === "failed" ? <ErrorLine text={machines.error} /> : null}
 				{rows === undefined || rows.length === 0 ? null : (
 					<RowList>
@@ -94,11 +93,13 @@ function Machines({ pi }: { readonly pi: WorkspaceId }) {
 						))}
 					</RowList>
 				)}
-				<Stack align="start" direction="row" gap="small">
-					<Button data-home-add-machine="" onClick={() => setAdding(true)}>
-						{t("addMachine")}
-					</Button>
-					{account === undefined ? null : <RadiusMachines pi={pi} thing={account} />}
+				<Stack align="end">
+					<Stack align="center" direction="row" gap="small" wrap="wrap">
+						{account === undefined ? null : <RadiusMachines pi={pi} thing={account} />}
+						<Button data-home-add-machine="" onClick={() => setAdding(true)}>
+							{t("addMachine")}
+						</Button>
+					</Stack>
 				</Stack>
 			</Stack>
 			{adding ? (
@@ -113,7 +114,9 @@ function Machines({ pi }: { readonly pi: WorkspaceId }) {
 	);
 }
 
-/** While the Pi is not signed in to Radius, the link to the Radius thing `thing`'s Settings, which brings its machines. */
+/**
+ * While the Pi is not signed in to Radius, the link to the Radius thing `thing`'s Settings, which brings its machines.
+ */
 function RadiusMachines({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: IdOf<typeof RadiusAccount> }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();

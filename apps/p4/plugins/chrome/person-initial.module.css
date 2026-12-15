@@ -12,3 +12,10 @@
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-label);
 }
+
+/* Large: home's welcome. */
+.initial[data-size="large"] {
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	font: var(--semantic-typography-heading-app-4);
+}

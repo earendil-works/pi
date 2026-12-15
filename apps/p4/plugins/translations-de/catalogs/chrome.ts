@@ -13,6 +13,8 @@ export const catalog = {
 		plugin: "Seitenrahmen",
 		home: "Startseite",
 		apps: "Apps",
+		launch: "Starten",
+		searchApps: "Apps suchen",
 		more: "Mehr",
 		settings: "Einstellungen",
 		settingsOf: (name: string) => `Einstellungen von ${name}`,

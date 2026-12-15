@@ -1,9 +1,39 @@
-/* The home app (home-app.tsx): space above and below its column, which Elanor's `Container` pads only inline; right
- * after the intro, its sections rise in one after another while the intro fades (opacity only with reduced motion).
- * Elanor's tokens only. */
+/* The home app (home-app.tsx): space above and below its column, which Elanor's `Container` pads only inline; the
+ * column a reading width, centred; its groups, each a label over its boxes; right after the intro, its sections rise
+ * in one after another while the intro fades (opacity only with reduced motion). Elanor's tokens only. */
 
 .home {
 	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+.column {
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-small);
+	margin-inline: auto;
+}
+
+.group,
+.setup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A setup box, its border as Elanor draws a linked card's (the app list's rows), padding its card (the cards draw
+ * no padding of their own). A box whose card draws nothing hides, the setup group with its last box. */
+.box {
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.box:empty,
+.setup:not(:has(.box:not(:empty))) {
+	display: none;
 }
 
 @keyframes rise {

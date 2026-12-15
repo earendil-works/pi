@@ -16,6 +16,9 @@ export const messages = chromePlugin.messages({
 		plugin: "Page frame",
 		home: "Home",
 		apps: "Apps",
+		// The app list (`app-tiles.tsx`): each row's way in, and the search above many apps.
+		launch: "Launch",
+		searchApps: "Search apps",
 		more: "More",
 		settings: "Settings",
 		settingsOf: (name: string) => `Settings of ${name}`,

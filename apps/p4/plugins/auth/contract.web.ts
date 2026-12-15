@@ -23,7 +23,7 @@ export type SignInFormProps = {
 	readonly label?: string;
 	/** How the press is drawn: a button (omitted; a form's or a card's one call to act), or a row among rows. */
 	readonly press?: "button" | "row";
-	/** A secondary action drawn beside the press, in its row, until the press (a card's Not now). */
+	/** A secondary action at the left of the press's row, then under a line, until the press (a card's Not now). */
 	readonly secondary?: ReactNode;
 	readonly onDone: (attempt: AttemptId) => void;
 	readonly onUndone?: () => void;

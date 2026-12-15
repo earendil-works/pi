@@ -4946,7 +4946,7 @@ order (section 2, "Names": by `PluginPath`, the folder path).
 | `AppSwitcher {}`, `AppShell` *(reference)* | the chrome's app switcher: π (a link Home, `PiMark`) and the app drawing the page by its title with ▾ ("Coding ▾"), its menu Home and every listed app in plugin order, each with its icon; a pick shows the place in that app, `?app=` keeping the path; moves from there stay in it until one reaches a workspace opening with another app (section 21, "The chrome"). The chrome puts it first in its title bar; an app placing the chrome's items itself (`appView`'s `frame: "own"`) places it (the coding app: in its first title bar item on a desktop, at its drawer's head on a phone). A sidebar-and-main layout for apps |
 | `ChromeMenu {}`, `Account { variant? }` | the chrome's statuses and the account for an app that places the chrome's items itself (`appView`'s `frame: "own"`): `ChromeMenu` at both widths, wherever the app declares it, at the title bar's end where the chrome's own statuses go, never folded (the connection while not connected, the Plugins chip compact while it has something to say; nothing where the chrome puts its own items), `Account` the person (`PersonInitial` and their name) opening the account menu (desktop, upward) or sheet (phone), nothing signed out (the coding app's rail foot, section 20); `variant` `"compact"`: the initial alone, the same button named by the person's name (also its tooltip), for a collapsed sidebar |
 | `PiMark { size }` | the Pi mark, the pixel π, decorative (its control names it): the app switcher's way Home and the coding app's start |
-| `AppTiles` | the chrome's app switcher's apps of the page the chrome's frame draws (`ShownPage`: while the next address loads, the page still drawn) as a grid of tiles, in its order, each a link to where its entry goes, but for the app drawing the page (the switcher already leaves out, at home, the app home resolves to; a launcher's: the home app, section 21, "Home"; `AppCannotShow`'s ways on) |
+| `AppTiles` | the chrome's app switcher's apps of the page the chrome's frame draws (`ShownPage`: while the next address loads, the page still drawn) as a list, in its order, each row a link to where its entry goes with Launch at its end, but for the app drawing the page, a search above it past six apps (the switcher already leaves out, at home, the app home resolves to; a launcher's: the home app, section 21, "Home"; `AppCannotShow`'s ways on) |
 | `PersonInitial { name }` | a person drawn small: the first character of `name`, upper-cased, in a soft circle (the chrome's: `Account` at an app's rail foot, who else is in a session); decorative (hidden from assistive technology): whoever places it names the people |
 | `AppCannotShow { target, app }` | what an app renders in its main area for a place it can't show (section 21, "An app that can't show a place"): "<App> can't show <place>.", **Open with its default** (the target's own view by the order, a replace) and the other apps as `AppTiles` |
 | `PaneLayout` (`Components` token `pi.layout.panes`) | the pane grid every view uses: splits and tab groups on a wide viewport, chips on a phone; nests (section 21). The host hands its whole tree and its panes (`Pane`: `pane`, `title`, `icon?`, `closable`, `unseen?`, `header?`, `content`, `keepMounted?`), the grid hides what it isn't given, and every change comes back as an edit by ids (`onChange(edit: PaneEdit)`) the host applies to its whole tree with `applyPaneEdit`. A press on a control inside a pane (a link, a button, a select, a summary, a button-like or check input, an element with a control's role: `button`, `link`, `treeitem`, `tab`, `menuitem`, `option`, `checkbox`, `switch`, `radio`) is that control's act alone, its pane not focused first, so an open's step is the only one and Back returns to what was shown; a press elsewhere in the pane (its text, a field) focuses it. An open made by something else (a plain element with a click handler) keeps the press's focus: its replace comes first, and Back from what it opened skips the view shown before |
@@ -5865,7 +5865,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   time; a make answered after the sheet closed (Back) opens nothing.
 - **A project's screen** is the project kind's own view (`ProjectView`, `pi.coding.project`): the start composer at the
   project ("What do you want to do?", its name, the composer of a new session there with its model and its machine and
-  folder, `LocationPicker` as a pill, starting from the project's Defaults; the first-login ask while no model reaches it;
+  folder, `LocationPicker` as a pill, starting from the project's Defaults; the first-login ask once a send finds no model;
   a message sent before the place, its Defaults and its models have loaded waits for them, never refused for it;
   files attached before the first send, as on the start screen);
   the app hosts it under its header (☰, the gear) like any focus's
@@ -5874,7 +5874,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   to be made (the start screen, a project's view, Home) and `useSessionModels(workspace, "new")` there is
   empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV4`,
   with Sign in, which opens `AddThing` over those kinds; for anyone else one line, no Sign in ("No model provider yet:
-  an owner of this Pi signs in to one."). It goes once a provider reaches the reader.
+  an owner of this Pi signs in to one."). It goes once a provider reaches the reader. On the start composer (the start
+  screen, a project's view) it shows only once a send finds no model, as a card above the composer: the person types
+  first, the message stays in the field ("Choose a model first."), sent again after signing in.
 - **The session frame:** its header in the window's title bar (`TitleBarTitle`: the session's status mark from its
   `activity`, read by the mark alone, and its name from its `info`, beside the name where it runs, `SessionLocation`,
   section 18, under it on a phone; a `TitleBarItem` each, in this order, folding into ⋯ from the end: **who else is
@@ -6868,36 +6870,56 @@ default ✓; section 20, "A place's Settings"). A plugin's
 server code may offer its app as the default (`Things.offerDefaultApp({ app })`, `/v1/server`): one write that sets it
 only while none is set; a default once set never goes back to none, so an owner's choice is never replaced.
 
-**The home app** (the home plugin, `apps/p4/plugins/home/`)
-is an app, `appView(self, { id: HomeApp, title, icon, component: HomeAppView })`, and a fresh Pi's home: at its server's
-start the plugin offers it as the install's default (`offerDefaultApp`, above). It draws a launcher: every listed app as
-tiles, the chrome's `AppTiles` (the app switcher's own entries, so the same apps in the same order, new apps
-showing up by themselves; each tile the app's icon and title, a link to where the switcher's entry goes; at home, home's
-own app has none, nor has the app drawing the page). First, for Pi's owner (anyone else gets nothing), the Radius
-plugin's `RadiusSetup` (`/v1/web/radius`), signing this Pi in to Radius one step at a time over the Radius thing in
-Pi (section 15, "The Pi's sign-in to Radius"), each step a card headed "Radius" with at most one line of words and its
-buttons: signed out, one line of what it brings (this Pi from anywhere, Radius models, the owner's machines, backups),
-the same OAuth `SignInForm` as Settings → Radius, and Not now, which puts the step off to one line on this device (the
-radius plugin's stored page slot `pi.radius.later`, per person) that opens it again; signed in with remote access off,
-who it is and Turn on remote access, an explicit choice (Not now the same way); signed in with remote access on,
-one line with the Pi's page at Radius ("Open in Radius", or its status meanwhile); to sign in again, it says why and
-offers the sign-in form and Settings → Radius. Without the Radius plugin a
-static About Radius card shows under the tiles instead. Then, while no model provider reaches a new session in Pi
-(`SessionModels` of a new session's agents at Pi complete and listing none: the card reads that list, never a provider's
-models, which the picker's hooks follow), the sessions plugin's `FirstLogin` at Pi (section 20): a reader whose `makes`
-in Pi offers a model provider kind gets "Models", "Sign in to a model provider to start a session." and a card per way
-in, one line and a button each (Sign in, which opens `AddThing` over `ModelProviderV4` in Pi; the login import's
-"Import logins"); Home keeps every card to a short heading, at most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below,
-gets no card) a line that the owner signs in; it goes once a provider reaches the reader (such as Radius's models),
-and the owner's restore of a new Pi (the backup plugin's `RestoreBackup`, the old Pi's recovery key typed there,
-optional, before Restore). Before all of this, a new Pi's
-first start opens with the Pi Roam intro (`intro.tsx`):
-when home opens for a reader present in Pi while that same list is complete and lists no provider (the first-use flow
-will show), about three seconds of pi.dev's block logo built from the corners into "Pi", which takes the Pi symbol's
-colors and moves left as "ROAM" appears beside it, set as the Pi logo's lockup sets "PI" (the brand's lettering,
-outlines drawn from path data in the logo tokens' colors, no font), fading out as the launcher's sections rise in; a
-click or a key skips to the fade; reduced motion shows the last frame alone. Not yet: the app and plugin
-builder, tiles for providers, people and groups, a tour of the tiles.
+**The home app** (the home plugin, `apps/p4/plugins/home/`) is an app, `appView(self, { id: HomeApp, title, icon,
+component: HomeAppView })`, and a fresh Pi's home: at its server's start the plugin offers it as the install's default
+(`offerDefaultApp`, above). It draws a launcher in one centred column: the reader's initial and "Welcome, <name>"; then
+"Set up this Pi", the setup cards below, each compact in a bordered box that pads it (the cards draw no padding of their
+own), each card's buttons one row ending with its primary at the right; a part that draws nothing hides, a box with its
+last, the group once none draws; then "Apps", every listed app as a list, the chrome's `AppTiles` (the app switcher's
+own entries, new apps showing up by themselves, the in the switcher's order; each row the app's icon, title and Launch,
+a link to where the switcher's entry goes; a search above it past six apps; at home, home's own app has none, nor has
+the app drawing the page). "Apps" comes after the setup only for an owner while no model provider reaches a new session
+in Pi (the list the intro reads, below: nothing in the apps would answer yet), and for an owner it waits until that list
+answers, so it never jumps; else it comes first, the setup under it. The setup's cards in order: Models, Radius,
+restore, machines. For Pi's owner (anyone else gets nothing), the Radius plugin's `RadiusSetup` (`/v1/web/radius`),
+signing this Pi in to Radius one step at a time over the Radius thing in Pi (section 15, "The Pi's sign-in to Radius"),
+each step a card headed "Radius" with at most one line of words and its buttons: signed out, headed "Connect your Radius
+account" instead, three short points of what it brings (this Pi linked and opened from anywhere, the Radius subscription
+and model providers, the owner's machines and backups), the same OAuth `SignInForm` as Settings → Radius, and before it
+Not now, a tertiary button, which puts the step off to one line on this device (the radius plugin's stored page slot
+`pi.radius.later`, per person) that opens it again; signed in with remote access off, who it is and Turn on remote
+access, an explicit choice (Not now the same way); signed in with remote access on, one line with the Pi's page at
+Radius ("Open in Radius", or its status meanwhile); to sign in again, it says why and offers the sign-in form and
+Settings → Radius. Without the Radius plugin a static About Radius card shows under the tiles instead. Before it, first,
+while no model provider reaches a new session in Pi (`SessionModels` of a new session's agents at Pi complete and
+listing none: the card reads that list, never a provider's models, which the picker's hooks follow), the sessions
+plugin's `FirstLogin` at Pi (section 20): a reader whose `makes` in Pi offers a model provider kind gets "Models", one
+line ("Sign in with ChatGPT, Claude, Copilot or an API key to start a session."; where an import is passed in, "Sign in
+with ChatGPT, Claude, Copilot or an API key, or import API keys your other tools already use on this machine.") and its
+ways in as one row of buttons, right-aligned: first what the drawer passes in (Home and the coding app's start), the
+login import's tertiary "Use existing API keys", which opens the import in a sheet (it finds the API keys other tools
+use on this machine, in the login shell's environment and the terminal pi's `auth.json`, never subscriptions, so those
+tools keep working), then a muted "or", then Sign in, the primary, last, which opens `AddThing` over `ModelProviderV4`
+in Pi (none passed in: Sign in alone); once a provider reaches the owner where the ask showed, "Models" and the import
+stay until the page leaves, so an import under way keeps its sheet. Home keeps the box (`FirstLogin`'s `keep`): once a
+provider reaches the owner it lists them, each a row with its name and Disconnect (a tertiary button: "Disconnect
+<name>?", "Pi stops using this provider's models. You can sign in again any time.", then the provider thing is deleted,
+as Settings' Delete does), then the same row of ways in, to add more; only there a thin line sits over the row of ways
+in, a card's footer (the coding app's start shows the ask bare, no line); Home keeps every card to a short heading, at
+most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below, gets no card) a
+line that the owner signs in; it goes once a provider reaches the reader (such as Radius's models). The owner's restore
+of a new Pi (the backup plugin's `RestoreBackup`) has its own box (it needs no Radius: a backup in a folder restores
+too): one line, "Restore a Pi from its backup", with small secondary buttons at its right (a folder; Radius, only once
+the Pi is signed in to it), then the old Pi's recovery key typed there, optional, before Restore. While the Pi is new,
+the home plugin's Machines card, in its own box too, lists where the owner's agents work, with Add machine. Before all
+of this, a new Pi's first start opens with the Pi Roam intro (`intro.tsx`): when home opens for a reader present in Pi
+while that same list is complete and lists no provider (the first-use flow will show), about three seconds of pi.dev's
+block logo built from the corners into "Pi", which takes the Pi symbol's colors and moves left as "ROAM" appears beside
+it, set as the Pi logo's lockup sets "PI" (the brand's lettering, outlines drawn from path data in the logo tokens'
+colors, no font), fading out as the launcher's sections rise in; a click or a key skips to the fade; reduced motion
+shows the last frame alone. It plays once per person and device: its end is kept in the home plugin's stored page slot
+`pi.home.intro-seen`, so a reload or coming back to home skips it. Not yet: the app and plugin builder, tiles for
+providers, people and groups, a tour of the tiles.
 
 Start in (section 16) redirects only a page load that starts at `/`; navigating to `/` inside the page (the
 switcher's Home, closing the last tab at home, Back to a home entry) shows home, resolved as above.

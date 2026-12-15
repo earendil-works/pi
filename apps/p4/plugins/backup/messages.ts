@@ -44,7 +44,7 @@ export const messages = backupPlugin.messages({
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",
 		restoreTitle: "Restore a Pi",
-		restoreWhy: "Bring back one of your Pis from its backup.",
+		restoreWhy: "Restore a Pi from its backup",
 		restoreFolder: "A folder",
 		restoreOnMachine:
 			"A backup folder is on one of this Pi's machines. If it's on a machine you skipped, add that machine first.",

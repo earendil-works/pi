@@ -279,12 +279,16 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("the first-login sign-in's submit sends only its answer, never a session (desktop)", async () => {
-		// No model provider anywhere yet: the start screen asks for a first login.
+		// No model provider anywhere yet: a send asks for a first login.
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			await recordFrames(w.page);
 			await w.page.open(w.at([w.pi]));
+			await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+			await stillScreen(browser);
+			await browser.type(FIELD, "Tidy the build");
+			await browser.click(SEND);
 			await browser.wait(`document.querySelector("[data-coding-start-composer] [data-sessions-sign-in]") !== null`);
 			const before = await sessions(w, w.pi);
 			await browser.click("[data-coding-start-composer] [data-sessions-sign-in]");

@@ -1,4 +1,4 @@
-// The login import's texts people see: the card, its rows and their places, the results.
+// The login import's texts people see: its button and sheet, its rows and their places, the results.
 
 import { loginImportPlugin } from "./plugin.ts";
 
@@ -6,9 +6,9 @@ import { loginImportPlugin } from "./plugin.ts";
 export const messages = loginImportPlugin.messages({
 	en: {
 		plugin: "Login import",
-		title: "Import logins",
-		why: "The API keys in your shell or pi's auth.json.",
-		look: "Look for logins",
+		title: "Use existing API keys",
+		why: "Finds API keys your other tools already use on this machine, in your shell or terminal pi. They keep working there. Subscriptions aren't imported.",
+		look: "Look for keys",
 		looking: "Looking…",
 		nothing: "No logins found.",
 		apiKey: "API key",
@@ -20,7 +20,7 @@ export const messages = loginImportPlugin.messages({
 		serverCopy: "A copy: not in your shell",
 		/** A variable of the environment Pi was started with ("OPENAI_API_KEY in Pi's environment"). */
 		inServer: (variable: string) => `${variable} in Pi's environment`,
-		fromPi: "Pi's auth.json",
+		fromPi: "terminal pi's auth.json",
 		alsoIn: (places: string) => `Also in ${places}`,
 		keyEnding: (last4: string) => `…${last4}`,
 		import: "Import selected",

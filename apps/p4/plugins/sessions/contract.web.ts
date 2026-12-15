@@ -40,15 +40,18 @@ export type SessionMarkProps = { readonly status: SessionStatus; readonly reason
 export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark");
 
 /**
- * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, "Log in to a
- * provider" with a card per way in: signing in (the add sheet over the kinds implementing `ModelProviderV4`; a
- * subscription or an API key, chosen in the provider's form), and `importCard` when given (Home: the login import's
- * card); once one does, `importCard` alone. Wherever a session is about to be made (the coding app's start, a project's
- * view, Home).
+ * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, "Models" with one
+ * line and its ways in as one right-aligned row: `importButton` when given (the login import's button), then Sign in
+ * (the add sheet over the kinds implementing `ModelProviderV4`; a subscription or an API key, chosen in the provider's
+ * form). Once one does, `importButton` alone while the drawer keeps it, or with `keep` (Home) the providers reaching
+ * them, each with Disconnect, and every way in, to add more, its buttons under a line, as a card's. Wherever a session
+ * is about to be made: Home, a project's view, and the coding app's start, which shows it once a Send finds no model.
  */
-export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId; readonly importCard?: ReactNode }>(
-	"first-login",
-);
+export const FirstLogin = sessionsWeb.component<{
+	readonly workspace: WorkspaceId;
+	readonly importButton?: ReactNode;
+	readonly keep?: boolean;
+}>("first-login");
 
 /** What `LocationPicker` takes. */
 export type LocationPickerProps = {

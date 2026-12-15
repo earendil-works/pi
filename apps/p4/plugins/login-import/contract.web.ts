@@ -6,5 +6,8 @@ import { plugin } from "@earendil-works/p4/v1/web";
 /** The plugin's names on the page: its component token. */
 const loginImportWeb = plugin("pi.login-import");
 
-/** The owner's import of logins found where the server runs; nothing for anyone else. */
+/**
+ * The owner's "Use existing API keys" button, opening a sheet that imports the API keys found where the server runs;
+ * nothing for anyone else.
+ */
 export const ImportLogins = loginImportWeb.component<Record<never, never>>("import-logins");

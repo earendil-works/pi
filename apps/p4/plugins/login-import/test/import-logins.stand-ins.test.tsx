@@ -17,7 +17,7 @@ import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInCall } from "@earendil-works/p4/v1/testing/page";
 import { useMe } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { ImportLoginsCard } from "../import-logins.tsx";
+import { ImportLoginsButton } from "../import-logins.tsx";
 import { type Found, type Held, LoginImport } from "../own.ts";
 import loginImportWeb from "../web.tsx";
 
@@ -108,7 +108,7 @@ async function opened({
 		},
 		context,
 	);
-	if (!member) page.render(<ImportLoginsCard />);
+	if (!member) page.render(<ImportLoginsButton />);
 	return page;
 }
 
@@ -143,8 +143,9 @@ const rows = () =>
 /** The calls of `method` made, each its arguments. */
 const argsOf = (method: string) => page!.log.calls.flatMap((call) => (call.method === method ? [call.args] : []));
 
-/** Looks, and waits for the rows. */
+/** Opens the import's sheet, looks, and waits for the rows. */
 async function look(): Promise<void> {
+	if (document.querySelector("[data-login-import-sheet]") === null) await press("[data-login-import]");
 	await present("[data-login-import-look]:not(:disabled)");
 	await press("[data-login-import-look]");
 	await waitFor(() => assert.equal(document.querySelectorAll("[data-login-import-row]").length, 3, "three rows"));
@@ -163,11 +164,11 @@ describe("the login import card", () => {
 			[
 				[
 					"anthropic",
-					"Anthropic · From ANTHROPIC_API_KEY…1234 · Follows the variableAlso in Pi's auth.json",
+					"Anthropic · From ANTHROPIC_API_KEY…1234 · Follows the variableAlso in terminal pi's auth.json",
 					"true",
 				],
 				["openai", "OpenAI · From OPENAI_API_KEY in Pi's environment…9999 · A copy: not in your shell", "true"],
-				["openai", "OpenAI · API keyPi's auth.json · …5678 · A copy", "true"],
+				["openai", "OpenAI · API keyterminal pi's auth.json · …5678 · A copy", "true"],
 			],
 			"a row per key, ticked: the shell's followed, the server's variable's and auth.json's copies",
 		);
@@ -195,7 +196,11 @@ describe("the login import card", () => {
 				},
 				{
 					params: { workspace: PI_WORKSPACE },
-					args: { kind: kindName("openai"), name: "OpenAI · Pi's auth.json", input: { attempt: "attempt-2" } },
+					args: {
+						kind: kindName("openai"),
+						name: "OpenAI · terminal pi's auth.json",
+						input: { attempt: "attempt-2" },
+					},
 				},
 			],
 			"a login in Pi per row held, the two OpenAI ones told apart by where they were",
@@ -256,7 +261,7 @@ describe("the login import card", () => {
 		// Who the page's person is, drawn beside the card: once it shows, the card has decided.
 		opened_.render(
 			<>
-				<ImportLoginsCard />
+				<ImportLoginsButton />
 				<Who />
 			</>,
 		);
