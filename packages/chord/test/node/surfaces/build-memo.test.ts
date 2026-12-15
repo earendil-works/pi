@@ -1,26 +1,30 @@
 // Tests of the build memo for test harnesses (ERNDL-1586, `src/node/surfaces/build-memo.ts`): a base bundle kept for
 // the life of the process by its request, under the harness's contract that the memo's directories do not change
 // meanwhile:
-// - what it keeps: one build for repeated lookups; an entry outside its directories built every time, one under a
-//   directory whose name begins with two dots kept and guarded, and one naming such a directory itself (a trailing
-//   separator); a base bundle's type whichever build made it; each part of the request (prefix, platform, conditions,
-//   tsconfig) kept apart;
+// - what it keeps: one build for repeated lookups; an entry outside its directories built every time, also one reached
+//   through a link out of them, and one naming a directory (a trailing separator: esbuild takes its index); one under a
+//   directory whose name begins with two dots kept and guarded; a base bundle's type whichever build made it; each part
+//   of the request (prefix, platform, conditions, tsconfig) kept apart;
 // - the contract: an edit to an input during the process is not seen (the kept base comes back, by design), and
 //   `changedInputs` names the edited file (a gone one too; nothing under node_modules; nothing when nothing changed);
-// - builds under way: one build for concurrent lookups, one for the joiners of a rejected build, failures never kept,
-//   a joiner's wait ended by its own context while the owner's build is kept;
+// - builds under way: one build for concurrent lookups, one for the joiners of a rejected build (each seen waiting
+//   first), failures never kept, a waiting joiner's wait ended by its own context while the owner's build is kept;
 // - worker bases: kept for their entry and conditions (each set apart), an entry outside its directories built every
 //   time, also one reached through a link out of them (a directory link, a file link), and any entry that names no file
-//   (a directory, a package specifier, a path missing its extension); a relative entry kept apart from its absolute
-//   spelling; failures never kept, concurrent lookups one build, the kept bundle served after an input's edit and
-//   `changedInputs` naming it;
+//   (a directory, a package specifier, a path missing its extension), and a relative entry (esbuild resolves it against
+//   the working directory it saved when it loaded, also after a `chdir`); failures never kept, concurrent lookups one
+//   build, the kept bundle served after an input's edit and `changedInputs` naming it;
 // - retention: a dropped memo is collected with its kept bases and worker bases, a real worker base with its files and
 //   the handles written from it.
 
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import type * as Contexts from "../../../src/context/index.ts";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
 import { type BaseBundle, buildBase } from "../../../src/node/surfaces/bundle.ts";
@@ -33,6 +37,26 @@ import {
 } from "../../../src/node/workers/base.ts";
 import { expectCollected } from "../../support.ts";
 import { tempRoot, writeFiles } from "../plugins/support.ts";
+
+const execFileAsync = promisify(execFile);
+
+/** How many lookups wait for each build under way (`awaitWithContext` on its settling), counted as they start. */
+const waits = vi.hoisted(() => new Map<Promise<unknown>, number>());
+
+vi.mock("../../../src/context/index.ts", async (original) => {
+	const real = await original<typeof Contexts>();
+	const counted: typeof real.awaitWithContext = (promise, waitContext) => {
+		waits.set(promise, (waits.get(promise) ?? 0) + 1);
+		return real.awaitWithContext(promise, waitContext);
+	};
+	return { ...real, awaitWithContext: counted };
+});
+
+/** Resolves once `count` lookups wait for one build under way (checked each turn of the event loop). */
+async function waiting(count: number): Promise<void> {
+	while (![...waits.values()].some((each) => each >= count)) await new Promise((resolve) => setImmediate(resolve));
+	waits.clear();
+}
 
 /** A base bundle of `files`' texts as they are now, each recorded as an input it read: a build without esbuild. */
 async function readingBuild(...files: string[]): Promise<BaseBundle> {
@@ -121,8 +145,8 @@ describe("what the memo keeps", () => {
 	});
 
 	// Astra, ERNDL-1588 round 1: the directory itself, spelled with a trailing separator (esbuild resolves its
-	// index.ts).
-	it("keeps a base whose entry names one of its directories itself, as a directory entry", async () => {
+	// index.ts): no file by that path, so built every time.
+	it("builds a base whose entry names one of its directories itself every time", async () => {
 		const root = await tempRoot();
 		await writeFile(join(root, "index.ts"), 'console.log("page");');
 		const memo = new BuildMemo({ under: [root] });
@@ -133,10 +157,27 @@ describe("what the memo keeps", () => {
 			return buildBase(request.entry, request.platform, request.prefix, request.resolution, context);
 		};
 		const first = await memo.base(request, fresh, context);
-		expect(await memo.base(request, fresh, context)).toBe(first);
-		expect(builds).toBe(1);
+		expect(await memo.base(request, fresh, context)).not.toBe(first);
+		expect(builds).toBe(2);
 		await writeFile(join(root, "index.ts"), 'console.log("edit");');
-		expect(memo.changedInputs()).toEqual([join(root, "index.ts")]);
+		expect(memo.changedInputs()).toEqual([]);
+	});
+
+	it("builds a base whose entry is reached through a link out of its directories every time", async () => {
+		const [root, outside] = [await tempRoot(), await tempRoot()];
+		await writeFile(join(outside, "page.ts"), "outside");
+		await symlink(outside, join(root, "linked"), "dir");
+		const memo = new BuildMemo({ under: [root] });
+		const entry = join(root, "linked", "page.ts");
+		let builds = 0;
+		const build = () => {
+			builds++;
+			return readingBuild(entry);
+		};
+		const first = await memo.base(requestOf(entry), build, context);
+		expect(await memo.base(requestOf(entry), build, context)).not.toBe(first);
+		expect(builds).toBe(2);
+		expect(memo.changedInputs()).toEqual([]);
 	});
 
 	it("types a lookup's result as a base bundle, whichever caller's build made it", () => {
@@ -227,14 +268,21 @@ describe("builds under way", () => {
 
 	it("runs one build for the joiners of a build that rejected (its owner's context ended)", async () => {
 		const t = await memoOver({ "page.ts": "one" });
+		const started = Promise.withResolvers<void>();
+		const fail = Promise.withResolvers<void>();
 		const owner = t.memo.base(
 			t.request,
 			async () => {
+				started.resolve();
+				await fail.promise;
 				throw new Error("the owner's context ended");
 			},
 			context,
 		);
+		await started.promise;
 		const joiners = [t.base(), t.base(), t.base()];
+		await waiting(3);
+		fail.resolve();
 		await expect(owner).rejects.toThrow("the owner's context ended");
 		const results = await Promise.all(joiners);
 		expect(t.builds()).toBe(1);
@@ -271,6 +319,7 @@ describe("builds under way", () => {
 		await started.promise;
 		const ended = new AbortController();
 		const joiner = t.memo.base(t.request, t.build, withAbortSignal(ended.signal, context));
+		await waiting(1);
 		ended.abort(new Error("the joiner closed"));
 		await expect(joiner).rejects.toThrow();
 		finish.resolve();
@@ -360,13 +409,23 @@ describe("worker bases", () => {
 		expect(t.memo.changedInputs()).toEqual([]);
 	});
 
-	it("keeps a relative entry apart from its absolute spelling (it resolves against the working directory)", async () => {
+	// Astra, round 2: esbuild resolves a relative entry against the working directory it saved when it loaded, which a
+	// `chdir` since makes another file than the one this process's working directory names.
+	it("builds a relative entry every time", async () => {
 		const t = await workerMemo();
 		const spelled = { ...t.request, entry: relative(process.cwd(), t.request.entry) };
-		const kept = await t.base(spelled);
-		expect(await t.base(spelled)).toBe(kept);
-		expect(await t.base()).not.toBe(kept);
+		const first = await t.base(spelled);
+		expect(await t.base(spelled)).not.toBe(first);
 		expect(t.builds()).toBe(2);
+	});
+
+	it("builds a relative entry every time, also after a chdir since esbuild loaded (another file than cwd names)", async () => {
+		const outside = await tempRoot();
+		const child = fileURLToPath(new URL("../fixtures/memo/relative-entry.ts", import.meta.url));
+		const { stdout } = await execFileAsync(process.execPath, ["--conditions=source", "--no-warnings", child], {
+			cwd: outside,
+		});
+		expect(JSON.parse(stdout)).toEqual({ same: true, kept: [] });
 	});
 
 	it("serves the kept worker base after an input's edit, by design; changedInputs names the file", async () => {

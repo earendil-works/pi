@@ -3,9 +3,10 @@
 // own directory and removing only that one at its close (also with parallel first forks and a cleaner's removal); their
 // `built.inputs` are what a build of their own records, and both restart-needed comparisons see an edit; conditions
 // spelled differently share a build, other conditions build apart; a closed component stops waiting for another's
-// build, and a failed build is retried once for the others; an entry outside the memo's directories, also through a
-// link, builds apart. The entry is esbuild's to resolve, with a memo and without: `worker` and `worker/` are a sibling
-// file and a directory's index, a package specifier and a relative path build as `bundleWorkerBase` builds them.
+// build it was seen waiting for, and a failed build is retried once for the others; an entry outside the memo's
+// directories, also through a link, builds apart. The entry is esbuild's to resolve, with a memo and without: `worker`
+// and `worker/` are a sibling file and a directory's index, a package specifier and a relative path build as
+// `bundleWorkerBase` builds them.
 
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
@@ -13,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import type { BuildOptions } from "esbuild";
 import { describe, expect, it, vi } from "vitest";
+import type * as Contexts from "../../../src/context/index.ts";
 import { createHost } from "../../../src/host/index.ts";
 import type * as Esbuild from "../../../src/node/esbuild.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
@@ -20,7 +22,18 @@ import { BuildMemo } from "../../../src/node/surfaces/build-memo.ts";
 import { conditionsOf } from "../../../src/node/surfaces/bundle.ts";
 import { bundleWorkerBase, type WorkerBundle } from "../../../src/node/workers/base.ts";
 import { createWorkers, type WorkersBuilt } from "../../../src/node/workers/index.ts";
-import { CHECKOUT, context, ENTRY, type Fleet, fleet, Notes, Server, Session, type TestPrincipal } from "./support.ts";
+import {
+	CHECKOUT,
+	context,
+	ENTRY,
+	type Fleet,
+	fleet,
+	Notes,
+	Server,
+	Session,
+	type TestPrincipal,
+	until,
+} from "./support.ts";
 
 /** The esbuild builds of the fixture worker's base, counted as they start. */
 const builds = vi.hoisted(() => ({ worker: 0 }));
@@ -33,6 +46,18 @@ vi.mock("../../../src/node/esbuild.ts", async (original) => {
 		return real.esbuildBuild(options);
 	};
 	return { ...real, esbuildBuild: counted };
+});
+
+/** How many lookups wait for each build under way (`awaitWithContext` on its settling), counted as they start. */
+const waits = vi.hoisted(() => new Map<Promise<unknown>, number>());
+
+vi.mock("../../../src/context/index.ts", async (original) => {
+	const real = await original<typeof Contexts>();
+	const counted: typeof real.awaitWithContext = (promise, waitContext) => {
+		waits.set(promise, (waits.get(promise) ?? 0) + 1);
+		return real.awaitWithContext(promise, waitContext);
+	};
+	return { ...real, awaitWithContext: counted };
 });
 
 /** A built base's inputs; a failed build fails the test. */
@@ -164,9 +189,17 @@ describe("two workers components with one build memo", () => {
 	it("a closed component stops waiting for another's build; after that build failed, the others share one retry", async () => {
 		const memo = new BuildMemo({ under: [dirname(ENTRY)] });
 		const [a, b, c] = [await fleet({ memo }), await fleet({ memo }), await fleet({ memo })];
-		const owner = Promise.withResolvers<WorkerBundle>();
-		const owned = memo.workerBase({ entry: ENTRY, conditions: ["source"] }, () => owner.promise, context);
+		const [started, owner] = [Promise.withResolvers<void>(), Promise.withResolvers<WorkerBundle>()];
+		const build = () => {
+			started.resolve();
+			return owner.promise;
+		};
+		const owned = memo.workerBase({ entry: ENTRY, conditions: ["source"] }, build, context);
+		// The owner's build runs before the components look: each of them joins it.
+		await started.promise;
+		waits.clear();
 		const joiners = [a.workers.build(), b.workers.build(), c.workers.build()];
+		await until(() => [...waits.values()].some((each) => each === 3));
 		const before = builds.worker;
 		await a.workers.close(context);
 		expect(await joiners[0]).toMatchObject({ kind: "failed", error: { code: "released" } });
@@ -238,7 +271,7 @@ describe("two workers components with one build memo", () => {
 	});
 });
 
-describe("the entry is esbuild's to resolve, with a memo and without (Astra, round 1)", () => {
+describe("the entry is esbuild's to resolve, with a memo and without", () => {
 	it("`worker` and `worker/` fork their own entries: the sibling file and the directory's index", async () => {
 		const root = await temporary();
 		const entry = join(root, "worker");

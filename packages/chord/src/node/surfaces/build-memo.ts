@@ -1,25 +1,28 @@
-// A build memo for a test harness (ERNDL-1586; decision "A build memo for test harnesses"): a surface's base bundle
-// kept for the life of the process, by its request, for base entries under the directories the harness names. Its
-// contract, not a check: those directories (a checkout) do not change while the process runs. Tests edit copies,
-// never the checkout. An edit made there during a run (a developer's) reaches the processes started after it, and
-// fails, at their end, the processes then running whose kept base read the file (their results may come from the old
-// base): `changedInputs` names it to their harness, which fails loudly; rerun them. It detects changed recorded inputs
-// only, not a changed resolution: the contract covers the checkout's dependencies and resolution metadata too. The
-// memo checks nothing before a reuse (three rounds of validating resolution each found another way esbuild consults
-// the file system unrecorded).
-// Production passes none: a server builds its bases once per start. One build per request at a time; failures never
-// kept.
+// A build memo for a test harness (ERNDL-1586; decision "A build memo for test harnesses"): a surface's base bundle and
+// a worker kind's base kept for the life of the process, by their request, for entries naming a file whose real path
+// lies under the directories the harness names (any other entry is built every time). Its contract, not a check:
+// those directories (a checkout) do not change while the process runs. Tests edit copies, never the checkout. An edit
+// made there during a run (a developer's) reaches the processes started after it, and fails, at their end, the
+// processes then running whose kept base read the file (their results may come from the old base): `changedInputs`
+// names it to their harness, which fails loudly; rerun them. It detects changed recorded inputs only, not a changed
+// resolution: the contract covers the checkout's dependencies and resolution metadata too. The memo checks nothing
+// before a reuse (three rounds of validating resolution each found another way esbuild consults the file system
+// unrecorded). Production passes none: a server builds its bases once per start. One build per request at a time;
+// failures never kept.
 
 import { readFileSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
-import { isAbsolute, resolve, sep } from "node:path";
+import { isAbsolute, sep } from "node:path";
 import { awaitWithContext, type Context } from "../../context/index.ts";
 import { type BaseInputs, contentHash } from "../plugins/base-inputs.ts";
 import { within } from "../plugins/discover.ts";
 import type { WorkerBaseRequest, WorkerBundle } from "../workers/base.ts";
 import type { BaseBundle, BasePlatform } from "./bundle.ts";
 
-/** What a build memo serves: base entries under these directories (real paths), which the process never changes. */
+/**
+ * What a build memo serves: entries naming a file whose real path lies under these directories (real paths), which the
+ * process never changes.
+ */
 export type BuildMemoOptions = { readonly under: readonly string[] };
 
 /**
@@ -50,10 +53,10 @@ export class BuildMemo {
 
 	/**
 	 * The base kept for `request`, or `build()`'s, kept from then on; waits no longer than `context` for a build another
-	 * caller started. A request whose entry lies outside the memo's directories is built every time.
+	 * caller started. A request the memo does not keep (`#keeps`) is built every time.
 	 */
 	async base(request: BundleRequest, build: () => Promise<BaseBundle>, context: Context): Promise<BaseBundle> {
-		if (!this.#keeps(request.entry)) return build();
+		if (!(await this.#keeps(request.entry))) return build();
 		const key = JSON.stringify([
 			request.entry,
 			request.platform,
@@ -67,17 +70,15 @@ export class BuildMemo {
 	/**
 	 * The worker base kept for `request`, or `build()`'s, kept from then on, as `base` keeps a surface's: every
 	 * `createWorkers` of the process with that entry and those conditions forks from one bundle (each writing it into
-	 * its own directory). A request whose entry's real path lies outside the memo's directories (also through a link)
-	 * or that names no file (a package specifier, a directory, a path missing its extension) is built every time.
+	 * its own directory). A request the memo does not keep (`#keeps`) is built every time.
 	 */
 	async workerBase(
 		request: WorkerBaseRequest,
 		build: () => Promise<WorkerBundle>,
 		context: Context,
 	): Promise<WorkerBundle> {
-		const key = await this.#workerKey(request);
-		if (key === undefined) return build();
-		return kept(this.#workerBases, key, build, context);
+		if (!(await this.#keeps(request.entry))) return build();
+		return kept(this.#workerBases, JSON.stringify([request.entry, request.conditions]), build, context);
 	}
 
 	/**
@@ -91,31 +92,23 @@ export class BuildMemo {
 		return [...changedOf(this.#bases), ...changedOf(this.#workerBases)];
 	}
 
-	/** Whether an entry lies under the memo's directories: only such a request is kept. */
-	#keeps(entry: string): boolean {
-		return this.#under.some((dir) => within(dir, entry));
-	}
-
 	/**
-	 * A worker base request's key, when the memo keeps it: its entry names a file, by the path esbuild reads, whose real
-	 * path lies under the memo's directories (a link out of them is no way in). Any other entry is built every time: a
-	 * package specifier, a directory (esbuild takes its index, or a sibling file it completes with an extension) or a
-	 * path missing its extension, where the file esbuild picks is not this path's. The key keeps the entry as spelled,
-	 * with the working directory a relative one resolves against.
+	 * Whether the memo keeps a request for `entry`: an absolute path naming a file whose real path lies under the memo's
+	 * directories, so a link out of them is no way in. Any other entry is built every time: a relative one (esbuild
+	 * resolves it against the working directory it saved when it loaded, maybe not this process's now), a package
+	 * specifier, a directory (esbuild takes its index, or a sibling file it completes with an extension), a path missing
+	 * its extension. A request is kept by its entry as spelled.
 	 */
-	async #workerKey(request: WorkerBaseRequest): Promise<string | undefined> {
-		const path = resolve(request.entry);
-		let real: string;
+	async #keeps(entry: string): Promise<boolean> {
+		if (!isAbsolute(entry)) return false;
 		try {
-			if (!(await stat(path)).isFile()) return undefined;
-			real = await realpath(path);
+			if (!(await stat(entry)).isFile()) return false;
+			const real = await realpath(entry);
+			return this.#under.some((dir) => within(dir, real));
 		} catch {
 			// No such file.
-			return undefined;
+			return false;
 		}
-		if (!this.#keeps(real)) return undefined;
-		const base = isAbsolute(request.entry) ? undefined : process.cwd();
-		return JSON.stringify([base, request.entry, request.conditions]);
 	}
 }
 

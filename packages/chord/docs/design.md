@@ -4584,11 +4584,12 @@ without polling).
   that wants them mapped passes the flag in `execArgv`, at that cost. `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork).
   The files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of
   them), removed at `close`. A test harness's build memo (`createWorkers({ memo })`, decision "A build memo for test
-  harnesses") hands every workers component of the process with the same entry (a file whose real path lies under the
-  memo's directories; any other entry is built every time) and conditions the bundle the first one built, kept for the process's life with no check before a reuse, under the
-  harness's contract that those directories do not change meanwhile; each component writes the files into its own
-  directory, removes only that one, and its `inputs` are the build's record. Production passes none: a server builds
-  each kind's base once per start. The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
+  harnesses") hands every workers component of the process with the same entry and conditions the bundle the first one
+  built, kept for the process's life with no check before a reuse, under the harness's contract that the memo's
+  directories do not change meanwhile; only an absolute entry naming a file whose real path lies under them is kept,
+  any other is built every time. Each component writes the files into its own directory, removes only that one, and its
+  `inputs` are the build's record. Production passes none: a server builds each kind's base once per start.
+  The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
   `processLock`, `processLockState`, and what an app's own runner uses to work as the component does: the crossing of
   errors and reports over the control channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the
   rollout's comparison of what a worker runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set,
