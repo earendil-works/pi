@@ -382,21 +382,16 @@
 	}
 }
 
-/* A view of the area (a side entry, a thing) filling its pane, which scrolls it. On a desktop its content starts where
- * its pane's tabs do: an x-large inset, as the band's first tab (layout's tab-bar.module.css) and the title bar's
- * content; a phone's frame is inset already. */
+/* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
+ * where its pane's tabs do (the grid's `--pane-inset`); under a phone's strip, outside any grid, the frame is inset
+ * already. */
 .areaView {
 	display: flex;
 	flex-direction: column;
 	min-block-size: 100%;
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-large);
+	padding: var(--semantic-dimension-space-padding-small)
+		var(--pane-inset, var(--semantic-dimension-space-padding-small));
 	box-sizing: border-box;
-}
-
-@media (width < 48rem) {
-	.areaView {
-		padding: var(--semantic-dimension-space-padding-small);
-	}
 }
 
 /* The phone's form: the strip of chips, then the one view shown. */

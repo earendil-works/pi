@@ -635,6 +635,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   filter the tree) and apply each edit it hands to your tree as it is then: `onChange={(edit) => setTree((now) =>
   applyPaneEdit(now, edit))}` (`usePageSlot`'s setter takes an updater, as React state's); a host writing its grid from
   elsewhere too applies the edit to its own latest value (`plugins/coding/area-moves.ts`) (target §21, "The pane grid").
+  A view that should start where its pane's tabs do pads by the grid's `--pane-inset` (each group sets it), with a
+  fallback for when it shows outside a grid: `padding-inline: var(--pane-inset, <its own inset>)`
+  (`plugins/coding/coding.module.css`, `.areaView`).
 
 ## Installable and offline
 

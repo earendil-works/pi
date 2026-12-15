@@ -45,9 +45,9 @@
 	min-inline-size: 0;
 }
 
-/* The tabs scroll sideways when there are more than fit; room at both ends for the first and last tabs' curves, and a
-   step of the foot's hairline before them, so a curve never lands on the group's edge: x-large in all, the inset a
-   view in the pane starts at too (the coding app's `.areaView`). */
+/* The tabs scroll sideways when there are more than fit; the group's inset at both ends (`--pane-inset`,
+   pane-splits.module.css): room for the first and last tabs' curves and a step of the foot's hairline before them, so
+   a curve never lands on the group's edge. */
 .scroller {
 	align-items: flex-end;
 	display: flex;
@@ -55,7 +55,7 @@
 	min-inline-size: 0;
 	overflow-x: auto;
 	padding-block-start: var(--semantic-dimension-space-padding-x-small);
-	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	padding-inline: var(--pane-inset);
 	scrollbar-width: none;
 }
 
