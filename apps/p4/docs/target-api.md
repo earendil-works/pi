@@ -5849,8 +5849,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   opens the start screen at the place); then the sections `CodingRailSections` gives, in order, a plugin's own under its
   title (nothing drawn that isn't in the registry). The coding plugin's Places (no title) is the tree from the root:
   per level its sessions newest first (past the first few, "N older" after a calendar, a fold line like a group of
-  things', opens the rest below it and folds them again; it opens by itself when the selection moves into them, and a
-  person's close wins until the selection leaves them and comes back), then its places by name
+  things', opens the rest below it and folds them again; a session working, waiting for someone or unread never
+  folds there; it opens by itself when the selection moves into them, and a person's close wins until the selection
+  leaves them and comes back), then its places by name
   (an icon, its name as a link, a fold, "+" where its `makes` offers anything), each with its level
   below while expanded; with things on, then its things (living here, in groups by kind as a place's Settings face
   groups them, `groupRows` over the page's `useKindGrouping()`, given to the headless model as `RailInputs.grouping`:

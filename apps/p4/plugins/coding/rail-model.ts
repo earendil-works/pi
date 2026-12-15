@@ -28,6 +28,7 @@ import {
 	type Target,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
+import { markOf } from "@earendil-works/p4/v1/web/sessions";
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -265,8 +266,8 @@ export function railMenusOf(inputs: MenuInputs): RailMenus {
 export type MenuLevels = { readonly own: LevelAnswer<LevelFacts>; readonly parent: LevelAnswer<LevelFacts> };
 
 /**
- * A level's rows: its sessions newest first (the first `RECENT`, the rest `older`), then its places by name; its
- * things are `RailModel.things`'.
+ * A level's rows: its sessions newest first (the first `RECENT` and every one that wants the reader, the rest `older`), then its places
+ * by name; its things are `RailModel.things`'.
  */
 export type LevelModel = {
 	readonly workspace: WorkspaceId;
@@ -436,8 +437,10 @@ function levelModel(held: HeldLevel): LevelModel {
 	const rowOf = (child: ChildRow) => childRowOf(child, held.path);
 	const level: LevelModel = {
 		workspace: held.path.at(-1)!,
-		sessions: sessions.slice(0, RECENT).map(rowOf),
-		older: sessions.slice(RECENT).map(rowOf),
+		// A session that wants the reader never folds: one started long ago and still running, or done with an answer not
+		// yet seen, stays in view, in its order.
+		sessions: sessions.filter((child, at) => at < RECENT || wantsReader(child)).map(rowOf),
+		older: sessions.filter((child, at) => at >= RECENT && !wantsReader(child)).map(rowOf),
 		places: places.map(rowOf),
 	};
 	levelModels.set(held, level);
@@ -470,6 +473,17 @@ function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 
 /** Each child's row, while its level's list keeps the child's object (see `childRowOf`). */
 const childRows = new WeakMap<ChildRow, RailRow>();
+
+/**
+ * Whether a session child wants the reader: working, waiting for someone, or unread (an answer past their read mark).
+ * A failed one doesn't: its mark stays until a new run, so it would never fold again.
+ */
+function wantsReader(row: ChildRow): boolean {
+	if (row.presence.kind !== "present") return false;
+	if (row.presence.attention === "needs-you") return true;
+	const status = markOf(row.presence);
+	return status === "working" || status === "unread";
+}
 
 /** A child's last activity: its fact when present, else none (an inert session sorts last). */
 function touchedAt(row: ChildRow): number {
