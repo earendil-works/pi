@@ -11,7 +11,8 @@
 // kept.
 
 import { readFileSync } from "node:fs";
-import { sep } from "node:path";
+import { realpath, stat } from "node:fs/promises";
+import { isAbsolute, resolve, sep } from "node:path";
 import { awaitWithContext, type Context } from "../../context/index.ts";
 import { type BaseInputs, contentHash } from "../plugins/base-inputs.ts";
 import { within } from "../plugins/discover.ts";
@@ -66,15 +67,17 @@ export class BuildMemo {
 	/**
 	 * The worker base kept for `request`, or `build()`'s, kept from then on, as `base` keeps a surface's: every
 	 * `createWorkers` of the process with that entry and those conditions forks from one bundle (each writing it into
-	 * its own directory).
+	 * its own directory). A request whose entry's real path lies outside the memo's directories (also through a link)
+	 * or that names no file (a package specifier, a directory, a path missing its extension) is built every time.
 	 */
 	async workerBase(
 		request: WorkerBaseRequest,
 		build: () => Promise<WorkerBundle>,
 		context: Context,
 	): Promise<WorkerBundle> {
-		if (!this.#keeps(request.entry)) return build();
-		return kept(this.#workerBases, JSON.stringify([request.entry, request.conditions]), build, context);
+		const key = await this.#workerKey(request);
+		if (key === undefined) return build();
+		return kept(this.#workerBases, key, build, context);
 	}
 
 	/**
@@ -92,6 +95,28 @@ export class BuildMemo {
 	#keeps(entry: string): boolean {
 		return this.#under.some((dir) => within(dir, entry));
 	}
+
+	/**
+	 * A worker base request's key, when the memo keeps it: its entry names a file, by the path esbuild reads, whose real
+	 * path lies under the memo's directories (a link out of them is no way in). Any other entry is built every time: a
+	 * package specifier, a directory (esbuild takes its index, or a sibling file it completes with an extension) or a
+	 * path missing its extension, where the file esbuild picks is not this path's. The key keeps the entry as spelled,
+	 * with the working directory a relative one resolves against.
+	 */
+	async #workerKey(request: WorkerBaseRequest): Promise<string | undefined> {
+		const path = resolve(request.entry);
+		let real: string;
+		try {
+			if (!(await stat(path)).isFile()) return undefined;
+			real = await realpath(path);
+		} catch {
+			// No such file.
+			return undefined;
+		}
+		if (!this.#keeps(real)) return undefined;
+		const base = isAbsolute(request.entry) ? undefined : process.cwd();
+		return JSON.stringify([base, request.entry, request.conditions]);
+	}
 }
 
 /** What a memo keeps: a surface's base bundle or a worker base, each with the files its build read. */
@@ -103,50 +128,50 @@ type Kept<T extends Built> =
 	| { readonly kind: "built"; readonly result: T };
 
 /**
- * The build kept in `memo` for `key`, or `build()`'s, kept from then on; waits no longer than `context` for a build
+ * The build kept in `builds` for `key`, or `build()`'s, kept from then on; waits no longer than `context` for a build
  * another caller started.
  */
 async function kept<T extends Built>(
-	memo: Map<string, Kept<T>>,
+	builds: Map<string, Kept<T>>,
 	key: string,
 	build: () => Promise<T>,
 	context: Context,
 ): Promise<T> {
 	for (;;) {
-		const entry = memo.get(key);
-		if (entry?.kind === "built") return entry.result;
-		if (entry === undefined) return keptBuild(memo, key, build);
+		const found = builds.get(key);
+		if (found?.kind === "built") return found.result;
+		if (found === undefined) return keptBuild(builds, key, build);
 		// Another caller's build: waited for (bounded by this caller), then looked at again (a failed one is gone).
-		await awaitWithContext(entry.ended, context);
+		await awaitWithContext(found.ended, context);
 	}
 }
 
 /** Builds `key`, its entry `building` meanwhile; keeps the result, or forgets the key when the build fails. */
 async function keptBuild<T extends Built>(
-	memo: Map<string, Kept<T>>,
+	builds: Map<string, Kept<T>>,
 	key: string,
 	build: () => Promise<T>,
 ): Promise<T> {
 	const ended = Promise.withResolvers<void>();
-	memo.set(key, { kind: "building", ended: ended.promise });
+	builds.set(key, { kind: "building", ended: ended.promise });
 	try {
 		const result = await build();
-		memo.set(key, { kind: "built", result });
+		builds.set(key, { kind: "built", result });
 		return result;
 	} catch (error) {
-		memo.delete(key);
+		builds.delete(key);
 		throw error;
 	} finally {
 		ended.resolve();
 	}
 }
 
-/** The inputs of `memo`'s kept builds whose bytes differ from what their build read, or that are gone. */
-function changedOf(memo: ReadonlyMap<string, Kept<Built>>): string[] {
+/** The inputs of the kept builds whose bytes differ from what their build read, or that are gone. */
+function changedOf(builds: ReadonlyMap<string, Kept<Built>>): string[] {
 	const changed: string[] = [];
-	for (const entry of memo.values()) {
-		if (entry.kind !== "built") continue;
-		for (const [file, hash] of entry.result.inputs) {
+	for (const found of builds.values()) {
+		if (found.kind !== "built") continue;
+		for (const [file, hash] of found.result.inputs) {
 			if (file.includes(`${sep}node_modules${sep}`)) continue;
 			let now: string | undefined;
 			try {

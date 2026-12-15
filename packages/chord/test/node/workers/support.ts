@@ -48,8 +48,11 @@ export const ENTRY = fileURLToPath(new URL("../fixtures/workers/worker.ts", impo
 
 const PLUGINS = fileURLToPath(new URL("../fixtures/workers/plugins/", import.meta.url));
 
-/** The test file's build memo over the checkout (its real path): one worker base per entry and conditions. */
-const MEMO = new BuildMemo({ under: [realpathSync(fileURLToPath(new URL("../../../../../", import.meta.url)))] });
+/** The checkout's real path. */
+export const CHECKOUT = realpathSync(fileURLToPath(new URL("../../../../../", import.meta.url)));
+
+/** The test file's build memo over the checkout: one worker base per entry and conditions. */
+const MEMO = new BuildMemo({ under: [CHECKOUT] });
 
 // The memo's contract: a kept base's input that changed during the file (a person's edit of the checkout) fails it.
 afterAll(() => {

@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
@@ -38,7 +38,7 @@ async function project(files: Readonly<Record<string, string>>): Promise<string>
 
 /** `entry`'s base for workers forked with `execArgv`, as Workers builds it, written into `dir` or a temporary one. */
 async function buildWorkerBase(entry: string, execArgv: readonly string[], dir?: string): Promise<WorkerBase> {
-	return workerBaseOf(await bundleWorkerBase({ entry: resolve(entry), conditions: conditionsOf(execArgv) }), dir);
+	return workerBaseOf(await bundleWorkerBase({ entry, conditions: conditionsOf(execArgv) }), dir);
 }
 
 /** `entry`'s base, removed after the test. */

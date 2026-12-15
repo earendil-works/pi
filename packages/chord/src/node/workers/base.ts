@@ -24,8 +24,9 @@ import type { Loader, Plugin } from "esbuild";
 import { esbuildBuild } from "../esbuild.ts";
 import { type BaseInputs, readRecorded, recordedSources } from "../plugins/base-inputs.ts";
 
-/** What a worker base is built from: its entry (an absolute path) and the conditions its imports resolve with. */
+/** What a worker base is built from: its entry and the conditions its imports resolve with. */
 export type WorkerBaseRequest = {
+	/** As esbuild takes it: a path (a relative one from the working directory) or a package specifier. */
 	readonly entry: string;
 	/** The workers' `--conditions` (`conditionsOf` their `execArgv`): imports resolve as the child's Node resolves them. */
 	readonly conditions: readonly string[];
@@ -39,7 +40,7 @@ export type WorkerBundle = {
 };
 
 /** One output file of the bundle: its name in the bundle's directory and its contents. */
-export type BundleFile = {
+type BundleFile = {
 	readonly name: string;
 	readonly contents: Uint8Array;
 };

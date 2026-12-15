@@ -10,19 +10,27 @@
 // - builds under way: one build for concurrent lookups, one for the joiners of a rejected build, failures never kept,
 //   a joiner's wait ended by its own context while the owner's build is kept;
 // - worker bases: kept for their entry and conditions (each set apart), an entry outside its directories built every
-//   time, failures never kept, concurrent lookups one build, the kept bundle served after an input's edit and
+//   time, also one reached through a link out of them (a directory link, a file link), and any entry that names no file
+//   (a directory, a package specifier, a path missing its extension); a relative entry kept apart from its absolute
+//   spelling; failures never kept, concurrent lookups one build, the kept bundle served after an input's edit and
 //   `changedInputs` naming it;
-// - retention: a dropped memo is collected with its kept bases and worker bases.
+// - retention: a dropped memo is collected with its kept bases and worker bases, a real worker base with its files and
+//   the handles written from it.
 
 import { createHash } from "node:crypto";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
 import { type BaseBundle, buildBase } from "../../../src/node/surfaces/bundle.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
-import { bundleWorkerBase, type WorkerBaseRequest, type WorkerBundle } from "../../../src/node/workers/base.ts";
+import {
+	bundleWorkerBase,
+	type WorkerBaseRequest,
+	type WorkerBundle,
+	workerBaseOf,
+} from "../../../src/node/workers/base.ts";
 import { expectCollected } from "../../support.ts";
 import { tempRoot, writeFiles } from "../plugins/support.ts";
 
@@ -321,6 +329,46 @@ describe("worker bases", () => {
 		expect(t.builds()).toBe(1);
 	});
 
+	it("builds an entry reached through a link out of its directories every time: a directory link, a file link", async () => {
+		const t = await workerMemo();
+		const outside = await tempRoot();
+		await writeFiles(outside, { "copy.ts": 'console.log("outside");\n' });
+		await symlink(outside, join(t.root, "linked"), "dir");
+		await symlink(join(outside, "copy.ts"), join(t.root, "file.ts"), "file");
+		for (const entry of [join(t.root, "linked", "copy.ts"), join(t.root, "file.ts")]) {
+			const first = await t.base({ entry, conditions: [] });
+			expect(first.inputs.has(join(outside, "copy.ts"))).toBe(true);
+			expect(await t.base({ entry, conditions: [] })).not.toBe(first);
+		}
+		expect(t.builds()).toBe(4);
+		expect(t.memo.changedInputs()).toEqual([]);
+	});
+
+	it("builds an entry that names no file every time: a directory, a package specifier, a path missing its extension", async () => {
+		const t = await workerMemo();
+		await mkdir(join(t.root, "dir"));
+		await writeFiles(t.root, { "dir/index.ts": 'console.log("index");\n' });
+		const entries = [join(t.root, "dir"), `${join(t.root, "dir")}${sep}`, join(t.root, "worker")];
+		for (const entry of entries) {
+			const first = await t.base({ entry, conditions: [] });
+			expect(await t.base({ entry, conditions: [] })).not.toBe(first);
+		}
+		const specifier = { entry: "@earendil-works/chord/workers/child", conditions: ["source"] };
+		const first = await t.base(specifier);
+		expect(await t.base(specifier)).not.toBe(first);
+		expect(t.builds()).toBe(entries.length * 2 + 2);
+		expect(t.memo.changedInputs()).toEqual([]);
+	});
+
+	it("keeps a relative entry apart from its absolute spelling (it resolves against the working directory)", async () => {
+		const t = await workerMemo();
+		const spelled = { ...t.request, entry: relative(process.cwd(), t.request.entry) };
+		const kept = await t.base(spelled);
+		expect(await t.base(spelled)).toBe(kept);
+		expect(await t.base()).not.toBe(kept);
+		expect(t.builds()).toBe(2);
+	});
+
 	it("serves the kept worker base after an input's edit, by design; changedInputs names the file", async () => {
 		const t = await workerMemo();
 		const kept = await t.base();
@@ -350,6 +398,24 @@ describe("retention", () => {
 				context,
 			);
 			return [new WeakRef(memo), new WeakRef(built), new WeakRef(worker)];
+		};
+		await expectCollected(...(await kept()));
+	});
+
+	it("collects a real worker base, its files and the handles written from it, with the memo", async () => {
+		const root = await tempRoot();
+		await writeFile(join(root, "worker.ts"), 'console.log("worker");\n');
+		const request: WorkerBaseRequest = { entry: join(root, "worker.ts"), conditions: [] };
+		/** A memo, its kept worker base and a handle that wrote and removed its files, known only by weak references. */
+		const kept = async () => {
+			const memo = new BuildMemo({ under: [root] });
+			const bundle = await memo.workerBase(request, () => bundleWorkerBase(request), context);
+			const handle = workerBaseOf(bundle);
+			handle.file();
+			handle.remove();
+			return [memo, bundle, bundle.files, bundle.inputs, bundle.files[0]!.contents, handle].map(
+				(x) => new WeakRef(x),
+			);
 		};
 		await expectCollected(...(await kept()));
 	});

@@ -74,7 +74,8 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   that worker's import of it); removed by `close` once every worker exited or was killed (a stopping worker's closers
   may still import a lazy chunk). A component given a `memo` (`BuildMemo`, `surfaces/build-memo.ts`: a test
   harness's, decision "A build memo for test harnesses") takes the bundle another component of the process built for
-  the same entry and conditions (an entry under the memo's directories; any other is built every time), kept for the
+  the same entry and conditions (an entry naming a file whose real path lies under the memo's directories; any other,
+  a link out of them, a directory or a package specifier, is built every time; esbuild gets the entry as given), kept for the
   process's life with no check before a reuse (the harness's contract: those directories do not change meanwhile;
   `changedInputs()` names the kept inputs that did); each component still writes the files into its own directory and
   removes only that one, and its `inputs` are the build's record. Its wait for another component's build ends at its

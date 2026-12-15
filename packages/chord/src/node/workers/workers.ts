@@ -13,7 +13,6 @@
 // booted with"), or taken from a test harness's build memo (decision "A build memo for test harnesses": one bundle for
 // every workers component of the process with that entry and those conditions, each writing it into its own directory).
 
-import { resolve } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { awaitWithContext, BACKGROUND_CONTEXT, withAbortSignal } from "../../context/index.ts";
 import type { Address, HostKind, KindShape } from "../../contracts/index.ts";
@@ -59,8 +58,9 @@ export type WorkersOptions<P extends Principal, K extends KindShape> = {
 	 */
 	readonly baseDir?: string;
 	/**
-	 * Worker bases kept across the workers components of the process: a test harness's (decision "A build memo for test
-	 * harnesses"); none: the base is built for this component.
+	 * Worker bases kept across the workers components of the process: a test harness's `BuildMemo` (from
+	 * `@earendil-works/chord/surfaces`; decision "A build memo for test harnesses"); none: the base is built for this
+	 * component.
 	 */
 	readonly memo?: BuildMemo;
 	/**
@@ -432,7 +432,8 @@ class WorkersComponent implements Workers<HostKind> {
 	/** The worker base's bundle: a new build, or the harness's memo's (a close ends the wait for another's build). */
 	#bundle(): Promise<WorkerBundle> {
 		const { entry, execArgv = [], memo } = this.#options;
-		const request = { entry: resolve(entry), conditions: conditionsOf(execArgv) };
+		// The entry as the app gave it: esbuild resolves it (a directory's `/`, a package specifier), as without a memo.
+		const request = { entry, conditions: conditionsOf(execArgv) };
 		const build = () => bundleWorkerBase(request);
 		return memo === undefined ? build() : memo.workerBase(request, build, this.#closingContext);
 	}

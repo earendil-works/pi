@@ -4584,8 +4584,8 @@ without polling).
   that wants them mapped passes the flag in `execArgv`, at that cost. `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork).
   The files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of
   them), removed at `close`. A test harness's build memo (`createWorkers({ memo })`, decision "A build memo for test
-  harnesses") hands every workers component of the process with the same entry (under the memo's directories) and
-  conditions the bundle the first one built, kept for the process's life with no check before a reuse, under the
+  harnesses") hands every workers component of the process with the same entry (a file whose real path lies under the
+  memo's directories; any other entry is built every time) and conditions the bundle the first one built, kept for the process's life with no check before a reuse, under the
   harness's contract that those directories do not change meanwhile; each component writes the files into its own
   directory, removes only that one, and its `inputs` are the build's record. Production passes none: a server builds
   each kind's base once per start. The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
