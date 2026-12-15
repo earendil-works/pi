@@ -158,6 +158,8 @@ needs one.
   `daemon/src/http/testdata/`.
 - TypeScript (`test/http.test.ts`, against the debug daemon and local servers): `hello` reporting `exe`, a `POST` and a
   streamed SSE response, redirects, aborts before and during the body (also one framed by the connection's end, and
-  while the request body is read), an unread response staying within its window, an error code, the program dying
-  (requests fail as lost, the next `openHttp` works), a daemon without `exe`, and `connectionFetch` opening the program
-  at the first request and again after it died, without resending.
+  while the request body is read), an unread response staying within its window, a response dropped unread being
+  collected and its request cancelled (Node 22 and 24 catch a leak there that Node 26 hides: their V8 keeps a settled
+  promise's value alive through resolvers the running request still holds), an error code, the program dying (requests
+  fail as lost, the next `openHttp` works), a daemon without `exe`, and `connectionFetch` opening the program at the
+  first request and again after it died, without resending.

@@ -280,15 +280,20 @@ describe("openHttp", () => {
 			socket.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n");
 		});
 		const { http } = await open();
+		let dropped: WeakRef<Response> | undefined;
 		// Not kept: only the request's own machinery refers to the response's body.
 		await (async () => {
 			const response = await http.fetch(base);
 			expect(response.status).toBe(200);
+			dropped = new WeakRef(response);
 		})();
+		// Nothing of the running request keeps the response (V8 before Node 26 kept it through a settled promise's
+		// resolvers), then collecting it cancels the request, which closes the socket.
 		await until(() => {
 			gc();
-			return closed;
+			return dropped!.deref() === undefined;
 		}, 10_000);
+		await until(() => closed, 10_000);
 		// Its place is free: the program serves on.
 		const fine = await serve((_request, response) => response.end("ok"));
 		expect(await (await http.fetch(fine)).text()).toBe("ok");
