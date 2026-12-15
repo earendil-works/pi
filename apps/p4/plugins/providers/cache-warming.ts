@@ -7,13 +7,14 @@
 // Every time is counted from the entry: a request's entry is written when it is sent, and a refresh's when the refresh
 // is sent, only once it answered. A refresh is sent before the entry's safe deadline (pi-ai's delay plus half the margin
 // left to the entry's end, for a timer that fires late) or not at all, since a refresh past the entry's end writes the
-// whole prompt again; it is aborted at the entry's end; a failed one ends the run. A run never keeps the worker past the
-// hour after its request, nor past the half hour once the conversation idles: its timer never fires beyond either, and
-// it wakes at the half hour to look. A request of the conversation ends its run before it is sent (Durable's
+// whole prompt again; it is aborted at the entry's end; a failed one ends the run. A warmed conversation's live doc is
+// followed until its run ends there: a subagent's conversation (not top-level) stops warming then, nobody answers it; a
+// top-level one goes idle. A run never keeps the worker past the hour after its request, nor past the half hour once
+// idle: its timer never fires beyond either. A request of the conversation ends its run before it is sent (Durable's
 // `beforeRequest`), so a refresh never overlaps it.
 
 import { isDeepStrictEqual } from "node:util";
-import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, reportError, withCancel } from "@earendil-works/p4/v1";
 import {
 	type Api,
 	type AssistantMessage,
@@ -79,8 +80,13 @@ type Run = {
 	readonly startedAt: number;
 	/** When the cache entry was last written: the request's send, then each answered refresh's. */
 	entryAt: number;
-	/** Whether the conversation's run was seen under way at the half hour: its timer may go on to the hour. */
-	pastIdle: boolean;
+	/**
+	 * `streaming` until the conversation's run is seen to end (its live doc followed meanwhile), then `idle`: the half
+	 * hour after the request is its limit from then on.
+	 */
+	phase: CacheWarmingPhase;
+	/** The follow of the conversation's live doc: cancelled when the run ends. */
+	readonly follow: { readonly context: Context; readonly cancel: () => void };
 	/** Aborts the refresh in flight; aborted once the run ends. */
 	readonly controller: AbortController;
 	timer?: ReturnType<typeof setTimeout>;
@@ -194,40 +200,71 @@ export class CacheWarming {
 			delayMs,
 			startedAt: at,
 			entryAt: at,
-			pastIdle: false,
+			phase: "streaming",
+			follow: withCancel(BACKGROUND_CONTEXT),
 			controller: new AbortController(),
 		};
 		this.#runs.set(conversationId, run);
 		this.#host.busy(1);
 		this.#arm(run);
+		void this.#follow(run);
+	}
+
+	/**
+	 * Follows `run`'s conversation's live doc until its run ends there (`pi.live.run` gone), then settles `run`; a
+	 * follow that can't be made ends `run` (its limit couldn't be kept).
+	 */
+	async #follow(run: Run): Promise<void> {
+		try {
+			const watch = await run.harness.watchDoc(LiveDoc, run.conversationId, run.follow.context);
+			if (!this.#current(run)) return;
+			if (watch?.value.run === undefined) return await this.#settled(run);
+			watch.start(async (call) => {
+				if (call.kind === "value" && call.value.run === undefined) {
+					run.follow.cancel();
+					await this.#settled(run);
+				}
+			});
+		} catch (error) {
+			if (run.follow.context.abortSignal?.aborted !== true && this.#host.harness() === run.harness)
+				reportError("providers: following a warmed conversation", error, BACKGROUND_CONTEXT);
+			this.#stop(run);
+		}
+	}
+
+	/**
+	 * `run`'s conversation's run ended: a conversation that isn't top-level (a subagent's) is done, nobody answers it,
+	 * so its warming ends at once; a top-level one goes idle, its limit the half hour after its request, ending now when
+	 * its next refresh would come after that.
+	 */
+	async #settled(run: Run): Promise<void> {
+		const top = await topLevel(
+			{ commit: run.harness.commit.bind(run.harness), conversationId: run.conversationId },
+			BACKGROUND_CONTEXT,
+		);
+		if (!this.#current(run)) return;
+		run.phase = "idle";
+		if (!top || run.entryAt + run.delayMs > run.startedAt + CACHE_WARMING_MAX_IDLE_AGE_MS) this.#stop(run);
 	}
 
 	/**
 	 * Arms `run`'s timer for its next refresh, at its delay after the entry was written; ends it when that is past its
-	 * hour. Past its half hour the timer wakes there first, to see whether the run goes on (`#wake`).
+	 * phase's limit (the hour after its request, the half hour once idle).
 	 */
 	#arm(run: Run): void {
 		const refreshAt = run.entryAt + run.delayMs;
-		if (refreshAt > run.startedAt + CACHE_WARMING_MAX_AGE_MS) {
+		const limit = run.phase === "idle" ? CACHE_WARMING_MAX_IDLE_AGE_MS : CACHE_WARMING_MAX_AGE_MS;
+		if (refreshAt > run.startedAt + limit) {
 			this.#stop(run);
 			return;
 		}
-		const idleUntil = run.startedAt + CACHE_WARMING_MAX_IDLE_AGE_MS;
-		const at = refreshAt > idleUntil && !run.pastIdle ? idleUntil : refreshAt;
-		run.timer = setTimeout(() => void this.#wake(run, at === refreshAt), Math.max(0, at - Date.now()));
+		run.timer = setTimeout(() => void this.#wake(run), Math.max(0, refreshAt - Date.now()));
 	}
 
-	/**
-	 * `run`'s timer fired: its refresh is due (`due`), or it is at its half hour with its refresh later, when it goes on
-	 * only while its conversation's run does. Any failure ends the run: nothing arms again after one.
-	 */
-	async #wake(run: Run, due: boolean): Promise<void> {
+	/** `run`'s refresh is due. Any failure ends the run: nothing arms again after one. */
+	async #wake(run: Run): Promise<void> {
 		try {
-			if (due) await this.#refresh(run);
-			else if ((await this.#phase(run)) === "streaming" && this.#current(run)) {
-				run.pastIdle = true;
-				this.#arm(run);
-			} else this.#stop(run);
+			await this.#refresh(run);
 		} catch (error) {
 			// A harness closing refuses its reads: that ends the run, no failure.
 			if (this.#host.harness() === run.harness)
@@ -355,6 +392,7 @@ export class CacheWarming {
 function end(run: Run): void {
 	clearTimeout(run.timer);
 	run.controller.abort();
+	run.follow.cancel();
 }
 
 /** Whether `current` starts with `sent`, message by message (an edit keeping a message's role and time is a change). */

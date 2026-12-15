@@ -7,8 +7,9 @@
 // is prepared), the context no longer starts with the request (a reset, a compaction, an edit), the conversation idles
 // where it isn't top-level or past half an hour, its entry's safe deadline passed (a late timer), or the refresh
 // doesn't pay off; a refresh that fails ends the run, one in flight is aborted at the entry's end and by the
-// conversation's next request; every answered refresh's spend is recorded once, in the harness it started in; a run
-// never keeps the worker past its hour, or its half hour idle; `reconcile` ends the runs whose provider stopped warming
+// conversation's next request; every answered refresh's spend is recorded once, in the harness it started in; the
+// conversation's run ending (its live doc followed) ends a subagent's warming at once and makes a top-level one idle; a
+// run never keeps the worker past its hour, or its half hour idle; `reconcile` ends the runs whose provider stopped warming
 // or whose harness went; `close` ends every run (a refresh in flight aborted) and starts none after, telling the host
 // nothing. A run keeps the worker alive while armed.
 
@@ -88,6 +89,8 @@ type World = {
 	warm: boolean;
 	/** `LiveDoc` as the harness has it. */
 	live: { generation?: object; run?: object };
+	/** Sets `live` and tells the follows of it (as a commit to the conversation's live doc would). */
+	setLive(live: { generation?: object; run?: object }): void;
 	/** The conversation's owner (`undefined`: top-level). */
 	owner: string | undefined;
 	context: readonly Message[];
@@ -106,6 +109,8 @@ let w: World;
 
 beforeEach(() => {
 	mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+	/** The follows of the live doc: each one's listener, removed once stopped. */
+	const follows = new Set<(call: { kind: "value"; value: object }) => Promise<void>>();
 	const state = {
 		warm: true,
 		live: {},
@@ -115,6 +120,10 @@ beforeEach(() => {
 		usage: { models: {}, tools: {} },
 		busy: 0,
 		duringReads: () => {},
+		setLive: (live: World["live"]) => {
+			state.live = live;
+			for (const listener of follows) void listener({ kind: "value", value: live });
+		},
 	} as Omit<World, "warming" | "models" | "harness">;
 	const tx = {
 		conversation: async () => ({ owner: state.owner }),
@@ -122,6 +131,21 @@ beforeEach(() => {
 	};
 	const harness = {
 		snapshot: async () => state.live,
+		watchDoc: async (_doc: unknown, _conversation: unknown, follow: { abortSignal?: AbortSignal }) => {
+			let listener: ((call: { kind: "value"; value: object }) => Promise<void>) | undefined;
+			const stop = () => {
+				if (listener !== undefined) follows.delete(listener);
+			};
+			follow.abortSignal?.addEventListener("abort", stop);
+			return {
+				value: state.live,
+				start: (listen: (call: { kind: "value"; value: object }) => Promise<void>) => {
+					listener = listen;
+					if (follow.abortSignal?.aborted !== true) follows.add(listen);
+				},
+				stop: async () => stop(),
+			};
+		},
 		commit: async (change: (t: typeof tx) => unknown) => change(tx),
 		conversation: async () => ({
 			agent: async () => ({ model: { provider: P, modelId: "m" } }),
@@ -419,12 +443,40 @@ describe("what a refresh costs", () => {
 });
 
 describe("how long a run keeps the worker", () => {
-	it("an hour's entry while idle: let go at the half hour", async () => {
+	it("an hour's entry of a conversation whose run ended: let go at once (its refresh would come past the half hour)", async () => {
+		w.setLive({ run: {} });
 		await answered(response(), { cacheRetention: "long" });
 		assert.equal(w.busy, 1);
-		await after(CACHE_WARMING_MAX_IDLE_AGE_MS);
-		assert.equal(w.refreshes.length, 0);
+		w.setLive({});
+		await settled();
 		assert.equal(w.busy, 0);
+		await after(3_240_000);
+		assert.equal(w.refreshes.length, 0);
+	});
+
+	it("a subagent's conversation stops warming as soon as its run ends: nobody answers it", async () => {
+		w.owner = "task";
+		w.setLive({ run: {} });
+		await answered(response());
+		await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 1, "warmed while its run goes on");
+		w.setLive({});
+		await settled();
+		assert.equal(w.busy, 0, "agent run settled");
+		await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 1);
+	});
+
+	it("a top-level conversation goes idle when its run ends: warmed on until the half hour after its request", async () => {
+		w.setLive({ run: {} });
+		await answered(response());
+		await after(SHORT_DELAY);
+		w.setLive({});
+		await settled();
+		assert.equal(w.busy, 1, "idle, warmed on");
+		for (let i = 1; i < 6; i++) await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 6, "the last at 27 minutes");
+		assert.equal(w.busy, 0, "the next would come past the half hour");
 	});
 
 	it("an hour's entry refreshed at 54 minutes arms none past the hour", async () => {

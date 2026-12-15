@@ -1,22 +1,32 @@
 // Prompt cache warming on a real session's worker (`cache-warming.ts` under `worker.ts`), with a kind born on the model
 // provider interface's current version whose model warms (the cached provider probe): its session lists it and a turn
 // on it runs, a kind that stops at an older version is not offered, and archiving the session while a run is armed
-// lets the worker exit cleanly (its close publishes nothing to its withdrawn busy count).
+// lets the worker exit cleanly (its close publishes nothing to its withdrawn busy count). When a warmed conversation's
+// run ends, a subagent's stops warming at once (nobody answers it) while the top-level one warms on, idle.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until } from "@earendil-works/p4/v1";
 import { SessionModels } from "@earendil-works/p4/v1/providers";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
-import { CACHED_MODEL, CachedProvider, OldProvider } from "../../../test/plugins/cached-provider/contract.ts";
+import { callAnswer, owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import {
+	CACHED_MODEL,
+	CACHED_MODELS,
+	CachedProvider,
+	CachedRequests,
+	OldProvider,
+} from "../../../test/plugins/cached-provider/contract.ts";
 import { WorkerSleepProbe } from "../../../test/plugins/worker-sleep/contract.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { alive } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import type { ProviderId } from "../contract.ts";
+
+/** The probe's model with 5-minute entries. */
+const SLOW_MODEL = CACHED_MODELS[1]!;
 
 const PROBES = ["cached-provider", "worker-sleep"].map((name) =>
 	fileURLToPath(new URL(`../../../test/plugins/${name}`, import.meta.url)),
@@ -99,5 +109,74 @@ describe("warming on a session's worker", () => {
 			(worker) => worker?.status !== "running" && worker?.status !== "stopping",
 		);
 		assert.equal(ended, undefined, `the worker's exit: ${JSON.stringify(ended)}`);
+	});
+});
+
+describe("a warmed conversation's run ending, on a session's worker", () => {
+	let t: TestServer;
+	after(async () => {
+		await t.close(context);
+	});
+
+	it("ends a subagent's warming at once; the top-level conversation warms on while idle", async () => {
+		t = await testServer({ plugins: PROBES }, context);
+		const by = await owner(t, context);
+		const store = await thingsStore(t.host, context);
+		const person = { kind: "person" as const, person: by.person };
+		const session = await t.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const made = (name: string, script: readonly string[]) =>
+				makeThing(
+					things,
+					CachedProvider,
+					{ workspace: store.pi, name, input: { script: [...script] }, by: person },
+					ctx,
+				);
+			// Both kinds' things are model providers.
+			const other = (await made("Other", ["Reviewed."])).thing as ProviderId;
+			const spawn = callAnswer("subagent", {
+				action: "spawn",
+				name: "reviewer",
+				task: "Review the diff",
+				model: { provider: other, model: SLOW_MODEL.id, thinking: "off" },
+			});
+			const main = (await made("Main", [spawn, "Spawned.", "Noted."])).thing as ProviderId;
+			const model = { provider: main, model: CACHED_MODEL.id, thinking: "off" } as const;
+			const input = { workspace: store.pi, name: "Spawner", input: { model }, by: person };
+			return sessionOf((await makeWorkspace(things, SessionWorkspace, input, ctx)).workspace);
+		}, context);
+		const probe = await t.host.get(WorkerSleepProbe, { session }, context);
+		const requests = await t.host.get(CachedRequests, { session }, context);
+		try {
+			/** The refreshes the probe's models got for the conversation whose first message says `first`. */
+			const refreshes = async (first: string) =>
+				(await requests.requests({}, context)).filter(
+					(request) => request.maxTokens === 1 && request.first.includes(first),
+				).length;
+			await probe.submit({}, context);
+			// The subagent answered on its model (5-minute entries: its refresh would be 4.5 minutes out) and its run
+			// ended: its warming ends with it, only the main conversation's run is counted.
+			await eventually(
+				async () => {
+					const answered = (await requests.requests({}, context)).some(
+						(request) => request.maxTokens !== 1 && request.first.includes("Review the diff"),
+					);
+					const state = JSON.parse(await probe.inspect({}, context));
+					return { answered, running: state.live?.run !== undefined, busy: state.busy };
+				},
+				({ answered, running, busy }) => answered && !running && busy === 1,
+			);
+			// The main conversation idles and warms on (12-second entries: a refresh every 2 seconds).
+			const before = await refreshes("hello");
+			await eventually(
+				() => refreshes("hello"),
+				(count) => count >= before + 2,
+			);
+			assert.equal(await refreshes("Review the diff"), 0, "no refresh for the subagent");
+			assert.equal(JSON.parse(await probe.inspect({}, context)).busy, 1);
+		} finally {
+			probe.release();
+			requests.release();
+		}
 	});
 });

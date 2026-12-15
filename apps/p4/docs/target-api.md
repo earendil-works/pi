@@ -2114,8 +2114,11 @@ under way or it is a top-level conversation's, at most an hour after the request
 and it pays off; these are checked after the reads, right before the send. A refresh in flight is aborted at the
 entry's end; one that fails ends the run (no retry after the entry may have expired). What a refresh answered is added
 to the conversation's usage (Durable's `recordUsage`), errors and aborts too, in the harness it started in while that
-is the session's. An armed run keeps the worker alive (`WorkerBusy`), never past the hour after its request: its timer
-fires no later, and past the half hour only once it saw the run still under way there. Turning "Keep cache warm" off,
+is the session's. The conversation's live doc (`pi.live`) is followed while a run is armed, until its run goes away
+there (answered, aborted, failed or reset alike): a conversation that isn't top-level (a subagent's) stops warming
+then, nobody answers it; a top-level one goes idle, stopping at once when its next refresh would come past the half
+hour after its request. An armed run keeps the worker alive (`WorkerBusy`), never past the hour after its request (the
+half hour once idle): its timer fires no later. Turning "Keep cache warm" off,
 Use taken back, and the harness closing end the runs they concern at once. Nothing of it is durable: a reload or the
 worker's stop ends every run; the next response starts warming again.
 
