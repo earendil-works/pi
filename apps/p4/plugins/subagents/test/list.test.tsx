@@ -132,7 +132,7 @@ describe("the subagents' list and breadcrumb", () => {
 			),
 		);
 		assert.ok(text('[data-subagents-row="agent-1"]').includes("Rate limited"), "its reason");
-		assert.equal(document.querySelector('[data-subagents-row="main"]'), null, "no Main in the main view");
+		assert.ok(document.querySelector('[data-subagents-row="main"]') === null, "no Main in the main view");
 		await page.user.click(document.querySelector<HTMLElement>("[data-subagents-archive-done]")!);
 		await waitFor(() => assert.equal(calls.length, 1));
 		calls.shift()!.settle(null);

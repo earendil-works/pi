@@ -237,7 +237,7 @@ describe("the subagents' rows and summary", () => {
 				(element) => element.closest<HTMLElement>("[data-subagents-row]")?.dataset.subagentsRow,
 			);
 		assert.deepEqual(selected(), [], "none while the main conversation shows");
-		assert.equal(document.querySelector('[data-subagents-row="main"]'), null, "no Main row over main");
+		assert.ok(document.querySelector('[data-subagents-row="main"]') === null, "no Main row over main");
 		page.rendered("AgentRow");
 		await page.user.click(document.querySelector<HTMLElement>("[data-test-show]")!);
 		await waitFor(() => assert.deepEqual(selected(), ["agent-1"], "its row alone"));
