@@ -5077,7 +5077,8 @@ HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no cou
   `<text>` each, every word escaped.
 - **The agents' tools** (`pi__documents__document__*`, `worker.ts`): `make` (in the session or a place, its first
   version optional), `read` (a version whole, answering the `version` a `write` passes as `base`), `write` (whole,
-  `base` optional), `edit` (exact replacements); showing and removing are the things tools' `open` and `remove`. No
+  from a `base`, which the agents' tool requires though the kind doesn't: a person's version saved since is refused
+  instead of undone), `edit` (exact replacements); showing and removing are the things tools' `open` and `remove`. No
   prompt section: nothing comes back on its own, comments arrive as inputs. A mentioned document expands to its newest
   version's Markdown, its "Version N:" line counted in the mention's budget, the rest named in `cut` with `read`.
 - **The view** (`DocumentView`, `pi.documents.document`, `document-view.tsx`): a version rendered with Elanor's

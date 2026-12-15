@@ -1,6 +1,6 @@
 // The document kind's tools, run by a real session's agents on a faux model (`testHarness`): `make` in the session, with
-// a first version or empty, the agents Admin of it; `write` (a stale `base` refused, nothing written), `edit` and `read`
-// as the agents; two edits a script runs at once both hold; an edit that doesn't apply writes nothing; a document they may
+// a first version or empty, the agents Admin of it; `write` (from a `base`, which it requires: a stale one refused, none
+// refused, nothing written), `edit` and `read` as the agents; two edits a script runs at once both hold; an edit that doesn't apply writes nothing; a document they may
 // only read refuses a write with what they may do and the fix. A mentioned document expands to its newest version's
 // Markdown, cut to the mention's budget with the tool that reads the rest.
 
@@ -45,11 +45,13 @@ let t: TestServer;
 let h: TestHarness;
 let store: TestThings;
 let pi: WorkspaceId;
+let owner: Awaited<ReturnType<typeof machineOwner>>;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
-	by = { kind: "person", person: (await machineOwner(t, context)).person };
+	owner = await machineOwner(t, context);
+	by = { kind: "person", person: owner.person };
 	h = await testHarness(t, { plugins: [DOCUMENTS, MENTIONS] }, context);
 	store = await thingsStore(t.host, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -113,8 +115,12 @@ describe("the document kind's tools", () => {
 			`return await tools.pi__documents__document__make({ name: "Shared", markdown: "a" });`,
 		)) as { document: string };
 		// A person saved version 2 meanwhile; the agents still write from version 1.
-		await script(
-			`return await tools.pi__documents__document__write({ document: "${made.document}", markdown: "b" });`,
+		await t.host.root(
+			async (ctx) =>
+				(await ctx.get(DocumentKind.contract, { workspace: h.workspace, thing: made.document as DocumentId }))
+					.writeVersion!({ markdown: "b" }, ctx),
+			context,
+			{ principal: owner },
 		);
 		const refused = (await script(
 			`return await tools.pi__documents__document__write({ document: "${made.document}", markdown: "c", base: 1 });`,
@@ -126,6 +132,23 @@ describe("the document kind's tools", () => {
 				return { version, markdown };
 			`),
 			{ version: 2, markdown: "b" },
+		);
+	});
+
+	it("refuse a write without a base, writing nothing: a person's version saved since would be undone", async () => {
+		const made = (await script(
+			`return await tools.pi__documents__document__make({ name: "Baseless", markdown: "a" });`,
+		)) as { document: string };
+		const refused = (await script(
+			`return await tools.pi__documents__document__write({ document: "${made.document}", markdown: "b" });`,
+		)) as { error?: string };
+		// Its arguments are checked before it runs: `base` is missing.
+		assert.match(refused.error ?? "", /Validation failed for tool "pi__documents__document__write"/);
+		assert.deepEqual(
+			await script(
+				`return { version: (await tools.pi__documents__document__read({ document: "${made.document}" })).version };`,
+			),
+			{ version: 1 },
 		);
 	});
 
@@ -189,7 +212,9 @@ describe("the document kind's tools", () => {
 			context,
 		);
 		assert.deepEqual(
-			await script(`return await tools.pi__documents__document__write({ document: "${document}", markdown: "y" });`),
+			await script(
+				`return await tools.pi__documents__document__write({ document: "${document}", markdown: "y", base: 1 });`,
+			),
 			{ error: `Error: you may read ${document} but not write it (ask a person for a role there)` },
 		);
 	});
@@ -231,7 +256,7 @@ describe("a document's mention", () => {
 	it("expands to its newest version's Markdown", async () => {
 		const { document } = (await script(`
 			const { document } = await tools.pi__documents__document__make({ name: "Mentioned", markdown: "# Q3" });
-			await tools.pi__documents__document__write({ document, markdown: "# Q3\\n\\nNumbers are up." });
+			await tools.pi__documents__document__write({ document, markdown: "# Q3\\n\\nNumbers are up.", base: 1 });
 			return { document };
 		`)) as { document: DocumentId };
 		const { texts } = await expanded(document, "Mentioned");
