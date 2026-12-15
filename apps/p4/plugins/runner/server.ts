@@ -1,7 +1,6 @@
 // The runner plugin on the server: contributes the local runner to `WorkerRunners`.
 // The runner is a native of its object, so its end (a reload of this plugin, the server's close) closes it and stops
-// every worker, and a successor's runner is contributed only after that close finished. The runner counts as closing
-// from the object's end, which comes first.
+// every worker, and a successor's runner is contributed only after that close finished.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
