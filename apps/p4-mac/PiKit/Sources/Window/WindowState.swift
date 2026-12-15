@@ -488,7 +488,7 @@ struct WindowMachine: Equatable {
 	/// Keeps `route` as the last known one if the window may load it after a sign-in: not under `/_p4/`, which only the
 	/// app's own steps use.
 	private mutating func learn(_ route: String?) {
-		guard let route, !route.hasPrefix("/_p4/") else { return }
+		guard let route, PageRoute.isRoute(route) else { return }
 		self.route = route
 	}
 }

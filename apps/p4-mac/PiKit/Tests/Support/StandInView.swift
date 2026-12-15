@@ -1,7 +1,8 @@
 // A window's page as the page model's tests stand it in (PageModel.swift's `PageView`), with no WebKit and no window:
 // what the model asked of it, recorded (loads, reloads, the states it followed, the pointer given again, the answers
 // passed on, the drag of files, the history and the directory asked); its address, loading and measurement as the test
-// sets them; and the sign-in's scripts answered as p4's `/_p4/signed-in` and the document's storage would (`StandInPi`).
+// sets them; and the sign-in's scripts answered as p4's `/_p4/signed-in` and the document's storage would
+// (`StandInPi`).
 
 import Foundation
 
@@ -129,6 +130,8 @@ final class StandInView: @MainActor PageView {
 	private(set) var historyMoves = 0
 	/// How many times the Pi stopped answering.
 	private(set) var stoppedAnswering = 0
+	/// How many sign-in scripts ran in the page.
+	private(set) var scripts = 0
 
 	/// A page of `pi`, measured or not.
 	init(_ pi: StandInPi, measured: Bool = true) {
@@ -136,12 +139,13 @@ final class StandInView: @MainActor PageView {
 		isMeasured = measured
 	}
 
-	func load(_ url: URL) {
-		loads.append("load " + (PageRoute.route(of: url) ?? url.path()))
-	}
-
 	func load(_ request: URLRequest) {
-		loads.append("open " + (request.url?.path() ?? ""))
+		guard let url = request.url else { return }
+		guard url.path() == PageRoute.signedInPath else {
+			loads.append("load " + (PageRoute.route(of: url) ?? url.path()))
+			return
+		}
+		loads.append("open " + url.path())
 		openTimeout = request.timeoutInterval
 	}
 
@@ -166,16 +170,12 @@ final class StandInView: @MainActor PageView {
 		appearances.append(preference)
 	}
 
-	func resetFileDrag() {
-		fileDrag.append("reset")
-	}
-
-	func offer(_ files: [DraggedFile]) {
-		fileDrag.append("offer \(files.count)")
-	}
-
-	func answerDownload(ask: Int, url: String?) {
-		fileDrag.append("download \(ask)")
+	func follow(_ change: FileDragChange) {
+		switch change {
+		case .reset: fileDrag.append("reset")
+		case .offered(let files): fileDrag.append("offer \(files.count)")
+		case .answered(let ask, _): fileDrag.append("download \(ask)")
+		}
 	}
 
 	func historyMoved() {
@@ -189,6 +189,7 @@ final class StandInView: @MainActor PageView {
 	/// Runs one of the sign-in's scripts (PageSignIn.swift), told by its arguments, as the document of
 	/// `/_p4/signed-in` and the Pi would: a redeem posts its `link`, a keep has `over`, a check has neither.
 	@MainActor func evaluate(_ script: String, arguments: sending [String: Any]) async throws -> Any? {
+		scripts += 1
 		let origin = (arguments["origin"] as? String).flatMap(URL.init(string:))
 		guard let origin, let address, PageRoute.isSignInDocument(address, of: origin), pi.answers else {
 			return "failed"

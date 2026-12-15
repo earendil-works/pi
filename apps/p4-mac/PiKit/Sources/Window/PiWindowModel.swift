@@ -72,7 +72,7 @@ final class PiWindowModel {
 			outbox: host.bridge.outbox, origin: { [outbox = host.bridge.outbox] in outbox.origin },
 			isPage: { [store = host.store] in $0.configuration.websiteDataStore === store })
 		tracker.onChange = { [weak self] areas in self?.measured(areas) }
-		pageModel.show(in: self)
+		pageModel.attach(self)
 		host.tell(pageModel)
 		self.localPi = localPi
 		localFollower = localPi?.follow { [weak self] state in self?.localPiChanged(state) }
@@ -86,32 +86,6 @@ final class PiWindowModel {
 
 	/// What the window shows.
 	var state: WindowState { pageModel.state }
-
-	/// The window's table: its state, and what recovery reads.
-	var machine: WindowMachine { pageModel.machine }
-
-	/// The route the window shows of its Pi, for the window to load again when it comes back to it.
-	var shownRoute: String? { pageModel.shownRoute }
-
-	/// Signs in to the Pi and runs the state's effects as long as the window is open (PageModel.swift).
-	func run() async {
-		await pageModel.run()
-	}
-
-	/// The person's Reload (on the fallback or a slow cover) or Sign in (on a signed-out one).
-	func signIn() {
-		pageModel.signIn()
-	}
-
-	/// The cover's Reload of a Pi that does not answer, while the window waits for it: the Pi is asked at once.
-	func askAgain() {
-		pageModel.askAgain()
-	}
-
-	/// The person's Show anyway.
-	func showAnyway() {
-		pageModel.showAnyway()
-	}
 
 	/// A start that ended ends the window's wait for the Pi at once, in the same turn: its cover never shows the
 	/// start's end over a Pi that is there by now, and the page comes up to a second sooner.
@@ -179,9 +153,7 @@ final class PiWindowModel {
 		forwarder?.area = areas.titlebarArea
 		// The values before the drag's area (the model's transition follows the cover): the page's answers come from
 		// its new layout.
-		host.bridge.outbox.update(areas)
-		// The geometry follows also with no run going on.
-		pageModel.measured()
+		pageModel.measured(areas)
 	}
 
 	/// The window's look for the page's preference: none of its own for `system`.
@@ -249,8 +221,8 @@ final class PiWindowModel {
 		// Relative to the current item.
 		let item =
 			switch direction {
-			case .back: host.item(-1)
-			case .forward: host.item(1)
+			case .back: host.page.backForwardList[-1]
+			case .forward: host.page.backForwardList[1]
 			}
 		return item.flatMap { PageRoute.isPage($0.url, of: shown.origin) ? $0 : nil }
 	}
@@ -281,17 +253,13 @@ final class PiWindowModel {
 }
 
 extension PiWindowModel: PageView {
-	var address: URL? { host.address }
+	var address: URL? { host.page.backForwardList.currentItem?.url }
 
 	var hasAddress: Bool { host.page.url != nil }
 
 	var isLoading: Bool { host.page.isLoading }
 
 	var isMeasured: Bool { tracker.current != nil }
-
-	func load(_ url: URL) {
-		_ = host.page.load(url)
-	}
 
 	func load(_ request: URLRequest) {
 		_ = host.page.load(request)
@@ -305,12 +273,10 @@ extension PiWindowModel: PageView {
 		try await host.page.evaluate(script, arguments: arguments)
 	}
 
-	/// Has the dialogs and the navigation decider trust what `state` names, and nothing else; follows the cover, and,
-	/// with a new state, where Back and Forward go.
+	/// Has the page trust what `state` names (PageHost.swift); follows the cover, and, with a new state, where Back and
+	/// Forward go.
 	func show(_ state: WindowState, changed: Bool) {
-		let trusted = state.trustedOrigin
-		if host.dialogs.origin != trusted { host.dialogs.origin = trusted }
-		host.navigation.allowed = state.navigations
+		host.trust(state)
 		followCover()
 		// Not at each measurement while the window resizes: the history moves with the state, the address or a route.
 		if changed { followHistory() }
@@ -334,16 +300,12 @@ extension PiWindowModel: PageView {
 		window?.appearance = Self.look(of: preference)
 	}
 
-	func resetFileDrag() {
-		fileDrag.reset()
-	}
-
-	func offer(_ files: [DraggedFile]) {
-		fileDrag.offered(files)
-	}
-
-	func answerDownload(ask: Int, url: String?) {
-		fileDrag.answered(ask: ask, url: url)
+	func follow(_ change: FileDragChange) {
+		switch change {
+		case .reset: fileDrag.reset()
+		case .offered(let files): fileDrag.offered(files)
+		case .answered(let ask, let url): fileDrag.answered(ask: ask, url: url)
+		}
 	}
 
 	func historyMoved() {

@@ -1,26 +1,26 @@
 // The window's model (PiWindowModel.swift) with its real WebPage against a stand-in Pi (TestPi.swift): what the page
 // model's own tests (PageModelTests.swift, SignInGroupTests.swift) cannot show without WebKit and a window. The app
-// signs the web view in itself in p4's `/_p4/signed-in` with the real scripts and opens the Pi's root, which starts with
-// the sign-in, and a second sign-in reuses it; two windows on one Pi share its one store and sign-in; each Pi has a data
-// store of its own; a start of the Pi that ended ends the window's wait at once. WebKit's navigations as the model
-// derives the table's events from them: a provisional navigation away keeps the document covered, a navigation
-// replacing a stalled load commits and is shown, a document still loading whose load another navigation replaced
-// cannot show itself, a document cut off mid-load is the Pi lost, the end of the page's process reloads it in place,
-// scripts that fail with the page's process are its end, a page restored from the back-forward cache gets the current
-// values with the app's `hello` after its commit. The navigation decider: Back from the first root to the sign-in's
-// document is cancelled, the document before a sign-in cannot navigate while the window connects or opens it, a link a
-// person follows to another site (or for a new window, or a mail) opens outside, a script going elsewhere or a link to
-// another app opens nothing. Back and Forward go through WebKit's list over the Pi's pages, also to an entry at the
-// same address once the page tells its route. The bridge's script runs only in a document on the Pi's origin. The
-// window: its look follows the page's preference, it has no tabs, its helpers go with it, a window hosting the page
-// anew counts nothing free until the page answers, one released without closing ends its attachment at the next; the
-// pointer goes to the page, the latest once the one before came, taken back while a new document loads covered, and
-// given again with a new number, `nil` too, to a restored document and a new bridge; a bridge that stops has it given
-// again, its free answer counting no more. The page's dialogs come to the window only from the current document of the
-// signed-in Pi, ready or not; one open as the window closes, or whose document another replaced or whose process ended,
-// is answered with cancel; a dialog of a frame from another site says whose it is. No test needs WebKit to paint: the
-// tests answer for the page's bridge (`ready`) themselves. The tests name p4's path and key as p4 does
-// (`/_p4/signed-in`, `pi.sign-in`), not by the app's constants.
+// signs the web view in itself in p4's `/_p4/signed-in` with the real scripts and opens the Pi's root, which starts
+// with the sign-in, and a second sign-in reuses it; two windows on one Pi share its one store and sign-in; each Pi has
+// a data store of its own; a start of the Pi that ended ends the window's wait at once. WebKit's navigations as the
+// model derives the table's events from them: a provisional navigation away keeps the document covered, a navigation
+// replacing a stalled load commits and is shown, a document still loading whose load another navigation replaced cannot
+// show itself, a document cut off mid-load is the Pi lost, the end of the page's process reloads it in place, scripts
+// that fail with the page's process are its end, a page restored from the back-forward cache gets the current values
+// with the app's `hello` after its commit. The navigation decider: Back from the first root to the sign-in's document
+// is cancelled, the document before a sign-in cannot navigate while the window connects or opens it, a link a person
+// follows to another site (or for a new window, or a mail) opens outside, a script going elsewhere or a link to another
+// app opens nothing. Back and Forward go through WebKit's list over the Pi's pages, also to an entry at the same
+// address once the page tells its route. The bridge's script runs only in a document on the Pi's origin. The window:
+// its look follows the page's preference, it has no tabs, its helpers go with it, a window hosting the page anew counts
+// nothing free until the page answers, one released without closing ends its attachment at the next; the pointer goes
+// to the page, the latest once the one before came, taken back while a new document loads covered, and given again with
+// a new number, `nil` too, to a restored document and a new bridge; a bridge that stops has it given again, its free
+// answer counting no more. The page's dialogs come to the window only from the current document of the signed-in Pi,
+// ready or not; one open as the window closes, or whose document another replaced or whose process ended, is answered
+// with cancel; a dialog of a frame from another site says whose it is. No test needs WebKit to paint: the tests answer
+// for the page's bridge (`ready`) themselves. The tests name p4's path and key as p4 does (`/_p4/signed-in`,
+// `pi.sign-in`), not by the app's constants.
 
 import AppKit
 import Foundation
@@ -91,7 +91,7 @@ extension OnScreen {
 
 			/// Starts a run of the model.
 			@discardableResult func run() -> Task<Void, Never> {
-				let run = Task { [model] in await model.run() }
+				let run = Task { [model] in await model.pageModel.run() }
 				runs.append(run)
 				return run
 			}
@@ -252,7 +252,7 @@ extension OnScreen {
 					model.state == shown && pi.channel.requests.count == asked && pi.pages.count == 2, "\(pi.pages)")
 				// The next sign-in (the person's Reload or Sign in) checks the kept sign-in and reuses it, and loads
 				// the page's route, a move inside the document too (Astra, review round 37).
-				model.signIn()
+				model.pageModel.signIn()
 				try await until("the route loaded again") { pi.pages.count == 4 && !model.page.isLoading }
 				#expect(pi.pages == ["/_p4/signed-in", "/", "/_p4/signed-in", "/w/pi?tab=2"])
 				#expect(model.page.url?.fragment() == "end")
@@ -390,7 +390,7 @@ extension OnScreen {
 				#expect(model.step(.forward)?.path() == "/w/next")
 				#expect(model.step(.back)?.path() == "/")
 				// A sign-in anew leaves its document behind the route loaded again: Back stops there.
-				model.signIn()
+				model.pageModel.signIn()
 				try await until("the route loaded again") { signInDocuments(pi) == 2 && !model.page.isLoading }
 				try await ready(model)
 				#expect(model.page.backForwardList.backList.last?.url.path() == TestPi.signedIn)
@@ -784,7 +784,7 @@ extension OnScreen {
 				pi.silenceNextChannelRequest()
 				pi.holdSignInDocument(true)
 				defer { pi.holdSignInDocument(false) }
-				model.signIn()
+				model.pageModel.signIn()
 				#expect(model.state == .connecting)
 				_ = try await model.page.callJavaScript("location.assign('/while-connecting')")
 				try await until("opening the sign-in, its document held") {
@@ -1104,9 +1104,10 @@ extension OnScreen {
 				try await ready(model)
 				try endProcess(view)
 				try await until("reloaded in place") { pi.pages.contains("/w/pi?tab=2") && !model.page.isLoading }
-				#expect(model.machine.recovered)
+				#expect(model.pageModel.machine.recovered)
 				try await ready(model)
-				#expect(model.state.isShown && !model.machine.recovered, "a page shown gives the recovery back")
+				#expect(
+					model.state.isShown && !model.pageModel.machine.recovered, "a page shown gives the recovery back")
 				#expect(signInDocuments(pi) == 1 && roots(pi) == 1, "\(pi.pages)")
 			}
 		}
@@ -1128,7 +1129,7 @@ extension OnScreen {
 				let first = try await holdingTheAppsHello(model, view)
 				try await until("reloaded in place, covered") {
 					process(of: view).map { $0 != first } == true && model.state.page?.document == true
-						&& model.machine.recovered
+						&& model.pageModel.machine.recovered
 						&& !model.page.isLoading
 				}
 				#expect(model.state.trouble == nil, "\(model.state)")

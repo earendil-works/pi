@@ -21,6 +21,19 @@ import Testing
 		#expect(PageRoute.route(of: URL(string: "http://127.0.0.1:8789/_p4/signed-in")!) == nil)
 	}
 
+	@Test(arguments: ["notes", "", "@elsewhere.example/w", "?tab=2", ":8790/w"])
+	func `a route that is no path on the origin is the origin's root`(route: String) {
+		#expect(PageRoute.address(of: route, on: origin).absoluteString == "http://127.0.0.1:8789/")
+	}
+
+	@Test func `the sign-in's document is p4's path on the origin, and no route`() {
+		let document = PageRoute.signInDocument(on: origin)
+		#expect(document.absoluteString == "http://127.0.0.1:8789/_p4/signed-in")
+		#expect(PageRoute.isSignInDocument(document, of: origin))
+		#expect(!PageRoute.isRoute("/_p4/signed-in") && !PageRoute.isRoute("/_p4/sign-in/owner/x"))
+		#expect(PageRoute.isRoute("/w/_p4/x") && PageRoute.isRoute("/_p4"))
+	}
+
 	@Test(arguments: [
 		("http://127.0.0.1:8789/w/x", "http://127.0.0.1:8789", true),
 		("http://127.0.0.1:8790/", "http://127.0.0.1:8789", false),

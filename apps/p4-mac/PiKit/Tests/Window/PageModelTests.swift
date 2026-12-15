@@ -11,8 +11,8 @@
 // mid-load is the Pi lost, one stopped or garbled is not; a page whose process ended reloads in place, its route loaded
 // when its document had not committed, and ended again before it was shown it gets the fallback; a covered page whose
 // scripts fail is said one fresh `hello`, then gets the fallback, but a script failing with the page's process is that
-// end's; the 8 s offer Show anyway once, counted from the entry into `loading`; a `hello` or commit before the window is
-// measured is answered once it is; a hello on its way as the bridge falls silent, and a hello the app does not say,
+// end's; the 8 s offer Show anyway once, counted from the entry into `loading`; a `hello` or commit before the window
+// is measured is answered once it is; a hello on its way as the bridge falls silent, and a hello the app does not say,
 // leave no retry asking; a run given up changes nothing in the next run's window, a run started again picks the window
 // up where it is (a load or a navigation under way, a crash with no run, a sign-in waiting for its own post); the
 // directory of Pis is asked once each time the Pi stops answering; Home asks a shown page for the root.
@@ -395,18 +395,73 @@ import Testing
 		}
 	}
 
-	@Test func `a hello the app does not say leaves no retry asking`() async throws {
-		// Shown anyway, a navigation under way, a retry owed: its end asks the retry, which the silent app does not say.
+	/// Why the app says no `hello` the table asked for.
+	enum Unsaid: CaseIterable {
+		/// It is silent: shown anyway.
+		case silent
+		/// The window has no values yet.
+		case unmeasured
+	}
+
+	@Test(arguments: Unsaid.allCases)
+	func `a hello the app does not say is delivered and leaves no retry asking`(_ unsaid: Unsaid) async throws {
+		// A navigation under way and a retry owed: its end asks the retry, which the app does not say.
 		let pi = StandInPi()
-		let shown = WindowState.shown(
-			WindowState.Shown(
-				origin: pi.origin, bridge: .silent(latestHello: 4), navigation: WindowState.Navigation(), retry: .owed))
-		let window = WindowUnderTest(pi, machine: WindowMachine(shown, recovered: false))
-		#expect(window.model.apply(.navigationEnded(settled: true)) == [.hello], "the retry is asked")
-		#expect(window.state == .shown(WindowState.Shown(origin: pi.origin, bridge: .silent(latestHello: 4))))
+		let state: WindowState =
+			switch unsaid {
+			case .silent:
+				.shown(
+					WindowState.Shown(
+						origin: pi.origin, bridge: .silent(latestHello: 4), navigation: WindowState.Navigation(),
+						retry: .owed))
+			case .unmeasured:
+				.loading(
+					WindowState.Loading(
+						origin: pi.origin, document: true, navigation: WindowState.Navigation(), retry: .owed))
+			}
+		let window = WindowUnderTest(pi, machine: WindowMachine(state, recovered: false), measured: unsaid == .silent)
+		#expect(window.model.apply(.navigationEnded(settled: true)).contains(.hello), "the retry is asked")
+		switch window.state {
+		case .shown(let shown): #expect(shown.retry == .clear && shown.navigation == nil)
+		case .loading(let loading): #expect(loading.retry == .clear && loading.navigation == nil)
+		default: Issue.record("\(window.state)")
+		}
 		// Nothing went to the page: no hello was numbered (the first values carry none), and none ran.
 		#expect(window.outbox.sequence == 0 && window.page.messages.isEmpty)
 		await window.end()
+	}
+
+	@Test func `the page receives the app's hello after each commit, the pointer after it, and each change of values`()
+		async throws
+	{
+		try await window { window in
+			try await window.signIn()
+			try await until("the hello and the pointer ran") { window.page.runs.count == 2 }
+			// The pointer given again as the sign-in started went nowhere: no Pi was trusted yet.
+			#expect(window.page.runs == ["hello 1", "pointer 2"])
+			try window.ready()
+			var values = SafeAreas()
+			values.insets.top = 52
+			window.model.measured(values)
+			window.navigate(to: "/w/next")
+			try await until("the next hello and pointer ran") { window.page.runs.count == 5 }
+			#expect(window.page.runs == ["hello 1", "pointer 2", "values 2", "hello 3", "pointer 3"])
+			#expect(window.page.messages[2] == .values(sequence: 2, values: values))
+			#expect(window.page.messages[3] == .hello(sequence: 3, values: values))
+		}
+	}
+
+	@Test func `what the page tells after the window's view went changes nothing`() async throws {
+		let pi = StandInPi()
+		let shown = WindowState.shown(WindowState.Shown(origin: pi.origin, bridge: .asked(4)))
+		let model = PageModel(
+			WindowMachine(shown, recovered: false), connection: pi.connection, storeID: pi.store,
+			outbox: BridgeOutbox())
+		do { model.attach(StandInView(pi)) }
+		model.navigationStarted()
+		model.take(.bye)
+		model.failed(.processEnded)
+		#expect(model.state == shown)
 	}
 
 	@Test func `a script that ends after the window's view went reaches no table`() async throws {
@@ -424,7 +479,7 @@ import Testing
 		do {
 			let view = StandInView(pi)
 			gone = view
-			model.show(in: view)
+			model.attach(view)
 			model.take(.hello(.system))
 			try await until("the app's hello runs") { page.messages.contains { $0.isHello } }
 		}
@@ -707,8 +762,15 @@ import Testing
 		(.cannotFindHost, true), (.dnsLookupFailed, true), (.timedOut, true), (.cancelled, false),
 		(.httpTooManyRedirects, false), (.cannotParseResponse, false), (.badServerResponse, false),
 	])
-	func `a failed load means the Pi is gone only when it could not be reached`(code: URLError.Code, gone: Bool) {
-		#expect(PageModel.unreachable(URLError(code)) == gone)
+	func `a failed load means the Pi is gone only when it could not be reached`(code: URLError.Code, gone: Bool)
+		async throws
+	{
+		try await window { window in
+			try await window.show()
+			window.start()
+			window.fail(code)
+			#expect((window.state == .waitingForPi) == gone, "\(window.state)")
+		}
 	}
 
 	// MARK: - Measuring

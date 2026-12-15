@@ -1,7 +1,7 @@
 // The app as a person uses it, against a p4 from this checkout the tests start for this class (`Support/P4.swift`),
 // through XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's.
 // The page loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for
-// `ready` is pinned by PiWindowModelTests, when the page says it by
+// `ready` is pinned by PageModelTests, when the page says it by
 // `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on the page's controls in the top row reach the page,
 // windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one
 // in the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away);

@@ -2,7 +2,10 @@
 // once; one that ended is gone before those waiting for it go on, so the next starts anew, also after a failure; a
 // window that saw a flight fail shares the next one; another origin of the same data store waits for the one under way,
 // then has its own; another Pi starts at once; the sign-in a flight gave is kept for the Pi's windows while one of them
-// signs in or a flight runs, and forgotten after.
+// signs in or a flight runs, and forgotten after. `Turns`: windows' page models taking their turns over stand-in views
+// (each window signed in once with one link, a waiting window holding nothing, a refused flight shared once more, the
+// Pi's kept sign-in checked, reused and kept per document). `Members`: a turn with a member of the test's own (one
+// switched away while it waits is released at once; a joined flight's failure is retried once).
 
 import Foundation
 import Testing
@@ -274,8 +277,7 @@ import Testing
 		{
 			try await windows(1) { windows in
 				// No run going on: no sign-in of it counts.
-				SignInGroup.keep(
-					"late", of: windows[0].pi.origin, for: windows[0].model, SignInGroup.Ticket(signIn: 0, run: 0))
+				windows[0].model.keepForWindows("late", of: windows[0].pi.origin, SignInGroup.Ticket(signIn: 0, run: 0))
 				#expect(SignInGroup.kept[windows[0].pi.store] == nil)
 			}
 		}
@@ -355,6 +357,112 @@ import Testing
 				#expect(window.pi.stored == elsewhere)
 				#expect(pi.connection.links == 1 && !window.model.machine.recovered, "no link, no recovery")
 			}
+		}
+	}
+
+	// MARK: - A member's turn
+
+	/// A window as its turn reads it, with nothing else of a window: its page held weakly, as a window's model holds its
+	/// view, and how its sign-ins ended.
+	@MainActor final class Member: SignInGroup.Member {
+		let storeID: UUID
+		let connection: any PiConnection
+		weak var page: StandInView?
+		var signInPage: (any PageSignIn.Evaluator)? { page }
+		var post: Task<Redemption, Never>?
+		/// How its sign-ins ended, in order.
+		private(set) var outcomes: [SignInGroup.Outcome] = []
+		/// How many times its turn asked whether its sign-in still counts: before and after each step, so a test can
+		/// tell where the turn waits.
+		private(set) var asked = 0
+
+		/// A window of `pi` whose page is `page`.
+		init(_ pi: StandInPi, page: StandInView) {
+			storeID = pi.store
+			connection = pi.connection
+			self.page = page
+		}
+
+		func counts(_ ticket: SignInGroup.Ticket) -> Bool {
+			asked += 1
+			return true
+		}
+
+		func redeemed(_ outcome: SignInGroup.Outcome, _ ticket: SignInGroup.Ticket) {
+			outcomes.append(outcome)
+		}
+
+		/// Starts its turn to `origin`.
+		func takeTurn(to origin: URL) {
+			SignInGroup.takeTurn(self, to: origin, SignInGroup.Ticket(signIn: 1, run: 1))
+		}
+	}
+
+	/// Members' turns, each with its own page on the sign-in's document.
+	@Suite(.timeLimit(.minutes(1))) @MainActor struct Members {
+		/// A page of `pi` showing the sign-in's document.
+		private func signInDocument(_ pi: StandInPi) -> StandInView {
+			let page = StandInView(pi)
+			page.address = PageRoute.signInDocument(on: pi.origin)
+			return page
+		}
+
+		@Test(arguments: [false, true])
+		func `a member switched away while it waits for another's flight is released at once`(busy: Bool)
+			async throws
+		{
+			// Joined: the flight under way to its origin; busy: one to another origin of the same store.
+			let pi = StandInPi()
+			pi.holdsPosts = true
+			defer { pi.release() }
+			let firstPage = signInDocument(pi)
+			let first = Member(pi, page: firstPage)
+			first.takeTurn(to: pi.origin)
+			try await until("the first post held") { pi.posts == 1 }
+			let other = StandInPi(origin: busy ? URL(string: "http://127.0.0.1:8790")! : pi.origin, store: pi.store)
+			weak var gone: Member?
+			do {
+				let page = signInDocument(other)
+				let member = Member(other, page: page)
+				gone = member
+				member.takeTurn(to: other.origin)
+				// Its document keeps none: it goes on to the flight under way, and waits there.
+				try await until("its document's sign-in read") { page.scripts == 1 }
+				await Task.yield()
+			}
+			try await until("released while it waits") { gone == nil }
+			#expect(other.connection.linkAsks == 0, "no link of its own while it waits")
+			pi.release()
+			try await until("the first one's sign-in kept") { first.outcomes == [.kept] }
+		}
+
+		@Test func `a member retries once after the flight it joined failed, then fails`() async throws {
+			let pi = StandInPi()
+			pi.holdsPosts = true
+			pi.refusals = 2
+			defer { pi.release() }
+			let pages = (0..<3).map { _ in signInDocument(pi) }
+			let members = pages.map { Member(pi, page: $0) }
+			members[0].takeTurn(to: pi.origin)
+			try await until("the first post held") { pi.posts == 1 }
+			members[1].takeTurn(to: pi.origin)
+			members[2].takeTurn(to: pi.origin)
+			// Each waiter asks before and after its document's check and as it takes the flight: three asks, and it
+			// waits for the first flight.
+			try await until("both joined the first flight") { members.dropFirst().allSatisfy { $0.asked == 3 } }
+			// The first post is refused; the others share the next flight: one posts, the other joins it (four asks
+			// more: after the outcome, before and after the check, as it takes the flight).
+			pi.letOneThrough()
+			try await until("one posts the next flight, the other joined it") {
+				pi.posts == 2 && members.dropFirst().allSatisfy { $0.asked >= 7 }
+			}
+			// That post is refused too.
+			pi.letOneThrough()
+			try await until("every turn ended") { members.allSatisfy { !$0.outcomes.isEmpty } }
+			#expect(members[0].outcomes == [.refused])
+			let outcomes = members.dropFirst().map(\.outcomes).sorted { "\($0)" < "\($1)" }
+			#expect(outcomes == [[.failed], [.refused]], "the one that posted is refused, the one that joined fails")
+			#expect(pi.posts == 2)
 		}
 	}
 }

@@ -65,9 +65,9 @@ struct PiPage: View {
 			if !state.isShown {
 				Cover(
 					state: state, moving: appMove?.phase.isMoving == true, local: model?.localPi?.state,
-					signIn: { model?.signIn() },
-					showAnyway: { model?.showAnyway() }, start: { model?.localPi?.startAsked() },
-					askAgain: { model?.askAgain() },
+					signIn: { model?.pageModel.signIn() },
+					showAnyway: { model?.pageModel.showAnyway() }, start: { model?.localPi?.startAsked() },
+					askAgain: { model?.pageModel.askAgain() },
 					named: model?.localPi == nil ? directory.flatMap { NamedPiLine(pi, in: $0) } : nil)
 			}
 		}
@@ -81,10 +81,13 @@ struct PiPage: View {
 					shown: route, localPi: started, refreshPis: refreshPis)
 			self.model = model
 			windowPage.model = model
-			await model.run()
+			// The window's model, its page with it, lives as long as the run: a page switched away from goes once its
+			// requests end.
+			await model.pageModel.run()
+			extendLifetime(model)
 		}
 		.onDisappear {
-			route = model?.shownRoute ?? route
+			route = model?.pageModel.shownRoute ?? route
 			model?.detach()
 			// The page of the Pi switched to may have told the window its own already.
 			if windowPage.model === model { windowPage.model = nil }

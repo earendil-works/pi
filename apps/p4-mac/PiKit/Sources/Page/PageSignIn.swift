@@ -66,20 +66,20 @@ enum PageSignIn {
 
 	/// Checks the sign-in kept for `origin` in the document of `/_p4/signed-in` that `page` shows.
 	static func checkKept(on origin: URL, in page: some Evaluator) async -> KeptSignIn {
-		await check(nil, on: origin, in: page)
+		await ask(about: nil, on: origin, in: page)
 	}
 
 	/// Checks the sign-in `token` (another window's) for `origin` from the document of `/_p4/signed-in` that `page`
 	/// shows, keeping nothing.
 	static func check(_ token: String, on origin: URL, in page: some Evaluator) async -> KeptSignIn {
-		await check(Optional(token), on: origin, in: page)
+		await ask(about: token, on: origin, in: page)
 	}
 
 	/// Asks `/_p4/signed-in` about `token`, or about the one the document keeps if none.
 	///
 	/// A refused one is never removed: the document's copy of the origin's storage may lag behind a newer one another
 	/// window kept, and a removal would delete that; a redeem replaces it, and p4's page removes a refused one itself.
-	private static func check(_ token: String?, on origin: URL, in page: some Evaluator) async -> KeptSignIn {
+	private static func ask(about token: String?, on origin: URL, in page: some Evaluator) async -> KeptSignIn {
 		var arguments = arguments(origin)
 		// `null` for none: a kept `""` is a value like any other.
 		arguments["token"] = token ?? NSNull()

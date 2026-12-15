@@ -1,10 +1,10 @@
 // The window's model of its page: the window's table (WindowState.swift, ERNDL-1474's "The window's states" with
 // ERNDL-1185's "Recovery") run over a view (`PageView`: the web view and the window around it; PiWindowModel.swift in
-// the app, a stand-in in the tests), as the Windows app's `PageModel` runs it over `IPageView`. It takes what happens to
-// the page (its navigations, as PageHost.swift derives them from WebKit's; the bridge's messages and scripts, through
-// the outbox, BridgeOutbox.swift; the person's Reload, Sign in and Show anyway; the window's measurement), moves the
-// table with it and runs the effects it returns: the ones done at once in `apply` (a load, the app's `hello`, the
-// pointer given again), the ones that take time in the current run's task group, which brings their results back as
+// the app, a stand-in in the tests), as the Windows app's `PageModel` runs it over `IPageView`. It takes what happens
+// to the page (its navigations, as PageHost.swift derives them from WebKit's; the bridge's messages and scripts,
+// through the outbox, BridgeOutbox.swift; the person's Reload, Sign in and Show anyway; the window's measurement),
+// moves the table with it and runs the effects it returns: the ones done at once in `apply` (a load, the app's `hello`,
+// the pointer given again), the ones that take time in the current run's task group, which brings their results back as
 // events (with no run going on they are dropped, and a load waits: the next run starts a sign-in step over and the
 // load). A result of a sign-in before, or of a run given up, belongs to no window any more and is dropped.
 //
@@ -18,11 +18,11 @@
 //
 // How the model derives the table's events (beside the table, as it asks):
 // - The page's navigations (PageHost.swift maps WebKit's): a provisional start is `navigationStarted`; a commit is
-//   `committed`, a document of the Pi if the history's current entry is on the state's origin (the address WebKit
-//   names may be a load's not yet committed), always settled (WebKit keeps one main-frame provisional navigation, and
-//   a commit is that one's); a finish is `navigationEnded`, settled unless WebKit is still loading (its end may come
-//   after the next navigation started), and nothing when the web view has no address (the page's process ended:
-//   WebKit reports that first).
+//   `committed`, a document of the Pi if the history's current entry is on the state's origin (the address WebKit names
+//   may be a load's not yet committed), always settled (WebKit keeps one main-frame provisional navigation, and a
+//   commit is that one's); a finish is `navigationEnded`, settled unless WebKit is still loading (its end may come
+//   after the next navigation started), and nothing when the web view has no address (the page's process ended: WebKit
+//   reports that first).
 // - A navigation's failure: a load that failed after its commit and could not reach the Pi is `cutOff` first; then
 //   `navigationEnded`, settled unless WebKit is still loading (another navigation replaced it). Then the Pi is `lost`
 //   when a load before its commit could not reach it (no connection, the connection lost, no answer in time), or when
@@ -41,11 +41,11 @@
 // - The page's bridge: `hello`, a `hello` in another version, `bye`, `ready` and `signedOut` (a page with no sign-in,
 //   to the capability `signIn`) are the table's events of those names. The page's answers about the pointer go to the
 //   view only while they count (`takesAnswers`: the current document's, by the values' number), a shown page's `drag`
-//   and its answers to the app's asks for a file's address to the view's drag of files, which a `hello` or `bye`
-//   starts over.
+//   and its answers to the app's asks for a file's address to the view's drag of files, which a `hello` or `bye` starts
+//   over.
 // - `slow`: 8 s after the window entered `loading`, while it stays there.
-// - SwiftUI starting the window's task again (`run`) is `runStarted`: the run before is given up, with its effects,
-//   and the window picks up where it is.
+// - SwiftUI starting the window's task again (`run`) is `runStarted`: the run before is given up, with its effects, and
+//   the window picks up where it is.
 // - The person's Reload (on the fallback or a slow cover) and Sign in (on a signed-out one) are `signInStarted`, Show
 //   anyway is `showAnyway`.
 
@@ -67,8 +67,6 @@ protocol PageView: AnyObject, PageSignIn.Evaluator {
 	/// Whether the window's safe areas are measured.
 	var isMeasured: Bool { get }
 
-	/// Loads `url` in the web view.
-	func load(_ url: URL)
 	/// Loads `request` in the web view.
 	func load(_ request: URLRequest)
 	/// Reloads the document there.
@@ -82,16 +80,22 @@ protocol PageView: AnyObject, PageSignIn.Evaluator {
 	func take(_ answer: PointerAnswer)
 	/// Follows the page's light or dark preference.
 	func follow(_ preference: Appearance)
-	/// Starts the drag of files over: the document's bridge started or ended.
-	func resetFileDrag()
-	/// Takes the files a shown page offers for the drag it starts now.
-	func offer(_ files: [DraggedFile])
-	/// Takes the page's answer to the app's ask numbered `ask` for a file's address.
-	func answerDownload(ask: Int, url: String?)
+	/// Tells the window's drag of files what the page said of it.
+	func follow(_ fileDrag: FileDragChange)
 	/// Finds again where Back and Forward go: the page's history moved.
 	func historyMoved()
 	/// The Pi stopped answering: the window asks its directory of Pis anew.
 	func piStoppedAnswering()
+}
+
+/// What the page said of the files a drag carries out of it (FileDrag.swift).
+enum FileDragChange: Equatable {
+	/// The document's bridge started or ended: what it offered or was asked goes with it.
+	case reset
+	/// A shown page offers `files` for the drag it starts now.
+	case offered([DraggedFile])
+	/// The page's answer to the app's ask numbered `ask` for a file's address, or none.
+	case answered(ask: Int, url: String?)
 }
 
 /// How a navigation of the page failed, as WebKit tells it.
@@ -145,6 +149,9 @@ final class PageModel: SignInGroup.Member {
 	/// The app's messages to the page.
 	@ObservationIgnored private let outbox: BridgeOutbox
 	/// The web view and the window, held weakly: they hold this model.
+	///
+	/// The one rule for a view that went (the window closed, its page released): what the page still tells (its
+	/// navigations, its bridge's messages, a script's end) changes nothing, and the turn's steps fail.
 	@ObservationIgnored private weak var view: (any PageView)?
 
 	isolated deinit {
@@ -165,7 +172,7 @@ final class PageModel: SignInGroup.Member {
 	}
 
 	/// Gives the model its view, which it follows from now on.
-	func show(in view: any PageView) {
+	func attach(_ view: any PageView) {
 		self.view = view
 	}
 
@@ -251,10 +258,12 @@ final class PageModel: SignInGroup.Member {
 		outbox.sendNavigate(to: "/")
 	}
 
-	/// The window's safe areas were measured (the outbox has them already).
+	/// The window's safe areas were measured as `areas`: the page gets them (also with no run going on), and a window
+	/// measuring loads its route.
 	///
 	/// No run, no route loaded (a closed window's late measurement): the next run loads it.
-	func measured() {
+	func measured(_ areas: SafeAreas) {
+		outbox.update(areas)
 		if case .measuring = state, pending == nil { return }
 		apply(.measured)
 	}
@@ -263,6 +272,7 @@ final class PageModel: SignInGroup.Member {
 
 	/// A navigation of the main frame started.
 	func navigationStarted() {
+		guard view != nil else { return }
 		// A reload waiting is the crashed document's: once another navigation started, its route (query and fragment
 		// too) loads instead. WebKit starts no reload after a navigation stopped (measured: no request, the page loading
 		// for good), and the history entry may change.
@@ -274,8 +284,9 @@ final class PageModel: SignInGroup.Member {
 
 	/// A new document committed.
 	func committed() {
+		guard let view else { return }
 		// By the history's entry: the address WebKit names may be a load's not yet committed.
-		let document = view?.address.map { PageRoute.sameOrigin($0, state.origin) } ?? false
+		let document = view.address.map { PageRoute.sameOrigin($0, state.origin) } ?? false
 		apply(.committed(document: document, settled: true))
 	}
 
@@ -290,11 +301,12 @@ final class PageModel: SignInGroup.Member {
 
 	/// A navigation failed (`failure`).
 	func failed(_ failure: PageFailure) {
+		guard let view else { return }
 		switch failure {
 		case .processEnded:
 			// A sign-in's load ends with its process; a page's document is gone, not shown (a `ready` it said during a
 			// navigation would show it).
-			if state.isSigningIn { apply(.navigationEnded(settled: view?.isLoading != true)) }
+			if state.isSigningIn { apply(.navigationEnded(settled: !view.isLoading)) }
 			apply(.crashed)
 		case .beforeCommit(let error):
 			navigationFailed(lost: Self.unreachable(error))
@@ -308,30 +320,32 @@ final class PageModel: SignInGroup.Member {
 	/// The page's address changed (also within a document): its route is the latest the window knew, and the history
 	/// may have moved.
 	func addressChanged() {
+		guard let view else { return }
 		if let route { lastRoute = route }
-		view?.historyMoved()
+		view.historyMoved()
 	}
 
 	/// Takes a message of the page's bridge (from the main frame on the Pi's origin only, HostBridge.swift).
 	func take(_ message: PageMessage) {
+		guard let view else { return }
 		switch message {
 		case .hello(let preference):
 			// A document's bridge starts: what the one before offered or was asked goes with it.
-			view?.resetFileDrag()
-			view?.follow(preference)
+			view.follow(.reset)
+			view.follow(preference)
 			apply(.hello)
 		case .foreignHello: apply(.foreignHello)
-		case .appearance(let preference): view?.follow(preference)
+		case .appearance(let preference): view.follow(preference)
 		case .bye:
-			view?.resetFileDrag()
+			view.follow(.reset)
 			apply(.bye)
 		case .ready(let sequence): apply(.ready(sequence: sequence))
 		case .pointer(let sequence, let ask, let control):
-			if state.takesAnswers(sequence) { view?.take(PointerAnswer(ask: ask, control: control)) }
+			if state.takesAnswers(sequence) { view.take(PointerAnswer(ask: ask, control: control)) }
 		case .signedOut(let sequence): apply(.signedOut(sequence: sequence))
-		case .route: view?.historyMoved()
-		case .drag(let files): if state.isShown { view?.offer(files) }
-		case .download(let ask, let url): view?.answerDownload(ask: ask, url: url)
+		case .route: view.historyMoved()
+		case .drag(let files): if state.isShown { view.follow(.offered(files)) }
+		case .download(let ask, let url): view.follow(.answered(ask: ask, url: url))
 		}
 	}
 
@@ -345,12 +359,8 @@ final class PageModel: SignInGroup.Member {
 		return PageRoute.route(of: url)
 	}
 
-	/// Tells the state how a bridge script ended, while the window's view is there; a failure while the web view has no
-	/// address is the page's process's end, which `crashed` tells (WebKit clears the address before it fails the
-	/// scripts).
-	///
-	/// A script that ends after the view went (the window closed or switched away, its page released meanwhile) is no
-	/// outcome of a page the window shows.
+	/// Tells the state how a bridge script ended; a failure while the web view has no address is the page's process's
+	/// end, which `crashed` tells (WebKit clears the address before it fails the scripts).
 	private func scriptEnded(_ outcome: BridgeOutbox.ScriptOutcome) {
 		guard let view else { return }
 		switch outcome {
@@ -371,7 +381,7 @@ final class PageModel: SignInGroup.Member {
 
 	/// Whether a failed load means the Pi is gone: it could not be reached, as the Windows app's `Unreachable` (not a
 	/// load the page or the app cancelled, not a load the Pi answered, a redirect loop included).
-	static func unreachable(_ error: any Error) -> Bool {
+	private static func unreachable(_ error: any Error) -> Bool {
 		let error = error as NSError
 		return error.domain == NSURLErrorDomain && unreachableCodes.contains(error.code)
 	}
@@ -383,17 +393,20 @@ final class PageModel: SignInGroup.Member {
 
 	// MARK: - The table
 
-	/// Moves the window's state with `event` and runs what that transition asks for: the table's events in, as the
-	/// model derives them (and the shared traces give them, ConformanceTests.swift).
+	/// Moves the window's state with `event` and runs what that transition asks for.
+	///
+	/// Internal for the shared traces (ConformanceTests.swift), which feed the table's events as the model derives
+	/// them and compare the effects.
 	///
 	/// - Returns: The effects the transition asked for, run (not those of the events they led to).
 	@discardableResult func apply(_ event: WindowState.Event) -> [WindowState.Effect] {
 		let before = state
 		var next = machine
-		let effects = next.take(event)
+		var effects = next.take(event)
 		// Within this transition: a `hello` on its way as the bridge falls silent can no longer fail, and is delivered
-		// (which leads to no effect), before anything follows the state.
-		if followBridge(next.state) { _ = next.take(.delivered) }
+		// before anything follows the state.
+		let silenced = followBridge(next.state)
+		if silenced { effects += next.take(.delivered) }
 		// Each new state in the system log (Logger+Pi.swift), its debug line public: what AppTests' LaunchTests times,
 		// and what whoever develops the app reads
 		// (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
@@ -426,13 +439,13 @@ final class PageModel: SignInGroup.Member {
 		}
 		view?.show(state, changed: state != before)
 		for effect in effects {
-			run(effect)
+			execute(effect)
 		}
 		return effects
 	}
 
 	/// Runs `effect` of the transition just made: at once, or in the current run's task group.
-	private func run(_ effect: WindowState.Effect) {
+	private func execute(_ effect: WindowState.Effect) {
 		switch effect {
 		case .open, .load, .reload:
 			// With no run going on (the window gone, its model still held) a load waits for the next run; a sign-in's
@@ -499,17 +512,17 @@ final class PageModel: SignInGroup.Member {
 		case .open(let origin):
 			view?.load(
 				URLRequest(
-					url: origin.appending(path: PageRoute.signedInPath),
+					url: PageRoute.signInDocument(on: origin),
 					timeoutInterval: CommandChannel.timeout / .seconds(1)))
 		case .load(let origin, let route):
-			view?.load(PageRoute.address(of: route, on: origin))
+			view?.load(URLRequest(url: PageRoute.address(of: route, on: origin)))
 		case .reload(let origin, let route):
 			// The current address only if it is one of the Pi's pages: after a crash before the route's document
 			// committed it is still the sign-in's, whose load the decider cancels now.
 			if let url = view?.address, PageRoute.isPage(url, of: origin) {
 				view?.reload()
 			} else {
-				view?.load(PageRoute.address(of: route, on: origin))
+				view?.load(URLRequest(url: PageRoute.address(of: route, on: origin)))
 			}
 		default:
 			break
@@ -560,7 +573,12 @@ final class PageModel: SignInGroup.Member {
 		case .ask:
 			(try? await connection.origin()).map { .connected(origin: $0) } ?? .noPi
 		case .check(let origin):
-			.checked(checked(await PageSignIn.checkKept(on: origin, in: signInPage)))
+			// No page, no check: a view that went changes nothing.
+			if let page = signInPage {
+				.checked(checked(await PageSignIn.checkKept(on: origin, in: page)))
+			} else {
+				nil
+			}
 		// The wait is `Pending.wait`'s, numbered, the redeem the window's turn's; the rest are done at once.
 		case .wait, .redeem, .open, .load, .reload, .hello, .giveAgain:
 			nil
@@ -579,18 +597,8 @@ final class PageModel: SignInGroup.Member {
 
 	// MARK: - The window's turn among the Pi's windows signing in
 
-	/// The page whose document of `/_p4/signed-in` the window's turn signs in: the view, held while a step runs in it;
-	/// none once it went (each step fails).
-	var signInPage: any PageSignIn.Evaluator { view ?? NoPage() }
-
-	/// The page of a view that went: every script fails.
-	private struct NoPage: PageSignIn.Evaluator {
-		struct Gone: Error {}
-
-		func evaluate(_ script: String, arguments: sending [String: Any]) async throws -> Any? {
-			throw Gone()
-		}
-	}
+	/// The page whose document of `/_p4/signed-in` the window's turn signs in: the view, while it is there.
+	var signInPage: (any PageSignIn.Evaluator)? { view }
 
 	/// Whether the sign-in `ticket` names still counts: no sign-in anew, a run going on.
 	func counts(_ ticket: SignInGroup.Ticket) -> Bool {

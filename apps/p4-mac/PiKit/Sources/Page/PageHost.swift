@@ -16,10 +16,11 @@ final class PageHost {
 	/// The Pi's own data store.
 	let store: WKWebsiteDataStore
 	let bridge: HostBridge
-	let navigation: PageNavigation
+	private let navigation: PageNavigation
 	let dialogs = PageDialogs()
-	/// The model told what happens to the page, held weakly: it outlives no window.
-	private weak var model: PageModel?
+	/// The model told what happens to the page, held strongly: it holds nothing of the host, and lives as long as the
+	/// page.
+	private var model: PageModel?
 	/// The page's navigations followed for its life (`follow`).
 	private var follower: Task<Void, Never>?
 
@@ -45,7 +46,7 @@ final class PageHost {
 	/// and its address.
 	func tell(_ model: PageModel) {
 		self.model = model
-		bridge.onMessage = { [weak model] message in model?.take(message) }
+		bridge.onMessage = { message in model.take(message) }
 		follower = Self.follow(page, for: self)
 		followAddress()
 	}
@@ -119,14 +120,11 @@ final class PageHost {
 		}
 	}
 
-	/// The address of the document the page shows, moves inside it included: its history's current entry's.
-	var address: URL? {
-		page.backForwardList.currentItem?.url
-	}
-
-	/// The item of the page's history that is `offset` items from the current one (-1 behind, 1 ahead), if any.
-	func item(_ offset: Int) -> WebPage.BackForwardList.Item? {
-		page.backForwardList[offset]
+	/// Has the page's dialogs and its navigation decider trust what `state` names, and nothing else.
+	func trust(_ state: WindowState) {
+		let trusted = state.trustedOrigin
+		if dialogs.origin != trusted { dialogs.origin = trusted }
+		navigation.allowed = state.navigations
 	}
 }
 

@@ -1,7 +1,7 @@
 // A window's page model (PageModel.swift) with stand-ins around it and no WebKit or window: its Pi (StandInView.swift),
 // its page, its bridge's outbox to a page that runs the scripts (StandInPage.swift), and the runs the test starts, all
-// ended with the test (`end()`). The page's navigations and messages reach the model as PageHost.swift and HostBridge.swift
-// tell them, from the test.
+// ended with the test (`end()`). The page's navigations and messages reach the model as PageHost.swift and
+// HostBridge.swift tell them, from the test.
 
 import Foundation
 import Testing
@@ -29,7 +29,7 @@ final class WindowUnderTest {
 		if measured { outbox.update(SafeAreas()) }
 		model = PageModel(
 			machine ?? WindowMachine(route: route), connection: pi.connection, storeID: pi.store, outbox: outbox)
-		model.show(in: view)
+		model.attach(view)
 		view.pointerOutbox = outbox
 	}
 
@@ -107,8 +107,7 @@ final class WindowUnderTest {
 	/// The window's safe areas are measured.
 	func measure() {
 		view.isMeasured = true
-		outbox.update(SafeAreas())
-		model.measured()
+		model.measured(SafeAreas())
 	}
 
 	/// The page's bridge says `message`.

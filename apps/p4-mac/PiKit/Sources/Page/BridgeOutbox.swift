@@ -1,14 +1,14 @@
 // The app's messages to the page (ERNDL-1474; the wire format: HostBridgeWire.swift), numbered and in order, over the
 // page that runs their scripts (HostBridge.swift gives WebKit's). A message carrying values reads the window's latest
-// as it runs, so values that change faster than the page runs scripts (each frame of a live resize) go out once, not
-// as a queue of stale ones the page would work through after the window stopped. The page says `hello` as its bridge
+// as it runs, so values that change faster than the page runs scripts (each frame of a live resize) go out once, not as
+// a queue of stale ones the page would work through after the window stopped. The page says `hello` as its bridge
 // starts and the app answers with its own (`sendHello()`), also after each commit; when to uncover is the window's
-// state's (WindowState.swift). Each message is a script run in the page, one after the other in the order sent: a pointer given
-// again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello` (ERNDL-1474,
-// section 4, the host's rule 4).
+// state's (WindowState.swift). Each message is a script run in the page, one after the other in the order sent: a
+// pointer given again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello`
+// (ERNDL-1474, section 4, the host's rule 4).
 //
-// The window's model (PageModel.swift) drives the outbox as its table says: the Pi's origin it trusts, whether it speaks,
-// and the app's `hello`, whose number it gives the table.
+// The window's model (PageModel.swift) drives the outbox as its table says: the Pi's origin it trusts, whether it
+// speaks, and the app's `hello`, whose number it gives the table.
 
 import CoreGraphics
 
@@ -127,8 +127,9 @@ final class BridgeOutbox {
 		nextPointer = nil
 		nextOver = nil
 		waitingValues = nil
-		defer { isHelloInFlight = false }
-		return isHelloInFlight
+		let owed = isHelloInFlight
+		isHelloInFlight = false
+		return owed
 	}
 
 	/// Takes the window's values: the first are kept for the next `hello`, which carries them (no document has heard

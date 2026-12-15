@@ -50,8 +50,10 @@ import Testing
 		for (index, step) in try #require(object["steps"] as? [[String: Any]]).enumerated() {
 			let event = try #require(step["event"] as? [String: Any])
 			// Measured when the trace says: at `measured`, or before a sign-in step's result that says so. The app
-			// gives the outbox its values as the window is measured (`PiWindowModel.measured(_:)`).
+			// gives the outbox its values as the window is measured (`PageModel.measured(_:)`); the trace's own event
+			// is the table's.
 			if event["kind"] as? String == "measured" || event["measured"] as? Bool == true { window.measure() }
+			// The outbox's latest number is the latest `hello`'s: the window traces change no values.
 			let effects = window.model.apply(try Self.windowEvent(event, latest: window.outbox.sequence))
 			let expected = try #require(step["effects"] as? [[String: Any]]).map { effect in
 				Effect(kind: try #require(effect["kind"] as? String), route: effect["route"] as? String)
@@ -141,20 +143,23 @@ import Testing
 
 	// MARK: - The window
 
-	/// The window's page model as the traces run it: no view and no run (an effect that takes time is not run, a load
-	/// waits), its bridge's outbox with no page, so what went out is told by the numbers: each `hello` the model says
-	/// takes the outbox's next one, and only the values the host changes take others.
+	/// The window's page model as the traces run it: a stand-in view and no run (an effect that takes time is not run,
+	/// a load waits), its bridge's outbox with no page, so what went out is told by the numbers: each `hello` the model
+	/// says takes the outbox's next one, and only the values the host changes take others.
 	@MainActor private final class Window {
 		/// The app's messages to the page, which has none here.
 		let outbox = BridgeOutbox()
 		/// The page's model.
 		let model: PageModel
+		/// The window's view, which the model holds weakly.
+		private let view = StandInView(StandInPi())
 		/// Whether the window has its values.
 		private var isMeasured = false
 
 		/// The window in `machine`, not measured yet.
 		init(_ machine: WindowMachine) {
 			model = PageModel(machine, connection: StandInConnection(), storeID: UUID(), outbox: outbox)
+			model.attach(view)
 		}
 
 		/// Gives the outbox the window's values, if it had none: the first carry no number.
@@ -325,27 +330,26 @@ import Testing
 		///
 		/// - Throws: `FixtureError` for an event the app does not know.
 		func take(_ event: [String: Any]) throws -> [Sent] {
-			var sent: [Sent] = []
+			let kind = try #require(event["kind"] as? String)
+			guard kind != "values-changed" else {
+				values.insets.top += 1
+				window.outbox.update(values)
+				// Whether they went out is the outbox's own rule on `isSpeaking` (BridgeOutboxTests); the traces check
+				// what the window has it speak.
+				return window.outbox.isSpeaking ? [Sent(kind: "values", sequence: window.outbox.sequence)] : []
+			}
 			let hellos = try window.hellos {
-				switch try #require(event["kind"] as? String) {
+				switch kind {
 				case "page":
 					guard case .message(let message) = PageMessage.read(try #require(event["message"])) else { break }
 					window.model.take(message)
 				case "commit":
 					window.model.apply(.committed(document: true, settled: true))
-				case "values-changed":
-					values.insets.top += 1
-					window.outbox.update(values)
-					// Whether they went out is the outbox's own rule on `isSpeaking` (BridgeOutboxTests); the traces
-					// check what the window has it speak.
-					if window.outbox.isSpeaking { sent.append(Sent(kind: "values", sequence: window.outbox.sequence)) }
-				case let kind:
+				default:
 					throw FixtureError(description: "an event the app does not know: \(kind)")
 				}
 			}
-			return hellos.filter { hello in !sent.contains { $0.sequence == hello } }.map {
-				Sent(kind: "hello", sequence: $0)
-			} + sent
+			return hellos.map { Sent(kind: "hello", sequence: $0) }
 		}
 	}
 }

@@ -95,12 +95,18 @@ they need no Screen Recording. Which process macOS asks Accessibility for is not
 How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app follows the same rules):
 
 - A behaviour is tested in the lowest layer that can show it: the page's side in p4's browser tests, the app's logic in
-  `PiKit` without the pointer (its windows open briefly), the rest in the UI tests.
+  `PiKit` without the pointer (its windows open briefly), the rest in the UI tests. The window's decisions (signing
+  in, covering until `ready`, recovery, the runs) are `PageModel`'s, tested over a stand-in view with no WebKit and no
+  window (`PageModelTests`, `SignInGroupTests`); `PiWindowModelTests` keeps what needs WebKit (its navigations, the
+  real sign-in scripts, the decider, the dialogs), with the test answering for the page's bridge.
+- No unit test waits for WebKit to paint: what the app draws, and p4's real page bridge saying `ready` once a frame is
+  on screen, are the UI tests' (`testThePageLoadsThroughTheSocketAndReplacesTheCoverOnceReady`,
+  `testTheEmptyPartOfTheTopBarDragsTheWindowAndThePagesControlsThereDoNot`).
 - No test modes: tests use only what a person or the platform has (user defaults, system settings, put back
   afterwards).
 - Tests read what the page shows through accessibility, and use real input.
-- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel and serves the host
-  bridge's shared stand-in page.
+- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel, p4's sign-in and the
+  page's documents.
 - Measured values are never hardcoded: the bar's height is read from the window.
 - A wait on the test's task (`until`, `Until.swift`) has no deadline of its own: Swift Testing's
   `.timeLimit(.minutes(1))` on the suites that wait bounds each test and cancels it, which records what it still waited
@@ -466,7 +472,7 @@ The bar's first item, after the window buttons and before the switcher, is Back 
 one group of two buttons (`PageHistory.swift`, with the History menu and the mouse's side buttons), always shown and
 disabled where there is nowhere to go. They move the window's page through its history inside its Pi, the person's Back
 that a browser's button gives, which p4's page already follows (an open sheet closes first): WebKit's back-forward list,
-one item at a time as WebKit's own Back, but only to a page of the Pi on its origin now (`PageHistory.swift`,
+one item at a time as WebKit's own Back, but only to a page of the Pi on its origin now (`PageRoute.isPage`,
 `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list, which never says `ready`: Back stops
 there, as what lies behind is a sign-in before's (a Pi started again on another port, or a signed-out document that
 WebKit's back-forward cache would bring back still signed out). Only while the page is shown: covered (signing in,
@@ -497,7 +503,7 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
 - A page switched away from ends with its requests to its Pi, each bounded: within 5 s. A silent Pi keeps a model and an
   empty page that long; a Pi that answers its socket but not HTTP keeps its small sign-in page's process (about 30 MB)
   that long. One waiting for another window's sign-in goes at once: the windows of a Pi share one sign-in in flight
-  (`SignInFlight.swift`); the page that posts it stays until its post ends.
+  (`SignInGroup.swift`); the page that posts it stays until its post ends.
 - The app starts only the default Pi; a stopped named Pi's cover shows the command that starts it.
 - The directory knows a Pi changed only at its refreshes (the app becoming active, a menu opening, its own start, a
   window whose Pi stopped answering): a Pi started or stopped in Terminal while the app stays in front shows at the
@@ -539,15 +545,20 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
   with `PiAppDelegate.swift`, the loggers (`Logger+Pi.swift`) and what the app's parts observe (`Observers.swift`) at
   the root. The tests mirror the areas, plus `Support/` (helpers several test files share) and `Scripts/` (tests of
   `scripts/`). The files that need no UI (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`,
-  `BridgeOutbox.swift`, `PagePointer.swift`, `PageRoute.swift`, `PageSignIn.swift`, `ChildProcess.swift`, `CommandChannel.swift`,
-  `LocalSocket.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `Pi.swift`, `PiConnection.swift`, `PiDataStore.swift`,
-  `PiDirectoryState.swift`, `Quarantine.swift`,
-  `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit,
-  WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. The window's states (`WindowState.swift`) are
-  ERNDL-1474's "The window's states" with ERNDL-1185's recovery, shared with the Windows app and checked against the
+  `BridgeOutbox.swift`, `PagePointer.swift`, `PageRoute.swift`, `PageSignIn.swift`, `ChildProcess.swift`,
+  `CommandChannel.swift`, `LocalSocket.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `Pi.swift`,
+  `PiConnection.swift`, `PiDataStore.swift`, `PiDirectoryState.swift`, `Quarantine.swift`, `Runtime.swift`,
+  `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or
+  Sparkle and stay nonisolated, a rule reviews hold. Two import no UI either but are `@MainActor`, the window's actor:
+  `PageModel.swift` (the window's table run over a `PageView`: what the window does, testable without WebKit) and
+  `SignInGroup.swift` (a Pi's windows signing in); their run's tasks call back into them, which a nonisolated class
+  could not. `PageHost.swift` is the WebKit side of the page (the `WebPage`, its navigations mapped to `PageModel`'s
+  events), and `PiWindowModel.swift` composes the two and follows the window. The window's states (`WindowState.swift`)
+  are ERNDL-1474's "The window's states" with ERNDL-1185's recovery, shared with the Windows app and checked against the
   traces of `apps/p4/plugins/host-bridge/spec/reference-window.ts`; the bridge's wire format is
-  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its shared stand-in page and conformance cases
-  from `apps/p4/plugins/host-bridge/spec/fixture/`. Each file says what it is for in its first comment.
+  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its conformance cases from
+  `apps/p4/plugins/host-bridge/spec/fixture/`, run through `PageModel`. Each file says what it is for in its first
+  comment.
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog), the
   UI tests (`UITests/`) and the packaged app's tests (`AppTests/`). Swift Package Manager alone builds no app bundle
   and runs no UI tests. Its build settings are all in `Config/*.xcconfig`, its folders are synchronized with the disk,

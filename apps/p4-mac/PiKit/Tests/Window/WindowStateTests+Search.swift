@@ -209,6 +209,9 @@ extension WindowStateTests.Search {
 		case theLatestHelloExactly
 		/// The number a state awaits changes only to the one the app said, or to none (`Event.said`).
 		case theAwaitedNumberComesOnlyFromSaid
+		/// A `hello` that ran or can no longer fail asks for nothing: the window model takes it also inside another
+		/// transition (the bridge falling silent), whose effects come first (`Event.delivered`).
+		case deliveredAsksForNothing
 
 		// MARK: The bridge
 
@@ -461,6 +464,8 @@ extension WindowStateTests.Search {
 					default: from.latestHello
 					}
 				return to.latestHello == expected
+			case .deliveredAsksForNothing:
+				return event != .delivered || effects.isEmpty
 			case .theAwaitedNumberComesOnlyFromSaid:
 				let said: Int? = if case .said(let hello) = event { hello } else { nil }
 				return [nil, said, from.awaitedNumber].contains(to.awaitedNumber)

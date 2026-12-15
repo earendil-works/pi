@@ -1,6 +1,6 @@
 // The host bridge's shared fixture (ERNDL-1474, section 8), in the page side's folder of this checkout: the conformance
-// cases every host runs (`conformance.json`: ConformanceTests.swift). Its stand-in page (p4's real page bridge, which says
-// `ready` once a frame is on screen) is the page side's to test; the app's own rendering is the UI tests' (README
+// cases every host runs (`conformance.json`: ConformanceTests.swift). Its stand-in page (p4's real page bridge, which
+// says `ready` once a frame is on screen) is the page side's to test; the app's own rendering is the UI tests' (README
 // "Test"): no unit test here waits for WebKit to paint.
 
 import Foundation

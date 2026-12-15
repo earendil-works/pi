@@ -1,13 +1,14 @@
 // The window's page of a Pi (PiPage.swift) in a real window showing a stand-in Pi (the test answers for the page's
-// bridge: `ready`, so nothing waits for WebKit to paint), through the app's dispatch: the page is an accessibility target while it
-// is shown, and not while the cover is up (a `hello` in another version), as it is no target for the pointer then; once
-// it is shown again, it is one again. No key down, modifier or key release made while the page is covered reaches it,
-// also after it focused a field and with another web view (another data store's, as a docked Web Inspector's) first in
-// the window; the keys before and after do. The cover (WindowCover.swift) is drawn in the page's light or dark
-// preference. Each page is given its Pi through a directory of its own, listing the stand-in Pi, not through anything
-// the process shares (two tests setting a user default at once would overwrite each other's); in `OnScreen`, as the
-// real windows take the keyboard and the accessibility client's attention. A page passes the directory's refreshPis on
-// to its model, which asks it when the page's Pi does not answer. Only the default Pi's page gets the app's start.
+// bridge: `ready`, so nothing waits for WebKit to paint), through the app's dispatch: the page is an accessibility
+// target while it is shown, and not while the cover is up (a `hello` in another version), as it is no target for the
+// pointer then; once it is shown again, it is one again. No key down, modifier or key release made while the page is
+// covered reaches it, also after it focused a field and with another web view (another data store's, as a docked Web
+// Inspector's) first in the window; the keys before and after do. The cover (WindowCover.swift) is drawn in the page's
+// light or dark preference. Each page is given its Pi through a directory of its own, listing the stand-in Pi, not
+// through anything the process shares (two tests setting a user default at once would overwrite each other's); in
+// `OnScreen`, as the real windows take the keyboard and the accessibility client's attention. A page passes the
+// directory's refreshPis on to its model, which asks it when the page's Pi does not answer. Only the default Pi's page
+// gets the app's start.
 
 import AppKit
 import Foundation
@@ -214,7 +215,7 @@ extension OnScreen {
 		}
 
 		@Test func aPageAsksTheDirectoryThroughItsModelWhenItsPiDoesNotAnswer() async throws {
-			// That it asks once per wait is PiWindowModelTests'.
+			// That it asks once per wait is PageModelTests'.
 			let folder = try temporaryDirectory()
 			defer { try? FileManager.default.removeItem(at: folder) }
 			let source = StandInSource(

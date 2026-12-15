@@ -4,13 +4,13 @@
 // gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every other request
 // with an empty document, as a p4 whose page has not rendered yet would look to the app, which records the sign-in it
 // read at its start (`window.signInAtStart`, as p4's page head reads it); and (`/cut`: the start of one, then the
-// connection reset; `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the rest;
-// `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a document that
-// alerts as it starts), recording each document's path and each sign-in it was asked about. Its answers can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional;
-// `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts, the first ones let through by
-// `letRedeemsThrough`; `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the channel's owner links), its pages made
-// unreachable (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's
-// (`answerStarting`).
+// connection reset; `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the
+// rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a
+// document that alerts as it starts), recording each document's path and each sign-in it was asked about. Its answers
+// can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional; `holdSignInDocument`,
+// that one alone; `holdRedeems`, the owner links' posts, the first ones let through by `letRedeemsThrough`;
+// `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the channel's owner links), its pages made unreachable
+// (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's (`answerStarting`).
 
 import AppKit
 import Darwin
