@@ -13,9 +13,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { hotSwapRun } from "../src/api/v1/testing/hot-swap/probe.ts";
 import { assertClean } from "./hot-swap-built-ins.ts";
+import { eventually } from "./until.ts";
 
 /** A test plugin of `test/plugins`. */
 const testPlugin = (name: string) => fileURLToPath(new URL(`plugins/${name}/`, import.meta.url));
@@ -207,6 +208,53 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 			},
 		);
 	}
+
+	it("lists a failure the page's publication and its client both report once", BUILDS, async () => {
+		// The page as the first step hands it, for the apply below to wait on its client's report.
+		let opened: OpenedPage | undefined;
+		const report = await hotSwapRun(
+			{
+				lane: "idle",
+				kinds: ["web"],
+				plugins: [testPlugin("hot-swap-sample")],
+				applies: 1,
+				edit: throwing("setup", 1),
+				afterStep: async (page) => {
+					opened = page;
+				},
+				// The publication names the plugin the page's client reports too (a publication names build failures only),
+				// once the client reported: both reports are read for the same step.
+				targets: async (server) => {
+					const apply = server.apply.bind(server);
+					server.apply = async (ctx) => {
+						const errors = opened!.browser.errors.length;
+						const result = await apply(ctx);
+						await eventually(
+							() => opened!.browser.errors.length,
+							(count) => count > errors,
+						);
+						const failed = { plugin: "hot-swap-sample", error: new Error("setup throws") };
+						const steps = result.steps.map((step) => ({
+							...step,
+							hosts: step.hosts.map((host) =>
+								step.name === "web" && host.kind === "reloaded"
+									? { ...host, report: { ...host.report, failed: [...host.report.failed, failed] } }
+									: host,
+							),
+						}));
+						return { ...result, steps };
+					};
+					return [];
+				},
+			},
+			context,
+		);
+		assert.deepEqual(
+			report.applyFailures.map((line) => line.split(":").slice(0, 3).join(":")),
+			["apply 1: page: hot-swap-sample"],
+			report.text,
+		);
+	});
 
 	it("rejects a run that applies nothing", BUILDS, async () => {
 		await assert.rejects(

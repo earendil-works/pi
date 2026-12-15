@@ -96,7 +96,7 @@ export type HotSwapRunOptions = Omit<HotSwapProbeOptions, "plugins"> & {
 	readonly edit?: (file: FacetFile, gen: number, source: string) => string;
 	readonly alone?: readonly string[];
 	readonly afterStep?: (page: OpenedPage, step: string) => Promise<void>;
-	/** Where the run makes its folders (copies, the project's folder, snapshots): the system's temporary folder by default. */
+	/** Where the run makes its folders (copies, the project's folder, snapshots): the system's temporary one by default. */
 	readonly temp?: string;
 };
 
@@ -400,6 +400,8 @@ class ProbeRun {
 	readonly #originals = new Map<string, string>();
 	/** The plugins removed: none of their generations may live. */
 	readonly #removed = new Set<string>();
+	/** The failures recorded, by step, host and plugin (`#failed`): each once. */
+	readonly #recorded = new Set<string>();
 	/** What a stopped run could not place, for its report. */
 	readonly #notAdopted: string[] = [];
 	#snapshots = 0;
@@ -471,7 +473,7 @@ class ProbeRun {
 			const failures = host.kind === "web" ? await heap.failures(0) : [];
 			const lost = wanted.filter((file) => !runs(states, file, 0)).map((file) => `${host.name} ${keyOf(file)}#0`);
 			if (failures.length > 0 || lost.length > 0) {
-				this.applyFailures.push(...failures.map((failure) => `first load: page: ${failure.text}`));
+				this.#failed("first load", "page", outcomeOf(failures));
 				return this.#stop("first load", lost);
 			}
 		}
@@ -536,10 +538,19 @@ class ProbeRun {
 		await idle(page);
 	}
 
-	/** Records every failure of `outcome` on `host`: its whole host once, else each plugin it kept, whatever was edited. */
+	/**
+	 * Records every failure of `outcome` on `host`: its whole host once, else each plugin it kept, whatever was edited;
+	 * one entry per step, host and plugin however many reports name it (the page's publication and its client both may).
+	 */
 	#failed(step: string, host: HostProbe["name"], outcome: Outcome): void {
-		if (outcome.whole !== undefined) this.applyFailures.push(`${step}: ${host}: the whole host: ${outcome.whole}`);
-		for (const [plugin, why] of outcome.plugins) this.applyFailures.push(`${step}: ${host}: ${plugin}: ${why}`);
+		const record = (what: string, why: string) => {
+			const key = `${step}\u0000${host}\u0000${what}`;
+			if (this.#recorded.has(key)) return;
+			this.#recorded.add(key);
+			this.applyFailures.push(`${step}: ${host}: ${what}: ${why}`);
+		};
+		if (outcome.whole !== undefined) record("the whole host", outcome.whole);
+		for (const [plugin, why] of outcome.plugins) record(plugin, why);
 	}
 
 	/**
@@ -740,11 +751,11 @@ function runs(states: readonly TokenState[], file: FacetFile, gen: number | unde
 /** The page client's failures as an outcome: an update that failed is the whole page's. */
 function outcomeOf(failures: readonly PageFailure[]): Outcome {
 	if (failures.length === 0) return CLEAN;
-	const whole = failures.find((failure) => failure.plugins === "all");
+	let whole: string | undefined;
 	const plugins = new Map<string, string>();
 	for (const failure of failures) {
-		if (failure.plugins === "all") continue;
-		for (const plugin of failure.plugins) plugins.set(plugin, failure.text);
+		if (failure.kind === "update") whole ??= failure.error;
+		else for (const { plugin, error } of failure.failed) plugins.set(plugin, error);
 	}
-	return { whole: whole?.text, plugins };
+	return { whole, plugins };
 }

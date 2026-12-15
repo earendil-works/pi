@@ -749,9 +749,9 @@ assert.deepEqual([...report.retained, ...report.applyFailures], [], report.text)
 Run it as a browser test; it collects garbage on the server, in the test's process, without a flag. The built-ins run
 under it in four browser files the runner takes like any other, and runs whenever a range changes any plugin, the
 base, Chord or Durable (the files load every built-in without importing one, so `--changed` names them for any plugin;
-`scripts/test-changes.ts`):
-`test/hot-swap-together.test.ts` and `test/hot-swap-idle.test.ts` (every built-in, all kinds), `test/hot-swap-alone.test.ts`
-(one case per built-in, sharded by the runner from its recorded timings), and its controls in
+`scripts/test-changes.ts`): `test/hot-swap-together.test.ts` and `test/hot-swap-idle.test.ts` (every built-in, all
+kinds), `test/hot-swap-alone.test.ts` (one case per built-in, sharded by the runner from its recorded timings), and its
+controls in
 `test/hot-swap-controls.test.ts` (a leak it must report on every host with its holder, a plugin in `src/`, a removal
 naming no folder, a run applying nothing, a failed first load, a kept-old failed staging on the server and on the page
 (and a rejected generation that leaked, reported with its path), a removal, a late

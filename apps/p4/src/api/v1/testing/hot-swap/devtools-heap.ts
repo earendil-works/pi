@@ -1,14 +1,20 @@
 // The page's heap and its client's failures as the hot-swap probe reads them (`hosts.ts`, `probe.ts`): garbage
 // collection, an evaluation, a heap snapshot streamed to a file, and each failure the page's Chord client reports
 // (`console.error("chord page:", error)`, Chord's page default, `packages/chord/src/web/page.ts`: the plugins a load or
-// reload kept on their old code, by name, or a whole update that failed), through a DevTools session of its own beside the test driver's (`pageSession`). Its Runtime is enabled to
-// hear those reports; what it keeps of the console is dropped before every collection.
+// reload kept on their old code, by name, or a whole update that failed), through a DevTools session of its own beside
+// the test driver's (`pageSession`). Its Runtime is enabled to hear those reports; what it keeps of the console is
+// dropped before every collection.
 
 import { createWriteStream } from "node:fs";
 import { type Browser, type PageSession, pageSession } from "../browser.ts";
 
-/** A failure the page's client reported: the plugins it kept on their old code, or `all` (its update failed). */
-export type PageFailure = { readonly plugins: readonly string[] | "all"; readonly text: string };
+/**
+ * A failure the page's client reported: the plugins it kept on their old code, each with its error, or its whole update
+ * that failed.
+ */
+export type PageFailure =
+	| { readonly kind: "plugins"; readonly failed: readonly { readonly plugin: string; readonly error: string }[] }
+	| { readonly kind: "update"; readonly error: string };
 
 /** The page's heap and its client's failures, through its own DevTools session. */
 export class DevToolsHeap {
@@ -105,11 +111,10 @@ export class DevToolsHeap {
 			objectId,
 			returnByValue: true,
 			functionDeclaration: `function () {
-				if (this.kind !== "plugins" && this.kind !== "update_failed") return null;
-				const text = this.kind === "plugins"
-					? this.failed.map((each) => each.plugin + ": " + String(each.error)).join("; ")
-					: this.kind + ": " + String(this.error);
-				return { plugins: this.kind === "plugins" ? this.failed.map((each) => each.plugin) : "all", text };
+				if (this.kind === "plugins") {
+					return { kind: "plugins", failed: this.failed.map((each) => ({ plugin: each.plugin, error: String(each.error) })) };
+				}
+				return this.kind === "update_failed" ? { kind: "update", error: String(this.error) } : null;
 			}`,
 		})) as { readonly result: { readonly value: PageFailure | null } };
 		// Another report of the client (its messages' reports, a host error) keeps no plugin from its new code.
