@@ -53,10 +53,9 @@ export const messages = codingPlugin.messages({
 		// The rail foot's things switch: what a press does.
 		showThings: "Show things",
 		hideThings: "Hide things",
-		older: (count: number) => `${count} older`,
 		nothingArchived: "Nothing archived.",
 		moreArchived: "More",
-		restore: (name: string) => `Restore ${name}`,
+		restore: "Restore",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `Delete ${name}`,
 		hiddenCount: (count: number) => `${count} disabled`,

@@ -525,7 +525,6 @@ function fixture(state: State): RailFixture {
 		// The state as named: nothing selected, the named levels open as the address opened them.
 		state: {
 			useSelected: () => false,
-			useSelectedAmong: () => false,
 			useOpening: (workspace) => (expanded.has(workspace) ? "path" : "folded"),
 		},
 		menus: railMenusOf(base),

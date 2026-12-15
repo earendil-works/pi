@@ -1,5 +1,5 @@
 // The coding rail's model (`rail-model.ts`) over its fixtures (`fixtures/rail.ts`): levels (sessions newest first, then
-// places by name; past the first few the rest "older", a working, waiting or unread one never; a fresh Pi's one session; a
+// places by name; a fresh Pi's one session; a
 // level answered again keeps its rows), things (here, then from above, each
 // in groups by kind as a place's Settings face groups them: override kinds first, the kinds of one interface under its
 // heading, a group's rows by name; how many come from above; the hidden ones apart, by name; loading, also while the
@@ -14,8 +14,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Attention, ChildRow, EpochMs, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { ReadAt } from "@earendil-works/p4/v1/sessions";
+import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
 import type { RailRow } from "../contract.web.ts";
 import {
@@ -41,7 +40,6 @@ import {
 	type LevelThings,
 	type RailInputs,
 	type RailModel,
-	RECENT,
 	railMenusOf,
 	railModelOf,
 	type ThingGroup,
@@ -70,9 +68,9 @@ function rowsIn(groups: readonly ThingGroup[]): readonly ThingRow[] {
 	return groups.flatMap((group) => group.rows);
 }
 
-/** A level's rows, in order: its sessions (the older ones too), then its places. */
+/** A level's rows, in order: its sessions, then its places. */
 function rowsOf(level: LevelModel): readonly RailRow[] {
-	return [...level.sessions, ...level.older, ...level.places];
+	return [...level.sessions, ...level.places];
 }
 
 /** Level `workspace` of `levels` as the model answers it (as a held level's component draws it). */
@@ -158,39 +156,6 @@ describe("the rail model's levels", () => {
 		const third = modelOver(fixture).level(again);
 		assert.notEqual(third, first, "another held level: its rows made again");
 		assert.equal(third.sessions[0], first.sessions[0], "an unchanged child keeps its row");
-	});
-
-	it("folds the sessions past the first few as older, never one working, waiting for someone or unread", () => {
-		/** A session child last active at `at`, asking `attention`; answered at 100, read up to `readAt` (none: unmarked). */
-		const child = (at: number, attention: Attention, readAt?: number): ChildRow => ({
-			workspace: `ws-s${at}` as WorkspaceId,
-			kind: KINDS.session,
-			name: `Session ${at}`,
-			leaf: true,
-			presence: {
-				kind: "present",
-				touchedAt: at as EpochMs,
-				attention,
-				summary: { answeredAt: 100 },
-				marks: readAt === undefined ? {} : { [ReadAt.name]: readAt },
-			},
-		});
-		// Ten sessions, the newest last. Past the first five: working, waiting, failed, unread, read, unmarked.
-		const children = [
-			child(0, "working"),
-			child(1, "needs-you"),
-			child(2, "failed"),
-			child(3, "none", 50),
-			child(4, "none", 100),
-			...[5, 6, 7, 8, 9].map((at) => child(at, "none")),
-		];
-		const rows = modelOf("empty").level(level(RAIL.pi, [RAIL.pi], { children }));
-		const ids = (list: readonly RailRow[]) =>
-			list.map((row) => (row.kind === "workspace" ? row.workspace : row.thing));
-		assert.equal(RECENT, 5);
-		assert.deepEqual(ids(rows.sessions), ["ws-s9", "ws-s8", "ws-s7", "ws-s6", "ws-s5", "ws-s3", "ws-s1", "ws-s0"]);
-		// A failed one folds: its mark stays until its next run.
-		assert.deepEqual(ids(rows.older), ["ws-s4", "ws-s2"]);
 	});
 
 	it("many rows and long names stay rows", () => {

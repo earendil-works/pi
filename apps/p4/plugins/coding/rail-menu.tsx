@@ -1,8 +1,9 @@
 // A rail row's menu (target §20, "The rail"): right click and ⋯ on a desktop, the row's sheet from ⋯ on a phone.
-// A move to a target is a link item, so it can be copied or opened elsewhere. While the menu, or a dialog it opened, is
-// open, the row holds the levels its items read, so what an item's call goes through stays held until the dialog
-// closes; closed, it holds nothing. A call answering after its menu closed closes no menu opened since. The menus are
-// the ones its `RailRowView` was given, never the app frame's: a view over a fixture has its menus too.
+// A move to a target is a link item, so it can be copied or opened elsewhere. `MenuActions` draws any line's menu (an
+// archived row's too). While the menu, or a dialog it opened, is open, a row holds the levels its items read, so what
+// an item's call goes through stays held until the dialog closes; closed, it holds nothing. A call answering after its
+// menu closed closes no menu opened since. The menus are the ones its `RailRowView` was given, never the app frame's: a
+// view over a fixture has its menus too.
 
 import { IconButton, Text } from "@earendil-works/elanor-react";
 import {
@@ -22,6 +23,7 @@ import {
 	RowList,
 	RowSheet,
 	SettingsIcon,
+	UnarchiveIcon,
 	useAction,
 	useMessages,
 	useMessageText,
@@ -30,7 +32,16 @@ import {
 	VisibilityIcon,
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	type ComponentType,
+	type Dispatch,
+	Fragment,
+	type ReactNode,
+	type SetStateAction,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { closeOf } from "./open-dialog.ts";
@@ -57,33 +68,78 @@ export function RowActions({
 	readonly menus: RailMenus;
 	readonly children: ReactNode;
 }) {
-	const [dialog, setDialog] = useState<RailDialog | undefined>(undefined);
-	// The phone's sheet open; the desktop's menus' open states are their popups' (Back closes them, and so lets go of
-	// what they hold).
-	const [open, setOpen] = useState(false);
-	const context = usePopup();
-	const more = usePopup();
+	const state = useMenuState();
 	const names = useNames();
 	const kind = names.kind(row.kind === "workspace" ? row.workspaceKind : row.thingKind);
 	// The row's head in its sheets: its icon, and its kind (a name that is its kind's title says the kind already).
 	const head = { Icon, line: kind === name ? null : kind };
-	// Held while the menu or a dialog it opened is open: what an item's call goes through stays held until it closes.
-	const held = open || context.open || more.open || dialog !== undefined;
 	const levels = menus.levelsOf(row);
-	const own = menus.source.useFacts(held ? levels.own : undefined);
-	const parent = menus.source.useFacts(held ? levels.parent : undefined);
-	const menu = held ? menus.menu(row, { own, parent }) : LOADING;
+	const own = menus.source.useFacts(state.held ? levels.own : undefined);
+	const parent = menus.source.useFacts(state.held ? levels.parent : undefined);
+	const menu = state.held ? menus.menu(row, { own, parent }) : LOADING;
+	return (
+		<MenuActions head={head} menu={menu} name={name} narrow={narrow} state={state}>
+			{children}
+		</MenuActions>
+	);
+}
+
+/**
+ * What a line's menu has open: the desktop's popups (their open states theirs: Back closes them, and so lets go of
+ * what they hold), the phone's sheet, the dialog an item opened; `held` while any is, so the line holds what its items
+ * read until it closes.
+ */
+export type MenuState = {
+	readonly context: Popup;
+	readonly more: Popup;
+	readonly sheet: boolean;
+	setSheet(open: boolean): void;
+	readonly dialog: RailDialog | undefined;
+	readonly setDialog: Dispatch<SetStateAction<RailDialog | undefined>>;
+	readonly held: boolean;
+};
+
+/** A line's menu state (see `MenuState`), nothing open at first. */
+export function useMenuState(): MenuState {
+	const [dialog, setDialog] = useState<RailDialog | undefined>(undefined);
+	const [sheet, setSheet] = useState(false);
+	const context = usePopup();
+	const more = usePopup();
+	const held = sheet || context.open || more.open || dialog !== undefined;
+	return { context, more, sheet, setSheet, dialog, setDialog, held };
+}
+
+/**
+ * `children` (a line) with `menu`, by the viewport's form: right click and ⋯ on a desktop, ⋯ opening the line's sheet
+ * (`head` its head) on a phone; the dialog an item opened beside it.
+ */
+export function MenuActions({
+	menu,
+	name,
+	head,
+	narrow,
+	state,
+	children,
+}: {
+	readonly menu: RowMenu;
+	readonly name: string;
+	readonly head: RowHead;
+	readonly narrow: boolean;
+	readonly state: MenuState;
+	readonly children: ReactNode;
+}) {
+	const { dialog, setDialog } = state;
 	const shown =
 		dialog === undefined ? null : <RailDialogView dialog={dialog} head={head} onClose={closeOf(setDialog, dialog)} />;
-	// The dialog sits beside the row, not in it: its events never reach the row's menu triggers.
+	// The dialog sits beside the line, not in it: its events never reach the line's menu triggers.
 	return (
 		<>
 			{narrow ? (
-				<PhoneActions head={head} menu={menu} name={name} onDialog={setDialog} onOpen={setOpen}>
+				<PhoneActions head={head} menu={menu} name={name} onDialog={setDialog} onOpen={state.setSheet}>
 					{children}
 				</PhoneActions>
 			) : (
-				<DesktopActions context={context} menu={menu} more={more} name={name} onDialog={setDialog}>
+				<DesktopActions context={state.context} menu={menu} more={state.more} name={name} onDialog={setDialog}>
 					{children}
 				</DesktopActions>
 			)}
@@ -343,6 +399,7 @@ const ICONS: Readonly<Record<MenuIconName, ComponentType>> = {
 	move: MoveUpIcon,
 	archive: ArchiveIcon,
 	remove: DeleteIcon,
+	restore: UnarchiveIcon,
 	hide: VisibilityOffIcon,
 	show: VisibilityIcon,
 };

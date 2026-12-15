@@ -229,8 +229,6 @@ class Selected {
 function stateOf(frame: Selected, root: WorkspaceId): RailState {
 	return {
 		useSelected: (row) => useSyncExternalStore(frame.subscribe, () => isSelected(row, frame.selected())),
-		useSelectedAmong: (rows) =>
-			useSyncExternalStore(frame.subscribe, () => rows.some((row) => isSelected(row, frame.selected()))),
 		useOpening: (workspace) => usePageSlot(RailOpenings, openingKey(root, workspace))[0] ?? "folded",
 	};
 }

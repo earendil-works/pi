@@ -124,16 +124,64 @@
 	white-space: nowrap;
 }
 
-/* An archived place or session: greyed, its name and where it is ("Fix · in Mono"); each ends in an ellipsis when
- * longer than its room, the place giving way first. */
+/* An archived place or session, laid out as a row's link (Elanor's `SideNavigation.Link`: its padding, its gap, its
+ * icon's box), so its icon and name line up with the live rows': greyed, its name and where it is ("Fix · in Mono");
+ * each ends in an ellipsis when longer than its room, the place giving way first. Not a link: it opens nothing. */
 .archived {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-control-padding-block-small);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.archivedIcon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* An archived row's end on a desktop: its time, and in the same place its Delete while the line is hovered or holds
+ * the focus. Both stay laid out (one grid cell), so the line never shifts and Delete stays reachable by Tab. */
+.archivedEnd {
+	display: grid;
+	flex: none;
+	align-items: center;
+	justify-items: end;
+}
+
+.line .archivedEnd > * {
+	grid-area: 1 / 1;
+}
+
+.archivedEnd > button,
+.line:is(:hover, :focus-within) .archivedEnd > :not(button) {
+	opacity: 0;
+}
+
+.line:is(:hover, :focus-within) .archivedEnd > button {
+	opacity: 1;
+}
+
+/* Delete in the danger colour only while pointed at: a column of red bins says nothing. */
+.archivedEnd > button:not(:hover) svg {
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* Its name and place, a "·" apart. */
+.archivedText {
 	display: flex;
 	flex: 1;
 	align-items: baseline;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
-	padding-inline: var(--semantic-dimension-space-padding-medium);
-	color: var(--semantic-color-text-secondary);
 }
 
 .archivedName,

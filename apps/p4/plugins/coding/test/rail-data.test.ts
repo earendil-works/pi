@@ -118,9 +118,7 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 			await beforeLoad(browser, COUNT_ROW_RENDERS);
 			await recordFrames(w.page);
 			await w.page.open(w.at([w.pi, w.p3]));
-			// Past the newest few, the level's sessions behind "N older": shown, every row draws.
-			await browser.wait(`document.querySelector("[data-coding-level='${w.p3}'] [data-coding-older]") !== null`);
-			await browser.click(`[data-coding-level='${w.p3}'] [data-coding-older]`);
+			// Every session of the level draws.
 			await browser.wait(`document.querySelectorAll("[data-coding-sidebar] [data-coding-row]").length === 23`);
 			const held = (await sentHolds(w.page)).map(({ contract }) => contract);
 			assert.equal(

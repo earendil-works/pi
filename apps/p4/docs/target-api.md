@@ -5909,10 +5909,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   another kind the add sheet on its make step (`AddThing`'s `start`), then "New thing…", the add sheet at the root at
   Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then the sections
   `CodingRailSections` gives, in order, a plugin's own under its title (nothing drawn that isn't in the registry). The coding plugin's Places (no title) is the tree from the root:
-  per level its sessions newest first (past the first few, "N older" after a calendar, a fold line like a group of
-  things', opens the rest below it and folds them again; a session working, waiting for someone or unread never
-  folds there; it opens by itself when the selection moves into them, and a person's close wins until the selection
-  leaves them and comes back), then its places by name
+  per level its sessions newest first (all of them), then its places by name
   (an icon, its name as a link, a fold; making there is its ⋯'s New…), each with its level
   below while expanded; with things on, then its things (living here, in groups by kind as a place's Settings face
   groups them, `groupRows` over the page's `useKindGrouping()`, given to the headless model as `RailInputs.grouping`:
@@ -5925,8 +5922,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   at the end the root's Archive, a fold line like a group of things' (its icon, "Archive", a place's fold after it)
   opening in place every archived place and session below the root that a restore brings back (`useArchived(root)`,
   section 14), the newest archived first, a page at a time with More: each its name and, where it isn't right below the root, its place ("Deploy fix · in p3", the place's own hold, one per distinct
-  place among the loaded rows), with Restore and Delete (its one question, `ConfirmSheet`) for a Move holder at that
-  place. An inert level is text, expanded by itself. Every row opens something: its link is its target by id from the
+  place among the loaded rows), drawn as a live row (its kind's icon, its name, how long ago it was archived where a
+  session's last activity shows), with a menu for a Move holder at that place: Restore and Delete (its one question,
+  `ConfirmSheet`), on ⋯ or a right click on a desktop, on ⋯ as the row's sheet on a phone; on a desktop the line's own
+  Delete too, in the time's place while the line is hovered or holds the focus. An inert level is text, expanded by itself. Every row opens something: its link is its target by id from the
   app drawing the rail (`useLinks().href`, an arrival address the page resolves by the target's `Locate` and replaces
   with its full path: one step), a thing let in its view in the app, a thing only managed its Settings face in the app
   (`~settings`). A row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press, as the row's

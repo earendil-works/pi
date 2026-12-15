@@ -1,7 +1,7 @@
 // The coding plugin's own rail section, Places (target §20, "The rail"): a contribution to `CodingRailSections` like
 // any plugin's. Rows draw through `RailRowView`, so a replaced row look applies here too.
 // The tree is plain recursion: each open level is a component holding what it draws, so a fold unmounts it and lets go
-// of it. Every fold that is no place's (a level's older sessions, the root's Archive, a level's things) is one
+// of it. Every fold that is no place's (the root's Archive, a level's things) is one
 // `FoldLine`, which toggles. The root's Archive is read only while open, as the app's list (its screen the app's, not
 // the history entry's: switching sessions keeps what More loaded and opens no new list); its rows' Restore and Delete
 // go through one hold per distinct place among the loaded rows, shared with the tree.
@@ -11,24 +11,33 @@ import type { ArchivedRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ArchiveIcon,
-	CalendarMonthIcon,
-	ConfirmSheet,
 	DeleteIcon,
 	ErrorLine,
-	UnarchiveIcon,
 	useAction,
 	useArchived,
+	useKindIcon,
 	useMessages,
 	useNames,
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
 import { type ComponentType, memo, type ReactNode, useState } from "react";
 import { type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
-import type { HeldLevel, LevelAnswer, LevelThings, RailModel, ThingGroup, ThingRow } from "./rail-model.ts";
+import { MenuActions, useMenuState } from "./rail-menu.tsx";
+import type {
+	HeldLevel,
+	LevelAnswer,
+	LevelThings,
+	RailDialog,
+	RailModel,
+	RowMenu,
+	ThingGroup,
+	ThingRow,
+} from "./rail-model.ts";
 import { RowFold } from "./rail-row-view.tsx";
 
 /** The Places section: the tree from the rail's root. */
@@ -80,7 +89,7 @@ function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 	if (archived.kind === "failed") return <ErrorLine text={archived.error} />;
 	if (archived.rows.length === 0) return <Text className={styles.quiet}>{t("nothingArchived")}</Text>;
 	return (
-		<SideNavigation.Root data-coding-archived={root}>
+		<SideNavigation.Root className={styles.nested} data-coding-archived={root}>
 			<SideNavigation.List>
 				{archived.rows.map((row) => (
 					<ArchivedItem key={row.workspace} root={root} row={row} />
@@ -106,70 +115,103 @@ function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 const INFO = ["info"] as const;
 
 /**
- * An archived row: its name, "in <place>" below the root, and Restore and Delete (the one question, `ConfirmSheet`)
- * where its place gives Move.
+ * An archived row, drawn as a live row is: its kind's icon (none for a session), its name, "in <place>" below the
+ * root, and how long ago it was archived. Where its place gives Move: its menu (Restore, Delete), and on a desktop
+ * Delete on the line too, in the time's place while the line is hovered or focused.
  */
 function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
+	const kindIcon = useKindIcon();
 	const narrow = useNarrowViewport();
+	const state = useMenuState();
 	const place = useWorkspace(row.parent, INFO);
 	const held = place.kind === "ready" ? place.held : undefined;
 	const info = held?.data.info;
 	const move = held?.can.move;
-	const action = useAction(held);
-	const [deleting, setDeleting] = useState(false);
+	const Icon = kindIcon(row.kind);
+	const kind = names.kind(row.kind);
+	const line = (
+		<span className={styles.archived}>
+			{/* A session's icon place is empty, as a live session's at rest. */}
+			<span className={styles.archivedIcon}>{row.kind === SessionWorkspace.name ? null : <Icon />}</span>
+			<span className={styles.archivedText}>
+				<span className={styles.archivedName} data-coding-archived-name="">
+					{row.name}
+				</span>
+				{row.parent === root || info === undefined ? null : (
+					<span className={styles.archivedPlace} data-coding-archived-in={row.parent}>
+						{t("archivedIn", names.place(info.kind, info.name))}
+					</span>
+				)}
+			</span>
+		</span>
+	);
+	const time = <TimeAgo at={row.archivedAt} className={styles.from} data-coding-archived-at="" />;
+	if (move === undefined)
+		return (
+			<SideNavigation.Item data-coding-archived-row={row.workspace}>
+				<div className={styles.line}>
+					{line}
+					{time}
+				</div>
+			</SideNavigation.Item>
+		);
+	const remove: RailDialog = {
+		kind: "remove",
+		name: row.name,
+		removing: "workspace",
+		remove: (ctx) => move.removeWorkspace({ workspace: row.workspace }, ctx),
+	};
+	const menu: RowMenu = {
+		kind: "ready",
+		items: [
+			{
+				id: "pi.coding.restore",
+				title: messages.message("restore"),
+				icon: "restore",
+				danger: false,
+				kind: "run",
+				run: (ctx) => move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx),
+			},
+			{
+				id: "pi.coding.remove",
+				title: messages.message("remove"),
+				icon: "remove",
+				danger: true,
+				kind: "dialog",
+				dialog: remove,
+			},
+		],
+	};
 	return (
 		<SideNavigation.Item data-coding-archived-row={row.workspace}>
-			<div className={styles.line}>
-				<span className={styles.archived}>
-					<span className={styles.archivedName} data-coding-archived-name="">
-						{row.name}
-					</span>
-					{row.parent === root || info === undefined ? null : (
-						<span className={styles.archivedPlace} data-coding-archived-in={row.parent}>
-							{t("archivedIn", names.place(info.kind, info.name))}
-						</span>
-					)}
-				</span>
-				{move === undefined ? null : (
-					<>
-						<IconButton
-							aria-label={t("restore", row.name)}
-							className={narrow ? styles.touch : undefined}
-							data-coding-restore={row.workspace}
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() =>
-								action.run((ctx) => move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx))
-							}
-						>
-							<UnarchiveIcon />
-						</IconButton>
+			<MenuActions
+				head={{ Icon, line: kind === row.name ? null : kind }}
+				menu={menu}
+				name={row.name}
+				narrow={narrow}
+				state={state}
+			>
+				{line}
+				{narrow ? (
+					time
+				) : (
+					<span className={styles.archivedEnd}>
+						{time}
 						<IconButton
 							aria-label={t("deleteArchived", row.name)}
-							className={`${styles.danger}${narrow ? ` ${styles.touch}` : ""}`}
+							className={styles.danger}
 							data-coding-delete-archived={row.workspace}
 							density="compact"
 							hierarchy="tertiary"
-							onClick={() => setDeleting(true)}
+							onClick={() => state.setDialog(remove)}
 						>
 							<DeleteIcon />
 						</IconButton>
-					</>
+					</span>
 				)}
-			</div>
-			<ErrorLine text={action.error} />
-			{deleting && move !== undefined ? (
-				<ConfirmSheet
-					act={t("removeHere")}
-					data={{ "data-coding-confirm": "" }}
-					onClose={() => setDeleting(false)}
-					onConfirm={(ctx) => move.removeWorkspace({ workspace: row.workspace }, ctx)}
-					text={t("removeWorkspace")}
-					title={t("removeTitle", row.name)}
-				/>
-			) : null}
+			</MenuActions>
 		</SideNavigation.Item>
 	);
 }
@@ -226,32 +268,12 @@ function LevelOf({ answer, model }: { readonly answer: LevelAnswer<HeldLevel>; r
 
 /** The rows of a held level (see the file's head): rendered again only for its own level's change. */
 const LevelView = memo(function LevelView({ held, model }: { readonly held: HeldLevel; readonly model: RailModel }) {
-	const { t } = useMessages(messages);
 	const level = model.level(held);
-	// One answer for the level: a click elsewhere renders it only when the selection enters or leaves its older ones.
-	const [older, setOlder] = useOlderFold(model.state.useSelectedAmong(level.older));
 	const item = (row: RailRow) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />;
 	return (
 		<SideNavigation.Root data-coding-level={level.workspace}>
 			<SideNavigation.List>
-				{/* One array, so a session crossing into or out of the newest few keeps its row (no remount). */}
-				{[
-					...level.sessions.map(item),
-					level.older.length === 0 ? null : (
-						<SideNavigation.Item key={OLDER_FOLD}>
-							<FoldLine
-								foldData={{ "data-coding-older": String(level.older.length) }}
-								greyed={false}
-								Icon={CalendarMonthIcon}
-								nameData={{ "data-coding-older-name": "" }}
-								onToggle={setOlder}
-								open={older}
-								title={t("older", level.older.length)}
-							/>
-						</SideNavigation.Item>
-					),
-					...(older ? level.older.map(item) : []),
-				]}
+				{level.sessions.map(item)}
 				{level.places.map(item)}
 				{model.showThings && held.present ? (
 					<LevelThingRows model={model} path={held.path} workspace={level.workspace} />
@@ -260,25 +282,6 @@ const LevelView = memo(function LevelView({ held, model }: { readonly held: Held
 		</SideNavigation.Root>
 	);
 });
-
-/** The older fold's key among a level's session items: `~`, which no id holds, so it never meets a row's. */
-const OLDER_FOLD = "~older";
-
-/**
- * Whether a level's older sessions show, and the person's toggle: their last choice, else whether one of them is
- * selected. The selection moving into them clears the choice, so the fold opens by itself again; a close after that
- * wins until the selection leaves and comes back.
- */
-function useOlderFold(selected: boolean): readonly [boolean, (open: boolean) => void] {
-	const [choice, setChoice] = useState<boolean | undefined>(undefined);
-	const [wasSelected, setWasSelected] = useState(selected);
-	// Adjusted while rendering (React's "state from a previous render"), so the fold opens in the same commit.
-	if (selected !== wasSelected) {
-		setWasSelected(selected);
-		if (selected) setChoice(undefined);
-	}
-	return [choice ?? selected, setChoice];
-}
 
 /** An open level's things (things on): it holds the level's listing and the kinds' data they group by. */
 function LevelThingRows({

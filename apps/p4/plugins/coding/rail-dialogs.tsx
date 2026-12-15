@@ -45,8 +45,8 @@ export function RailDialogView({
 					data={{ "data-coding-confirm": "" }}
 					onClose={onClose}
 					onConfirm={dialog.remove}
-					text={dialog.row.kind === "workspace" ? t("removeWorkspace") : t("removeThing")}
-					title={t("removeTitle", dialog.row.name)}
+					text={dialog.removing === "workspace" ? t("removeWorkspace") : t("removeThing")}
+					title={t("removeTitle", dialog.name)}
 				/>
 			);
 		case "share":

@@ -8,8 +8,9 @@
 // on right click and ⋯ (desktop) and from its ⋯ as the row's sheet (phone; Back closes it first), its Rename in place
 // (no Save, the name's bound) and Archive; a place opening with Home: its name whole or cut but always shown, Home's
 // small mark after it in its link, a tap on the mark opening Home there, its ⋯ "Open in Coding" showing it in the coding
-// app once; the root's Archive listing a session archived inside a project "in" it (touch targets, a long place name
-// cut first), Restore bringing it back, Delete removing it after its one question, its list kept across navigation.
+// app once; the root's Archive listing a session archived inside a project "in" it (on a phone its ⋯ alone, a touch
+// target; a long place name cut first), Restore from its ⋯ bringing it back, Delete removing it after its one question
+// (from its ⋯ on a phone, from the line's own Delete on a desktop), its list kept across navigation.
 // The rest is page stand-ins' (`rail-view.stand-ins.test.tsx`, `rail-states.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -239,11 +240,12 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shows(`${row} [data-coding-archived-in='${w.p3}']`));
 			assert.equal(await browser.text(`${row} [data-coding-archived-in]`), "in p3");
 			await browser.screenshot(join(SHOTS, "rail-archive-phone.png"));
-			// Restore and Delete stay full touch targets on a phone.
+			// On a phone the row ends in its time and its ⋯ alone, a full touch target.
+			await browser.wait(shows(`${row} [data-coding-archived-at]`));
 			const heights = await browser.evaluate<number[]>(
 				`[...document.querySelectorAll(${JSON.stringify(`${row} button`)})].map((b) => b.getBoundingClientRect().height)`,
 			);
-			assert.equal(heights.length, 2);
+			assert.equal(heights.length, 1);
 			for (const height of heights) assert.ok(height >= 40, `a button is ${height}px high`);
 			// A long place name gives way first: it ends in an ellipsis, the name stays whole.
 			await w.store((store, ctx) => store.renameWorkspace({ workspace: w.p3, name: "p3 ".repeat(40) }, ctx));
@@ -256,8 +258,13 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 				return [cut(row.querySelector("[data-coding-archived-name]")), cut(row.querySelector("[data-coding-archived-in]"))];
 			})()`);
 			assert.deepEqual({ name, place }, { name: false, place: true });
-			await browser.click(`[data-coding-restore='${w.deployFix}']`);
+			// Restore from the row's sheet.
+			const action = (id: string) => `[data-coding-menu-sheet] [data-coding-action='${id}']`;
+			await browser.click(`${row} [data-coding-more]`);
+			await browser.wait(shows(action("pi.coding.restore")));
+			await browser.click(action("pi.coding.restore"));
 			await browser.wait(none(row));
+			await browser.wait(none("[data-coding-menu-sheet]"));
 			await w.page.server.host.root(async (ctx) => {
 				const [line] = await (await ctx.get(Things, {})).archivedOf({ workspaces: [w.deployFix] }, ctx);
 				assert.equal(line?.archived, false);
@@ -265,7 +272,9 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 			// Archived again, then deleted: the one question, then gone for good.
 			await archive();
 			await browser.wait(shows(row));
-			await browser.click(`[data-coding-delete-archived='${w.deployFix}']`);
+			await browser.click(`${row} [data-coding-more]`);
+			await browser.wait(shows(action("pi.coding.remove")));
+			await browser.click(action("pi.coding.remove"));
 			await browser.wait(shows("[data-coding-confirm] [data-things-confirm-go]"));
 			await browser.click("[data-coding-confirm] [data-things-confirm-go]");
 			await browser.wait(none(row));
@@ -275,6 +284,60 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 					assert.deepEqual(await (await ctx.get(Things, {})).archivedOf({ workspaces: [w.deployFix] }, ctx), []),
 				context,
 			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("the rail's Archive on a desktop", { skip: BROWSER_SKIP }, () => {
+	it("draws its rows as the live ones; ⋯ offers Restore and Delete, the line's Delete asks first (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.store((store, ctx) =>
+				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
+			);
+			// Another session in p3, and p3 open: its rows one level in.
+			await w.store((store, ctx) =>
+				store.makeWorkspace({ kind: SessionWorkspace.name, workspace: w.p3, name: "Next", input: {}, by: BY }, ctx),
+			);
+			await w.page.open(w.at([w.pi, w.p3]));
+			const nested = `[data-coding-level='${w.p3}'] [data-coding-row-name]`;
+			await browser.wait(shows(nested));
+			await browser.wait(shows("[data-coding-archive-fold]"));
+			await browser.click("[data-coding-archive-fold]");
+			const row = `[data-coding-archived-row='${w.deployFix}']`;
+			await browser.wait(shows(`${row} [data-coding-archived-at]`));
+			// One level in below the Archive: its name starts where a live row's one level in does.
+			const [archived, live] = await browser.evaluate<[number, number]>(`[
+				document.querySelector(${JSON.stringify(`${row} [data-coding-archived-name]`)}).getBoundingClientRect().left,
+				document.querySelector(${JSON.stringify(nested)}).getBoundingClientRect().left,
+			]`);
+			assert.ok(Math.abs(archived - live) < 1, `archived at ${archived}, live at ${live}`);
+			await browser.screenshot(join(SHOTS, "rail-archive-desktop.png"));
+			// ⋯: Restore, then Delete apart.
+			await browser.click(`${row} [data-coding-more]`);
+			await browser.wait(shows("[data-coding-menu] [data-coding-action='pi.coding.remove']"));
+			assert.deepEqual(
+				await browser.evaluate<string[]>(
+					`[...document.querySelectorAll("[data-coding-menu] [data-coding-action]")].map((e) => e.dataset.codingAction)`,
+				),
+				["pi.coding.restore", "pi.coding.remove"],
+			);
+			await browser.click("[data-coding-menu] [data-coding-action='pi.coding.restore']");
+			await browser.wait(none(row));
+			// Archived again: the line's own Delete asks its one question.
+			await w.store((store, ctx) =>
+				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
+			);
+			await browser.wait(shows(row));
+			await browser.click(`[data-coding-delete-archived='${w.deployFix}']`);
+			await browser.wait(shows("[data-coding-confirm] [data-things-confirm-go]"));
+			await browser.click("[data-coding-confirm] [data-things-confirm-go]");
+			await browser.wait(none(row));
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

@@ -28,7 +28,6 @@ import {
 	type Target,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
-import { markOf } from "@earendil-works/p4/v1/web/sessions";
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -139,8 +138,6 @@ export type RailSelection =
 export type RailState = {
 	/** Whether `row` is what the main area shows (a thing's row: that thing at its row's level). */
 	useSelected(row: RailRow): boolean;
-	/** Whether one of `rows` is what the main area shows (a level's older sessions: their fold opens by itself). */
-	useSelectedAmong(rows: readonly RailRow[]): boolean;
 	/** How level `workspace` stands. */
 	useOpening(workspace: WorkspaceId): Opening;
 };
@@ -264,18 +261,13 @@ export function railMenusOf(inputs: MenuInputs): RailMenus {
 export type MenuLevels = { readonly own: LevelAnswer<LevelFacts>; readonly parent: LevelAnswer<LevelFacts> };
 
 /**
- * A level's rows: its sessions newest first (the first `RECENT` and every one that wants the reader, the rest `older`), then its places
- * by name; its things are `RailModel.things`'.
+ * A level's rows: its sessions newest first, then its places by name; its things are `RailModel.things`'.
  */
 export type LevelModel = {
 	readonly workspace: WorkspaceId;
 	readonly sessions: readonly RailRow[];
-	readonly older: readonly RailRow[];
 	readonly places: readonly RailRow[];
 };
-
-/** How many of a level's sessions show before its "N older" fold. */
-export const RECENT = 5;
 
 /**
  * A level's things: living here, then from above, each in groups by kind (a group with one row draws the row, one with
@@ -334,6 +326,7 @@ export type MenuIconName =
 	| "move"
 	| "archive"
 	| "remove"
+	| "restore"
 	| "hide"
 	| "show";
 
@@ -357,7 +350,12 @@ export type MenuItem = {
 export type RailDialog =
 	| { readonly kind: "new"; readonly workspace: WorkspaceId }
 	| { readonly kind: "rename"; readonly name: string; rename(name: string, ctx: Context): Promise<unknown> }
-	| { readonly kind: "remove"; readonly row: RailRow; remove(ctx: Context): Promise<unknown> }
+	| {
+			readonly kind: "remove";
+			readonly name: string;
+			readonly removing: "workspace" | "thing";
+			remove(ctx: Context): Promise<unknown>;
+	  }
 	| { readonly kind: "share"; readonly workspace: WorkspaceId; readonly thing: ThingId | undefined }
 	| {
 			readonly kind: "move-workspace";
@@ -434,10 +432,7 @@ function levelModel(held: HeldLevel): LevelModel {
 	const rowOf = (child: ChildRow) => childRowOf(child, held.path);
 	const level: LevelModel = {
 		workspace: held.path.at(-1)!,
-		// A session that wants the reader never folds: one started long ago and still running, or done with an answer not
-		// yet seen, stays in view, in its order.
-		sessions: sessions.filter((child, at) => at < RECENT || wantsReader(child)).map(rowOf),
-		older: sessions.filter((child, at) => at >= RECENT && !wantsReader(child)).map(rowOf),
+		sessions: sessions.map(rowOf),
 		places: places.map(rowOf),
 	};
 	levelModels.set(held, level);
@@ -470,17 +465,6 @@ function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 
 /** Each child's row, while its level's list keeps the child's object (see `childRowOf`). */
 const childRows = new WeakMap<ChildRow, RailRow>();
-
-/**
- * Whether a session child wants the reader: working, waiting for someone, or unread (an answer past their read mark).
- * A failed one doesn't: its mark stays until a new run, so it would never fold again.
- */
-function wantsReader(row: ChildRow): boolean {
-	if (row.presence.kind !== "present") return false;
-	if (row.presence.attention === "needs-you") return true;
-	const status = markOf(row.presence);
-	return status === "working" || status === "unread";
-}
 
 /** A child's last activity: its fact when present, else none (an inert session sorts last). */
 function touchedAt(row: ChildRow): number {
@@ -619,7 +603,7 @@ function itemsOf(row: RailRow, own: LevelFacts, parent: LevelFacts | undefined, 
 		icon: "remove",
 		danger: true,
 		kind: "dialog",
-		dialog: { kind: "remove", row, remove: call },
+		dialog: { kind: "remove", name: row.name, removing: row.kind, remove: call },
 	});
 	const renameItem = (call: (name: string, ctx: Context) => Promise<unknown>): MenuItem => ({
 		id: "pi.coding.rename",
