@@ -10,6 +10,7 @@ import {
 	type MarkdownContentProps,
 	type MarkdownFileReferenceProps,
 	type MarkdownHeadingProps,
+	type MarkdownImageProps,
 	type MarkdownInlineCodeProps,
 	type MarkdownLinkProps,
 	type MarkdownMentionProps,
@@ -203,6 +204,9 @@ function textOf(node: ReactNode): string {
 	if (!isValidElement(node)) return "";
 	// SAFETY: an element of the answer's code span has its props; any other part's content is its children.
 	if (node.type === AnswerCode) return (node.props as MarkdownInlineCodeProps).code;
+	// A picture in a link is its description: Elanor hands it to `image` with `inLink`, not as text.
+	// SAFETY: an element of the answer's picture has its props.
+	if (node.type === imageLinks.image) return (node.props as MarkdownImageProps).alt;
 	return writtenOf(node) ?? textOf((node.props as { readonly children?: ReactNode }).children);
 }
 

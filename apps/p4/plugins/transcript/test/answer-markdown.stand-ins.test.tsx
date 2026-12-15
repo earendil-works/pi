@@ -114,9 +114,11 @@ describe("an answer's Markdown on stand-ins", () => {
 	});
 
 	it("draws a link to a file:// path as the path's chip, never as a link", async () => {
-		await answered("See [the notes](file:///known/notes.md) and [that](file:///other/x.md).");
-		await waitFor(() => assert.equal(texts(PATHS).length, 1, "the known path's chip"));
-		assert.deepEqual(texts(PATHS), ["@the notes"], "named by the link's words");
+		await answered(
+			"See [the notes](file:///known/notes.md), [![Map](https://pictures.test/m.png)](file:///known/map.md) and [that](file:///other/x.md).",
+		);
+		await waitFor(() => assert.equal(texts(PATHS).length, 2, "the known paths' chips"));
+		assert.deepEqual(texts(PATHS), ["@the notes", "@Map"], "named by the link's words, a picture's description");
 		assert.equal(document.querySelectorAll('[data-transcript-answer="final"] a').length, 0, "no link");
 		assert.match(texts('[data-transcript-answer="final"] p').join(""), /and that\.$/, "the unknown one's words");
 	});
