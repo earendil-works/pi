@@ -8,12 +8,13 @@
 // (uninstalled), and at the keeper's end (the environments plugin reloaded, the server closing); a connect in flight
 // when its connection is dropped is closed when it resolves, never kept, and its callers are refused at the drop.
 // Another kind's connector changing keeps it. Nothing happens for a machine with none, and a dropped connection is let
-// go (GC). A machine's home (`machineHome`, the keeper's `home`) is its kept host's. A second contribution to
-// `MachineConnections` is reported, the keeper's kept. A machine its judgement holds back (`ThingBlocks`: here its
-// place archived, gone to server code) is never reached: its connection closes, a connect under way is abandoned, a
-// reach is refused, and once it is let in the next reach connects; the keeper holds the judgement only while it keeps
-// the machine's connection. A reach waiting for the judgement joins the connection kept then: a drop meanwhile refuses
-// it and starts nothing; it connects through the connector of now; cancelled as the only one, the hold goes.
+// go (GC), and so is a replaced connector while the keeper lives. A machine's home (`machineHome`, the keeper's
+// `home`) is its kept host's. A second contribution to `MachineConnections` is reported, the keeper's kept. A machine
+// its judgement holds back (`ThingBlocks`: here its place archived, gone to server code) is never reached: its
+// connection closes, a connect under way is abandoned, a reach is refused, and once it is let in the next reach
+// connects; the keeper holds the judgement only while it keeps the machine's connection. A reach waiting for the
+// judgement joins the connection kept then: a drop meanwhile refuses it and starts nothing; it connects through the
+// connector of now; cancelled as the only one, the hold goes.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -364,6 +365,21 @@ describe("a dropped connection", () => {
 		await asServer((ctx) => reconnectMachine(box, ctx));
 		assert.equal(boxes.connects, 0);
 		assert.equal((await keep()).status(box), "ready");
+	});
+
+	// Hot swap: the keeper kept the connectors it read at its open (its observation's value), so a reloaded plugin's
+	// connector, and with it that plugin's old code, stayed for the keeper's life.
+	it("lets go of a replaced connector while the keeper lives", async () => {
+		// The keeper opened anew with the box's connector there (at the world's start it opens before the boxes load).
+		await w.reload(ENVIRONMENTS.name, context);
+		await eventually(
+			() => reachBox(),
+			(host) => host !== undefined,
+		);
+		const replaced = new WeakRef(boxes.contributed!.value);
+		boxes.contributed!.set(boxes.connector());
+		assert.notEqual(await reachBox(), undefined, "the keeper lives, through the new connector");
+		assert.ok(await collected([replaced]), "the replaced connector collected");
 	});
 
 	it("is let go once dropped", async () => {

@@ -202,7 +202,11 @@ class Keeper {
 	/** Each machine's judgement held, from its first reach until its connection is dropped. */
 	readonly #gates = new Map<MachineId, Gate>();
 	#statuses: ReadonlyMap<MachineId, Static<typeof MachineStatus>> = new Map();
-	#observation: { detach(): void } | undefined;
+	/**
+	 * Ends the following of the connectors. Only that: the observation's `value` is the composition at the keeper's
+	 * open, whose connectors are other plugins' code, which a reload of theirs would then never let go.
+	 */
+	#unfollow: (() => void) | undefined;
 	#closed = false;
 	/** What `MachineConnections` gets: a new value at each status change. */
 	readonly published: Writable<MachineKeep>;
@@ -224,7 +228,7 @@ class Keeper {
 			},
 			end: () => {},
 		};
-		this.#observation = this.#connectors.observe(observer, context);
+		this.#unfollow = this.#connectors.observe(observer, context).detach;
 	}
 
 	/**
@@ -371,7 +375,7 @@ class Keeper {
 	/** The keeper's end: every connection dropped and closed; nothing is kept or published after it. */
 	close(): void {
 		this.#closed = true;
-		this.#observation?.detach();
+		this.#unfollow?.();
 		for (const machine of [...this.#entries.keys()]) this.drop(machine);
 		for (const [machine, gate] of [...this.#gates]) this.#release(machine, gate, notLive(machine));
 	}
