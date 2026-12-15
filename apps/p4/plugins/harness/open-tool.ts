@@ -38,6 +38,7 @@ export function openTool(session: WorkspaceId) {
 			"thing.",
 		parameters: obj({ thing: ThingId }),
 		structuredOutputSchema: Opened,
+		// Safe on purpose: a replayed call shows the thing again, without the focus: harmless.
 		replay: "safe",
 		execute: async ({ thing }, api, context) => {
 			await chord(async (ctx) => checkReachable(thing, session, ctx), context);

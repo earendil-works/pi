@@ -525,7 +525,8 @@ export type ToolCard = {
 	/**
 	 * Called once for each call of the tool, top-level or a script's, that ends without error while a transcript of its
 	 * conversation is shown that saw it running: never for calls already over when the transcript came, so a reload
-	 * calls nothing. `side` is the side pane of the session frame around the transcript (`useSessionSide`).
+	 * calls nothing. `side` is the side pane of the session frame around the transcript (`useSessionSide`). An extension
+	 * point: no built-in card uses it now (the agents' `open` reaches every page viewing the session by an event).
 	 */
 	arrived?(call: ArrivedCall, at: { readonly side: SessionSide | undefined }): void;
 };

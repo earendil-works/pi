@@ -21,7 +21,9 @@ the agent, from `harness-part.ts` (what a part and a tool are made of): `thingHa
 `KindTools` (`thing-tools.ts`), `SessionObjects`, `defineTool`, `getThing`, `makeAsAgents`), the agents' things tools
 (`agent-tools.ts`, `open-tool.ts`, `rename-tool.ts`, `remove-tool.ts`, `archive-tool.ts` (`parent-move.ts`: a
 workspace's parent with Move): the extension `pi.harness.things`, its cards in
-`web.tsx`), `tool-allowlist.ts`
+`web.tsx`), `shown-things.ts` (what the agents show the people viewing the session: the worker's `Shows`, which `open`
+emits on and any part may, re-exposed as `ShownThings { session }`'s event, which the coding app's session frame
+holds and opens in its area), `tool-allowlist.ts`
 (a subagent's tools allowlist as its Durable tools filter), `runtime.ts` (open, ready, resume, submit, end), `agent-parts.ts` and `installs.ts` (calling parts,
 installing them), `settings.ts` (choices into Durable), `codemode.ts`.
 

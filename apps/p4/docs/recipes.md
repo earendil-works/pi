@@ -3060,7 +3060,8 @@ import { messages } from "./messages.ts";
 - A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
   row of its own right after the script's, drawn by `callDetail`; a top-level call is a card row outside the activity.
 - To react when a call ends while someone watches (not on a reload): `arrived(call, { side })`, once per call
-  that ends without error, in each transcript of the call's conversation that watched it. (What must reach every page
+  that ends without error, in each transcript of the call's conversation that watched it; no built-in card uses it now.
+  (What must reach every page
   viewing the session, whichever conversation it shows, is an event of the session's instead: the agents' `open` emits
   on `Shows`, `apps/p4/plugins/harness/shown-things.ts`.)
 

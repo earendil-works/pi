@@ -1,13 +1,19 @@
 // The agents' `open` tool (`open-tool.ts`) on a real session's worker with a faux model, called from a script (it is
 // behind code mode): a thing in the session is shown to everyone viewing it (emitted on the worker's `Shows`, which
 // every page showing the session hears through `ShownThings`), also from a turn no person started; its
-// call's details (written before it answers) name the thing; a thing at a place elsewhere where the agents have a role is shown too; one they can't reach
-// is refused with the one refusal (gone alike), and so is one hidden in the session (a hidden row is no way in) whose
-// home they have no role at. Mutation rules: `test/mutations.ts` (`open-tool`).
+// call's details (written before it answers) name the thing; a thing at a place elsewhere where the agents have a role
+// is shown too; one they can't reach is refused with the one refusal (gone alike), and so is one hidden in the session
+// (a hidden row is no way in) whose home they have no role at. Mutation rules: `test/mutations.ts` (`open-tool`).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sessionOf, uuidv7, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT as context,
+	sessionOf,
+	uuidv7,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
@@ -22,6 +28,7 @@ import {
 	testHarness,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import { OPEN_TOOL } from "../open-shown.ts";
@@ -90,7 +97,8 @@ describe("open from a script", () => {
 			);
 			assert.equal(isError, false, text);
 			assert.deepEqual(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)), { opened: true });
-			assert.deepEqual(await heard.promise, { thing: plan });
+			// A named wait: a call that emitted nothing fails at the case's deadline, naming it.
+			assert.deepEqual(await awaitWithContext(heard.promise, within("the shown thing", ctx)), { thing: plan });
 		}, context);
 	});
 

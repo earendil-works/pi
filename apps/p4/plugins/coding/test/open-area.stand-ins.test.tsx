@@ -1,11 +1,11 @@
-// The agents' `open` in the session's area (ERNDL-1314) on page stand-ins (`coding-stand-ins.tsx`), at a phone's width
-// and a desktop's, the session's conversation Durable's own (`test/conversation-stand-in.ts`): a script's `open` for the
-// reader, written as Durable writes it, opens every thing it showed without the focus (no history move), whether the
-// page saw its calls only ended or only in the script's result; a page showing a subagent's transcript gets what the
-// agents show too (it reaches every page viewing the session); on a phone Things · N's row tap opens a thing as a view,
-// focused (a step), its ⋯ the row's one sheet (a desktop's coding app has no Things · N: a placed frame's header has). The open as the call ends, its unseen chip or its pane shown at once, and the
-// card's Open in a browser: `open-area.test.ts` (ERNDL-1768).
-
+// The agents' `open` in the session's area (ERNDL-1314) on page stand-ins (`coding-stand-ins.tsx`), at a phone's
+// width and a desktop's, the session's conversation Durable's own (`test/conversation-stand-in.ts`): a script's `open`
+// for the reader, written as Durable writes it and shown as the tool shows it (`ShownThings`' event), opens every
+// thing it showed without the focus (no history move), whether the page saw its calls only ended or only in the
+// script's result; a page showing a subagent's transcript gets what the agents show too (it reaches every page viewing
+// the session); on a phone Things · N's row tap opens a thing as a view, focused (a step), its ⋯ the row's one sheet
+// (a desktop's coding app has no Things · N: a placed frame's header has). The open as the call ends, its unseen chip
+// or its pane shown at once, and the card's Open in a browser: `open-area.test.ts` (ERNDL-1768).
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, sessionOf, type ThingId } from "@earendil-works/p4/v1";
@@ -55,8 +55,8 @@ function cards(names: readonly string[]) {
 }
 
 /**
- * Deploy fix's page at `viewport` with `things` in it, its conversation's `open` cards drawn; with `subagent`, showing a
- * subagent's conversation (a branch of the session's tree) instead of the main one.
+ * Deploy fix's page at `viewport` with `things` in it, its conversation's `open` cards drawn; with `subagent`, showing
+ * a subagent's conversation (a branch of the session's tree) instead of the main one.
  */
 async function deployFix(
 	viewport: typeof PHONE,
@@ -76,7 +76,7 @@ async function deployFix(
 			// Viewed as the server registers it: a row's tap picks its view.
 			kinds: [CardKind],
 			serve: [standIn(CardKind, () => ({ size: constant("big") })), sessionModels()],
-			// The harness plugin's page facet draws the `open` card and opens what it showed.
+			// The harness plugin's page facet draws the `open` card; the frame opens what the agents show.
 			builtIns: ["harness"],
 			thingsInDeployFix: things,
 		},
@@ -104,12 +104,14 @@ for (const viewport of [PHONE, DESKTOP]) {
 			const { writes } = conversations!;
 			const [first, more] = [notes.slice(0, 3).map(({ thing }) => thing), notes.slice(3).map(({ thing }) => thing)];
 			await present("[data-transcript]");
+			// The page holds what the agents show (an event reaches the holders there when it is emitted).
+			await waitFor(() => assert.equal(conversations!.showing(), 1, "held"));
 			const moves = page!.log.moves.length;
-			// The calls ended before the page saw them run: they come ended, then the script settles.
+			// The calls ended before the page saw them run: they come ended (shown then), then the script settles.
 			await writes.shown({ call: "s1", things: first, to: ANNA, step: "quick" }, context);
 			await waitFor(() => assert.ok(tabs(first), "the first script's things open"));
 			await writes.shown({ call: "s1", things: first, to: ANNA, step: "settle" }, context);
-			// A second script whose calls the page sees only in its result.
+			// A second script whose calls the page sees only in its result (shown, as the tool did while they ran).
 			await writes.shown({ call: "s2", things: [], to: ANNA, step: "start" }, context);
 			// Its run's line, as a reader finds it: the second, on the script.
 			await waitFor(() => {
@@ -117,9 +119,6 @@ for (const viewport of [PHONE, DESKTOP]) {
 				assert.equal(lines.length, 2, "two runs' lines");
 				assert.ok(lines[1]!.querySelector("[data-current]")?.textContent?.includes("script"), "on the script");
 			});
-			// The live slots of the view that drew it show at the page's next frame (`live-store.ts`): only a call seen
-			// running is told as it ends, so the script's slot is seen before it settles, as a browser's frame sees it.
-			await new Promise((frame) => requestAnimationFrame(frame));
 			await writes.shown({ call: "s2", things: more, to: ANNA, step: "settle" }, context);
 			await waitFor(() => assert.ok(tabs(more), "the second script's things open"));
 			assert.equal(page!.log.moves.length, moves, "no focus taken: no history move");
