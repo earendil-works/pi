@@ -49,6 +49,8 @@ struct PiSwitcher: View {
 					.font(.caption2.weight(.semibold))
 					.foregroundStyle(.secondary)
 			}
+			// The dot clear of the capsule's rounded end.
+			.padding(.leading, 4)
 		}
 		.menuIndicator(.hidden)
 		.background(SwitcherMarker())
