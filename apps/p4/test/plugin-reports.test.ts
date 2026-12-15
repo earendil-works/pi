@@ -1,10 +1,13 @@
 // The page's reports of its plugins (`src/web/plugin-reports.ts`) in a browser: a web facet that builds and fails to
 // load in the owner's page (`test/plugins/web-load-failure`) reaches the server, in the page's entry of the running
 // hosts' failures and the server's log, its first line saying it failed to load in a page; the page's console keeps
-// Chord's report. The server's side (owners only, logged once, the next apply's record) is
+// Chord's report. A script throwing a value that can't be shown (no prototype) still lets the page start, and is
+// reported by its type. The server's side (owners only, logged once, the next apply's record) is
 // `test/page-plugins-server.test.ts`'s. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type HostFailures } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
@@ -41,6 +44,36 @@ describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.equal(page.browser.errors.length, 1, "Chord's report in the console, nothing else");
 			assert.match(page.browser.errors[0]!, /^chord page: /);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("starts the page when a web facet throws a value that can't be shown, and reports it by its type", async () => {
+		const page = await openPage({ plugins: [], as: owner, viewport: DESKTOP }, context);
+		try {
+			await writeFile(
+				join(page.server.userRoot, "unshown.web.ts"),
+				"throw Object.create(null);\nexport default {};\n",
+			);
+			await page.server.apply(context);
+			const runtime = (await page.server.host.registry(ServerRuntime, context)).value;
+			const observer = recording<readonly HostFailures[]>();
+			const attached = await runtime.plugins.failures(observer, context);
+			const web = () =>
+				(observer.values.at(-1) ?? (attached?.value as readonly HostFailures[])).find(
+					({ host }) => host.kind === "web",
+				)?.failed ?? [];
+			await page.open("/");
+			await page.browser.wait(`document.querySelector("[data-title-bar]") !== null`);
+			await eventually(web, (failed) => failed.length > 0);
+			assert.deepEqual(web(), [
+				{
+					plugin: ids.pluginPath("unshown"),
+					lines: ["failed to load in a page: a thrown object that can't be shown"],
+				},
+			]);
+			assert.equal(page.browser.errors.length, 1, "Chord's report in the console, nothing else");
 		} finally {
 			await page.close(context);
 		}
