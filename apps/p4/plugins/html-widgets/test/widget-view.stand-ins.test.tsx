@@ -2,17 +2,18 @@
 // the refusal's words in the frame's place, at once and after a version that loaded (never the loading placeholder for
 // good, nor the version before under this version's label); a return to a version shown before waits for its own new
 // one-time address, never the one already used; a value holding one of the frame's changes, come before the change's
-// answer, reaches the frame after `changed`. The frame in a browser: `widget-view.test.ts`. Run with
+// answer, reaches the frame after `changed`; a live value set before the frame's report succeeded goes once it did. The
+// frame in a browser: `widget-view.test.ts`. Run with
 // `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
 // plugins/html-widgets/test/widget-view.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { WidgetKind } from "../contract.ts";
+import { WidgetFrame, WidgetKind } from "../contract.ts";
 import { BRIDGE_CHANNEL } from "../own.ts";
 import { WidgetMake } from "../widget-make.tsx";
 import { WidgetScreen } from "../widget-view.tsx";
@@ -247,6 +248,78 @@ describe("the widget's state in its frame", () => {
 			],
 		);
 		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a frame's live value", () => {
+	// Astra, review round 3: a value set before the first report claimed the frame (or after a report anew) was dropped
+	// and never sent again.
+	it("set before a report of the frame succeeded goes once one did, and at once after that", async () => {
+		const presents: string[] = [];
+		let seen = 0;
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				serve: [
+					{
+						serve: (host, calls) =>
+							host.serve(
+								WidgetFrame,
+								(params) => ({
+									asks: constant([]),
+									seen: (args, ctx) =>
+										calls.answer({ contract: WidgetFrame.name, params, method: "seen", args }, ctx),
+									answer: async () => null,
+									closed: async () => null,
+									present: async ({ json }) => {
+										presents.push(json);
+										return null;
+									},
+								}),
+								{ admit: () => constant(allow({})) },
+							),
+					},
+				],
+				// The first report fails (the server not there yet), the next ones are taken.
+				answers: ({ method }) => {
+					if (method !== "seen") return undefined;
+					seen += 1;
+					if (seen === 1) throw new Error("html-widgets: not yet");
+					return null;
+				},
+			},
+			context,
+		);
+		// jsdom has no `checkVisibility`: every element is in view.
+		const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "checkVisibility");
+		Object.defineProperty(HTMLElement.prototype, "checkVisibility", { value: () => true, configurable: true });
+		try {
+			const read: ReadStandIn = {
+				frame: async ({ version }) => ({ version, url: `about:blank#v${version}` }),
+				report: async () => null,
+			};
+			const listening = countListeners();
+			try {
+				page.render(<View read={read} version={1} />);
+				await waitFor(() => assert.ok(frameState().frame === "1" && listening.count > 0, "framed and listening"));
+			} finally {
+				listening.stop();
+			}
+			const frame = document.querySelector<HTMLIFrameElement>("iframe[data-html-widgets-frame]")!;
+			await waitFor(() => assert.equal(seen, 1, "its first report, refused"));
+			fromFrame(frame, { kind: "presence-set", json: '{"cursor":1}' });
+			await new Promise((frame) => requestAnimationFrame(frame));
+			assert.deepEqual(presents, [], "nothing before a report claimed the frame");
+			// A change of what the frame says reports it again: taken, so the value set before goes.
+			document.dispatchEvent(new window.Event("visibilitychange"));
+			await waitFor(() => assert.deepEqual(presents, ['{"cursor":1}']));
+			fromFrame(frame, { kind: "presence-set", json: '{"cursor":2}' });
+			await waitFor(() => assert.deepEqual(presents, ['{"cursor":1}', '{"cursor":2}'], "at once once claimed"));
+			assert.deepEqual(page.errors, []);
+		} finally {
+			if (own === undefined) Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+			else Object.defineProperty(HTMLElement.prototype, "checkVisibility", own);
+		}
 	});
 });
 

@@ -5293,7 +5293,9 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   away) and `pi.presence.set(value)` (JSON, at most 4 KB, sent at most every 100 ms, the
   latest winning; `null` clears it). The frame hub keeps the values in memory beside what frames said of themselves,
   one object per widget; they go with the frame (closed, or its hold ended) and are never saved. A frame sets its
-  value through its `WidgetFrame` hold (`present`, only once its first report claimed the frame).
+  value through its `WidgetFrame` hold (`present`, only once its first report claimed the frame): the page keeps the
+  last value set and sends it once a report of the frame succeeded, and again after each report anew (the connection
+  back), so a value set early or while the link was down is not lost.
 - **Open frames:** each frame the view loads holds a `WidgetFrame { workspace, widget, version, frame }` (a new `frame`
   id per address loaded) while it shows, admitted for a person who may read the widget. It reports its size and
   whether it is in front (its tab and its pane: a kept pane hidden behind another is not), and says `closed` as it
