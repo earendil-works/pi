@@ -557,6 +557,7 @@ describe("the entry points", () => {
 			"MenuIcon",
 			"MoreHorizIcon",
 			"MoveUpIcon",
+			"OpenInFullIcon",
 			"PersonAddIcon",
 			"PersonIcon",
 			"PersonRemoveIcon",

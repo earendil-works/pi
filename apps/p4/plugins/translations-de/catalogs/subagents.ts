@@ -44,6 +44,8 @@ export const catalog = {
 		more: (name: string) => `Mehr zu ${name}`,
 		archive: "Archivieren",
 		archiveOne: (name: string) => `${name} archivieren`,
+		openFullView: (name: string) => `${name} in voller Ansicht öffnen`,
+		tabTitle: "Subagent",
 		restore: "Wiederherstellen",
 		unavailable: "Nicht verfügbar",
 		switchConversation: "Gespräch wechseln…",

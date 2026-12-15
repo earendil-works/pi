@@ -621,6 +621,8 @@ export type SessionPart =
 			readonly tabs: SideTabs;
 			/** The title of the entry's tab at `piece`: its own (an open file's name), `undefined` for the entry's `title`. */
 			readonly tabTitle: (piece: readonly string[]) => string | undefined;
+			/** The tab's name from what the page holds, reported as it changes (see `SideEntry`'s `tabName`). */
+			readonly tabName?: ComponentType<SideTabNameHostProps> | undefined;
 			/** The entry's command menu handlers, which a host with a side area mounts (`SessionCommands`). */
 			readonly commands?: ComponentType<SideCommandsHostProps> | undefined;
 	  };
@@ -633,6 +635,20 @@ export type SideCommandsProps<V> = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly open: (value?: V, options?: SideOpenOptions) => void;
+};
+
+/** What a side entry's `tabName` gets: the session, the tab's value, and where to report the name it finds. */
+export type SideTabNameProps<V> = {
+	readonly session: SessionId;
+	readonly value: V;
+	readonly onName: (name: string | undefined) => void;
+};
+
+/** What a host renders a side entry's `tabName` with: as `SideTabNameProps`, the tab's piece in place of its value. */
+type SideTabNameHostProps = {
+	readonly session: SessionId;
+	readonly piece: readonly string[];
+	readonly onName: (name: string | undefined) => void;
 };
 
 /** What a host renders a side entry's commands with: as `SideCommandsProps`, the area's opener in place of `open`. */
@@ -678,6 +694,12 @@ type SideEntry<V> = {
 	readonly tabs?: SideTabs;
 	readonly tabTitle?: (value: V) => string | undefined;
 	/**
+	 * A tab's name where it comes from what the page holds (a subagent's, from the session's agent thing), reported to
+	 * `onName` as it changes (`undefined`: none yet, the `tabTitle` or `title` meanwhile): a component drawing nothing,
+	 * mounted beside the tab while it is open. Over `tabTitle` once it reports.
+	 */
+	readonly tabName?: ComponentType<SideTabNameProps<V>>;
+	/**
 	 * Its command menu handlers (Browse files, Open terminal), mounted while a view with a side area shows the session
 	 * (`SessionCommands`): a component drawing nothing, calling `useCommand`.
 	 */
@@ -689,9 +711,11 @@ type SideEntry<V> = {
  * the token's value); with no shape (no segments of its own), a token of `undefined`.
  */
 export function sidePart<V>(entry: SideEntry<V> & { readonly route: RouteShape<V> }): SessionPart;
-export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
+export function sidePart(
+	entry: Omit<SideEntry<undefined>, "tabName"> & { readonly route?: undefined; readonly tabName?: undefined },
+): SessionPart;
 export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<V> }): SessionPart {
-	const { component: Entry, route: shape, commands: Commands, token } = entry;
+	const { component: Entry, route: shape, commands: Commands, tabName: TabName, token } = entry;
 	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function; an entry has no
 	// shape only where `V` is `undefined` (the overloads).
 	const Hosted = ({ session, conversation, piece, onPiece }: SideHostProps) =>
@@ -728,6 +752,15 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 			return parsed === undefined ? undefined : title(parsed.value);
 		},
 		commands: HostedCommands,
+		// Its tab's name over the piece, parsed with the entry's own shape as its component's route is; none for a piece
+		// the shape refuses (the host's title stays).
+		tabName:
+			TabName === undefined || shape === undefined
+				? undefined
+				: ({ session, piece, onName }: SideTabNameHostProps) => {
+						const parsed = shape.parse(piece);
+						return parsed === undefined ? null : createElement(TabName, { session, value: parsed.value, onName });
+					},
 	};
 }
 
@@ -799,11 +832,13 @@ export function useSessionSide(): SessionSide | undefined {
 }
 
 /**
- * Shows one of the session's conversations in place of the one shown, as the host that draws them does (the session's
- * own view, the coding app's frame): a subagent's transcript is a step of the history, the main conversation a step
- * back to it (in place when the entry below it isn't the main conversation's).
+ * Shows one of the session's conversations, as the host that draws them does (the session's own view, the coding app's
+ * frame): in place of the one shown, where a subagent's transcript is a step of the history and the main conversation a
+ * step back to it (in place when the entry below it isn't the main conversation's); `"beside"`, a subagent's beside
+ * the one shown where the host has an area (a tab of it, the subagents plugin's `SubagentPane`), else in place as
+ * without.
  */
-export type OpenConversation = (conversation: ConversationKey) => void;
+export type OpenConversation = (conversation: ConversationKey, where?: "beside") => void;
 
 /** The host's conversation opener around a component; none outside one (named, as `SessionSideContext`). */
 const OpenConversationContext = namedContext<OpenConversation | undefined>(

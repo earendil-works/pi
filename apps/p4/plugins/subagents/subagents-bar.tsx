@@ -6,7 +6,8 @@
 // (`SETTLE_MS`), so a subagent steered on at once never flickers it. Its press opens the list in a popover over the
 // conversation, at every width as Elanor's model picker opens its list: as wide as the composer and above it, at most
 // about nine rows high (it scrolls past them); Escape, a press outside or Back close it (`usePopup`), the focus back on
-// the chip; a row's press closes it and opens its conversation. Nothing at all when every subagent is archived: an
+// the chip; a row's press closes it and opens its subagent in a tab of the session's area, beside what it shows
+// (`SubagentPane`; in full view where the host has no area), its "Open in full view" and Main in full view. Nothing at all when every subagent is archived: an
 // archived one is the agents' to restore when a person asks. It reads A's subagents list and which conversation is main
 // alone, so the main conversation's activity renders none of it. All of it is A's, read on the server: the summary
 // never wakes the session's worker.
@@ -17,9 +18,9 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { SubagentRow } from "@earendil-works/p4/v1/sessions";
 import { Popover, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
-import { useOpenConversation, WorkingMark } from "@earendil-works/p4/v1/web/transcript";
+import { useOpenConversation, useSessionSide, WorkingMark } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AgentList } from "./agent-list.tsx";
+import { AgentList, type ListOpens } from "./agent-list.tsx";
 import { type Group, groupOf } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
@@ -69,14 +70,42 @@ function Bar({
 	// The composer's column: the popover's anchor, so it is as wide as the composer.
 	const line = useRef<HTMLDivElement>(null);
 	const focus = useRef<HTMLDivElement>(null);
-	// A row's press closes the list and opens its conversation: one function while the popup and the host's opener stay.
+	// A row's press closes the list and opens its subagent: in a tab of the area where the host shows one (beside what
+	// it shows), else in full view; "Open in full view" and Main always in full view. One function each while the popup,
+	// the area and the host's opener stay.
 	const { onOpenChange } = popup;
-	const openFromList = useCallback(
+	const side = useSessionSide();
+	const openFull = useCallback(
 		(conversation: ConversationKey) => {
 			onOpenChange(false);
 			open?.(conversation);
 		},
 		[onOpenChange, open],
+	);
+	// A tab opened from the list: the focus is the new view's, never back on the chip (on a phone the strip hides the
+	// transcript, the chip with it): set by the tab's press, read once as the popover hands the focus back.
+	const toTab = useRef(false);
+	const finalFocus = useCallback(() => {
+		const tab = toTab.current;
+		toTab.current = false;
+		return !tab;
+	}, []);
+	// Whether the host has an area (a tab to open), not the area itself: the list's opener stays while the area moves.
+	const area = side !== undefined;
+	const opens = useMemo<ListOpens>(
+		() =>
+			area
+				? {
+						kind: "tab",
+						tab: (conversation) => {
+							toTab.current = true;
+							onOpenChange(false);
+							open?.(conversation, "beside");
+						},
+						full: openFull,
+					}
+				: { kind: "full", full: openFull },
+		[area, onOpenChange, open, openFull],
 	);
 	return (
 		<div className={styles.bar} data-subagents-bar="" ref={line}>
@@ -103,10 +132,16 @@ function Bar({
 						side="top"
 					>
 						{/* The popup itself takes the focus as it opens: no row looks chosen before the reader chose one. */}
-						<Popover.Popup className={styles.tray} data-subagents-list="" initialFocus={focus} ref={focus}>
+						<Popover.Popup
+							className={styles.tray}
+							data-subagents-list=""
+							finalFocus={finalFocus}
+							initialFocus={focus}
+							ref={focus}
+						>
 							{/* The list's name alone: the chip under it says the counts, the groups say them again. */}
 							<Popover.Title className={styles.trayTitle}>{t("listTitle")}</Popover.Title>
-							<AgentList onOpen={openFromList} session={session} shown={shown} />
+							<AgentList opens={opens} session={session} shown={shown} />
 						</Popover.Popup>
 					</Popover.Positioner>
 				</Popover.Portal>

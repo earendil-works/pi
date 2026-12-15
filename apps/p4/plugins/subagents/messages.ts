@@ -45,6 +45,9 @@ export const messages = subagentsPlugin.messages({
 		more: (name: string) => `More for ${name}`,
 		archive: "Archive",
 		archiveOne: (name: string) => `Archive ${name}`,
+		openFullView: (name: string) => `Open ${name} in full view`,
+		// A subagent's tab in a session's area, before its name is known.
+		tabTitle: "Subagent",
 		restore: "Restore",
 		unavailable: "Not available",
 		// The command menu's conversation commands (`conversation-commands.tsx`).

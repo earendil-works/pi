@@ -1,11 +1,12 @@
 // The subagents' list (target §9 "Subagents"), as the summary's popover shows it: the subagents grouped by what their
 // runs came to (failed, running, done; a group alone without its heading), two lines a row (the name and its time,
-// then what it does or how it ended), Archive per row and for every done one, the archived ones' fold at the end. In a
+// then what it does or how it ended), a row's press opening it (in a tab where the host has an area), Open in full view
+// and Archive per row, Archive all for every done one, the archived ones' fold at the end. In a
 // subagent's view Main is pinned on top, the way back, and the shown one's row is selected. All of it is A's own lists,
 // read on the server: the list never wakes the session's worker. The archived ones' fold holds A's
 // `archivedSubagents` only while it is open. Stopping is the subagent's own composer's, as for the main one.
 
-import { Button, Collapsible, IconButton } from "@earendil-works/elanor-react";
+import { Button, Collapsible, IconButton, type IconButtonProps, Tooltip } from "@earendil-works/elanor-react";
 import { matchesWords, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
@@ -18,6 +19,7 @@ import {
 	Menu,
 	MoreHorizIcon,
 	NotAvailable,
+	OpenInFullIcon,
 	SearchField,
 	useAction,
 	useMessages,
@@ -26,7 +28,17 @@ import {
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type SessionAgent, TimeAgo, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { WorkingMark } from "@earendil-works/p4/v1/web/transcript";
-import { memo, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	cloneElement,
+	memo,
+	type ReactElement,
+	type ReactNode,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { byWork, type Group, groupOf } from "./agents.ts";
 import { Elapsed } from "./elapsed.tsx";
 import { messages } from "./messages.ts";
@@ -48,19 +60,30 @@ type ModelWords = (choice: ModelChoice | null) => string | undefined;
 /** What the list reads of A: its subagents, its conversations (the main one's row) and which one is main. */
 const LIST_READ = ["subagents", "conversations", "main"] as const;
 
+/** Opens a conversation from the list. */
+type Open = (conversation: ConversationKey) => void;
+
+/**
+ * How the list opens a subagent: where the host has an area, a row's press in a tab (`tab`) and its Open in full view
+ * in full view (`full`); else a row's press in full view. Main always opens in full view.
+ */
+export type ListOpens =
+	| { readonly kind: "tab"; readonly tab: Open; readonly full: Open }
+	| { readonly kind: "full"; readonly full: Open };
+
 /**
  * The list: in a subagent's view Main pinned on top, then the subagents by group, the archived ones' fold; a row's
- * press opens its transcript (`onOpen`); `shown` the conversation shown, its row selected. A's refusal or failure says
- * why.
+ * press opens its subagent as `opens` says, Main in full view; `shown` the conversation shown, its row selected. A's
+ * refusal or failure says why.
  */
 export function AgentList({
 	session,
 	shown,
-	onOpen,
+	opens,
 }: {
 	readonly session: SessionId;
 	readonly shown: ConversationKey;
-	readonly onOpen: (conversation: ConversationKey) => void;
+	readonly opens: ListOpens;
 }) {
 	const hold = useSessionAgent(session, LIST_READ);
 	switch (hold.kind) {
@@ -71,7 +94,7 @@ export function AgentList({
 		case "failed":
 			return <ErrorLine text={hold.error} />;
 		case "ready":
-			return <Listed held={hold.held} onOpen={onOpen} session={session} shown={shown} />;
+			return <Listed held={hold.held} opens={opens} session={session} shown={shown} />;
 	}
 }
 
@@ -80,14 +103,17 @@ function Listed({
 	session,
 	held,
 	shown,
-	onOpen,
+	opens,
 }: {
 	readonly session: SessionId;
 	readonly held: SessionAgent<typeof LIST_READ>;
 	readonly shown: ConversationKey;
-	readonly onOpen: (conversation: ConversationKey) => void;
+	readonly opens: ListOpens;
 }) {
 	const { t } = useMessages(messages);
+	// A row's press, and its Open in full view where the press opens a tab.
+	const onOpen = opens.kind === "tab" ? opens.tab : opens.full;
+	const onOpenFull = opens.kind === "tab" ? opens.full : undefined;
 	const action = useAction(held);
 	const { run } = action;
 	// Archive's snapshot: one object while the grant stays.
@@ -147,7 +173,7 @@ function Listed({
 				{/* In a subagent's view the way back first, apart from the groups. */}
 				{mainRow === undefined || shown === main ? null : (
 					<ul className={styles.rows}>
-						<MainRow onOpen={onOpen} row={mainRow} />
+						<MainRow onOpen={opens.full} row={mainRow} />
 					</ul>
 				)}
 				{GROUPS.map((group) =>
@@ -176,6 +202,7 @@ function Listed({
 									key={row.conversation}
 									modelWords={modelWords}
 									onOpen={onOpen}
+									onOpenFull={onOpenFull}
 									pending={action.pending}
 									row={row}
 									selected={row.conversation === shown}
@@ -280,21 +307,24 @@ function GroupRows({
 type Archive = (conversation: ConversationKey, archived: boolean) => void;
 
 /**
- * One subagent's row: its press opens it; Archive beside it (with the reader's Archive); `selected` while its
- * conversation shows. A memo row: its props are the reported row (kept while unchanged), scalars and stable functions.
+ * One subagent's row: its press opens it; Open in full view and Archive beside it (each where offered: a full view
+ * apart from the press, the reader's Archive); `selected` while its conversation shows. A memo row: its props are the
+ * reported row (kept while unchanged), scalars and stable functions.
  */
 const AgentRow = memo(function AgentRow({
 	row,
 	selected,
 	modelWords,
 	onOpen,
+	onOpenFull,
 	archive,
 	pending,
 }: {
 	readonly row: SubagentRow;
 	readonly selected: boolean;
 	readonly modelWords: ModelWords;
-	readonly onOpen: (conversation: ConversationKey) => void;
+	readonly onOpen: Open;
+	readonly onOpenFull: Open | undefined;
 	readonly archive: Archive | undefined;
 	/** An archive or restore of the list under way: the controls wait. */
 	readonly pending: boolean;
@@ -324,22 +354,64 @@ const AgentRow = memo(function AgentRow({
 					{model === undefined ? null : ` · ${model}`}
 				</span>
 			</button>
-			{archive === undefined ? null : (
-				<IconButton
-					aria-label={t("archiveOne", name)}
-					className={styles.rowAction}
-					data-subagents-archive={name}
-					disabled={pending}
-					focusableWhenDisabled
-					hierarchy="tertiary"
-					onClick={() => archive(row.conversation, true)}
-				>
-					<ArchiveIcon />
-				</IconButton>
+			{(onOpenFull === undefined || selected) && archive === undefined ? null : (
+				<span className={styles.rowActions}>
+					{/* None on the row shown: its full view is what shows. */}
+					{onOpenFull === undefined || selected ? null : (
+						<RowAction
+							button={<IconButton data-subagents-full={name} onClick={() => onOpenFull(row.conversation)} />}
+							label={t("openFullView", name)}
+						>
+							<OpenInFullIcon />
+						</RowAction>
+					)}
+					{archive === undefined ? null : (
+						<RowAction
+							button={
+								<IconButton
+									data-subagents-archive={name}
+									disabled={pending}
+									focusableWhenDisabled
+									onClick={() => archive(row.conversation, true)}
+								/>
+							}
+							label={t("archiveOne", name)}
+						>
+							<ArchiveIcon />
+						</RowAction>
+					)}
+				</span>
 			)}
 		</li>
 	);
 });
+
+/**
+ * One of a row's icon actions: Elanor's tertiary icon button (`button`, its press and hooks), named by `label`, which
+ * its tooltip shows too, so a pointer tells Open in full view from the row's own press.
+ */
+function RowAction({
+	label,
+	button,
+	children,
+}: {
+	readonly label: string;
+	readonly button: ReactElement<IconButtonProps>;
+	readonly children: ReactNode;
+}) {
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger render={cloneElement(button, { "aria-label": label, hierarchy: "tertiary" })}>
+				{children}
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup>{label}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
+	);
+}
 
 /**
  * The main conversation's row, in a subagent's view: "Main", its time, what it does; its press goes back to it. No
@@ -559,16 +631,17 @@ const ArchivedRow = memo(function ArchivedRow({
 				</span>
 			</button>
 			{archive === undefined ? null : (
-				<Button
-					className={styles.rowAction}
-					data-subagents-restore={name}
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => archive(row.conversation, false)}
-					pending={pending}
-				>
-					{t("restore")}
-				</Button>
+				<span className={styles.rowActions}>
+					<Button
+						data-subagents-restore={name}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => archive(row.conversation, false)}
+						pending={pending}
+					>
+						{t("restore")}
+					</Button>
+				</span>
 			)}
 		</li>
 	);

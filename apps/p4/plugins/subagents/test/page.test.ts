@@ -39,7 +39,7 @@ import { addView } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { beforeLoad, COUNT_RENDERS, frames } from "../../../test/transcript-page.ts";
-import { ANSWER, archive, crowd, HOSTS, onMain, onSubagent, shown, subagent } from "./page-world.ts";
+import { ANSWER, archive, crowd, HOSTS, type Host, onMain, onSubagent, shown, subagent } from "./page-world.ts";
 
 /** Waits until the signed-in person's stored read mark on Deploy fix is `value` (their row in p3's children). */
 function readMarkIs(w: CodingWorld, value: number): Promise<void> {
@@ -73,11 +73,18 @@ function answer(w: CodingWorld, session: SessionId, at: number, conversation?: C
 	}, context);
 }
 
-/** Opens `row` (a subagent's name, or "main") from the list the summary in `root` opens. */
-async function openFromList(browser: CodingWorld["page"]["browser"], root: string, row: string): Promise<void> {
-	await browser.click(`${root} [data-subagents-summary]`);
+/**
+ * Opens `row` (a subagent's name, or "main") in full view from the list the summary in `host` opens: a subagent's Open
+ * in full view where the host has an area (a row's press opens its tab there), else its row; Main by its row.
+ */
+async function openFull(browser: CodingWorld["page"]["browser"], host: Host, row: string): Promise<void> {
+	await browser.click(`${host.root} [data-subagents-summary]`);
+	const control =
+		host.area && row !== "main"
+			? `[data-subagents-list] [data-subagents-full="${row}"]`
+			: `[data-subagents-list] [data-subagents-row="${row}"] button`;
 	await browser.wait(shown(`[data-subagents-list] [data-subagents-row="${row}"]`));
-	await browser.click(`[data-subagents-list] [data-subagents-row="${row}"] button`);
+	await browser.click(control);
 }
 
 describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
@@ -120,7 +127,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					// The summary opens the list, no step; its row opens the subagent's transcript in place, one step.
 					const before = (await browser.history()).index;
 					const look = `${host.root === HOSTS[0]!.root ? "view" : "frame"}-${viewport.phone ? "phone" : "desktop"}`;
-					await openFromList(browser, host.root, "reviewer");
+					await openFull(browser, host, "reviewer");
 					await browser.wait(onSubagent(host, reviewer));
 					await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
 					// The name comes with its conversation's choice, which may answer after the title shows.
@@ -174,7 +181,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 						const atMain = (await browser.history()).index;
 						// Back on main the composer mounts (moving the bar up): click once it is there.
 						await browser.wait(shown(`${host.root} [data-composer-state]`));
-						await openFromList(browser, host.root, "reviewer");
+						await openFull(browser, host, "reviewer");
 						await browser.wait(shown(`${host.header} [data-subagent-session]`));
 						await browser.click(`${host.header} [data-subagent-session]`);
 						await browser.wait(onMain(host));
@@ -228,7 +235,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
 				await browser.wait(open);
 				// Main in the bar: main's area as it was, Files open there.
-				await openFromList(browser, host.root, "main");
+				await openFull(browser, host, "main");
 				await browser.wait(onMain(host));
 				await browser.wait(open);
 				// Main's Files closed; a reload of the subagent's view shows its own area again, Files open.
@@ -292,7 +299,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					await browser.screenshot(
 						`${SHOTS}/subagents-list-${viewport.phone ? "phone" : "desktop"}-${scheme}.png`,
 					);
-					// A row hovered: its Archive in its time's place.
+					// A row hovered: its actions (Open in full view in the coding app's frame, Archive) in its time's place.
 					if (!viewport.phone) {
 						const row = await browser.box('[data-subagents-list] [data-subagents-row="agent-02"]');
 						await browser.call("Input.dispatchMouseEvent", {

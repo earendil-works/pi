@@ -21,6 +21,14 @@ export const SubagentsBar = subagentsWeb.component<{
 }>("bar");
 
 /**
+ * A subagent's tab in a session's area, a side entry of `SessionParts` at its conversation (`~side/pi.subagents.pane/
+ * <conversation>`): its transcript and composer beside the conversation the area shows, a tab per subagent, named by
+ * the subagent's name. The summary's list, a call's chip and a report's sender line open it (`OpenConversation`'s
+ * `"beside"`); its full view is the session view bound to it (`~c/`).
+ */
+export const SubagentPane = subagentsWeb.sidePart<ConversationKey>("pane");
+
+/**
  * The title of a session view bound to a subagent's conversation, a breadcrumb: back to the main conversation (the
  * host's `useOpenConversation`), then the session's name (which goes back too) and the subagent's (not editable here).
  * The host places it where its header names what it shows.

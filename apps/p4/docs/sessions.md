@@ -127,7 +127,7 @@ coding app's frame), read from A's lists as the page holds them (`useSessionAgen
 archived fold holds `archivedSubagents` only while open), a subagent's breadcrumb and composer from its own
 `ConversationChoice` (its name, model choice and whether it is archived, by key). The host binds its session view to a subagent's conversation
 (`~c/<conversation>`: in the coding app its header, its own area and its composer; header items and side entries get
-the `conversation`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`);
+the `conversation`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`; `"beside"`, a subagent's tab where the host has an area: the subagents plugin's `SubagentPane`);
 `SessionLocation` takes the subagent's `conversation`.
 
 A Stop (`stop.ts`, `stopConversation`) is a commit counting it in the conversation's `pi.sessions.stops`

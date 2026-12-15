@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useRoute } from "@earendil-works/p4/v1/web/kit";
 import { SessionPlaceCommands, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
-import { ConversationCommands, SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
+import { ConversationCommands, SubagentPane, SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { TargetCommands } from "@earendil-works/p4/v1/web/things";
 import {
 	AttachDrop,
@@ -185,10 +185,16 @@ function FrameBody({
 	// the Quote.
 	const feed = useHeld(AgentConversation, shown === undefined ? undefined : { session, conversation: shown }, NO_READ);
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
-	const { act } = moves;
+	const { act, side } = moves;
+	// A subagent `beside` the one shown: its tab in this area (a chip of a transcript, a row of the summary's list),
+	// never the one shown (its transcript is on screen already); else the conversation in place of the one shown.
 	const open = useCallback<OpenConversation>(
-		(conversation) => act.conversation(conversation === main ? null : conversation),
-		[act, main],
+		(conversation, where) => {
+			if (where === "beside" && conversation !== main && conversation !== shown)
+				side.open(SubagentPane, conversation);
+			else act.conversation(conversation === main ? null : conversation);
+		},
+		[act, side, main, shown],
 	);
 	// One function while the reader writes: the transcript renders again only for what it shows, not for the area.
 	const quote = useCallback((quoted: Quote) => composer.current?.quote(quoted), []);

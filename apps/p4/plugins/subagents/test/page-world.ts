@@ -99,6 +99,8 @@ export type Host = {
 	readonly name: string;
 	readonly root: string;
 	readonly header: string | undefined;
+	/** Whether it shows the session with an area (tabs): a subagent's row, chip and sender line open its tab there. */
+	readonly area: boolean;
 	readonly address: (w: CodingWorld, piece: string) => string;
 };
 
@@ -107,12 +109,14 @@ export const HOSTS: readonly Host[] = [
 		name: "the session's own view",
 		root: "[data-transcript-session]",
 		header: "[data-transcript-session]",
+		area: false,
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?view=pi.transcript.session`),
 	},
 	{
 		name: "the coding app's frame",
 		root: "[data-coding-session]",
 		header: undefined,
+		area: true,
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?app=pi.coding.app`),
 	},
 ];

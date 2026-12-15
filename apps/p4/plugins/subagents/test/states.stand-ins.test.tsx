@@ -71,7 +71,7 @@ describe("a subagent's states on the page, on stand-ins", () => {
 		agent.setMain(branch);
 		await present(`${host.root} [data-transcript="${branch}"]`);
 		await page.user.click(await present(`${host.root} [data-subagents-summary]`));
-		await page.user.click(await present(`[data-subagents-list] [data-subagents-row="reviewer"] button`));
+		await page.user.click(await present(`[data-subagents-list] [data-subagents-full="reviewer"]`));
 		// The coding app's frame has no header: the subagent's transcript at its address.
 		await waitFor(() => assert.ok(page.history.url.includes(`/-/~c/${reviewer}`), "at the subagent's address"));
 		await waitFor(() =>

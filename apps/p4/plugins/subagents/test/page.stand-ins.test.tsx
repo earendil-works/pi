@@ -4,8 +4,10 @@
 // summary's list opens the subagent's view in place (`~c/<conversation>`, one history step) under its breadcrumb (in
 // the session's own view; the coding app's frame has no header), its transcript, the main agent's message to it as
 // written, its composer naming it, the summary staying, its list with Main first and the shown one's row selected;
-// Back, Main in the list, and in the view ‹ and the session's name return to the main one; a report's sender opens its subagent, archived too, its composer saying a send restores it; a call's result
-// opens the conversation it resolved, though a later subagent took its name. In a browser (`page.test.ts`): a desktop
+// Back, Main in the list, and in the view ‹ and the session's name return to the main one; a report's sender and a
+// call's result open their subagent in a tab beside the main transcript in the coding app's frame (else its view),
+// archived too, its composer saying a send restores it; a call's result opens the conversation it resolved, though a
+// later subagent took its name; a row of the summary's list opens a tab named by it, Open in full view its view. In a browser (`page.test.ts`): a desktop
 // run each of the history across documents (a view opened by its address), the coding frame's Files at a subagent's
 // folder and its area across a reload, the summary's padding and its list's groups, the popover's closes, 40 subagents
 // scrolling, a report cut at about four lines, a
@@ -77,10 +79,17 @@ async function onMain(host: Host): Promise<void> {
 /** The page's own history steps since `from` (an index into `log.moves`): their kinds. */
 const movesSince = (from: number) => w!.page.log.moves.slice(from).map(({ kind }) => kind);
 
-/** Opens `row` (a subagent's name, or "main") from the list the summary in `root` opens. */
-async function openFromList(page: SubagentsWorld["page"], root: string, row: string): Promise<void> {
-	await page.user.click(await present(`${root} [data-subagents-summary]`));
-	await page.user.click(await present(`[data-subagents-list] [data-subagents-row="${row}"] button`));
+/**
+ * Opens `row` (a subagent's name, or "main") in full view from the list the summary in `host` opens: a subagent's Open
+ * in full view where the host has an area (a row's press opens its tab there), else its row; Main by its row.
+ */
+async function openFull(page: SubagentsWorld["page"], host: Host, row: string): Promise<void> {
+	await page.user.click(await present(`${host.root} [data-subagents-summary]`));
+	const control =
+		host.area && row !== "main"
+			? `[data-subagents-list] [data-subagents-full="${row}"]`
+			: `[data-subagents-list] [data-subagents-row="${row}"] button`;
+	await page.user.click(await present(control));
 }
 
 describe("subagents on the page, on stand-ins", () => {
@@ -114,7 +123,7 @@ describe("subagents on the page, on stand-ins", () => {
 			// Its row in the summary's list opens its transcript in place, one step.
 			const moves = page.log.moves.length;
 			const index = page.history.index;
-			await openFromList(page, host.root, "reviewer");
+			await openFull(page, host, "reviewer");
 			await onSubagent(host, reviewer);
 			assert.ok(page.history.url.includes(`/-/~c/${reviewer}`), "at the subagent's address");
 			assert.deepEqual(movesSince(moves), ["push"], "one step");
@@ -163,26 +172,26 @@ describe("subagents on the page, on stand-ins", () => {
 			await gone("[data-subagents-list]");
 			assert.equal(document.querySelector(`${host.root} [data-subagents-main]`), null, "no Main over main");
 			// "Main" goes back as ‹ does: back to the entry it came from; so does Main in the list.
-			await openFromList(page, host.root, "reviewer");
+			await openFull(page, host, "reviewer");
 			await onSubagent(host, reviewer);
 			await page.user.click(await present(`${host.root} [data-subagents-main]`));
 			await onMain(host);
 			assert.equal(page.history.index, index, "Main: back to the entry it came from");
-			await openFromList(page, host.root, "reviewer");
+			await openFull(page, host, "reviewer");
 			await onSubagent(host, reviewer);
-			await openFromList(page, host.root, "main");
+			await openFull(page, host, "main");
 			await onMain(host);
 			assert.ok(!page.history.url.includes("~c"), "Main: the main one's address");
 			assert.equal(page.history.index, index, "Main: back to the entry it came from");
 			// ‹ in its header goes back the same way (the coding app's frame has none).
 			if (host.header === undefined) return;
-			await openFromList(page, host.root, "reviewer");
+			await openFull(page, host, "reviewer");
 			await page.user.click(await present(`${host.header} [data-subagent-back]`));
 			await gone(`${host.header} [data-subagent-title]`);
 			assert.ok(!page.history.url.includes("~c"), "the main one's address");
 			assert.equal(page.history.index, index, "‹: back to the entry it came from");
 			// The session's name in its breadcrumb goes back too: a step back to the main one it came from.
-			await openFromList(page, host.root, "reviewer");
+			await openFull(page, host, "reviewer");
 			await page.user.click(await present(`${host.header} [data-subagent-session]`));
 			await gone(`${host.header} [data-subagent-title]`);
 			assert.ok(!page.history.url.includes("~c"), "the main one's address, again");
@@ -191,34 +200,45 @@ describe("subagents on the page, on stand-ins", () => {
 
 	for (const host of HOSTS)
 		for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
-			it(`a report's sender opens its subagent, archived too (${host.name}, ${viewport.phone ? "phone" : "desktop"})`, async () => {
+			it(`a report's sender opens its subagent, archived too: its tab in the coding app's frame, else its view (${host.name}, ${viewport.phone ? "phone" : "desktop"})`, async () => {
 				const { page, subagent, agent } = await opened(host, viewport);
 				const reviewer = await subagent("reviewer");
 				const sender = `${host.root} [data-transcript-sender-open="${reviewer}"]`;
+				// The coding app's frame has an area: the subagent's tab beside the main transcript; the session's own view
+				// has none: its view in place.
+				const tab = host.area;
+				const opened_ = async () => {
+					if (tab)
+						await waitFor(() =>
+							assert.ok(page.history.url.includes(`/-/~side/pi.subagents.pane/${reviewer}`), "at its tab"),
+						);
+					else await onSubagent(host, reviewer);
+				};
 				const moves = page.log.moves.length;
 				const index = page.history.index;
 				await page.user.click(await present(sender));
-				await onSubagent(host, reviewer);
-				assert.ok(page.history.url.includes(`/-/~c/${reviewer}`), "at the subagent's address");
+				await opened_();
 				assert.deepEqual(movesSince(moves), ["push"], "one step");
 				assert.equal(page.history.index, index + 1, "one entry on");
 				page.back();
-				await onMain(host);
+				if (tab) await waitFor(() => assert.ok(!page.history.url.includes("~side/"), "back on the transcript"));
+				else await onMain(host);
 				// Archived: it opens all the same, its composer saying a send restores it.
 				agent.archive(reviewer);
 				await gone(`${host.root} [data-subagents-bar]`);
 				await page.user.click(await present(sender));
-				await onSubagent(host, reviewer);
+				await opened_();
+				const composer = tab ? `[data-subagents-pane="${reviewer}"]` : host.root;
 				await waitFor(() =>
 					assert.ok(
-						text(`${host.root} [data-composer-state]`).includes("Sending restores this subagent"),
+						text(`${composer} [data-composer-state]`).includes("Sending restores this subagent"),
 						"a send restores it",
 					),
 				);
 			});
 
 	// The session's own view stays in the browser, a run of the model making the calls.
-	it("a call's result opens the conversation it resolved, though a later subagent took its name: a spawn's, a send's (the coding app's frame)", async () => {
+	it("a call's result opens the conversation it resolved in a tab, though a later subagent took its name: a spawn's, a send's (the coding app's frame)", async () => {
 		const host = HOSTS[1]!;
 		const { page, conversations, subagent, agent } = await opened(host, DESKTOP);
 		const first = await subagent("helper");
@@ -251,17 +271,91 @@ describe("subagents on the page, on stand-ins", () => {
 			["Started subagenthelper", "Messagedhelper", "Started subagenthelper"],
 			"each with its verb",
 		);
+		// A chip opens its subagent as the summary's list does: in a tab beside the main transcript (the frame's area).
 		for (const [at, conversation] of [first, first, second].entries()) {
-			await waitFor(() => assert.equal(results().length, 3, "back on the main conversation"));
+			await waitFor(() => assert.equal(results().length, 3, "back on the main conversation's transcript"));
 			const row = results()[at]!;
 			await page.user.click(row.querySelector<HTMLElement>('[data-subagent-card-open="helper"]') ?? row);
 			await waitFor(() =>
-				assert.ok(page.history.url.includes(`~c/${conversation}`), `the call's ~c/${conversation}`),
+				assert.ok(
+					page.history.url.includes(`~side/pi.subagents.pane/${conversation}`),
+					`the call's tab, ${conversation}`,
+				),
 			);
+			assert.ok(!page.history.url.includes("~c/"), "the main conversation's area");
 			page.back();
-			await onMain(host);
+			await waitFor(() => assert.ok(!page.history.url.includes("~side/"), "back on the transcript"));
 		}
 	});
+});
+
+describe("a script's subagent calls, on stand-ins", () => {
+	// A settled script keeps none of its calls' details: their chips find the subagent by its name.
+	it("a script's spawn chip opens the subagent that has its name, in a tab (the coding app's frame)", async () => {
+		const host = HOSTS[1]!;
+		const { page, conversations, subagent } = await opened(host, DESKTOP);
+		const counter = await subagent("counter");
+		await conversations.probe.script(
+			{
+				code: 'await tools.subagent({ action: "spawn", name: "counter", task: "Count" });',
+				calls: [{ name: SUBAGENT_TOOL, args: '{"action":"spawn","name":"counter","task":"Count"}', status: "ok" }],
+			},
+			context,
+		);
+		// A script's calls' results show once its turn answered, at the script's place.
+		await conversations.writes.answer({ text: "Started counter." }, context);
+		const chip = await present(`${host.root} [data-transcript-results] [data-subagent-card-open="counter"]`);
+		await page.user.click(chip);
+		await waitFor(() =>
+			assert.ok(page.history.url.includes(`/-/~side/pi.subagents.pane/${counter}`), "its tab, found by its name"),
+		);
+	});
+});
+
+describe("a subagent's tab in the coding app's frame, on stand-ins", () => {
+	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+		it(`a row of the summary's list opens it in a tab beside the main transcript, named by it (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const host = HOSTS[1]!;
+			w = await subagentsStandIns({ address: host.address(""), viewport }, context);
+			const { page, subagent } = w;
+			await present(`${host.root} [data-composer]`);
+			const reviewer = await subagent("reviewer");
+			const moves = page.log.moves.length;
+			await page.user.click(await present(`${host.root} [data-subagents-summary]`));
+			await page.user.click(await present(`[data-subagents-list] [data-subagents-row="reviewer"] button`));
+			// Its tab, at its address in the main conversation's area: one step, the main conversation not left.
+			await waitFor(() =>
+				assert.ok(page.history.url.includes(`/-/~side/pi.subagents.pane/${reviewer}`), "at its tab's address"),
+			);
+			assert.ok(!page.history.url.includes("~c/"), "the main conversation's area");
+			assert.deepEqual(movesSince(moves), ["push"], "one step");
+			// Its transcript and its composer in the tab, the tab named by it.
+			await waitFor(() =>
+				assert.ok(
+					text(`[data-subagents-pane="${reviewer}"] [data-transcript]`).includes("Found 3 issues in auth.ts."),
+					"its transcript",
+				),
+			);
+			await waitFor(() =>
+				assert.ok(
+					document
+						.querySelector(`[data-subagents-pane="${reviewer}"] [data-composer]`)
+						?.outerHTML.includes("Message reviewer…"),
+					"its composer names it",
+				),
+			);
+			await waitFor(() =>
+				assert.ok(
+					[...document.querySelectorAll("[data-pane-tab], [data-coding-chip]")].some(
+						(tab) => tab.textContent?.includes("reviewer") === true,
+					),
+					"its tab named by it",
+				),
+			);
+			// Open in full view: the subagent's own view, one step.
+			await openFull(page, host, "reviewer");
+			await onSubagent(host, reviewer);
+		});
 });
 
 // The desktop's run stays in the browser: Files at the subagent's folder (a machine's), its area across a reload.
@@ -281,7 +375,7 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 		await waitFor(() => assert.ok(page.history.url.includes("/-/~side/pi.files.pane"), "Files open in main's area"));
 		await waitFor(() => assert.ok(open(), "open"));
 		// The subagent's view (its report's sender, in the transcript under Files): its own area, Files shut.
-		await page.user.click(await present(`${host.root} [data-transcript-sender-open="${reviewer}"]`));
+		await openFull(page, host, "reviewer");
 		await onSubagent(host, reviewer);
 		await waitFor(() => assert.equal(open(), false, "its own area: Files shut"));
 		// Files there opens in its own area: one step.
@@ -295,7 +389,7 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 		page.back();
 		await waitFor(() => assert.ok(open(), "its transcript, its Files still open in its area"));
 		assert.ok(page.history.url.endsWith(`/-/~c/${reviewer}?app=pi.coding.app`), "at the subagent's view");
-		await openFromList(page, host.root, "main");
+		await openFull(page, host, "main");
 		await onMain(host);
 		await waitFor(() => assert.ok(open(), "main's area as it was"));
 	});

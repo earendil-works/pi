@@ -110,6 +110,19 @@
 	overflow: hidden;
 }
 
+/*
+ * A subagent's tab: its transcript over its composer, filling the view's box and never scrolling itself (the
+ * transcript scrolls its own rows), as the session view's conversation does; its size the box's, never its content's.
+ */
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	contain: size;
+}
+
 /* The list takes the focus as a focused row goes: no ring of its own. */
 .list:focus {
 	outline: none;
@@ -268,12 +281,26 @@
 	color: var(--semantic-color-text-negative);
 }
 
-/* A row's action (Archive, Restore) in its time's place, centred on the row: the time gives way to it. */
-.rowAction {
-	position: absolute;
-	inset-block-start: 50%;
-	inset-inline-end: var(--subagents-line);
-	translate: 0 -50%;
+/*
+ * A row's actions (Open in full view, Archive; an archived one's Restore). Where a pointer hovers, in its time's
+ * place, centred on the row, shown on hover and keyboard focus (the time gives way to them); without hover always, after
+ * the row's words, which keep their room.
+ */
+.rowActions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.row:has(.rowActions) {
+	display: flex;
+	align-items: center;
+}
+
+.row:has(.rowActions) .open {
+	flex: 1;
+	min-inline-size: 0;
 }
 
 @media (hover: hover) {
@@ -281,19 +308,39 @@
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
 
-	.rowAction {
+	.rowActions {
+		position: absolute;
+		inset-block-start: 50%;
+		inset-inline-end: var(--subagents-line);
+		translate: 0 -50%;
 		opacity: 0;
 		transition: opacity var(--semantic-transition-feedback);
 	}
 
-	/* The keyboard's focus shows it too; the focus the popover gives its first row as it opens does not. */
-	.row:hover .rowAction,
-	.row:has(:focus-visible) .rowAction {
+	/* Hidden, they take no press: a tap on a touch laptop's row end hits the row, not an unseen action. */
+	.row:not(:hover):not(:has(:focus-visible)) .rowActions {
+		pointer-events: none;
+	}
+
+	/* The actions' room kept at the row's end, under its time and beside its second line: shown, they cover no word. */
+	.row:has(.rowActions) .when {
+		display: inline-flex;
+		justify-content: end;
+		min-inline-size: calc(2 * var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-xx-small));
+	}
+
+	.row:has(.rowActions) .what {
+		padding-inline-end: calc(2 * var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-xx-small));
+	}
+
+	/* The keyboard's focus shows them too; the focus the popover gives its first row as it opens does not. */
+	.row:hover .rowActions,
+	.row:has(:focus-visible) .rowActions {
 		opacity: 1;
 	}
 
-	.row:has(.rowAction):hover .when,
-	.row:has(.rowAction):has(:focus-visible) .when {
+	.row:has(.rowActions):hover .when,
+	.row:has(.rowActions):has(:focus-visible) .when {
 		visibility: hidden;
 	}
 }
@@ -352,19 +399,6 @@
 	outline-offset: 0;
 }
 
-/* Without hover a row's action always shows: the time keeps its room left of it. */
-@media (hover: none) {
-	.row:has(.rowAction) .open {
-		padding-inline-end: calc(var(--subagents-line) + var(--semantic-dimension-size-medium));
-	}
-}
-
-@media (hover: none) and (pointer: coarse) {
-	.row:has(.rowAction) .open {
-		padding-inline-end: calc(var(--subagents-line) + var(--semantic-dimension-size-x-large));
-	}
-}
-
 /* A touch's targets at least a finger's size: the rows, their controls and the chip's hit area (beyond its edge). */
 @media (pointer: coarse) {
 	.open,
@@ -372,10 +406,25 @@
 		min-block-size: var(--semantic-dimension-size-x-large);
 	}
 
-	.rowAction,
 	.groupHead > button {
 		min-inline-size: var(--semantic-dimension-size-x-large);
 		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	/* A row's actions keep Elanor's size; a finger's target is an unseen area around each, side by side, never
+	 * overlapping (page.md, "Phone and desktop"). */
+	.rowActions {
+		gap: calc(var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small));
+	}
+
+	.rowActions > * {
+		position: relative;
+	}
+
+	.rowActions > *::after {
+		content: "";
+		position: absolute;
+		inset: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
 	}
 
 	.summary::after {

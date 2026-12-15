@@ -17,7 +17,7 @@ import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { type AgentLists, agentOf, agentsStandIn, withSubagents } from "../../../test/agent-stand-in.ts";
 import { sessionModels } from "../../../test/coding-stand-ins.tsx";
-import { AgentList } from "../agent-list.tsx";
+import { AgentList, type ListOpens } from "../agent-list.tsx";
 import { SubagentTitleView } from "../subagent-title.tsx";
 import { SubagentsBarView } from "../subagents-bar.tsx";
 
@@ -28,7 +28,8 @@ const agent = agentOf(sessionOf(session));
 const main = ROOT_CONVERSATION;
 const first = ids.conversation("2");
 
-const NO_OPEN = () => {};
+/** The list's opens where the host has no area: a row's press opens in full view (nothing here). */
+const IN_PLACE: ListOpens = { kind: "full", full: () => {} };
 
 /** The list showing the main conversation, and a button that shows the first subagent's instead. */
 function Switching() {
@@ -36,14 +37,14 @@ function Switching() {
 	return (
 		<>
 			<button data-test-show="" onClick={() => show(first)} type="button" />
-			<AgentList onOpen={NO_OPEN} session={sessionOf(session)} shown={shown} />
+			<AgentList opens={IN_PLACE} session={sessionOf(session)} shown={shown} />
 		</>
 	);
 }
 
 /** The list as the summary opens it over the main conversation. */
 function Listed() {
-	return <AgentList onOpen={NO_OPEN} session={sessionOf(session)} shown={main} />;
+	return <AgentList opens={IN_PLACE} session={sessionOf(session)} shown={main} />;
 }
 
 /** What the main conversation's report tells the test came: its run, as A holds it. */

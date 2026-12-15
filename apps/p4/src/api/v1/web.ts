@@ -73,6 +73,7 @@ export {
 	MenuIcon,
 	MoreHorizIcon,
 	MoveUpIcon,
+	OpenInFullIcon,
 	PersonAddIcon,
 	PersonIcon,
 	PersonRemoveIcon,

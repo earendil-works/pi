@@ -6,9 +6,10 @@
 // followed by a "+" chip. A side entry renders over its piece; a thing is shown where it lives where the reader is let
 // in there, else seen from the session (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view,
 // else its Settings face), "Not available" (naming nothing) while the reader may not see it. A view's title is its
-// entry's own for its piece (an open file's name), else its entry's, or the thing's name (its path rows' last); its
-// tab's icon the transcript's, an entry's own, none for a thing (a pending tab, the tree's, the layout draws in
-// italics and keeps by itself); a view shown to the person counts as seen. A thing whose view keeps mounted (its
+// entry's name for it from what the page holds (its `tabName`: a subagent's name) once reported, else its entry's own
+// for its piece (an open file's name), else its entry's, or the thing's name (its path rows' last); its tab's icon the
+// transcript's, an entry's own, none for a thing (a pending tab, the tree's, the layout draws in italics and keeps by
+// itself); a view shown to the person counts as seen. A thing whose view keeps mounted (its
 // kind's view declares `keepMounted`) is kept mounted, hidden, while another view shows, from its first drawing on: its
 // view tells the area once the order picked it (`Pane.keepMounted`).
 
@@ -72,10 +73,15 @@ export const SessionArea = memo(function SessionArea({
 		(group: PaneGroupId) => <AddViewButton entries={offered} group={group} onAdd={act.add} />,
 		[offered, act],
 	);
+	// Each view with its entry (a side entry's; none for a thing), found once a render: the panes and the names use it.
+	const views = viewEntries(grid).map(([pane, view]) => ({
+		pane,
+		view,
+		entry: view.kind === "part" ? entries.find((each) => each.part === view.part) : undefined,
+	}));
 	const panes: Pane[] = [
 		{ pane: TRANSCRIPT, title: t("chat"), icon: ChatBubbleIcon, closable: false, content: transcript },
-		...viewEntries(grid).flatMap(([pane, view]): Pane[] => {
-			const entry = view.kind === "part" ? entries.find((each) => each.part === view.part) : undefined;
+		...views.flatMap(({ pane, view, entry }): Pane[] => {
 			if (view.kind === "part" && entry === undefined) return [];
 			return [
 				{
@@ -83,7 +89,7 @@ export const SessionArea = memo(function SessionArea({
 					title:
 						entry === undefined
 							? (names.of.get(pane) ?? t("loading"))
-							: (entry.tabTitle(view.piece) ?? text(entry.title)),
+							: (names.of.get(pane) ?? entry.tabTitle(view.piece) ?? text(entry.title)),
 					icon: entry?.icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),
@@ -106,11 +112,21 @@ export const SessionArea = memo(function SessionArea({
 	];
 	return (
 		<div className={styles.area} data-coding-area={focused}>
-			{viewEntries(grid).map(([pane, view]) =>
-				view.kind === "thing" ? (
-					<ThingName key={pane} onName={names.set} pane={pane} session={session} thing={view.thing} />
-				) : null,
-			)}
+			{views.map(({ pane, view, entry }) => {
+				if (view.kind === "thing")
+					return <ThingName key={pane} onName={names.set} pane={pane} session={session} thing={view.thing} />;
+				const reporter = entry?.tabName;
+				return reporter === undefined ? null : (
+					<PartName
+						key={pane}
+						onName={names.set}
+						pane={pane}
+						piece={view.piece}
+						reporter={reporter}
+						session={session}
+					/>
+				);
+			})}
 			{moves.narrow ? (
 				<SessionStrip
 					act={act}
@@ -190,6 +206,25 @@ function ThingName({
 	useEffect(() => onName(pane, name), [pane, name, onName]);
 	useEffect(() => () => onName(pane, undefined), [pane, onName]);
 	return null;
+}
+
+/** A side entry's tab name from what the page holds (its `tabName`), reported to `onName` by pane; dropped as it goes. */
+function PartName({
+	pane,
+	session,
+	piece,
+	reporter: Reporter,
+	onName,
+}: {
+	readonly pane: PaneId;
+	readonly session: SessionId;
+	readonly piece: readonly string[];
+	readonly reporter: NonNullable<SidePart["tabName"]>;
+	readonly onName: (pane: PaneId, name: string | undefined) => void;
+}) {
+	const report = useCallback((name: string | undefined) => onName(pane, name), [pane, onName]);
+	useEffect(() => () => onName(pane, undefined), [pane, onName]);
+	return <Reporter onName={report} piece={piece} session={session} />;
 }
 
 /**
