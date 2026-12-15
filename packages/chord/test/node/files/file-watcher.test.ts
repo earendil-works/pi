@@ -4,14 +4,14 @@
 // ancestors, a plugin folder renamed while watched, sweeps and verifies waiting for a scan that started after them,
 // watching that fails leaving the sweeps, nothing under `node_modules` watched, watches made before a scan lists a
 // directory (a write right after a listing is an event, and no rescan follows the first scan), a rescan of parts that
-// scans nothing else, a skipped directory (no listing names it, no event there rescans a tree, a directory target there
-// lists it), and the close.
+// scans nothing else, a skipped directory (its parent's name, no event beneath it rescans a tree, a directory target
+// there lists it), and the close.
 
 import { EventEmitter } from "node:events";
 import type * as Fs from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { chmod, mkdir, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { type FileChanges, filesIn } from "../../../src/node/files/file-snapshot.ts";
@@ -583,9 +583,27 @@ describe("one scan for a start: watches before listings, rescans of parts, skipp
 		await writeFile(join(root, "p", "worker.ts"), "");
 		await writeFile(join(tests, "a.test.ts"), "");
 		const seen = watcherOf();
+		// No events but those the case sends: on macOS the setup's own come late, and one naming the root makes its watch
+		// anew, which asks for scans of the tree the count below would see.
+		watches.deaf = true;
 		try {
-			seen.watcher.watchTree(root);
-			await seen.watcher.sweep(context);
+			// Timers faked while its watches are made: macOS's settling scan of them never comes into the count.
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			try {
+				seen.watcher.watchTree(root);
+				await seen.watcher.sweep(context);
+				vi.clearAllTimers();
+			} finally {
+				vi.useRealTimers();
+			}
+			// Events as the tree's watches name them: its one recursive watch (Windows, macOS), else its directory's own. One
+			// reaching no watch would make the count below pass for nothing.
+			const watching = watches.made.findLast(({ dir }) => dir === root)!.recursive ? root : join(root, "p");
+			const changed = (path: string) => {
+				const at = watches.made.filter(({ dir }) => dir === watching);
+				expect(at).not.toHaveLength(0);
+				for (const { listener } of at) listener("rename", relative(watching, path));
+			};
 			expect([...filesIn(seen.watcher.layout(), root)].sort()).toEqual([
 				join(tests, "a.test.ts"),
 				join(root, "p", "worker.ts"),
@@ -596,21 +614,17 @@ describe("one scan for a start: watches before listings, rescans of parts, skipp
 			expect(seen.watcher.layout().names.get(join(root, "p"))?.has("test")).toBe(true);
 			expect(seen.watcher.state(tests)).toEqual({ kind: "other" });
 			expect(seen.watcher.state(join(tests, "a.test.ts"))).toBeUndefined();
-			await settleFileEvents();
 			const listed = listings(seen.watcher);
-			// An event beneath it (as a recursive watch names one, here on its parent's watch) asks for no scan: the sweep
-			// after it is the only one listing the root.
-			await andDebounce(async () => {
-				await writeFile(join(tests, "b.test.ts"), "");
-				for (const { dir, listener } of watches.made)
-					if (dir === join(root, "p")) listener("rename", "test/b.test.ts");
-				await settleFileEvents();
-			});
+			// An event beneath it (as a recursive watch names one) asks for no scan: the sweep after it is the only one
+			// listing the root.
+			await writeFile(join(tests, "b.test.ts"), "");
+			await andDebounce(() => changed(join(tests, "b.test.ts")));
 			await seen.watcher.sweep(context);
 			expect(listed.filter(({ path }) => path === root)).toHaveLength(1);
+			// One beside it does.
 			await writeFile(join(root, "p", "test-notes.md"), "");
+			changed(join(root, "p", "test-notes.md"));
 			await waitFor(() => expect(seen.entries()).toContain(join(root, "p", "test-notes.md")));
-			await settleFileEvents();
 			expect(seen.entries()).not.toContain(join(tests, "b.test.ts"));
 			expect(listed.map(({ path }) => path)).not.toContain(tests);
 			// A test file a facet reads: its directory watched alone.
@@ -622,6 +636,7 @@ describe("one scan for a start: watches before listings, rescans of parts, skipp
 			await seen.watcher.sweep(context);
 			expect([...filesIn(seen.watcher.layout(), root)]).toContain(join(tests, "b.test.ts"));
 		} finally {
+			watches.deaf = false;
 			seen.watcher.close();
 		}
 	});
