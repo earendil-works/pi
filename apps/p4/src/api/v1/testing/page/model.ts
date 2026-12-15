@@ -481,14 +481,20 @@ export class StandInModel {
 	}
 
 	/**
-	 * Where a target sits as `Locate` answers it (see `LocateAnswer`): the path rows from Pi down to `workspace` and a
-	 * thing's row, a person's or a group's row as the place's Share lists it (`people`, as seeded), or the workspace's
-	 * own, for a person present there (and at `under` when given); denied else (a person or a group the place's people
-	 * don't list: the model has no homes of groups).
+	 * Where a target sits as `Locate` answers it (see `LocateAnswer`), for a person present at `workspace` (and at `under`
+	 * when given): the path rows from Pi down to it and a thing's row, a person's or a group's row as the place's Share
+	 * lists it (`people`, as seeded; `through` none), a group at its home (managing place, Pi for the owners') with no
+	 * such row as itself (`group`), or the workspace's own row; denied else (no World rules: a person present only
+	 * through a group, a group's page for a reader not present at its home, are a browser's).
 	 */
 	located(
 		workspace: WorkspaceId,
-		target: { readonly thing: ThingId; readonly person: string; readonly group: string; readonly under: WorkspaceId },
+		target: {
+			readonly thing: ThingId;
+			readonly person: PersonId;
+			readonly group: GroupId;
+			readonly under: WorkspaceId;
+		},
 	): StandInValue<LocateAnswer> {
 		const id = this.resolved(workspace);
 		const { thing, person, group, under } = target;
@@ -500,9 +506,15 @@ export class StandInModel {
 			if (person !== "" || group !== "") {
 				const key = person !== "" ? `person/${person}` : `group/${group}`;
 				const found = this.#sharingRows(id, "").find((each) => each.partyKey === key);
-				if (found === undefined) return DENIED;
-				const { inherited: _, whenPrivate: __, ...row } = found;
-				return { kind: "ready", placement: "people", path, row, through: null };
+				if (found !== undefined) {
+					const { inherited: _, whenPrivate: __, ...row } = found;
+					return { kind: "ready", placement: "people", path, row, through: null };
+				}
+				const seed = group === "" ? undefined : this.group(group);
+				const home = seed?.info.managedBy.kind === "workspace" ? seed.info.managedBy.workspace : this.#pi;
+				return seed !== undefined && home === id
+					? { kind: "ready", placement: "group", path, row: seed.info }
+					: DENIED;
 			}
 			if (thing === "") return { kind: "ready", placement: "workspace", path, row: path.at(-1)! };
 			const row: ManagedRow | undefined = this.#thingRows(id).find((each) => each.thing === thing);
@@ -832,6 +844,12 @@ export class StandInModel {
 		// A place's standing is a `Standing`; a thing's ticks are the kind's tick names.
 		if (place !== undefined) place.ticks = ticks as Standing;
 		else this.#changeThing(row as ThingId, (thing) => ({ ...thing, ticks: ticks as readonly string[] }));
+		this.#changed();
+	}
+
+	/** What the person may make at place `workspace` (`make` granted while it offers anything). */
+	setMakes(workspace: WorkspaceId, makes: Makes): void {
+		this.#places.get(this.resolved(workspace))!.makes = makes;
 		this.#changed();
 	}
 

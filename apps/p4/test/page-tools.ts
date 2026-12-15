@@ -38,13 +38,10 @@ export const PAINTED = "new Promise((done) => requestAnimationFrame(() => reques
 /** The things layer's components probe (`test/plugins/things-probe`): a page root drawing one component by `probe`. */
 export const THINGS_PROBE = "test/plugins/things-probe";
 
-/** Who every component case runs as: the owner, an Editor of Team, a guest of Team (a Viewer). */
-const AS: readonly PageWorldAs[] = ["owner", "editor", "guest"];
-
 /** How a page is drawn: its viewport and the system's colour scheme. */
 export type Look = { readonly viewport: Viewport; readonly colorScheme: "light" | "dark" };
 
-/** The pages every component case is drawn on: the desktop's and the phone's widths, each light and dark. */
+/** The looks a page is drawn in: the desktop's and the phone's widths, each light and dark. */
 export const LOOKS: readonly Look[] = [
 	{ viewport: DESKTOP, colorScheme: "light" },
 	{ viewport: DESKTOP, colorScheme: "dark" },
@@ -52,27 +49,43 @@ export const LOOKS: readonly Look[] = [
 	{ viewport: PHONE, colorScheme: "dark" },
 ];
 
+/** One run of a component's browser case: who the page is for, and its look. */
+export type PageRun = { readonly as: PageWorldAs; readonly look: Look };
+
 /**
- * The test matrix of a component (testing.md, "UI tests"): `check` on a page world of its own on the things probe for each page person (owner,
- * Editor, guest) at each width, light and dark, one `it` each; every case ends with a screenshot (`SHOTS`) and with
- * nothing logged as an error by the page or reported by the server.
+ * One run per page person: the owner, an Editor of Team, a guest of Team (a Viewer), on the desktop in light: for a
+ * case whose assertions differ by who reads.
  */
-export function onEveryPage(component: string, check: (w: PageWorld, role: PageWorldAs) => Promise<void>): void {
-	for (const role of AS)
-		for (const { viewport, colorScheme } of LOOKS) {
-			const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-			it(`${component} as the ${role} (${look})`, async () => {
-				const w = await pageWorld({ plugins: [THINGS_PROBE], as: role, viewport, colorScheme });
-				try {
-					await check(w, role);
-					await w.page.browser.screenshot(join(SHOTS, `${component}-${role}-${look.replace(", ", "-")}.png`));
-					assert.deepEqual(w.page.browser.errors, []);
-					assert.deepEqual(w.page.server.errors, []);
-				} finally {
-					await w.close();
-				}
-			});
-		}
+export const EVERY_ROLE: readonly PageRun[] = (["owner", "editor", "guest"] as const).map((as) => ({
+	as,
+	look: { viewport: DESKTOP, colorScheme: "light" },
+}));
+
+/**
+ * A component's browser case (testing.md, "UI tests"): `check` on a page world of its own on the things probe, one
+ * `it` per run of `runs` (those whose assertions differ: who reads, or the width a step needs); every run ends with a
+ * screenshot (`SHOTS`) and with nothing logged as an error by the page or reported by the server.
+ */
+export function onPages(
+	component: string,
+	runs: readonly PageRun[],
+	check: (w: PageWorld, role: PageWorldAs) => Promise<void>,
+): void {
+	for (const { as: role, look } of runs) {
+		const { viewport, colorScheme } = look;
+		const named = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
+		it(`${component} as the ${role} (${named})`, async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: role, viewport, colorScheme });
+			try {
+				await check(w, role);
+				await w.page.browser.screenshot(join(SHOTS, `${component}-${role}-${named.replace(", ", "-")}.png`));
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 }
 
 /**

@@ -31,6 +31,7 @@ import {
 	type Host,
 	type JsonValue,
 	type LinkRow,
+	type Makes,
 	type P4Principal,
 	type PersonId,
 	type PluginFacet,
@@ -171,6 +172,8 @@ export type StandInBehavior = {
 	 * not let in: out of the things list, bare in the management listing).
 	 */
 	setTicks(row: ThingOrWorkspaceId, ticks: Standing | readonly string[]): void;
+	/** What the person may make at a place (`make` granted while it offers anything). */
+	setMakes(workspace: WorkspaceId, makes: Makes): void;
 	rename(row: ThingOrWorkspaceId, name: string): void;
 	addChild(parent: WorkspaceId, place: StandInPlace): void;
 	removeChild(workspace: WorkspaceId): void;
@@ -574,6 +577,7 @@ function behaviorOf(
 		setFacts: (row, facts) => model.setFacts(row, facts),
 		setMark: (row, mark, value) => model.setMark(row, mark, value),
 		setTicks: (row, ticks) => model.setTicks(row, ticks),
+		setMakes: (workspace, makes) => model.setMakes(workspace, makes),
 		rename: (row, name) => model.rename(row, name),
 		addChild: (parent, place) => model.addChild(parent, place),
 		removeChild: (workspace) => model.removeChild(workspace),

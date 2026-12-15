@@ -7,11 +7,12 @@
 // seeded agents, searched, newest first or by folded name); the owners' lists (`useAllPeople`, `useAllGroups` with each
 // group's place and count, `useAllInviteLinks` with each link's place), unavailable to anyone else; a person
 // (`usePerson`: info and groups, Rename for themself) and a group (`Group`: info, members, the seed's ticks). The Pi's
-// people and groups change live (`setPiPeople`, `setGroups`) in every list showing them; a person the Pi's people don't
-// have is no `Person`, the signed-in one neither, and their own row is who `Me` says they are (a seed naming them
-// otherwise than `as` refused). Share's lists and the pickers take a place's id as given (`PI_WORKSPACE` refused, as
-// the things layer's admissions look it up), the archive and `RolePlaces` resolve it; a thing's parties are seen from a
-// place on its path only (ERNDL-1738 review, Opus and Astra).
+// people and groups change live (`setPiPeople`, `setGroups`) in every list showing them; `Locate` places a party by its
+// row of a place's Share list and a group at its home as itself; a person the Pi's people don't have is no `Person`,
+// the signed-in one neither, and their own row is who `Me` says they are (a seed naming them otherwise than `as`
+// refused). Share's lists and the pickers take a place's id as given (`PI_WORKSPACE` refused, as the things layer's
+// admissions look it up), the archive and `RolePlaces` resolve it; a thing's parties are seen from a place on its path
+// only (ERNDL-1738 review, Opus and Astra).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -39,7 +40,7 @@ import {
 	type StandInGroup,
 	type StandInPlace,
 } from "@earendil-works/p4/v1/testing/page";
-import { useArchived, useHeld, usePeople, usePerson, useRolePlaces } from "@earendil-works/p4/v1/web";
+import { useArchived, useHeld, useLocate, usePeople, usePerson, useRolePlaces } from "@earendil-works/p4/v1/web";
 import {
 	useAgentsPicker,
 	useAllGroups,
@@ -505,6 +506,30 @@ describe("page stand-ins: the Pi's people and groups, live", () => {
 		await shows("Children:2 | Children | Children | Children: Anna,Leo");
 		page.behavior.setGroups([]);
 		await shows("none | none | none | unavailable");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("locates a party by its row of a place's Share list and a group at its home as itself, live; no one else", async () => {
+		page = await opened();
+		function Located() {
+			const answer = (located: ReturnType<typeof useLocate>) =>
+				located.kind !== "ready"
+					? located.kind
+					: located.placement === "people"
+						? `people ${located.row.name}`
+						: located.placement === "group"
+							? `group ${located.row.name}`
+							: located.placement;
+			const leoHere = useLocate({ kind: "person", workspace: team, person: leo });
+			const annaHere = useLocate({ kind: "person", workspace: team, person: anna });
+			const crewHome = useLocate({ kind: "group", workspace: team, group: crew });
+			const crewElsewhere = useLocate({ kind: "group", workspace: docs, group: crew });
+			return <p data-shown="">{[leoHere, annaHere, crewHome, crewElsewhere].map(answer).join(" | ")}</p>;
+		}
+		page.render(<Located />);
+		await shows("people Leo | unavailable | group Crew | unavailable");
+		page.behavior.setPeople(team, [shared(leo, "Leo"), shared(anna, "Anna")]);
+		await shows("people Leo | people Anna | group Crew | unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 

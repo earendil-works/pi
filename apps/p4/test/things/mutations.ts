@@ -35,12 +35,15 @@ const SHARE_WRITES = "plugins/things/test/share-writes.test.tsx";
 /** The page hooks' identity: each the same answer while nothing changed, the next one when something did. */
 const IDENTITY = "test/hook-identity.test.ts";
 
-/** The page hooks' browser tests (ERNDL-1271, moved there from ERNDL-1244): run with `P4_BROWSER_TESTS=1`. */
+/**
+ * The page hooks' tests (ERNDL-1271, moved there from ERNDL-1244): in a browser, run with `P4_BROWSER_TESTS=1`;
+ * `action`'s on page stand-ins.
+ */
 const HOOKS = {
 	page: "test/things/thing-page.test.ts",
 	names: "plugins/things/test/names.test.ts",
 	texts: "test/things/texts.test.ts",
-	action: "plugins/things/test/contract.web.test.ts",
+	action: "plugins/things/test/contract.web.stand-ins.test.tsx",
 	events: "test/web.test.ts",
 	signedOut: "test/page-storage.test.ts",
 	rows: "plugins/notes/test/notes-view.test.ts",
@@ -428,19 +431,19 @@ const APPS: readonly Mutation[] = [
 		fails: "view=pi.notes.notes",
 	},
 	{
-		rule: "ERNDL-1550 an app that can't show a place: Open with its default replaces the address (in a browser)",
+		rule: "ERNDL-1550 an app that can't show a place: Open with its default replaces the address",
 		file: "plugins/things/app-cannot-show.tsx",
 		find: "if (fallback !== LOADING) links.replace(target, fallback);",
 		replace: "if (fallback !== LOADING) links.open(target, fallback);",
-		tests: ["plugins/things/test/app-cannot-show.test.ts"],
-		fails: "replaceState",
+		tests: ["plugins/things/test/app-cannot-show.stand-ins.test.tsx"],
+		fails: "one replace: no Back step",
 	},
 	{
 		rule: "ERNDL-1550 an app that can't show a place names the place",
 		file: "plugins/things/app-cannot-show.tsx",
 		find: 'const place = located.placement === "workspace" ? names.place(last.kind, last.name) : located.row.name;',
 		replace: "const place = names.place(last.kind, last.name);",
-		tests: ["plugins/things/test/app-cannot-show.test.ts"],
+		tests: ["plugins/things/test/app-cannot-show.stand-ins.test.tsx"],
 		fails: "App can't show Plans.",
 	},
 	{
@@ -769,7 +772,7 @@ const MOVED_IN: readonly Mutation[] = [
 		replace:
 			"? { seq, running: 0, error: undefined }\n\t\t\t\t\t\t: before.seq === seq\n\t\t\t\t\t\t\t? { seq, running: before.running, error: undefined }",
 		tests: [HOOKS.action],
-		fails: '[data-action][data-pending=\\"true\\"]") !== null',
+		fails: 'await shows("true", "");',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's error is the refusal's message as text",
@@ -777,15 +780,15 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "error = errorText(failure);",
 		replace: 'error = "failed";',
 		tests: [HOOKS.action],
-		fails: 'data-error=\\"Too loud to ring\\"',
+		fails: 'await shows("false", "Too loud to ring");',
 	},
 	{
-		rule: "ERNDL-1271 moved-in: useAction stays pending until the last of two calls ends (in a browser)",
+		rule: "ERNDL-1271 moved-in: useAction stays pending until the last of two calls ends",
 		file: "src/api/v1/web/action.ts",
 		find: "{ seq, running: before.running - 1, error: error ?? before.error }",
 		replace: "{ seq, running: 0, error: error ?? before.error }",
 		tests: [HOOKS.action],
-		fails: "Ring is still out",
+		fails: 'await shows("true", "Too loud to ring");',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's next call clears the last error",
@@ -793,7 +796,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "{ seq, running: before.running + 1, error: undefined }",
 		replace: "{ ...before, running: before.running + 1 }",
 		tests: [HOOKS.action],
-		fails: '[data-action][data-pending=\\"true\\"][data-error=\\"\\"]") !== null',
+		fails: 'await shows("true", "");',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction answers one run per visit and language (a row's callbacks stay)",
@@ -1426,7 +1429,8 @@ const OWNERS: readonly Mutation[] = [
 		file: "plugins/things/person-view.tsx",
 		find: "...(row.owner\n\t\t\t? [",
 		replace: "...(false\n\t\t\t? [",
-		tests: ["plugins/things/test/person-view.test.ts"],
+		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		fails: '[data-things-person-mark="owner"]',
 	},
 ];
 
@@ -2000,14 +2004,14 @@ const REVIEW_1503: readonly Mutation[] = [
 		file: "plugins/things/thing-row-sheet.tsx",
 		find: "\t\t\t: overrides\n\t\t\t\t? hiddenLine\n",
 		replace: "\t\t\t: false\n\t\t\t\t? hiddenLine\n",
-		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
+		tests: ["plugins/things/test/thing-row-sheet.stand-ins.test.tsx"],
 	},
 	{
 		rule: "things-decisions 235: a shown override thing's own face has the Hide switch beside Override here",
 		file: "plugins/things/thing-settings.tsx",
 		find: "{hide === undefined ? (",
 		replace: "{hide === undefined || overrideLine ? (",
-		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
+		tests: ["plugins/things/test/thing-row-sheet.stand-ins.test.tsx"],
 	},
 	{
 		rule: "things-decisions 235: a Hide holder has a bare row with Hide of a shown override thing",
@@ -7011,30 +7015,34 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/open-request-waves.test.ts"],
 	},
 	{
-		rule: "ERNDL-1476: the group page's hold names its members (in a browser)",
+		rule: "ERNDL-1476: the group page's hold names its members",
 		file: "plugins/things/group-view.tsx",
 		// The head reads the info alone and the parts its members too, mounted at once: parts mounted after the head's
 		// answer send a follow of their own.
 		find: "\t\t\t<GroupParts group={group} texts={texts} workspace={workspace} />\n",
 		replace: "\t\t\t{info === undefined ? null : <GroupParts group={group} texts={texts} workspace={workspace} />}\n",
-		tests: ["plugins/things/test/group-view.test.ts"],
+		tests: ["plugins/things/test/group-view.stand-ins.test.tsx"],
+		fails: "no follow of the group's members after their first answer",
 	},
 	{
-		rule: "ERNDL-1476: a person's details hold Person naming their groups (in a browser)",
+		rule: "ERNDL-1476: a person's details hold Person naming their groups",
 		file: "plugins/things/person-details.tsx",
 		// The person page holds the person once for its name and details, with the details' read set.
 		find: "const hold = usePerson(useAdmitted(person), GROUPS);\n\tconst value = useMemo",
 		replace: 'const hold = usePerson(useAdmitted(person), ["info"] as const);\n\tconst value = useMemo',
-		tests: ["plugins/things/test/person-view.test.ts"],
+		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		// On stand-ins the details read the groups the hold no longer names, before any follow could bring them.
+		fails: "Cannot read properties of undefined (reading 'rows')",
 	},
 	{
-		rule: "ERNDL-1476: the person page's name and details share PersonHeld's one hold (in a browser)",
+		rule: "ERNDL-1476: the person page's name and details share PersonHeld's one hold",
 		file: "plugins/things/person-details.tsx",
 		// Undone, each part holds the person on its own, the name reading the info alone: the groups come in a follow of
 		// their own (the details' data stays whole, unlike the rule above).
 		find: "return shared?.person === person ? shared.hold : undefined;",
 		replace: "return undefined;",
-		tests: ["plugins/things/test/person-view.test.ts"],
+		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		fails: "no follow of the person's groups after their first answer",
 	},
 	{
 		rule: "ERNDL-1476: a path Locate rejects lets go of the address's own objects (in a browser)",

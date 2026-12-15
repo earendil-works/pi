@@ -17,7 +17,7 @@ import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
-import { gatedFrames, gateFrames, onEveryPage, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { EVERY_ROLE, gatedFrames, gateFrames, onPages, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 
@@ -146,7 +146,7 @@ describe("the add dialog's onAdded", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
-	onEveryPage("add-thing", async (w, role) => {
+	onPages("add-thing", EVERY_ROLE, async (w, role) => {
 		await w.probe("add");
 		// Absence is read only once the workspace's reference and its `makes` are in.
 		await w.shows("[data-things-add-thing][data-things-held]");

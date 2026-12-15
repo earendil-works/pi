@@ -3,9 +3,9 @@
 // live (a fact set, a mark set, a child added, renamed, removed), a place on the person's way inert; a place's `info`
 // read by no change of its row's facts, its `activity` by each, and none for an inert place; the person's ticks at a
 // place re-admitting the page's hold live (fewer ticks, then none: denied); a place's line and `make` while `makes`
-// offers anything; a things list along the path, nearest last, by kind and `from`, and the management listing, a thing
-// without ticks bare there and out of the things list, back once regranted; a thing held as another kind denied; a
-// Selection's rows paged as the real list pages them (50 first, `more`), seeded at `PI_WORKSPACE`, a row aging out
+// offers anything, live; a things list along the path, nearest last, by kind and `from`, and the management listing, a
+// thing without ticks bare there and out of the things list, back once regranted; a thing held as another kind denied;
+// a Selection's rows paged as the real list pages them (50 first, `more`), seeded at `PI_WORKSPACE`, a row aging out
 // leaving the others' order and objects (no row renders again, the window's end kept), a row put in front, rows put
 // again and again into one place and in batches in front, in the middle and at the end paging in the order set, a
 // thing's marks given with it; `Locate`'s path rows and a thing's placement; a mark set through `MyMarks` and a
@@ -816,7 +816,7 @@ describe("page stand-ins: seeds and setters", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("tells a place's line and what may be made there: `make` while `makes` offers anything", async () => {
+	it("tells a place's line and what may be made there, live: `make` while `makes` offers anything", async () => {
 		const [shop] = TREE.children!;
 		page = await pageStandIns(
 			{
@@ -849,6 +849,8 @@ describe("page stand-ins: seeds and setters", () => {
 		}
 		page.render(<Line />);
 		await page.screen.findByText(`app true false ${BellKind.name} make`);
+		page.behavior.setMakes(webshop, []);
+		await page.screen.findByText("app true false no make");
 		assert.deepEqual(page.errors, []);
 	});
 

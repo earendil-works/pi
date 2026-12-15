@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 
-import { onEveryPage, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { onPages, THINGS_PROBE } from "../../../test/page-tools.ts";
 
 describe("ManageDialog", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -110,7 +110,7 @@ describe("a dialog opened over another", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("ManageDialog on every page", { skip: BROWSER_SKIP }, () => {
-	onEveryPage("manage-dialog", async (w) => {
+	onPages("manage-dialog", [{ as: "owner", look: { viewport: PHONE, colorScheme: "light" } }], async (w) => {
 		await w.probe("manage-share");
 		await w.shows(`[data-sheet-frame] [data-things-manage="share"]`);
 		await w.page.browser.settled("[data-sheet-frame]");

@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
-import { onEveryPage, press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { EVERY_ROLE, onPages, press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE, inPi, renameIn } from "./share-page.ts";
 
 describe("the Settings view", { skip: BROWSER_SKIP }, () => {
@@ -97,7 +97,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the Settings view on every page", { skip: BROWSER_SKIP }, () => {
-	onEveryPage("settings", async (w, role) => {
+	onPages("settings", EVERY_ROLE, async (w, role) => {
 		await w.probe("settings");
 		await w.shows(`${FACE} [data-things-head] [data-things-name]`);
 		// Rename on Team is its own, from Editor up (the owner is Admin at Pi); a guest (a Viewer) sees the name only.
