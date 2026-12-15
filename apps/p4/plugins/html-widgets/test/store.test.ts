@@ -3,8 +3,8 @@
 // errors read as none. A widget's state (`changeState`, `states`): absent until first changed; a change's ops applied
 // in one step, all or none, each change one revision more; a whole replacement (`r`), an unsafe path and an unknown verb
 // refused (Delta's validator), and an op whose path leads to nothing, with nothing written; at most 1 MiB of JSON, by
-// its UTF-8 bytes; array splices and permutations, text appended and cut; `clear` retires it; it outlives a new version
-// and a reopened store.
+// its UTF-8 bytes, also for two changes landing together; array splices and permutations,
+// text appended and cut; `clear` retires it; it outlives a new version and a reopened store.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -197,6 +197,26 @@ describe("a widget's state", () => {
 		});
 	});
 
+	// Astra, review round 3: the bound was checked before the change's commit, on the state then, so two changes landing
+	// together both passed it.
+	it("holds the bound for two changes landing together: one refused, its revision never written", async () => {
+		await withStore(async (store) => {
+			// `{"t":"…"}` is 8 bytes around the text: 100 bytes left; each change adds 66 (`,"x":"…"` with 60 characters).
+			await store.changeState({ widget: WIDGET, ops: [["s", ["t"], "a".repeat(STATE_BYTES_MAX - 108)]] }, context);
+			const [x, y] = await Promise.allSettled([
+				store.changeState({ widget: WIDGET, ops: [["s", ["x"], "b".repeat(60)]] }, context),
+				store.changeState({ widget: WIDGET, ops: [["s", ["y"], "c".repeat(60)]] }, context),
+			]);
+			const outcomes = [x!, y!].map((each) => (each.status === "fulfilled" ? each.value.revision : "refused"));
+			assert.deepEqual(outcomes.toSorted(), [2, "refused"]);
+			const refusal = [x!, y!].find((each) => each.status === "rejected")!;
+			await refused(Promise.reject(refusal.reason), "invalid", "stateTooLarge");
+			const kept = (await stateOf(store))!;
+			assert.equal(kept.revision, 2, "the refused change wrote no revision");
+			assert.equal(Object.hasOwn(kept.value, "x") !== Object.hasOwn(kept.value, "y"), true, "one of the two");
+		});
+	});
+
 	it("splices and reorders an array, appends to a text and cuts its start", async () => {
 		await withStore(async (store) => {
 			const change = (ops: unknown[][]) => store.changeState({ widget: WIDGET, ops }, context);
@@ -216,6 +236,9 @@ describe("a widget's state", () => {
 			]);
 			await change([["d", ["cards", 0]]]);
 			assert.deepEqual(await stateOf(store), { value: { cards: ["a", "x"], note: "world" }, revision: 5 });
+			// An element past the end, or by a name, is no element: Delta's rule.
+			for (const ops of [[["s", ["cards", 3], "z"]], [["d", ["cards", 2]]], [["s", ["cards", "0"], "z"]]])
+				await refused(change(ops), "invalid", "stateRefused");
 		});
 	});
 

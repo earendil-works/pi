@@ -27,7 +27,7 @@ import {
 	str,
 	type Tx,
 } from "@earendil-works/p4/v1";
-import { applyDeltaImmutable, assertDeltaOp, type DeltaOp } from "@earendil-works/p4/v1/server";
+import { assertDeltaOp, type DeltaOp } from "@earendil-works/p4/v1/server";
 import {
 	ERROR_MAX,
 	ERRORS_MAX,
@@ -195,13 +195,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			states,
 			changeState: async ({ widget, ops }, ctx) => {
 				const checked = checkedOps(ops);
-				// The bound, on what the change makes of the state as it is now: a change landing in between can pass it by
-				// one change's worth at most.
-				checkStateSize(changedValue((await states.get(widget, ctx))?.value ?? {}, checked));
+				// Applied and bounded in the one commit, on the state as that commit finds it: a refusal (a path to nothing,
+				// past the bound) throws and the commit is dropped, so changes landing together never pass the bound.
 				const revision = await states.change(
 					widget,
 					(draft) => {
 						for (const op of checked) applied(draft.value, op);
+						checkStateSize(draft.value);
 						draft.revision += 1;
 						return draft.revision;
 					},
@@ -240,18 +240,6 @@ function checkedOps(ops: readonly unknown[]): readonly DeltaOp[] {
 	}
 }
 
-/**
- * `value` with checked `ops` applied, for the size check; refused, as `applied` refuses, where an op doesn't apply to it
- * (a path to nothing, a text op on no text, a splice of no array, an index past the end): Delta throws its own errors.
- */
-function changedValue(value: Record<string, unknown>, ops: readonly DeltaOp[]): unknown {
-	try {
-		return applyDeltaImmutable(value, ops);
-	} catch (error) {
-		throw stateRefused(error instanceof Error ? error.message : String(error));
-	}
-}
-
 /** Refuses `value` past `STATE_BYTES_MAX` of UTF-8 JSON, saying its size. */
 function checkStateSize(value: unknown): void {
 	const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
@@ -268,8 +256,8 @@ type Container = Record<string | number, unknown>;
 /**
  * Applies checked op `op` to `state`, a document draft's value, by plain assignments, deletions and array calls (a
  * draft refuses `defineProperty`, which Delta's own `apply` uses), so Chord records its own ops for them: the deltas
- * stored and sent. A path that doesn't lead anywhere (a missing key, an array where an object is due) refuses the
- * whole change.
+ * stored and sent. A path that doesn't lead anywhere (a missing key, an array where an object is due, an element past
+ * an array's end) refuses the whole change, as Delta's applier refuses it.
  */
 function applied(state: Container, op: DeltaOp): void {
 	if (op[0] === "r") return;
@@ -289,13 +277,17 @@ function applied(state: Container, op: DeltaOp): void {
 	}
 	const parent = at(state, path.slice(0, -1));
 	const key = path[path.length - 1]!;
+	// An element of an array by its index, at most one past its end (Delta's rule: no holes, which JSON can't carry).
+	if (Array.isArray(parent) && (typeof key !== "number" || key > parent.length))
+		throw stateRefused(`no element at ${JSON.stringify(path)}`);
 	switch (op[0]) {
 		case "s":
 			parent[key] = op[2];
 			return;
 		case "d":
-			if (Array.isArray(parent)) parent.splice(Number(key), 1);
-			else delete parent[key];
+			if (!Array.isArray(parent)) delete parent[key];
+			else if (Number(key) < parent.length) parent.splice(Number(key), 1);
+			else throw stateRefused(`no element at ${JSON.stringify(path)}`);
 			return;
 		case "a":
 		case "t": {
@@ -306,11 +298,16 @@ function applied(state: Container, op: DeltaOp): void {
 	}
 }
 
-/** The container at `path` from `root`; refused where the path leads to none. */
+/** The container at `path` from `root`; refused where the path leads to none (an array's element only by index). */
 function at(root: Container, path: readonly (string | number)[]): Container {
 	let here: unknown = root;
 	for (const segment of path) {
-		if (typeof here !== "object" || here === null || !Object.hasOwn(here, segment)) {
+		if (
+			typeof here !== "object" ||
+			here === null ||
+			(Array.isArray(here) && typeof segment !== "number") ||
+			!Object.hasOwn(here, segment)
+		) {
 			throw stateRefused(`nothing at ${JSON.stringify(path)}`);
 		}
 		here = (here as Container)[segment];
