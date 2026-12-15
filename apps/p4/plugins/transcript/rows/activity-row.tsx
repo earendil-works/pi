@@ -149,6 +149,7 @@ export function ActivityRow(props: {
 	return (
 		<Ticker.Root ref={root} active={going} live={watched}>
 			<Ticker.Line
+				className={styles.line}
 				data-transcript-activity=""
 				render={
 					press === undefined

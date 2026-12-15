@@ -34,6 +34,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { PageRoot } from "@earendil-works/p4/v1/web/kit";
+import type { ReactNode } from "react";
 import { type AgentsStandIn, agentOf, agentsStandIn } from "../../../test/agent-stand-in.ts";
 import {
 	type ConversationStandIn,
@@ -145,8 +146,11 @@ export type TranscriptWorld = {
 	readonly conversations: ReadonlyMap<WorkspaceId, ConversationStandIn>;
 	/** The sessions' agent things, their lists set live (`test/agent-stand-in.ts`). */
 	readonly agents: AgentsStandIn;
-	/** Draws the probe's page (a case sets up what must see its first render first: a gate, an observer). */
-	show(): void;
+	/**
+	 * Draws the probe's page, and `beside` after it (a case's own reader of the page's holds); a case sets up what must
+	 * see its first render first: a gate, an observer.
+	 */
+	show(beside?: ReactNode): void;
 	/** Closes the page, then the conversations it made. */
 	close(context: Context): Promise<void>;
 };
@@ -167,6 +171,8 @@ export async function transcriptWorld(
 		readonly serve?: readonly StandIn[];
 		/** What `localStorage` holds when the page starts (a page loaded again: the last one's). */
 		readonly storage?: Readonly<Record<string, string>>;
+		/** Holds every session's agent thing loading until it settles. */
+		readonly agentOpens?: Promise<void>;
 	},
 	context: Context,
 ): Promise<TranscriptWorld> {
@@ -179,7 +185,10 @@ export async function transcriptWorld(
 			if (given === undefined) made.push(each);
 			conversations.set(session, each);
 		}
-		const agents = agentsStandIn(options.sessions.map(({ session }) => sessionOf(session)));
+		const agents = agentsStandIn(
+			options.sessions.map(({ session }) => sessionOf(session)),
+			options.agentOpens,
+		);
 		const tree: StandInPlace = {
 			workspace: PI,
 			kind: ids.kind("pi.things.pi"),
@@ -234,7 +243,13 @@ export async function transcriptWorld(
 			page,
 			conversations,
 			agents,
-			show: () => page.render(<Root />),
+			show: (beside) =>
+				page.render(
+					<>
+						<Root />
+						{beside}
+					</>,
+				),
 			close: async (ctx) => {
 				try {
 					await page.close(ctx);

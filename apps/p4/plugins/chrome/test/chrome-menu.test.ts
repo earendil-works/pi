@@ -38,7 +38,7 @@ async function ownBarPage(
 	try {
 		await page.open(OWN_BAR);
 		await page.browser.wait(shown("[data-title-bar] [data-own-bar] [data-switcher]"));
-		await page.browser.wait(shown("[data-title-bar] [data-own-trailing] [data-account-menu]"));
+		await page.browser.wait(shown("[data-title-bar] [data-own-account] [data-account-menu]"));
 		assert.equal(
 			await page.browser.evaluate(`document.querySelectorAll("[data-title-bar] [data-account-menu]").length`),
 			1,
@@ -57,7 +57,7 @@ describe("the chrome's menu and account placed by an app in the title bar", { sk
 	for (const colorScheme of ["light"] as const) {
 		it(`gives the account as the desktop's menu on a desktop (${colorScheme})`, async () => {
 			await ownBarPage(DESKTOP, colorScheme, async ({ browser }) => {
-				await browser.click("[data-own-trailing] [data-account-menu]");
+				await browser.click("[data-own-account] [data-account-menu]");
 				await browser.wait(shown("[data-account-popup] [data-account-me]"));
 				assert.equal(await browser.evaluate(none("[data-account-sheet]")), true, "no account sheet");
 			});
@@ -65,7 +65,7 @@ describe("the chrome's menu and account placed by an app in the title bar", { sk
 
 		it(`gives the account as the phone's button and sheet on a phone (${colorScheme})`, async () => {
 			await ownBarPage(PHONE, colorScheme, async ({ browser }) => {
-				await browser.click("[data-own-trailing] [data-account-menu]");
+				await browser.click("[data-own-account] [data-account-menu]");
 				await browser.wait(shown("[data-account-sheet] [data-account-me]"));
 			});
 		});

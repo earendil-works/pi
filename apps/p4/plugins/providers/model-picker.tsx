@@ -1,8 +1,8 @@
 // The model picker (target §18; its token `ModelPicker` in `/v1/web/providers`), the one wherever a model is chosen.
 // Built on Elanor's `SearchableDropdown` and `Dropdown` as they are. A provider is named by its own name (its row's
 // `name`: "Personal Radius" and "Radius" apart, though both are Radius). The search takes the focus as the model's list
-// opens, except on a touch screen, where it would raise the keyboard. A ghost trigger shows ▾ as a field's does, so it
-// reads as a control, not as text.
+// opens, except on a touch screen, where it would raise the keyboard (opened by a tap or from code alike). A ghost
+// trigger has no ▾ (Max's Composer spec, its footer's pickers): its fill under the pointer says it is a control.
 
 import {
 	Button,
@@ -28,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, type Ref, useCallback, useImperativeHandle, useMemo, useState } from "react";
 import type { ProviderId, ProviderRows } from "./contract.ts";
-import { ModelProviderV2 } from "./contract.ts";
+import { ModelProviderV4 } from "./contract.ts";
 import type { ModelPickerHandle, ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { groupedModels, type ListedModel, listedProviders, type ModelGroup, rankedModels } from "./model-list.ts";
@@ -263,7 +263,7 @@ function ModelTrigger({
 	return (
 		<SearchableDropdown.Trigger {...props} {...triggerLook(variant)} className={partClass("model", variant)}>
 			{children}
-			{variant === "rows" ? <ChevronRightIcon className={styles.rowChevron} /> : <SearchableDropdown.Icon />}
+			{markOf(variant, <SearchableDropdown.Icon />)}
 		</SearchableDropdown.Trigger>
 	);
 }
@@ -277,9 +277,24 @@ function LevelTrigger({
 	return (
 		<Dropdown.Trigger {...props} {...triggerLook(variant)} className={partClass("thinking", variant)}>
 			{children}
-			{variant === "rows" ? <ChevronRightIcon className={styles.rowChevron} /> : <Dropdown.Icon />}
+			{markOf(variant, <Dropdown.Icon />)}
 		</Dropdown.Trigger>
 	);
+}
+
+/**
+ * A trigger's mark after its text in `variant`'s look: a form's `icon` (its list's ▾), a settings row's ›, none in a
+ * toolbar (Max's Composer spec: the footer's pickers show no ▾).
+ */
+function markOf(variant: ModelPickerVariant, icon: ReactNode): ReactNode {
+	switch (variant) {
+		case "field":
+			return icon;
+		case "rows":
+			return <ChevronRightIcon className={styles.rowChevron} />;
+		case "ghost":
+			return null;
+	}
 }
 
 /** Whether a choice has a thinking level to show: its model reasons, or is not offered (nothing says it doesn't). */
@@ -339,9 +354,12 @@ function triggerLook(variant: ModelPickerVariant) {
 		: ({ variant: "ghost", density: "compact" } as const);
 }
 
+/** A touch screen: where an open from code opens the model's list as a tap does, the search not focused. */
+const TOUCH = "(pointer: coarse)";
+
 /**
- * The model's trigger and its list, a popover with the search on top; `handle` opens it from elsewhere. With no models
- * the list says so, offering a model provider's add sheet at `addProvidersAt`.
+ * The model's trigger and its list, a popover with the search on top; `handle` opens it from elsewhere (on a touch
+ * screen as a tap does). With no models the list says so, offering a model provider's add sheet at `addProvidersAt`.
  */
 function PickModel({
 	models,
@@ -374,11 +392,17 @@ function PickModel({
 			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
 		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerLabel));
 	});
+	// Base UI reads the pointer that pressed the trigger: after a tap it focuses the popup and keeps the focus there, so
+	// the search, and with it a touch screen's keyboard, stays down. An open from code (the handle: a composer's Choose
+	// model) has no press, and Base UI focuses the search; on a touch screen it opens as a tap does instead. Set by each
+	// open.
+	const [asTap, setAsTap] = useState(false);
 	// Opened from elsewhere, as its trigger's press opens it.
 	useImperativeHandle(
 		handle,
 		() => ({
 			open: () => {
+				setAsTap(matchMedia(TOUCH).matches);
 				opened();
 				popup.onOpenChange(true);
 			},
@@ -412,7 +436,11 @@ function PickModel({
 				{...root}
 				open={popup.open}
 				onOpenChange={(open, details) => {
-					if (open) opened();
+					// Base UI's own open: its rule for the pointer that opened it.
+					if (open) {
+						setAsTap(false);
+						opened();
+					}
 					popup.onOpenChange(open);
 					if (!open) focus.closed(details.reason);
 				}}
@@ -432,6 +460,10 @@ function PickModel({
 							aria-label={t("chooseModel")}
 							data-providers-models=""
 							finalFocus={focus.finalFocus}
+							initialFocus={asTap ? focus.popup : undefined}
+							// Base UI moves a focus on the popup into the search unless a tap opened it, and no prop tells it an
+							// open from code counts as one: its escape hatch.
+							onFocus={asTap ? (event) => event.preventBaseUIHandler() : undefined}
 							ref={focus.popup}
 						>
 							<ModelList {...shown} add={add} none={none} offered={offered} />
@@ -441,7 +473,7 @@ function PickModel({
 			</SearchableDropdown.Root>
 			{adding && addProvidersAt !== undefined ? (
 				<AddThing
-					kind={ModelProviderV2}
+					kind={ModelProviderV4}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					workspace={addProvidersAt}

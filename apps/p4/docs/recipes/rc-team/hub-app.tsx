@@ -95,7 +95,7 @@ function Main({
 		return (
 			<>
 				<TitleBarTitle title={name} />
-				<TitleBarItem slot="trailing">
+				<TitleBarItem>
 					<Button hierarchy="tertiary" data-team-gear onClick={() => route.go("settings")}>
 						{t("settings")}
 					</Button>

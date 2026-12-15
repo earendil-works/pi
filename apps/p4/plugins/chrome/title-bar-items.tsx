@@ -1,35 +1,48 @@
 // The title bar's items and title (the tokens are the chrome's contract's, `/v1/web/chrome`).
-// An item renders where it is declared and portals into its slot in the bar, so it keeps its context. Only the page's
-// top view fills the bar: inside a hosted view an item renders nothing, so a pane never puts anything into the bar.
+// An item renders where it is declared, so it keeps its context: an inert marker there tells the bar its place in tree
+// order, and its content renders into a container of its own, which the bar shows in its row or in ⋯
+// (`title-bar-fold.ts`). Only the page's top view fills the bar: inside a hosted view an item renders nothing, so a
+// pane never puts anything into the bar.
 
 import { Heading } from "@earendil-works/elanor-react";
 import { createPortal } from "@earendil-works/p4/v1/web";
 import { useHostedView } from "@earendil-works/p4/v1/web/kit";
-import { type ReactNode, useId, useLayoutEffect } from "react";
-import type { TitleBarSlotName } from "./contract.web.ts";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import styles from "./title-bar.module.css";
 import { useTitleBar } from "./title-bar.tsx";
 
-/** `children` in the title bar's `slot` (see the file's head). */
-export function TitleBarItemPart({
-	slot,
-	children,
-}: {
-	readonly slot: TitleBarSlotName;
-	readonly children: ReactNode;
-}) {
-	const target = useTitleBar().targets[slot];
+/** `children` in the title bar (see the file's head). */
+export function TitleBarItemPart({ children }: { readonly children: ReactNode }) {
+	const { targets, mountItem } = useTitleBar();
 	const hosted = useHostedView();
-	// One wrapper per item, made as the item mounts: its children come and go inside it, so an item's content keeps its
-	// place among the slot's items (a portal's new child goes to its container's end, after the items mounted since).
-	return hosted || target === null
-		? null
-		: createPortal(
-				<div className={styles.item} data-title-bar-item="">
-					{children}
-				</div>,
-				target,
-			);
+	const drawn = !hosted && targets.row !== null;
+	// One container for the item's life: the bar moves it between its row and ⋯, its content staying mounted.
+	const [container] = useState(itemContainer);
+	const marker = useRef<HTMLTemplateElement>(null);
+	useLayoutEffect(() => {
+		const at = marker.current;
+		if (!drawn || at === null) return;
+		const unmount = mountItem({ marker: at, container });
+		return () => {
+			unmount();
+			container.remove();
+		};
+	}, [drawn, mountItem, container]);
+	if (!drawn) return null;
+	return (
+		<>
+			<template data-title-bar-marker="" ref={marker} />
+			{createPortal(children, container)}
+		</>
+	);
+}
+
+/** A new item's container. */
+function itemContainer(): HTMLElement {
+	const container = document.createElement("div");
+	container.className = styles.item ?? "";
+	container.dataset.titleBarItem = "";
+	return container;
 }
 
 /** The page's title in the title bar: `icon`, `title`, `subtitle` beside it (under it on a phone); the latest shows. */

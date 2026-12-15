@@ -33,6 +33,7 @@ export function ConversationFigures({
 	const rate = last === undefined ? null : (cacheHitRate(last) ?? null);
 	const cost = spent?.cost.total ?? 0;
 	const share = shareOf(context, size);
+	const semantic = share === undefined || share < 0.8 ? "neutral" : share < 0.95 ? "warning" : "negative";
 	return (
 		<div className={styles.figures} data-composer-figures="">
 			<Figure
@@ -54,11 +55,11 @@ export function ConversationFigures({
 					aria-hidden
 					className={styles.meter}
 					render={<span />}
-					semantic={share === undefined || share < 0.8 ? "neutral" : share < 0.95 ? "warning" : "negative"}
+					semantic={semantic}
 					value={(share ?? 0) * 100}
 				>
 					<Meter.Track className={styles.track} render={<span />}>
-						<Meter.Indicator render={<span />} />
+						<Meter.Indicator className={semantic === "neutral" ? styles.neutral : undefined} render={<span />} />
 					</Meter.Track>
 				</Meter.Root>
 				<Shown loading={loading || size === undefined} sample="0.0K/000K">

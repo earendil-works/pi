@@ -68,7 +68,7 @@ describe("a subagent's states on the page, on stand-ins", () => {
 		await present(`${host.root} [data-composer]`);
 		const reviewer = await subagent("reviewer");
 		const branch = await conversations.writes.branch({}, context);
-		agent.main.set(branch);
+		agent.setMain(branch);
 		await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
 		await present(`${host.header} [data-subagent-title="${reviewer}"]`);
 		await waitFor(() =>

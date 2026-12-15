@@ -46,7 +46,7 @@ import {
 	type SessionSettings as Settings,
 } from "@earendil-works/p4/v1/worker/harness";
 import type { ConversationInfo, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
-import { OwnAgent, type Report } from "./own.ts";
+import { MAIN_NAME, OwnAgent, type Report } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the reporter on `host`. */
@@ -189,7 +189,7 @@ export class Reporter {
 				this.#followed.delete(key);
 			}
 		}
-		this.#follow(harness, main, "main");
+		this.#follow(harness, main, MAIN_NAME);
 		for (const [key, { name }] of conversations) {
 			if (name === undefined || key === main) continue;
 			const followed = this.#followed.get(key);

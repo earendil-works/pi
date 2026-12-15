@@ -97,7 +97,7 @@ export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/p
 // Durable's client-side transcript (run time: a page facet can't import Durable): what a page holds of a conversation,
 // every view merged into it and earlier pages and gaps loaded through it (the transcript plugin's rows read its items).
 export { ConversationTranscript, type EntryLoader, type TranscriptItem } from "@earendil-works/pi-durable";
-// React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
+// React DOM's portal, for a component that renders into an element elsewhere on the page (a title bar item's container): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
 // The things layer on the page: what a plugin drawing its own pages uses (its registrations, the components and rows it

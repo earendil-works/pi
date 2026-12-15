@@ -7,20 +7,25 @@ import XCTest
 /// which end with the test runner.
 ///
 /// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes. The app is launched
-/// with `CFFIXED_USER_HOME` set to it, so its runtime copy and its WebKit data go there, and with `-PiDataDirectory
-/// <root>/pi`: its `p4 start` runs in the login shell's real `HOME`, and would start the person's own default Pi
-/// without it. The root is `/tmp`'s real path because `proc_pidpath` gives a process's executable by its real path,
-/// which `server()` compares. The app names the root without `/private` (Foundation drops it from the home folder):
-/// what it runs from the copy (`p4 start`, Node's first run) has `/tmp/…` as its first argument; what those start
-/// (the Pi's supervisor, server and workers, esbuild) and the test's own `p4 status` have `/private/tmp/…`.
+/// with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every p4 the
+/// app runs gets its home folder as `HOME`, so its `p4 start` starts the default Pi of the root, never the person's,
+/// its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/Pis/default`,
+/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/Pis/default`, `<root>/Library/Caches/Pi/Pis/default`). Its
+/// config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise, which
+/// the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a process's
+/// executable by its real path, which `server()` compares. The app names the root without `/private` (Foundation drops
+/// it from the home folder): what it runs from the copy (`p4 start`, `p4 list`, Node's first run) has `/tmp/…` as its
+/// first argument; what those start (the Pi's supervisor, server and workers, esbuild) and the test's own `p4 status`
+/// have `/private/tmp/…`.
 ///
 /// A bash wrapper whose stdin the runner holds ends them: when the runner closes the pipe or ends in any way, SIGKILL
 /// included, the wrapper kills the root's own processes and removes the root. Those are the processes whose first
 /// argument is a path in the root, with or without `/private`, and the app under test's executable launched with
-/// `-PiDataDirectory <root>/pi`; a person's `tail -f <root>/…` or a debugger is left alone.
+/// `-PiTestRoot <root>`, an argument the app ignores that marks it as this root's; a person's `tail -f <root>/…` or a
+/// debugger is left alone.
 @MainActor
 final class PackagedApp {
-	/// The home `application()` launches in, holding the Pi's data directory and every `newHome`.
+	/// The home `application()` launches in, holding the Pi's data directory.
 	let root: URL
 	private let wrapper: Process
 	private let input: Pipe
@@ -28,19 +33,22 @@ final class PackagedApp {
 	private let url: URL
 	/// Its executable's real path, as the process runs it.
 	private let executable: URL
+	/// Its bundle id.
+	private let id: String
 
-	private init(root: URL, wrapper: Process, input: Pipe, url: URL, executable: URL) {
+	private init(root: URL, wrapper: Process, input: Pipe, url: URL, executable: URL, id: String) {
 		self.root = root
 		self.wrapper = wrapper
 		self.input = input
 		self.url = url
 		self.executable = executable
+		self.id = id
 	}
 
 	/// A new root (private to this user, as `mkdtemp` makes it), and the wrapper that removes it.
 	///
-	/// - Throws: `Failure` when the app under test has no executable, the runner is sandboxed, or the root or the
-	///   wrapper cannot be made.
+	/// - Throws: `Failure` when the app under test has no executable or bundle id, the runner is sandboxed, or the root
+	///   or the wrapper cannot be made.
 	static func make() throws -> PackagedApp {
 		// `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
 		let url = URL(
@@ -52,6 +60,7 @@ final class PackagedApp {
 			let reason = String(cString: strerror(errno))
 			throw Failure("no app executable at \(appExecutable.path): \(reason)")
 		}
+		guard let id = Bundle(url: url)?.bundleIdentifier else { throw Failure("no bundle id in \(url.path)") }
 		var template = Array("/private/tmp/p4app-XXXX".utf8CString)
 		guard
 			let path = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress).map { String(cString: $0) } })
@@ -75,7 +84,15 @@ final class PackagedApp {
 			throw error
 		}
 		print("p4app wrapper \(wrapper.processIdentifier) in \(root.path)")
-		return PackagedApp(root: root, wrapper: wrapper, input: input, url: url, executable: executable)
+		let packaged = PackagedApp(
+			root: root, wrapper: wrapper, input: input, url: url, executable: executable, id: id)
+		do {
+			try packaged.keepFreePort()
+		} catch {
+			_ = packaged.end()
+			throw error
+		}
+		return packaged
 	}
 
 	/// The wrapper, run as `bash -c <script> p4app <root> <app's executable>`; exits 1 when a process of the root or
@@ -90,7 +107,7 @@ final class PackagedApp {
 		root=$1 launching=$1/launching
 		quote() { printf '%s' "$1" | sed -E 's/[].*^$+?(){}|\\[]/\\&/g'; }
 		pi="^(/private)?$(quote "${root#/private}")/"
-		app="^$(quote "$2")( .*)? -PiDataDirectory $(quote "$root/pi")( |$)"
+		app="^$(quote "$2")( .*)? -PiTestRoot $(quote "$root")( |$)"
 		exec >/dev/null 2>&1
 		cat
 		limit=10
@@ -122,21 +139,64 @@ final class PackagedApp {
 		// XCTest points these at the test products, and an ad hoc app without the hardened runtime honours them.
 		app.launchEnvironment["DYLD_FRAMEWORK_PATH"] = ""
 		app.launchEnvironment["DYLD_LIBRARY_PATH"] = ""
-		app.launchArguments = ["-PiDataDirectory", data, "-ApplePersistenceIgnoreState", "YES"]
+		app.launchArguments = ["-PiTestRoot", root.path, "-ApplePersistenceIgnoreState", "YES"]
 		return app
 	}
 
-	/// Gives `app` a new empty home in the root and returns it, so its next launch finds none of an earlier one's
-	/// WebKit data; its Pi stays the one `application()` named.
-	func newHome(for app: XCUIApplication) throws -> URL {
-		let home = root.appending(path: "home-\(UUID().uuidString)", directoryHint: .isDirectory)
-		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
-		app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
-		return home
+	/// Removes the web data of the app's launches before (WebKit's data, and the app's URL cache and HTTP storage
+	/// where a launch made them: WebKit and Sparkle's CFNetwork may, a build without a feed has no Sparkle), so its next
+	/// launch finds none of it; its Pi, its runtime copy and the Pi's own cache and logs stay.
+	///
+	/// Each folder is moved aside within the root first, then removed: WebKit's helpers may still write there after the
+	/// app ended. No WebKit data fails: the app kept its web data elsewhere than in the root, its home.
+	func removeWebData() throws {
+		try removeAside("Library/WebKit")
+		for path in ["Library/Caches/\(id)", "Library/HTTPStorages/\(id)"] {
+			do {
+				try removeAside(path)
+			} catch CocoaError.fileNoSuchFile {
+				continue
+			}
+		}
 	}
 
-	/// The Pi's data directory.
-	private var data: String { root.appending(path: "pi").path }
+	/// Moves the root's folder `path` aside within the root, then removes it.
+	private func removeAside(_ path: String) throws {
+		let aside = root.appending(path: "removed-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.moveItem(at: root.appending(path: path, directoryHint: .isDirectory), to: aside)
+		try FileManager.default.removeItem(at: aside)
+	}
+
+	/// Writes the default Pi's config in the root with a free port of 127.0.0.1: else it would keep p4's 8799.
+	private func keepFreePort() throws {
+		let config = root.appending(path: ".config/pi/server/default", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(
+			at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+		// Private, as p4 writes it.
+		let file = config.appending(path: "pi.json").path
+		let contents = Data(#"{"port":\#(try Self.freePort())}"#.utf8)
+		guard FileManager.default.createFile(atPath: file, contents: contents, attributes: [.posixPermissions: 0o600])
+		else { throw Failure("could not write \(file): \(String(cString: strerror(errno)))") }
+	}
+
+	/// A port of 127.0.0.1 free now: the one the system binds for port 0, the socket closed again.
+	private static func freePort() throws -> Int {
+		let fd = socket(AF_INET, SOCK_STREAM, 0)
+		guard fd >= 0 else { throw Failure("no socket: \(String(cString: strerror(errno)))") }
+		defer { close(fd) }
+		var address = sockaddr_in()
+		address.sin_family = sa_family_t(AF_INET)
+		address.sin_addr.s_addr = inet_addr("127.0.0.1")
+		var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+		let bound = withUnsafeMutablePointer(to: &address) {
+			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+				bind(fd, $0, size) == 0 && getsockname(fd, $0, &size) == 0
+			}
+		}
+		let port = Int(UInt16(bigEndian: address.sin_port))
+		guard bound, port > 0 else { throw Failure("no free port: \(String(cString: strerror(errno)))") }
+		return port
+	}
 
 	/// Launches `app` once no other app with its bundle id runs, and returns its instance's pid.
 	///
@@ -147,7 +207,6 @@ final class PackagedApp {
 	/// - Throws: `Failure` naming the others, unless exactly one instance runs afterwards, or when it runs another
 	///   executable than the app under test's.
 	func launch(_ app: XCUIApplication) throws -> pid_t {
-		let id = try XCTUnwrap(Bundle(url: url)?.bundleIdentifier, "no bundle id in \(url.path)")
 		let others = Self.running(id)
 		guard others.isEmpty else {
 			let named = others.map { "\($0.processIdentifier) \($0.bundleURL?.path ?? "?")" }
@@ -160,7 +219,7 @@ final class PackagedApp {
 		try FileManager.default.removeItem(at: launching)
 		// The list follows launches on the main run loop, which the wait runs.
 		let found = XCTNSPredicateExpectation(
-			predicate: NSPredicate { _, _ in Self.running(id).count == 1 }, object: nil)
+			predicate: NSPredicate { [id] _, _ in Self.running(id).count == 1 }, object: nil)
 		_ = XCTWaiter.wait(for: [found], timeout: 10)
 		let launched = Self.running(id)
 		guard launched.count == 1 else { throw Failure("\(launched.count) instances of \(id) after the launch") }
@@ -191,10 +250,9 @@ final class PackagedApp {
 		let node = copy.appending(path: "node/bin/node")
 		let status = Process()
 		status.executableURL = node
-		status.arguments = [
-			copy.appending(path: "p4/node_modules/@earendil-works/p4/dist/p4.js").path, "status", "--dir", data,
-		]
-		status.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+		// The root's default Pi, as the app's p4 finds it.
+		status.arguments = [copy.appending(path: "p4/node_modules/@earendil-works/p4/dist/p4.js").path, "status"]
+		status.environment = ["HOME": root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
 		let pipe = Pipe()
 		status.standardOutput = pipe
 		status.standardError = pipe
@@ -219,7 +277,9 @@ final class PackagedApp {
 	}
 
 	/// The Pi's server log, if it wrote one.
-	var serverLog: String? { try? String(contentsOf: root.appending(path: "pi/logs/server.log"), encoding: .utf8) }
+	var serverLog: String? {
+		try? String(contentsOf: root.appending(path: "Library/Logs/Pi/Pis/default/logs/server.log"), encoding: .utf8)
+	}
 
 	/// Ends every process of the root and returns once the wrapper removed it; what is left, if anything.
 	func end() -> String? {

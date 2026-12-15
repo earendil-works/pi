@@ -131,8 +131,12 @@ export const messages = transcriptPlugin.messages({
 		detailLevel: (level: number): string =>
 			level === 1 ? "Answers only" : level === 2 ? "Standard" : level === 3 ? "With thinking" : "Every step",
 		message: "Message",
-		placeholder: "Message the agent…",
+		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
+		// Above the composer's field while some model is offered here and none is chosen.
+		noModelChosen: "No model is chosen",
+		// The action of the notice above the composer while no model answers: it opens the model picker.
+		chooseModel: "Choose model",
 		// Above an archived subagent's composer: a send brings it back.
 		restoresSubagent: "Sending restores this subagent",
 		send: "Send",
@@ -151,6 +155,9 @@ export const messages = transcriptPlugin.messages({
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
 		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		// Said after the words a type's own chip shows, which name it first: what it is.
+		mentionOpensAfter: (what: string) => `, ${what}`,
+		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
 		unavailable: "Pi can't read this",
 		notRead: "Pi couldn't read this",
 		pasted: "Pasted",

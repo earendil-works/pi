@@ -13,6 +13,7 @@ import {
 	int,
 	json,
 	lit,
+	ne,
 	nul,
 	obj,
 	opt,
@@ -234,8 +235,37 @@ export const ConversationsV2 = evolveTable(ConversationsV1, (t) =>
  * One row per conversation of the session (see `ConversationsV2`), version 3: its location in either system's
  * spelling (`locationColumn`).
  */
-export const Conversations = evolveTable(ConversationsV2, (t) =>
+export const ConversationsV3 = evolveTable(ConversationsV2, (t) =>
 	t.json("location", locationColumn(StoredLocationOrNull)),
+);
+
+/**
+ * One row per conversation of the session (see `ConversationsV3`), version 4: whether it is a registered subagent
+ * (`subagent`, 1: `addAgent` writes it with the row; never the main conversation) and whether it was forked from the
+ * main conversation (`forked`, 1: its registration's `forkedAt`), indexed (`by_subagents`, newest first) so the agent
+ * thing's `subagents` and `archivedSubagents` each read their own range, with no join of the registry on the page.
+ *
+ * The data step reads only the row itself (a table's step sees no other table, so not `Settings`' registry), as one
+ * update:
+ * - `subagent` is 1 for every row not named `MAIN_NAME`. Exact for every row the writers make: the main conversation's
+ *   row is named `MAIN_NAME` (`setMain` puts it so, the reporter reports main so from its first version); a registered
+ *   subagent's row has its registry name (`addAgent` puts it, reports keep it, archived or not), and no subagent takes
+ *   `MAIN_NAME` (`addAgent` refuses it); a former main keeps `MAIN_NAME` until a whole report removes its row.
+ * - Not exact for a row whose name is not `MAIN_NAME` yet which the registry doesn't name: a subagent a reporter
+ *   reported while the subagents plugin kept the registry itself, or any other conversation neither main nor
+ *   registered. Such a row is stale already: `ended` removes it at its session's next
+ *   whole report (a worker's first report is whole); until then it shows as a subagent. Old data doesn't matter while p4
+ *   is an ephemeral test instance, so no pass over the registry runs for it.
+ * - `forked` is 0 for every older row: a subagent forked before this version shows no ⑂ (its `forkedAt` stays in
+ *   `Settings`).
+ */
+export const Conversations = evolveTable(ConversationsV3, (t) =>
+	t
+		.add("subagent", int({ default: 0 }))
+		.add("forked", int({ default: 0 }))
+		// `MAIN_NAME` as this version stored it: a shipped step never changes. One statement, no row read into memory.
+		.update({ where: (row) => ne(row.name, "main"), set: { subagent: 1 } })
+		.index("by_subagents", ["agentThing", "archived", "subagent", "lastActivityAt", "conversation"]),
 );
 
 /**

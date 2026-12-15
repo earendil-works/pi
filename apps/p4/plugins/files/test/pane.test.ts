@@ -126,18 +126,21 @@ async function written(w: FilesWorld): Promise<void> {
 	}, context);
 }
 
-/** The results after the answer once both files' chips show: the heading's words, then each chip's. */
+/** The results after the answer once both files' chips show: the heading's words, then each chip's said text. */
 async function results(w: FilesWorld): Promise<string[]> {
 	await w.page.browser.wait(
 		`document.querySelectorAll('[data-transcript-results] [data-mention-open="pi.files.file"]').length === 2`,
 	);
 	return w.page.browser.evaluate<string[]>(
-		`[...document.querySelectorAll('[data-transcript-results] :is([data-transcript-results-heading], [data-mention-open])')].map((each) => each.textContent)`,
+		`[...document.querySelectorAll('[data-transcript-results] :is([data-transcript-results-heading], [data-mention-open] [data-file-chip="said"])')].map((each) => each.textContent)`,
 	);
 }
 
 /** The second written file's chip, `MEMO` (the heading comes first). */
 const SECOND_CHIP = `[data-transcript-results] > :nth-child(3) [data-mention-open="pi.files.file"]`;
+
+/** The said text of the file chip `chip` selects: its `@<label>`. */
+const said = (chip: string) => `${chip} [data-file-chip="said"]`;
 
 /**
  * An app's stand-in that takes files a drag carries (the host bridge's `fileDrag`): its channel records the page's
@@ -323,7 +326,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.open(address(w.path));
 			const chip = `[data-transcript-markdown] [data-mention-open="pi.files.file"]`;
 			await page.browser.wait(
-				`document.querySelector(${JSON.stringify(chip)})?.textContent.endsWith("src/") === true`,
+				`document.querySelector(${JSON.stringify(said(chip))})?.textContent.endsWith("src/") === true`,
 			);
 			await settledArea(page);
 			await page.browser.click(chip);
@@ -707,7 +710,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelectorAll(${JSON.stringify(chips)}).length === 2`);
 			assert.deepEqual(
 				await page.browser.evaluate<string[]>(
-					`[...document.querySelectorAll(${JSON.stringify(chips)})].map((chip) => chip.textContent)`,
+					`[...document.querySelectorAll(${JSON.stringify(chips)})].map((chip) => chip.querySelector('[data-file-chip="said"]').textContent)`,
 				),
 				["@a.txt", "@src/"],
 			);
@@ -746,7 +749,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			assert.equal(text, join(w.dir, MEMO), "the full path for other targets");
 			const chip = `${field} [data-mention-type="pi.files.file"]`;
 			await page.browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
-			assert.equal(await page.browser.text(chip), `@${MEMO}`);
+			assert.equal(await page.browser.text(said(chip)), `@${MEMO}`);
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -800,7 +803,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await host(`{ kind: "drop", version: 1, at }`);
 			const chip = `${field} [data-mention-type="pi.files.file"]`;
 			await page.browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
-			assert.equal(await page.browser.text(chip), "@a.txt");
+			assert.equal(await page.browser.text(said(chip)), "@a.txt");
 			noErrors(w);
 		} finally {
 			await w.close();

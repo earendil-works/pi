@@ -102,7 +102,9 @@ const MACHINE: StandIn = {
 			throw new Error("not asked here");
 		};
 		// The person's recent folders there: none.
-		host.serve(RecentFolders, () => ({ folders: constant([]) }), { admit: () => constant(allow({})) });
+		host.serve(RecentFolders, () => ({ folders: constant({ rows: [], moreAfter: false }) }), {
+			admit: () => constant(allow({})),
+		});
 		host.serve(
 			Files,
 			// The pickers read `home` and ask `info` and `folder` (answered when the case says); the others refuse.
@@ -241,7 +243,8 @@ function opened(
 				MACHINE,
 				standIn(AgentKind, ({ self, answer }) => ({
 					conversations: conversations.list(self, "conversations").value,
-					archivedConversations: conversations.list(self, "archivedConversations").value,
+					subagents: constant({ rows: [], moreAfter: false }),
+					archivedSubagents: constant({ rows: [], moreAfter: false }),
 					settings: settings.list(self, "settings").value,
 					model: constant(null),
 					location: location.watch(self),

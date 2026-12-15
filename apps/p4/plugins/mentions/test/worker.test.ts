@@ -26,6 +26,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	epochNow,
 	forbidden,
 	isChordError,
 	num,
@@ -61,7 +62,7 @@ import { type HarnessWorld, harnessWorld } from "../../../test/harness-world.ts"
 import { type SessionsServer, sessionsServer, withModels } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { defineMentionType, MENTIONS_MAX, type MentionPart, Mentions, PartyMention } from "../contract.ts";
-import { mentionExpander, type Said, type SlashRewrite, SlashRewrites } from "../contract.worker.ts";
+import { Expansion, mentionExpander, type Said, type SlashRewrite, SlashRewrites } from "../contract.worker.ts";
 import { cutText, expandAt, INPUT_BUDGET, MENTION_BUDGET } from "../expansion.ts";
 import { MENTIONS_TEXT } from "../section.ts";
 import mentionsWorker from "../worker.ts";
@@ -371,25 +372,62 @@ describe("a send's mentions", () => {
 		await assert.rejects(send(ann, parts), (error) => isChordError(error, "invalid"));
 	});
 
-	it("a mention not read by the send's deadline fails, and the rest are sent", { timeout: 60_000 }, async () => {
-		const ann = await s.n.person("Ann");
-		readable.add("n1");
-		const started = Date.now();
-		const input = await send(ann, [
-			mention(SlowMention, { id: "s" }, "slow"),
-			" ",
-			mention(NoteMention, { id: "n1" }, "Plan"),
-		]);
+	it("fails a mention its type still reads at the deadline the expansion is given", async () => {
+		const expanded = await w.host.root(
+			async (ctx) =>
+				(await ctx.get(Expansion, {})).expand(
+					{
+						conversation: ROOT_CONVERSATION,
+						text: "@slow",
+						mentions: [
+							{
+								type: SlowMention.name as MentionPart["type"],
+								subject: { id: "s" },
+								label: "slow",
+								at: 0,
+								end: 5,
+							},
+						],
+						// Due already: the slow type is cut at once.
+						deadline: epochNow(),
+					},
+					ctx,
+				),
+			context,
+		);
 		assert.deepEqual(
-			inputMentions(input).map(({ outcome }) => outcome),
-			["failed", "expanded"],
+			expanded.mentions.map(({ mention, content }) => [
+				mention.outcome,
+				content.map((block) => block.type === "text" && block.text),
+			]),
+			[["failed", ['<mention n="1" type="test__slow" label="slow" failed="it took too long to read"/>']]],
 		);
-		assert.equal(
-			blocks(input)[2],
-			'<mention n="1" type="test__slow" label="slow" failed="it took too long to read"/>',
-		);
-		assert.ok(Date.now() - started >= READY_MS - 1000, "the deadline is the submit's, `READY_MS` from its start");
 	});
+
+	// Waits out the send's deadline, the harness's `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
+	it(
+		"a mention not read by the send's deadline fails, and the rest are sent (slow)",
+		{ timeout: 60_000 },
+		async () => {
+			const ann = await s.n.person("Ann");
+			readable.add("n1");
+			const started = Date.now();
+			const input = await send(ann, [
+				mention(SlowMention, { id: "s" }, "slow"),
+				" ",
+				mention(NoteMention, { id: "n1" }, "Plan"),
+			]);
+			assert.deepEqual(
+				inputMentions(input).map(({ outcome }) => outcome),
+				["failed", "expanded"],
+			);
+			assert.equal(
+				blocks(input)[2],
+				'<mention n="1" type="test__slow" label="slow" failed="it took too long to read"/>',
+			);
+			assert.ok(Date.now() - started >= READY_MS - 1000, "the deadline is the submit's, `READY_MS` from its start");
+		},
+	);
 
 	it("a type's error is reported and the model reads a fixed reason; a type's forbidden is unavailable", async () => {
 		const ann = await s.n.person("Ann");

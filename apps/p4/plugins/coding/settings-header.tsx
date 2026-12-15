@@ -6,7 +6,7 @@ import type { PathRow } from "@earendil-works/p4/v1";
 import { CloseIcon, SettingsPath, type SettingsTarget, useMessages } from "@earendil-works/p4/v1/web";
 import { TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
 import styles from "./coding.module.css";
-import { BarActions } from "./main-header.tsx";
+import { HeaderItem } from "./main-header.tsx";
 import { messages } from "./messages.ts";
 
 /** A Settings screen's path and its exit, independent of how deep the reader has gone. */
@@ -23,7 +23,7 @@ export function SettingsHeader({
 	return (
 		<>
 			<TitleBarTitle title={<SettingsPath path={path} target={target} />} />
-			<BarActions>
+			<HeaderItem>
 				<IconButton
 					aria-label={t("closeView", t("settings"))}
 					className={styles.gear}
@@ -33,7 +33,7 @@ export function SettingsHeader({
 				>
 					<CloseIcon />
 				</IconButton>
-			</BarActions>
+			</HeaderItem>
 		</>
 	);
 }

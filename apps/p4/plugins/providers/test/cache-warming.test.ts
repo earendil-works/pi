@@ -4,7 +4,8 @@
 // to the conversation's usage and arms the next; none for a provider not warming, a failed response, or another
 // plugin's request; a refresh is no longer sent once warming is turned off, a request is in flight, the context no
 // longer starts with the request (a reset, a compaction), the conversation idles where it isn't top-level or past
-// half an hour, or the refresh doesn't pay off; `close` ends every run and starts none after. A run keeps the worker
+// half an hour, or the refresh doesn't pay off; `close` ends every run (a refresh in flight aborted) and starts none
+// after, telling the host nothing. A run keeps the worker
 // alive while armed.
 
 import assert from "node:assert/strict";
@@ -266,6 +267,23 @@ describe("warming a conversation's cache entry", () => {
 		assert.equal(w.refreshes.length, 0);
 	});
 
+	it("close aborts a refresh in flight without publishing to the host (its busy count is gone)", async () => {
+		const signals: AbortSignal[] = [];
+		w.models.completeSimple = (async (_model: Model<Api>, _context: unknown, options: SimpleStreamOptions) => {
+			signals.push(options.signal!);
+			return new Promise((_resolve, reject) =>
+				options.signal!.addEventListener("abort", () => reject(new Error("aborted"))),
+			);
+		}) as Models["completeSimple"];
+		await answered(response());
+		await after(SHORT_DELAY);
+		assert.equal(signals.length, 1, "the refresh is in flight");
+		w.warming.close();
+		await settled();
+		assert.equal(signals[0]!.aborted, true);
+		assert.equal(w.busy, 1, "nothing published at or after the close");
+	});
+
 	it("replaces the conversation's run with the next response's; close ends every run and starts none", async () => {
 		await answered(response());
 		await after(SHORT_DELAY / 2);
@@ -274,9 +292,9 @@ describe("warming a conversation's cache entry", () => {
 		await after(SHORT_DELAY / 2);
 		assert.equal(w.refreshes.length, 0, "the first run's refresh went with it");
 		w.warming.close();
-		assert.equal(w.busy, 0);
+		assert.equal(w.busy, 1, "close tells the host nothing: its busy count went with the worker facet's object");
 		await answered(response());
-		assert.equal(w.busy, 0, "a response after the close starts none");
+		assert.equal(w.busy, 1, "a response after the close starts none");
 		await after(SHORT_DELAY);
 		assert.equal(w.refreshes.length, 0);
 	});

@@ -1,6 +1,7 @@
 // One model provider's models on the server (`ModelProviderModels`, target §14), shared by every session and page.
-// Its rows are the thing's own `models` list read as the server through the interface, so any kind implementing it
-// lists its models the same way. The list is followed only while read, each change told as splices, so an unchanged
+// Its rows are the thing's own `models` list read as the server through the interface, at the version a session's
+// worker holds (`ModelProviderV4`), so any kind implementing it lists its models the same way, and a kind too old for
+// the worker to run is refused here (`interface_version`, reported once) and lists none. The list is followed only while read, each change told as splices, so an unchanged
 // model sends nothing. While the thing is removed or its place archived it lists no models, no failure.
 //
 // It holds the thing twice, on purpose: once for its `info` (for the object's life) and once for the rows (only while
@@ -31,7 +32,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingAs } from "@earendil-works/p4/v1/server";
-import { type ModelInfo, type ModelProviderInfo, ModelProviderV2, ProviderId } from "./contract.ts";
+import { type ModelInfo, type ModelProviderInfo, ModelProviderV4, ProviderId } from "./contract.ts";
 import { ModelRows } from "./model-rows.ts";
 import { ModelProviderModels } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
@@ -50,10 +51,10 @@ const ProviderModelRows = providersPlugin.local("provider-model-rows", {
 export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 	host.serve(ProviderModelRows, ({ provider }, self) => {
 		const runtime = self.registry(ServerRuntime);
-		const asProvider = thingAs(self, ModelProviderV2);
+		const asProvider = thingAs(self, ModelProviderV4);
 		/** `read` of the thing, held as the server for as long as `lifetime` lasts. */
 		const heldThing = async <T>(
-			read: (ref: InterfaceRef<typeof ModelProviderV2>) => Watchable<T>,
+			read: (ref: InterfaceRef<typeof ModelProviderV4>) => Watchable<T>,
 			lifetime: Context,
 		): Promise<Watchable<T>> => {
 			const held = Promise.withResolvers<Watchable<T>>();

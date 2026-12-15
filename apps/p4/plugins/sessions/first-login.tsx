@@ -4,7 +4,7 @@
 
 import { Button, Card, EmptyState, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ModelProviderV2, SessionModels } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV4, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AddThing, ErrorLine, useHeld, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import styles from "./first-login.module.css";
@@ -51,7 +51,7 @@ function FirstLoginAt({ workspace, importCard }: { readonly workspace: Workspace
 	// The provider's add sheet stays while it is open, also once a provider coming reaches them meanwhile.
 	const sheet = adding ? (
 		<AddThing
-			kind={ModelProviderV2}
+			kind={ModelProviderV4}
 			onAdded={() => setAdding(false)}
 			onClose={() => setAdding(false)}
 			workspace={workspace}
@@ -64,7 +64,7 @@ function FirstLoginAt({ workspace, importCard }: { readonly workspace: Workspace
 	} else {
 		if (!complete && !asked) return null;
 		if (makes === undefined || kinds === undefined) return null;
-		if (!makes.some((kind) => kinds[kind]?.implements === ModelProviderV2.name))
+		if (!makes.some((kind) => kinds[kind]?.implements === ModelProviderV4.name))
 			return (
 				<EmptyState.Root data-sessions-first-login="member">
 					<EmptyState.Body>

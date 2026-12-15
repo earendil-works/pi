@@ -39,6 +39,7 @@ import {
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
 import { standaloneTools } from "./cards.ts";
+import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
 import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
@@ -93,9 +94,11 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 			return <Loading />;
 		case "unavailable":
 			return (
-				<Text className={styles.denied} data-transcript-denied="">
-					{hold.why ?? t("denied")}
-				</Text>
+				<InColumn>
+					<Text className={styles.denied} data-transcript-denied="">
+						{hold.why ?? t("denied")}
+					</Text>
+				</InColumn>
 			);
 		case "failed":
 			return <Failed error={hold.error} />;
@@ -129,9 +132,11 @@ function HeldConversation(props: HeldProps) {
 			return <Loading />;
 		case "missing":
 			return (
-				<Text className={styles.denied} data-transcript-missing="">
-					{t("missing")}
-				</Text>
+				<InColumn>
+					<Text className={styles.denied} data-transcript-missing="">
+						{t("missing")}
+					</Text>
+				</InColumn>
 			);
 		case "failed":
 			return <Failed error={t("conversationFailed")} onRetry={() => model.retry(overlap)} />;
@@ -146,14 +151,16 @@ function HeldConversation(props: HeldProps) {
 function Failed({ error, onRetry }: { readonly error: string; readonly onRetry?: () => void }) {
 	const { t } = useMessages(messages);
 	return (
-		<div className={styles.failed} data-transcript-failed="">
-			<ErrorLine text={error} />
-			{onRetry === undefined ? null : (
-				<Button data-transcript-retry="" density="compact" hierarchy="secondary" onClick={onRetry}>
-					{t("retry")}
-				</Button>
-			)}
-		</div>
+		<InColumn>
+			<div className={styles.failed} data-transcript-failed="">
+				<ErrorLine text={error} />
+				{onRetry === undefined ? null : (
+					<Button data-transcript-retry="" density="compact" hierarchy="secondary" onClick={onRetry}>
+						{t("retry")}
+					</Button>
+				)}
+			</div>
+		</InColumn>
 	);
 }
 
@@ -172,25 +179,27 @@ const LOADING_ANSWERS = [3, 4, 3] as const;
 function Loading() {
 	const { t } = useMessages(messages);
 	return (
-		<div
-			className={styles.loading}
-			role="progressbar"
-			aria-label={t("loadingConversation")}
-			aria-busy="true"
-			data-transcript-loading=""
-		>
-			{LOADING_ANSWERS.map((lines, index) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: the rows are a fixed list.
-				<Fragment key={index}>
-					<Message.Skeleton align="end" lines={1} />
-					<Prose>
-						<Text>
-							<SkeletonText lines={lines} />
-						</Text>
-					</Prose>
-				</Fragment>
-			))}
-		</div>
+		<InColumn>
+			<div
+				className={styles.loading}
+				role="progressbar"
+				aria-label={t("loadingConversation")}
+				aria-busy="true"
+				data-transcript-loading=""
+			>
+				{LOADING_ANSWERS.map((lines, index) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the rows are a fixed list.
+					<Fragment key={index}>
+						<Message.Skeleton align="end" lines={1} />
+						<Prose>
+							<Text>
+								<SkeletonText lines={lines} />
+							</Text>
+						</Prose>
+					</Fragment>
+				))}
+			</div>
+		</InColumn>
 	);
 }
 

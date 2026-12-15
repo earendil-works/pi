@@ -9,6 +9,7 @@ import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
 import { useRunShown } from "../steps-shown.ts";
 import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
+import styles from "./rows.module.css";
 
 /** `call`'s line. */
 export function StepRow({ call }: { readonly call: CallRef }) {
@@ -35,6 +36,7 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 	return (
 		<Ticker.Root active={running} live={false}>
 			<Ticker.Line
+				className={styles.line}
 				data-transcript-step-row={call.name}
 				data-status={status}
 				render={

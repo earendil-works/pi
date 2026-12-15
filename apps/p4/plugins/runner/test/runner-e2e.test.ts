@@ -8,13 +8,13 @@
 // stopped one kept stopped. A stop keeps a held session stopped until `retry`, also through an apply after a crash; an
 // apply after a crash starts a held session again; a retry while a stop waits for a start under way leaves the holder
 // live. A held session whose worker lost its link comes back on a new worker without a retry, a second loss within the
-// minute failing it. A server's close stops its live workers cleanly: none is reported as a crash. Through a wrap that
-// adapts the link (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before its
-// channel's close fails the session with the exit's reason and arms no kill after it, a stop asked while the start ran
-// is a stop.
+// minute failing it. A server's close stops its workers cleanly, running or still starting, also when their exits count
+// before the runner's close: none is reported as a crash or a failed start. Through a wrap that adapts the link
+// (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before its channel's close
+// fails the session with the exit's reason and arms no kill after it, a stop asked while the start ran is a stop.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, it, mock } from "node:test";
@@ -51,6 +51,12 @@ const Marked = constantContract(MARKED);
 
 /** The test plugin whose wrap adapts every start's link (outside the runner's directory: plugins never nest). */
 const BRIDGE = fileURLToPath(new URL("../../../test/plugins/bridge/", import.meta.url));
+
+/**
+ * The test plugin whose native a server's close closes before the runner's, once every worker's exit counted: the
+ * order a loaded machine may give.
+ */
+const SLOW_CLOSE = fileURLToPath(new URL("../../../test/plugins/slow-close/", import.meta.url));
 
 /** How long a worker whose link is gone gets before its group is killed (`worker-process.ts`). */
 const GRACE = GRACE_MS;
@@ -281,8 +287,11 @@ describe("a reload of the runner plugin after a crash", () => {
 describe("a server's close", () => {
 	// clean-runner round 6 (Opus M1): the host closed the workers' links before the runner's stop, the lost link armed a
 	// kill as a crash, and the stop that followed was swallowed: every live worker was reported crashed at every close.
+	// The slow close lets the worker's exit count before the runner's close: a lost link then, its session to start
+	// again, until the runner counted as closing from its object's end.
 	it("stops its live workers cleanly: none is reported as a crash", async () => {
-		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
+		const plugins = [PROBE, AGENTS_PROBE, SLOW_CLOSE];
+		const t = await testServer({ plugins, leaveOut: WITHOUT_SESSIONS }, context);
 		const { client, session } = await oneSession(t);
 		const held = await client.get(Probe, { session }, context);
 		const pid = held.pid.value;
@@ -298,6 +307,40 @@ describe("a server's close", () => {
 			reported.filter((line) => line.includes("runner")),
 			[],
 		);
+	});
+
+	// A worker that has not said `ready` (it waits for its session's lock) when the close ends its link: a failed start,
+	// "its link was lost (closed by the server)", until the close counted as its stop.
+	it("stops a worker still starting cleanly: no failed start is reported", async () => {
+		const plugins = [PROBE, AGENTS_PROBE, SLOW_CLOSE];
+		const t = await testServer({ plugins, leaveOut: WITHOUT_SESSIONS }, context);
+		running = t;
+		const { client, session } = await oneSession(t);
+		const runner = (await t.host.registry(WorkerRunners, context)).value;
+		if (runner === undefined) return assert.fail("no runner");
+		const dir = join(t.dataDir, "workers", session);
+		// The session's lock held: the worker forks, makes its directory and waits for the lock, never ready.
+		const lock = await processLock(`p4-session:${dir}`, context);
+		const reported: string[] = [];
+		const spy = mock.method(console, "error", (...args: unknown[]) => void reported.push(args.map(String).join(" ")));
+		try {
+			client.hold(Probe, { session }, context);
+			await eventually(
+				() => runner.state(),
+				(state) => state[session]?.status === "starting",
+			);
+			await eventually(() => readdir(dir));
+			await t.close(context);
+		} finally {
+			spy.mock.restore();
+			await lock.release();
+		}
+		assert.deepEqual(t.errors, []);
+		assert.deepEqual(
+			reported.filter((line) => line.includes("runner")),
+			[],
+		);
+		assert.deepEqual(runner.state(), {});
 	});
 });
 

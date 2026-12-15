@@ -1,20 +1,23 @@
-// The composer on page stand-ins (`composer.tsx`, `session-composer.tsx`, `send-menu.tsx`, `draft.ts`; the probe's page,
-// `transcript-stand-ins.tsx`): Send steers and Send's menu sends either way, none with nothing written, nor where no
-// session is (a touch screen's: no keys on its items); refused sends come back in the order sent, before what was
+// The composer on page stand-ins (`composer.tsx`, `session-composer.tsx`, `send-menu.tsx`, `draft.ts`; the probe's
+// page, `transcript-stand-ins.tsx`): Send steers and Send's menu sends either way, none with nothing written, nor where
+// no session is (a touch screen's: no keys on its items); refused sends come back in the order sent, before what was
 // written since, also when answered out of order, and across an edit between them (an emoji keeping its place, an edit
 // of a refused send making it the person's text); a send the feed's schema refuses comes back with its reason; the
 // draft kept across a page load; `@` suggests the session's people and a pick is sent as @name; an answer's Quote
 // quotes a short answer into the text, a long one as a chip; Stop takes Send's place while the agent works and the
 // field is empty, and Escape stops only then (a space written is not empty); the reader's own queued messages taken
 // back (Cancel, Edit putting it back in the composer), none for another's; a guest with Read alone has no composer, a
-// writer has. Enter, Alt+Enter, an input method, the caret after a real press, the focus, the model picker and a real
-// run (an abort stopping it, the queue running on) stay in the browser: `composer.test.ts` (ERNDL-1768).
+// writer has, and not before the session's agent thing is held. Enter, Alt+Enter, an input method, the caret after a
+// real press, the focus, the model picker and a real run (an abort stopping it, the queue running on) stay in the
+// browser: `composer.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";
+import { AgentConversation, ConversationChoice } from "@earendil-works/p4/v1/sessions";
+import { ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { insertText, type StandInAnswers } from "@earendil-works/p4/v1/testing/page";
+import { useHeld, useMe } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { ConversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { ANNA, party, READER, type TranscriptWorld, transcriptWorld } from "./transcript-stand-ins.tsx";
@@ -247,6 +250,28 @@ describe("the composer on page stand-ins", () => {
 		assert.deepEqual(w!.page.errors, []);
 	});
 
+	// What the reader may do there (Configure, Archive) is the agent thing's: the field waits for it, the feed and the
+	// conversation's choice held already.
+	it("no composer while the session's agent thing loads; its field once it is held", async () => {
+		const opens = Promise.withResolvers<void>();
+		w = await transcriptWorld(
+			{
+				sessions: [{ session: deploy, name: "Deploy fix" }],
+				query: `?session=${deploy}`,
+				agentOpens: opens.promise,
+			},
+			context,
+		);
+		w.show(<HeldMark />);
+		// The holds the composer waits on besides A, and the transcript's tokens (the composer's among them) drawn.
+		await present("[data-held-mark]");
+		await present("[data-transcript-scroller]");
+		assert.ok(document.querySelector("[data-composer]") === null, "no composer while it loads");
+		opens.resolve();
+		await present("[data-composer] [data-message]");
+		assert.deepEqual(w.page.errors, []);
+	});
+
 	it("@ suggests the workspace's people and inserts a mention, sent as @name", async () => {
 		await opened("");
 		await type("ask ");
@@ -436,3 +461,21 @@ describe("the composer on page stand-ins", () => {
 		assert.deepEqual(w!.page.errors, []);
 	});
 });
+
+/**
+ * Marks what the composer waits for besides the session's agent thing held on the page (the same references: one per
+ * page): Deploy fix's main conversation's feed, its choice as the composer reads it, the reader. The commit drawing the
+ * mark draws the composer as it stands with them.
+ */
+function HeldMark() {
+	const session = sessionOf(deploy);
+	const feed = useHeld(AgentConversation, { session, conversation: ROOT_CONVERSATION }, []);
+	const choice = useHeld(ConversationChoice, { session, conversation: ROOT_CONVERSATION }, CHOICE_READ);
+	const me = useMe();
+	if (feed.kind !== "ready" || choice.kind !== "ready" || me?.kind !== "person") return null;
+	const { model, name, archived } = choice.held.data;
+	return <p data-held-mark="">{`${model?.model ?? "none"} ${name ?? "main"} ${archived}`}</p>;
+}
+
+/** What the composer reads of its conversation's choice. */
+const CHOICE_READ = ["model", "name", "archived"] as const;

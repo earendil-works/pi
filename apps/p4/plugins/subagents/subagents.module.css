@@ -1,19 +1,25 @@
 /* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, one quiet line
- * in the composer's column (its width and inset, so it starts where the field starts) in the composer footer's type and
- * muted colour: a pill per subagent (cut on a desktop, "+N" after them opening the list; scrolling sideways on a
- * phone); the list in its popover above the bar (as high as the room above, its rows scrolling under the filter), a compact row per conversation (the open button over the mark, the name, the model, the state and the
- * last activity; ⋯ after it), the archived fold; a subagent's breadcrumb (‹, the session › the subagent, ⋯); a card's
- * subagent name. Rows are at least the phone's touch height. Elanor's tokens only. */
+ * in the transcript's dock above the composer, in the composer footer's type and muted colour: a pill per subagent
+ * (cut on a desktop, "+N" after them opening the list; scrolling sideways on a phone); the list in its popover above
+ * the bar (as high as the room above, its rows scrolling under the filter), a compact row per conversation (the open
+ * button over the mark, the name, the model, the state and the last activity; ⋯ after it), the archived fold; a
+ * subagent's breadcrumb (‹, the session › the subagent, ⋯); a card's subagent name. Rows are at least the phone's
+ * touch height. Elanor's tokens only. */
 
+/*
+ * The bar starts where the composer's field starts: it hangs out of the dock with the field
+ * (`--transcript-composer-hang`, the dock's in a wide view), by the spec's hang, the field's padding and the text's
+ * indent (Max's Composer spec, "Keylines": `padding-small` twice and a fifth of the icon, 16px). The field hangs by
+ * Elanor's `--composer-text-inset`, set on the composer's panel alone, which the bar can't read (`composer.module.css`,
+ * `.panel`): this is that inset written out, so a change of Elanor's inset needs one here too.
+ */
 .bar {
+	--hang: calc(2 * var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-icon) / 5);
+
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	box-sizing: border-box;
-	inline-size: 100%;
-	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
-	margin-inline: auto;
-	padding-inline: var(--semantic-dimension-space-padding-large);
+	margin-inline: calc(-1 * var(--transcript-composer-hang, 0) * var(--hang));
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }

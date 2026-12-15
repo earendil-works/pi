@@ -9,7 +9,10 @@
 //
 // `close` refuses new starts, forks nothing for a start under way and stops every worker at once, not after what its
 // session queued: a start queued behind a worker that does not answer would wait for its exit forever. It recovers
-// every session it retires for the next runner.
+// every session it retires for the next runner. The runner counts as closing from its object's end (`endsWith`), which
+// comes before its close: a server's close ends the workers' links and its objects in one step, then closes the
+// objects' natives one by one, and a worker whose link the close ended may exit before the runner's turn; its exit is
+// the close's, never a lost link.
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -58,7 +61,7 @@ export const RECOVERY_MS = 60_000;
 export class LocalRunner implements WorkerRunner {
 	readonly #runtime: () => RunnerRuntime;
 	readonly #queues = new Map<SessionId, WorkerQueue>();
-	/** Set once `close` started: nothing forks after it. */
+	/** Set once its object ended or `close` started: nothing forks after it, and a lost link is the close's. */
 	#closing = false;
 
 	constructor(runtime: () => RunnerRuntime) {
@@ -182,6 +185,21 @@ export class LocalRunner implements WorkerRunner {
 		const scripts = await this.#runtime().workerScripts(context);
 		const entries = await Promise.all([...this.#queues.values()].map((queue) => this.#reloadOf(queue, scripts)));
 		return { hosts: entries.filter((entry) => entry !== undefined) };
+	}
+
+	/**
+	 * From `signal`'s abort (its object's end) the runner counts as closing: it refuses new starts, a start under way
+	 * forks nothing, and a worker's lost link is the close's (nothing reported, nothing armed). Its workers stop at
+	 * `close`.
+	 */
+	endsWith(signal: AbortSignal): void {
+		signal.addEventListener(
+			"abort",
+			() => {
+				this.#closing = true;
+			},
+			{ once: true },
+		);
 	}
 
 	/**

@@ -108,10 +108,14 @@ export class CacheWarming {
 		void stream.result().then((message) => this.#requests.set(message, kept));
 	}
 
-	/** Stops every run, and starts none from then on (the worker facet's object ends: a reload, the worker's stop). */
+	/**
+	 * Ends every run, and starts none from then on (the worker facet's object ends: a reload, the worker's stop). The
+	 * host is told nothing: its busy count went with the object, and publishing to it would throw.
+	 */
 	close(): void {
 		this.#closed = true;
-		for (const conversationId of [...this.#runs.keys()]) this.#stop(conversationId);
+		for (const run of this.#runs.values()) end(run);
+		this.#runs.clear();
 	}
 
 	/** Warms the cache entry of `message`'s request in its conversation, replacing the run before. */
@@ -146,8 +150,7 @@ export class CacheWarming {
 		const run = this.#runs.get(conversationId);
 		if (run === undefined) return;
 		this.#runs.delete(conversationId);
-		clearTimeout(run.timer);
-		run.controller.abort();
+		end(run);
 		this.#host.busy(-1);
 	}
 
@@ -220,6 +223,12 @@ export class CacheWarming {
 			.harness()
 			?.commit((tx) => recordUsage(tx, conversationId, "models", `${provider}/${model}`, usage), BACKGROUND_CONTEXT);
 	}
+}
+
+/** Ends `run`: its timer cleared, a refresh in flight aborted. */
+function end(run: Run): void {
+	clearTimeout(run.timer);
+	run.controller.abort();
 }
 
 /** Whether `current` starts with `sent`, compared by role and timestamp. */

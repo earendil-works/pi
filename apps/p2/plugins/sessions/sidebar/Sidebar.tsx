@@ -22,7 +22,7 @@ import {
 	ThemeButton,
 	useLinkHref,
 } from "@p2/app/v1/web";
-import { type ComponentProps, memo, type ReactNode, useEffect, useId, useState } from "react";
+import { type ComponentProps, memo, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { projectTarget } from "../project-commands.tsx";
 import { type DropActions, useSidebarDrag } from "./drag.ts";
 import { IconMarker, UnreadMark } from "./marks.tsx";
@@ -433,19 +433,38 @@ export const SidebarView = memo(function SidebarView({
 	const places = activeId === undefined ? [] : placesOf(sections, activeId);
 	const from = activeId === undefined ? undefined : openedFrom[activeId];
 	const activeScope = from !== undefined && places.includes(from) ? from : (places[0] ?? "");
-	const actions: RowActions = {
-		dragging: drop !== undefined && !guest,
-		activeId,
-		activeScope,
-		conversationId,
-		now,
-		onOpen,
-		onRestore,
-		writable,
-		onCancel,
-		onArchive,
-		onArchiveAgent,
-	};
+	// One object while its parts stay: the items are memoized on it (`SessionItem`).
+	const dragging = drop !== undefined && !guest;
+	const actions = useMemo(
+		(): RowActions => ({
+			dragging,
+			activeId,
+			activeScope,
+			conversationId,
+			now,
+			onOpen,
+			onRestore,
+			writable,
+			onCancel,
+			onArchive,
+			onArchiveAgent,
+		}),
+		[
+			dragging,
+			activeId,
+			activeScope,
+			conversationId,
+			now,
+			onOpen,
+			onRestore,
+			writable,
+			onCancel,
+			onArchive,
+			onArchiveAgent,
+		],
+	);
+	// A guest's items: the open session is selected wherever it shows.
+	const guestActions = useMemo(() => ({ ...actions, activeScope: undefined }), [actions]);
 	const headings: HeadingActions = {
 		page,
 		connected,
@@ -503,12 +522,7 @@ export const SidebarView = memo(function SidebarView({
 				<SideNavigation.List>
 					{rows.map((session) => (
 						// A guest's list shows each session once.
-						<SessionItem
-							key={session.id}
-							session={session}
-							scope="shared"
-							actions={{ ...actions, activeScope: undefined }}
-						/>
+						<SessionItem key={session.id} session={session} scope="shared" actions={guestActions} />
 					))}
 				</SideNavigation.List>
 			</SideNavigation.Root>,

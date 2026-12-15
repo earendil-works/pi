@@ -71,6 +71,10 @@ export const catalog = {
 		showHidden: "Versteckte Dateien zeigen",
 		hideHidden: "Versteckte Dateien ausblenden",
 		fileMention: "Datei",
+		chipPath: (path: string) => `, ${path}`,
+		uploadPlace: "Upload",
+		unavailable: "Pi kann dies nicht lesen",
+		notRead: "Pi konnte dies nicht lesen",
 		mentionFolder: "Diesen Ordner erwähnen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

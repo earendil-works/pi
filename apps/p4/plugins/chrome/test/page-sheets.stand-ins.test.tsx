@@ -1,7 +1,6 @@
 // The chrome's sheets on a phone, on page stand-ins (`chrome-stand-ins.tsx`; the browser's `page-sheets.test.ts`,
 // ERNDL-1768): the apps sheet's app entries are links to their destinations (the place's arrival address in each app),
-// a tap going there; Pi is held once, by the frame, the account sheet's open adding no hold. The View sheet stays a
-// browser case (`page-sheets.test.ts`): jsdom renders no change of the slot as the sheet mounts.
+// a tap going there; Pi is held once, by the frame, the account sheet's open adding no hold.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

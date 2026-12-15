@@ -80,7 +80,8 @@ export async function filesComposer(
 				settings,
 				standIn(AgentKind, ({ self, answer }) => ({
 					conversations: conversations.list(self, "conversations").value,
-					archivedConversations: conversations.list(self, "archivedConversations").value,
+					subagents: constant({ rows: [], moreAfter: false }),
+					archivedSubagents: constant({ rows: [], moreAfter: false }),
 					settings: settings.list(self, "settings").value,
 					model: constant(null),
 					location: constant(location),
@@ -151,9 +152,10 @@ export async function goInto(page: PageStandIns, label: string): Promise<void> {
 	await page.user.click(item(label)!.querySelector<HTMLElement>("[data-suggestion-enter]")!);
 }
 
-/** The text of the field's file chip (none: `""`). */
+/** The said text of the field's file chip, its `@<label>` (none: `""`). */
 export const chipText = () =>
-	document.querySelector('[data-message] [data-mention-type="pi.files.file"]')?.textContent ?? "";
+	document.querySelector('[data-message] [data-mention-type="pi.files.file"] [data-file-chip="said"]')?.textContent ??
+	"";
 
 /** Waits until the field holds a file chip reading `text` (`message` names the wait). */
 export const chipped = (text: string, message = `the chip ${text}`) =>

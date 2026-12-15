@@ -14,25 +14,18 @@ export { rememberedTheme } from "./remembered-theme.ts";
 const chromeWeb = plugin("pi.chrome");
 
 /**
- * The title bar's slots, named after where their items show: `"leading"` before the title (after the macOS window
- * buttons), `"trailing"` at the bar's end, before the Windows caption buttons. An item asks for a slot; the chrome
- * decides where the slot shows.
+ * One control for the window's title bar, rendered where it is declared (it keeps its context), shown in the bar after
+ * the title. The bar shows its items in tree order; when they don't fit, it folds them into ⋯ from the end, the
+ * deepest and last declared first, its content shown in ⋯'s popover (a sheet on a phone). One control per item: the
+ * item is what folds; several controls share one only when they must stay together, and fold as one. An app that
+ * places the chrome's items itself (`frame: "own"`): its first item leads the bar where the chrome's start items go,
+ * never folded. Only the page's top view fills the bar: inside a hosted view (a pane's view) it renders nothing; with
+ * no bar (a whole-page view, the chrome hidden) neither.
  */
-export type TitleBarSlotName = "leading" | "trailing";
+export const TitleBarItem = chromeWeb.component<{ readonly children: ReactNode }>("title-bar-item");
 
 /**
- * Content for the window's title bar in `slot`: rendered where it is declared (it keeps its context), shown in the bar.
- * The author orders the controls inside one item; items of one slot follow their mount order. Only the page's top view
- * fills the bar: inside a hosted view (a pane's view) it renders nothing; with no bar (a whole-page view, the chrome
- * hidden) neither.
- */
-export const TitleBarItem = chromeWeb.component<{
-	readonly slot: TitleBarSlotName;
-	readonly children: ReactNode;
-}>("title-bar-item");
-
-/**
- * What the page shows, named in the title bar after the leading items: its `icon`, its `title` (a heading) and a
+ * What the page shows, named in the title bar after the chrome's start items: its `icon`, its `title` (a heading) and a
  * `subtitle` beside it (under it on a phone), any content (a link to another place, `SettingsPath`, a control). The
  * latest mounted shows. Not inside a hosted view, as `TitleBarItem`.
  */
@@ -51,10 +44,10 @@ export type ChromeVariant = "default" | "compact";
 /**
  * The app switcher of the page the chrome draws: π, a link Home, and the app drawing the page by its title with ▾
  * ("Coding ▾"; "Home ▾" at home), its menu Home and every listed app, in plugin order, each with its icon, the drawing
- * one ✓; a pick sets the app keeping the path. The chrome puts it in its title bar's leading items; an app that places
- * the chrome's items itself (`frame: "own"`) places it (the coding app: its `TitleBarItem` at `"leading"`, on a phone
- * the drawer's head), where it draws only while the app's own items are drawn: nothing while the app hides the
- * chrome, after its view failed, nor outside the frame.
+ * one ✓; a pick sets the app keeping the path. The chrome puts it at its title bar's start; an app that places the
+ * chrome's items itself (`frame: "own"`) places it (the coding app: in its first `TitleBarItem`, on a phone the
+ * drawer's head), where it draws only while the app's own items are drawn: nothing while the app hides the chrome,
+ * after its view failed, nor outside the frame.
  */
 export const AppSwitcher = chromeWeb.component<Record<never, never>>("app-switcher");
 
@@ -66,15 +59,10 @@ export const AppSwitcher = chromeWeb.component<Record<never, never>>("app-switch
 export const AppTiles = chromeWeb.component<Record<never, never>>("app-tiles");
 
 /**
- * Controls of the page's top view for the phone's View sheet, "This tab", shown while it is open; nothing on a desktop
- * (a view shows them itself there).
- */
-export const TopBarSlot = chromeWeb.component<{ readonly children: ReactNode }>("top-bar-slot");
-
-/**
- * The chrome's statuses for an app that places the chrome's items itself (`frame: "own"`), at both widths: the
- * connection while not connected and the owner's Plugins chip (compact) while it has something to say. Nothing where
- * the chrome puts its own items in the bar (an app without `frame: "own"`, a page no app draws, the app's view failed).
+ * The chrome's statuses for an app that places the chrome's items itself (`frame: "own"`), at both widths, wherever it
+ * is declared: shown at the title bar's end, where the chrome's own go, never folded; the connection while not
+ * connected and the owner's Plugins chip (compact) while it has something to say. Nothing where the chrome puts its own
+ * items in the bar (an app without `frame: "own"`, a page no app draws, the app's view failed).
  */
 export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-menu");
 

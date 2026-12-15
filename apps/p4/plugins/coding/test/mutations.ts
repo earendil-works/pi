@@ -24,7 +24,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const C = "plugins/coding";
 const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
-const APP_STAND_INS = [`${C}/test/coding-app.test.tsx`];
+const APP_STAND_INS = [`${C}/test/coding-app.stand-ins.test.tsx`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
 const FRAME_STAND_INS = [`${C}/test/session-frame.stand-ins.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
@@ -247,7 +247,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the phone's title bar: the app's buttons are touch targets",
 		file: `${C}/coding.module.css`,
-		find: "\t.barItems .gear,\n\t.railOpen {",
+		find: "\t:is([data-title-bar], [data-title-bar-panel]) .gear,\n\t.railOpen {",
 		replace: "\t.nothing {",
 		tests: [`${C}/test/app-frame.test.ts`],
 		fails: "touch targets in the phone's bar",

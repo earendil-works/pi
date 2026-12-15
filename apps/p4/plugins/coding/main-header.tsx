@@ -1,8 +1,10 @@
 // An ordinary screen's title and actions, in the window's title bar or a placed session frame's own row.
+// In the title bar each action is an item of its own (`HeaderItem`), so the bar folds them one by one into ⋯, the
+// last first.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
-import { SettingsIcon, TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import { ChromeMenu, TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
+import { SettingsIcon, TitleRow, useMessages } from "@earendil-works/p4/v1/web";
+import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, type ReactNode, useContext } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -21,12 +23,19 @@ type HeaderProps = {
 	readonly data: Readonly<Record<`data-${string}`, string>>;
 };
 
-/** A screen's name, optional subtitle and actions, with settings named for the kind they apply to. */
+/**
+ * A screen's name, optional subtitle and actions (each a `HeaderItem`), with settings named for the kind they apply
+ * to. `data` marks the title, and in a frame's own row the row.
+ */
 export function MainHeader({ mark, name, title, line, actions, settingsFor, data }: HeaderProps) {
 	const buttons = (
 		<>
 			{actions}
-			{settingsFor === undefined ? null : <SettingsButton scope={settingsFor} />}
+			{settingsFor === undefined ? null : (
+				<HeaderItem>
+					<SettingsButton scope={settingsFor} />
+				</HeaderItem>
+			)}
 		</>
 	);
 	if (useContext(HeaderPlace) === "frame")
@@ -37,23 +46,23 @@ export function MainHeader({ mark, name, title, line, actions, settingsFor, data
 		);
 	return (
 		<>
-			<TitleBarTitle icon={mark} subtitle={line} title={<span className={styles.titleName}>{title ?? name}</span>} />
-			<BarActions data={data}>{buttons}</BarActions>
+			<TitleBarTitle
+				icon={mark}
+				subtitle={line}
+				title={
+					<span className={styles.titleName} {...data}>
+						{title ?? name}
+					</span>
+				}
+			/>
+			{buttons}
 		</>
 	);
 }
 
-/** The screen's buttons, followed on a phone by the chrome's statuses. */
-export function BarActions({ data, children }: { readonly data?: HeaderProps["data"]; readonly children: ReactNode }) {
-	const narrow = useNarrowViewport();
-	return (
-		<TitleBarItem slot="trailing">
-			<span className={styles.barItems} {...data}>
-				{children}
-				{narrow ? <ChromeMenu /> : null}
-			</span>
-		</TitleBarItem>
-	);
+/** One of a screen's actions: an item of the window's title bar of its own, or as it is in a frame's own row. */
+export function HeaderItem({ children }: { readonly children: ReactNode }) {
+	return useContext(HeaderPlace) === "frame" ? children : <TitleBarItem>{children}</TitleBarItem>;
 }
 
 function SettingsButton({ scope }: { readonly scope: string }) {

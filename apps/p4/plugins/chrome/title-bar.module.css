@@ -1,7 +1,8 @@
-/* The window's title bar (title-bar.tsx, title-bar-items.tsx): one row, never wrapped; its slot "leading", the title
- * taking the room left (it gives way first, truncated), "trailing" at the end; every button keeps its size. On a
- * desktop the chrome's own trailing items keep to half the bar, the statuses whole, the account's name (capped itself)
- * truncating.
+/* The window's title bar (title-bar.tsx, title-bar-items.tsx, title-bar-more.tsx): one row, never wrapped; the chrome's
+ * start items, the title taking the room left (it gives way first, truncated), the page's items and ⋯, the chrome's end
+ * items; every button keeps its size, and what doesn't fit folds into ⋯ (title-bar-fold.ts) before anything is cut. On
+ * a desktop the chrome's end items keep to half the bar, the statuses whole, the account's name (capped itself)
+ * truncating; the start keeps to the other half.
  * The title: the icon in the rail rows' icon column, the title in a heading's type, the subtitle beside it on a desktop
  * (giving way long before it) and under it on a phone. Where it sits and how tall it is: frame.module.css. Elanor's
  * tokens only. */
@@ -20,20 +21,42 @@
 	min-inline-size: 0;
 }
 
-/* A slot nothing is in takes no room and no gap (`:has` from Chrome 105: before, an empty slot keeps its gap). */
-.slot:not(:has(> :not(.items), > .items > .item:not(:empty))) {
+/* A slot nothing shows in takes no room and no gap (`:has` from Chrome 105: before, an empty slot keeps its gap). */
+.slot:not(:has(> :not(.lead, .row, [hidden]), > .lead > .item:not(:empty), > .row > .item:not(:empty))) {
 	display: none;
 }
 
-/* The leading slot (the switcher) gives way before the trailing one. */
-.slot[data-title-bar-slot="leading"] {
+/* The start gives way (the switcher's name truncating) only once every item folded and the title has no room left. */
+.slot[data-title-bar-slot="start"] {
 	flex-shrink: 1;
+	max-inline-size: 50%;
 }
 
-/* A slot's items, and each item's content, lie in it as its own children would. */
-.items,
-.item {
+/* An app's first item where it places the chrome's own, and the page's items: laid out as the slot's own children. */
+.lead,
+.row {
 	display: contents;
+}
+
+/* An item: a box of its own, so the fold measures it; one with nothing in it takes no room. */
+.item {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.item:empty,
+.more[hidden] {
+	display: none;
+}
+
+/* ⋯'s panel: the folded items, wrapped as their content takes it. */
+.panel {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
 }
 
 .bounded {

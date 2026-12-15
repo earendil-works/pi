@@ -4,7 +4,9 @@
 // the closure of their ticks, so a Use another tick gives counts. The list is complete only once every listed
 // provider's rows are in; while not, only providers listed before stay listed, so a provider is never listed before its
 // models, and what takes away applies at once. Rows are named by their thing's name, so two logins of one provider are
-// told apart. One model's definition and the rows filtered by a search go to the server and a session's own worker (of
+// told apart. A provider whose kind doesn't implement the version a session's worker holds (`ModelProviderV4`) can't be
+// read (`ModelProviderModels` is refused), so it is left out as a failing one: never offered to agents that can't use it.
+// One model's definition and the rows filtered by a search go to the server and a session's own worker (of
 // its `own` list).
 
 import {
@@ -43,7 +45,7 @@ import {
 	type ListedProvider,
 	type ModelId,
 	type ModelInfo,
-	ModelProviderV2,
+	ModelProviderV4,
 	type ProviderId,
 	type ProviderRows,
 	SessionModels,
@@ -204,7 +206,7 @@ class ProviderHolding {
 			.sort(([a, one], [b, other]) => other.depth - one.depth || (a < b ? -1 : a > b ? 1 : 0))
 			.flatMap(([thing, { kind, implements: face }]) => {
 				// The answers are keyed by thing id: `Object.entries` gives the key as text.
-				const provider = idOf(ModelProviderV2, { thing: thing as ThingId, kind, implements: face });
+				const provider = idOf(ModelProviderV4, { thing: thing as ThingId, kind, implements: face });
 				return provider === undefined ? [] : [provider];
 			});
 		this.#kinds = Object.fromEntries(this.#providers.map((provider) => [provider, answers[provider]!.kind]));

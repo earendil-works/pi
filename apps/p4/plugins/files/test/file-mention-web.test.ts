@@ -1,13 +1,13 @@
-// The `file` mention type on the page (`file-mention-web.tsx`, ERNDL-710), in the coding app's session frame on a
-// session working in a folder of the case's own, what the transcript and a real browser need: a pick sent as a chip,
-// which in the transcript opens the File pane beside the conversation at the file (`OpenAt`'s `side`; phone), and in
-// the session's own view (no side pane) shows as a chip that is no button. A path an answer wrote (a code span with a
-// line after it, a link's target, a `file://` address in the text) is a file's chip once the machine has the file, and
-// opens it in the File pane; a path naming nothing stays as written. A folder's chip, sent, opens the Files pane at the
-// folder (phone); on the start screen at Global, a workspace's chip adds the workspace, so its folder's files and the
-// models a new session there gets are listed too. On page stand-ins (`file-mention-web.stand-ins.test.tsx`, ERNDL-1768): one
-// search for a burst of typing, the desktop's picks and sends, `@` on the start screen, and a folder's chip adding its
-// folder as a scope.
+// The `file` mention type on the page (`file-mention-web.tsx`, ERNDL-710; its chip `file-chip.tsx`), in the coding
+// app's session frame on a session working in a folder of the case's own, what the transcript and a real browser need:
+// a pick sent as a chip reading "This device › app.ts" and named so first, which in the transcript opens the File pane
+// beside the conversation at the file (`OpenAt`'s `side`; phone), and in the session's own view (no side pane) shows as
+// a chip that is no button. A path an answer wrote (a code span with a line after it, a link's target, a
+// `file://` address in the text) is a file's chip once the machine has the file, and opens it in the File pane; a path
+// naming nothing stays as written. A folder's chip, sent, opens the Files pane at the folder (phone); on the start
+// screen at Global, a workspace's chip adds the workspace, so its folder's files and the models a new session there
+// gets are listed too. On page stand-ins (`file-mention-web.stand-ins.test.tsx`, ERNDL-1768): one search for a burst
+// of typing, the desktop's picks and sends, `@` on the start screen, and a folder's chip adding its folder as a scope.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -149,6 +149,18 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "phone", viewport: PHONE },
 ];
 
+/** The accessible names of the page's buttons, as Chromium's accessibility tree has them. */
+async function buttonNames(page: OpenedPage): Promise<readonly (string | undefined)[]> {
+	// DevTools' answer, its shape as the protocol documents it.
+	const tree = (await page.browser.call("Accessibility.getFullAXTree")) as {
+		readonly nodes: readonly {
+			readonly role?: { readonly value: string };
+			readonly name?: { readonly value: string };
+		}[];
+	};
+	return tree.nodes.filter((node) => node.role?.value === "button").map((node) => node.name?.value);
+}
+
 /** The phone's look: the runs whose desktop twin moved to page stand-ins. */
 const PHONE_LOOK = LOOKS[1]!;
 
@@ -164,8 +176,21 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector('[data-message] [data-mention-type="pi.files.file"]') !== null`);
 				await browser.click("[data-composer-send]");
 				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
-				await browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
-				assert.equal(await browser.text(chip), "@src/app.ts");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${chip} [data-file-chip="place"]`)}) !== null`,
+				);
+				// Max's File chip: its machine by name, quieter, then the file's name; its tooltip where it is.
+				assert.deepEqual(
+					await browser.evaluate<(string | null)[]>(
+						`["place", "name"].map((part) => document.querySelector(${JSON.stringify(chip)}).querySelector('[data-file-chip="' + part + '"]')?.textContent ?? null)`,
+					),
+					["This device", "app.ts"],
+					"the chip reads its place › its name",
+				);
+				// Named by what it shows first (WCAG 2.5.3, "Label in Name"), then its path and what it is (Chromium sets the
+				// unseen part off with a space, a box of its own).
+				const names = (await buttonNames(w.page)).map((name) => name?.replaceAll(" ,", ","));
+				assert.ok(names.includes("This device app.ts, src/app.ts, file"), JSON.stringify(names));
 				await browser.click(chip);
 				const file = join(w.dir, "src", "app.ts");
 				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
@@ -230,7 +255,7 @@ describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
 				await typeIn(w, "see @src/");
 				await pick(w, "src/");
 				await browser.wait(
-					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.files.file"]`)})?.textContent === "@src/"`,
+					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.files.file"] [data-file-chip="said"]`)})?.textContent === "@src/"`,
 				);
 				await browser.click("[data-composer-send]");
 				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
@@ -291,7 +316,7 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelectorAll(${JSON.stringify(CHIPS)}).length === 3`);
 				assert.deepEqual(
 					await browser.evaluate<string[]>(
-						`[...document.querySelectorAll(${JSON.stringify(CHIPS)})].map((chip) => chip.textContent)`,
+						`[...document.querySelectorAll(${JSON.stringify(CHIPS)})].map((chip) => chip.querySelector('[data-file-chip="said"]').textContent)`,
 					),
 					["@src/app.ts:1", "@the notes", `@${w.dir}/zqabc.txt`],
 				);

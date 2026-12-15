@@ -58,7 +58,11 @@ const names = (folders: readonly string[]) => folders.map((folder) => folder.sli
 
 /** Waits until `held`'s folders are `count` long (the session kind's `made` writes them after the make's commit). */
 const counted = (held: Reference<typeof RecentFolders>, count: number, ctx: Ctx<P4Principal>) =>
-	until(held.folders, (folders) => folders.length === count, within(`${count} recent folders`, ctx));
+	until(held.folders, (folders) => folders.rows.length === count, within(`${count} recent folders`, ctx));
+
+/** `held`'s folders now: a list has its rows only while followed (`until` follows it for the read). */
+const shown = async (held: Reference<typeof RecentFolders>, ctx: Ctx<P4Principal>) =>
+	(await until(held.folders, () => true, within("the folders", ctx))).rows;
 
 /** Runs `fn` with `principal` holding `RecentFolders { machine }`. */
 function recent<T>(
@@ -78,12 +82,14 @@ describe("a person's recent folders", () => {
 		await recent(bob, device, (held, ctx) => counted(held, 1, ctx));
 		await recent(ann, device, async (held, ctx) => {
 			await counted(held, 1, ctx);
-			assert.deepEqual(names(held.folders.value), ["/a"], "Ann's own makes only");
+			assert.deepEqual(names(await shown(held, ctx)), ["/a"], "Ann's own makes only");
 			await make(ann, "/c");
 			await counted(held, 2, ctx);
-			assert.deepEqual(names(held.folders.value), ["/c", "/a"]);
+			assert.deepEqual(names(await shown(held, ctx)), ["/c", "/a"]);
 		});
-		await recent(ann, ids.thing("box", MachineV1), async (held) => assert.deepEqual(names(held.folders.value), []));
+		await recent(ann, ids.thing("box", MachineV1), async (held, ctx) =>
+			assert.deepEqual(names(await shown(held, ctx)), []),
+		);
 	});
 
 	// Astra, round 1: a refused make wrote its folder in the make's preparation, evicting a real one.
@@ -101,9 +107,9 @@ describe("a person's recent folders", () => {
 		);
 		await make(ann, "/f");
 		await recent(ann, device, async (held, ctx) => {
-			await until(held.folders, (folders) => names(folders)[0] === "/f", within("the last make", ctx));
+			await until(held.folders, (folders) => names(folders.rows)[0] === "/f", within("the last make", ctx));
 			assert.deepEqual(
-				names(held.folders.value),
+				names(await shown(held, ctx)),
 				["/f", "/e", "/d", "/c", "/b"],
 				"the refused make's folder never kept",
 			);
@@ -137,9 +143,9 @@ describe("a person's recent folders", () => {
 				(pending) => !pending.some(({ thing }) => thing === agent),
 				within("the make's made", context),
 			);
-			await recent(ann, device, async (held) =>
+			await recent(ann, device, async (held, ctx) =>
 				assert.deepEqual(
-					names(held.folders.value),
+					names(await shown(held, ctx)),
 					["/moved", "/original"],
 					"the move and the make, each its own use",
 				),
@@ -187,8 +193,8 @@ describe("a person's recent folders", () => {
 				(pending) => !pending.some(({ thing }) => thing === older),
 				within("the retried made", context),
 			);
-			await recent(ann, device, async (held) =>
-				assert.deepEqual(names(held.folders.value), ["/b", "/a"], "a retried make keeps its place"),
+			await recent(ann, device, async (held, ctx) =>
+				assert.deepEqual(names(await shown(held, ctx)), ["/b", "/a"], "a retried make keeps its place"),
 			);
 		} finally {
 			gate.resolve();
@@ -196,7 +202,11 @@ describe("a person's recent folders", () => {
 	});
 
 	it("are a person's only: never an agent's or the server's", async () => {
-		const agent = recent({ kind: "worker", session: ids.session("s1") }, device, async (held) => held.folders.value);
+		const agent = recent(
+			{ kind: "worker", session: ids.session("s1") },
+			device,
+			async (held, ctx) => await shown(held, ctx),
+		);
 		assert.equal(await agent.then(() => "held", refusalKey), "noRecent", "an agent has no recent folders");
 		await refused(
 			recent({ kind: "server" }, device, async () => undefined),
@@ -212,7 +222,7 @@ describe("a person's recent folders", () => {
 			await counted(held, 1, ctx);
 			await s.n.reload();
 			await until(held.state, (state) => state.kind === "live", within("bound again", ctx));
-			assert.deepEqual(names(held.folders.value), ["/a"]);
+			assert.deepEqual(names(await shown(held, ctx)), ["/a"]);
 		});
 		assert.deepEqual(s.n.world.errors, []);
 	});

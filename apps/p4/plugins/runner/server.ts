@@ -13,8 +13,14 @@ export default defineFacet((host) => {
 		const runner = new LocalRunner(() => runtime.value);
 		// A native's object withdraws its contributions at its seal and its successor runs after its natives closed
 		// (Chord §§13, 21): two runners never start workers of one session side by side.
+		// The open's context is aborted at the object's end (Chord §13): a server's close ends the object in the step that
+		// ends the workers' links, before any worker's exit is handled.
 		self.open(
-			async () => runner,
+			async (context) => {
+				// An open's context always has the attempt's signal.
+				runner.endsWith(context.abortSignal!);
+				return runner;
+			},
 			(local) => local.close(),
 		);
 		self.contribute(WorkerRunners, runner);

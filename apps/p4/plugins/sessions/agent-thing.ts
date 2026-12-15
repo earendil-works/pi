@@ -1,4 +1,5 @@
-// The agent thing on the server (`thingServer`, target §9): the session's conversations, model, location and choices.
+// The agent thing on the server (`thingServer`, target §9): the session's conversations, its subagents (archived and
+// not), model, location and choices. The main conversation's model and location are the session's default too.
 // Reading it never starts the worker. A subagent's tools allowlist only agents set. A move stores the folder as the
 // machine spells it. Its `deleted` also runs when the session's make was refused after A's `making`: it stops the
 // session's worker and deletes what it kept, then A's rows.
@@ -6,15 +7,14 @@
 import {
 	type Caller,
 	type FacetHost,
-	forbidden,
+	type ListOf,
 	type P4Principal,
 	type PersonId,
 	sessionOf,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
 import { checkModel, placedMove } from "./choice-checks.ts";
-import { AgentKind } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { AgentKind, type ConversationInfo, type SubagentRow } from "./contract.ts";
 import { withPlacedLocation } from "./placed-fields.ts";
 import { AgentStore } from "./store.ts";
 
@@ -26,13 +26,14 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 			const runtime = self.registry(ServerRuntime);
 			// A's one workspace is its session.
 			const session = sessionOf(workspace);
-			const row = self.liveQuery(store.agents.one, { agentThing }, { first: 1 });
+			// The desired columns alone: a report (the observed ones) runs it not again.
+			const row = self.liveQuery(store.desired.one, { agentThing }, { first: 1 });
 			return {
 				// Read whole, as a screen shows them; followed only while watched.
 				conversations: self.list("conversations", [[store.conversations.ofAgentThing, { agentThing }]]).value,
-				archivedConversations: self.list("archivedConversations", [
-					[store.conversations.archivedOf, { agentThing }],
-				]).value,
+				subagents: self.list("subagents", [[store.subagents.of, { agentThing, archived: false }]]).value,
+				archivedSubagents: self.list("archivedSubagents", [[store.subagents.of, { agentThing, archived: true }]])
+					.value,
 				settings: self.list("settings", [[store.settings.ofAgentThing, { agentThing }]]).value,
 				model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),
 				location: self.derive([row], ([{ rows }]) => rows[0]?.location ?? null),
@@ -48,22 +49,12 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 					return placed;
 				},
 				setCompaction: (args, ctx) => store.setCompaction({ agentThing, ...args }, ctx),
-				// A subagent's tools are the main agent's to choose: a person (or server code) is refused.
-				setTools: (args, ctx) => {
-					if (caller.kind !== "agent")
-						throw forbidden(`sessions: only the main agent chooses a subagent's tools`, {
-							message: messages.message("toolsAgentsOnly"),
-						});
-					return store.setTools({ agentThing, ...args }, ctx);
-				},
+				// Spawn's, the agents' only: a subagent's tools are the main agent's to choose.
+				setTools: (args, ctx) => store.setTools({ agentThing, ...args }, ctx),
 				archiveAgent: (args, ctx) => store.archive({ agentThing, ...args }, ctx),
 				setMain: (args, ctx) => store.setMain({ agentThing, ...args }, ctx),
-				// A subagent is the main agent's to spawn: its first choices checked as each choice's own method checks it.
+				// Spawn's, the agents' only: its first choices checked as each choice's own method checks it.
 				addAgent: async (agent, ctx) => {
-					if (caller.kind !== "agent")
-						throw forbidden("sessions: only the main agent spawns subagents", {
-							message: messages.message("spawnAgentsOnly"),
-						});
 					if (agent.model !== undefined && agent.model !== null)
 						await checkModel(runtime.value.host, session, agent.model, ctx);
 					const placed = await withPlacedLocation(agent, (location) => placedMove(session, location, caller, ctx));
@@ -95,9 +86,31 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 		deleted: async (agentThing, ctx) => {
 			await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);
 		},
-		// Versions 1 to 3 have version 4's members but those it adds (unread by them); among them only the input differs.
-		accepts: { 1: {}, 2: {}, 3: {} },
+		// Versions 1 to 3 have this version's members but those added since (unread by them); among them only the input
+		// differs. Version 4's archived conversations are the archived subagents, without whether one was forked.
+		accepts: {
+			1: {},
+			2: {},
+			3: {},
+			4: { state: { archivedConversations: ({ archivedSubagents }) => archivedConversationsOf(archivedSubagents) } },
+		},
 	});
+}
+
+/** Each `archivedSubagents` value's mapping for version 4, held only as long as the value is. */
+const ARCHIVED_V4 = new WeakMap<ListOf<SubagentRow>, ListOf<ConversationInfo>>();
+
+/**
+ * Version 4's archived conversations made of a value of `archivedSubagents`: the rows without `forked`, made once per
+ * value (the mapping gets A's whole state at each change, a main conversation's report too, and keeps the list then).
+ */
+function archivedConversationsOf(list: ListOf<SubagentRow>): ListOf<ConversationInfo> {
+	let mapped = ARCHIVED_V4.get(list);
+	if (mapped === undefined) {
+		mapped = { rows: list.rows.map(({ forked: _forked, ...row }) => row), moreAfter: list.moreAfter };
+		ARCHIVED_V4.set(list, mapped);
+	}
+	return mapped;
 }
 
 /** The person whose recent folders a move by `caller` writes: theirs when it is a person's, else none. */

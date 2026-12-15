@@ -1,9 +1,22 @@
 // `SessionAccess` served (target §9, "Reaching the worker"): a caller's answer on a session's agent thing, held by the
 // base's route to session workers per caller before it starts or reaches a worker.
 // A session is found once for all its callers (`SessionOf`). It reads only the World and the stores: it never wakes a
-// worker. An archived or removed session gives nobody anything, so it answers `null` for everyone.
+// worker. An archived or removed session gives nobody anything, so it answers `null` for everyone. The people's page
+// objects of a session (who is here, a conversation's choice) admit by that answer (`admitLetIn`).
 
-import { type CallerKey, type FacetHost, forbidden, type P4Principal, SessionId } from "@earendil-works/p4/v1";
+import {
+	type Admission,
+	type AdmitSelf,
+	allow,
+	type CallerKey,
+	constant,
+	deny,
+	type FacetHost,
+	forbidden,
+	type P4Principal,
+	SessionId,
+	type Watchable,
+} from "@earendil-works/p4/v1";
 import { callerKey, Gives, SessionAccess, WorkspaceKindOf } from "@earendil-works/p4/v1/server";
 import { AgentKind, AgentThingId, SessionWorkspace } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
@@ -31,7 +44,7 @@ export function serveSessionAccess(host: FacetHost<P4Principal>): void {
 	host.serve(SessionOf, ({ session }, self) => {
 		const kind = self.get(WorkspaceKindOf, { workspace: session }).kind;
 		const store = self.get(AgentStore, {});
-		const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
+		const row = self.liveQuery(store.desired.ofSession, { session }, { first: 1 });
 		return {
 			agentThing: self.derive([kind, row], ([of, rows]) =>
 				of === SessionWorkspace.name ? (rows.rows[0]?.agentThing ?? NO_AGENT_THING) : NO_AGENT_THING,
@@ -75,3 +88,29 @@ function mayAsk(principal: P4Principal, session: SessionId, caller: CallerKey): 
 			throw forbidden("sessions: a session's worker asks only about its own session");
 	}
 }
+
+/**
+ * Admits a person let in on session `session`'s agent thing (its `SessionAccess` answer, live: a person losing it is
+ * refused at once) and the server; never a worker: what people's pages hold of a session (who is here, a
+ * conversation's choice).
+ */
+export function admitLetIn(
+	{ session }: { readonly session: SessionId },
+	principal: P4Principal,
+	self: AdmitSelf,
+): Watchable<Admission<Record<string, never>>> {
+	switch (principal.kind) {
+		case "server":
+			return constant(LET_IN);
+		case "worker":
+			return constant(NOT_LET_IN);
+		case "person": {
+			const { answer } = self.get(SessionAccess, { session, callerKey: callerKey(principal) });
+			return self.derive([answer], ([given]) => (given === null ? NOT_LET_IN : LET_IN));
+		}
+	}
+}
+
+const LET_IN: Admission<Record<string, never>> = allow({});
+
+const NOT_LET_IN: Admission<never> = deny("sessions: no access to this session");

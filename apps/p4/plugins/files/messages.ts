@@ -90,8 +90,16 @@ export const messages = filesPlugin.messages({
 		/** A listing's menu item: hidden entries (dotfiles but a project's own) shown, or left out, in every listing. */
 		showHidden: "Show hidden files",
 		hideHidden: "Hide hidden files",
-		/** What a file mention is, to a screen reader and in its chip's tooltip. */
+		/** What a file mention is, to a screen reader. */
 		fileMention: "file",
+		/** A file mention's chip, read aloud after its place and name: its path as the label says it. */
+		chipPath: (path: string) => `, ${path}`,
+		/** A file mention's chip: the place of a file uploaded from the browser. */
+		uploadPlace: "Upload",
+		/** A file mention's chip, composing: the agent can't read the file. */
+		unavailable: "Pi can't read this",
+		/** A file mention's chip, sent: the agent couldn't read the file. */
+		notRead: "Pi couldn't read this",
 		/** The first item of a path completion's step: the folder being listed, mentioned itself. */
 		mentionFolder: "Mention this folder",
 	},

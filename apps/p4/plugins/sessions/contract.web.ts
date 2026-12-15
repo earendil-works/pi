@@ -41,7 +41,7 @@ export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark
 
 /**
  * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, "Log in to a
- * provider" with a card per way in: signing in (the add sheet over the kinds implementing `ModelProviderV2`; a
+ * provider" with a card per way in: signing in (the add sheet over the kinds implementing `ModelProviderV4`; a
  * subscription or an API key, chosen in the provider's form), and `importCard` when given (Home: the login import's
  * card); once one does, `importCard` alone. Wherever a session is about to be made (the coding app's start, a project's
  * view, Home).

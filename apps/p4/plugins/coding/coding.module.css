@@ -197,18 +197,10 @@
 	}
 }
 
-/* A screen's items in the window's title bar (main-header.tsx): its buttons, on a phone the statuses. */
-.barItems {
-	display: flex;
-	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-/* On a phone the bar's buttons are touch targets, as the chrome's own (48 px, Elanor's x-large size): ☰, settings,
- * the side toggles. */
+/* On a phone the bar's buttons, also those folded into ⋯, are touch targets, as the chrome's own (48 px, Elanor's
+ * x-large size): ☰, settings, the side toggles. */
 @media (width < 48rem) {
-	.barItems .gear,
+	:is([data-title-bar], [data-title-bar-panel]) .gear,
 	.railOpen {
 		inline-size: var(--semantic-dimension-size-x-large);
 		block-size: var(--semantic-dimension-size-x-large);
@@ -271,11 +263,19 @@
 	min-block-size: var(--semantic-dimension-size-large);
 }
 
-/* On a phone the frame is inset as every screen is. */
+/*
+ * On a phone the frame is inset as every screen is, but at its foot while the transcript's dock shows (not in a strip's
+ * hidden view): the dock keeps the room below the composer itself (`data-main-foot`, the transcript's
+ * `TranscriptDock`), so the two never add up.
+ */
 @media (width < 48rem) {
 	.frame {
 		gap: var(--semantic-dimension-space-gap-small);
 		padding: var(--semantic-dimension-space-padding-x-large);
+	}
+
+	.frame:has([data-main-foot]:not([hidden] *)) {
+		padding-block-end: 0;
 	}
 
 	.frameHead {
@@ -327,8 +327,8 @@
 	max-inline-size: 50%;
 }
 
-/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher, its statuses and the
- * collapse control, the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
+/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher and the collapse control,
+ * the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
 .barRail {
 	display: flex;
 	flex: 0 1 auto;
@@ -362,7 +362,10 @@
 	min-inline-size: 0;
 }
 
-/* The transcript and its composer, as the transcript's pane shows them. */
+/*
+ * The transcript and its composer, as the transcript's pane shows them. The composer's room to the window's bottom edge
+ * is the transcript's dock's (`TranscriptDock`).
+ */
 .conversation {
 	flex: 1;
 	display: flex;
@@ -371,15 +374,6 @@
 	min-block-size: 0;
 	block-size: 100%;
 	gap: var(--semantic-dimension-space-gap-small);
-	/* The composer clear of the window's bottom edge on a desktop (a phone's frame is inset). */
-	padding-block-end: var(--semantic-dimension-space-padding-x-large);
-	box-sizing: border-box;
-}
-
-@media (width < 48rem) {
-	.conversation {
-		padding-block-end: 0;
-	}
 }
 
 /* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
@@ -637,11 +631,11 @@
 
 /* In the window's title bar (outside the frame): a narrow window. */
 @media (width < 60rem) {
-	.barItems :is(.hereLast, .hereWide) {
+	:is([data-title-bar], [data-title-bar-panel]) :is(.hereLast, .hereWide) {
 		display: none;
 	}
 
-	.barItems .hereTight {
+	:is([data-title-bar], [data-title-bar-panel]) .hereTight {
 		display: inline;
 	}
 }

@@ -117,7 +117,7 @@ function BarButton({
 	readonly children: ReactElement;
 }) {
 	return (
-		<TitleBarItemPart slot="trailing">
+		<TitleBarItemPart>
 			<Tooltip.Root>
 				<Tooltip.Trigger
 					render={

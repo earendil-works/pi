@@ -3,13 +3,15 @@
 // The page loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for
 // `ready` is pinned by PiWindowModelTests, when the page says it by
 // `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on the page's controls in the top row reach the page,
-// windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one in
-// the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away); the
-// empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is there;
-// File > New Pi Window opens another window showing the Pi, a window of its own also with tabs preferred; with no Pi
-// the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and its
-// covered page is out of the accessibility tree. Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it
-// takes the screen; the Mac must be unlocked and in automation mode).
+// windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one
+// in the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away);
+// the empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is
+// there; File > New Window opens another window showing the Pi, a window of its own also with tabs preferred; with no
+// Pi the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and
+// its covered page is out of the accessibility tree; the Pi switcher switches the window to the home's other Pi, and
+// with ⌥ opens a new window on a Pi; a stopped named Pi's cover says so, with the command that starts it and Copy. Run
+// with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the screen; the Mac must be unlocked and in
+// automation mode).
 
 import XCTest
 
@@ -19,19 +21,15 @@ final class PiUITests: XCTestCase {
 	/// The home of this class's p4, which the app is launched with.
 	private var root: URL!
 
-	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
+	/// The p4 this class's tests show, the default Pi and `dev`: started by its first test, stopped after its last (the
+	/// class's `tearDown()`).
 	///
 	/// A failed start is not kept: the next test starts it again.
 	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
-		// User defaults do not follow `CFFIXED_USER_HOME`: a stored data directory would show another Pi.
-		guard UserDefaults(suiteName: "com.earendil.pi.dev")?.string(forKey: "PiDataDirectory") == nil else {
-			throw P4.Failure(
-				"the dev app shows a stored data directory: `defaults delete com.earendil.pi.dev PiDataDirectory`")
-		}
-		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
+		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default", "dev"]) }
 		root = Self.p4?.root
 		launch()
 	}
@@ -45,10 +43,11 @@ final class PiUITests: XCTestCase {
 		super.tearDown()
 	}
 
-	/// Launches the app in p4's home, so it shows p4's default Pi, with `arguments` (user defaults) too.
-	private func launch(_ arguments: [String] = []) {
+	/// Launches the app in p4's home, so it shows and lists p4's Pis (else in `home`), with `arguments` (user defaults)
+	/// too.
+	private func launch(_ arguments: [String] = [], home: URL? = nil) {
 		app = XCUIApplication()
-		app.launchEnvironment["CFFIXED_USER_HOME"] = root.path
+		app.launchEnvironment["CFFIXED_USER_HOME"] = (home ?? root).path
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
 		app.launch()
 	}
@@ -119,7 +118,10 @@ final class PiUITests: XCTestCase {
 
 	func testWithNoPiTheWindowShowsTheLoadingViewAndSaysItWaits() throws {
 		app.terminate()
-		launch(["-PiDataDirectory", root.appending(path: "no-pi").path])
+		// A home of its own, with no Pi.
+		let home = root.appending(path: "no-pi", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+		launch(home: home)
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		// The cover's debug line says the window's state (WindowState.swift).
 		XCTAssertTrue(window.groups["loading"].staticTexts["waiting for Pi"].waitForExistence(timeout: 10))
@@ -197,8 +199,8 @@ final class PiUITests: XCTestCase {
 		// Owner, 2026-12-02: Pi is a multi-window app; it had one window and no File menu.
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
-		// SwiftUI names the item after the window group.
-		app.menuBars.menuItems["New Pi Window"].click()
+		// On the front window's Pi.
+		app.menuBars.menuItems["New Window"].click()
 		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "no second window")
 		for index in 0..<2 {
 			let window = app.windows.element(boundBy: index)
@@ -206,6 +208,65 @@ final class PiUITests: XCTestCase {
 				window.groups["loading"].waitForNonExistence(timeout: 60), "window \(index) never showed the page")
 			XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "window \(index) shows p4's page")
 		}
+	}
+
+	func testTheSwitcherSwitchesTheWindowsPiAndWithOptionOpensANewWindow() throws {
+		// The window's Pi is the switcher's; ⌥ opens the pick in a new window.
+		pageShown()
+		XCTAssertEqual(window.title, "default")
+		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
+		// Its value says the Pi's state with its name (a starting Pi's dot is as green as a running one's).
+		wait(until: "the switcher says the default Pi runs") { switcher.value as? String == "default, Running" }
+		switcher.click()
+		let dev = app.menuItems["dev"].firstMatch
+		XCTAssertTrue(dev.waitForExistence(timeout: 30), "dev not listed")
+		dev.click()
+		XCTAssertTrue(app.windows["dev"].waitForExistence(timeout: 10), "the window switched to dev")
+		XCTAssertEqual(app.windows.count, 1)
+		wait(until: "the switcher says dev runs") { switcher.value as? String == "dev, Running" }
+		pageShown()
+		XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "dev's page")
+		switcher.click()
+		let pi = app.menuItems["default"].firstMatch
+		XCTAssertTrue(pi.waitForExistence(timeout: 10), "default not listed")
+		XCUIElement.perform(withKeyModifiers: .option) { pi.click() }
+		XCTAssertTrue(app.windows["default"].waitForExistence(timeout: 10), "a new window on the default Pi")
+		XCTAssertEqual(app.windows.count, 2)
+		XCTAssertTrue(app.windows["dev"].exists, "the window on dev stays")
+		XCTAssertTrue(
+			app.windows["default"].groups["loading"].waitForNonExistence(timeout: 60), "the new window shows its page")
+	}
+
+	func testAStoppedNamedPisCoverSaysSoWithTheCommandThatStartsItAndCopy() throws {
+		// The app starts only the default Pi; a stopped named Pi's cover shows `p4 --pi`.
+		app.terminate()
+		// A Pi of the home that started once and is stopped: its data directory and its config, as p4 left them.
+		let files = FileManager.default
+		let data = root.appending(path: "Library/Application Support/Pi/Pis/idle", directoryHint: .isDirectory)
+		let config = root.appending(path: ".config/pi/server/idle", directoryHint: .isDirectory)
+		defer { for folder in [data, config] { try? files.removeItem(at: folder) } }
+		for folder in [data, config] {
+			try files.createDirectory(
+				at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+		}
+		XCTAssertTrue(
+			files.createFile(
+				atPath: config.appending(path: "pi.json").path, contents: Data(#"{"port":1}"#.utf8),
+				attributes: [.posixPermissions: 0o600]))
+		launch()
+		pageShown()
+		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
+		switcher.click()
+		let idle = app.menuItems["idle"].firstMatch
+		XCTAssertTrue(idle.waitForExistence(timeout: 30), "idle not listed")
+		idle.click()
+		let cover = app.windows["idle"].groups["loading"]
+		XCTAssertTrue(cover.staticTexts["idle isn't running."].waitForExistence(timeout: 30), "the cover says so")
+		XCTAssertTrue(cover.staticTexts["p4 --pi idle"].exists, "the command that starts it")
+		// Not pressed: it would write the person's clipboard.
+		XCTAssertTrue(cover.buttons["Copy"].exists, "Copy")
 	}
 
 	func testWithTabsPreferredANewWindowIsAWindowOfItsOwn() throws {
@@ -216,7 +277,7 @@ final class PiUITests: XCTestCase {
 		launch(["-AppleWindowTabbingMode", "always"])
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
-		app.menuBars.menuItems["New Pi Window"].click()
+		app.menuBars.menuItems["New Window"].click()
 		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "a window of its own, not a tab")
 		// Tabbed, the two would be one window to accessibility (measured with tabbing left on).
 		XCTAssertEqual(app.windows.count, 2)

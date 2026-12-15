@@ -163,8 +163,8 @@ async function typeIn(w: PathWorld, text: string): Promise<void> {
 	await reads(w, text);
 }
 
-/** The text of the field's mention chip (none: `""`). */
-const CHIP_TEXT = `document.querySelector('[data-message] [data-mention-type]')?.textContent ?? ""`;
+/** The said text of the field's file chip, its `@<label>` (none: `""`). */
+const CHIP_TEXT = `document.querySelector('[data-message] [data-mention-type] [data-file-chip="said"]')?.textContent ?? ""`;
 
 /** Waits until the field holds a file mention chip. */
 const chipped = (w: PathWorld) =>
@@ -279,7 +279,7 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 			await browser.call("Input.insertText", { text: " " });
 			await chipped(w);
 			assert.equal(
-				await browser.evaluate<string>(`document.querySelector('[data-message] [data-mention-type]').textContent`),
+				await browser.evaluate<string>(CHIP_TEXT),
 				`@${folder(w, join(w.base, "other"))}`,
 				"the folder's chip",
 			);

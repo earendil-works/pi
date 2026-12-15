@@ -1644,7 +1644,8 @@ describe("the session's objects across a reload and an outage (Unit A review r15
 		);
 	});
 
-	it("publishes nothing and calls no part while the session's objects never go live; a submit goes on after the bound (Opus M2 b)", async () => {
+	// Waits out the harness's `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
+	it("publishes nothing and calls no part while the session's objects never go live; a submit goes on after the bound (Opus M2 b) (slow)", async () => {
 		const session = await s.session("Robot");
 		// Its own agents' row unset: neither their workspace nor their agent thing admits them.
 		await s.n.things.unsetRole({ workspace: session, party: { kind: "agent", session } }, context);

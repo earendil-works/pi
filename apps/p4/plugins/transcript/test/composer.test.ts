@@ -1,15 +1,18 @@
 // The composer on a page (ERNDL-1267 test 14; `composer.tsx` and `session-composer.tsx`, the composer ported from p3's
 // transcript plugin): Enter sends and Shift+Enter adds a line, an input method's Enter never sends (on a phone Enter
 // adds a line and only Send sends); Send and Enter steer, Alt+Enter queues, and Send's menu sends either way (none with
-// nothing written, nor where no session is); a refused send comes back with its reason above the field and its text in it; the
-// draft is kept across a page load; a long paste goes in as a chip and is sent as its text; `@` suggests the
-// workspace's people and inserts a mention; an answer's Quote quotes it into the composer; Stop takes Send's place only
-// for a holder with Stop, only while the field is empty, and Escape stops a run; the model picker in the footer sets
-// the main conversation's model for a holder of Configure, a refused pick says why beside it, and a narrow composer
-// leaves the model's provider out and cuts the model's name before the level, and no model to answer (none offered, or
-// the choice no longer offered) is said above the field; the reader's own queued messages taken back (Cancel drops one,
-// Edit puts one back in the composer, the rest of the queue runs); no composer for a reader without Send (Kim, a guest:
-// Read only); Leo, given Send alone, writes and reads. What the composer decides without a browser's keys, input method,
+// nothing written, nor where no session is); a refused send comes back with its reason above the field and its text in
+// it; on a phone with the keyboard up a tap on a notice's × keeps the focus in the text; the draft is kept across a
+// page load; a long paste goes in as a chip and is sent as its text; `@` suggests the workspace's people and inserts a
+// mention; an answer's Quote quotes it into the composer; Stop takes Send's place only for a holder with Stop, only
+// while the field is empty, and Escape stops a run; the model picker in the footer sets the main conversation's model
+// for a holder of Configure, a refused pick says why beside it, and a narrow composer leaves the model's provider out
+// and cuts the model's name before the level, and no model to answer (none offered, none chosen, with Choose model
+// opening the picker, or the choice no longer offered) is said above the field, Choose model focusing the list's search
+// on a desktop and on a phone taking the keyboard down and leaving the search unfocused; the reader's own queued
+// messages taken back (Cancel drops one, Edit puts one back in the composer, the rest of the queue runs; queued after
+// the keyboard went down, as Send's menu takes the focus); no composer for a reader without Send (Kim, a guest: Read
+// only); Leo, given Send alone, writes and reads. What the composer decides without a browser's keys, input method,
 // focus or real run (the sends and the menu, the refusals' order, Stop and Escape's rule, mentions, Quote, the draft,
 // the queued messages' Cancel and Edit, who writes) is on page stand-ins (`composer.stand-ins.test.tsx`, ERNDL-1768),
 // each case here then one run.
@@ -161,6 +164,30 @@ async function rightClick(world: PageWorld, selector: string): Promise<void> {
 		await b.call("Input.dispatchMouseEvent", { type, x, y, button: "right", buttons: 2, clickCount: 1 });
 	}
 }
+
+/** Taps `selector`'s centre with a finger (touch events, as a phone's person presses). */
+async function tap(world: PageWorld, selector: string): Promise<void> {
+	const b = world.page.browser;
+	await b.settled(selector);
+	const { x, y } = await b.evaluate<{ x: number; y: number }>(
+		`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+	);
+	for (const type of ["touchStart", "touchEnd"] as const)
+		await b.call("Input.dispatchTouchEvent", { type, touchPoints: type === "touchStart" ? [{ x, y }] : [] });
+}
+
+/**
+ * A phone's keyboard going down: the field gives up the focus, and the row below shows its model and figures again
+ * (they hide while a touch screen's field has it, Max's "Phone, keyboard up").
+ */
+async function keyboardDown(world: PageWorld): Promise<void> {
+	const b = world.page.browser;
+	await b.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+	await b.wait(`document.querySelector("[data-composer-figures]")?.checkVisibility() === true`);
+}
+
+/** A page expression: whether anything of the composer's footer (the row below the field) shows. */
+const FOOTER_SHOWN = `[...(document.querySelector("[data-composer-footer]")?.children ?? [])].some((part) => part.checkVisibility({ visibilityProperty: true }))`;
 
 /** Whether session `session`'s main conversation has a run going on (`pi.live.run`), read as the server. */
 function runGoesOn(world: PageWorld, session: SessionId): Promise<boolean> {
@@ -337,6 +364,34 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				},
 			);
 
+			if (look.viewport.phone) {
+				// A press inside the composer keeps the focus in the text (Max's spec: "Tap a button in the field: the keyboard
+				// stays up"), so nothing moves under the tap. (The footer hidden while the field has the focus, and back at
+				// once without it: `session-view.test.ts`, "the conversation's dock".)
+				it("with the keyboard up, a tap on a notice's × keeps the focus in the text", async () => {
+					await w.show("&controlled=1");
+					const b = w.world.page.browser;
+					await w.world.shows("[data-composer] [data-message]");
+					await b.type("[data-message]", "refuse me");
+					await b.click("[data-composer-send]");
+					await b.wait(`window.answerSend?.["refuse me"] !== undefined`);
+					await b.evaluate(`window.answerSend["refuse me"](true)`);
+					const notice = '[data-composer] [data-notice="negative"]';
+					await w.world.shows(`${notice} button`);
+					// The keyboard up: the field focused (the tap on Send took the focus out of it).
+					await b.click("[data-message]");
+					await b.wait(`document.querySelector("[data-message]").contains(document.activeElement)`);
+					await tap(w.world, `${notice} button`);
+					await b.wait(`document.querySelector(${JSON.stringify(notice)}) === null`);
+					// On a touch screen the composer puts no focus back after the close: the tap alone kept it there.
+					assert.equal(
+						await b.evaluate(`document.querySelector("[data-message]").contains(document.activeElement)`),
+						true,
+						"the field keeps the focus",
+					);
+				});
+			}
+
 			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
 			it("keeps the draft across a page load", { skip: look.viewport.phone === true }, async () => {
 				await w.show();
@@ -452,7 +507,9 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 							await b.click('[data-suggestion="Anna"]');
 							await w.world.shows('[data-message] [data-chip-kind="mention"]');
 						}
-						// Queued until the run ended, through Send's menu (Send itself steers).
+						// Queued until the run ended, through Send's menu (Send itself steers). The menu takes the focus, and the
+						// keyboard goes down with it: first, so nothing moves under the press.
+						await keyboardDown(w.world);
 						await rightClick(w.world, "[data-composer-send]");
 						await b.click('[data-composer-send-menu] [data-composer-send-as="followUp"]');
 						await b.wait(`${queuedRow(text.trim())} !== undefined`);
@@ -595,7 +652,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				});
 			});
 
-			it("no model to answer is said above the field: none offered here, or the choice no longer offered", async () => {
+			it("no model to answer is said above the field: none offered here, none chosen, or the choice no longer offered", async () => {
 				const b = w.world.page.browser;
 				const state = "[data-composer] [data-composer-state]";
 				/** Sets the main conversation's own choice, as the session's agents choose it. */
@@ -634,6 +691,10 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					context,
 				);
 				try {
+					// A model offered and none chosen (Max's spec): "No model is chosen" (its Choose model: the next case).
+					await b.wait(
+						`document.querySelector(${JSON.stringify(state)})?.textContent.startsWith("No model is chosen") === true`,
+					);
 					// A model offered and chosen: nothing to say.
 					await choose({ provider, model: ids.model("faux-1"), thinking: "medium" });
 					await w.world.shows("[data-composer-footer] [data-providers-model-trigger]");
@@ -646,6 +707,56 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				assert.match(await b.text(state), /^faux-1 isn't offered here any more: messages get no answer/);
 				const footer = await b.text("[data-composer-footer]");
 				assert.ok(footer.includes("faux-1") && !footer.includes("Not available"), footer);
+			});
+
+			// Choose model opens the picker from code, where Base UI has no press to tell it a tap opened it: on a phone the
+			// search took the focus and raised the keyboard again over the list.
+			it("Choose model opens the footer's list: its search focused on a desktop; on a phone the keyboard goes down and the list's search stays unfocused", async () => {
+				const b = w.world.page.browser;
+				const state = "[data-composer] [data-composer-state]";
+				const list = "[data-providers-models]";
+				await w.configure();
+				await asAgents(
+					w.world.page.server.host,
+					w.session,
+					(agent, ctx) => agent.setModel!({ conversation: ROOT_CONVERSATION, model: null }, ctx),
+					context,
+				);
+				await w.show();
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as },
+					context,
+				);
+				try {
+					await b.wait(
+						`document.querySelector(${JSON.stringify(state)})?.textContent.startsWith("No model is chosen") === true`,
+					);
+					const action = `${state} [data-composer-state-action]`;
+					if (look.viewport.phone) {
+						// The keyboard up: the field focused, the footer with its picker hidden.
+						await b.click("[data-message]");
+						await b.wait(
+							`document.querySelector("[data-message]").contains(document.activeElement) && !(${FOOTER_SHOWN})`,
+						);
+						await tap(w.world, action);
+					} else {
+						await b.click(action);
+					}
+					await w.world.shows(list);
+					await b.wait(`document.querySelector(${JSON.stringify(list)}).contains(document.activeElement)`);
+					assert.equal(
+						await b.evaluate(`document.activeElement.closest("input, textarea, [contenteditable]") !== null`),
+						!look.viewport.phone,
+						"the focus in a text entry (the list's search) as the list opens",
+					);
+					if (look.viewport.phone)
+						assert.equal(await b.evaluate(FOOTER_SHOWN), true, "the footer, with the list's trigger, back");
+					await b.escape();
+					await b.wait(`document.querySelector(${JSON.stringify(list)}) === null`);
+				} finally {
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				}
 			});
 
 			// ERNDL-1545 round 1, Astra must 2: picking the chosen model again wrote it again, and a refusal named a

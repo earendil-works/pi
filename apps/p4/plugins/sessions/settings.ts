@@ -20,7 +20,7 @@ import {
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { SessionSettings, type SessionSettings as Settings } from "@earendil-works/p4/v1/worker/harness";
-import type { ConversationInfo, ConversationSetting } from "./contract.ts";
+import type { ConversationSetting } from "./contract.ts";
 import { type FollowedSettings, OwnAgent } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
@@ -38,7 +38,7 @@ export function serveSettings(host: FacetHost<P4Principal>): void {
 		/** The server's defaults and choices they were made from: unchanged ones make no new settings. */
 		let from: FollowedSettings | null | undefined;
 		let chosen: readonly ConversationSetting[] | undefined;
-		let archived: readonly ConversationInfo[] | undefined;
+		let archived: readonly ConversationKey[] | undefined;
 		/** The choices by conversation, made again only from new `chosen` or `archived` rows. */
 		let conversations: Known["conversations"] = new Map();
 		/** Publishes the live members (all followed: the choices and the archived are lists, with no value until then). */
@@ -108,12 +108,9 @@ export function serveSettings(host: FacetHost<P4Principal>): void {
  * Each conversation's own choices by key (`rows`), the archived subagents (`archived`, A's conversations' rows) marked
  * so, also one with no choice of its own.
  */
-function choicesOf(
-	rows: readonly ConversationSetting[],
-	archived: readonly ConversationInfo[],
-): Known["conversations"] {
+function choicesOf(rows: readonly ConversationSetting[], archived: readonly ConversationKey[]): Known["conversations"] {
 	const choices = new Map<ConversationKey, Choices>(rows.map((entry) => [entry.conversation, entry]));
-	for (const { conversation } of archived) choices.set(conversation, { ...choices.get(conversation), archived: true });
+	for (const conversation of archived) choices.set(conversation, { ...choices.get(conversation), archived: true });
 	return choices;
 }
 

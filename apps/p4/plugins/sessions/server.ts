@@ -5,6 +5,7 @@ import { serveMarks } from "@earendil-works/p4/v1/server";
 import { serveAgentThing } from "./agent-thing.ts";
 import { serveAgentThings } from "./agent-things.ts";
 import { ReadAt } from "./contract.ts";
+import { serveConversationChoice } from "./conversation-choice.ts";
 import { serveDefaults } from "./defaults.ts";
 import { serveFacts } from "./facts.ts";
 import { serveOwnAgent } from "./own-agent.ts";
@@ -30,4 +31,5 @@ export default defineFacet((host) => {
 	serveReferences(host);
 	serveRecentFolders(host);
 	servePresence(host);
+	serveConversationChoice(host);
 });

@@ -1,9 +1,12 @@
 // The session's own view (ERNDL-1267 tests 12 and 13): a session opens in `pi.transcript.session`
-// (`?view=pi.transcript.session`, with the chrome): its transcript above its composer, an answer's Quote into it for a
-// reader who may write and none for one who may not, nor a composer, a swapped one included, also after a live
-// revocation and a reload. On page stand-ins (`session-view.stand-ins.test.tsx`): the phone's Quote into the composer,
-// and the extension points' one entry per name (test 15: a second plugin's card for a tool name and renderer for an
-// entry kind are reported, the first by plugin name kept; ERNDL-1768).
+// (`?view=pi.transcript.session`, with the chrome): its transcript above its composer, the composer in the
+// conversation's dock (on the rows' keylines, hung on a desktop, the column 832px wide there; its room to the window's
+// bottom edge with no padding of the chrome's, an app's host's bottom safe area too, and 6px above a phone's on-screen
+// keyboard, back in the next frame as it goes down), an answer's Quote into it for a reader who may write and none for
+// one who may not, nor a composer, a swapped one included, also after a live revocation and a reload. On page stand-ins
+// (`session-view.stand-ins.test.tsx`): the phone's Quote into the composer, and the extension points' one entry per
+// name (test 15: a second plugin's card for a tool name and renderer for an entry kind are reported, the first by
+// plugin name kept; ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -27,7 +30,9 @@ import {
 	ids,
 	type OpenedPage,
 	openPage,
+	PHONE,
 	thingsStore,
+	type Viewport,
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
@@ -43,6 +48,36 @@ const COMPOSER = fileURLToPath(new URL("../../../test/plugins/coding-composer/",
 
 /** Who makes the sessions: the test. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+
+/**
+ * The session view's conversation and its dock, measured on the page: the rows' keylines (the list column's content
+ * edges), the answer's and the composer's text starts, the field's frame, the footer's last text (0 with none shown),
+ * and the room below the footer and the field to the window's bottom edge, in px.
+ */
+const DOCK = `(() => {
+	const view = document.querySelector("[data-transcript-session]");
+	const content = view.querySelector("[data-transcript-scroller] > div");
+	const box = content.getBoundingClientRect();
+	const style = getComputedStyle(content);
+	const textOf = (element) => { const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT); const out = []; for (let node; (node = walker.nextNode()); ) { if (node.textContent.trim() === "" || !node.parentElement.checkVisibility({ visibilityProperty: true })) continue; const range = document.createRange(); range.selectNodeContents(node); out.push(range.getBoundingClientRect()); } return out; };
+	const prompt = view.querySelector("[data-message]");
+	const field = view.querySelector("[data-composer-field]").getBoundingClientRect();
+	const footer = view.querySelector("[data-composer-footer]");
+	// To a 100th of a px, so a sub-pixel layout compares by value.
+	const px = (value) => Math.round(value * 100) / 100;
+	return {
+		start: px(box.left + parseFloat(style.paddingLeft)),
+		end: px(box.right - parseFloat(style.paddingRight)),
+		answer: px(textOf(view.querySelector("[data-transcript-markdown]"))[0].left),
+		prompt: px(prompt.getBoundingClientRect().left + parseFloat(getComputedStyle(prompt).paddingLeft)),
+		frame: { left: px(field.left), right: px(field.right) },
+		footerEnd: px(textOf(footer).at(-1)?.right ?? 0),
+		belowFooter: px(innerHeight - footer.getBoundingClientRect().bottom),
+		belowField: px(innerHeight - field.bottom),
+		figures: view.querySelector("[data-composer-figures]").checkVisibility({ visibilityProperty: true }),
+		sideways: view.querySelector("[data-transcript-scroller]").scrollWidth > view.querySelector("[data-transcript-scroller]").clientWidth,
+	};
+})()`;
 
 /** Takes Send on `session`'s agent from the page's person, live: a Viewer row on the agent thing, below its Send. */
 function revokeSend(page: OpenedPage, session: SessionId): Promise<void> {
@@ -181,14 +216,14 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 // case that times out prints the waits it began.
 
 /** The page as Anna, a member of Pi, with sessions of `names` in Pi (in order), and her read marks. */
-async function annaWithSessions(...names: readonly string[]) {
+async function annaWithSessions(viewport: Viewport, ...names: readonly string[]) {
 	let pi = PI_WORKSPACE;
 	const sessions: SessionId[] = [];
 	let anna: Extract<P4Principal, { kind: "person" }> | undefined;
 	const page = await openPage(
 		{
 			plugins: [ANSWER],
-			viewport: DESKTOP,
+			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await thingsStore(server.host, rctx);
@@ -280,12 +315,113 @@ window.WebSocket = class extends Socket {
 const noticeShown = (page: Awaited<ReturnType<typeof annaWithSessions>>["page"]) =>
 	page.browser.evaluate<boolean>(`document.querySelector("[data-transcript-session] [data-notice]") !== null`);
 
+describe("the conversation's dock", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`keeps the composer on the rows' keylines and its room to the window's bottom edge (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await annaWithSessions(viewport, "Deploy fix");
+			// SAFETY: one name given, so one session made.
+			const [session] = w.sessions as [SessionId];
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.view(session));
+				await w.answer(session, "The build fails in scripts/build.mjs.", 1_000_000);
+				await browser.wait(
+					`document.querySelector("[data-transcript-session] [data-transcript-markdown]") !== null`,
+				);
+				await browser.wait(`document.querySelector("[data-transcript-session] [data-composer-footer]") !== null`);
+				const m = await browser.evaluate<DockMeasures>(DOCK);
+				assert.equal(m.answer, m.start, "the answer's text on the rows' keyline");
+				assert.equal(m.sideways, false, "the list never scrolls sideways");
+				if (viewport.phone) {
+					// Narrow: the field's frame on the dock's edges (its padding's inner edges, the rows' keylines), its text 16px
+					// in, the footer's last text 2px in; 24px below the composer (Max's Transcript spec, the dock's
+					// padding.bottom narrow on a touch screen), with no padding of the chrome's added.
+					assert.deepEqual(
+						[
+							gap(m.frame.left, m.start),
+							gap(m.end, m.frame.right),
+							gap(m.prompt, m.frame.left),
+							gap(m.frame.right, m.footerEnd),
+						],
+						[0, 0, 16, 2],
+						JSON.stringify(m),
+					);
+					assert.equal(m.belowFooter, 24);
+				} else {
+					// Wide: the column's content the medium content width (832px with its 32px padding); the field hangs 16px
+					// out of the dock's padding, so its text and the footer's stand on the keylines, the answer's text's;
+					// 16px below the composer (the dock's padding.bottom).
+					assert.deepEqual(
+						[
+							gap(m.end, m.start),
+							gap(m.start, m.frame.left),
+							gap(m.frame.right, m.end),
+							gap(m.prompt, m.answer),
+							gap(m.end, m.footerEnd),
+						],
+						[768, 16, 16, 0, 0],
+						JSON.stringify(m),
+					);
+					assert.equal(m.belowFooter, 16);
+				}
+				// A home indicator's safe area (as an app's host gives it): the room is the safe area and 6px.
+				await browser.evaluate(`document.documentElement.style.setProperty("--safe-area-inset-bottom", "34px")`);
+				await browser.wait(
+					`Math.round(innerHeight - document.querySelector("[data-transcript-session] [data-composer-footer]").getBoundingClientRect().bottom) === 40`,
+				);
+				await browser.evaluate(`document.documentElement.style.removeProperty("--safe-area-inset-bottom")`);
+				if (viewport.phone) {
+					// The on-screen keyboard up (the field focused on a touch screen, the viewport ending at the keyboard): the
+					// footer goes and the field stands 6px above it, the safe area left to the keyboard.
+					await browser.evaluate(`document.documentElement.style.setProperty("--safe-area-inset-bottom", "34px")`);
+					await browser.evaluate(`document.querySelector("[data-transcript-session] [data-message]").focus()`);
+					await browser.size({ ...viewport, height: 480 });
+					await browser.wait(
+						`innerHeight === 480 && !document.querySelector("[data-transcript-session] [data-composer-figures]").checkVisibility({ visibilityProperty: true })`,
+					);
+					const up = await browser.evaluate<DockMeasures>(DOCK);
+					assert.equal(up.belowField, 6, JSON.stringify(up));
+					// The keyboard down (the field leaves the focus): the footer and the room below it are back in the next
+					// frame, no delay.
+					const down = await browser.evaluate<DockMeasures>(
+						`new Promise((resolve) => { document.activeElement.blur(); requestAnimationFrame(() => resolve(${DOCK})); })`,
+					);
+					assert.deepEqual([down.figures, down.belowFooter], [true, 40], JSON.stringify(down));
+				}
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.page.close(context);
+			}
+		});
+	}
+});
+
+/** From `b` to `a` in px, to a 100th of one. */
+function gap(a: number, b: number): number {
+	return Math.round((a - b) * 100) / 100;
+}
+
+/** What `DOCK` measures. */
+type DockMeasures = {
+	readonly start: number;
+	readonly end: number;
+	readonly answer: number;
+	readonly prompt: number;
+	readonly frame: { readonly left: number; readonly right: number };
+	readonly footerEnd: number;
+	readonly belowFooter: number;
+	readonly belowField: number;
+	readonly figures: boolean;
+	readonly sideways: boolean;
+};
+
 describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 	it(
 		"writes the reader's ReadAt with the newest answer shown, again after a page opened anew reported a lower one",
 		{ timeout: 60_000 },
 		async () => {
-			const w = await annaWithSessions("Deploy fix");
+			const w = await annaWithSessions(DESKTOP, "Deploy fix");
 			const [session] = w.sessions as [SessionId];
 			try {
 				await w.page.open(w.view(session));
@@ -317,7 +453,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 	// An answer of only thinking is its run's line, no answer row: the line reports it shown, as the read mark counts it
 	// an answer (the summary's `answeredAt`), or the session would stay unread.
 	it("an answer of only thinking marks the session read", { timeout: 60_000 }, async () => {
-		const w = await annaWithSessions("Thinker");
+		const w = await annaWithSessions(DESKTOP, "Thinker");
 		const [session] = w.sessions as [SessionId];
 		try {
 			await w.page.open(w.view(session));
@@ -337,7 +473,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 
 	// Astra, recheck of dd8ebf53b: B's newer answer, reported while away, kept A's newer answer from being reported.
 	it("returning to a session the page holds marks its newest answer shown read", { timeout: 60_000 }, async () => {
-		const w = await annaWithSessions("A", "B");
+		const w = await annaWithSessions(DESKTOP, "A", "B");
 		const [a, b] = w.sessions as [SessionId, SessionId];
 		try {
 			await w.page.open(w.view(a));
@@ -357,7 +493,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 
 	// Astra, recheck of dd8ebf53b: a refusal answering A's write showed on B, the session gone to meanwhile.
 	it("a refusal answering the session left shows nothing on the one gone to", { timeout: 60_000 }, async () => {
-		const w = await annaWithSessions("A", "B");
+		const w = await annaWithSessions(DESKTOP, "A", "B");
 		const [a, b] = w.sessions as [SessionId, SessionId];
 		try {
 			await beforeLoad(w.page.browser, CALL_REFUSALS);

@@ -1,43 +1,50 @@
 // The subagents' bar (`SubagentsBar`, target §9): a pill per subagent above the main conversation's composer.
-// Nothing at all when every subagent is archived: an archived one is the agents' to restore when a person asks. All of
-// it is A's, read on the server: the bar never wakes the session's worker.
+// Nothing at all when every subagent is archived: an archived one is the agents' to restore when a person asks. It
+// reads A's subagents list alone (`agents.ts`), so the main conversation's activity renders none of it. All of it is
+// A's, read on the server: the bar never wakes the session's worker.
 
 import { Chip, Popover } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { SubagentRow } from "@earendil-works/p4/v1/sessions";
 import { useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
-import { SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { SessionMark, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { type OpenConversation, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
-import { memo, type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { memo, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AgentList, runStatus } from "./agent-list.tsx";
-import { type Agents, type Subagent, useAgents } from "./agents.ts";
+import { byWork } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
 
 /** The bar and its list for `session` (see the file's head). */
 export function SubagentsBarView({ session }: { readonly session: SessionId }) {
-	const hold = useAgents(session);
+	const hold = useSessionAgent(session, SUBAGENTS);
+	const rows = hold.kind === "ready" ? hold.held.data.subagents.rows : undefined;
+	// Sorted once per change of A's list (the main conversation's activity changes none of it).
+	const ordered = useMemo(() => (rows === undefined ? undefined : byWork(rows)), [rows]);
 	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), or has no subagents.
-	if (hold.kind !== "ready" || hold.agents.subagents.length === 0) return null;
-	return <Bar agents={hold.agents} session={session} />;
+	if (ordered === undefined || ordered.length === 0) return null;
+	return <Bar ordered={ordered} session={session} />;
 }
 
-/** The bar of a session with subagents not archived. */
-function Bar({ session, agents }: { readonly session: SessionId; readonly agents: Agents }) {
+/** What the bar reads of A: its subagents not archived. */
+const SUBAGENTS = ["subagents"] as const;
+
+/** The bar of a session with subagents not archived (`ordered`, in the page's order). */
+function Bar({ session, ordered }: { readonly session: SessionId; readonly ordered: readonly SubagentRow[] }) {
 	const narrow = useNarrowViewport();
 	const open = useOpenConversation();
-	// One array while no subagent changed (`useAgents` keeps it): the pills are measured again only then.
-	const ordered = agents.subagents;
+	// One array per change of A's list: the pills are measured again only then.
 	const pills = useRef<HTMLDivElement>(null);
 	const fit = useFitting(pills, ordered, narrow);
 	const hidden = ordered.length - fit;
 	return (
 		<div className={styles.bar} data-subagents-bar="">
 			<div className={styles.chips} data-subagents-chips="" ref={pills}>
-				{ordered.map(({ name, row }, at) => (
-					<SubagentChip key={row.conversation} name={name} onOpen={open} row={row} shown={at < fit} />
+				{ordered.map((row, at) => (
+					<SubagentChip key={row.conversation} name={row.name} onOpen={open} row={row} shown={at < fit} />
 				))}
-				{hidden > 0 ? <More agents={agents} hidden={hidden} open={open} session={session} /> : null}
+				{hidden > 0 ? <More hidden={hidden} open={open} session={session} /> : null}
 			</div>
 		</div>
 	);
@@ -49,12 +56,10 @@ function Bar({ session, agents }: { readonly session: SessionId; readonly agents
  */
 function More({
 	session,
-	agents,
 	hidden,
 	open,
 }: {
 	readonly session: SessionId;
-	readonly agents: Agents;
 	readonly hidden: number;
 	readonly open: OpenConversation | undefined;
 }) {
@@ -95,7 +100,7 @@ function More({
 				{/* Above the bar, never flipped over the composer: its height is the room above (the list scrolls). */}
 				<Popover.Positioner align="start" collisionAvoidance={{ side: "none" }} side="top" sideOffset={4}>
 					<Popover.Popup aria-label={t("listTitle")} className={styles.popup} data-subagents-list="">
-						<AgentList agents={agents} key={opening} onOpen={openFromList} session={session} />
+						<AgentList key={opening} onOpen={openFromList} session={session} />
 					</Popover.Popup>
 				</Popover.Positioner>
 			</Popover.Portal>
@@ -114,7 +119,7 @@ const SubagentChip = memo(function SubagentChip({
 	onOpen,
 }: {
 	readonly name: string;
-	readonly row: Subagent["row"];
+	readonly row: SubagentRow;
 	readonly shown: boolean;
 	readonly onOpen: OpenConversation | undefined;
 }) {
@@ -147,7 +152,7 @@ const MORE_ROOM = 40;
  * follows the last shown, opening the list): all of them when they do, else as many as leave room for "+N". On a phone
  * (`narrow`) all: the line scrolls. Measured after each layout that can change it (the pills, the line's width).
  */
-function useFitting(pills: RefObject<HTMLDivElement | null>, shown: readonly Subagent[], narrow: boolean): number {
+function useFitting(pills: RefObject<HTMLDivElement | null>, shown: readonly SubagentRow[], narrow: boolean): number {
 	const [fit, setFit] = useState(shown.length);
 	useLayoutEffect(() => {
 		const line = pills.current;

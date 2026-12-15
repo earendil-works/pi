@@ -11,7 +11,7 @@ import { markOf, type RowStatus, reasonOf, SessionLocation, SessionMark } from "
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
-import { MainHeader } from "./main-header.tsx";
+import { HeaderItem, MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
 import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
@@ -55,37 +55,43 @@ export function SessionHeader({
 	const actions = useMemo(
 		() => (
 			<>
-				<SessionHere session={session} />
-				{things}
+				<HeaderItem>
+					<SessionHere session={session} />
+				</HeaderItem>
+				{things === undefined ? null : <HeaderItem>{things}</HeaderItem>}
 				{conversation === undefined
 					? null
 					: items.map(({ part, component: Item }) => (
-							<span data-coding-header-item={part} key={part}>
-								<Item conversation={conversation} session={session} />
-							</span>
+							<HeaderItem key={part}>
+								<span data-coding-header-item={part}>
+									<Item conversation={conversation} session={session} />
+								</span>
+							</HeaderItem>
 						))}
 				{side.map(({ part, title, icon: Icon }) => (
-					<Tooltip.Root key={part}>
-						<Tooltip.Trigger
-							render={
-								<IconButton
-									aria-label={text(title)}
-									aria-pressed={open.has(part)}
-									className={styles.gear}
-									data-coding-side-toggle={part}
-									hierarchy="tertiary"
-									onClick={() => onToggle(part)}
-								/>
-							}
-						>
-							<Icon />
-						</Tooltip.Trigger>
-						<Tooltip.Portal>
-							<Tooltip.Positioner>
-								<Tooltip.Popup>{text(title)}</Tooltip.Popup>
-							</Tooltip.Positioner>
-						</Tooltip.Portal>
-					</Tooltip.Root>
+					<HeaderItem key={part}>
+						<Tooltip.Root>
+							<Tooltip.Trigger
+								render={
+									<IconButton
+										aria-label={text(title)}
+										aria-pressed={open.has(part)}
+										className={styles.gear}
+										data-coding-side-toggle={part}
+										hierarchy="tertiary"
+										onClick={() => onToggle(part)}
+									/>
+								}
+							>
+								<Icon />
+							</Tooltip.Trigger>
+							<Tooltip.Portal>
+								<Tooltip.Positioner>
+									<Tooltip.Popup>{text(title)}</Tooltip.Popup>
+								</Tooltip.Positioner>
+							</Tooltip.Portal>
+						</Tooltip.Root>
+					</HeaderItem>
 				))}
 			</>
 		),

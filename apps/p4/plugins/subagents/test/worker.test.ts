@@ -24,7 +24,7 @@ import {
 	type InputAuthor,
 	inputAuthor,
 } from "@earendil-works/p4/v1/harness";
-import type { AgentKind } from "@earendil-works/p4/v1/sessions";
+import type { AgentKind, ConversationInfo } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
 	owner,
@@ -160,7 +160,10 @@ function onA<T>(fn: (a: Reference<(typeof AgentKind)["contract"]>, ctx: Ctx<P4Pr
 /** A's subagents, archived (`archived`) or not, as its agents read them. */
 function conversationsOnA(archived: boolean) {
 	return onA(
-		async (a, ctx) => (await until(archived ? a.archivedConversations : a.conversations, () => true, ctx)).rows,
+		async (a, ctx): Promise<readonly ConversationInfo[]> =>
+			archived
+				? (await until(a.archivedSubagents, () => true, ctx)).rows
+				: (await until(a.conversations, () => true, ctx)).rows,
 	);
 }
 

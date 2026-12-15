@@ -1,16 +1,16 @@
 // The subagents on the page (target §9 "Subagents"; ERNDL-1428) in a browser, in the session's own view and in the
-// coding app's frame: the bar above the main conversation's composer (running ones' chips, +N, the count) and its list (a
-// popover above it on a desktop, a sheet on a phone: Main pinned, running first, newest activity, a filter past eight),
-// a row of it opening its subagent; a pill opens the subagent's view (`~c/<conversation>`, one history step: Back
-// returns to the main one, also for a view opened by its address) under its breadcrumb (‹, the session › the
-// subagent); in the coding app that view is the session view bound to it (the same header items, Files at its folder,
-// its own area kept across switches and reloads); its report in the main transcript a message under its sender line,
-// its words as Markdown cut at about four lines, no word widening a phone's column; the main agent's message to it plain
-// in its own transcript, as written; its composer names it; a spawn renders no row of the main transcript again; only
-// the main conversation's answers mark the session read. On page stand-ins (`page.stand-ins.test.tsx`, ERNDL-1768):
-// the phone's runs of the bar and the view and of the frame's header, a report's sender opening its subagent, and a
-// call's result opening the conversation it resolved in the coding app's frame. What a subagent's row and view say in
-// its states: `states.test.ts`.
+// coding app's frame: the bar above the main conversation's composer, starting where its field starts (running ones'
+// chips, +N, the count) and its list (a popover above it on a desktop, a sheet on a phone: Main pinned, running first,
+// newest activity, a filter past eight), a row of it opening its subagent; a pill opens the subagent's view
+// (`~c/<conversation>`, one history step: Back returns to the main one, also for a view opened by its address) under
+// its breadcrumb (‹, the session › the subagent); in the coding app that view is the session view bound to it (the same
+// header items, Files at its folder, its own area kept across switches and reloads); its report in the main transcript
+// a message under its sender line, its words as Markdown cut at about four lines, no word widening a phone's column;
+// the main agent's message to it plain in its own transcript, as written; its composer names it; a spawn renders no row
+// of the main transcript again; only the main conversation's answers mark the session read. On page stand-ins
+// (`page.stand-ins.test.tsx`, ERNDL-1768): the phone's runs of the bar and the view and of the frame's header, a
+// report's sender opening its subagent, and a call's result opening the conversation it resolved in the coding app's
+// frame. What a subagent's row and view say in its states: `states.test.ts`.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -193,7 +193,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				const host = HOSTS[1]!;
 				const pressed = `document.querySelector('[data-coding-side-toggle="pi.files.pane"]')?.getAttribute("aria-pressed")`;
 				// What the header offers, by its hooks: the same for main and a subagent.
-				const offered = `[...document.querySelectorAll("[data-coding-session-header] [data-coding-header-item], [data-coding-session-header] [data-coding-side-toggle], [data-coding-session-header] [data-coding-settings-gear]")].map((e) => e.dataset.codingHeaderItem ?? e.dataset.codingSideToggle ?? "gear")`;
+				const offered = `[...document.querySelectorAll(":is([data-coding-session-header], [data-title-bar]) :is([data-coding-header-item], [data-coding-side-toggle], [data-coding-settings-gear])")].map((e) => e.dataset.codingHeaderItem ?? e.dataset.codingSideToggle ?? "gear")`;
 				await w.page.open(host.address(w, ""));
 				await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
 				const reviewer = await subagent(w, w.deployFix, "reviewer", folder);
@@ -301,15 +301,15 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`[...document.querySelectorAll("[data-subagents-chip]")].slice(0, 12).every((c) => c.dataset.subagentsChipState === "busy")`,
 				);
-				// One line, in the composer's column: no taller than a chip's line, its start the composer's.
+				// One line, in the transcript's dock: no taller than a chip's line, its start the composer's field's.
 				const line = await browser.evaluate<{ bar: number; chip: number; left: number; field: number }>(`(() => {
 					const bar = document.querySelector("[data-subagents-bar]").getBoundingClientRect();
 					const chip = document.querySelector("[data-subagents-chip]").getBoundingClientRect();
-					const field = document.querySelector("${host.root} [data-composer]").getBoundingClientRect();
+					const field = document.querySelector("${host.root} [data-composer-field]").getBoundingClientRect();
 					return { bar: bar.height, chip: chip.height, left: chip.left, field: field.left };
 				})()`);
 				assert.ok(line.bar <= line.chip + 8, `one line: ${JSON.stringify(line)}`);
-				assert.ok(Math.abs(line.left - line.field) <= 24, `in the composer's column: ${JSON.stringify(line)}`);
+				assert.ok(Math.abs(line.left - line.field) <= 0.5, `where the field starts: ${JSON.stringify(line)}`);
 				if (viewport.phone) {
 					// The pills scroll sideways; no "+N".
 					assert.ok(

@@ -4,8 +4,8 @@
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import { ChromeMenu, PluginsPage, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { PluginsPage } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, useContext, useMemo } from "react";
 import styles from "./coding.module.css";
 import { StartComposer } from "./contract.web.ts";
@@ -23,14 +23,8 @@ export function useNewSession(): ReadonlyMap<KindName, (place: WorkspaceId) => v
 
 /** The start screen, its Where preset to `place`. */
 export function Start({ place }: { readonly place: WorkspaceId }) {
-	const narrow = useNarrowViewport();
 	return (
 		<div className={styles.screen} data-coding-start="">
-			{narrow ? (
-				<TitleBarItem slot="trailing">
-					<ChromeMenu />
-				</TitleBarItem>
-			) : null}
 			<div className={styles.hosted}>
 				<StartComposer place={place} />
 			</div>

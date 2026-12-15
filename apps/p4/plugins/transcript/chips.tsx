@@ -318,8 +318,9 @@ function ChipView(props: { readonly chip: MessageChip }) {
 }
 
 /**
- * A file from this browser on its way (Max's File chip): "Upload › name", the name in the secondary colour over a bar
- * filling at its foot while it uploads (Elanor's `Chip.Progress`); failed, the negative hue and why in its tooltip.
+ * A file from this browser on its way (Max's File chip): "Upload › name", its place quieter (Elanor's chip quiets a
+ * label before another), the name in the secondary colour over a bar filling at its foot while it uploads (Elanor's
+ * `Chip.Progress`, its labels quieted by Elanor); failed, the negative hue and why in its tooltip.
  */
 function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly uploads: DraftUploads }) {
 	const { t } = useMessages(messages);

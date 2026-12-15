@@ -29,7 +29,6 @@ function present(selector: string): Promise<HTMLElement> {
 }
 
 const BAR = "[data-title-bar]";
-const HEADER = "[data-coding-session-header]";
 const COLLAPSE = `${BAR} [data-coding-rail-collapse]`;
 const RAIL = "[data-coding-sidebar] [data-coding-rail]";
 
@@ -49,7 +48,7 @@ describe("the coding app's sidebar", () => {
 });
 
 describe("the app's items in the title bar", () => {
-	it("shows the owner's Plugins chip leading the title bar while a plugin changed (desktop)", async () => {
+	it("shows the owner's Plugins chip at the title bar's end while a plugin changed (desktop)", async () => {
 		// The owner's `pi.control.plugins`: its status the case's, its lists empty.
 		const status = standInValue<PluginsStatus>({ kind: "none" });
 		page = await codingStandIns(
@@ -69,8 +68,11 @@ describe("the app's items in the title bar", () => {
 		);
 		assert.ok(document.querySelector("[data-plugins-chip]") === null, "no chip while nothing changed");
 		status.set({ kind: "changed", count: 1 });
-		await present(`${BAR} [data-coding-rail-head] [data-plugins-chip]`);
-		assert.ok(document.querySelector(`${HEADER} [data-plugins-chip]`) === null, "not among the session's items");
+		await present(`${BAR} [data-title-bar-slot="end"] [data-plugins-chip]`);
+		assert.ok(
+			document.querySelector(`${BAR} [data-title-bar-slot="items"] [data-plugins-chip]`) === null,
+			"not among the session's items",
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });

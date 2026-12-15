@@ -9,6 +9,7 @@ import {
 	arr,
 	bool,
 	type Ctx,
+	compareText,
 	EpochMs,
 	epochNow,
 	eq,
@@ -47,9 +48,10 @@ import {
 	LocationOrNull,
 	ModelChoiceOrNull,
 	RunState,
+	SubagentRow,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Report, ReportAnswer } from "./own.ts";
+import { MAIN_NAME, Report, ReportAnswer } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import {
 	type AgentLine,
@@ -92,6 +94,28 @@ export const AgentRow = obj({
 export type AgentRow = Static<typeof AgentRow>;
 
 /**
+ * What the server's readers of an agent thing's desired state read of its row: its id, the session's main
+ * conversation, the default model and location, the stand-in name. Narrow, so a report (which changes the observed
+ * columns only) runs none of them again.
+ */
+export const DesiredRow = obj({
+	agentThing: AgentThingId,
+	main: ConversationKey,
+	model: ModelChoiceOrNull,
+	location: LocationOrNull,
+	standIn: str(),
+});
+
+/** What the server's readers of an agent thing's desired state read (see `DesiredRow`). */
+export type DesiredRow = Static<typeof DesiredRow>;
+
+/** A conversation's row as `ConversationChoice` reads it: the model its worker reported, whether it is archived. */
+export const ObservedRow = obj({ model: ModelChoiceOrNull, archived: bool() });
+
+/** A conversation's reported model and archived state (see `ObservedRow`). */
+export type ObservedRow = Static<typeof ObservedRow>;
+
+/**
  * A stored choice's row as a move's report reads it (`references.ts`): its session and agent thing, and the things it
  * names (a location's machine, a model's provider; `NO_MACHINE`, `NO_PROVIDER` for none).
  */
@@ -107,9 +131,9 @@ export type ChoiceRow = Static<typeof ChoiceRow>;
 
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = sessionsPlugin.local("store", {
-	// A folder or path is in either system's spelling (`FolderPath`: a Windows one too); a move of the main
-	// conversation moves the default too.
-	version: 6,
+	// A folder or path is in either system's spelling (`FolderPath`: a Windows one too); a move or a model of the main
+	// conversation sets the default too.
+	version: 7,
 	params: {},
 	members: {
 		/**
@@ -123,13 +147,21 @@ export const AgentStore = sessionsPlugin.local("store", {
 			ofSession: obj({ session: SessionId }),
 			pending: obj({}),
 		}),
-		/** An agent thing's conversations with a choice of their own. */
-		settings: queries(ConversationSetting, { ofAgentThing: obj({ agentThing: AgentThingId }) }),
-		/** An agent thing's reported conversations, newest first: those not archived, and the archived subagents. */
-		conversations: queries(ConversationInfo, {
+		/** The agent things' desired state (`DesiredRow`): one by id; a session's. */
+		desired: queries(DesiredRow, { one: obj({ agentThing: AgentThingId }), ofSession: obj({ session: SessionId }) }),
+		/** An agent thing's conversations with a choice of their own; one of them. */
+		settings: queries(ConversationSetting, {
 			ofAgentThing: obj({ agentThing: AgentThingId }),
-			archivedOf: obj({ agentThing: AgentThingId }),
+			one: obj({ agentThing: AgentThingId, conversation: ConversationKey }),
 		}),
+		/** An agent thing's reported conversations not archived, newest first. */
+		conversations: queries(ConversationInfo, { ofAgentThing: obj({ agentThing: AgentThingId }) }),
+		/** An agent thing's registered subagents archived or not (`archived`), newest first (index `by_subagents`). */
+		subagents: queries(SubagentRow, { of: obj({ agentThing: AgentThingId, archived: bool() }) }),
+		/** One conversation's reported model and whether it is archived (`ObservedRow`). */
+		observed: queries(ObservedRow, { one: obj({ agentThing: AgentThingId, conversation: ConversationKey }) }),
+		/** An agent thing's archived subagents' keys: what the worker follows of them. */
+		archivedKeys: queries(ConversationKey, { of: obj({ agentThing: AgentThingId }) }),
 		/** A person's recent folders on a machine, newest first (index `by_used`). */
 		recent: queries(FolderPath, { ofMachine: obj({ person: PersonId, machine: str<MachineId>() }) }),
 		/**
@@ -157,7 +189,10 @@ export const AgentStore = sessionsPlugin.local("store", {
 		 * Safe to repeat.
 		 */
 		remove: method(obj({ agentThing: AgentThingId })),
-		/** Sets the session's default model (no `conversation`) or a conversation's own. */
+		/**
+		 * Sets the session's default model (no `conversation`) or a conversation's own; the main conversation's (the row's
+		 * `main`) sets the default too, in one transaction.
+		 */
 		setModel: method(obj({ agentThing: AgentThingId, conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
 		/**
 		 * Sets the session's default location (no `conversation`) or moves a conversation (`null`: its move dropped); the
@@ -256,6 +291,26 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							.orderBy((row) => row.agentThing),
 				},
 			),
+			desired: self.queries(
+				agents,
+				{
+					map: ({ agentThing, main, model, location, standIn }) => ({
+						agentThing,
+						main,
+						model,
+						location,
+						standIn,
+					}),
+					reads: ["agentThing", "main", "model", "location", "standIn"],
+				},
+				{
+					// The key.
+					one: ({ agentThing }: { agentThing: AgentThingId }) =>
+						query(Agents).where((row) => eq(row.agentThing, agentThing)),
+					// Index `by_session`.
+					ofSession: ({ session }: { session: SessionId }) => ofSession(session),
+				},
+			),
 			settings: self.queries(
 				settings,
 				{ map: settingRowOf },
@@ -263,6 +318,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					// The key's prefix.
 					ofAgentThing: ({ agentThing }: { agentThing: AgentThingId }) =>
 						query(Settings).where((row) => eq(row.agentThing, agentThing)),
+					// The key.
+					one: ({ agentThing, conversation }: { agentThing: AgentThingId; conversation: ConversationKey }) =>
+						query(Settings).where((row) =>
+							and(eq(row.agentThing, agentThing), eq(row.conversation, conversation)),
+						),
 				},
 			),
 			conversations: self.queries(
@@ -280,7 +340,52 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				{
 					// Index `by_archived`, newest first.
 					ofAgentThing: ({ agentThing }: { agentThing: AgentThingId }) => reported(agentThing, 0),
-					archivedOf: ({ agentThing }: { agentThing: AgentThingId }) => reported(agentThing, 1),
+				},
+			),
+			subagents: self.queries(
+				conversations,
+				{
+					map: ({ conversation, name, model, location, run, lastActivityAt, forked }) => ({
+						conversation,
+						name,
+						model,
+						location,
+						run,
+						lastActivityAt,
+						forked: forked === 1,
+					}),
+				},
+				{
+					// Index `by_subagents`, newest first.
+					of: ({ agentThing, archived }: { agentThing: AgentThingId; archived: boolean }) =>
+						query(Conversations)
+							.where((row) =>
+								and(eq(row.agentThing, agentThing), eq(row.archived, archived ? 1 : 0), eq(row.subagent, 1)),
+							)
+							.orderBy((row) => row.lastActivityAt, "desc")
+							.orderBy((row) => row.conversation, "desc"),
+				},
+			),
+			observed: self.queries(
+				conversations,
+				// The model and the archived flag alone: a report of activity runs it not again.
+				{ map: ({ model, archived }) => ({ model, archived: archived === 1 }), reads: ["model", "archived"] },
+				{
+					// The key.
+					one: ({ agentThing, conversation }: { agentThing: AgentThingId; conversation: ConversationKey }) =>
+						query(Conversations).where((row) =>
+							and(eq(row.agentThing, agentThing), eq(row.conversation, conversation)),
+						),
+				},
+			),
+			archivedKeys: self.queries(
+				conversations,
+				// The key alone; ordered by activity (the index), so an archived subagent's report may reorder the keys,
+				// never change one.
+				{ map: ({ conversation }) => conversation, reads: ["conversation"] },
+				{
+					// Index `by_archived`.
+					of: ({ agentThing }: { agentThing: AgentThingId }) => reported(agentThing, 1),
 				},
 			),
 			recent: self.queries(
@@ -339,9 +444,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				onRow(
 					agentThing,
 					async (tx, row) => {
-						if (conversation === undefined)
+						// The main conversation's model is the session's too (its default, which new ones start from), by the
+						// row's `main` in this transaction, as a move of it is.
+						if (conversation === undefined || conversation === row.main)
 							tx.update(agents, { agentThing }, { model, provider: providerOf(model) });
-						else await choose(tx, row, conversation, { model: { kind: "set", value: model } });
+						if (conversation !== undefined)
+							await choose(tx, row, conversation, { model: { kind: "set", value: model } });
 					},
 					ctx,
 				),
@@ -373,7 +481,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							});
 						// Its row from now on, as a report then updates it (the first time it is named main).
 						if ((await tx.get(conversations, { agentThing, conversation })) === undefined)
-							tx.put(conversations, unreported(agentThing, conversation, "main"));
+							tx.put(conversations, unreported(agentThing, conversation, MAIN_NAME, 0));
 						tx.update(agents, { agentThing }, { main: conversation });
 					},
 					ctx,
@@ -383,6 +491,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					agentThing,
 					async (tx, row) => {
 						const { conversation, name, forkedAt, model, location, tools, reply } = agent;
+						// The main conversation's row has this name (`Conversations`' `subagent` is read from it).
+						if (name === MAIN_NAME)
+							throw invalid("args", `sessions: a subagent can't be named ${MAIN_NAME}`, {
+								message: messages.message("agentNameTaken", name),
+							});
 						if (await holds(tx, agentThing, name))
 							throw invalid("args", `sessions: a subagent named ${name} exists already`, {
 								message: messages.message("agentNameTaken", name),
@@ -404,7 +517,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							provider: model === undefined ? NO_PROVIDER : providerOf(model),
 						});
 						// Listed from its registration on; the worker's reports update it.
-						tx.put(conversations, unreported(agentThing, conversation, name));
+						tx.put(conversations, {
+							...unreported(agentThing, conversation, name, 1),
+							forked: forkedAt === undefined ? 0 : 1,
+						});
 					},
 					ctx,
 				),
@@ -590,8 +706,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			} else for (const conversation of report.ended ?? []) await ended(tx, row, conversation);
 			// What the worker observed; whether a conversation is archived is `archive`'s alone, never written here.
 			for (const { conversation, ...observed } of report.conversations ?? []) {
+				// A row not there yet is the main conversation's first, or one the registry doesn't name (removed at the
+				// next whole report): a registered subagent's row is `addAgent`'s, with its flags, before any report names
+				// it.
 				if (report.kind === "whole" && !listed.has(conversation))
-					tx.put(conversations, { agentThing, conversation, ...observed, archived: 0 });
+					tx.put(conversations, { agentThing, conversation, ...observed, archived: 0, subagent: 0, forked: 0 });
 				else tx.update(conversations, { agentThing, conversation }, observed);
 			}
 			const busy = report.busy ?? row.busy;
@@ -626,8 +745,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// A full page was read: its last is the oldest.
 			const oldest = kept.length === RECENT_FOLDERS ? kept[RECENT_FOLDERS - 1] : undefined;
 			if (same === undefined && oldest !== undefined) {
-				// Ranked as `recentOf` reads them: by time, then the later folder name first.
-				if (at < oldest.usedAt || (at === oldest.usedAt && folder <= oldest.folder)) return;
+				// Ranked as `recentOf` reads them: by time, then the later folder name first, by code point as SQLite
+				// compares.
+				if (at < oldest.usedAt || (at === oldest.usedAt && compareText(folder, oldest.folder) <= 0)) return;
 				tx.delete(recent, { person, machine, folder: oldest.folder });
 			}
 			tx.put(recent, { person, machine, folder, usedAt: at });
@@ -677,8 +797,11 @@ function reported(agentThing: AgentThingId, archived: number) {
 		.orderBy((row) => row.conversation, "desc");
 }
 
-/** Conversation `conversation`'s row before the worker reports it (named `name`): idle, nothing seen. */
-function unreported(agentThing: AgentThingId, conversation: ConversationKey, name: string) {
+/**
+ * Conversation `conversation`'s row before the worker reports it (named `name`; a registered subagent's or not,
+ * `subagent`): idle, nothing seen, not forked.
+ */
+function unreported(agentThing: AgentThingId, conversation: ConversationKey, name: string, subagent: number) {
 	return {
 		agentThing,
 		conversation,
@@ -688,6 +811,8 @@ function unreported(agentThing: AgentThingId, conversation: ConversationKey, nam
 		run: { kind: "idle" } as const,
 		lastActivityAt: NO_TIME,
 		archived: 0,
+		subagent,
+		forked: 0,
 	};
 }
 

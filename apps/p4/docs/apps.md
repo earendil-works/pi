@@ -131,8 +131,7 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   Read then set, two steps: an owner changing it in the very instant of the plugin's first start is out of scope.
 - **Desktop and phone.** From 48rem the rail is a sidebar (Elanor's `Sidebar`); below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens. The
-  sidebar's control, leading the window's title bar after the switcher and the chrome's statuses,
-  collapses it to a narrow rail and opens it again (the name and tooltip of `Sidebar.Trigger` say what it will do, its
+  sidebar's control, leading the window's title bar after the switcher, collapses it to a narrow rail and opens it again (the name and tooltip of `Sidebar.Trigger` say what it will do, its
   expanded state says what is shown): the title bar stays as it is, the rail keeps the person's initial and ⚙ one above
   the other, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position wait for its
   return), so the main area takes the room; nothing animates, and nothing is a history step. In the expanded sidebar,
@@ -185,18 +184,18 @@ reaches a workspace that opens with another app. It reads only page-wide holds, 
 ### The chrome around an app
 
 The chrome draws the window's one title bar above every app ([page.md "Phone and desktop"](page.md#phone-and-desktop)).
-An app fills it with items: a screen's title, `TitleBarTitle`; its buttons, `TitleBarItem` at `"trailing"`; what
-comes before the title (the app's own controls, a phone's ☰) at `"leading"`. Which go where at which width is the
-app's to decide (`useNarrowViewport()`).
+An app fills it: a screen's title, `TitleBarTitle`; each of its buttons a `TitleBarItem`. The bar shows the items after
+the title in tree order (the app frame's first, then the screen's) and folds what doesn't fit into ⋯ from the end, the
+same rule at both widths.
 
-The chrome adds its own items: π and the switcher first, the Plugins chip, the connection and the account last.
-`appView`'s `frame` changes that (target §21):
+The chrome adds its own items: π and the switcher first, the Plugins chip, the connection and the account last; they
+never fold. `appView`'s `frame` changes that (target §21):
 
 - `frame: "own"`: the app places `AppSwitcher`, `ChromeMenu` (the statuses) and `Account` itself and the chrome adds
-  none; its main area has no padding, so the app insets what it draws. The coding app puts the switcher, the menu and
-  the sidebar's control at `"leading"` on a desktop; on a phone ☰ there, the switcher at its drawer's head and the menu
-  at the end of each screen's items, and the person at its
-  rail's foot (`Account`'s `variant="compact"` in a collapsed sidebar).
+  none; its main area has no padding, so the app insets what it draws. Its first item in tree order leads the bar
+  where the chrome's start items go, never folded; `ChromeMenu`, declared anywhere, shows at the bar's end. The coding
+  app's first item is the switcher and the sidebar's control on a desktop, ☰ on a phone (the switcher at its drawer's
+  head), and the person is at its rail's foot (`Account`'s `variant="compact"` in a collapsed sidebar).
 - `frame: "app"`: the app decides at run time with `useChrome(visible)` whether the chrome, bar included, shows (the
   game lab hides it from a child).
 

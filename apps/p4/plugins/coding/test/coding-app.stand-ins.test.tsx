@@ -131,9 +131,9 @@ for (const viewport of [DESKTOP, PHONE]) {
 				.filter((e) => !e.closest("[data-coding-start-composer]"))
 				.map((e) => e.outerHTML.slice(0, 60));
 			assert.deepEqual(above, [], "nothing above the composer");
-			// The title bar: no title; besides a desktop's switcher, statuses and sidebar control, only ☰ on a phone.
+			// The title bar: no title; besides a desktop's switcher and sidebar control, only ☰ on a phone (⋯ hidden).
 			assert.ok(document.querySelector("[data-title-bar-title]") === null, "no title");
-			const buttons = [...document.querySelectorAll("[data-title-bar] :is(button, a)")]
+			const buttons = [...document.querySelectorAll("[data-title-bar] :is(button, a):not([hidden])")]
 				.filter((e) => !e.closest("[data-coding-rail-head]"))
 				.map((e) => (e.getAttribute("data-coding-rail-open") === null ? e.outerHTML.slice(0, 60) : "☰"));
 			assert.deepEqual(buttons, viewport.phone ? ["☰"] : [], "☰ leads the phone's bar");
