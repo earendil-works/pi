@@ -37,7 +37,7 @@ started from Finder does not see a shell's variables, and the command and the Ma
 Every Pi also loads the plugins of `~/.config/pi/plugins` (the config family folder, which every Pi tool may read);
 of two plugins with one name, the Pi's own loads and the other is listed as a problem on the Plugins page (Chord's
 discovery reports every copy it leaves out). The agents' files (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) are in
-`~/.config/pi` on every machine the agents work on, whatever `XDG_CONFIG_HOME` says (`%USERPROFILE%\.config\pi` on
+`~/.config/pi` in the home of every machine the agents work on, on Linux too (`%USERPROFILE%\.config\pi` on
 Windows). `--dir <path>` keeps all of a Pi in one directory (its log in `logs/`,
 its cache in `cache/`), its plugins in `plugins/` there alone. An agent's tools on this device are told to leave the
 data and state directories alone; the config is not hidden, so an agent can work on your plugins (with `--dir` it is in
@@ -59,8 +59,8 @@ A Pi of the earlier layout (`~/.pi/p4/<name>`) is not moved for you: stop it, th
 config directory, `logs/` to its state directory, the vault's key folders (`~/.pi/p4/.<name>.secrets-key-*`) beside
 its data directory, and the rest to its data directory itself, as `p4 paths --pi <name>` names them; its cache can
 go. The Mac app then signs in once more (it keeps its website data per data directory). The agents' files in
-`~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) are not moved for you either: move them to `~/.config/pi`
-on each machine the agents work on.
+`~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) move by hand too, to `~/.config/pi` on each machine the
+agents work on.
 
 The command talks to its Pi's server over a socket in the data directory (`server.sock`; the directory is private),
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or

@@ -8,7 +8,7 @@
 
 ### Changed
 
-- `piFoldersOn` puts the config family folder on Windows in `<home>\.config\pi`, as on macOS, instead of `%APPDATA%\Pi`; `APPDATA` is no longer read (`docs/paths.md`).
+- `piFoldersOn` puts the config family folder on Windows in `<home>\.config\pi`, as on macOS (`docs/paths.md`).
 
 ### Fixed
 

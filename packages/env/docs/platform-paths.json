@@ -127,7 +127,7 @@
 			}
 		},
 		{
-			"name": "Windows: LOCALAPPDATA counts, APPDATA not: the config is in the home",
+			"name": "Windows: LOCALAPPDATA holds data, state and cache; the config is in the home",
 			"platform": "win32",
 			"home": "C:\\Users\\ada",
 			"env": {

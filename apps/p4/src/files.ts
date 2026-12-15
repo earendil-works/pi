@@ -104,7 +104,7 @@ export function piDirsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home
 /**
  * The folders the Pis on `platform` keep their files in, by kind, for the user whose home is `home`, in pi-env's family
  * folders (`piFoldersOn`, its `docs/paths.md`): the config in the servers' folder, which holds the Pis' folders alone,
- * `server` (`~/.config/pi` follows the XDG spelling on every system); the rest in `Pis` on macOS and Windows, `pis`
+ * `server` (the config family folder follows the XDG spelling on every system); the rest in `Pis` on macOS and Windows, `pis`
  * elsewhere.
  */
 export function pisDirsOn(
