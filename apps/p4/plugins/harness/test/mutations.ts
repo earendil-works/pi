@@ -76,6 +76,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no code mode section either",
 	},
 	{
+		rule: "hot swap: the base selection is kept only while its registry state lives",
+		file: `${H}/settings.ts`,
+		find: "new WeakMap<RegistrySnapshot, readonly Extension[]>()",
+		replace: "new Map<RegistrySnapshot, readonly Extension[]>()",
+		tests: SETTINGS,
+		fails: "keeps none the registry replaced since the last selection and follow",
+	},
+	{
 		rule: "subagents: a change of the installed tools reaches an allowlist at the next follow",
 		file: `${H}/settings.ts`,
 		find: "(from.installed === done.installed.deref() || !this.allowlists())",
