@@ -14,7 +14,8 @@
 // - retention: a dropped cache is collected.
 
 import { existsSync } from "node:fs";
-import { chmod, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import type * as FsPromises from "node:fs/promises";
+import { readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type * as Esbuild from "esbuild";
 import { describe, expect, it, vi } from "vitest";
@@ -38,6 +39,32 @@ const esbuild = vi.hoisted(() => ({
 	builds: 0,
 	gate: undefined as Promise<void> | undefined,
 }));
+
+/** The file system calls a case refuses for want of permission (EACCES), and whether one was. */
+const denied = vi.hoisted(() => ({
+	refuse: undefined as ((call: string, path: string) => boolean) | undefined,
+	hit: false,
+}));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const original = await importOriginal<typeof FsPromises>();
+	const check = (call: string, path: unknown): void => {
+		if (denied.refuse?.(call, String(path)) !== true) return;
+		denied.hit = true;
+		throw Object.assign(new Error(`test: ${call} ${String(path)} refused`), { code: "EACCES" });
+	};
+	return {
+		...original,
+		readFile: (async (path: string, ...rest: []) => {
+			check("readFile", path);
+			return original.readFile(path, ...rest);
+		}) as typeof original.readFile,
+		mkdir: (async (path: string, ...rest: []) => {
+			check("mkdir", path);
+			return original.mkdir(path, ...rest);
+		}) as typeof original.mkdir,
+	};
+});
 
 vi.mock("esbuild", async (importOriginal) => {
 	const original = await importOriginal<typeof Esbuild>();
@@ -278,35 +305,52 @@ describe("failures", () => {
 });
 
 describe("failures of the cache's own files", () => {
-	/** Runs `act` with `path`'s mode set to `mode`, then puts it back. */
-	async function withMode(path: string, mode: number, act: () => Promise<void>): Promise<void> {
-		await chmod(path, mode);
+	/** Runs `act` with every call `refuse` names failing for want of permission (EACCES), then lets them pass again. */
+	async function refusing(refuse: (call: string, path: string) => boolean, act: () => Promise<void>): Promise<void> {
+		denied.refuse = refuse;
 		try {
 			await act();
 		} finally {
-			await chmod(path, 0o755);
+			denied.refuse = undefined;
 		}
+		expect(denied.hit, "a call was refused").toBe(true);
+		denied.hit = false;
 	}
 
 	it("answers the build when the run's directory can't be written, a kept file can't be read, or an input can't", async () => {
 		const { root, plugin, cache, dir } = await notes();
 		const fresh = await buildFacet(plugin, "worker", NODE, context);
-		await withMode(dir, 0o555, async () => {
-			expect(await new FacetCache({ dir, under: [root] }).facet(plugin, "worker", NODE, context)).toEqual(fresh);
-		});
+		await refusing(
+			(call, path) => call === "mkdir" && path.startsWith(dir),
+			async () => {
+				expect(await new FacetCache({ dir, under: [root] }).facet(plugin, "worker", NODE, context)).toEqual(fresh);
+			},
+		);
+		expect(await readdir(dir)).toEqual([]);
 		await cache.facet(plugin, "worker", NODE, context);
 		const [key] = await readdir(dir);
 		const [name] = await readdir(join(dir, key!));
-		await withMode(join(dir, key!, name!), 0o000, async () => {
-			const other = new FacetCache({ dir, under: [root] });
-			expect(await other.facet(plugin, "worker", NODE, context)).toEqual(fresh);
-		});
+		await refusing(
+			(call, path) => call === "readFile" && path === join(dir, key!, name!),
+			async () => {
+				const other = new FacetCache({ dir, under: [root] });
+				let built: unknown;
+				const builds = await buildsOf(async () => {
+					built = await other.facet(plugin, "worker", NODE, context);
+				});
+				expect(builds).toBe(1);
+				expect(built).toEqual(fresh);
+			},
+		);
 		const label = join(root, "notes", "label.ts");
-		await withMode(label, 0o000, async () => {
-			const failed = await buildFacet(plugin, "worker", NODE, context);
-			expect(failed.kind).toBe("failed");
-			expect(await cache.facet(plugin, "worker", NODE, context)).toEqual(failed);
-		});
+		await refusing(
+			(call, path) => call === "readFile" && path === label,
+			async () => {
+				const failed = await buildFacet(plugin, "worker", NODE, context);
+				expect(failed.kind).toBe("failed");
+				expect(await cache.facet(plugin, "worker", NODE, context)).toEqual(failed);
+			},
+		);
 	});
 });
 

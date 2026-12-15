@@ -139,7 +139,8 @@ export class FacetCache {
 		} catch {
 			return;
 		}
-		this.#kept.get(key)?.set(name, kept);
+		// `#take` made the key's map before any build of it.
+		this.#kept.get(key)!.set(name, kept);
 	}
 }
 
