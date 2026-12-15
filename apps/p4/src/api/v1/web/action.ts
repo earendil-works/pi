@@ -1,12 +1,13 @@
 // A component's calls (`useAction`, target §5, §18).
 // `run` takes one call at a time (a second answers `busy`), so a control pressed twice writes once. While a call is
 // out the page keeps its object held, so no linger or cap cancels it. A change of object starts a new visit, clean: an
-// earlier visit's call still answers its caller but changes nothing shown now. Each render derives its visit from the
-// committed one, kept in a ref written at commit (a layout effect: before any event or passive effect can call; a
-// child's layout effect, which runs first, calls as the new visit), so a render React abandons stores nothing and a
-// change of object renders nothing more than that change. State holds only what is shown, the calls of the newest
-// visit that made any, by `seq` alone (no object: one released stays collectable); it never moves to an earlier visit,
-// and an earlier visit's call sets none of it (no render).
+// earlier visit's call still answers its caller but changes nothing shown now.
+//
+// Each render derives its visit from the committed one, kept in a ref written at commit by a layout effect: a render
+// React abandons stores nothing, and a change of object renders nothing more than that change. The write comes before
+// any event or passive effect can call; a child's layout effect runs before it and calls as the new visit. State holds
+// only what is shown: the calls of the newest visit that made any, by `seq` alone (no object, so a released one stays
+// collectable). It never moves to an earlier visit, and a call known to be earlier schedules no render.
 //
 // An optimistic guess composes: `startTransition(async () => { guess(); await action.run(call); })` drops the guess
 // after the answering host's commits (Chord settles a call after its changes reached the page).
@@ -74,16 +75,15 @@ export function useAction(of?: Owned): Action {
 	// What is shown: the calls of the newest visit that made any; this visit's while it is that one, else none.
 	const [shown, setShown] = useState<Calls>();
 	const calls = shown?.seq === seq ? shown : undefined;
-	// The calls out per visit, by owner and `seq`: made and written only by the calls, never read in a render. Busy is
-	// decided at the call: two presses in one turn see the same render.
-	const out = useRef<WeakMap<object, Map<number, number>>>(undefined);
+	// The calls out per visit, by `seq`: made and written only by the calls, never read in a render. Busy is decided at
+	// the call: two presses in one turn see the same render.
+	const out = useRef<Map<number, number>>(undefined);
 	const members = useMemo(() => {
 		// Whether this visit is earlier than the committed one now (read at a call's start and again at its end).
 		const earlier = (): boolean => visited.current !== undefined && seq < visited.current.seq;
 		const settle = async <T>(call: (context: Context) => T | Promise<T>): Promise<Settled<T>> => {
-			out.current ??= new WeakMap();
-			const visits = out.current.get(owner) ?? new Map<number, number>();
-			out.current.set(owner, visits);
+			out.current ??= new Map();
+			const visits = out.current;
 			visits.set(seq, (visits.get(seq) ?? 0) + 1);
 			// A call of an earlier visit (a saved callback) sets nothing shown, at its start or its end: no render. One of a
 			// visit committed but not written yet (a child's layout effect runs before this hook's) is this visit's: only
@@ -120,10 +120,10 @@ export function useAction(of?: Owned): Action {
 		};
 		return {
 			run: <T>(call: (context: Context) => T | Promise<T>): Promise<Result<T>> =>
-				out.current?.get(owner)?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),
+				out.current?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),
 			overlap: settle,
 		};
-	}, [owner, seq, resource, store, errorText]);
+	}, [seq, resource, store, errorText]);
 	const pending = calls !== undefined && calls.running > 0;
 	const error = calls?.error;
 	return useMemo(() => ({ pending, error, ...members }), [pending, error, members]);

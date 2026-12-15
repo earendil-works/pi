@@ -1067,15 +1067,13 @@ describe("useAction's visits at a commit's edges, under StrictMode", () => {
 		const two = latest!.overlap(() => last.promise);
 		assert.deepEqual(await latest!.run(() => 0), { kind: "busy" });
 		await p.screen.findByText("pending true");
-		await (async () => {
-			const unmounted = Promise.withResolvers<void>();
-			function Away() {
-				useEffect(() => unmounted.resolve(), []);
-				return null;
-			}
-			p.render(<Away />);
-			await unmounted.promise;
-		})();
+		const unmounted = Promise.withResolvers<void>();
+		function Away() {
+			useEffect(() => unmounted.resolve(), []);
+			return null;
+		}
+		p.render(<Away />);
+		await unmounted.promise;
 		first.resolve(42);
 		assert.deepEqual(await one, { kind: "done", value: 42 });
 		store.drain();

@@ -798,8 +798,8 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction answers one run per visit and language (a row's callbacks stay)",
 		file: "src/api/v1/web/action.ts",
-		find: "\t}, [owner, seq, resource, store, errorText]);",
-		replace: "\t}, [owner, seq, resource, store, errorText, calls]);",
+		find: "\t}, [seq, resource, store, errorText]);",
+		replace: "\t}, [seq, resource, store, errorText, calls]);",
 		tests: ["test/action.test.tsx"],
 		fails: "run is one function across its own state's changes",
 	},
@@ -5278,7 +5278,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1793: run refuses a second call while one is out (busy)",
 		file: "src/api/v1/web/action.ts",
-		find: "out.current?.get(owner)?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),",
+		find: "out.current?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),",
 		replace: "settle(call),",
 		tests: ["test/action.test.tsx"],
 		fails: "a second call while one is out is busy",
@@ -5288,7 +5288,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/action.ts",
 		find: "\t\t\toverlap: settle,",
 		replace:
-			"\t\t\toverlap: <T>(call: (context: Context) => T | Promise<T>) => (out.current?.get(owner)?.has(seq) === true ? Promise.resolve(BUSY) : settle(call)),",
+			"\t\t\toverlap: <T>(call: (context: Context) => T | Promise<T>) => (out.current?.has(seq) === true ? Promise.resolve(BUSY) : settle(call)),",
 		tests: ["test/action.test.tsx"],
 		fails: "overlap ran both: never busy",
 	},
