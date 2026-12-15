@@ -65,7 +65,10 @@ export type ModelPickerProps = {
 
 /** What a placing view can do with a picker that can change the choice. */
 export type ModelPickerHandle = {
-	/** Opens the model's list, as a press of its trigger does (its popover). */
+	/**
+	 * Opens the model's list as a press of its trigger does (its popover); on a touch screen as a tap does, its search
+	 * not focused (it would raise the keyboard).
+	 */
 	readonly open: () => void;
 };
 

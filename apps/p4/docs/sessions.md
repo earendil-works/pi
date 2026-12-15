@@ -290,41 +290,50 @@ press and a release once there.
   `check` over the mentions plugin's `Mentions` (held beside the feed: the same worker, never a start of its own).
   Renders nothing without Send, and nothing while A or the choice loads; a refused or failed A or choice says so where
   the composer goes. A pick and a send go out at once, unordered: a send right after a pick may go to the previous
-  model. No model to answer (none offered here, or the chosen model not offered: `useModelNotice`) is said above the
-  field; so is an archived subagent's "Sending restores this subagent" to a reader with Archive (whose send calls
-  `archiveAgent` first; without Archive, no composer there). At the footer's end the conversation's
-  figures (`ConversationFigures`, `figures.tsx`), always there, in tertiary text with tabular figures, 16px apart (8px
-  in a narrow composer): how full the context is (Elanor's `Meter`, 48px, 32px narrow, grey until it warns, and
-  "9.3K/128K" against the chosen model's `contextWindow`; a narrow composer leaves "/128K" out), the newest request's
-  cache hit rate ("CH 99%") and what the conversation cost in whole dollars ("$0", "<$1", "$12"); empty before the
-  first answer ("0/128K", "CH –", "$0"), a skeleton while one loads (and while the view isn't current: a failed one,
-  which the transcript says). Each opens an Elanor `Popover` with the figure in
-  detail (a bar of its parts, a row per part). They are derived on the page from committed state only
+  model. No model to answer is said above the field, Elanor's warning `Notice` in the composer's `header`, announced
+  only when it starts while the person watches: none offered here, or the chosen model not offered (`useModelNotice`,
+  the providers' words), or none chosen while some is offered ("No model is chosen", the transcript's); with Choose
+  model (it opens the footer's picker) for a reader with Configure while some model is offered, which on a touch screen
+  takes the focus out of the text first (the keyboard goes down, the footer and its picker come back), the picker
+  opening as a tap opens it, its search not focused. So is an archived subagent's "Sending restores this subagent" to a
+  reader with Archive (whose send calls `archiveAgent` first; without Archive, no composer there), and the models' hold
+  refused or failed, its words. At the footer's end the conversation's figures (`ConversationFigures`, `figures.tsx`),
+  always there, in tertiary text with tabular figures, 16px apart (8px in a narrow composer): how full the context is
+  (Elanor's `Meter`, 48px, 32px narrow, grey until it warns, and "9.3K/128K" against the chosen model's `contextWindow`;
+  a narrow composer leaves "/128K" out), the newest request's cache hit rate ("CH 99%") and what the conversation cost
+  in whole dollars ("$0", "<$1", "$12"); empty before the first answer ("0/128K", "CH –", "$0"), a skeleton while one
+  loads (and while the view isn't current: a failed one, which the transcript says). Each opens an Elanor `Popover` with
+  the figure in detail (a bar of its parts, a row per part). They are derived on the page from committed state only
   (`conversation-figures.ts`), so they render once per commit, never per token: the context's size as Durable's
-  `estimateContext` measures it (the newest answer's `usage` after the newest compaction, plus pi-ai's estimate of
-  what came after it, counted on the page, a mention's emptied expansion as the size it held; "–" while that answer is
+  `estimateContext` measures it (the newest answer's `usage` after the newest compaction, plus pi-ai's estimate of what
+  came after it, counted on the page, a mention's emptied expansion as the size it held; "–" while that answer is
   further back than the loaded entries: the size waits for the reader's earlier pages, never counts the loaded part as
-  all of it), the cache split and the
-  last answer's cost from the newest answer's `usage` (also across a compaction), the conversation's spend from its
-  ledger `docs["pi.usage"]` (Durable's `UsageState`; this conversation's own, not its subagents'), summed once per
-  ledger. The context's split
-  into system prompt and tools needs estimates only the worker can make (the prompt sections and tool
-  definitions a request sends): not shown.
+  all of it), the cache split and the last answer's cost from the newest answer's `usage` (also across a compaction),
+  the conversation's spend from its ledger `docs["pi.usage"]` (Durable's `UsageState`; this conversation's own, not its
+  subagents'), summed once per ledger. The context's split into system prompt and tools needs estimates only the worker
+  can make (the prompt sections and tool definitions a request sends): not shown.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
   triggers; target §18). `send(parts, whenBusy, ctx)` says how the message reaches an agent that works: Send and Enter
-  steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session (`where.session`)
-  a right click or a long press on Send opens its menu (`send-menu.tsx`, Max's Composer spec), Steer and Queue with
-  their keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device
-  across page loads: its words are the transcript's stored page slot `draft` (`draft.ts`, `evict: "last"`: a full
-  storage gives up every layout and width before them), the failure, the sends put back and the send count a page
-  slot beside it; a stored draft the chips' schema refuses (an older shape) is dropped, and storage that can't keep
-  the words (refused, or full even then) shows "This draft can't be saved on this device". `state` (`{ text, live }`) is a warning
-  without a × above the field while it is given; `notice` an event with a ×. Files from the browser (pasted, dropped,
-  picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into the
-  composer's workspace's uploads folder on the conversation's machine, and on a new-session screen, before any session,
-  on the machine the new session will work on): each an upload chip at the caret at once, uploading at once
-  (`uploads.ts`: how each goes is data in a page slot per draft beside the draft's, so an upload goes on while the
-  composer is away and lands into the draft), its mention in place once landed; files over 25 MB left out and failures said above the field
+  steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session (`where.session`) a
+  right click or a long press on Send opens its menu (`send-menu.tsx`, Max's Composer spec), Steer and Queue with their
+  keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
+  loads: its words are the transcript's stored page slot `draft` (`draft.ts`, `evict: "last"`: a full storage gives up
+  every layout and width before them), the failure, the sends put back and the send count a page slot beside it; a
+  stored draft the chips' schema refuses (an older shape) is dropped, and storage that can't keep the words (refused, or
+  full even then) shows "This draft can't be saved on this device". `header` is what the placing view shows above the
+  field, in Elanor's `Composer.Header` before the composer's own notices (its notices among it, Elanor's `Notice`s; the
+  placing view memoizes it); `notice` an event with a × after it. It fills its place; `--transcript-composer-hang: 1`
+  there hangs its field out by its text inset (Elanor's `--composer-hang`), so its text and the footer's line up with
+  the content around it (`composer.module.css`). With the field focused on a device worked by touch alone (the on-screen
+  keyboard up) the footer hides, but for the parts' buttons in it, which are pressed while writing. A press of a control
+  inside the composer (a part's button, a notice's ×, Retry or action, a control in `header`) keeps the focus in the
+  text, so the keyboard stays up and nothing moves under the tap (a notice's text still selects with the mouse); the
+  footer comes back at once when the field loses the focus. Files from the browser (pasted, dropped, picked with Attach)
+  go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into the composer's workspace's
+  uploads folder on the conversation's machine, and on a new-session screen, before any session, on the machine the new
+  session will work on): each an upload chip at the caret at once, uploading at once (`uploads.ts`: how each goes is
+  data in a page slot per draft beside the draft's, so an upload goes on while the composer is away and lands into the
+  draft), its mention in place once landed; files over 25 MB left out and failures said above the field
   (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under way leaves the field
   and goes once they landed (one failing puts it back where it was sent, without taking the focus); one holding an
   upload the code before a plugin reload started sends nothing and says to wait or remove it. Upload chips are never

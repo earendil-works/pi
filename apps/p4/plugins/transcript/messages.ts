@@ -133,6 +133,10 @@ export const messages = transcriptPlugin.messages({
 		message: "Message",
 		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
+		// Above the composer's field while some model is offered here and none is chosen.
+		noModelChosen: "No model is chosen",
+		// The action of the notice above the composer while no model answers: it opens the model picker.
+		chooseModel: "Choose model",
 		// Above an archived subagent's composer: a send brings it back.
 		restoresSubagent: "Sending restores this subagent",
 		send: "Send",

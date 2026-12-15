@@ -9,7 +9,7 @@
 // It holds the same feed as the transcript. The field's `check` over the conversation's `Mentions` is held only while
 // the feed is held with Send, so asking never starts a worker the feed hadn't.
 
-import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
+import { Composer as ElanorComposer, Notice } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, uuidv7 } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
@@ -30,6 +30,7 @@ import {
 } from "@earendil-works/p4/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import {
+	type ReactNode,
 	type RefObject,
 	useCallback,
 	useImperativeHandle,
@@ -109,23 +110,32 @@ function Wired(
 	const choice = useModelChoice(saved, setter, models);
 	// The choice loads with the agent thing: until then, as the models loading.
 	const shownModels = saved === undefined ? undefined : models;
-	const noModel = useModelNotice(shownModels, choice.chosen);
+	const { t } = useMessages(messages);
+	// Some model offered here to choose: the providers' rule (`modelOffer(models, null) !== "none"`), which their page
+	// contract doesn't export.
+	const modelsOffered = shownModels?.some((row) => row.models.length !== 0) === true;
+	// No model to answer: none offered or the choice gone (the providers' words), or none chosen while some is offered.
+	const unanswered = useModelNotice(shownModels, choice.chosen);
+	const noModel = unanswered ?? (modelsOffered && choice.chosen === null ? t("noModelChosen") : undefined);
 	// Announced only when it starts while the person watches: one there as the models and the choice arrive is no news.
 	const [answering, setAnswering] = useState(false);
 	if (!answering && models !== undefined && choice.chosen !== undefined && noModel === undefined) setAnswering(true);
-	const { t } = useMessages(messages);
 	// A subagent's composer names it: its registry name.
 	const name = known?.name ?? undefined;
-	// An archived subagent's note first: a send restores it before anything answers.
-	const state =
-		restore?.kind === "archived"
-			? { text: t("restoresSubagent"), live: false }
-			: unoffered !== undefined
-				? { text: unoffered, live: false }
-				: noModel !== undefined
-					? { text: noModel, live: answering }
-					: undefined;
 	const picker = useRef<ModelPickerHandle>(null);
+	// Above the field, one state: an archived subagent's note first (a send restores it before anything answers), then
+	// the models refused or failed, then why no model answers, with Choose model for a reader who can change the choice
+	// while some model is offered (none offered: nothing to choose). Each keyed by its words, so new words are a new
+	// notice, announced when live.
+	const restores = restore?.kind === "archived";
+	const choosable = setter !== undefined && modelsOffered;
+	const header = useMemo(() => {
+		if (restores) return <StateNotice key="archived" live={false} text={t("restoresSubagent")} />;
+		if (unoffered !== undefined) return <StateNotice key={unoffered} live={false} text={unoffered} />;
+		if (noModel === undefined) return undefined;
+		const action = choosable ? <ChooseModel picker={picker} /> : undefined;
+		return <StateNotice action={action} key={noModel} live={answering} text={noModel} />;
+	}, [restores, unoffered, noModel, answering, choosable, t]);
 	const field = useRef<ComposerHandle>(null);
 	useImperativeHandle(
 		props.ref,
@@ -191,9 +201,40 @@ function Wired(
 			footer={footer}
 			notice={choice.notice}
 			placeholder={name === undefined ? undefined : t("placeholderTo", name)}
-			state={state}
+			header={header}
 			ref={field}
 		/>
+	);
+}
+
+/** A state above the composer's field: Elanor's warning notice without a ×, announced when `live`, with `action`. */
+function StateNotice(props: { readonly text: string; readonly live: boolean; readonly action?: ReactNode }) {
+	return (
+		<Notice.Root data-composer-state="" live={props.live} semantic="warning">
+			<Notice.Icon />
+			<Notice.Title>{props.text}</Notice.Title>
+			{props.action === undefined ? null : <Notice.Actions>{props.action}</Notice.Actions>}
+		</Notice.Root>
+	);
+}
+
+/**
+ * The no-model notice's action: opens the footer's model picker. On a touch screen the field gives up the focus first:
+ * the press kept it in the text (the composer's `keepFocusOnControls`), and the footer, with the picker, shows only
+ * while the keyboard is down.
+ */
+function ChooseModel({ picker }: { readonly picker: RefObject<ModelPickerHandle | null> }) {
+	const { t } = useMessages(messages);
+	const actions = ElanorComposer.useActions();
+	const touch = useTouch();
+	const choose = () => {
+		if (touch) actions.blur();
+		picker.current?.open();
+	};
+	return (
+		<Notice.Action data-composer-state-action="" onClick={choose}>
+			{t("chooseModel")}
+		</Notice.Action>
 	);
 }
 

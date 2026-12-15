@@ -3,7 +3,8 @@
 // A send empties the field at once, so one can go on writing; a refused one comes back, chips and all, before what was
 // written since. A send holding uploads under way leaves the field at once and goes once they landed; one holding a
 // failed upload sends nothing. The draft is per person and draft key; a reload of the plugin or the page keeps it.
-// A press on a control in its notices keeps the focus in the text (a phone's keyboard stays up).
+// A press on a control above the field (a notice's, the placing view's header's) keeps the focus in the text (a phone's
+// keyboard stays up).
 
 import {
 	Composer,
@@ -195,12 +196,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		store.dismiss();
 		focusText();
 	}, [store, focusText]);
-	// The placing view's notice and state by their fields: a new object of the same words renders nothing; the
-	// notice's `onClose` read when its × is pressed.
-	const { footer, where, placeholder } = props;
+	// The placing view's notice by its fields: a new object of the same words renders nothing; its `onClose` read when
+	// its × is pressed.
+	const { footer, header, where, placeholder } = props;
 	const noticeText = props.notice?.text;
-	const stateText = props.state?.text;
-	const stateLive = props.state?.live;
 	const closeNotice = useCallback(() => {
 		latest.current.props.notice?.onClose();
 		focusText();
@@ -268,12 +267,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					{/* A press on a notice's ×, Retry or action keeps the focus in the text: a phone's keyboard stays up, and
 					    nothing moves under the tap. */}
 					<Composer.Header className={styles.notices} onMouseDown={keepFocusOnControls}>
-						{stateText === undefined ? null : (
-							<Notice.Root data-composer-state="" key={stateText} live={stateLive} semantic="warning">
-								<Notice.Icon />
-								<Notice.Title>{stateText}</Notice.Title>
-							</Notice.Root>
-						)}
+						{header}
 						{noticeText === undefined ? null : <EventNotice onClose={closeNotice} text={noticeText} />}
 						<DraftNotices onClose={onClose} store={store} />
 						<UploadNotices focus={focusText} uploads={uploads} />
@@ -295,10 +289,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			footer,
 			footed,
 			footers,
+			header,
 			noticeText,
 			closeNotice,
-			stateText,
-			stateLive,
 			suggestions,
 			store,
 			stoppable,

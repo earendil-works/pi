@@ -118,6 +118,8 @@ export const catalog = {
 		message: "Nachricht",
 		placeholder: "Nachricht an Pi…",
 		placeholderTo: (name: string) => `Nachricht an ${name}…`,
+		noModelChosen: "Kein Modell ausgewählt",
+		chooseModel: "Modell auswählen",
 		restoresSubagent: "Senden stellt diesen Subagenten wieder her",
 		send: "Senden",
 		steer: "Steuern",

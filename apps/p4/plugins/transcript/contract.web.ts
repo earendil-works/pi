@@ -149,16 +149,17 @@ export type ComposerProps = {
 		  ) => Promise<readonly MentionAvailability[]>)
 		| undefined;
 	/**
-	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
-	 * its × and the next send call `onClose` (read when called: a new function renders nothing).
+	 * An event notice from the placing view (a refused model pick), shown above the field after `header` and before the
+	 * draft's notices; its × and the next send call `onClose` (read when called: a new function renders nothing).
 	 */
 	readonly notice?: { readonly text: string; readonly onClose: () => void } | undefined;
 	/**
-	 * A state from the placing view (no model to answer here), shown above the field first, a warning without a ×,
-	 * while it is given; `live` when it started while the person watched (it is announced then), not when it was there
-	 * as the placing view's data arrived.
+	 * What the placing view shows above the field, in Elanor's `Composer.Header` before the composer's own notices: its
+	 * notices among it (Elanor's `Notice`s: a state such as no model to answer, a warning without a ×, its action a
+	 * `Notice.Action`). A press on a control in it keeps the focus in the text, as in the composer's own. Memoize it: a
+	 * new element renders the composer's root again.
 	 */
-	readonly state?: { readonly text: string; readonly live: boolean } | undefined;
+	readonly header?: ReactNode;
 	/**
 	 * Items for the row below the field that are not sent (model pickers, figures). Memoize it: a new element renders
 	 * the composer's root again.

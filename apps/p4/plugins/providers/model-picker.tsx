@@ -1,8 +1,8 @@
 // The model picker (target §18; its token `ModelPicker` in `/v1/web/providers`), the one wherever a model is chosen.
 // Built on Elanor's `SearchableDropdown` and `Dropdown` as they are. A provider is named by its own name (its row's
 // `name`: "Personal Radius" and "Radius" apart, though both are Radius). The search takes the focus as the model's list
-// opens, except on a touch screen, where it would raise the keyboard. A ghost trigger has no ▾ (Max's Composer spec,
-// its footer's pickers): its fill under the pointer says it is a control.
+// opens, except on a touch screen, where it would raise the keyboard (opened by a tap or from code alike). A ghost
+// trigger has no ▾ (Max's Composer spec, its footer's pickers): its fill under the pointer says it is a control.
 
 import {
 	Button,
@@ -354,9 +354,12 @@ function triggerLook(variant: ModelPickerVariant) {
 		: ({ variant: "ghost", density: "compact" } as const);
 }
 
+/** A touch screen: where an open from code opens the model's list as a tap does, the search not focused. */
+const TOUCH = "(pointer: coarse)";
+
 /**
- * The model's trigger and its list, a popover with the search on top; `handle` opens it from elsewhere. With no models
- * the list says so, offering a model provider's add sheet at `addProvidersAt`.
+ * The model's trigger and its list, a popover with the search on top; `handle` opens it from elsewhere (on a touch
+ * screen as a tap does). With no models the list says so, offering a model provider's add sheet at `addProvidersAt`.
  */
 function PickModel({
 	models,
@@ -389,11 +392,17 @@ function PickModel({
 			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
 		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerLabel));
 	});
+	// Base UI reads the pointer that pressed the trigger: after a tap it focuses the popup and keeps the focus there, so
+	// the search, and with it a touch screen's keyboard, stays down. An open from code (the handle: a composer's Choose
+	// model) has no press, and Base UI focuses the search; on a touch screen it opens as a tap does instead. Set by each
+	// open.
+	const [asTap, setAsTap] = useState(false);
 	// Opened from elsewhere, as its trigger's press opens it.
 	useImperativeHandle(
 		handle,
 		() => ({
 			open: () => {
+				setAsTap(matchMedia(TOUCH).matches);
 				opened();
 				popup.onOpenChange(true);
 			},
@@ -427,7 +436,11 @@ function PickModel({
 				{...root}
 				open={popup.open}
 				onOpenChange={(open, details) => {
-					if (open) opened();
+					// Base UI's own open: its rule for the pointer that opened it.
+					if (open) {
+						setAsTap(false);
+						opened();
+					}
 					popup.onOpenChange(open);
 					if (!open) focus.closed(details.reason);
 				}}
@@ -447,6 +460,10 @@ function PickModel({
 							aria-label={t("chooseModel")}
 							data-providers-models=""
 							finalFocus={focus.finalFocus}
+							initialFocus={asTap ? focus.popup : undefined}
+							// Base UI moves a focus on the popup into the search unless a tap opened it, and no prop tells it an
+							// open from code counts as one: its escape hatch.
+							onFocus={asTap ? (event) => event.preventBaseUIHandler() : undefined}
 							ref={focus.popup}
 						>
 							<ModelList {...shown} add={add} none={none} offered={offered} />
