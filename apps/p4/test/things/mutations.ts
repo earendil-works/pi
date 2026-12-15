@@ -3441,18 +3441,21 @@ const PEOPLE: readonly Mutation[] = [
 	},
 ];
 
+/** The agents' `archive` and `restore` tools (`archive-tool.ts`, `parent-move.ts`). */
+const ARCHIVE_TOOL = "plugins/harness/test/archive-tool.test.ts";
+
 const REMOVE: readonly Mutation[] = [
 	{
 		rule: "remove never takes the agents' own session or a place above it",
-		file: "plugins/harness/remove-tool.ts",
-		find: '\tif (own?.kind === "ready" && own.path.some((row) => row.workspace === workspace)) throw ownPath();\n',
+		file: "plugins/harness/parent-move.ts",
+		find: '\tif (own?.kind === "ready" && own.path.some((row) => row.workspace === workspace)) throw ownPath(act);\n',
 		replace: "",
 		tests: ["plugins/harness/test/remove-tool.test.ts"],
 	},
 	{
 		rule: "remove needs the Move tick where the thing lives",
 		file: "plugins/harness/remove-tool.ts",
-		find: "\tif (move === undefined) throw mayNotRemove(thing);\n",
+		find: '\tif (move === undefined) throw mayNot("remove", thing);\n',
 		replace: "",
 		tests: ["plugins/harness/test/remove-tool.test.ts"],
 	},
@@ -3462,6 +3465,33 @@ const REMOVE: readonly Mutation[] = [
 		find: 'answer.placement !== "here" || ',
 		replace: "",
 		tests: ["plugins/harness/test/remove-tool.test.ts"],
+	},
+];
+
+const ARCHIVE: readonly Mutation[] = [
+	{
+		rule: "archive never takes the agents' own session or a place above it",
+		file: "plugins/harness/parent-move.ts",
+		find: '\tif (own?.kind === "ready" && own.path.some((row) => row.workspace === workspace)) throw ownPath(act);\n',
+		replace: "",
+		tests: [ARCHIVE_TOOL],
+		// Archiving its own session ends the script's worker: the script fails before the case's assertion.
+	},
+	{
+		rule: "archive and restore need Move in the workspace's parent",
+		file: "plugins/harness/parent-move.ts",
+		find: "\tif (move === undefined) throw mayNot(act, target);\n",
+		replace: "",
+		tests: [ARCHIVE_TOOL],
+		fails: "archiving without Move at the parent refused",
+	},
+	{
+		rule: "an archived workspace's place is found only where an archive list shows it",
+		file: "src/things/list-objects.ts",
+		find: "([found]) => (found.length === 0 ? DENIED : PRESENT)",
+		replace: "() => PRESENT",
+		tests: ["test/things/archived-lists.test.ts", ARCHIVE_TOOL],
+		fails: "an archived workspace's place only where an archive list shows it",
 	},
 ];
 
@@ -7519,6 +7549,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...OPEN,
 	...RENAME,
 	...REMOVE,
+	...ARCHIVE,
 	...PEOPLE,
 	{
 		rule: "the where line shown last stays on a cold worker (kv-audit F3)",

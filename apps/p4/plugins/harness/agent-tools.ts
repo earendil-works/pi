@@ -7,7 +7,8 @@
 // `workspaces` the places they have a role in, each with that role and its path, and the ancestors of those places
 // where they have none, inert (named, nothing else); `open` shows a thing to the person who started the turn
 // (`open-tool.ts`); `rename` renames the session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing
-// or a workspace (`remove-tool.ts`); the section `where` says where the session is and what the agents may make there
+// or a workspace (`remove-tool.ts`); `archive` and `restore` archive a workspace and bring it back (`archive-tool.ts`);
+// the section `where` says where the session is and what the agents may make there
 // with a make tool the model can use. Every field of an answer is described in its schema
 // (`described`): code mode shows the descriptions beside the fields' types. Each tool reads its lists once, as the
 // agents, in its call scope (`chord`): nothing stays followed after the call (`replay: "safe"`). `things` names each
@@ -68,6 +69,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
+import { archiveTool, restoreTool } from "./archive-tool.ts";
 import { HarnessPlugins, SessionHarness, shownText } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, type CodeModeTool, defineTool } from "./harness-part.ts";
@@ -199,9 +201,17 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 					description:
 						"What you can reach: things here and from above, and the workspaces you have a role in; " +
 						"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
-						"place or a thing.",
+						"place or a thing; archiving and restoring a place.",
 				},
-				tools: [things(session), workspaces(), openTool(session), renameTool(session), removeTool(session)],
+				tools: [
+					things(session),
+					workspaces(),
+					openTool(session),
+					renameTool(session),
+					removeTool(session),
+					archiveTool(session),
+					restoreTool(),
+				],
 				// Until the session's path has come (a cold worker's first moments) the line the model read last stays (none
 				// at a conversation's very first request): never a render error, never a section dropped and added again.
 				sections: [

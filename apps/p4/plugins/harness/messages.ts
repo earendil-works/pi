@@ -7,6 +7,9 @@ import { harnessPlugin } from "./plugin.ts";
 export const messages = harnessPlugin.messages({
 	en: {
 		workEnded: "This session's work ended: it was archived or removed.",
+		cardArchivedPlace: "Archived a place",
+		cardArchivedTimes: (count: number) => (count === 1 ? "Archived one" : `Archived ${count}`),
+		cardArchiving: "Archiving",
 		cardHandoff: "Context handoff",
 		cardHandingOff: "Handing off context",
 		cardHandoffTimes: (count: number) => (count === 1 ? "Context handoff" : `${count} context handoffs`),
@@ -19,6 +22,9 @@ export const messages = harnessPlugin.messages({
 		cardRenamed: "Renamed to",
 		cardRenamedTimes: (count: number) => (count === 1 ? "Renamed once" : `Renamed ${count} times`),
 		cardRenaming: "Renaming to",
+		cardRestoredPlace: "Restored a place",
+		cardRestoredTimes: (count: number) => (count === 1 ? "Restored one" : `Restored ${count}`),
+		cardRestoring: "Restoring",
 		cardShowed: "Showed a thing",
 		cardShowedSomething: "Showed something",
 		cardShowedThings: (count: number) => (count === 1 ? "Showed a thing" : `Showed ${count} things`),

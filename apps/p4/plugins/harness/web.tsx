@@ -2,6 +2,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
+import { ARCHIVE_CARD, ARCHIVE_TOOL, RESTORE_CARD, RESTORE_TOOL } from "./archive-card.ts";
 import { HANDOFF_CARD } from "./handoff-card.ts";
 import { messages } from "./messages.ts";
 import { OPEN_CARD } from "./open-card.tsx";
@@ -16,4 +17,6 @@ export default defineFacet((_host, self) => {
 	toolCard(self, OPEN_TOOL, OPEN_CARD);
 	toolCard(self, RENAME_TOOL, RENAME_CARD);
 	toolCard(self, REMOVE_TOOL, REMOVE_CARD);
+	toolCard(self, ARCHIVE_TOOL, ARCHIVE_CARD);
+	toolCard(self, RESTORE_TOOL, RESTORE_CARD);
 });

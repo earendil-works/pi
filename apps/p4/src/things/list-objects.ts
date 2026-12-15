@@ -9,15 +9,17 @@
 // agents offered for the query `search` set last (`picker.ts`), the archive list read from the store
 // (`archived-lists.ts`), a page at a time. And `Locate`, a keyed answer followed the same way (one source object per
 // target and caller), whose admission is its answer: denied wherever no list would show the target; `ThingPlace` the
-// same, where one thing lives for a caller let in on it there. The owners' All people also carries their acts on a
+// same, where one thing lives for a caller let in on it there; `ArchivedPlace` where one archived workspace would come
+// back, read from the store as the archive list is, for a caller an archive list would show it to. The owners' All people also carries their acts on a
 // person (the store's writes, which check the caller and the person again at their turn).
 
 import {
 	type Admission,
 	type AdmitSelf,
 	AllPeople,
-	type ArchivedRow,
+	ArchivedRow,
 	allow,
+	arr,
 	bool,
 	CallerKey,
 	type Context,
@@ -52,6 +54,7 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { ArchivedSource } from "./archived-lists.ts";
+import { ArchivedPlace } from "./archived-place.ts";
 import { callerOfKey, callerOfPrincipal } from "./callers.ts";
 import {
 	type AccessHandle,
@@ -251,6 +254,7 @@ const InheritedValue = thingsPlugin.local("inherited-value", {
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	servePlace(host);
+	serveArchivedPlace(host);
 	serveTargetNames(host);
 	serveArchived(host);
 	serveRolePlaces(host);
@@ -389,7 +393,7 @@ function serveArchived(host: FacetHost<P4Principal>): void {
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
 		// The admission lets in persons and agents only.
-		const source = { workspace, caller: callerOfKey(caller) as ArchivedSource["caller"] };
+		const source = { kind: "below", workspace, caller: callerOfKey(caller) as ArchivedSource["caller"] } as const;
 		return {
 			rows: self.ordered<ArchivedRow>((observer, ctx) =>
 				attachToWorld(
@@ -633,6 +637,58 @@ function servePlace(host: FacetHost<P4Principal>): void {
 
 /** `ThingPlace`'s state for a denied answer: no place (see `servePlace`). */
 const NOWHERE = "" as WorkspaceId;
+
+/** Where one archived workspace would come back for one caller (`ArchivedPlace`): its row, or none, read whole. */
+const ArchivedPlaced = thingsPlugin.local("archived-placed", {
+	version: 1,
+	params: { workspace: WorkspaceId, callerKey: CallerKey },
+	members: { rows: arr(ArchivedRow) },
+});
+
+/**
+ * Serves `ArchivedPlace` on `host` over its source object `ArchivedPlaced` (`World.attachArchived` of one workspace),
+ * admitted while it finds the workspace's row (one `denied` for every other case), its state the row's parent and name.
+ */
+function serveArchivedPlace(host: FacetHost<P4Principal>): void {
+	host.serve(ArchivedPlaced, ({ workspace, callerKey: caller }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		// The admission lets in persons and agents only.
+		const source = { kind: "one", workspace, caller: callerOfKey(caller) as ArchivedSource["caller"] } as const;
+		return {
+			rows: self.follow<ArchivedRow[]>((observer, ctx) =>
+				attachToWorld(
+					handles,
+					// Told arrays are never changed (each read makes a new one).
+					async (handle) =>
+						(await handle.archived(source, observer, ctx)) as FollowAttachment<ArchivedRow[]> | undefined,
+					ctx,
+				),
+			),
+		};
+	});
+	host.serve(
+		ArchivedPlace,
+		({ workspace }, principal, _admitted, self) => {
+			const { rows } = self.get(ArchivedPlaced, { workspace, callerKey: callerKey(principal) });
+			// A denied holder sees `NOWHERE` and no name in the frame that denies it, never its parent.
+			return {
+				parent: self.derive([rows], ([found]) => found[0]?.parent ?? NOWHERE),
+				name: self.derive([rows], ([found]) => found[0]?.name ?? ""),
+			};
+		},
+		{
+			admit: ({ workspace }, principal, self) =>
+				principal.kind === "server"
+					? constant(NOT_A_PARTY)
+					: self.derive(
+							[self.get(ArchivedPlaced, { workspace, callerKey: callerKey(principal) }).rows],
+							([found]) => (found.length === 0 ? DENIED : PRESENT),
+						),
+		},
+	);
+}
 
 /**
  * A source's rows: the World's list `source` names, followed through the store's handle; a store that ended (its next

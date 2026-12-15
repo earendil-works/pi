@@ -680,9 +680,9 @@ export class World {
 	}
 
 	/**
-	 * Attaches `observer` to archive list `source` (`archived-lists.ts`; `""`: Pi's): read at the store's turn now, and
-	 * again after the batch of every commit that reaches it (a `self.tx` can't run inside a commit's publication, Chord
-	 * §10), told whole; reads queue on the store's line, so they finish in commit order and the last told is the newest.
+	 * Attaches `observer` to archive list `source`, or one archived workspace's place (`archived-lists.ts`; `""`: Pi's):
+	 * read at the store's turn now, and again after the batch of every commit that reaches it (a `self.tx` can't run
+	 * inside a commit's publication, Chord §10), told whole; reads queue on the store's line, so they finish in commit order and the last told is the newest.
 	 * Holds its reader's paths to presence while attached (where they are inert). `undefined` once closed.
 	 */
 	async attachArchived(
@@ -690,18 +690,20 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<readonly ArchivedRow[]> | undefined> {
 		if (!this.open) return undefined;
-		const { caller } = source;
-		const workspace = this.#resolved(source.workspace);
+		const { kind, caller } = source;
+		const workspace = kind === "below" ? this.#resolved(source.workspace) : source.workspace;
 		const paths = this.#paths.hold(caller);
 		const watch: ArchivedWatch = {
-			workspace,
+			// One archived workspace's place is filed at Pi: an archive-family write anywhere may change it (held for a
+			// call, never for long).
+			workspace: kind === "below" ? workspace : this.pi,
 			person: caller.kind === "person" ? caller.person : undefined,
 			parties: partyKeysOf(this.rules.who(caller)),
 			depends: new Set(),
 			ask: () => this.#askArchived(list),
 		};
 		const list: ArchivedList = {
-			source: { workspace, caller, onPath: paths.has },
+			source: { kind, workspace, caller, onPath: paths.has },
 			watch,
 			observer,
 			attached: true,

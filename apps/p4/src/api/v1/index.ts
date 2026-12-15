@@ -520,6 +520,7 @@ export {
 	SIGN_OUT_PATH,
 	TOKEN_PROTOCOL,
 } from "../../app.ts";
+export { ArchivedPlace } from "../../things/archived-place.ts";
 // Which version of a kind a holder binds (the sessions plugin's holding, the secrets plugin's vault lookup).
 export {
 	type Advertised,
