@@ -72,7 +72,8 @@
                       "type": {
                         "type": "string",
                         "const": "chat",
-                        "description": "Model type. Omitted means \"chat\"."
+                        "default": "chat",
+                        "description": "A chat model."
                       },
                       "id": {
                         "type": "string",
@@ -377,7 +378,8 @@
                         "type": {
                           "type": "string",
                           "const": "chat",
-                          "description": "Type of the model to change. Omitted means \"chat\"."
+                          "default": "chat",
+                          "description": "Changes the chat model with this ID."
                         },
                         "name": {
                           "type": "string",

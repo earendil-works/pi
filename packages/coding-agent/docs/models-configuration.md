@@ -33,7 +33,7 @@ The provider `api` applies to chat models. Image and decision models set `api` t
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"chat"` |  | Model type. Omitted means "chat". |
+| `type` | `"chat"` | `"chat"` | A chat model. |
 | `id` | string |  | Required. Model ID sent to the API. |
 | `name` | string |  | Display name, also matched by --model patterns. |
 | `api` | string |  | Overrides the provider api. |
@@ -123,7 +123,7 @@ Each `modelOverrides` key is the ID of a built-in or extension model. The entry'
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"chat"` |  | Type of the model to change. Omitted means "chat". |
+| `type` | `"chat"` | `"chat"` | Changes the chat model with this ID. |
 | `name` | string |  | Display name, also matched by --model patterns. |
 | `input` | `("text" \| "image")[]` |  |  |
 | `inputLimits` | [object](#input-limits) |  |  |

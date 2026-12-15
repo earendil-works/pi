@@ -77,7 +77,7 @@ const NonChatApiSchema = Type.Optional(
 );
 
 const ChatModelDefinitionSchema = Type.Object({
-	type: Type.Optional(Type.Literal("chat", { description: 'Model type. Omitted means "chat".' })),
+	type: Type.Optional(Type.Literal("chat", { default: "chat", description: "A chat model." })),
 	...ModelIdentityFields,
 	api: Type.Optional(Type.String({ minLength: 1, description: "Overrides the provider api." })),
 	...ModelDefinitionFields,
@@ -128,7 +128,7 @@ const ModelOverrideFields = {
 };
 
 const ChatModelOverrideSchema = Type.Object({
-	type: Type.Optional(Type.Literal("chat", { description: 'Type of the model to change. Omitted means "chat".' })),
+	type: Type.Optional(Type.Literal("chat", { default: "chat", description: "Changes the chat model with this ID." })),
 	...ModelOverrideFields,
 	reasoning: Type.Optional(Type.Boolean({ description: ModelFieldDescriptions.reasoning })),
 	thinkingLevelMap: Type.Optional(ThinkingLevelMapSchema),
