@@ -16,7 +16,7 @@
 // made and its conversation held with Send, they upload into the new session's uploads folder (`FilesAtSend`) and the
 // message goes with them. Their failing fails the first message as any failure after the make.
 
-import { Heading } from "@earendil-works/elanor-react";
+import { Heading, Notice } from "@earendil-works/elanor-react";
 import {
 	awaitWithContext,
 	type Context,
@@ -336,7 +336,19 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	// The composer's handle, for files dropped anywhere on the block.
 	const composer = useRef<ComposerHandle>(null);
 	const keptWords = t("sendsIntoKept");
-	const keptState = useMemo(() => ({ text: keptWords, live: true }), [keptWords]);
+	// While a session made by a failed first message is kept for the retry: a state above the field, a warning without
+	// a × (the composer's `header`).
+	const keptReady = kept.kind === "ready";
+	const header = useMemo(
+		() =>
+			keptReady ? (
+				<Notice.Root data-composer-state="" live semantic="warning">
+					<Notice.Icon />
+					<Notice.Title>{keptWords}</Notice.Title>
+				</Notice.Root>
+			) : undefined,
+		[keptReady, keptWords],
+	);
 	return (
 		<>
 			<AttachDrop to={composer}>
@@ -365,10 +377,10 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 					<Composer
 						draft={`start/${place}`}
 						footer={footer}
+						header={header}
 						location={kept.kind === "ready" ? kept.location : shownLocation}
 						ref={composer}
 						send={send}
-						state={kept.kind === "ready" ? keptState : undefined}
 						where={writes}
 					/>
 				</div>
