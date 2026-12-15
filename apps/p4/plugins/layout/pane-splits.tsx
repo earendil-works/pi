@@ -1,15 +1,16 @@
-// The pane layout from 48rem (`PaneLayout`): the host's whole tree, its splits side by side or stacked.
-// A group none of whose panes the host lists (or a split none of whose groups shows) takes no room, the shown children
-// sharing the split, so a divider always sits between two shown children of one of the host's splits and every key and
-// path is the host's.
+// The pane layout from 48rem (`PaneLayout`): the host's whole tree, its splits side by side or stacked. A group none of
+// whose panes the host lists (or a split none of whose groups shows) takes no room, the shown children sharing the
+// split, so a divider always sits between two shown children of one of the host's splits and every key and path is the
+// host's.
 //
 // Every change reaches the host as an edit by ids (`PaneEdit`), applied to its tree as it is then. A resize drag shows
 // live and hands the host one edit as it ends, so a host storing it writes once per drag and a pane added meanwhile
 // stays. A drag under way when the layout unmounts stops there, handing nothing.
 //
 // Every group has its band, also a group of one pane and a pane alone that can't close, so the layout always names what
-// it shows. Which group holds the focused pane shows only on its band, so a lone group has no mark of its own. Drops
-// land only on this layout's own groups, so a drag never crosses into a nested layout.
+// it shows; the host's end for the group (`groupEnd`) follows its tabs. Which group holds the focused pane shows only
+// on its band, so a lone group has no mark of its own. Drops land only on this layout's own groups, so a drag never
+// crosses into a nested layout.
 //
 // Each group's active pane is rendered at one place for the layout's life (a portal into its own element, which the
 // group's body holds), so a pane whose group moves in the tree keeps its mounted view and state; switching a group's
@@ -616,6 +617,7 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 			ref={section}
 		>
 			<TabBar
+				end={shared.props.groupEnd?.(group.paneGroup)}
 				inUse={activePane}
 				focused={focused}
 				group={group}

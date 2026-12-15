@@ -16,6 +16,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { waitFor } from "@testing-library/dom";
+import { addView } from "../../../test/coding-stand-ins.tsx";
 import { SUBAGENT_TOOL } from "../names.ts";
 import { HOSTS, type Host, type SubagentsWorld, subagentsStandIns } from "./subagents-stand-ins.tsx";
 
@@ -231,42 +232,42 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 		const { page, subagent } = w;
 		await present(`${host.root} [data-composer]`);
 		const reviewer = await subagent("reviewer");
-		const toggle = '[data-coding-side-toggle="pi.files.pane"]';
-		const pressed = () => document.querySelector(toggle)?.getAttribute("aria-pressed");
+		const files = "pi.files.pane";
+		/** Whether Files is open in the area shown (its chip in the strip). */
+		const open = () => document.querySelector(`[data-coding-chip="side:${files}"]`) !== null;
 		/** What the header offers, by its hooks: the same for main and a subagent. */
 		const offered = () =>
 			[
 				...document.querySelectorAll<HTMLElement>(
-					":is([data-coding-session-header], [data-title-bar]) :is([data-coding-header-item], [data-coding-side-toggle], [data-coding-settings-gear])",
+					":is([data-coding-session-header], [data-title-bar]) :is([data-coding-header-item], [data-coding-settings-gear])",
 				),
-			].map((e) => e.dataset.codingHeaderItem ?? e.dataset.codingSideToggle ?? "gear");
-		await present(toggle);
+			].map((e) => e.dataset.codingHeaderItem ?? "gear");
+		await present("[data-coding-add]");
 		const main = offered();
-		assert.ok(main.includes("pi.files.pane"), `Files among them: ${JSON.stringify(main)}`);
-		// Main's area: Files open over its transcript.
-		await page.user.click(await present(toggle));
+		// Main's area: Files open over its transcript, from the strip's "+".
+		await addView(page, files);
 		await waitFor(() => assert.ok(page.history.url.includes("/-/~side/pi.files.pane"), "Files open in main's area"));
-		await waitFor(() => assert.equal(pressed(), "true", "pressed"));
+		await waitFor(() => assert.ok(open(), "open"));
 		// The subagent's view (its report's sender, in the transcript under Files): one header, its breadcrumb; the same
 		// items; its own area, Files shut.
 		await page.user.click(await present(`${host.root} [data-transcript-sender-open="${reviewer}"]`));
 		await present(`${host.header} [data-subagent-title="${reviewer}"]`);
 		assert.equal(document.querySelectorAll(`${host.header} [data-coding-session-header]`).length, 1, "one header");
 		assert.deepEqual(offered(), main, "the same header items");
-		assert.equal(pressed(), "false", "its own area: Files shut");
+		assert.equal(open(), false, "its own area: Files shut");
 		// Files there opens in its own area: one step.
 		const moves = page.log.moves.length;
-		await page.user.click(await present(toggle));
+		await addView(page, files);
 		await waitFor(() =>
 			assert.ok(page.history.url.includes(`/-/~c/${reviewer}/~side/pi.files.pane`), "Files in the subagent's area"),
 		);
 		assert.deepEqual(movesSince(moves), ["push"], "one step");
 		// Back: its transcript, its Files still open in its area; ‹ to main: main's area as it was, Files open there.
 		page.back();
-		await waitFor(() => assert.equal(pressed(), "true", "its transcript, its Files still open in its area"));
+		await waitFor(() => assert.ok(open(), "its transcript, its Files still open in its area"));
 		assert.ok(page.history.url.endsWith(`/-/~c/${reviewer}?app=pi.coding.app`), "at the subagent's view");
 		await page.user.click(await present(`${host.header} [data-subagent-back]`));
 		await gone(`${host.header} [data-subagent-title]`);
-		await waitFor(() => assert.equal(pressed(), "true", "main's area as it was"));
+		await waitFor(() => assert.ok(open(), "main's area as it was"));
 	});
 });

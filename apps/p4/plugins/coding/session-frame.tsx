@@ -227,16 +227,14 @@ function FrameBody({
 					<SessionHeader
 						conversation={shown}
 						items={parts.header}
-						onToggle={moves.act.toggle}
-						open={moves.openParts}
 						session={session}
-						side={parts.toggles}
 						subagent={subagent}
 						things={moves.narrow ? undefined : thingsButton}
 					/>
 					<SessionArea
 						conversation={shown}
 						entries={parts.side}
+						menu={parts.menu}
 						moves={moves}
 						session={session}
 						stripEnd={thingsButton}

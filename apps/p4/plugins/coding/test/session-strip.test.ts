@@ -1,9 +1,10 @@
 // A session's area on a phone (`session-strip.tsx`; target §20 "The session frame"), from notes made in Deploy fix and
 // the cards of `test/plugins/coding-side`, in a browser: many views stay readable (each chip at least 88 px) in a row
-// that scrolls between Chat and Things · N, both pinned, the shown chip scrolled into view as it changes, and a view
-// opened unseen scrolled into view with its dot; the transcript hidden by the stylesheet while a view shows, shown
-// again with Chat. The strip's steps, chips and history moves on page stand-ins: `session-strip.stand-ins.test.tsx`
-// (ERNDL-1768). Shots at 400 px, with 1, 3 and 8 open views. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// that scrolls between Chat and the "+" with Things · N, all pinned, the shown chip scrolled into view as it changes,
+// and a view opened unseen scrolled into view with its dot; the transcript hidden by the stylesheet while a view shows,
+// shown again with Chat. The strip's steps, chips and history moves on page stand-ins:
+// `session-strip.stand-ins.test.tsx` (ERNDL-1768). Shots at 400 px, with 1, 3 and 8 open views. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -54,6 +55,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await page.browser.evaluate(inView(thingPane(things[7]!))), true, "the shown chip is in view");
 			assert.equal(await page.browser.evaluate(inView(CHAT)), true, "Chat pinned");
 			assert.equal(await visible(page, "[data-coding-strip] [data-coding-things]"), true, "Things · N pinned");
+			assert.equal(await visible(page, "[data-coding-strip] [data-coding-add]"), true, "the + pinned");
 			assert.equal(await visible(page, "[data-coding-area] [data-composer]"), false, "the transcript hidden");
 			// The shown view changes to the first one, out of sight at the row's start: its chip scrolls into view.
 			await page.browser.evaluate(

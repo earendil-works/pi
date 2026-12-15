@@ -1,7 +1,7 @@
 // p4's own page tests' tools (built-in plugins' tests and the base's; not public): the frame recorder and its gate
 // (`/v1/testing`'s `pageWorld` records with it too), every value an attribute takes, the history calls a page makes, a
-// target's address and the wait for it, a click on what is drawn for good, the looks a page can be drawn in, and a
-// component's browser runs on the things probe (`onPages`).
+// target's address and the wait for it, a click on what is drawn for good, a pick from a session area's "+" menu, the
+// looks a page can be drawn in, and a component's browser runs on the things probe (`onPages`).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -201,6 +201,15 @@ export async function press(w: { readonly page: Paged }, selector: string): Prom
 	})()`);
 	await w.page.browser.evaluate("delete window.__pressed");
 	await w.page.browser.click(selector);
+}
+
+/**
+ * Picks side entry `part` from a "+" menu of a session's area in the coding app: the "+" `add` finds (by default the
+ * first: a desktop's first group's, a phone's strip chip), then its item, each pressed once drawn for good.
+ */
+export async function addView(page: Paged, part: string, add = "[data-coding-add]"): Promise<void> {
+	await press({ page }, add);
+	await press({ page }, `[data-coding-add-menu] [data-coding-add-item='${part}']`);
 }
 
 /**

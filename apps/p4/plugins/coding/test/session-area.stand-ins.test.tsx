@@ -19,7 +19,7 @@ import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import type { PaneId } from "@earendil-works/p4/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
+import { addView, at, codingStandIns, DEPLOY_FIX, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
@@ -103,8 +103,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				context,
 			);
 			const inFrame = (session: SessionId, selector: string) => `[data-coding-session='${session}'] ${selector}`;
-			for (const session of [DEPLOY_FIX, second])
-				await present(inFrame(session, `[data-coding-side-toggle='${NOTES}']`));
+			for (const session of [DEPLOY_FIX, second]) await present(inFrame(session, "[data-coding-add]"));
 			// Each frame's header is its own: none of it goes to the window's title bar.
 			assert.ok(
 				document.querySelector("[data-title-bar] :is([data-coding-session-header], [data-title-bar-title])") ===
@@ -112,17 +111,18 @@ for (const viewport of [PHONE, DESKTOP]) {
 				"the frames' headers in the frames",
 			);
 			const since = page.log.moves.length;
-			await page.user.click(await present(inFrame(DEPLOY_FIX, `[data-coding-side-toggle='${NOTES}']`)));
+			await addView(page, NOTES, inFrame(DEPLOY_FIX, "[data-coding-add]"));
 			await present(inFrame(DEPLOY_FIX, "[data-side-entry='notes'][data-side-page='start']"));
 			assert.equal(placedFocus(DEPLOY_FIX), `side:${NOTES}`, "its entry focused");
 			assert.equal(placedFocus(second), TRANSCRIPT, "the other frame unmoved");
 			await page.user.click(await present(inFrame(DEPLOY_FIX, "[data-side-go]")));
 			await present(inFrame(DEPLOY_FIX, "[data-side-page='start-next']"));
-			await page.user.click(await present(inFrame(second, `[data-coding-side-toggle='${OTHER}']`)));
+			await addView(page, OTHER, inFrame(second, "[data-coding-add]"));
 			await present(inFrame(second, "[data-side-entry='other']"));
 			assert.equal(placedFocus(second), `side:${OTHER}`);
 			assert.equal(placedFocus(DEPLOY_FIX), `side:${NOTES}`, "the first frame kept");
-			await page.user.click(await present(inFrame(DEPLOY_FIX, `[data-coding-side-toggle='${NOTES}']`)));
+			const close = viewport.phone ? "data-coding-chip-close" : "data-pane-close";
+			await page.user.click(await present(inFrame(DEPLOY_FIX, `[${close}='side:${NOTES}']`)));
 			await waitFor(() => assert.equal(placedFocus(DEPLOY_FIX), TRANSCRIPT));
 			await waitFor(() => assert.ok(document.querySelector(inFrame(DEPLOY_FIX, "[data-side-entry]")) === null));
 			assert.equal(placedFocus(second), `side:${OTHER}`, "the second frame kept");
@@ -144,7 +144,7 @@ const ACT: AreaActions = {
 	arrange: () => {},
 	piece: () => {},
 	seen: () => {},
-	toggle: () => {},
+	add: () => {},
 	conversation: () => {},
 };
 

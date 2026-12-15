@@ -1,6 +1,7 @@
 // The Terminals pane in the coding app's session frame (`terminals-pane.tsx`, `terminal-list.tsx`,
 // `terminal-footer.tsx`, `terminal-switcher.tsx`, `terminal-view.tsx`, `terminal-session.ts`; the world
-// `terminals-world.ts`): its header toggle opens it under the transcript (a step), empty at first, one New; New opens a
+// `terminals-world.ts`): a pick from the "+" after Chat's tab opens it as a tab there (a step), and the person drags it
+// under the transcript (`openPane`), empty at first, one New; New opens a
 // shell in the session's folder and shows it live (a step); typed text reaches the program and its echo shows; a
 // reload lands on the same terminal with its screen; a second terminal is a step, the list on the pane's edge shows both
 // and switches (a step, also pressed with the transcript focused: Back returns to the transcript), and Back returns to
@@ -22,8 +23,8 @@ import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { address, moved, settledArea } from "../../../test/coding-area.ts";
-import { at, historyMoves, pathTo } from "../../../test/page-tools.ts";
+import { address, moved, settledArea, splitOff } from "../../../test/coding-area.ts";
+import { addView, at, historyMoves, pathTo } from "../../../test/page-tools.ts";
 import { terminalPalette } from "../terminal-palette.ts";
 import { colorNumber } from "../terminal-theme.ts";
 import { keptOf } from "./kept-terminals.ts";
@@ -31,6 +32,7 @@ import {
 	countAttachOpens,
 	inScheme,
 	noErrors,
+	openPane,
 	PANE,
 	pageShots,
 	piece,
@@ -51,10 +53,20 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.open(address(w.path));
 			let seen = (await historyMoves(page)).length;
 			await settledArea(page);
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await addView(page, PANE);
 			await at(page, address(w.path, piece()));
 			await page.browser.wait(`document.querySelector("[data-terminals-empty]") !== null`);
-			seen = await moved(page, seen, ["pushState"], "the toggle opens the pane");
+			seen = await moved(page, seen, ["pushState"], "the pick opens the pane");
+			assert.deepEqual(
+				await page.browser.evaluate(
+					`[...document.querySelector("[data-terminals-pane]").closest("[data-pane-group]").querySelectorAll("[data-pane-tab]")].map((tab) => tab.dataset.paneTab)`,
+				),
+				["transcript", `side:${PANE}`],
+				"the pane opens as a tab beside Chat's",
+			);
+			// Dragged under the transcript (no step), as the person does.
+			await splitOff(page, `side:${PANE}`, "bottom");
+			await moved(page, seen, [], "a drag moves no history");
 			await transcriptLoaded(w);
 			assert.deepEqual(
 				await page.browser.evaluate(`(() => {
@@ -63,7 +75,7 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 					return { below: pane.top >= transcript.bottom, across: pane.left < transcript.right && pane.right > transcript.left };
 				})()`),
 				{ below: true, across: true },
-				"the pane opens under the transcript",
+				"the pane under the transcript",
 			);
 			await page.browser.wait(`document.querySelector("[data-terminals-opens-at]") !== null`);
 			assert.deepEqual(
@@ -134,7 +146,7 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await page.open(address(w.path));
 			await settledArea(page);
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await openPane(w);
 			await page.browser.wait(`document.querySelector("[data-terminals-empty]") !== null`);
 			await page.browser.click("[data-terminals-new]");
 			await shownLive(w);
@@ -272,7 +284,7 @@ describe("an ended terminal in the pane", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await page.open(address(w.path));
 			await settledArea(page);
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await openPane(w);
 			await page.browser.click("[data-terminals-new]");
 			const first = await shownLive(w);
 			await page.browser.click("[data-terminals-new]");
@@ -462,7 +474,7 @@ describe("the Terminals pane on a phone", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await page.open(address(w.path));
 			await settledArea(page);
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await addView(page, PANE);
 			await page.browser.wait(`document.querySelector("[data-terminals-empty]") !== null`);
 			await shots(w, "terminals-empty-phone", "[data-terminals-empty]");
 			await page.browser.click("[data-terminals-new]");

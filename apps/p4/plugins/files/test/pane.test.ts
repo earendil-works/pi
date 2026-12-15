@@ -1,33 +1,32 @@
 // The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
-// `file-view.tsx`, the viewers, `spot.ts`, `file-preview.tsx`; the world `files-world.ts`), what only a browser has:
-// the Files pane's header toggle opens it at the session's location (the File pane has none); on a desktop a folder
-// expands in place in the tree (no step); a file opens in the File pane (a push) as the pending tab (its title in
-// italics), in a group of its own beside the chat, the Files pane staying in sight, the file the tree's current row;
-// the next file takes the pending tab's place in place (a replace), Back landing on the Files pane; a double-click on
-// the tab keeps it, and the next file opens as a pending tab beside it, the kept file's flat view colored; the File
-// pane's foot stays in one place from file to file, also while one loads, and as the viewers switch; a text's lines
-// numbered in a gutter that stays, the pane's body scrolling it both ways; a folder an answer names (written without
-// its slash) is a folder's chip that opens the Files pane there; a picture shows as its image,
-// drawn under the page's CSP; a sound plays in its element under the CSP, and one its element can't play says so; a PDF
-// shows in the browser's viewer under the CSP, and says it can't where the browser has none; an HTML file shows as its
-// page, its styles drawn and its script not run, its source a tab; the crumbs go up a step; the pieces are
+// `file-view.tsx`, the viewers, `spot.ts`, `file-preview.tsx`; the world `files-world.ts`), what only a browser has: a
+// pick from the "+" after Chat's tab opens the Files pane there at the session's location (the "+" offers no File
+// pane); on a desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push) as the
+// pending tab (its title in italics), in a group of its own beside the chat's, the Files pane staying in sight, the
+// file the tree's current row; the next file takes the pending tab's place in place (a replace), Back landing on the
+// Files pane; a double-click on the tab keeps it, and the next file opens as a pending tab beside it, the kept file's
+// flat view colored; the File pane's foot stays in one place from file to file, also while one loads, and as the
+// viewers switch; a text's lines numbered in a gutter that stays, the pane's body scrolling it both ways; a folder an
+// answer names (written without its slash) is a folder's chip that opens the Files pane there; a picture shows as its
+// image, drawn under the page's CSP; a sound plays in its element under the CSP, and one its element can't play says
+// so; a PDF shows in the browser's viewer under the CSP, and says it can't where the browser has none; an HTML file
+// shows as its page, its styles drawn and its script not run, its source a tab; the crumbs go up a step; the pieces are
 // `<machine>/<path…>`, so a reload lands on the file and Back returns (a file opened from the tree is that open alone,
-// also while another file is shown and when a link's lookup answers late); a press on a tree row that opens
-// nothing (a folder folded) is that row's act alone, neither the focus nor the history moving; a write tool card's
-// result after the turn's answer, under the results' heading ("Wrote 2 files"): its file's chip (the answer's,
-// `PathChip`) opens the file beside the conversation (on a phone as a view of its own), Back returning, and a picture
-// it wrote shows in place (a text file doesn't); on a phone the file is a view of its own. Uploads: a file picked or
-// dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked first; Cancel
-// during the name's check or the upload's address lands nothing. A file's row and a folder's dragged onto the
-// composer's field go in as their chips, the drop zone saying "Drop to mention", and so does a written file's chip, its
-// path the text for other targets; in an app that takes files (the host bridge's `fileDrag`), a dragged file's row
-// offers the file and answers its single-use address, a folder's none, and the drag the app carries over the page and
-// drops on the field goes in as its chip. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a
-// file shows its folder, a folder in the File pane opens in the Files pane, a refused path says so, and without a
-// location the pane starts at This device's home or says no machine is there; the tree's More too. A drop on a folder's
-// row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to
-// `SHOTS`.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// also while another file is shown and when a link's lookup answers late); a press on a tree row that opens nothing (a
+// folder folded) is that row's act alone, neither the focus nor the history moving; a write tool card's result after
+// the turn's answer, under the results' heading ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the
+// file beside the conversation (on a phone as a view of its own), Back returning, and a picture it wrote shows in place
+// (a text file doesn't); on a phone the file is a view of its own. Uploads: a file picked or dropped on the tree's free
+// space lands in its folder, a name already there (a dangling link too) asked first; Cancel during the name's check or
+// the upload's address lands nothing. A file's row and a folder's dragged onto the composer's field go in as their
+// chips, the drop zone saying "Drop to mention", and so does a written file's chip, its path the text for other
+// targets; in an app that takes files (the host bridge's `fileDrag`), a dragged file's row offers the file and answers
+// its single-use address, a folder's none, and the drag the app carries over the page and drops on the field goes in as
+// its chip. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a file shows its folder, a folder
+// in the File pane opens in the Files pane, a refused path says so, and without a location the pane starts at This
+// device's home or says no machine is there; the tree's More too. A drop on a folder's row and Retry are
+// `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -37,7 +36,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { address, moved, settledArea } from "../../../test/coding-area.ts";
-import { at, historyMoves } from "../../../test/page-tools.ts";
+import { addView, at, historyMoves, press } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import {
 	drop,
@@ -200,18 +199,18 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			await page.open(address(w.path));
-			assert.equal(
-				await page.browser.evaluate<boolean>(
-					`document.querySelector("[data-coding-side-toggle='${FILE}']") === null`,
-				),
-				true,
-				"the File pane has no toggle",
-			);
 			let seen = (await historyMoves(page)).length;
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await press({ page }, "[data-coding-add]");
+			await page.browser.wait(`document.querySelector("[data-coding-add-item='${PANE}']") !== null`);
+			assert.equal(
+				await page.browser.evaluate<boolean>(`document.querySelector("[data-coding-add-item='${FILE}']") === null`),
+				true,
+				"the File pane isn't offered",
+			);
+			await press({ page }, `[data-coding-add-item='${PANE}']`);
 			await at(page, address(w.path, ["~side", PANE]));
 			await showing(w, w.dir);
-			seen = await moved(page, seen, ["pushState"], "the toggle opens the pane");
+			seen = await moved(page, seen, ["pushState"], "the pick opens the pane");
 			await settledArea(page);
 			await page.browser.click(`[data-files-entry="src"]`);
 			await lists(w, "app.ts");
@@ -240,8 +239,8 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.equal(
 				await page.browser.evaluate<number>(`document.querySelectorAll("[data-pane-group]").length`),
-				3,
-				"the file in a pane of its own, beside the chat",
+				2,
+				"the file in a pane of its own, beside the chat's",
 			);
 			assert.ok(
 				await page.browser.evaluate<boolean>(
@@ -257,7 +256,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			seen = await moved(page, seen, ["replaceState"], "the next file in the pending tab's place, in place");
 			assert.ok(
 				await page.browser.evaluate<boolean>(
-					`document.querySelectorAll("[data-pane-group]").length === 3 && document.querySelector(${JSON.stringify(tab(w, join(w.dir, "src", "app.ts")))}) === null && document.querySelector(${JSON.stringify(`${tab(w, join(w.dir, "a.txt"))}[data-pane-pending]`)}) !== null`,
+					`document.querySelectorAll("[data-pane-group]").length === 2 && document.querySelector(${JSON.stringify(tab(w, join(w.dir, "src", "app.ts")))}) === null && document.querySelector(${JSON.stringify(`${tab(w, join(w.dir, "a.txt"))}[data-pane-pending]`)}) !== null`,
 				),
 				"the next file in the pending tab's place",
 			);
@@ -344,7 +343,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			await page.open(address(w.path));
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await addView(page, PANE);
 			await at(page, address(w.path, ["~side", PANE]));
 			await showing(w, w.dir);
 			await settledArea(page);
@@ -374,7 +373,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await symlink("a.txt", join(w.dir, "alias.txt"));
 			await page.open(address(w.path));
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await addView(page, PANE);
 			await showing(w, w.dir);
 			await settledArea(page);
 			await page.browser.click(`[data-files-entry="src"]`);
@@ -406,7 +405,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await symlink("a.txt", join(w.dir, "alias.txt"));
 			await symlink(join("src", "app.ts"), join(w.dir, "other.txt"));
 			await page.open(address(w.path));
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await addView(page, PANE);
 			await showing(w, w.dir);
 			await settledArea(page);
 			await holdCall(w, "alias.txt", 1);
@@ -944,7 +943,7 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			await page.open(address(w.path));
-			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await addView(page, PANE);
 			await showing(w, w.dir);
 			await settledArea(page);
 			await page.browser.click(`[data-files-entry="a.txt"]`);

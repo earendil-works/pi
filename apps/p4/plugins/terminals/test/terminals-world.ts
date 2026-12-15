@@ -1,8 +1,8 @@
 // The Terminals pane's page tests' world (test code): a page on a session whose location is a folder of the case's
 // own on This device (its terminals plain `/bin/sh`), read by the owner, with the server restarted under it (the page
 // signed in again on the next server's origin: a restart listens on a new port) or a copy of the plugin to edit and
-// apply; and the helpers the pane's cases share (the pane's piece, typing into the shown terminal, what its screen
-// shows, the attach sockets opened).
+// apply; and the helpers the pane's cases share (the pane opened from the "+" and dragged under the transcript, the
+// pane's piece, typing into the shown terminal, what its screen shows, the attach sockets opened).
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -34,7 +34,8 @@ import {
 	type Viewport,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { recordHistory } from "../../../test/page-tools.ts";
+import { splitOff } from "../../../test/coding-area.ts";
+import { addView, recordHistory } from "../../../test/page-tools.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { closeTerminalTest } from "./kept-terminals.ts";
@@ -44,6 +45,16 @@ import { closeTerminalTest } from "./kept-terminals.ts";
  * which Node can't load outside a page.
  */
 export const PANE = "pi.terminals.pane";
+
+/**
+ * Opens the Terminals pane on a desktop from the "+" after Chat's tab (a step) and drags it under the transcript, as
+ * the person does: both in sight.
+ */
+export async function openPane(w: TerminalsWorld): Promise<void> {
+	await addView(w.page, PANE);
+	await w.page.browser.wait(`document.querySelector("[data-terminals-pane]") !== null`);
+	await splitOff(w.page, `side:${PANE}`, "bottom");
+}
 
 /** A page on a session working in `dir`, a folder of the case's own. */
 export type TerminalsWorld = {

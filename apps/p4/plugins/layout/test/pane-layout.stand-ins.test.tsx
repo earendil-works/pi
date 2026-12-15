@@ -1,17 +1,25 @@
 // A group's band (`tab-bar.tsx`) on page stand-ins with the layout's real page facet on a desktop: one group of `p1`
 // (with an icon) and `p2`, both closable, its host closing what `onClose` names. A tab draws its pane's icon before its
 // title, nothing for a pane without one. A tab's close menu (a right press on it) offers Close to the right where a
-// closable tab is to its right, and Close others closes the others through the host; a pane left alone has Close in
-// its menu only; a middle press on a closable tab closes it through the host. The band's ⋯ holds the close menu of the
-// tab in use, closing through the host. In a browser (`pane-layout.test.ts`): the host's history on a close, the
-// drags, the focus marks and the forms by the viewport (ERNDL-1768).
+// closable tab is to its right, and Close others closes the others through the host; a pane left alone has Close in its
+// menu only; a middle press on a closable tab closes it through the host. The band's ⋯ holds the close menu of the tab
+// in use, closing through the host. The host's end for a group (`groupEnd`) follows each group's tabs, before its ⋯; on
+// a phone the shown pane's group's follows the chips. In a browser (`pane-layout.test.ts`): the host's history on a
+// close, the drags, the focus marks and the forms by the viewport (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { DESKTOP } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { type PaneId, PaneLayout, paneTree } from "@earendil-works/p4/v1/web/layout";
+import {
+	groupOf,
+	type PaneGroupId,
+	type PaneId,
+	PaneLayout,
+	paneTree,
+	splitPane,
+} from "@earendil-works/p4/v1/web/layout";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
 
@@ -132,6 +140,66 @@ describe("a group's band", () => {
 		await page!.user.click(item(p1, "Close others")!);
 		await waitFor(() => assert.deepEqual(closes, [[p2]], "the others closed through the host"));
 		await waitFor(() => assert.ok(document.querySelector("[data-pane-tab='p2']") === null, "p2 closed"));
+		assert.deepEqual(page!.errors, []);
+	});
+});
+
+/** `p1` and `p2` in one group. */
+const ONE = paneTree([p1, p2]);
+
+/** `p1` and `p2` split side by side. */
+const SPLIT = splitPane(ONE, p2, groupOf(ONE, p1)!.paneGroup, "right");
+
+/** `SPLIT`, `p2` focused, each group's end naming its group. */
+function Split() {
+	return (
+		<PaneLayout
+			focused={p2}
+			groupEnd={(group: PaneGroupId) => <button data-end={group} type="button" />}
+			onChange={() => undefined}
+			onClose={() => undefined}
+			onFocus={() => undefined}
+			panes={[p1, p2].map((pane) => ({ pane, title: pane, closable: true, content: <p data-content={pane} /> }))}
+			tree={SPLIT}
+		/>
+	);
+}
+
+describe("a group's end", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	/** The split host drawn at `viewport`. */
+	async function opened(viewport: Viewport): Promise<void> {
+		page = await pageStandIns({ builtIns: ["layout"], viewport }, context);
+		page.render(<Split />);
+		await drawn("[data-content='p2']");
+	}
+
+	it("follows each group's tabs, before its ⋯ (desktop)", async () => {
+		await opened(DESKTOP);
+		const bands = [...document.querySelectorAll<HTMLElement>("[data-pane-group]")];
+		assert.equal(bands.length, 2);
+		for (const band of bands) {
+			const parts = [...band.querySelector("[data-pane-tabs]")!.children].map((child) =>
+				child.hasAttribute("data-pane-group-end")
+					? `end ${child.querySelector<HTMLElement>("[data-end]")?.dataset.end}`
+					: child.querySelector("[role='tablist']") !== null
+						? "tabs"
+						: child.hasAttribute("data-pane-group-menu")
+							? "menu"
+							: "",
+			);
+			assert.deepEqual(parts, ["tabs", `end ${band.dataset.paneGroup}`, "menu"], "its own end after its tabs");
+		}
+		assert.deepEqual(page!.errors, []);
+	});
+
+	it("follows the chips with the shown pane's group's (phone)", async () => {
+		await opened(PHONE);
+		const shown = document.querySelector<HTMLElement>("[data-pane-group-end] [data-end]");
+		assert.equal(document.querySelectorAll("[data-end]").length, 1, "one end after the chips");
+		assert.equal(shown?.dataset.end, groupOf(SPLIT, p2)!.paneGroup, "the shown pane's group's");
 		assert.deepEqual(page!.errors, []);
 	});
 });

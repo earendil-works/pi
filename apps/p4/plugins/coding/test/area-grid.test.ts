@@ -4,7 +4,9 @@
 // group's tab in use kept, and staying where the person moves it; one placed grouped with its entry's other tabs, else
 // in a group split off right beside the transcript's (60/40 the first time); the pending tab (the next pending view in
 // its place, kept by the person's keep or an open kept, staying pending when the address focuses it, gone with its
-// close); a view open already stays; without the focus a new tab is active only in a group not focused, and unseen),
+// close); a view open already stays; without the focus a new tab is active only in a group not focused, and unseen;
+// a view the person adds from a group's "+" menu a tab of that group, whatever its placement, the group then the last
+// but the transcript's),
 // what a drag changes (a view moved into another group makes it the last; the transcript moving doesn't; an edit
 // applied by id to the whole area, a view the layout hides kept, and the area itself for an edit that no longer fits),
 // what a close leaves (the transcript whole once the last view goes, the focus to the neighbour, a closed file's room
@@ -187,6 +189,30 @@ describe("a side entry placed below the transcript", () => {
 		});
 		const again = withFocused(moved, view(part("terms")), "below");
 		assert.equal(groupOf(again.tree, terms)?.paneGroup, groupOf(moved.tree, terms)?.paneGroup);
+	});
+});
+
+describe("a side entry added from a group's + menu", () => {
+	it("opens as a tab of that group, whatever its placement, the group then taking the next view beside but Chat's", () => {
+		const transcript = groupOf(FRESH_AREA.tree, TRANSCRIPT)!.paneGroup;
+		const grid = openView(FRESH_AREA, part("terms"), { ...BELOW, group: transcript });
+		assert.deepEqual(
+			groupsOf(grid.tree).map((group) => group.tabs),
+			[[TRANSCRIPT, paneOfView(part("terms"))]],
+			"a tab beside Chat, not split under it",
+		);
+		assert.equal(groupOf(grid.tree, TRANSCRIPT)?.active, paneOfView(part("terms")), "shown");
+		assert.equal(grid.lastThing, null, "Chat's group never takes the views opened beside");
+		const one = openView(FRESH_AREA, thing("plan"), FOCUSED);
+		const side = groupOfView(one, thing("plan"))!;
+		const grouped = openView(one, each("file", ["a"]), { ...FOCUSED, placement: "grouped", group: side });
+		assert.equal(groupOfView(grouped, each("file", ["a"])), side, "a grouped one in the picked group too");
+		assert.equal(grouped.lastThing, side, "the picked group took the last view");
+	});
+
+	it("falls back to the placement rule for a group the tree no longer has", () => {
+		const grid = openView(FRESH_AREA, part("terms"), { ...BELOW, group: "g9" as PaneGroupId });
+		assert.equal(grid.tree.kind === "split" && grid.tree.direction, "column", "under the transcript");
 	});
 });
 

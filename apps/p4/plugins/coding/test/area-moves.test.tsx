@@ -3,7 +3,9 @@
 // effect) composes with that write (page audit round 2, coding D6: the frame's write of the address's area ran after
 // the view's `seen` and put the view's unseen mark back); a move inside a view of a side entry with a tab per piece
 // focuses that piece's tab, the first one staying open; the pending tab opens in a step, the next pending one takes its
-// place in place while it is shown, and the person's keep (a change of the tree) keeps it, the next pending one then a tab of its own.
+// place in place while it is shown, and the person's keep (a change of the tree) keeps it, the next pending one then a
+// tab of its own; an entry picked from a group's "+" menu opens in that group, a step, and with no group named (a
+// phone's strip) where its placement says.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -11,12 +13,12 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { type SidePartToken, useHostedRoute } from "@earendil-works/p4/v1/web";
-import { groupsOf, type PaneId } from "@earendil-works/p4/v1/web/layout";
+import { groupOf, groupsOf, type PaneId } from "@earendil-works/p4/v1/web/layout";
 import type { SessionPart, SessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useEffect, useState } from "react";
 import { codingRoute } from "../app-route.ts";
-import { type AreaGrid, FRESH_AREA, openView, paneOfView } from "../area-grid.ts";
+import { type AreaGrid, FRESH_AREA, openView, paneOfView, TRANSCRIPT } from "../area-grid.ts";
 import { type AreaActions, useAreaMoves } from "../area-moves.ts";
 import { messages } from "../messages.ts";
 import type { SidePart } from "../session-parts.ts";
@@ -38,7 +40,7 @@ function entry(part: string, placement: SidePart["placement"], tabs: SidePart["t
 		component: () => null,
 		pieceOf: (value) => (typeof value === "string" ? [value] : []),
 		placement,
-		opens: "toggle",
+		opens: "menu",
 		tabs,
 		tabTitle: () => undefined,
 	};
@@ -172,5 +174,49 @@ describe("the area's moves", () => {
 		await waitFor(() => assert.equal(pendingOf(stored), paneOfView(c)));
 		assert.ok(stored.views[paneOfView(b)] !== undefined, "b stays, kept");
 		await waitFor(() => assert.deepEqual(moved.at(-1), { piece: ["~side", Z.part, "c"], how: "push" }, "a step"));
+	});
+
+	it("adds an entry picked from a group's + menu to that group in a step, else where its placement says", async () => {
+		stored = FRESH_AREA;
+		page = await pageStandIns({ viewport: DESKTOP }, context);
+		let act: AreaActions | undefined;
+		let focused = "";
+		const moved: { readonly piece: readonly string[]; readonly how: "push" | "replace" }[] = [];
+		function AreaAt() {
+			const [piece, setPiece] = useState<readonly string[]>([]);
+			const route = useHostedRoute(codingRoute, piece, (next, how) => {
+				moved.push({ piece: next, how });
+				setPiece(next);
+			});
+			const [grid, setGrid] = useState(FRESH_AREA);
+			const moves = useAreaMoves(route, null, ENTRIES, [
+				grid,
+				(next) => {
+					stored = next;
+					setGrid(next);
+				},
+			]);
+			act = moves.act;
+			focused = moves.focused;
+			return null;
+		}
+		page.render(<AreaAt />);
+		await waitFor(() => assert.ok(act !== undefined, "the area drawn"));
+		const chat = groupOf(FRESH_AREA.tree, TRANSCRIPT)!.paneGroup;
+		// No group named: X goes where its placement says, split off beside the transcript.
+		act!.add(X.part);
+		await waitFor(() => assert.equal(focused, paneOfView(X), "X shown"));
+		assert.deepEqual(moved, [{ piece: ["~side", X.part], how: "push" }], "a step");
+		assert.equal(groupsOf(stored.tree).length, 2, "split off beside");
+		assert.notEqual(groupOf(stored.tree, paneOfView(X))?.paneGroup, chat);
+		// Y is placed below the transcript; picked from Chat's group, it is a tab there.
+		act!.add(Y.part, chat);
+		await waitFor(() => assert.equal(focused, paneOfView(Y), "Y shown"));
+		assert.deepEqual(moved.at(-1), { piece: ["~side", Y.part], how: "push" }, "a step");
+		assert.deepEqual(
+			groupOf(stored.tree, TRANSCRIPT)?.tabs,
+			[TRANSCRIPT, paneOfView(Y)],
+			"a tab of the picked group",
+		);
 	});
 });

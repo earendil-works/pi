@@ -583,11 +583,12 @@ type SideHostProps = {
 
 /**
  * One part a plugin adds to a session view, by its preferred placement: an item in its header, or an entry of its side
- * area (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes, unique across plugins: a
- * side entry's is its token's, which the address carries. A side entry is made by `sidePart`: its `component` parses
- * the piece with the entry's own shape and hands the entry the route, `pieceOf` formats a value of the token's type
- * into a piece, so a host passes segments and never a value, `placement` says where it opens the first time, and
- * `tabs` whether it is one tab or a tab per piece, each titled by `tabTitle` where that names it.
+ * area (`title` and `Icon` name it in the area's "+" menu and on its tab). `part` is a name the plugin makes, unique
+ * across plugins: a side entry's is its token's, which the address carries. A side entry is made by `sidePart`: its
+ * `component` parses the piece with the entry's own shape and hands the entry the route, `pieceOf` formats a value of
+ * the token's type into a piece, so a host passes segments and never a value, `placement` says where it opens the first
+ * time (but where the person adds it to a group, `opens`), and `tabs` whether it is one tab or a tab per piece, each
+ * titled by `tabTitle` where that names it.
  */
 export type SessionPart =
 	| { readonly slot: "header"; readonly part: string; readonly component: ComponentType<SessionPartProps> }
@@ -601,7 +602,7 @@ export type SessionPart =
 			readonly pieceOf: (value: unknown) => readonly string[];
 			/** Where the entry opens the first time (see `SidePlacement`). */
 			readonly placement: SidePlacement;
-			/** How the person opens it: a header `toggle`, or only through what opens it (`useSessionSide().open`). */
+			/** How the person opens it: from the area's "+" `menu`, or only by what opens it (`useSessionSide().open`). */
 			readonly opens: SideOpens;
 			/** One tab for the entry, or a tab per piece (see `SideTabs`). */
 			readonly tabs: SideTabs;
@@ -635,22 +636,23 @@ type SideCommandsHostProps = {
 export type SideTabs = "one" | "each";
 
 /**
- * How a side entry opens: by its `toggle` in the session's header (the Files pane, the terminals), or only by `open`
- * (`useSessionSide().open`: an open file, which the Files pane or a link opens; a toggle would open it at nothing).
+ * How a side entry opens: from the "+" `menu` of the session's area (the Files pane, the terminals), or only by `open`
+ * (`useSessionSide().open`: an open file, which the Files pane or a link opens; the menu would open it at nothing).
  */
-export type SideOpens = "toggle" | "open";
+export type SideOpens = "menu" | "open";
 
 /**
  * Where a side entry opens when it isn't open yet: `beside` the transcript (with the views opened before it), `below`
  * it (a split under the transcript, a terminal's place), or `grouped` (with the entry's other tabs, else in a group of
  * its own split off right beside the transcript: an open file's place, files together next to the chat, the Files pane
- * staying in sight). Where the person moves it afterwards is kept.
+ * staying in sight). An entry the person adds from a group's "+" menu opens in that group instead. Where the person
+ * moves it afterwards is kept.
  */
 export type SidePlacement = "beside" | "below" | "grouped";
 
 /**
  * A side entry as a plugin gives it: its token, its name and icon, its component over the token's value, where it
- * opens (left out: `beside`) and how (left out: `toggle`), its tabs (left out: `one`) and a tab's own title for a value
+ * opens (left out: `beside`) and how (left out: `menu`), its tabs (left out: `one`) and a tab's own title for a value
  * (left out: always `title`).
  */
 type SideEntry<V> = {
@@ -704,7 +706,7 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 		// A value `open` passes is typed by this entry's own token: the same `V` as `shape`'s.
 		pieceOf: (value) => (shape === undefined ? [] : shape.format(value as V)),
 		placement: entry.placement ?? "beside",
-		opens: entry.opens ?? "toggle",
+		opens: entry.opens ?? "menu",
 		tabs: entry.tabs ?? "one",
 		tabTitle: (piece) => {
 			const title = entry.tabTitle;
@@ -733,7 +735,7 @@ export const StepsPane = transcriptWeb.sidePart<StepsSpot | undefined>("steps");
 /**
  * Every plugin's session parts, in plugin order (by plugin name); a `part` contributed twice keeps the first, the
  * second reported. Each app that shows a session picks from it as it decides: the coding app's session frame shows
- * every header item after its gear and every side entry as a toggle and a view of the session's area.
+ * every header item and every side entry as a view of the session's area, those `opens: "menu"` in its "+" menu.
  */
 export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], readonly SessionPart[]>("session-parts", {
 	version: 1,

@@ -1,8 +1,9 @@
 // A session's area on a phone (`session-strip.tsx`, `area-moves.ts`; target §20 "The session frame", §21 "Back, reload,
 // links") on page stand-ins (`coding-stand-ins.tsx`), from the side entries and cards of `test/plugins/coding-side`,
 // a card (the chrome's test kind) in Deploy fix and its conversation (`test/conversation-stand-in.ts`), with the exact
-// history moves of each step: no strip with Chat alone; a header toggle shows its entry under the strip (Chat, then the
-// entry with ×), the transcript hidden, a step, and Back returns to Chat; from one view to another is a replace, so
+// history moves of each step: the strip with Chat alone holds the "+" chip, and its menu offers the entries not open;
+// a pick shows its entry under the strip (Chat, then the entry with ×), the transcript hidden, a step, and Back returns
+// to Chat; from one view to another is a replace, so
 // Back from any view lands on Chat, and the transcript stayed mounted under the views; an entry's `go` replaces on a
 // phone; the agent's open (no focus) adds its chip with a dot and switches nothing (no step), a tap shows it (a step)
 // and the dot goes; × on the shown chip closes it in place and Chat shows; Things · N ends the strip while the session
@@ -18,7 +19,7 @@ import { type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { DescriptionIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
+import { addView, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind, label } from "../../../test/plugins/chrome-kinds/contract.ts";
@@ -28,6 +29,7 @@ import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { CodingApp } from "../contract.ts";
 
 const NOTES = "p4-test-coding-side.notes";
+const OTHER = "p4-test-coding-side.other";
 /** The transcript's pane id. */
 const CHAT = "transcript";
 /** A card in Deploy fix, named Plan: a thing with views. */
@@ -110,23 +112,34 @@ async function opened(card: boolean): Promise<PageStandIns> {
 		},
 		context,
 	);
-	await present(`[data-coding-side-toggle='${NOTES}']`);
+	await present("[data-coding-strip] [data-coding-add]");
 	return page;
 }
 
 describe("a session's area on a phone, on stand-ins", () => {
-	it("shows an entry under the strip from its toggle, a step, and Back returns to Chat", async () => {
+	it("shows an entry under the strip from the + chip's menu, a step, and Back returns to Chat", async () => {
 		page = await opened(false);
-		assert.ok(document.querySelector("[data-coding-strip]") === null, "no strip with Chat alone");
+		assert.deepEqual(chips(), [CHAT], "Chat alone, with the + chip");
 		let seen = page.log.moves.length;
-		await page.user.click(await present(`[data-coding-side-toggle='${NOTES}']`));
+		await addView(page, NOTES);
 		await landed(address(["~side", NOTES]));
 		await present("[data-side-entry='notes']");
 		assert.deepEqual(
 			page.log.moves.slice(seen),
 			[{ kind: "push", to: address(["~side", NOTES]) }],
-			"the toggle shows the entry",
+			"the pick shows the entry",
 		);
+		await page.user.click(await present("[data-coding-strip] [data-coding-add]"));
+		await present(`[data-coding-add-menu] [data-coding-add-item='${OTHER}']`);
+		assert.deepEqual(
+			[...document.querySelectorAll<HTMLElement>("[data-coding-add-menu] [data-coding-add-item]")].map(
+				(item) => item.dataset.codingAddItem,
+			),
+			[OTHER],
+			"an entry with one tab is offered only while it isn't open",
+		);
+		await page.user.keyboard("{Escape}");
+		await gone("[data-coding-add-menu]");
 		seen = page.log.moves.length;
 		assert.deepEqual(chips(), [CHAT, `side:${NOTES}`]);
 		assert.equal(chatHidden(), true, "the transcript hidden");
@@ -158,7 +171,7 @@ describe("a session's area on a phone, on stand-ins", () => {
 			"Chat to a view: a step",
 		);
 		seen = page.log.moves.length;
-		await page.user.click(await present(`[data-coding-side-toggle='${NOTES}']`));
+		await addView(page, NOTES);
 		await landed(address(["~side", NOTES]));
 		assert.deepEqual(
 			page.log.moves.slice(seen),

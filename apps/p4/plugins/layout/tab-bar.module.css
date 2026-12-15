@@ -4,10 +4,11 @@
    curving out at its lower corners, the foot's hairline tracing its edge: up each curve, along its sides and over its
    top, a shape that says what each group shows. Only in the group holding the focused pane (`data-focused`) does it
    also take Elanor's fill for a subtle selected state (`fill-secondary`, near the coding rail's selected row) and its
-   title at full strength, as an editor marks its active group: one group at a time reads as selected. "+n" and ⋯ at the
-   band's end; the drop's insertion mark while dragging; a new pane's dot. Elanor has only underlined tabs and no view
-   tabs: this approximates them over Elanor's `Tabs` (its tablist and keyboard kept, its underline and spacing
-   replaced), with semantic tokens only, until Elanor has a view-tabs component, where it moves. */
+   title at full strength, as an editor marks its active group: one group at a time reads as selected. The host's end
+   (a "+") right after the tabs, "+n" and ⋯ at the band's end; the drop's insertion mark while dragging; a new pane's
+   dot. Elanor has only underlined tabs and no view tabs: this approximates them over Elanor's `Tabs` (its tablist and
+   keyboard kept, its underline and spacing replaced), with semantic tokens only, until Elanor has a view-tabs
+   component, where it moves. */
 .band {
 	--tab-height: calc(var(--semantic-dimension-size-large) - 2 * var(--semantic-dimension-space-padding-x-small));
 	--tab-radius: var(--semantic-dimension-radius-large);
@@ -38,10 +39,11 @@
 	z-index: -1;
 }
 
-/* Elanor's tabs' root: the band's room but for "+n" and ⋯ at its end. */
+/* Elanor's tabs' root: as wide as its tabs, so the host's end follows the last one; it gives way (its tabs scroll) to
+   keep the end, "+n" and ⋯ in sight. */
 .tabs {
 	display: flex;
-	flex: 1;
+	flex: 0 1 auto;
 	min-inline-size: 0;
 }
 
@@ -51,7 +53,7 @@
 .scroller {
 	align-items: flex-end;
 	display: flex;
-	flex: 1;
+	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow-x: auto;
 	padding-block-start: var(--semantic-dimension-space-padding-x-small);
@@ -231,10 +233,23 @@
 	inline-size: var(--semantic-dimension-border-width-medium);
 }
 
+/* The host's end right after the tabs; "+n" and ⋯ pushed to the band's end. */
+.end {
+	align-items: center;
+	align-self: center;
+	display: flex;
+	flex: none;
+	margin-inline-end: auto;
+}
+
 .more,
 .menu {
 	align-self: center;
 	flex: none;
+}
+
+.tabs:not(:has(~ .end)) {
+	margin-inline-end: auto;
 }
 
 .menu {

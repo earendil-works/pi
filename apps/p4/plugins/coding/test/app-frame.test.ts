@@ -559,12 +559,9 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 					true,
 					"the bar names the session",
 				);
-				assert.equal(
-					await browser.evaluate(
-						`document.querySelector("[data-coding-side-toggle]")?.closest("[data-title-bar-slot]")?.dataset.titleBarSlot`,
-					),
-					"items",
-				);
+				// Views are added from the area's "+", after its tabs, not from the bar.
+				await browser.wait(shown("[data-coding-area] [data-pane-tabs] [data-coding-add]"));
+				assert.equal(await browser.evaluate(none(`${BAR} [data-coding-add]`)), true, "no + in the bar");
 				assert.equal(
 					await browser.evaluate(none("[data-coding-settings-gear]")),
 					true,

@@ -1,11 +1,12 @@
 // A session's area in the coding app on a desktop (`area-moves.ts`, `session-area.tsx`; target §20 "The session frame",
 // §21 "Back, reload, links"), from the side entries and cards of `test/plugins/coding-side` and notes made in Deploy
-// fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a header
-// toggle opens its entry split off to the transcript's right at 60/40, pressed while open (a push), the entry's `go`
-// pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back reopens it; a thing
-// opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
-// the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while a
-// thing is focused is that card's open alone (the card a button: one push, no focus of the transcript before it), so
+// fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a pick
+// from the "+" after Chat's tab opens its entry as a tab beside Chat (a push), the menu offering it no more while it is
+// open, the entry's `go` pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back
+// reopens it, split off to the transcript's right at 60/40 by the placement rule; a "+" of another group adds there; a
+// thing opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of
+// it to the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while
+// a thing is focused is that card's open alone (the card a button: one push, no focus of the transcript before it), so
 // Back returns to the thing, and a press in the transcript that opens nothing focuses it in place (a replace); a view's
 // open pressed while a press's move waits behind a traversal is that open alone too, Back returning where the press
 // left the page, and so is a sheet opened from a thing's Settings face (a kind with no view of its own); a press
@@ -16,8 +17,8 @@
 // focused, inactive with its dot in the focused one until shown; closing the last view gives the transcript the whole
 // area; a reload keeps the layout and the focused view; a part the registry doesn't have and `~thing` where no session
 // is focused fall back in place; an entry whose plugin went keeps its place across a resize of the views shown, which
-// take its room whole; a tab dragged away and released back on itself moves no history. Shots at 1300 px. A session
-// met archived dropping its stored area, and two frames placed side by side by another app, are page stand-ins'
+// take its room whole; a tab dragged away and released back on itself moves no history. Shots at 1300 px. A session met
+// archived dropping its stored area, and two frames placed side by side by another app, are page stand-ins'
 // (`session-area.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -26,7 +27,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
-import { BROWSER_SKIP, DESKTOP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, SHOTS } from "@earendil-works/p4/v1/testing";
 import {
 	address,
 	areaWorld,
@@ -39,14 +40,16 @@ import {
 	moved,
 	NOTES,
 	noErrors,
+	OTHER,
 	settledArea,
 	sidePane,
+	splitOff,
 	thingPane,
 	visible,
 	writeCall,
 } from "../../../test/coding-area.ts";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
-import { at, historyMoves } from "../../../test/page-tools.ts";
+import { addView, at, historyMoves, press } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { TRANSCRIPT } from "../area-grid.ts";
 
@@ -56,13 +59,20 @@ const SHARES = `[...document.querySelectorAll("[data-coding-area] [data-share]")
 /** The area's shares as one text, to tell a resize. */
 const SHARES_TEXT = `${SHARES}.join(" ")`;
 
+/** The id of the group holding pane `pane`'s tab. */
+function groupOf(page: OpenedPage, pane: string): Promise<string | undefined> {
+	return page.browser.evaluate(
+		`document.querySelector("[data-coding-area] [data-pane-tab='${pane}']")?.closest("[data-pane-group]")?.dataset.paneGroup`,
+	);
+}
+
 /** An expression: whether the pane `pane` is the active one of its group (its view drawn). */
 function drawn(pane: string): string {
 	return `document.querySelector("[data-coding-area] [data-pane='${pane}'] [data-coding-view]") !== null`;
 }
 
 describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
-	it("opens an entry from its toggle beside the transcript at 60/40, steps through its pieces, closes in place, and Back reopens it", async () => {
+	it("adds an entry from Chat's + as a tab beside Chat, steps through its pieces, closes in place, and Back reopens it", async () => {
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
 			const { page } = w;
@@ -75,25 +85,29 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			);
 			await page.browser.screenshot(join(SHOTS, "session-area-1300-alone.png"));
 			let seen = (await historyMoves(page)).length;
-			await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+			await addView(page, NOTES);
 			await at(page, address(deployFix, ["~side", NOTES]));
 			await page.browser.wait(
 				`document.querySelector("[data-side-entry='notes'][data-side-page='start']") !== null`,
 			);
-			seen = await moved(page, seen, ["pushState"], "the toggle opens the entry");
-			assert.equal(await groups(page), 2, "split off");
-			assert.deepEqual(await page.browser.evaluate(SHARES), ["0.600", "0.400"], "the transcript keeps 60 %");
-			assert.equal(
+			seen = await moved(page, seen, ["pushState"], "the pick opens the entry");
+			assert.equal(await groups(page), 1, "no split");
+			assert.deepEqual(
 				await page.browser.evaluate(
-					`document.querySelector("[data-coding-side-toggle='${NOTES}']").getAttribute("aria-pressed")`,
+					`[...document.querySelectorAll("[data-coding-area] [data-pane-tab]")].map((tab) => tab.dataset.paneTab)`,
 				),
-				"true",
+				[TRANSCRIPT, sidePane(NOTES)],
+				"a tab beside Chat's",
 			);
-			assert.equal(
-				await visible(page, `[data-coding-area] [data-pane-solo='${sidePane(NOTES)}']`),
-				true,
-				"its one tab",
+			// Open, it is offered no more; the menu closes with Escape, moving nothing.
+			await press({ page }, "[data-coding-add]");
+			await page.browser.wait(`document.querySelector("[data-coding-add-menu] [data-coding-add-item]") !== null`);
+			const offered = await page.browser.evaluate<readonly string[]>(
+				`[...document.querySelectorAll("[data-coding-add-menu] [data-coding-add-item]")].map((item) => item.dataset.codingAddItem)`,
 			);
+			assert.ok(!offered.includes(NOTES), `not offered while open: ${JSON.stringify(offered)}`);
+			await page.browser.escape();
+			await gone(page, "[data-coding-add-menu]");
 			await settledArea(page);
 			await page.browser.click("[data-side-go]");
 			await at(page, address(deployFix, ["~side", NOTES, "start-next"]));
@@ -108,14 +122,17 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await gone(page, "[data-side-entry]");
 			seen = await moved(page, seen, ["replaceState"], "closing the entry");
 			assert.equal(await groups(page), 1, "the transcript whole again");
+			assert.equal(await visible(page, `[data-coding-area] [data-pane-solo='${TRANSCRIPT}']`), true);
+			// Back reopens it where the placement rule puts it: split off to the transcript's right, which keeps 60 %.
 			await page.browser.back();
 			await at(page, address(deployFix, ["~side", NOTES]));
 			await page.browser.wait(`document.querySelector("[data-side-page='start']") !== null`);
-			// Its toggle, pressed while it is open, closes it in place.
-			await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
-			await at(page, address(deployFix));
-			// In place, and back onto the entry below it, which shows the transcript already.
-			await moved(page, seen, ["replaceState", "traverseTo"], "the toggle closes");
+			assert.equal(await groups(page), 2, "split off");
+			assert.deepEqual(await page.browser.evaluate(SHARES), ["0.600", "0.400"], "the transcript keeps 60 %");
+			// The "+" of Notes' group adds there.
+			await addView(page, OTHER, `[data-coding-add='${await groupOf(page, sidePane(NOTES))}']`);
+			await at(page, address(deployFix, ["~side", OTHER]));
+			assert.equal(await groupOf(page, sidePane(OTHER)), await groupOf(page, sidePane(NOTES)), "beside Notes");
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -246,8 +263,10 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+			await addView(page, NOTES);
 			await at(page, address(deployFix, ["~side", NOTES]));
+			// Split off beside the transcript, as the person drags it: Chat and Notes both in sight.
+			await splitOff(page, sidePane(NOTES));
 			await settledArea(page);
 			await page.browser.evaluate(TRACK_TRAVERSALS);
 			await page.browser.evaluate(HOLD_TRAVERSALS);
@@ -316,8 +335,10 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			const { w, deployFix } = await areaWorld(DESKTOP);
 			try {
 				const { page } = w;
-				await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+				await addView(page, NOTES);
 				await at(page, address(deployFix, ["~side", NOTES]));
+				// Split off beside the transcript, as the person drags it: Chat and Notes both in sight.
+				await splitOff(page, sidePane(NOTES));
 				await page.browser.wait(`document.querySelector("[data-side-page='start']") !== null`);
 				await settledArea(page);
 				await page.browser.evaluate(TRACK_TRAVERSALS);
@@ -374,8 +395,10 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 				const here = "location.pathname + location.search";
 				const notes = `[data-coding-area] [data-pane='${sidePane(NOTES)}']`;
 				const chat = `[data-coding-area] [data-pane='${TRANSCRIPT}']`;
-				await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+				await addView(page, NOTES);
 				await at(page, address(deployFix, ["~side", NOTES]));
+				// Split off beside the transcript, as the person drags it: Chat and Notes both in sight.
+				await splitOff(page, sidePane(NOTES));
 				await settledArea(page);
 				if (lost === "dropped") {
 					await page.browser.evaluate(TRACK_TRAVERSALS);
@@ -447,7 +470,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			const plan = await makeNotes(w, "Plan");
 			await page.open(address(deployFix, ["~thing", plan]));
 			await page.browser.wait(drawn(thingPane(plan)));
-			await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+			await addView(page, NOTES, `[data-coding-add='${await groupOf(page, thingPane(plan))}']`);
 			await at(page, address(deployFix, ["~side", NOTES]));
 			await page.browser.reload();
 			await page.browser.wait(`document.querySelector("[data-side-entry='notes']") !== null`);
@@ -489,7 +512,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix, file } = await goneWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await page.browser.click(`[data-coding-side-toggle='${GONE}']`);
+			await addView(page, GONE);
 			await at(page, address(deployFix, ["~side", GONE]));
 			await page.browser.wait(`document.querySelector("[data-side-entry='gone']") !== null`);
 			await rm(file);
@@ -515,8 +538,9 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix, file } = await goneWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await page.browser.click(`[data-coding-side-toggle='${GONE}']`);
+			await addView(page, GONE);
 			await at(page, address(deployFix, ["~side", GONE]));
+			await splitOff(page, sidePane(GONE));
 			await page.browser.wait(`document.querySelector("[data-side-entry='gone']") !== null`);
 			await rm(file);
 			await page.server.apply(context);
@@ -538,7 +562,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+			await addView(page, NOTES);
 			await at(page, address(deployFix, ["~side", NOTES]));
 			await page.browser.click(`[data-pane-tab="${TRANSCRIPT}"] [role="tab"]`);
 			await at(page, address(deployFix));
@@ -579,9 +603,10 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			const files = "pi.files.pane";
-			await page.browser.click(`[data-coding-side-toggle='${GONE}']`);
+			await addView(page, GONE);
 			await at(page, address(deployFix, ["~side", GONE]));
-			await page.browser.click(`[data-coding-side-toggle='${files}']`);
+			await splitOff(page, sidePane(GONE));
+			await addView(page, files, `[data-coding-add='${await groupOf(page, sidePane(GONE))}']`);
 			await at(page, address(deployFix, ["~side", files]));
 			await rm(file);
 			await page.server.apply(context);

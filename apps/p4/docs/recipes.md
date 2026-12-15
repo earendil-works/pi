@@ -938,11 +938,12 @@ self.contribute(SessionParts, [
 ]);
 ```
 
-- `header` items show before the gear, every plugin's, in plugin order. Each `side` entry gets a toggle in the header
-  and opens as a view of the session's area: beside the transcript, as a tab, or wherever the person drags it. An
-  entry that only opens at something (the File pane, at a file) takes `opens: "open"`: no toggle; `placement`
-  `"below"` opens it the first time under the transcript, `"grouped"` with its own other tabs, else in a pane of its
-  own right beside the transcript. `tabs: "each"` gives it a tab per piece (the File pane: a tab per file, titled by
+- `header` items show in the session's header, every plugin's, in plugin order. Each `side` entry is offered in the
+  "+" menu after each pane's tabs (on a phone, the "+" chip after the strip's views; one with one tab only while it
+  isn't open) and opens as a view of the session's area: in the pane whose "+" the person used, else as its
+  placement says, or wherever the person drags it. An entry that only opens at something (the File pane, at a file)
+  takes `opens: "open"`: not in the menu; `placement` `"below"` opens it the first time under the transcript,
+  `"grouped"` with its own other tabs, else in a pane of its own right beside the transcript. `tabs: "each"` gives it a tab per piece (the File pane: a tab per file, titled by
   `tabTitle`, the file's name); left out, one tab whose piece moves.
 - The token's part is `<plugin>.<short>`: the address carries the focused entry's, `~side/<part>/<piece…>`.
 - A side entry's piece is its own: declare its `RouteShape` of the token's type (as a view's), read `route.value`,

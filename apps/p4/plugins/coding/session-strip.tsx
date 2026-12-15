@@ -1,14 +1,14 @@
 // A session's area on a phone (target §20, "The session frame"): one view full screen under the session's strip: Chat
-// (the transcript) pinned at the start, Things · N (what the frame ends it with) pinned at the end, and every open view
-// between them in the area's order, a row that scrolls sideways (no scrollbar, the platform's momentum, its edges
-// fading) of Elanor chips that keep a readable width (a name cut at about twelve characters, in italics while its
-// group's pending tab until a double tap keeps it, the edit `keep`, its dot while unseen and its × inside); a strip only
-// while there is more than Chat to show. The shown chip scrolls into view when it changes, and a view opened unseen
-// scrolls its chip into view, so its dot is seen. A chip focuses its view (`act.focus`: from
-// Chat or back to it a step, between two views a replace, so Back from a view lands on Chat); × closes its view (the
-// shown one: Chat shows, in place). The transcript stays mounted while a view shows, and so does a view the area keeps
-// mounted (`Pane.keepMounted`: a thing's view keeping state that lives only in the page). The same stored area as the
-// desktop's grid, read flat.
+// (the transcript) pinned at the start, the "+" chip adding a view (`add-view.tsx`) and Things · N (what the frame ends
+// it with) pinned at the end, and every open view between them in the area's order, a row that scrolls sideways (no
+// scrollbar, the platform's momentum, its edges fading) of Elanor chips that keep a readable width (a name cut at about
+// twelve characters, in italics while its group's pending tab until a double tap keeps it, the edit `keep`, its dot
+// while unseen and its × inside); a strip only while there is more than Chat to show (with a "+", always). The shown
+// chip scrolls into view when it changes, and a view opened unseen scrolls its chip into view, so its dot is seen. A
+// chip focuses its view (`act.focus`: from Chat or back to it a step, between two views a replace, so Back from a view
+// lands on Chat); × closes its view (the shown one: Chat shows, in place). The transcript stays mounted while a view
+// shows, and so does a view the area keeps mounted (`Pane.keepMounted`: a thing's view keeping state that lives only in
+// the page). The same stored area as the desktop's grid, read flat.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -25,12 +25,15 @@ export function SessionStrip({
 	tree,
 	focused,
 	act,
+	add,
 	end,
 }: {
 	readonly panes: readonly Pane[];
 	readonly tree: PaneNode;
 	readonly focused: PaneId;
 	readonly act: AreaActions;
+	/** The "+" chip after the views; none: nothing to add. */
+	readonly add: ReactNode;
 	readonly end: ReactNode;
 }) {
 	const { t } = useMessages(messages);
@@ -82,13 +85,16 @@ export function SessionStrip({
 	);
 	return (
 		<div className={styles.stripForm} data-coding-strip-form="">
-			{order.length > 1 || end !== undefined ? (
+			{order.length > 1 || add !== undefined || end !== undefined ? (
 				<div className={styles.strip} data-coding-strip="">
-					<div aria-label={t("views")} className={styles.stripTabs} role="tablist">
-						{chip(chat)}
-						<div className={styles.stripViews} data-coding-strip-views="" ref={views}>
-							{order.slice(1).map(chip)}
+					<div className={styles.stripTabs}>
+						<div aria-label={t("views")} className={styles.stripList} role="tablist">
+							{chip(chat)}
+							<div className={styles.stripViews} data-coding-strip-views="" ref={views}>
+								{order.slice(1).map(chip)}
+							</div>
 						</div>
+						{add}
 					</div>
 					{end}
 				</div>

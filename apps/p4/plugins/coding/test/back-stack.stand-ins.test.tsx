@@ -5,10 +5,10 @@
 // a thing's Settings from the coding app shows them in the app, its arrival address replaced in place; a thing from
 // above's "Edit where it lives" links to its Settings in the coding app at its place, one step, clicked as soon as the
 // face shows (the link keeps its element while the face's lines settle; its click is the base listener's:
-// test/follow-links.test.ts); a notebook opened from
-// Settings stays in Settings in the coding app below a place opening with another app; a session's side view toggled
-// on and off, or a view's × on a phone, leaves no entry to Back through. The flows across documents, a real removal and
-// archive under the page in a browser: `back-stack.test.ts` (ERNDL-1768).
+// test/follow-links.test.ts); a notebook opened from Settings stays in Settings in the coding app below a place opening
+// with another app; a session's side view added from a "+" menu and closed by its ×, or a view's × on a phone, leaves
+// no entry to Back through. The flows across documents, a real removal and archive under the page in a browser:
+// `back-stack.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -17,7 +17,7 @@ import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
+import { addView, at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
@@ -52,6 +52,9 @@ const TOOLS = { thingsInPi: [{ thing: tools, kind: CodingToolsKind.name, name: "
 
 /** A card (the chrome's test kind, with views), with the facet drawing it and its object. */
 const card = ids.thing("card", CardKind);
+/** The coding-side entry the cases add. */
+const NOTES = "p4-test-coding-side.notes";
+
 const CARDS = {
 	facets: [
 		{ name: "chrome-kinds", facet: chromeKinds },
@@ -74,7 +77,7 @@ describe("the coding app's back stack", () => {
 		);
 		const before = page.history.index;
 		// From one view to another on a phone: a replace.
-		await page.user.click(await present("[data-coding-side-toggle]"));
+		await addView(page, NOTES);
 		await waitFor(() => assert.ok(page!.history.url.includes("/-/~side/"), page!.history.url));
 		assert.equal(page.history.index, before, "a replace");
 		await page.user.click(await present("[data-coding-chip-close^='side:']"));
@@ -192,12 +195,12 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await page.user.click(await present(`[data-coding-row='${DEPLOY_FIX}']`));
 			await landed(session);
 			const before = page.history.index;
-			await page.user.click(await present("[data-coding-side-toggle]"));
+			await addView(page, NOTES);
 			await waitFor(() => assert.ok(page!.history.url.includes("/-/~side/"), page!.history.url));
 			assert.equal(page.history.index, before + 1);
-			// A desktop closes it with its toggle; a phone with the shown chip's ×, which shows Chat.
+			// A desktop closes it with its tab's ×; a phone with the shown chip's ×, which shows Chat.
 			await page.user.click(
-				await present(viewport.phone ? "[data-coding-chip-close^='side:']" : "[data-coding-side-toggle]"),
+				await present(viewport.phone ? "[data-coding-chip-close^='side:']" : `[data-pane-close='side:${NOTES}']`),
 			);
 			await landed(session);
 			await waitFor(() => assert.equal(page!.history.index, before));

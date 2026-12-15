@@ -1,8 +1,9 @@
 // A session's area (target §20, "The session frame"): under the session's header, the transcript and every view
 // opened in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a
 // desktop it is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as
-// tabs and panes the person drags, splits and resizes. On a phone one view shows at a time under the session's strip
-// (`session-strip.tsx`). A side entry renders over its piece; a thing is shown where it lives where the reader is let
+// tabs and panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view to that group
+// (`add-view.tsx`). On a phone one view shows at a time under the session's strip (`session-strip.tsx`), its views
+// followed by a "+" chip. A side entry renders over its piece; a thing is shown where it lives where the reader is let
 // in there, else seen from the session (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view,
 // else its Settings face), "Not available" (naming nothing) while the reader may not see it. A view's title is its
 // entry's own for its piece (an open file's name), else its entry's, or the thing's name (its path rows' last); its
@@ -27,8 +28,9 @@ import {
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
 import { useViewOrder } from "@earendil-works/p4/v1/web/kit";
-import { type Pane, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
-import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type Pane, type PaneGroupId, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { AddViewButton, AddViewChip, addable } from "./add-view.tsx";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
 import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
@@ -40,14 +42,15 @@ import { useThingPlace } from "./thing-place.ts";
 
 /**
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
- * from `moves`, the registry's side `entries`, `transcript` the transcript with its composer, and `stripEnd` what the
- * phone's strip ends with (Things · N).
+ * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), `transcript` the transcript with
+ * its composer, and `stripEnd` what the phone's strip ends with (Things · N).
  */
 export const SessionArea = memo(function SessionArea({
 	session,
 	conversation,
 	moves,
 	entries,
+	menu,
 	transcript,
 	stripEnd,
 }: {
@@ -55,6 +58,7 @@ export const SessionArea = memo(function SessionArea({
 	readonly conversation: ConversationKey | undefined;
 	readonly moves: AreaMoves;
 	readonly entries: readonly SidePart[];
+	readonly menu: readonly SidePart[];
 	readonly transcript: ReactNode;
 	readonly stripEnd?: ReactNode;
 }) {
@@ -63,6 +67,11 @@ export const SessionArea = memo(function SessionArea({
 	const { grid, focused, act } = moves;
 	const names = useReported<string>();
 	const kept = useReported<boolean>();
+	const offered = useMemo(() => addable(menu, moves.openParts), [menu, moves.openParts]);
+	const groupEnd = useCallback(
+		(group: PaneGroupId) => <AddViewButton entries={offered} group={group} onAdd={act.add} />,
+		[offered, act],
+	);
 	const panes: Pane[] = [
 		{ pane: TRANSCRIPT, title: t("chat"), icon: ChatBubbleIcon, closable: false, content: transcript },
 		...viewEntries(grid).flatMap(([pane, view]): Pane[] => {
@@ -103,10 +112,18 @@ export const SessionArea = memo(function SessionArea({
 				) : null,
 			)}
 			{moves.narrow ? (
-				<SessionStrip act={act} end={stripEnd} focused={focused} panes={panes} tree={grid.tree} />
+				<SessionStrip
+					act={act}
+					add={offered.length === 0 ? undefined : <AddViewChip entries={offered} onAdd={act.add} />}
+					end={stripEnd}
+					focused={focused}
+					panes={panes}
+					tree={grid.tree}
+				/>
 			) : (
 				<PaneLayout
 					focused={focused}
+					groupEnd={groupEnd}
 					onChange={act.arrange}
 					onClose={act.close}
 					onFocus={act.focus}

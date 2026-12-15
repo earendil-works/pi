@@ -6,13 +6,14 @@
 // both runs of every subagent archived but its model (the providers' model lists aren't served there).
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
+import { addView } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts";
@@ -82,7 +83,8 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 
 	it("an archived subagent's view opens Files at its folder, still known (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
-		const folder = await mkdtemp(join(tmpdir(), "p4-subagent-"));
+		// Its real path: the Files pane shows a folder resolved (macOS's temporary folder is under a link, `/var`).
+		const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-subagent-")));
 		try {
 			const { browser } = w.page;
 			const host = HOSTS[1]!;
@@ -94,7 +96,7 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("${host.root} [data-composer-state]")?.textContent.includes("Sending restores")`,
 			);
-			await browser.click('[data-coding-side-toggle="pi.files.pane"]');
+			await addView(w.page, "pi.files.pane");
 			await browser.wait(shown(`[data-files-path=${JSON.stringify(folder)}]`));
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);

@@ -2,9 +2,9 @@
 // focuses, arranges, closes or moves inside a view. The focused view and its piece are in the address, so a link, a
 // reload or Back lands on them; the other views keep their last piece in the stored area.
 //
-// On a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is a history step, but a
-// press inside a view focuses it in place (a replace; a press on a control, a link or a button among them, focuses
-// nothing: an open's step is the one step);
+// On a desktop focusing a view (its tab, a pick from a "+" menu, an open with the focus, an entry's `go`) is a history
+// step, but a press inside a view focuses it in place (a replace; a press on a control, a link or a button among them,
+// focuses nothing: an open's step is the one step);
 // closing one is a replace (the focus goes to its neighbour, else the transcript); the agent's open without the focus,
 // drags, splits and resizes write the stored area only. On a phone one view shows at a time: from the transcript to a
 // view, or back to it, is a step; from one view to another a replace, so Back from any view lands on the transcript;
@@ -18,7 +18,13 @@
 import type { ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SidePartToken, useNarrowViewport, useScreenId, type ViewRoute } from "@earendil-works/p4/v1/web";
-import { groupOf, type PaneEdit, type PaneFocus, type PaneId } from "@earendil-works/p4/v1/web/layout";
+import {
+	groupOf,
+	type PaneEdit,
+	type PaneFocus,
+	type PaneGroupId,
+	type PaneId,
+} from "@earendil-works/p4/v1/web/layout";
 import type { SessionSide, SideOpenOptions, SidePlacement, SideTabs } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { type CodingRoute, MAIN } from "./app-route.ts";
@@ -52,7 +58,7 @@ export type AreaMoves = {
 	readonly narrow: boolean;
 	/** What the frame provides to what it shows (`useSessionSide`). */
 	readonly side: SessionSide;
-	/** The side entries open in the area, by part (their header toggles show pressed). */
+	/** The side entries open in the area, by part (an entry with one tab leaves the "+" menu while open). */
 	readonly openParts: ReadonlySet<string>;
 	/** What changes the area: one object for the hook's life. */
 	readonly act: AreaActions;
@@ -73,8 +79,12 @@ export type AreaActions = {
 	piece(pane: PaneId, piece: readonly string[], how: "push" | "replace"): void;
 	/** The view `pane` was shown to the person: no longer unseen. */
 	seen(pane: PaneId): void;
-	/** A side entry's header toggle: opens it with the focus at its kept piece, or closes it when open. */
-	toggle(part: string): void;
+	/**
+	 * Side entry `part` picked from a "+" menu: opens it with the focus, as a tab of group `group` (the band the menu
+	 * is on), or placed by the area's rule where no group is named (the phone's strip); one open already is focused
+	 * where it is.
+	 */
+	add(part: string, group?: PaneGroupId): void;
 	/** Shows the area of `conversation` (a subagent's; `null`: the main one), its transcript focused. */
 	conversation(conversation: ConversationKey | null): void;
 };
@@ -190,7 +200,7 @@ function areaActions(latest: { current: Latest }): AreaActions {
 		latest.current.grid = next;
 		latest.current.setStored(next);
 	};
-	const actions: AreaActions = {
+	return {
 		focus: (pane, { by }) => {
 			const { grid, focused } = latest.current;
 			if (pane === focused) return;
@@ -224,12 +234,7 @@ function areaActions(latest: { current: Latest }): AreaActions {
 			} else moveTo(latest.current, { ...view, piece }, how === "push" && !narrow ? "push" : "replace");
 		},
 		seen: (pane) => write((grid) => seen(grid, pane)),
-		toggle: (part) => {
-			const tabs = tabsOf(latest.current.entries, part);
-			const pane = paneOfView({ kind: "part", part, tabs, piece: [] });
-			if (latest.current.grid.views[pane] !== undefined) actions.close([pane]);
-			else show(latest.current, { kind: "part", part, tabs, piece: [] });
-		},
+		add: (part, group) => openIn(latest, { kind: "part", part, value: undefined }, undefined, group),
 		conversation: (conversation) => {
 			const { focused, route, conversation: bound } = latest.current;
 			if (focused === TRANSCRIPT && bound === conversation) return;
@@ -237,7 +242,6 @@ function areaActions(latest: { current: Latest }): AreaActions {
 			else route.go({ kind: "conversation", conversation });
 		},
 	};
-	return actions;
 }
 
 /** What `useSessionSide().open` asks for: an entry with a value of its token's type, or a thing. */
@@ -246,12 +250,18 @@ type Asked =
 	| { readonly kind: "thing"; readonly thing: ThingId };
 
 /**
- * Opens `asked` in the area, placed by the area's rule (`openView`), as the pending tab or kept: with the focus (the
- * default) it becomes the focused view (see `show`; a pending tab shown that the next one replaces, in place); without,
- * it stays unseen until shown. An entry the registry doesn't have opens nothing. A value left out keeps the view where
- * it was, else its start.
+ * Opens `asked` in the area, as a tab of group `group` where one is named (the person's pick from its "+" menu), else
+ * placed by the area's rule (`openView`), as the pending tab or kept: with the focus (the default) it becomes the
+ * focused view (see `show`; a pending tab shown that the next one replaces, in place); without, it stays unseen until
+ * shown. An entry the registry doesn't have opens nothing. A value left out keeps the view where it was, else its
+ * start.
  */
-function openIn(latest: { current: Latest }, asked: Asked, options: SideOpenOptions | undefined): void {
+function openIn(
+	latest: { current: Latest },
+	asked: Asked,
+	options: SideOpenOptions | undefined,
+	group?: PaneGroupId,
+): void {
 	const { grid, focused, entries } = latest.current;
 	const entry = asked.kind === "part" ? entries.find((part) => part.part === asked.part) : undefined;
 	if (asked.kind === "part" && entry === undefined) return;
@@ -262,7 +272,7 @@ function openIn(latest: { current: Latest }, asked: Asked, options: SideOpenOpti
 	const focus = options?.focus !== false;
 	const tab = options?.pending === true ? "pending" : "kept";
 	const focusedGroup = groupOf(grid.tree, focused)?.paneGroup;
-	const next = openView(grid, view, { focus, focusedGroup, placement: entry?.placement, tab });
+	const next = openView(grid, view, { focus, focusedGroup, placement: entry?.placement, tab, group });
 	// The pending tab shown, replaced by the next pending one: in place, so Back never walks through the previews.
 	const inPlace = focusedGroup !== undefined && groupOf(next.tree, focused) === undefined;
 	if (next !== grid) {

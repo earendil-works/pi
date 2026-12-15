@@ -9,7 +9,8 @@
 // read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
 // group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed
 // `grouped` (an open file) with its entry's other tabs, else in a group split off right beside the transcript's; every
-// other view beside the transcript. Where the person moves a view afterwards is kept. Plain data and pure functions:
+// other view beside the transcript; a view the person adds from a group's "+" menu opens in that group, whatever its
+// entry's placement. Where the person moves a view afterwards is kept. Plain data and pure functions:
 // where a view opens (`openView`, the placement rule), what the layout's edit changes (`arranged`, applied to the whole
 // stored tree, views whose entry the registry lacks included), what a close leaves (`closeViews`), what the address's
 // focused view makes of the grid (`withFocused`).
@@ -111,13 +112,15 @@ export function paneOfView(view: AreaView): PaneId {
 
 /**
  * `grid` with `view` opened (the placement rule): a view open already stays where it is, active in its group when
- * `focus`, and opened `kept` it is kept (no longer its group's pending tab); else it goes into the group the rule picks
- * (`groupFor`): one `placement`d `below` into a new group split under the transcript's (`belowTranscript`); one
- * `placement`d `grouped` as a tab of the group holding its entry's other tabs, else into a new group split off right
- * beside the transcript's (`besideTranscript`); any other as a tab of the group that last took a view other than the
- * transcript, else of the first group without the transcript, else (the first time) into a group split off to the
- * transcript's right, the transcript keeping `TRANSCRIPT_SHARE`. Opened `pending`, it is its group's pending tab (the
- * layout's `openPending`): in the place of that group's pending tab, whose view goes, active. A new tab is otherwise
+ * `focus`, and opened `kept` it is kept (no longer its group's pending tab); else it goes as a tab into `group` where
+ * that names one of the tree's (the person's pick from its "+" menu: it becomes the group that last took a view, but
+ * the transcript's), else
+ * into the group the rule picks (`groupFor`): one `placement`d `below` into a new group split under the transcript's
+ * (`belowTranscript`); one `placement`d `grouped` as a tab of the group holding its entry's other tabs, else into a new
+ * group split off right beside the transcript's (`besideTranscript`); any other as a tab of the group that last took a
+ * view other than the transcript, else of the first group without the transcript, else (the first time) into a group
+ * split off to the transcript's right, the transcript keeping `TRANSCRIPT_SHARE`. Opened `pending`, it is its group's
+ * pending tab (the layout's `openPending`): in the place of that group's pending tab, whose view goes, active. A new tab is otherwise
  * active when `focus`, or when its group isn't `focusedGroup` (the one the person looks at keeps what it shows);
  * without `focus` the view is unseen until shown. Its piece is `view`'s. `placement` left out: `beside`; `tab` left
  * out: a new view kept, an open one as it was.
@@ -130,6 +133,7 @@ export function openView(
 		readonly focusedGroup: PaneGroupId | undefined;
 		readonly placement?: SidePlacement;
 		readonly tab?: OpenTab;
+		readonly group?: PaneGroupId;
 	},
 ): AreaGrid {
 	const pane = paneOfView(view);
@@ -139,10 +143,15 @@ export function openView(
 		return { ...grid, views, tree: options.tab === "kept" ? keepPane(shown, pane) : shown };
 	}
 	const unseen = options.focus ? grid.unseen : [...grid.unseen, pane];
-	const into = groupFor(grid, view, options.placement);
+	const picked = groupsOf(grid.tree).find((group) => group.paneGroup === options.group);
+	const into = picked ?? groupFor(grid, view, options.placement);
 	// A view under the transcript, or grouped with its own, is no group's other views join: the last group stays the
-	// one beside.
-	const beside = options.placement === undefined || options.placement === "beside";
+	// one beside. A group the person picked took a view as a move into it does (`arranged`), but the transcript's: views
+	// opened later never cover the chat.
+	const beside =
+		picked !== undefined
+			? !picked.tabs.includes(TRANSCRIPT)
+			: options.placement === undefined || options.placement === "beside";
 	if (options.tab === "pending" && into !== undefined) {
 		const { tree, replaced } = openPending(grid.tree, pane, into.paneGroup);
 		const kept = viewEntries({ ...grid, views }).filter(([each]) => each !== replaced);

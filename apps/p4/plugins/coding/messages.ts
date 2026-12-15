@@ -120,6 +120,8 @@ export const messages = codingPlugin.messages({
 		views: "Views",
 		closeView: (view: string) => `Close ${view}`,
 		unseen: "New",
+		// The "+" adding a view to a session's area (`add-view.tsx`).
+		addView: "Add a view",
 		// Things · N in a session's header (`session-things.tsx`).
 		sessionThings: (count: number) => `Things · ${count}`,
 		sessionThingsTitle: "This session's things",

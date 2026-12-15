@@ -3,8 +3,9 @@
 // owner, each session with its agent thing (`test/agent-stand-in.ts`); the page's root the chrome's (`PageRoot`), with
 // the chrome's, the coding plugin's, the things', the layout's and the preferences' real page facets (the mentions
 // plugin's for its registry), at an address; `ThingPlace` answering where each thing of the tree lives; who is here in
-// a session and the owner's plugins served quiet (no one, nothing changed), so no hold of the frame waits unbound. The
-// coding plugin's tests and those of plugins drawn in its frame (the subagents') use it.
+// a session and the owner's plugins served quiet (no one, nothing changed), so no hold of the frame waits unbound; a
+// pick from the session area's "+" menu (`addView`). The coding plugin's tests and those of plugins drawn in its frame
+// (the subagents') use it.
 
 import {
 	allow,
@@ -48,6 +49,7 @@ import { componentOf, useRegistry } from "@earendil-works/p4/v1/web";
 import { type ComponentEntry, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcript";
+import { waitFor } from "@testing-library/dom";
 import { type AgentsStandIn, agentRow, agentsStandIn } from "./agent-stand-in.ts";
 import type { ConversationStandIn } from "./conversation-stand-in.ts";
 import { pathTo } from "./page-tools.ts";
@@ -193,6 +195,24 @@ function quiet(status: StandInValue<PluginsStatus>): readonly StandIn[] {
 /** The address of `path` (Pi down to its workspace) in the coding app. */
 export function at(path: readonly (typeof PI | SessionId)[]): string {
 	return pathTo(path, `?app=${CodingApp}`);
+}
+
+/**
+ * Picks side entry `part` from a "+" menu of the session's area: the one `add` finds, by default the first (on a
+ * desktop the first group's, on a phone the strip's chip), once drawn.
+ */
+export async function addView(page: PageStandIns, part: string, add = "[data-coding-add]"): Promise<void> {
+	await page.user.click(await drawn(add));
+	await page.user.click(await drawn(`[data-coding-add-menu] [data-coding-add-item='${part}']`));
+}
+
+/** The first element `selector` finds, once drawn. */
+function drawn(selector: string): Promise<HTMLElement> {
+	return waitFor(() => {
+		const found = document.querySelector<HTMLElement>(selector);
+		if (found === null) throw new Error(`${selector} not drawn`);
+		return found;
+	});
 }
 
 /** The page's root, as the page draws it: the chrome's frame. */

@@ -171,7 +171,7 @@
 	overflow: auto;
 }
 
-/* Global settings, the rail's things switch and a session's active side toggles, while on: the neutral fill of a
+/* Global settings and the rail's things switch, while on: the neutral fill of a
  * selected row (the rail's), never the accent, which marks a current selection, not a switch left on. The fill is a
  * background, which forced colours drop: an edge says it then, in the selection's colour, and in a boundary's strength
  * for a person who asks for more contrast; transparent otherwise. Elanor's icon button has no border and sizes its
@@ -198,7 +198,7 @@
 }
 
 /* On a phone the bar's buttons, also those folded into ⋯, are touch targets, as the chrome's own (48 px, Elanor's
- * x-large size): ☰, settings, the side toggles. */
+ * x-large size): ☰, settings. */
 @media (width < 48rem) {
 	:is([data-title-bar], [data-title-bar-panel]) .gear,
 	.railOpen {
@@ -413,7 +413,7 @@
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-/* Chat and the views: the strip's tabs; Chat keeps its place, the views take the room left. */
+/* Chat, the views and the "+" after them: the strip's room but for Things · N. */
 .stripTabs {
 	display: flex;
 	flex: 1 1 auto;
@@ -422,8 +422,24 @@
 	min-inline-size: 0;
 }
 
-.stripTabs > :first-child {
+/* Chat and the views: the strip's tabs, as wide as they are, so the "+" follows the last; Chat keeps its place, the
+   views take the room left. */
+.stripList {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.stripList > :first-child {
 	flex: none;
+}
+
+/* The "+" adding a view: an icon chip kept in sight after the views. */
+.addChip {
+	flex: none;
+	cursor: pointer;
 }
 
 /* The views between Chat and Things · N: one row scrolling sideways with the platform's momentum, no scrollbar, never

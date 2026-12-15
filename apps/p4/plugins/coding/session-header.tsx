@@ -1,19 +1,19 @@
 // The session frame's header (`MainHeader`; target §20, "The session frame").
 // The status mark has a slot of its own (empty until its facts are in), so the name never moves; its row facts are held
 // by the mark alone, so a turn renders the mark, not the header, its actions or the frame. No model chip: the
-// composer's pickers are the one place to see and set the model. No ⚙: a session's Settings are its rail row's ⋯.
+// composer's pickers are the one place to see and set the model. No ⚙: a session's Settings are its rail row's ⋯. No
+// side entries: the area's "+" menus open them (`add-view.tsx`).
 
-import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ChatBubbleIcon, useMessageText, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ChatBubbleIcon, useWorkspace } from "@earendil-works/p4/v1/web";
 import { markOf, type RowStatus, reasonOf, SessionLocation, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
 import { HeaderItem, MainHeader } from "./main-header.tsx";
 import { SessionHere } from "./session-here.tsx";
-import type { HeaderPart, SidePart } from "./session-parts.ts";
+import type { HeaderPart } from "./session-parts.ts";
 
 /** No marks: the frame shows the session, so its header never says unread. */
 const NO_MARKS = {};
@@ -23,30 +23,22 @@ const INFO = ["info"] as const;
 
 /**
  * The header of session `session` bound to `conversation` (`undefined` until the main one is known; a `subagent`'s: its
- * breadcrumb), with the registry's header `items` and a toggle per side entry a toggle opens (`side`; `open` the parts
- * open in the area).
+ * breadcrumb), with the registry's header `items`.
  */
 export function SessionHeader({
 	session,
 	conversation,
 	subagent,
 	items,
-	side,
-	open,
-	onToggle,
 	things,
 }: {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey | undefined;
 	readonly subagent: boolean;
 	readonly items: readonly HeaderPart[];
-	readonly side: readonly SidePart[];
-	readonly open: ReadonlySet<string>;
-	readonly onToggle: (part: string) => void;
 	/** Things · N, the header's on a desktop (on a phone it ends the area's strip); none: not here. */
 	readonly things: ReactNode;
 }) {
-	const text = useMessageText();
 	const held = useWorkspace(session, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	// One element while what it shows stays: a rename renders the title, the actions not.
@@ -66,34 +58,9 @@ export function SessionHeader({
 								</span>
 							</HeaderItem>
 						))}
-				{side.map(({ part, title, icon: Icon }) => (
-					<HeaderItem key={part}>
-						<Tooltip.Root>
-							<Tooltip.Trigger
-								render={
-									<IconButton
-										aria-label={text(title)}
-										aria-pressed={open.has(part)}
-										className={styles.gear}
-										data-coding-side-toggle={part}
-										hierarchy="tertiary"
-										onClick={() => onToggle(part)}
-									/>
-								}
-							>
-								<Icon />
-							</Tooltip.Trigger>
-							<Tooltip.Portal>
-								<Tooltip.Positioner>
-									<Tooltip.Popup>{text(title)}</Tooltip.Popup>
-								</Tooltip.Positioner>
-							</Tooltip.Portal>
-						</Tooltip.Root>
-					</HeaderItem>
-				))}
 			</>
 		),
-		[session, things, conversation, items, side, open, onToggle, text],
+		[session, things, conversation, items],
 	);
 	return (
 		<MainHeader

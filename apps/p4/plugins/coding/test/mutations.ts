@@ -12,9 +12,10 @@
 // override sections, an unknown section), the route's section id, the starter pass, the rail's
 // root at home, the sheet's route moves, the rail's holds and its rows' cost; ERNDL-1438's: a folder picked fills
 // the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed grouped
-// with its own tabs, the pending tab's place taken by the next pending view, a side entry only `open` opens with no
-// toggle. A rail dialog keeping its row's levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`),
-// so a dialog's call made in that time can't tell held from lingering on either tier without a sleep (ERNDL-1768). Run
+// with its own tabs, the pending tab's place taken by the next pending view, a side entry only `open` opens not in the
+// "+" menu; and the "+" menu's: a pick opens in its group, an entry with one tab offered only while it isn't open. A
+// rail dialog keeping its row's levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a
+// dialog's call made in that time can't tell held from lingering on either tier without a sleep (ERNDL-1768). Run
 // by hand (through `heavy.sh test`; the
 // page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
@@ -315,12 +316,28 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the replaced view is no view of the area",
 	},
 	{
-		rule: "ERNDL-1659: a side entry only `open` opens gets no toggle",
+		rule: "ERNDL-1659: a side entry only `open` opens is not in the + menu",
 		file: `${C}/session-parts.ts`,
-		find: 'if (entry.opens === "toggle") toggles.push(entry);',
-		replace: "toggles.push(entry);",
+		find: 'if (entry.opens === "menu") menu.push(entry);',
+		replace: "menu.push(entry);",
 		tests: [`${C}/test/session-parts.test.ts`],
-		fails: "only an entry a toggle opens gets one",
+		fails: "only an entry the menu opens is in it",
+	},
+	{
+		rule: "a view picked from a group's + menu opens in that group",
+		file: `${C}/area-grid.ts`,
+		find: "const into = picked ?? groupFor(grid, view, options.placement);",
+		replace: "const into = groupFor(grid, view, options.placement);",
+		tests: AREA_GRID,
+		fails: "a tab beside Chat, not split under it",
+	},
+	{
+		rule: "the + menu offers an entry with one tab only while it isn't open",
+		file: `${C}/add-view.tsx`,
+		find: 'return menu.filter((entry) => entry.tabs === "each" || !open.has(entry.part));',
+		replace: "return menu;",
+		tests: STRIP_STAND_INS,
+		fails: "an entry with one tab is offered only while it isn't open",
 	},
 	{
 		rule: "ERNDL-1314: a view opens into the group that last took one",

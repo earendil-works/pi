@@ -14,14 +14,15 @@ export type SidePart = Extract<SessionPart, { readonly slot: "side" }>;
 export type FrameParts = {
 	readonly header: readonly HeaderPart[];
 	readonly side: readonly SidePart[];
-	readonly toggles: readonly SidePart[];
+	/** The side entries the area's "+" menu offers (`opens: "menu"`). */
+	readonly menu: readonly SidePart[];
 };
 
 /** The parts `entries` (the registry's value, in plugin order) give the frame. */
 export function frameParts(entries: readonly SessionPart[]): FrameParts {
 	const header: HeaderPart[] = [];
 	const side: SidePart[] = [];
-	const toggles: SidePart[] = [];
+	const menu: SidePart[] = [];
 	for (const entry of entries) {
 		switch (entry.slot) {
 			case "header":
@@ -29,9 +30,9 @@ export function frameParts(entries: readonly SessionPart[]): FrameParts {
 				break;
 			case "side":
 				side.push(entry);
-				if (entry.opens === "toggle") toggles.push(entry);
+				if (entry.opens === "menu") menu.push(entry);
 				break;
 		}
 	}
-	return { header, side, toggles };
+	return { header, side, menu };
 }
