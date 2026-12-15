@@ -3,7 +3,8 @@
 // good, nor the version before under this version's label); a return to a version shown before waits for its own new
 // one-time address, never the one already used; a value holding one of the frame's changes, come before the change's
 // answer, reaches the frame after `changed`, and another person's value waits only for the changes sent before it came
-// (a frame changing all the time still sees it); a live value set before the frame's report succeeded goes once it did. The
+// (a frame changing all the time still sees it); a live value set before the frame's report succeeded goes once it did,
+// and never from a frame loaded since. The
 // frame in a browser: `widget-view.test.ts`. Run with
 // `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
 // plugins/html-widgets/test/widget-view.stand-ins.test.tsx`.
@@ -376,6 +377,75 @@ describe("a frame's live value", () => {
 			await waitFor(() => assert.deepEqual(presents, ['{"cursor":1}']));
 			fromFrame(frame, { kind: "presence-set", json: '{"cursor":2}' });
 			await waitFor(() => assert.deepEqual(presents, ['{"cursor":1}', '{"cursor":2}'], "at once once claimed"));
+			assert.deepEqual(page.errors, []);
+		} finally {
+			if (own === undefined) Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+			else Object.defineProperty(HTMLElement.prototype, "checkVisibility", own);
+		}
+	});
+});
+
+describe("a frame's live value across frames", () => {
+	// Astra, review round 3 recheck: the kept value outlived its frame, and version 2's new frame sent version 1's cursor.
+	it("is the frame's own: a frame loaded for another version sends none of the one before", async () => {
+		const presents: { frame: string; json: string }[] = [];
+		const reports: string[] = [];
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				serve: [
+					{
+						serve: (host) =>
+							host.serve(
+								WidgetFrame,
+								(params) => ({
+									asks: constant([]),
+									seen: async () => {
+										reports.push(params.frame);
+										return null;
+									},
+									answer: async () => null,
+									closed: async () => null,
+									present: async ({ json }) => {
+										presents.push({ frame: params.frame, json });
+										return null;
+									},
+								}),
+								{ admit: () => constant(allow({})) },
+							),
+					},
+				],
+			},
+			context,
+		);
+		const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "checkVisibility");
+		Object.defineProperty(HTMLElement.prototype, "checkVisibility", { value: () => true, configurable: true });
+		try {
+			const read: ReadStandIn = {
+				frame: async ({ version }) => ({ version, url: `about:blank#v${version}` }),
+				report: async () => null,
+			};
+			const listening = countListeners();
+			try {
+				page.render(<View read={read} version={1} />);
+				await waitFor(() => assert.ok(frameState().frame === "1" && listening.count > 0, "framed and listening"));
+			} finally {
+				listening.stop();
+			}
+			await waitFor(() => assert.equal(reports.length, 1, "version 1's frame reported"));
+			const first = document.querySelector<HTMLIFrameElement>("iframe[data-html-widgets-frame]")!;
+			fromFrame(first, { kind: "presence-set", json: '{"cursor":1}' });
+			await waitFor(() => assert.deepEqual(presents, [{ frame: reports[0], json: '{"cursor":1}' }]));
+			page.render(<View read={read} version="newest" />);
+			await waitFor(() => assert.equal(frameState().frame, "2", "version 2 framed"));
+			await waitFor(() =>
+				assert.ok(
+					reports.some((frame) => frame !== reports[0]),
+					"version 2's frame reported",
+				),
+			);
+			await new Promise((frame) => requestAnimationFrame(frame));
+			assert.deepEqual(presents.length, 1, "version 2's frame sent no value of version 1's");
 			assert.deepEqual(page.errors, []);
 		} finally {
 			if (own === undefined) Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");

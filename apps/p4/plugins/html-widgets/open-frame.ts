@@ -3,9 +3,9 @@
 // when the page's connection comes back (the server may have forgotten it meanwhile); posts the code it is asked to run
 // into the frame once the bridge listens, each ask once; passes the bridge's answers back; and says `closed` as the
 // frame goes, so it leaves the list before its hold's linger ends. The frame's live value (`pi.presence.set`) counts
-// only once a report claimed the frame: the last one set is kept, sent as soon as a report of the link succeeded, and
-// again after each report anew (the connection back, a new link), so one set early or while the link was down is not
-// lost.
+// only once a report claimed the frame: the last one set is kept for that frame, sent as soon as a report of the link
+// succeeded, and again after each report anew (the connection back, a new link), so one set early or while the link
+// was down is not lost; a frame loaded since (another version, a reload) starts with none.
 
 import { reportError, type WorkspaceId } from "@earendil-works/p4/v1";
 import { PageConnection, useAction, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
@@ -60,13 +60,14 @@ export function useOpenFrame(open: OpenFrame): OpenedFrame {
 	usePostedAsks(held?.data.asks, listening ? element : undefined);
 	// Its size and whether it is in front, told when either changes; its end, told as it goes.
 	const told = useRef<FrameSeen>(undefined);
-	// The last live value set, and the claims of the frame: bumped as reports start anew; `claimed` is the one a report
-	// succeeded in, so the value goes once per claim.
-	const value = useRef<string | undefined>(undefined);
+	// The last live value set, by the frame it was set in (a frame loaded since, another version, starts with none), and
+	// the claims of the frame: bumped as reports start anew; `claimed` is the one a report succeeded in, so the value goes
+	// once per claim.
+	const value = useRef<{ readonly frame: FrameId; readonly json: string } | undefined>(undefined);
 	const claims = useRef({ now: 0, claimed: -1 });
 	const sendValue = useEffectEvent(() => {
-		if (plain === undefined || value.current === undefined) return;
-		const json = value.current;
+		if (plain === undefined || value.current === undefined || value.current.frame !== frame) return;
+		const { json } = value.current;
 		// A lost live value is no error: the next one replaces it.
 		void call((ctx) => plain.present({ json }, ctx));
 	});
@@ -130,10 +131,14 @@ export function useOpenFrame(open: OpenFrame): OpenedFrame {
 		[plain],
 	);
 	// Sent while a report of this link's claim succeeded; kept for the next claim otherwise.
-	const present = useCallback((json: string) => {
-		value.current = json;
-		if (claims.current.claimed === claims.current.now) sendValue();
-	}, []);
+	const present = useCallback(
+		(json: string) => {
+			if (frame === undefined) return;
+			value.current = { frame, json };
+			if (claims.current.claimed === claims.current.now) sendValue();
+		},
+		[frame],
+	);
 	return useMemo(() => ({ frame, answered, present }), [frame, answered, present]);
 }
 
