@@ -1,14 +1,16 @@
 // A component's calls (`useAction`, target §5, §18).
 // `run` takes one call at a time (a second answers `busy`), so a control pressed twice writes once. While a call is
 // out the page keeps its object held, so no linger or cap cancels it. A change of object starts a new visit, clean: an
-// earlier visit's call still answers its caller but changes nothing shown now. Visits are React state stored by an
-// effect after commit, so a render React abandons stores nothing.
+// earlier visit's call still answers its caller but changes nothing shown now. Each render derives its visit from the
+// committed one, kept in a ref written at commit (a layout effect), so a render React abandons stores nothing and a
+// change of object renders nothing more than that change; state holds only what is shown, the calls of the last visit
+// that made any.
 //
 // An optimistic guess composes: `startTransition(async () => { guess(); await action.run(call); })` drops the guess
 // after the answering host's commits (Chord settles a call after its changes reached the page).
 
 import { useHost } from "@earendil-works/chord/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useErrorText } from "../../../things/texts.ts";
 import { BACKGROUND_CONTEXT, type Context } from "../index.ts";
 import { type Owned, RESOURCE, Resource } from "./access.ts";
@@ -42,15 +44,11 @@ export type Action = {
 	overlap<T>(call: (context: Context) => T | Promise<T>): Promise<Settled<T>>;
 };
 
-/**
- * One visit's calls: whose (`owner`), which visit (`seq`, rising per component), how many are out, the last refusal.
- */
-type Calls = {
-	readonly owner: object;
-	readonly seq: number;
-	readonly running: number;
-	readonly error: string | undefined;
-};
+/** A visit by its key: its object and `seq` (rising at each change of object, per component). */
+type Visit = { readonly owner: object; readonly seq: number };
+
+/** One visit's calls: whose (`owner`), which visit (`seq`), how many are out, the last refusal. */
+type Calls = Visit & { readonly running: number; readonly error: string | undefined };
 
 /**
  * The calls of the component on the object `of` names (none: the component's own); see the file's head. The answer is
@@ -64,16 +62,16 @@ export function useAction(of?: Owned): Action {
 	const [own] = useState<object>(() => ({}));
 	const resource = of?.[RESOURCE];
 	const owner = resource ?? own;
-	const [committed, setCalls] = useState<Calls>(() => ({ owner, seq: 0, running: 0, error: undefined }));
-	// This render's visit: the committed one while its object is the one now, else the next, clean, stored after the
-	// commit below (an abandoned render stores nothing).
-	const calls =
-		committed.owner === owner ? committed : { owner, seq: committed.seq + 1, running: 0, error: undefined };
-	const { seq } = calls;
-	useEffect(() => {
-		if (committed.seq < seq)
-			setCalls((before) => (before.seq < seq ? { owner, seq, running: 0, error: undefined } : before));
-	}, [committed.seq, seq, owner]);
+	// The committed visit, written at commit only: this render's is it while its object is the one now, else the next.
+	const visited = useRef<Visit>(undefined);
+	const last = visited.current;
+	const seq = last === undefined ? 0 : last.owner === owner ? last.seq : last.seq + 1;
+	useLayoutEffect(() => {
+		visited.current = { owner, seq };
+	}, [owner, seq]);
+	// What is shown: the calls of the last visit that made any; this visit's while it is that one, else none.
+	const [shown, setShown] = useState<Calls>();
+	const calls = shown !== undefined && same(shown, owner, seq) ? shown : undefined;
 	// The calls out per visit, by owner and `seq` (the visit's key, as `same` reads it): made and written only by the
 	// calls, never read in a render. Busy is decided at the call: two presses in one turn see the same render.
 	const out = useRef<WeakMap<object, Map<number, number>>>(undefined);
@@ -83,14 +81,16 @@ export function useAction(of?: Owned): Action {
 			const visits = out.current.get(owner) ?? new Map<number, number>();
 			out.current.set(owner, visits);
 			visits.set(seq, (visits.get(seq) ?? 0) + 1);
-			// A call of a visit not stored yet (pressed between its commit and its effect) stores it; one of an earlier
-			// visit changes nothing.
-			setCalls((before) =>
-				same(before, owner, seq)
+			// A call of an earlier visit (a saved callback) changes nothing shown. One of a visit committed but not
+			// written yet (a child's layout effect runs before this hook's) is this visit's: only an earlier `seq` is
+			// earlier.
+			const earlier = visited.current !== undefined && seq < visited.current.seq;
+			setShown((before) =>
+				before !== undefined && same(before, owner, seq)
 					? { ...before, running: before.running + 1, error: undefined }
-					: before.seq < seq
-						? { owner, seq, running: 1, error: undefined }
-						: before,
+					: earlier
+						? before
+						: { owner, seq, running: 1, error: undefined },
 			);
 			const give = resource === undefined ? NOTHING_KEPT : store.keep(Resource.refOf(resource));
 			let error: string | undefined;
@@ -107,8 +107,8 @@ export function useAction(of?: Owned): Action {
 				if (left === 0) visits.delete(seq);
 				else visits.set(seq, left);
 				give();
-				setCalls((before) =>
-					same(before, owner, seq)
+				setShown((before) =>
+					before !== undefined && same(before, owner, seq)
 						? { ...before, running: before.running - 1, error: error ?? before.error }
 						: before,
 				);
@@ -120,8 +120,8 @@ export function useAction(of?: Owned): Action {
 			overlap: settle,
 		};
 	}, [owner, seq, resource, store, errorText]);
-	const pending = calls.running > 0;
-	const error = calls.error;
+	const pending = calls !== undefined && calls.running > 0;
+	const error = calls?.error;
 	return useMemo(() => ({ pending, error, ...members }), [pending, error, members]);
 }
 

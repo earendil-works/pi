@@ -765,9 +765,9 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction is pending while its call runs",
 		file: "src/api/v1/web/action.ts",
-		find: "? { ...before, running: before.running + 1, error: undefined }\n\t\t\t\t\t: before.seq < seq\n\t\t\t\t\t\t? { owner, seq, running: 1, error: undefined }",
+		find: "? { ...before, running: before.running + 1, error: undefined }\n\t\t\t\t\t: earlier\n\t\t\t\t\t\t? before\n\t\t\t\t\t\t: { owner, seq, running: 1, error: undefined },",
 		replace:
-			"? { ...before, running: before.running, error: undefined }\n\t\t\t\t\t: before.seq < seq\n\t\t\t\t\t\t? { owner, seq, running: 0, error: undefined }",
+			"? { ...before, running: before.running, error: undefined }\n\t\t\t\t\t: earlier\n\t\t\t\t\t\t? before\n\t\t\t\t\t\t: { owner, seq, running: 0, error: undefined },",
 		tests: [HOOKS.action],
 		fails: '[data-action][data-pending=\\"true\\"]") !== null',
 	},
@@ -5326,21 +5326,46 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "still filed: the call keeps it",
 	},
 	{
-		rule: "ERNDL-1793: a new visit is stored after its commit (A, B, A shows nothing of the earlier A)",
+		rule: "ERNDL-1793: each change of object starts a new visit (A, B, A shows nothing of the earlier A)",
 		file: "src/api/v1/web/action.ts",
-		find: "\t\tif (committed.seq < seq)\n",
-		replace: "\t\tif (false)\n",
+		find: "last.owner === owner ? last.seq : last.seq + 1;",
+		replace: "last.seq;",
 		tests: ["test/action.test.tsx"],
 		fails: "no old spinner while the earlier call is still out",
 	},
 	{
 		rule: "ERNDL-1793: a late start of an earlier visit leaves the visit shown now alone",
 		file: "src/api/v1/web/action.ts",
-		find: "\t\t\t\t\t\t? { owner, seq, running: 1, error: undefined }\n\t\t\t\t\t\t: before,",
-		replace:
-			"\t\t\t\t\t\t? { owner, seq, running: 1, error: undefined }\n\t\t\t\t\t\t: { owner, seq, running: 1, error: undefined },",
+		find: "\t\t\t\t\t: earlier\n\t\t\t\t\t\t? before\n",
+		replace: "\t\t\t\t\t: false\n\t\t\t\t\t\t? before\n",
 		tests: ["test/action.test.tsx"],
 		fails: "B's call still shows",
+	},
+	{
+		// Opus, sessions cut: the visit was stored by an effect's state change, one more render per change of object.
+		rule: "useAction: a change of object renders nothing more than that change",
+		file: "src/api/v1/web/action.ts",
+		find: "\t\tvisited.current = { owner, seq };\n",
+		replace:
+			"\t\tvisited.current = { owner, seq };\n\t\tsetShown((before) => (before !== undefined && same(before, owner, seq) ? before : { owner, seq, running: 0, error: undefined }));\n",
+		tests: ["test/action.test.tsx", "plugins/subagents/test/rows.test.tsx"],
+		fails: "as often as its twin",
+	},
+	{
+		rule: "useAction: the visit is written at commit, so an abandoned render stores nothing",
+		file: "src/api/v1/web/action.ts",
+		find: "\tuseLayoutEffect(() => {\n\t\tvisited.current = { owner, seq };\n\t}, [owner, seq]);",
+		replace: "\tvisited.current = { owner, seq };",
+		tests: ["test/action.test.tsx"],
+		fails: "the first bell's call still shows",
+	},
+	{
+		rule: "useAction: a call started before the visit is written (a child's layout effect) is the new visit's",
+		file: "src/api/v1/web/action.ts",
+		find: "seq < visited.current.seq;",
+		replace: "seq !== visited.current.seq;",
+		tests: ["test/action.test.tsx"],
+		fails: "the new visit's call shows",
 	},
 	{
 		rule: "ERNDL-1793: the read tracker's wrapper names its snapshot's object",
