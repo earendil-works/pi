@@ -1704,7 +1704,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: "onChoose={\n\t\t\t\t\t\t\t\t\trename === undefined\n\t\t\t\t\t\t\t\t\t\t? undefined\n\t\t\t\t\t\t\t\t\t\t: (next) => action.overlap((ctx) => rename.setOpensWith({ opensWith: next }, ctx))\n\t\t\t\t\t\t\t\t}",
 		replace: "onChoose={(next) => action.overlap((ctx) => rename!.setOpensWith({ opensWith: next }, ctx))}",
-		tests: ["plugins/things/test/settings-opens-with.test.ts"],
+		tests: ["plugins/things/test/settings-manage.stand-ins.test.tsx"],
 		fails: "Opens with is words alone without Rename",
 	},
 	{
@@ -3284,7 +3284,7 @@ const PEOPLE: readonly Mutation[] = [
 		file: "src/things/thing-page.ts",
 		find: "useHeld<typeof Workspace, R>(Workspace, workspace === undefined ? undefined : { workspace }, read);",
 		replace: 'useHeld<typeof Workspace, R>(Workspace, { workspace: workspace ?? ("" as WorkspaceId) }, read);',
-		tests: ["plugins/things/test/settings-manage.test.ts"],
+		tests: ["plugins/things/test/settings-manage.stand-ins.test.tsx"],
 		fails: '{"workspace":""}',
 	},
 	{
@@ -3307,7 +3307,7 @@ const PEOPLE: readonly Mutation[] = [
 		file: "plugins/things/row-actions.ts",
 		find: "remove: here && !row.fixed && move,",
 		replace: "remove: here && move,",
-		tests: ["plugins/things/test/settings-fixed.test.ts"],
+		tests: ["plugins/things/test/settings-fixed.stand-ins.test.tsx"],
 		fails: "[data-things-row-delete]",
 	},
 ];
@@ -6651,18 +6651,18 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/things/tree.test.ts", "test/things/archive.test.ts"],
 	},
 	{
-		rule: "ERNDL-1249: a fixed thing's Settings line is worded by its workspace kind (in a browser)",
+		rule: "ERNDL-1249: a fixed thing's Settings line is worded by its workspace kind",
 		file: "plugins/things/thing-row-sheet.tsx",
 		find: "const line = pages.get(info.kind)?.value.fixedLine;",
 		replace: "const line = undefined;",
-		tests: ["plugins/things/test/settings-fixed.test.ts"],
+		tests: ["plugins/things/test/settings-fixed.stand-ins.test.tsx"],
 	},
 	{
-		rule: "ERNDL-1249: workspacePage keeps the kind's fixed things' line (in a browser)",
+		rule: "ERNDL-1249: workspacePage keeps the kind's fixed things' line",
 		file: "src/things/thing-page.ts",
 		find: "\t\t...(fixedLine === undefined ? {} : { fixedLine }),\n",
 		replace: "",
-		tests: ["plugins/things/test/settings-fixed.test.ts"],
+		tests: ["plugins/things/test/settings-fixed.stand-ins.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1249 r1: every fixed kind's registration is read with its input's check, before the first `making`",
