@@ -64,6 +64,22 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 				{ below: true, across: true },
 				"the pane opens under the transcript",
 			);
+			await page.browser.wait(`document.querySelector("[data-terminals-opens-at]") !== null`);
+			assert.deepEqual(
+				await page.browser.evaluate(`(() => {
+					const empty = document.querySelector("[data-terminals-empty]").getBoundingClientRect();
+					const room = document.querySelector("[data-terminals-empty]").parentElement.getBoundingClientRect();
+					const list = document.querySelector("[data-terminals-list]");
+					return {
+						centred: Math.abs(empty.left - room.left - (room.right - empty.right)) <= 1 && Math.abs(empty.top - room.top - (room.bottom - empty.bottom)) <= 1,
+						list: list?.querySelector("[data-terminals-none]")?.textContent,
+						listNew: list?.querySelector("[data-terminals-new]") !== null,
+						footer: document.querySelector("[data-terminals-opens-at]").textContent.startsWith("Opens on This device · "),
+					};
+				})()`),
+				{ centred: true, list: "No terminals", listNew: true, footer: true },
+				"with no terminal the empty state is centred where it would be, the list and footer stay",
+			);
 			await page.browser.click("[data-terminals-new]");
 			const first = await shownLive(w);
 			await at(page, address(w.path, piece(first)));
@@ -298,7 +314,7 @@ describe("an ended terminal in the pane", { skip: BROWSER_SKIP }, () => {
 			await showing(w, first);
 			await page.browser.click(`[data-terminals-kill="${first}"]`);
 			await page.browser.wait(`document.querySelector("[data-terminals-empty]") !== null`);
-			await shots(w, "terminals-empty", "[data-terminals-empty]");
+			await shots(w, "terminals-empty", "[data-terminals-opens-at]");
 			noErrors(w);
 		} finally {
 			await w.close();
