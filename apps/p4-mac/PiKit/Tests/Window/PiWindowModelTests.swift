@@ -179,6 +179,11 @@ extension OnScreen {
 			model.state.awaitedNumber
 		}
 
+		/// The window's fallback, if it shows one.
+		private func theFallback(_ model: PiWindowModel) -> WindowState.Fallback? {
+			if case .fallback(let fallback) = model.state { fallback } else { nil }
+		}
+
 		/// What p4's page does once the values of the app's latest `hello` are on screen: `ready` with their
 		/// number, in `version`.
 		///
@@ -2006,14 +2011,16 @@ extension OnScreen {
 			try await running(pi) { model, _ in
 				try await loaded(model, pi)
 				try await ready(model)
+				let answered = try #require(asked(model))
 				_ = model.page.load(pi.origin.appending(path: "cut"))
 				try await until("the fallback") { model.state.trouble == .unreachable }
+				let fallback = try #require(theFallback(model))
 				#expect(
-					model.state
-						== .fallback(
-							.init(
-								origin: pi.origin, reason: .unreachable, document: true,
-								latestHello: model.state.latestHello)))
+					fallback.origin == pi.origin && fallback.document && fallback.navigation == nil
+						&& fallback.retry == .clear, "\(fallback)")
+				// Its number is the commit's `hello` to the cut document, after the one the page shown answered; which
+				// one depends on when the cut came, so only that it is later is known.
+				#expect(fallback.latestHello.map { $0 > answered } == true, "\(fallback)")
 				#expect(signInDocuments(pi) == 2 && pi.pages.filter { $0 == "/cut" }.count == 2, "\(pi.pages)")
 				#expect(model.state.offersShowAnyway)
 				model.showAnyway()
@@ -2765,7 +2772,7 @@ extension OnScreen {
 					return false
 				}
 				try await ready(model)
-				guard case .loading(let loading) = model.state, loading.navigation?.readyMeanwhile == true else {
+				guard case .loading(let loading) = model.state, case .answered = loading.bridge else {
 					Issue.record("not ready during the navigation: \(model.state)")
 					return
 				}
@@ -2806,17 +2813,21 @@ extension OnScreen {
 			try await running(pi) { model, _ in
 				try await loaded(model, pi)
 				try await ready(model)
+				let answered = try #require(asked(model))
 				_ = try await model.page.callJavaScript("JSON.parse = () => { throw new Error('broken') }")
 				try await hello(model)
 				try await until("the fallback") { model.state.trouble == .notReady }
-				// The number of the retry's `hello`, kept for a `signedOut` once shown anyway.
-				let latest = model.state.latestHello
+				let fallback = try #require(theFallback(model))
 				#expect(
-					model.state
-						== .fallback(.init(origin: pi.origin, reason: .notReady, document: true, latestHello: latest)))
+					fallback.origin == pi.origin && fallback.document && fallback.navigation == nil
+						&& fallback.retry == .clear, "\(fallback)")
+				// The retry's `hello`, said after the one the page shown answered: the latest, kept for Show anyway (how
+				// many the failed scripts said before it depends on their timing).
+				#expect(fallback.latestHello.map { $0 > answered } == true, "\(fallback)")
 				#expect(model.machine.recovered == false, "no recovery spent")
 				model.showAnyway()
-				#expect(model.state == .shown(.init(origin: pi.origin, bridge: .silent(latestHello: latest))))
+				#expect(
+					model.state == .shown(.init(origin: pi.origin, bridge: .silent(latestHello: fallback.latestHello))))
 			}
 		}
 
@@ -2981,7 +2992,7 @@ extension OnScreen {
 				#expect(opened.map(\.absoluteString) == [href], "the link's, not the script's or another app's")
 				#expect(other.pages.isEmpty, "the other site got no request")
 				#expect(
-					asked(model).map { model.state == .shown(.init(origin: pi.origin, bridge: .asking($0))) } == true,
+					asked(model).map { model.state == .shown(.init(origin: pi.origin, bridge: .asked($0))) } == true,
 					"the window stays")
 				#expect(model.page.url?.port == pi.port)
 			}
