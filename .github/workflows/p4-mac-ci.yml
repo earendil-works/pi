@@ -5,9 +5,9 @@
 # It checks the run's own commit: a pull request's, a push's, or the dispatched ref's (the automatic triggers are paused
 # for now: see `on:`). Each job runs on a fresh runner:
 #   test   the scripts linted (shellcheck, shfmt), PiKit's tests (scripts/test-pikit.sh, which also fails on any
-#          swift-format finding), the app, its UI tests and the packaged app's tests compiled (xcodebuild
-#          build-for-testing: every test plan of the scheme), contents.ts checked (scripts/check-ts.sh) and the release
-#          scripts' tests (scripts/test-scripts.sh)
+#          swift-format finding; the checkout installed and built first, for its real p4 on the payload's Node), the
+#          app, its UI tests and the packaged app's tests compiled (xcodebuild build-for-testing: every test plan of the
+#          scheme), contents.ts checked (scripts/check-ts.sh) and the release scripts' tests (scripts/test-scripts.sh)
 #   build  p4-mac-build.yml: the unsigned app without an updater, its contents report and diff against the last signed
 #          build (any channel), uploaded as scripts/app-zip.sh's zip
 #   smoke  the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. The zip is downloaded as it is
@@ -85,19 +85,8 @@ jobs:
           "$bin/shellcheck" scripts/*.sh scripts/test/*.sh
           "$bin/shfmt" -d scripts
 
-      # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
-      - name: PiKit's tests
-        run: ./scripts/test-pikit.sh
-
-      # The app, its UI tests and the packaged app's tests (every test plan of the scheme), compiled as the scheme's
-      # Test action builds them (Debug), without running them: they take the screen, and each UI test class starts its
-      # own p4 (UITests/Support/P4.swift).
-      - name: Build the app and its tests
-        run: |
-          xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
-            -destination 'platform=macOS,arch=arm64'
-
-      # The contents report's tests run scripts/contents.ts on the payload's Node, as the build does.
+      # The payload's Node, which p4 accepts: PiKit's test of the checkout's real p4 runs on it (`P4_NODE`), and
+      # contents.ts's checks and tests below. The runner's login shell has an older one.
       - name: Read the payload's Node version
         id: node
         run: |
@@ -110,12 +99,30 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
+      # p4 from source needs the checkout installed and built, as the smoke job's does.
+      - name: Install and build the checkout
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+          npm run build:offline
+
+      # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
+      - name: PiKit's tests
+        run: P4_NODE="$(command -v node)" ./scripts/test-pikit.sh
+
+      # The app, its UI tests and the packaged app's tests (every test plan of the scheme), compiled as the scheme's
+      # Test action builds them (Debug), without running them: they take the screen, and each UI test class starts its
+      # own p4 (UITests/Support/P4.swift).
+      - name: Build the app and its tests
+        run: |
+          xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            -destination 'platform=macOS,arch=arm64'
+
       # contents.ts's types, lint and format, with the checkout's tsc and Biome. It goes when F4 moves contents.ts to
       # Swift.
       - name: Check contents.ts
-        run: |
-          (cd ../.. && npm ci --ignore-scripts)
-          ./scripts/check-ts.sh
+        run: ./scripts/check-ts.sh
 
       - name: The release scripts' tests
         run: ./scripts/test-scripts.sh

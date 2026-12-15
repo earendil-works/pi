@@ -180,9 +180,21 @@ import Testing
 	}
 }
 
-/// The real p4 of this checkout, from source with the login shell's Node, on a temporary home: a Pi that started once
-/// and stopped, one running, and a folder of one never started (left out).
+/// The real p4 of this checkout, from source with `P4_NODE`, else the login shell's Node, on a temporary home: a Pi
+/// that started once and stopped, one running, and a folder of one never started (left out).
 @Suite(.timeLimit(.minutes(1))) @MainActor struct ThisMacSourceRealP4Tests {
+	/// The environment p4 runs in, with the folder of `P4_NODE` first on its `PATH` when that is set.
+	///
+	/// CI sets `P4_NODE` to its pinned Node, which p4 accepts, as the UI tests take theirs; without it, the login
+	/// shell's environment, as a Debug build reads it.
+	private static let environment: @Sendable () async -> [String: String] = {
+		var environment = ProcessInfo.processInfo.environment
+		guard let node = environment["P4_NODE"] else { return await LoginEnvironment.read() }
+		let folder = URL(filePath: node).deletingLastPathComponent().path
+		environment["PATH"] = [folder, environment["PATH"]].compactMap(\.self).joined(separator: ":")
+		return environment
+	}
+
 	@Test func theCheckoutsP4ListsTheHomesPis() async throws {
 		let home = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: home) }
@@ -203,7 +215,7 @@ import Testing
 			status: #"{"kind":"running","pid":4242,"workers":[],"port":51235,"version":"0.0.1","startedAt":1}"#,
 			command: nil, in: try data("live"))
 		defer { held.close() }
-		let p4 = P4Command(.checkout(Checkout.root), home: home) { await LoginEnvironment.read() }
+		let p4 = P4Command(.checkout(Checkout.root), home: home, environment: Self.environment)
 		let source = ThisMacSource(p4: p4, home: home)
 		await source.refresh()
 		guard case .loaded(let listed) = source.listing else {
