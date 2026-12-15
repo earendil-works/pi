@@ -7,9 +7,10 @@
 // on the page: typing within a frame is one batch), at most one batch out; the next goes when the answer comes. A
 // batch whose call failed (the link went, the owner restarted) goes again when the next log value arrives, which is
 // when the link is back: no timers. Cursors: the own one is sent at most once per tick, when it moved, and at once
-// after a fold (its ids made anew); a cursor not heard from for `CURSOR_GONE_MS` is dropped, and each client sends its
-// cursor again every `CURSOR_AGAIN_MS` while it is open, so a page closed without a word (a crash, a lost link) leaves
-// no cursor behind for long.
+// after a fold (its ids made anew); a cursor not heard from for `CURSOR_GONE_MS` is dropped (an agent's after
+// `AGENT_CURSOR_MS`: it shows where an edit just wrote), and each client sends its cursor again every
+// `CURSOR_AGAIN_MS` while it is open, so a page closed without a word (a crash, a lost link) leaves no cursor behind
+// for long.
 
 import type { ChangeSet } from "@codemirror/state";
 import {
@@ -39,22 +40,24 @@ export type TextPort = {
 	readonly edit?: (args: TextEditArgs, ctx: Context) => Promise<TextEdited>;
 };
 
-/** Someone else's cursor as an editor draws it: their name and their selection's positions in the text shown. */
+/** Someone else's cursor as an editor draws it: their name, their selection's positions in the text shown, an agent's? */
 export type ShownCursor = {
 	readonly client: number;
 	readonly name: string;
 	readonly anchor: number;
 	readonly head: number;
+	readonly agent: boolean;
 };
 
 /** The own selection's positions in the text shown. */
 type SelectionAt = { readonly anchor: number; readonly head: number };
 
-/** Someone else's cursor as heard: their name, selection, its lineage, and when it was heard. */
+/** Someone else's cursor as heard: their name, selection, its lineage, whether an agent's, and when it was heard. */
 type Other = {
 	readonly name: string;
 	readonly selection: TextSelection;
 	readonly lineage: string;
+	readonly agent: boolean;
 	readonly heard: number;
 };
 
@@ -70,6 +73,12 @@ export type SessionListener = {
 
 /** Calls `fn` once on the next tick (an animation frame on the page); answers its cancel. */
 export type Schedule = (fn: () => void) => () => void;
+
+/**
+ * How long an agent's cursor shows after its edit: an agent's edit is a moment, not a presence, so its caret marks where
+ * it just wrote and goes, and a finished agent leaves none behind. Long enough to see a run of edits as one presence.
+ */
+export const AGENT_CURSOR_MS = 4_000;
 
 /** A cursor not heard from this long is dropped: three times `CURSOR_AGAIN_MS`, so one lost refresh drops nothing. */
 export const CURSOR_GONE_MS = 60_000;
@@ -96,6 +105,8 @@ export class TextSession {
 	#selection: TextSelection | null = null;
 	#sentSelection: TextSelection | null | undefined;
 	readonly #others = new Map<number, Other>();
+	/** The timer that drops the agents' cursors once they fade, while one is shown. */
+	#fade: ReturnType<typeof setTimeout> | undefined;
 
 	private constructor(
 		port: TextPort,
@@ -143,7 +154,7 @@ export class TextSession {
 		const now = Date.now();
 		const shown: ShownCursor[] = [];
 		for (const [client, other] of this.#others) {
-			if (now - other.heard > CURSOR_GONE_MS) {
+			if (now - other.heard > (other.agent ? AGENT_CURSOR_MS : CURSOR_GONE_MS)) {
 				this.#others.delete(client);
 				continue;
 			}
@@ -151,7 +162,8 @@ export class TextSession {
 			if (other.lineage !== this.#client.lineage) continue;
 			const anchor = this.#client.positionOf([other.selection[0], other.selection[1]]);
 			const head = this.#client.positionOf([other.selection[2], other.selection[3]]);
-			if (anchor !== undefined && head !== undefined) shown.push({ client, name: other.name, anchor, head });
+			if (anchor !== undefined && head !== undefined)
+				shown.push({ client, name: other.name, anchor, head, agent: other.agent });
 		}
 		return shown;
 	}
@@ -183,6 +195,7 @@ export class TextSession {
 		this.#closed = true;
 		this.#cancelSelect?.();
 		clearInterval(this.#again);
+		clearTimeout(this.#fade);
 		this.#stopCursors?.();
 		this.#stopState?.();
 		await this.#watch?.stop();
@@ -251,10 +264,34 @@ export class TextSession {
 
 	#heard(cursor: TextCursor): void {
 		if (cursor.client === this.#client.client) return;
-		const { client, name, selection, lineage } = cursor;
+		const { client, name, selection, lineage, agent } = cursor;
 		if (selection === null) this.#others.delete(client);
-		else this.#others.set(client, { name, selection, lineage, heard: Date.now() });
+		else this.#others.set(client, { name, selection, lineage, agent, heard: Date.now() });
 		this.#listener?.cursors();
+		if (agent && selection !== null) this.#fadeNext();
+	}
+
+	/**
+	 * Tells the editor again when the next agent's cursor fades (the oldest heard), and so on until none is left: one
+	 * timer, however many agents. Cost: one walk of the others' cursors per agent's edit heard.
+	 */
+	#fadeNext(): void {
+		clearTimeout(this.#fade);
+		this.#fade = undefined;
+		let oldest: number | undefined;
+		for (const other of this.#others.values())
+			if (other.agent && (oldest === undefined || other.heard < oldest)) oldest = other.heard;
+		if (oldest === undefined) return;
+		this.#fade = setTimeout(
+			() => {
+				const now = Date.now();
+				for (const [client, other] of this.#others)
+					if (other.agent && now - other.heard > AGENT_CURSOR_MS) this.#others.delete(client);
+				this.#listener?.cursors();
+				this.#fadeNext();
+			},
+			oldest + AGENT_CURSOR_MS + 1 - Date.now(),
+		);
 	}
 
 	#sendSoon(): void {

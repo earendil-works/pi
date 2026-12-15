@@ -1,16 +1,18 @@
 // A shared text in two browsers (`TextEditor`, `useCollabText`; target §4 "A text per thing", §5): Anna and Ben open
 // the same pad (the `rc-pad` recipe) and type into it at once, keystroke by keystroke; both end on the same text with
-// every word each typed, and each sees the other's cursor with their name; Anna's edits made while her link is down
-// reach Ben once it is back. The latency of a remote keystroke (Anna's insert to its showing on Ben's page) is
+// every word each typed, and each sees the other's cursor with their name; an agent's replacement shows on both pages
+// as its caret, named by its session, until it fades; Anna's edits made while her link is down reach Ben once it is
+// back. The latency of a remote keystroke (Anna's insert to its showing on Ben's page) is
 // measured and printed, on a short text and on a 1 MB one. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type ThingId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, sessionOf, type ThingId } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { BROWSER_SKIP, Browser, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, Browser, DESKTOP, ids, Place } from "@earendil-works/p4/v1/testing";
 import { PadKind, PadView } from "../docs/recipes/rc-pad/contract.ts";
+import { AGENT_CURSOR_MS } from "../src/things/text-session.ts";
 import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 import { BY } from "./things/kind-server.ts";
 import { eventually } from "./until.ts";
@@ -63,6 +65,15 @@ describe("a shared text in two browsers", { skip: BROWSER_SKIP }, () => {
 			// And each the other's cursor, named.
 			await w.page.browser.wait(`${CONTENT}?.querySelector('[data-text-caret="Ben"]') != null`);
 			await other.wait(`${CONTENT}?.querySelector('[data-text-caret="Anna"]') != null`);
+
+			// An agent of session Research replaces words: both pages show its caret, named, and lose it once it fades.
+			await agentReplaces(w, pad, "Research", { old: "Ben too!", new: "Ben too, says Research." });
+			const agent = `${CONTENT}?.querySelector('[data-text-caret="Research"]') != null`;
+			await Promise.all([w.page.browser.wait(agent), other.wait(agent)]);
+			const shown = Date.now();
+			await Promise.all([w.page.browser.wait(`!(${agent})`), other.wait(`!(${agent})`)]);
+			assert.ok(Date.now() - shown >= AGENT_CURSOR_MS - 1_000, "it showed for about `AGENT_CURSOR_MS`");
+			await other.wait(`(${SHOWN}).includes("Ben too, says Research.")`);
 
 			// Anna's link drops while she types: her edits go once it is back.
 			await w.dropLinks();
@@ -117,6 +128,37 @@ function padIn(w: HooksWorld): Promise<ThingId> {
 				)
 			).thing,
 		context,
+	);
+}
+
+/** Session `name`'s agents (Participants on `pad`, their session a place in Team) replace `edit` in `pad`, as their tool would. */
+async function agentReplaces(
+	w: HooksWorld,
+	pad: ThingId,
+	name: string,
+	edit: { readonly old: string; readonly new: string },
+): Promise<void> {
+	const session = await w.store(async (store, ctx) => {
+		const workspace = await store.makeWorkspace(
+			{ kind: Place.name, workspace: ids.workspace(w.team), name, input: {}, by: BY },
+			ctx,
+		);
+		const agents = { kind: "agent", session: sessionOf(workspace) } as const;
+		await store.setRole({ workspace, party: agents, role: "editor", source: BY, by: BY }, ctx);
+		// Given the pad, as a person shares a thing with a session.
+		await store.setRole(
+			{ workspace: ids.workspace(w.team), thing: pad, party: agents, role: "participant", source: BY, by: BY },
+			ctx,
+		);
+		return agents.session;
+	});
+	await w.page.server.host.root(
+		async (ctx) => {
+			const ref = await ctx.get(PadKind.contract, { workspace: w.team, thing: pad });
+			await ref.replace!({ edits: [edit] }, ctx);
+		},
+		context,
+		{ principal: { kind: "worker", session } },
 	);
 }
 

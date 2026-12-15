@@ -218,8 +218,9 @@ members in the contract, the server side in `thingServer`, one hook and one comp
 ```ts
 // rc-pad/contract.ts
 // The pad kind (`acme.pad.pad`): a text several people and agents edit at once. Read follows it (and shows the
-// reader's cursor); Write edits it and includes Read. Data only: every facet imports it.
-import { editor, participant, viewer } from "@earendil-works/p4/v1";
+// reader's cursor); Write edits it, replaces exact text in it (what an agent's tool calls) and includes Read. Data only:
+// every facet imports it.
+import { arr, editor, int, method, obj, participant, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { padPlugin } from "./plugin.ts";
 
@@ -229,16 +230,23 @@ export const PadView = padPlugin.view("pad");
 /** The pad's shared text: its members `text`, `textOpen`, `textEdit`, `textSelect`, `textCursors`. */
 export const PadText = padPlugin.text("text");
 
+/** An exact replacement: `old` occurs in the text exactly once. */
+const Replacement = obj({ old: str({ min: 1 }), new: str() });
+
 /** A pad: its shared text. */
 export const PadKind = padPlugin.thing("pad", {
   version: 1,
   make: { atLeast: editor },
   state: { ...PadText.state },
-  methods: { ...PadText.methods },
+  methods: {
+    ...PadText.methods,
+    /** Replaces exact text in the text now, merged with whoever types (an agent's edit); answers the row's counter. */
+    replace: method(obj({ edits: arr(Replacement, { min: 1 }) }), int({ min: 0 })),
+  },
   events: { ...PadText.events },
   ticks: {
     read: { label: messages.message("tickRead"), gives: [...PadText.reads], atLeast: viewer },
-    write: { label: messages.message("tickWrite"), gives: ["read", ...PadText.writes], atLeast: participant },
+    write: { label: messages.message("tickWrite"), gives: ["read", "replace", ...PadText.writes], atLeast: participant },
   },
 });
 ```
@@ -258,7 +266,11 @@ const Text = padPlugin.textServer(PadKind, PadText, { version: 1 });
 export default defineFacet((host) => {
   thingServer(host, PadKind, {
     texts: [Text],
-    implement: ({ thing, caller, self }) => Text.at(self, thing, caller).members,
+    implement: ({ thing, caller, self }) => {
+      const text = Text.at(self, thing, caller);
+      // An agent's replacement shows on every page as its cursor, named by its session, for a moment.
+      return { ...text.members, replace: ({ edits }, ctx) => text.replace(edits, ctx) };
+    },
   });
 });
 ```
@@ -283,7 +295,8 @@ function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
 ```
 
 - **An agent's edit** goes through the same text: in `implement`, `Text.at(self, thing, caller).replace([{ old, new }],
-  ctx)` replaces on the text as it is now, merged with whoever types; never a whole-text write from an older read.
+  ctx)` (the pad's `replace`) replaces on the text as it is now, merged with whoever types; never a whole-text write
+  from an older read. Every page shows it as the agent's cursor, named by its session, for a few seconds.
 - **Its own words in a method** take the server's writers the same way: `read(ctx)` for the text now (a "Save version"
   writing it into a table of your own), `setText(text, ctx)` for a whole new text as its difference.
 - **A text kept elsewhere** (a file): `textServer`'s `source`, which loads, persists and brings in outside changes

@@ -831,19 +831,22 @@ export const PadKind = padPlugin.thing("pad", {
   version: 1,
   make: { atLeast: editor },
   state: { ...PadText.state },
-  methods: { ...PadText.methods },
+  methods: { ...PadText.methods, replace: method(obj({ edits: arr(Replacement, { min: 1 }) }), int({ min: 0 })) },
   events: { ...PadText.events },
   ticks: {
     read: { label: messages.message("tickRead"), gives: [...PadText.reads], atLeast: viewer },
-    write: { label: messages.message("tickWrite"), gives: ["read", ...PadText.writes], atLeast: participant },
+    write: { label: messages.message("tickWrite"), gives: ["read", "replace", ...PadText.writes], atLeast: participant },
   },
 });
 
-// rc-pad/server.ts: the text kept by the base, one per pad
+// rc-pad/server.ts: the text kept by the base, one per pad; `replace` is an agent's edit
 const Text = padPlugin.textServer(PadKind, PadText, { version: 1 });
 thingServer(host, PadKind, {
   texts: [Text],
-  implement: ({ thing, caller, self }) => Text.at(self, thing, caller).members,
+  implement: ({ thing, caller, self }) => {
+    const text = Text.at(self, thing, caller);
+    return { ...text.members, replace: ({ edits }, ctx) => text.replace(edits, ctx) };
+  },
 });
 
 // rc-pad/web.tsx: one hook, one component
@@ -863,15 +866,22 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   never the text; `textOpen`, a snapshot (the text, its ids, the counter, the lineage) and the caller's client number,
   read once at a join, and again by a client behind the window (it keeps its number on the same lineage); `textEdit`,
   a batch, made on a lineage; `textSelect`, the caller's selection (`{ lineage, client, selection }`), shown to the
-  others through the event `textCursors` (`{ client, name, selection, lineage }`: a person's name, an agent's empty,
-  the page names it; `lineage` the ids' lineage, below). `reads` gives a reader the log, a snapshot and a cursor of their
+  others through the event `textCursors` (`{ client, name, selection, lineage, agent }`: a person's name, an agent's
+  session's name; `lineage` the ids' lineage, below). `reads` gives a reader the log, a snapshot and a cursor of their
   own; `writes` adds the edits. A client's number belongs to the caller it was given to: an edit or select under
   another's is answered `resync`, and ids made outside the client's own bunches refuse the batch.
 - **Server writers:** `Text.at(self, thing, caller)` (factory only, as `Value.at`) gives `members` and the server's own
   edits: `read(ctx)` (the text now), `replace(edits, ctx)` (exact replacements on the text now, each `old` once, as the
   server's own delete and insert: an agent's edit merges with people typing; `textNotFound`, `textNotUnique`, nothing
-  written) and `setText(text, ctx)` (the difference to the text now, as mutations). `maxLength` refuses a batch that
-  would leave the text longer (`textTooLong`): the client takes that batch back.
+  written) and `setText(text, ctx)` (the difference to the text now, as mutations). Each caller's edits come from a
+  client of its own on the owner (its own number, colour and caret). `maxLength` refuses a batch that would leave the
+  text longer (`textTooLong`): the client takes that batch back.
+- **An agent's cursor:** a server edit shows where it wrote as a cursor of its caller (`agent: true`): the last insert's
+  characters selected, or a caret where its last delete was; named by the agent's session's name, as the transcript
+  names another session's agent (the server's own and a source's outside changes unnamed: the page says "Agent"). Every
+  page drops it `AGENT_CURSOR_MS` (4 s) after the edit: an agent's edit is a moment, not a presence, so its caret marks
+  where it just wrote and a finished agent leaves none behind; 4 s is long enough to see a run of its edits as one
+  presence. Any kind's `replace` or `setText` shows it the same way (the recipe's `replace`).
 - **The source** (`source`, `/v1/server`'s `TextSource`) owns loading, persisting and outside changes. Each step of the
   owner (an open, a batch, a server edit, a fold) runs in the source's transaction on the state as committed, and
   answers the row the source appends: published and persisted in one commit. `documentSource(store, { seed? })`

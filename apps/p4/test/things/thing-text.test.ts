@@ -1,7 +1,8 @@
 // A shared text per thing on a server (`thing-text.ts`, `text-source.ts`, `text-session.ts`; target §4 "A text per
 // thing"): people typing at once through real holds converge on the owner's text, their editors patched with the change
 // sets they're handed; an agent's replacement racing a person's typing keeps both; a source's outside change merges
-// with typing; a reader sees cursors and edits nothing; a client's number belongs to its caller; the log is checkpointed into the snapshot and a joiner still
+// with typing; an agent's edit shows as its cursor, named by its session, and fades; a reader sees cursors and edits
+// nothing; a client's number belongs to its caller; the log is checkpointed into the snapshot and a joiner still
 // converges; a fold makes the ids anew while people type; the text survives its owner and the plugin's reload; deleting a thing
 // retires its text; a batch of typing costs tens of bytes on the wire whatever the text's length; the owner's state
 // is collected once nobody holds it.
@@ -10,24 +11,30 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { ChangeSet, type Text } from "@codemirror/state";
 import {
+	arr,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	int,
 	isChordError,
+	method,
+	obj,
 	type P4Principal,
 	participant,
 	plugin,
 	type Reference,
+	sessionOf,
 	type ThingId,
 	until,
 	viewer,
 } from "@earendil-works/p4/v1";
 import { documentSource, type SourceEdits, thingServer } from "@earendil-works/p4/v1/server";
-import { type KindServer, kindServer, within } from "@earendil-works/p4/v1/testing";
+import { type KindServer, kindServer, Place, within } from "@earendil-works/p4/v1/testing";
 import { textOf } from "../../src/things/text-mutations.ts";
-import { type ShownCursor, TextSession } from "../../src/things/text-session.ts";
+import { AGENT_CURSOR_MS, type ShownCursor, TextSession } from "../../src/things/text-session.ts";
+import { TextReplacement } from "../../src/things/thing-text.ts";
 import { collected, eventually } from "../until.ts";
-import type { Person } from "./kind-server.ts";
+import { BY, type Person } from "./kind-server.ts";
 
 const pad = plugin("test.pad");
 
@@ -35,15 +42,15 @@ const label = (key: string) => ({ namespace: "test.pad", key, params: [] });
 
 const PadText = pad.text("text");
 
-/** A pad: Read follows its text and shows a cursor, Write edits it. */
+/** A pad: Read follows its text and shows a cursor, Write edits it and replaces exact text in it (as an agent's tool). */
 const Pad = pad.thing("pad", {
 	version: 1,
 	state: { ...PadText.state },
-	methods: { ...PadText.methods },
+	methods: { ...PadText.methods, replace: method(obj({ edits: arr(TextReplacement) }), int({ min: 0 })) },
 	events: { ...PadText.events },
 	ticks: {
 		read: { label: label("read"), gives: [...PadText.reads], atLeast: viewer },
-		write: { label: label("write"), gives: ["read", ...PadText.writes], atLeast: participant },
+		write: { label: label("write"), gives: ["read", "replace", ...PadText.writes], atLeast: participant },
 	},
 });
 
@@ -72,7 +79,10 @@ const PadServer = pad.textServer(Pad, PadText, {
 const server = defineFacet((host) => {
 	thingServer(host, Pad, {
 		texts: [PadServer],
-		implement: ({ thing, caller, self }) => PadServer.at(self, thing, caller).members,
+		implement: ({ thing, caller, self }) => {
+			const text = PadServer.at(self, thing, caller);
+			return { ...text.members, replace: ({ edits }, ctx) => text.replace(edits, ctx) };
+		},
 	});
 });
 
@@ -96,6 +106,18 @@ async function padOfBoth(): Promise<ThingId> {
 	const thing = await k.thingIn(k.pi);
 	for (const person of [ann, ben]) await k.role(k.pi, thing, { kind: "person", person: person.person }, "participant");
 	return thing;
+}
+
+/** Session `name`'s agents, Participants on `thing`: their principal (their session a place under Pi, named `name`). */
+async function agentOn(thing: ThingId, name: string): Promise<P4Principal> {
+	const workspace = await k.things.makeWorkspace(
+		{ kind: Place.name, workspace: k.pi, name, input: {}, by: BY },
+		context,
+	);
+	const session = sessionOf(workspace);
+	await k.role(workspace, workspace, { kind: "agent", session }, "editor");
+	await k.role(k.pi, thing, { kind: "agent", session }, "participant");
+	return { kind: "worker", session };
 }
 
 /** An editor on a held pad: its session, and its document as the session's change sets left it. */
@@ -192,17 +214,37 @@ describe("people typing at once", () => {
 
 	it("keep both an agent's replacement and a person's typing that raced it", async () => {
 		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
 		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
 			const editor = await editorOn(ref, ctx);
 			type(editor, 6, 6, " text here");
 			await settled([editor], ref, ctx);
 			type(editor, editor.doc.length, editor.doc.length, " and more");
-			const replaced = k.host.root(async (root) => {
-				const owner = await root.get(PadServer["~owner"].Owner, { thing });
-				return owner.replace({ edits: [{ old: "text", new: "words" }] }, root);
-			}, context);
-			await replaced;
+			await k.holding(agent, k.pi, thing, (held, actx) =>
+				held.replace!({ edits: [{ old: "text", new: "words" }] }, actx),
+			);
 			assert.equal(await settled([editor], ref, ctx), "seeded words here and more");
+			await editor.session.close();
+		});
+	});
+
+	it("shows an agent's edit as its cursor, named by its session, until it fades", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const editor = await editorOn(ref, ctx);
+			await k.holding(agent, k.pi, thing, (held, actx) =>
+				held.replace!({ edits: [{ old: "seeded", new: "seeded by an agent" }] }, actx),
+			);
+			await eventually(() => editor.cursors.length === 1, Boolean);
+			// The replaced range selected, where the agent wrote: its insert's characters.
+			assert.deepEqual(
+				editor.cursors.map(({ name, anchor, head, agent }) => ({ name, anchor, head, agent })),
+				[{ name: "Research", anchor: 0, head: "seeded by an agent".length, agent: true }],
+			);
+			const shown = Date.now();
+			await eventually(() => editor.cursors.length === 0, Boolean);
+			assert.ok(Date.now() - shown >= AGENT_CURSOR_MS - 100, "it shows for `AGENT_CURSOR_MS`");
 			await editor.session.close();
 		});
 	});

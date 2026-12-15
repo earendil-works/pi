@@ -11,6 +11,10 @@ const Text = padPlugin.textServer(PadKind, PadText, { version: 1 });
 export default defineFacet((host) => {
 	thingServer(host, PadKind, {
 		texts: [Text],
-		implement: ({ thing, caller, self }) => Text.at(self, thing, caller).members,
+		implement: ({ thing, caller, self }) => {
+			const text = Text.at(self, thing, caller);
+			// An agent's replacement shows on every page as its cursor, named by its session, for a moment.
+			return { ...text.members, replace: ({ edits }, ctx) => text.replace(edits, ctx) };
+		},
 	});
 });

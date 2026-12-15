@@ -13,6 +13,7 @@
 
 import {
 	arr,
+	bool,
 	type Ctx,
 	callerKeyOf,
 	type EventMember,
@@ -36,6 +37,8 @@ import {
 	union,
 	uuidv7,
 	type Watchable,
+	Workspace,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { DocumentDefiner, Local } from "../api/v1/shared/plugin.ts";
 import type { Caller } from "./contract.ts";
@@ -72,8 +75,8 @@ export const TextSelection = tuple([nullable(str()), int({ min: 0 }), nullable(s
 export type TextSelection = Static<typeof TextSelection>;
 
 /**
- * Someone's cursor on a text: their client's number, their name (a person's; empty for an agent), their selection
- * (`null`: gone), and the lineage its ids are of.
+ * Someone's cursor on a text: their client's number, their name (a person's, or an agent's session's), their selection
+ * (`null`: gone), the lineage its ids are of, and whether it is an agent's.
  */
 export const TextCursor = obj({
 	client: ClientNumber,
@@ -81,6 +84,8 @@ export const TextCursor = obj({
 	selection: nullable(TextSelection),
 	/** The lineage its ids are of: ids name characters within one lineage only (`text-fold.ts`). */
 	lineage: str(),
+	/** An agent's: shown for a moment after its edit (`AGENT_CURSOR_MS`), then gone. */
+	agent: bool(),
 });
 
 /** Someone's cursor (see `TextCursor`). */
@@ -260,8 +265,9 @@ export function defineThingText<K extends ThingKind, S extends string>(
 			return {
 				members: implementation,
 				read: async (ctx) => (await owner.read(ctx)).text,
-				replace: (edits, ctx) => owner.replace({ edits: [...edits] }, ctx),
-				setText: (text, ctx) => owner.setText({ text }, ctx),
+				replace: async (edits, ctx) =>
+					owner.replace({ edits: [...edits], who, name: await shownName(caller, ctx) }, ctx),
+				setText: async (text, ctx) => owner.setText({ text, who, name: await shownName(caller, ctx) }, ctx),
 			};
 		},
 	};
@@ -270,6 +276,22 @@ export function defineThingText<K extends ThingKind, S extends string>(
 /** The name a cursor shows: a person's; an agent's or the server's is empty (the page names it). */
 function nameOf(principal: P4Principal | undefined): string {
 	return principal?.kind === "person" ? principal.name : "";
+}
+
+/**
+ * The name a server edit's cursor shows for `caller`: a session's agents by their session's name (as the transcript
+ * names another session's agent), read as they see it; a person's own; empty for the server (the page names it).
+ */
+async function shownName(caller: Caller, ctx: Ctx<P4Principal>): Promise<string> {
+	if (caller.kind === "person") return nameOf(ctx.principal);
+	if (caller.kind === "server") return "";
+	const session = await ctx.get(Workspace, { workspace: caller.session as string as WorkspaceId });
+	try {
+		const info = session.info?.value;
+		return info?.present === true ? info.name : "";
+	} finally {
+		session.release();
+	}
 }
 
 function makeOwner(name: string, local: Local) {
@@ -303,9 +325,9 @@ function makeOwner(name: string, local: Local) {
 			/** The text now and its counter. */
 			read: method(undefined, obj({ text: str(), counter: int({ min: 0 }) })),
 			/** The server's exact replacements in the text now; answers the counter. */
-			replace: method(obj({ edits: arr(TextReplacement) }), int({ min: 0 })),
+			replace: method(obj({ edits: arr(TextReplacement), who: Who, name: str() }), int({ min: 0 })),
 			/** The server's whole new text, as its difference to the text now; answers the counter. */
-			setText: method(obj({ text: str() }), int({ min: 0 })),
+			setText: method(obj({ text: str(), who: Who, name: str() }), int({ min: 0 })),
 		},
 	});
 }
@@ -341,23 +363,39 @@ function serveOwner(
 	// Each client's caller, by number, as given or confirmed at an open on this owner: an edit or a select by another
 	// caller is refused. Lives with the owner; a reopen after the owner's restart confirms it again.
 	const callers = new Map<number, string>();
-	// The server's own client: its number, its next bunch and batch, joined at its first edit (agents' replacements,
-	// outside changes), once per owner.
-	let own: Promise<{ readonly client: number; bunches: number; seq: number }> | undefined;
-	/** Applies the server's own mutations (`made` on the state now, in bunches it gets from `bunch`); answers the counter. */
-	const serverEdit = async (made: (current: LogState, bunch: () => string) => Mutation[], ctx: Ctx<P4Principal>) => {
-		own ??= source
-			.commit((current) => {
-				const join = joined(current);
-				return { ...join, result: { client: join.client, bunches: 0, seq: 1 } };
-			}, ctx)
-			.catch((error: unknown) => {
-				// A join that failed is tried again by the next edit.
-				own = undefined;
-				throw error;
-			});
-		const me = await own;
-		const { counter, due, lineage } = await source.commit((current) => {
+	// The server's own clients, one per caller (each agent its own: its own colour and caret), each its number, next
+	// bunch and batch, joined at the caller's first edit (an agent's replacement, an outside change) on this owner.
+	const own = new Map<string, Promise<{ readonly client: number; bunches: number; seq: number }>>();
+	/** Caller `who`'s server client, joined at its first edit. */
+	const ownClient = (who: string, ctx: Ctx<P4Principal>) => {
+		let joining = own.get(who);
+		if (joining === undefined) {
+			joining = source
+				.commit((current) => {
+					const join = joined(current);
+					return { ...join, result: { client: join.client, bunches: 0, seq: 1 } };
+				}, ctx)
+				.catch((error: unknown) => {
+					// A join that failed is tried again by the next edit.
+					own.delete(who);
+					throw error;
+				});
+			own.set(who, joining);
+		}
+		return joining;
+	};
+	/**
+	 * Applies caller `who`'s server edit (`made` on the state now, in bunches it gets from `bunch`), and shows where it
+	 * wrote as a cursor named `shown` (`agent`, it fades: `AGENT_CURSOR_MS`); answers the counter.
+	 */
+	const serverEdit = async (
+		who: string,
+		shown: string,
+		made: (current: LogState, bunch: () => string) => Mutation[],
+		ctx: Ctx<P4Principal>,
+	): Promise<number> => {
+		const me = await ownClient(who, ctx);
+		const { counter, due, lineage, selection } = await source.commit((current) => {
 			const bunch = () => `${me.client.toString(36)}.${(me.bunches++).toString(36)}`;
 			const mutations = made(current, bunch);
 			const { state, row } = applyBatch(current, me.client, me.seq++, mutations);
@@ -366,18 +404,21 @@ function serveOwner(
 				counter: state.counter,
 				due: foldDue(state, mutations.length, watch),
 				lineage: state.lineage,
+				selection: lastWritten(mutations),
 			};
 			return { state, row, result };
 		}, ctx);
+		if (selection !== undefined) cursors.emit({ client: me.client, name: shown, selection, lineage, agent: true });
 		if (due) await fold(lineage, ctx);
 		return counter;
 	};
-	const setText = (text: string, ctx: Ctx<P4Principal>) =>
-		serverEdit((current, bunch) => differenceAsMutations(current, text, bunch()), ctx);
+	const setText = (who: string, shown: string, text: string, ctx: Ctx<P4Principal>) =>
+		serverEdit(who, shown, (current, bunch) => differenceAsMutations(current, text, bunch()), ctx);
 	const follow = source.follow;
 	if (follow !== undefined)
 		self.open(
-			async () => follow({ setText: async (text, ctx) => void (await setText(text, ctx)) }),
+			// Outside changes are the server's own, shown under no name (the page names them).
+			async () => follow({ setText: async (text, ctx) => void (await setText("server", "", text, ctx)) }),
 			(stop) => stop(),
 		);
 	return {
@@ -422,7 +463,7 @@ function serveOwner(
 		select: async ({ who, name: shown, client, selection, lineage }) => {
 			// A select from a caller that isn't the client's, or on a lineage the text has left, changes nothing.
 			if (callers.get(client) === who && lineage === source.log.value.lineage)
-				cursors.emit({ client, name: shown, selection, lineage });
+				cursors.emit({ client, name: shown, selection, lineage, agent: false });
 			return null;
 		},
 		read: (ctx) =>
@@ -434,12 +475,33 @@ function serveOwner(
 				}),
 				ctx,
 			),
-		replace: ({ edits }, ctx) => serverEdit((current, bunch) => replacementsAsMutations(current, edits, bunch), ctx),
-		setText: ({ text }, ctx) => setText(text, ctx),
+		replace: ({ edits, who, name: shown }, ctx) =>
+			serverEdit(who, shown, (current, bunch) => replacementsAsMutations(current, edits, bunch), ctx),
+		setText: ({ text, who, name: shown }, ctx) => setText(who, shown, text, ctx),
 	};
 }
 
 const RESYNC: TextEdited = { kind: "resync" };
+
+/**
+ * Where `mutations` wrote last, as a selection of ids: the last insert's characters selected, or a caret where the
+ * last delete took its stretch; `undefined` when they wrote nothing.
+ */
+function lastWritten(mutations: readonly Mutation[]): TextSelection | undefined {
+	const last = mutations.at(-1);
+	if (last === undefined) return undefined;
+	switch (last[0]) {
+		case 0:
+		case 1:
+			return [last[1], last[2], last[1], last[2] + last[3].length];
+		case 2:
+		case 3:
+			return [last[1], last[2], last[3], last[4] + last[5].length - 1];
+		case 4:
+			// The start's id is deleted: a cursor at it stands where its stretch was.
+			return [last[1], last[2], last[1], last[2]];
+	}
+}
 
 /** Kind hook `deleted` (if any), then the retirement of the thing's text of each of `owners`: safe to repeat. */
 export function deletedWithTexts(deleted: Deleted | undefined, owners: readonly ThingTextOwner[]): Deleted | undefined {

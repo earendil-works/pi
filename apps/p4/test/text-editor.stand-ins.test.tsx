@@ -1,8 +1,8 @@
 // `useCollabText` and `TextEditor` on page stand-ins (`/v1/testing/page`): the `rc-pad` recipe's view over a stand-in of
 // the pad whose text is the owner's rules run in the test (`text-log.ts`: joins and batches, the log a stand-in value).
 // The editor draws the text; a row the owner commits (another's typing) patches the same editor in place; the person's
-// edits go out as one batch a frame and come back as the owner's text; another's cursor shows, named; a reader's
-// editor is read-only and sends nothing. Run with `node --import @earendil-works/p4/v1/testing/page
+// edits go out as one batch a frame and come back as the owner's text; another's cursor shows, named, and an agent's
+// fades; a reader's editor is read-only and sends nothing. Run with `node --import @earendil-works/p4/v1/testing/page
 // --test ./test/text-editor.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
@@ -15,6 +15,7 @@ import { PageView, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PadKind, PadView } from "../docs/recipes/rc-pad/contract.ts";
 import padWeb from "../docs/recipes/rc-pad/web.tsx";
+import { AGENT_CURSOR_MS } from "../src/things/text-session.ts";
 import { TextOwnerStandIn } from "./text-stand-in.ts";
 
 const pi = ids.workspace("pi");
@@ -41,7 +42,10 @@ async function opened(owner: TextOwnerStandIn, ticks: readonly ("read" | "write"
 				name: "Root",
 				things: [{ thing: pad, kind: PadKind.name, name: "Notes", ticks: [...ticks] }],
 			},
-			serve: [standIn(PadKind, ({ self }) => owner.members(self))],
+			// The view never calls `replace` (an agent's).
+			serve: [
+				standIn(PadKind, ({ self }) => ({ ...owner.members(self), replace: async () => owner.state.counter })),
+			],
 			builtIns: ["things"],
 			facets: [{ name: "rc-pad", facet: padWeb }],
 			address: `/w/${pi}/t/${pad}?view=${PadView}`,
@@ -98,6 +102,7 @@ describe("the shared text's editor", () => {
 			name: "Ben",
 			selection: [id.bunchId, id.counter, id.bunchId, id.counter],
 			lineage: owner.state.lineage,
+			agent: false,
 		});
 		await waitFor(() =>
 			assert.ok(
@@ -105,6 +110,25 @@ describe("the shared text's editor", () => {
 				"Ben's caret",
 			),
 		);
+		assert.deepEqual(page!.errors, []);
+	});
+
+	it("shows an agent's cursor with its session's name, and lets it fade", async () => {
+		const owner = new TextOwnerStandIn("Hello");
+		await opened(owner, ["read", "write"]);
+		await editor();
+		const id = owner.state.text.ids.at(4);
+		owner.cursors!.emit({
+			client: 7,
+			name: "Research",
+			selection: [null, 0, id.bunchId, id.counter],
+			lineage: owner.state.lineage,
+			agent: true,
+		});
+		const caret = '[data-text-caret="Research"]';
+		const shown = () => document.querySelector("[data-text-editor]")?.shadowRoot?.querySelector(caret) != null;
+		await waitFor(() => assert.ok(shown(), "the agent's caret"));
+		await waitFor(() => assert.ok(!shown(), "faded"), { timeout: AGENT_CURSOR_MS + 2_000 });
 		assert.deepEqual(page!.errors, []);
 	});
 
