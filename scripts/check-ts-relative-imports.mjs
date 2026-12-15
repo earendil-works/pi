@@ -48,8 +48,8 @@ const api = new API({ cwd: process.cwd() });
 
 try {
 	for (const file of files.sort()) {
-		using parsed = api.createSourceFile(resolve(file), readFileSync(file, "utf8"));
-		const { sourceFile } = parsed;
+		// Released with the API at the end (api.close()); a handful of files.
+		const { sourceFile } = api.createSourceFile(resolve(file), readFileSync(file, "utf8"));
 
 		function checkSpecifier(node) {
 			if (!isRelativeJavaScriptSpecifier(node.text)) return;
