@@ -5581,15 +5581,15 @@ Refines "One file watcher: changed is what differs from what runs".
   - **`node_modules` and `.git` are no names of any listing**, whatever the depth a target lists a directory to (a
     directory target inside a tree listed them, the tree did not, and the next tree scan changed the folder's view).
   - **Tests are not watched:** once discovery found a directory plugin, its `test/` folder is skipped
-    (`FileWatcher.skip`) for its contents: it stays its parent's entry (its name in that listing, skipped or not), but no
-    tree lists it, nothing beneath it is kept but what a directory target covers, an event beneath it concerns no tree,
-    and it needs no watch. No build reads a plugin's tests. One that does (a fixture imported, a
-    link there gone through) keeps nothing: that folder is watched from then on (for the watcher's life) and listed, and
-    the build is made again, so its view holds what resolution saw there (a preferred file added, a link retargeted
-    mark it). Whether a build is made again is decided by what was skipped at its start, so two builds reading one
-    test folder at once both are; the folder itself a link counts. The skip is set at the discovery that finds the
-    plugin, before any of that discovery's builds takes its view; the first scan, which discovery must follow, still
-    lists them. Only `test/` folders: p4's, Herd's and gamelab's plugins keep every `*.test.*` file in one.
+    (`FileWatcher.skip`) for its contents: it stays its parent's entry (its name in that listing, skipped or not), but
+    no tree lists it, nothing beneath it is kept but what a directory target covers, an event beneath it concerns no
+    tree, and it needs no watch. No build reads a plugin's tests. One that does (a fixture imported, a link there gone
+    through) keeps nothing: that folder is watched from then on (for the watcher's life) and listed, and the build is
+    made again, so its view holds what resolution saw there (a preferred file added, a link retargeted mark it). Whether
+    a build is made again is decided by what was skipped at its start, so two builds reading one test folder at once
+    both are; the folder itself a link counts. The skip is set at the discovery that finds the plugin, before any of
+    that discovery's builds takes its view; the first scan, which discovery must follow, still lists them. Only `test/`
+    folders: p4's, Herd's and gamelab's plugins keep every `*.test.*` file in one.
   - **A test folder is never part of a folder view:** a record compares its plugin folder's files but its `test/`
     folder's, watched or not, and its parent's listing names it either way, so one facet starting to read from it
     changes no other build's view (its folder, another plugin's listing of that folder). A build that read

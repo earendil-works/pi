@@ -3986,31 +3986,30 @@ Order: the server, then every running worker by the same rules, then the clients
 - **The reload loop:** the marks say what an apply would change, computed by comparing disk with what runs (decision
   "One file watcher: changed is what differs from what runs"), never latched from file events: a read (Windows reports
   one as an event), a `touch`, a `chmod`, a checkout or a save of the same bytes mark nothing, and a change and its
-  revert leave no mark. One file watcher (`src/node/files/`, Chord's own) keeps what is on disk under the roots (but
-  the installed ones), the base directories, the plugin repositories linked from outside the roots and the directories
-  of the files what runs read: every entry's kind and stamp (device, inode, size, modification time), each link's
-  target, each directory's names, and the hash of each file someone compares. An `fs.watch` event, of any kind and
-  with any name or none (an overflow), only asks it to look again: a debounced rescan of the tree or directory it
-  concerns, which lists and stats and reads a compared file only when its stamp changed or while it is racy (modified
-  within 5 s of the moment its hash was taken: a quick rewrite of the same size can keep the stamp). Windows and macOS
-  watch a tree with one recursive watch (on Windows a watch on a directory keeps its ancestors from being renamed:
-  one at the tree's top leaves plugin folders renamable); Linux and Android one watch per directory, made right before
-  a scan lists it (Node's recursive watch there walks `node_modules`); every target's ancestors are watched alone, so
-  a target removed or made again is seen. Every watch a target's first scan needs is made before that scan lists what
-  it serves (its ancestors and a recursive watch first, each directory before its listing elsewhere): a change before
-  the watch is in the listing, one after it is an event, so a server's start scans each tree once (a watch made later,
-  after an event or a replaced directory, still asks for a rescan of what it serves). A rescan asked for some paths
-  scans those paths, not the trees covering them: a build's view its folder's subtree, the entries of the directories
-  its copied files lie in and its links; a reread and a newly wanted file their own entries (decision "One scan for a
-  server's start"). Nothing under `node_modules` or `.git` is watched, listed or read; a dependency changes by an
-  install; neither name is in any listing. Nor is a discovered directory plugin's `test/` folder watched once
-  discovery found the plugin (no build reads a plugin's tests): it stays its parent's entry, but no tree lists it and an
-  event beneath it concerns no tree; a build that reads from one has it watched from then on and is made again with it
-  listed. A rescan's part keeps its
+  revert leave no mark. One file watcher (`src/node/files/`, Chord's own) keeps what is on disk under the roots (but the
+  installed ones), the base directories, the plugin repositories linked from outside the roots and the directories of
+  the files what runs read: every entry's kind and stamp (device, inode, size, modification time), each link's target,
+  each directory's names, and the hash of each file someone compares. An `fs.watch` event, of any kind and with any name
+  or none (an overflow), only asks it to look again: a debounced rescan of the tree or directory it concerns, which
+  lists and stats and reads a compared file only when its stamp changed or while it is racy (modified within 5 s of the
+  moment its hash was taken: a quick rewrite of the same size can keep the stamp). Windows and macOS watch a tree with
+  one recursive watch (on Windows a watch on a directory keeps its ancestors from being renamed: one at the tree's top
+  leaves plugin folders renamable); Linux and Android one watch per directory, made right before a scan lists it (Node's
+  recursive watch there walks `node_modules`); every target's ancestors are watched alone, so a target removed or made
+  again is seen. Every watch a target's first scan needs is made before that scan lists what it serves (its ancestors
+  and a recursive watch first, each directory before its listing elsewhere): a change before the watch is in the
+  listing, one after it is an event, so a server's start scans each tree once (a watch made later, after an event or a
+  replaced directory, still asks for a rescan of what it serves). A rescan asked for some paths scans those paths, not
+  the trees covering them: a build's view its folder's subtree, the entries of the directories its copied files lie in
+  and its links; a reread and a newly wanted file their own entries (decision "One scan for a server's start"). Nothing
+  under `node_modules` or `.git` is watched, listed or read; a dependency changes by an install; neither name is in any
+  listing. Nor is a discovered directory plugin's `test/` folder watched once discovery found the plugin (no build reads
+  a plugin's tests): it stays its parent's entry, but no tree lists it and an event beneath it concerns no tree; a build
+  that reads from one has it watched from then on and is made again with it listed. A rescan's part keeps its
   directory's listing true to what it found (a new directory on its way is scanned whole), so names never disagree with
-  entries. A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the
-  app, changed only by an upgrade, which restarts); Chord infers nothing from a path, and every other root is source.
-  An installed root's plugins, and a plugin it links, are discovered once and built, never watched or compared.
+  entries. A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the app, changed
+  only by an upgrade, which restarts); Chord infers nothing from a path, and every other root is source. An installed
+  root's plugins, and a plugin it links, are discovered once and built, never watched or compared.
   - **What runs** of a facet is its running record: the kind's first set (made at first use: what a host loads), then
     what a rollout shipped to every host of every step (`rollout`): the files its build read with the hash of the bytes
     it read (its own and copied ones), the targets of the links its imports and its facet file went through (every link
@@ -4020,13 +4019,13 @@ Order: the server, then every running worker by the same rules, then the clients
     an `index.*` file: `shared/foo.ts` beside `shared/foo/index.ts` changes what `../shared/foo` resolves to), and its
     plugin folder's files but its `test/` folder's (never part of a folder view; a build that read from it lists that
     folder and every directory beneath it instead), those three as the file watcher's layout showed them when the build
-    started and still shows after a rescan of them at its end (its view). A part the start did not show (a directory not listed yet, a link not
-    read yet) or that changed while the build ran counts as differing, also one that came back (a link switched and
-    restored: the layout keeps each names set and each link target as one object until it changes, so the start and the
-    end compare by identity): at most one extra rebuild, never a resolution blessed that the build did not make (a
-    `foo.ts` removed while esbuild took `foo/index.ts`, back before the rollout). The limit: a change undone again
-    between two scans, seen by esbuild alone, is not seen. Nothing in `node_modules` or `.git` is part of a view (never
-    watched: a plugin linked into `node_modules` is never compared). Plugin folders never nest (discovery refuses
+    started and still shows after a rescan of them at its end (its view). A part the start did not show (a directory not
+    listed yet, a link not read yet) or that changed while the build ran counts as differing, also one that came back (a
+    link switched and restored: the layout keeps each names set and each link target as one object until it changes, so
+    the start and the end compare by identity): at most one extra rebuild, never a resolution blessed that the build did
+    not make (a `foo.ts` removed while esbuild took `foo/index.ts`, back before the rollout). The limit: a change undone
+    again between two scans, seen by esbuild alone, is not seen. Nothing in `node_modules` or `.git` is part of a view
+    (never watched: a plugin linked into `node_modules` is never compared). Plugin folders never nest (discovery refuses
     overlapping plugins), so a folder's files are its plugin's alone.
   - **A plugin is dirty** while a facet's record differs from disk (a file's bytes, gone, a link's target, a listing, a
     file added or removed anywhere in its folder, assets too), was built as another plugin record (`samePlugin`: its
