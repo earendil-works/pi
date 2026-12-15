@@ -2,7 +2,10 @@
 // gateway's `/v1/config` gives the sign-in's organization, refreshed by pi-ai's Radius provider (its `refreshModels`)
 // through a private `Models` whose `ModelsStore` is the sign-in's row (`models-lists.ts`) and whose credential is the
 // sign-in's fresh bearer (`RadiusAccountSignIn.token`, handed to pi-ai as an API key: the bearer's rotation stays this
-// plugin's). Until the sign-in has a list, pi-ai's shipped Radius list (none off Radius's own gateway).
+// plugin's). Until the sign-in has a list, pi-ai's shipped Radius list (none off Radius's own gateway). A check shows
+// the list as saved (`SignInList.catalog`: the gateway's models p4 can use), never pi-ai's copy of the gateway's answer,
+// which keeps the models the save left out; a restore shows what pi-ai restored, which is the saved list (or its
+// shipped one, for a list of another gateway).
 //
 // Each run (a restore of the saved list, a check of the gateway) gets a pi-ai Radius provider of its own: pi-ai's
 // provider keeps the last list it published in memory and replaces it only when it restores a saved one or fetched one,
@@ -10,13 +13,13 @@
 //
 // When: the saved list is restored as the sign-in is followed (the object's open, a new sign-in), with no request. The
 // gateway is checked once the list is older than four hours (none yet: at once), then every four hours while the
-// object is live and the Pi's sign-in is usable (the timer waits while it must sign in again); a check that failed is
-// tried again after a quarter of an hour, the last list kept. A person's Refresh (`check`) checks at once, one run at a
-// time with the schedule's, and runs to its end whether or not its caller still waits. A check has 30 s from its
-// bearer on, its save included: one cut off during its save can leave the saved list newer than the one shown, until
-// the next check, Refresh or restart. A run's writes land only under the sign-in it started with: a sign-in again, a
-// sign-out or the object's end (at once, before Chord drains its work) aborts it, as the schedule's end does its
-// checks, and what it still wrote is never shown (the next `follow` deletes it).
+// object is live and the Pi's sign-in is usable (the timer, a `CheckSchedule`, is paused while it must sign in
+// again); a check that failed is tried again after a quarter of an hour, the last list kept. A person's Refresh
+// (`check`) checks at once, one run at a time with the schedule's, and runs to its end whether or not its caller still
+// waits. A check has 30 s from its bearer on, its save included: one cut off during its save can leave the saved list
+// newer than the one shown, until the next check, Refresh or restart. A run's writes land only under the sign-in it
+// started with: a sign-in again, a sign-out or the object's end (at once, before Chord drains its work) aborts it, as
+// the schedule's end does its checks, and what it still wrote is never shown (the next `follow` deletes it).
 
 import {
 	type Api,
@@ -28,14 +31,11 @@ import {
 	type JsonValue,
 	type Model,
 	reportError,
-	sleep,
-	untilAborted,
 	type Writable,
-	withCancel,
 } from "@earendil-works/p4/v1";
 import type { ModelCatalog, ModelInfo, ModelsRefreshedAt } from "@earendil-works/p4/v1/providers";
-import { createModels, type ModelsStoreEntry } from "@earendil-works/p4/v1/server";
-import { modelDefinition, modelInfo } from "@earendil-works/p4/v1/server/providers";
+import { type AnyModel, createModels, isModelType } from "@earendil-works/p4/v1/server";
+import { type AccountCatalog, CheckSchedule, modelDefinition, modelInfo } from "@earendil-works/p4/v1/server/providers";
 import { messages } from "./messages.ts";
 import { type ModelsLists, SignInList } from "./models-lists.ts";
 import { RADIUS_PROVIDER } from "./own.ts";
@@ -93,16 +93,12 @@ export class GatewayModels {
 	readonly #listing: Writable<Listing>;
 	readonly #bearer: BearerOf;
 	#followed: Followed = { kind: "notYet" };
-	// Whether the Pi's sign-in is usable now: the timer waits while it isn't.
-	#usable = false;
 	// Aborted when the sign-in followed changes or the object ends: the runs under way stop.
 	#runs = new AbortController();
 	// The object's end (`endsWith`): a run started after it stops at once.
 	#ended: AbortSignal | undefined;
-	// When the next scheduled check is due (never without a sign-in).
-	#dueAt = Number.POSITIVE_INFINITY;
-	// Wakes the schedule when `#dueAt` or `#usable` changed.
-	#moved = Promise.withResolvers<void>();
+	// When the next check is due (never without a sign-in); paused while the Pi's sign-in isn't usable.
+	readonly #schedule = new CheckSchedule();
 	// Restores and checks, one at a time, in the order asked.
 	readonly #line = new Queue();
 
@@ -110,6 +106,8 @@ export class GatewayModels {
 		this.#lists = lists;
 		this.#listing = listing;
 		this.#bearer = bearer;
+		// Not usable until `usable` says so.
+		this.#schedule.pause();
 	}
 
 	/**
@@ -124,7 +122,7 @@ export class GatewayModels {
 		this.#runs = new AbortController();
 		if (this.#ended?.aborted === true) this.#runs.abort();
 		this.#listing.set(NO_LISTING);
-		this.#next(Number.POSITIVE_INFINITY);
+		this.#schedule.dueAt(Number.POSITIVE_INFINITY);
 		if (signIn === null) {
 			await this.#lists.dropAll(context);
 			return;
@@ -136,9 +134,8 @@ export class GatewayModels {
 
 	/** Says whether the Pi's sign-in is usable now (`usable`): the timer checks only while it is. */
 	usable(usable: boolean): void {
-		if (usable === this.#usable) return;
-		this.#usable = usable;
-		this.#wake();
+		if (usable) this.#schedule.resume();
+		else this.#schedule.pause();
 	}
 
 	/** Stops every run, now and to come, once `ended` aborts (the object's end, before Chord drains its work). */
@@ -149,21 +146,11 @@ export class GatewayModels {
 
 	/** Checks the gateway whenever a check is due, until `ctx` ends (the object's live routine); failures reported. */
 	async schedule(ctx: Context): Promise<void> {
-		for (;;) {
-			const wait = this.#usable ? this.#dueAt - Date.now() : Number.POSITIVE_INFINITY;
-			if (wait > 0) {
-				// Until the check is due, the schedule moved, or the object ends.
-				const { context, cancel } = withCancel(ctx);
-				const due = Number.isFinite(wait) ? sleep(wait, context) : untilAborted(context);
-				await Promise.race([due.catch(() => {}), this.#moved.promise]);
-				cancel();
-				ctx.abortSignal?.throwIfAborted();
-				continue;
-			}
+		await this.#schedule.run(async (ctx) => {
 			const outcome = await this.check(ctx);
 			ctx.abortSignal?.throwIfAborted();
 			if (outcome.kind === "failed") reportError("radius: Radius's models were not refreshed", outcome.reason, ctx);
-		}
+		}, ctx);
 	}
 
 	/**
@@ -181,11 +168,11 @@ export class GatewayModels {
 					: AbortSignal.any([this.#runs.signal, context.abortSignal]);
 			const list = new SignInList(this.#lists, signIn, context);
 			let bearer = "";
-			let models: readonly Model<Api>[] | undefined;
+			let published: readonly Model<Api>[] | undefined;
 			try {
 				bearer = await this.#bearer(signIn, context);
 				const deadline = AbortSignal.timeout(GATEWAY_MS);
-				models = await refreshed(list, { kind: "gateway", bearer }, AbortSignal.any([stopped, deadline]));
+				published = await refreshed(list, { kind: "gateway", bearer }, AbortSignal.any([stopped, deadline]));
 			} catch (error) {
 				if (stopped.aborted) return SUPERSEDED;
 				const text = error instanceof Error ? error.message : String(error);
@@ -193,16 +180,17 @@ export class GatewayModels {
 			}
 			if (stopped.aborted) return SUPERSEDED;
 			// pi-ai tells its own abort as an aborted refresh: here only the deadline can have done it.
-			if (models === undefined) return this.#failed(`the check didn't finish in ${GATEWAY_MS / 1000} s`);
-			this.#listing.set(listed(signIn, models, list.entry));
-			this.#next(MODELS_REFRESH_MS);
+			if (published === undefined) return this.#failed(`the check didn't finish in ${GATEWAY_MS / 1000} s`);
+			// What was saved, not pi-ai's copy (see the file's head).
+			this.#listing.set(listed(signIn, savedModels(list.catalog), list.catalog));
+			this.#schedule.dueIn(MODELS_REFRESH_MS);
 			return DONE;
 		});
 	}
 
 	/** A check that failed for `reason`: the next one after a quarter of an hour. */
 	#failed(reason: string): CheckOutcome {
-		this.#next(MODELS_RETRY_MS);
+		this.#schedule.dueIn(MODELS_RETRY_MS);
 		return { kind: "failed", reason };
 	}
 
@@ -212,8 +200,8 @@ export class GatewayModels {
 		try {
 			const models = await refreshed(list, SAVED, signal);
 			if (models === undefined || signal.aborted) return;
-			this.#listing.set(listed(signIn, models, list.entry));
-			this.#next(savedDueAt(list.entry) - Date.now());
+			this.#listing.set(listed(signIn, models, list.catalog));
+			this.#schedule.dueAt(savedDueAt(list.catalog));
 		} catch (error) {
 			// A sign-in again, or the object's end (its store released under the read): nothing to show.
 			if (signal.aborted || isChordError(error, "released")) return;
@@ -224,27 +212,16 @@ export class GatewayModels {
 				signIn,
 				catalog: { kind: "failed", message: messages.message("modelsUnlisted"), details },
 			});
-			this.#next(MODELS_RETRY_MS);
+			this.#schedule.dueIn(MODELS_RETRY_MS);
 		}
-	}
-
-	/** Moves the next scheduled check to `ms` from now, and wakes the schedule. */
-	#next(ms: number): void {
-		this.#dueAt = Date.now() + ms;
-		this.#wake();
-	}
-
-	#wake(): void {
-		this.#moved.resolve();
-		this.#moved = Promise.withResolvers<void>();
 	}
 }
 
 /**
- * When a saved `entry` is due a check: at once without one (or one never checked), else four hours after its check.
+ * When a saved `catalog` is due a check: at once without one (or one never checked), else four hours after its check.
  */
-export function savedDueAt(entry: ModelsStoreEntry | undefined): number {
-	return entry?.checkedAt === undefined ? 0 : entry.checkedAt + MODELS_REFRESH_MS;
+export function savedDueAt(catalog: AccountCatalog | undefined): number {
+	return catalog === undefined || catalog.checkedAt === 0 ? 0 : catalog.checkedAt + MODELS_REFRESH_MS;
 }
 
 /** A run of pi-ai's refresh: the saved list only (no request), or the gateway's with the sign-in's bearer. */
@@ -291,16 +268,27 @@ function credentialsOf(run: Run): CredentialStore {
 /** No ambient credentials: the sign-in's bearer only, never the server's `RADIUS_API_KEY`. */
 const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
 
-/** Sign-in `signIn`'s `models` as shown, refreshed when `entry` says. */
-function listed(signIn: string, models: readonly Model<Api>[], entry: ModelsStoreEntry | undefined): Listing {
+/** The chat models of a saved `catalog` (none without one). */
+function savedModels(catalog: AccountCatalog | undefined): readonly Model<Api>[] {
+	if (catalog === undefined) return NO_MODELS;
+	// pi-ai's models, checked as they were saved (`SignInList.write`); `unknown` in the stored schema.
+	return (catalog.models as readonly AnyModel[]).filter((model): model is Model<Api> => isModelType(model, "chat"));
+}
+
+/** Sign-in `signIn`'s `models` as shown, refreshed when its saved `catalog` says (0: never). */
+function listed(signIn: string, models: readonly Model<Api>[], catalog: AccountCatalog | undefined): Listing {
+	const checkedAt = catalog?.checkedAt ?? 0;
 	return {
 		kind: "listed",
 		signIn,
 		infos: models.map(modelInfo),
 		definitions: new Map(models.map((model) => [model.id, modelDefinition(model)])),
-		refreshedAt: entry?.checkedAt === undefined ? NOT_REFRESHED : { kind: "refreshed", at: epochOf(entry.checkedAt) },
+		refreshedAt: checkedAt === 0 ? NOT_REFRESHED : { kind: "refreshed", at: epochOf(checkedAt) },
 	};
 }
+
+/** No models. Never changed. */
+const NO_MODELS: readonly Model<Api>[] = [];
 
 const DONE: CheckOutcome = { kind: "done" };
 const SIGNED_OUT: CheckOutcome = { kind: "signedOut" };

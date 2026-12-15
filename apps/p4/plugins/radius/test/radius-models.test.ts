@@ -2,8 +2,9 @@
 // Radius (a gateway other than Radius's own, where pi-ai ships no Radius models): the list `/v1/config` answers for
 // the sign-in is offered after sign-in, its summaries and definitions with the gateway's base URL, and when it was
 // fetched; a Refresh shows a model the organization turned on and drops one it turned off; a failed Refresh answers
-// its error and keeps the list; a list with a model p4 can't use or an id twice is a failed check, as is a gateway
-// that doesn't answer within its deadline (a Refresh answers it, a background check reports it); the object's end
+// its error and keeps the list; a model p4 can't use or an id listed again is left out of the list saved and shown, the
+// rest kept; a list none of whose models is usable is a failed check, as is a gateway that doesn't answer within its
+// deadline (a Refresh answers it, a background check reports it); the object's end
 // stops a check waiting at the gateway at once; without a usable sign-in nothing is refreshed and a Refresh is
 // refused; a restart shows the saved list without asking the gateway; a new sign-in never shows the old one's list;
 // a refresh that ends after a sign-in again shows nothing of it.
@@ -159,23 +160,42 @@ describe("the gateway's list", () => {
 	});
 });
 
-describe("a list p4 can't use", () => {
+/** A model the gateway may list that p4 can't use: its cost is incomplete. */
+function withoutCost(id: string): GatewayModel {
+	// Wire input a gateway may send: not a `GatewayModel` the stand-in's type knows.
+	return { ...gatewayModel(id), cost: { input: 1 } } as unknown as GatewayModel;
+}
+
+describe("a model p4 can't use", () => {
 	for (const [what, models] of [
-		["a model without its cost", [gatewayModel("org-alpha"), { ...gatewayModel("org-cheap"), cost: { input: 1 } }]],
+		["a model without its cost", [gatewayModel("org-alpha"), withoutCost("org-cheap")]],
 		["an id twice", [gatewayModel("org-alpha"), gatewayModel("org-alpha")]],
 	] as const) {
-		it(`is a failed check, with ${what}: the list and its time kept, nothing saved`, async () => {
+		it(`is left out, with ${what}: the rest saved and shown, its time moved`, async () => {
 			w.radius.models = [gatewayModel("org-kept")];
 			await w.signIn();
 			await holdingListed(async (ref, ctx, fetched) => {
-				// Wire input a gateway may send: not a `GatewayModel` the stand-in's type knows.
-				w.radius.models = models as unknown as GatewayModel[];
-				await refusedWith(refreshOf(ref)({}, ctx), "refreshFailed");
-				assert.deepEqual(idsOf(ref), ["org-kept"], "kept");
-				assert.deepEqual(ref.modelsRefreshedAt.value, { kind: "refreshed", at: fetched }, "its time kept");
+				w.radius.models = [...models];
+				await refreshOf(ref)({}, ctx);
+				assert.deepEqual(idsOf(ref), ["org-alpha"], "the usable models, each id once");
+				const at = ref.modelsRefreshedAt.value;
+				assert.ok(at.kind === "refreshed" && at.at >= fetched, "its time moved");
 			});
 		});
 	}
+});
+
+describe("a list p4 can't use", () => {
+	it("is a failed check when none of its models is usable: the list and its time kept, nothing saved", async () => {
+		w.radius.models = [gatewayModel("org-kept")];
+		await w.signIn();
+		await holdingListed(async (ref, ctx, fetched) => {
+			w.radius.models = [withoutCost("org-cheap"), withoutCost("org-cheaper")];
+			await refusedWith(refreshOf(ref)({}, ctx), "refreshFailed");
+			assert.deepEqual(idsOf(ref), ["org-kept"], "kept");
+			assert.deepEqual(ref.modelsRefreshedAt.value, { kind: "refreshed", at: fetched }, "its time kept");
+		});
+	});
 
 	it("is not an empty list: it is saved as the organization's, with no models", async () => {
 		await w.signIn();

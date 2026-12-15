@@ -165,7 +165,7 @@ describe("a sign-in that must sign in again", () => {
 describe("the schedule", () => {
 	it("checks a saved list four hours after its check, at once without one", () => {
 		assert.equal(savedDueAt(undefined), 0);
-		assert.equal(savedDueAt({ models: [] }), 0, "never checked");
+		assert.equal(savedDueAt({ models: [], checkedAt: 0 }), 0, "never checked");
 		assert.equal(savedDueAt({ models: [], checkedAt: 1_000 }), 1_000 + MODELS_REFRESH_MS);
 	});
 

@@ -1,9 +1,12 @@
-// Radius's model lists as the gateway gave them, one per sign-in (`ModelsLists`, the table `models-lists`): what pi-ai's
-// Radius provider persists of its catalog (pi-ai's `ModelsStoreEntry`: the models, when they were checked, the
-// gateway's origin they came from), keyed by the sign-in's id (`signIn`, from `RadiusAccountSignIn.access`). Owned and
+// Radius's model lists as the gateway gave them, one per sign-in (`ModelsLists`, the table `models-lists`), keyed by
+// the sign-in's id (`signIn`, from `RadiusAccountSignIn.access`), each in the providers plugin's shape of a login's
+// catalog (`AccountCatalog`: the models, when they were checked, the gateway's origin they came from). Owned and
 // written only by `RadiusModelsOffered` (`radius-models.ts`), through pi-ai's `ModelsStore` over one sign-in's row
-// (`SignInList`), which saves a list only when every model of it is one p4 can use, each id once (`usableModels`, the
-// providers plugin's check of a catalog): a list with any other model is refused, nothing saved. Only the current
+// (`SignInList`), which copies pi-ai's entry field by field, stamps it with p4's own clock as it saves it (`checkedAt`,
+// 0 only for a version 1 cell that had none: never checked), and saves only the models p4 can use, each id once
+// (`usableModels`, the providers plugin's check of a catalog): the rest are left out, as pi.dev's catalogs leave them
+// out, and a list none of whose models is usable is refused, nothing saved (an empty list is saved: the organization
+// has no models). What is shown is the saved list, never pi-ai's copy of the gateway's answer. Only the current
 // sign-in's row is ever shown; rows of other sign-ins are deleted when the sign-in changes and as the object opens
 // (`keepOnly`, `dropAll`).
 //
@@ -14,22 +17,24 @@
 import {
 	arr,
 	type Context,
+	evolveTable,
 	json,
 	ne,
 	num,
 	obj,
 	opt,
 	type P4Principal,
+	type Static,
 	type StoreSelf,
 	str,
 	unknown,
 } from "@earendil-works/p4/v1";
 import type { AnyModel, ModelsStore, ModelsStoreEntry } from "@earendil-works/p4/v1/server";
-import { usableModels } from "@earendil-works/p4/v1/server/providers";
+import { AccountCatalog, usableModels } from "@earendil-works/p4/v1/server/providers";
 import { radiusPlugin } from "./plugin.ts";
 
-/** pi-ai's `ModelsStoreEntry` as stored: its models are pi-ai's, checked as they were saved (`SignInList.write`). */
-const StoredEntry = obj({
+/** Version 1's cell: pi-ai's `ModelsStoreEntry` as it was. */
+const StoredEntryV1 = obj({
 	models: arr(unknown()),
 	lastModified: opt(num()),
 	checkedAt: opt(num()),
@@ -37,19 +42,37 @@ const StoredEntry = obj({
 	source: opt(str()),
 });
 
-/** One sign-in's list: its id and pi-ai's entry. */
-const Lists = radiusPlugin.table("models-lists", {
+/** One sign-in's list, version 1: its id and pi-ai's entry. Kept for the stores it wrote. */
+export const ListsV1 = radiusPlugin.table("models-lists", {
 	version: 1,
-	columns: { signIn: str(), entry: json(StoredEntry, { version: 1 }) },
+	columns: { signIn: str(), entry: json(StoredEntryV1, { version: 1 }) },
 	key: ["signIn"],
 });
+
+/**
+ * One sign-in's list, version 2: the entry is an `AccountCatalog`. A version 1 cell keeps its models, check time (none:
+ * 0, due at once) and origin; pi.dev's `lastModified` and `etag` go (the gateway's list has neither).
+ */
+const Lists = evolveTable(ListsV1, (t) =>
+	t.json(
+		"entry",
+		json(AccountCatalog, {
+			version: 2,
+			migrate: (old) => {
+				// A version 1 cell passed its schema when it was written.
+				const v1 = old as Static<typeof StoredEntryV1>;
+				return { models: v1.models, checkedAt: v1.checkedAt ?? 0, source: v1.source };
+			},
+		}),
+	),
+);
 
 /** The lists' reads and writes, each one transaction (see the file's head). */
 export type ModelsLists = {
 	/** Sign-in `signIn`'s list (`undefined`: none yet). */
-	read(signIn: string, context: Context): Promise<ModelsStoreEntry | undefined>;
+	read(signIn: string, context: Context): Promise<AccountCatalog | undefined>;
 	/** Writes sign-in `signIn`'s list. */
-	write(signIn: string, entry: ModelsStoreEntry, context: Context): Promise<void>;
+	write(signIn: string, catalog: AccountCatalog, context: Context): Promise<void>;
 	/** Deletes sign-in `signIn`'s list. */
 	drop(signIn: string, context: Context): Promise<void>;
 	/** Deletes every list but sign-in `signIn`'s. */
@@ -62,16 +85,10 @@ export type ModelsLists = {
 export function modelsLists(self: StoreSelf<P4Principal>): ModelsLists {
 	const lists = self.table(Lists);
 	return {
-		read: (signIn, context) =>
+		read: (signIn, context) => self.tx(async (tx) => (await tx.get(lists, { signIn }))?.entry, context),
+		write: (signIn, catalog, context) =>
 			self.tx(async (tx) => {
-				const row = await tx.get(lists, { signIn });
-				// The models are pi-ai's, as it wrote them (`write`).
-				return row === undefined ? undefined : { ...row.entry, models: row.entry.models as AnyModel[] };
-			}, context),
-		write: (signIn, entry, context) =>
-			self.tx(async (tx) => {
-				// pi-ai's entry as it is (read only, as every value handed to Chord): its schema's array is a mutable type.
-				tx.put(lists, { signIn, entry: { ...entry, models: entry.models as unknown[] } });
+				tx.put(lists, { signIn, entry: catalog });
 			}, context),
 		drop: (signIn, context) =>
 			self.tx(async (tx) => {
@@ -92,13 +109,13 @@ export function modelsLists(self: StoreSelf<P4Principal>): ModelsLists {
 
 /**
  * pi-ai's `ModelsStore` over sign-in `signIn`'s list, for one refresh in `context`: whatever the refresh's provider id,
- * the one row; `entry` is the list as last read or written.
+ * the one row; `catalog` is the list as last read or saved.
  */
 export class SignInList implements ModelsStore {
 	readonly #lists: ModelsLists;
 	readonly #signIn: string;
 	readonly #context: Context;
-	#entry: ModelsStoreEntry | undefined;
+	#catalog: AccountCatalog | undefined;
 
 	constructor(lists: ModelsLists, signIn: string, context: Context) {
 		this.#lists = lists;
@@ -106,27 +123,35 @@ export class SignInList implements ModelsStore {
 		this.#context = context;
 	}
 
-	/** The list as last read or written (`undefined`: none). */
-	get entry(): ModelsStoreEntry | undefined {
-		return this.#entry;
+	/** The list as last read or saved (`undefined`: none). */
+	get catalog(): AccountCatalog | undefined {
+		return this.#catalog;
 	}
 
 	async read(): Promise<ModelsStoreEntry | undefined> {
-		this.#entry = await this.#lists.read(this.#signIn, this.#context);
-		return this.#entry;
+		this.#catalog = await this.#lists.read(this.#signIn, this.#context);
+		if (this.#catalog === undefined) return undefined;
+		const { models, checkedAt, source } = this.#catalog;
+		// Checked as pi-ai's models when they were saved (`write`). A check time of 0 is none.
+		return { models: models as AnyModel[], checkedAt: checkedAt === 0 ? undefined : checkedAt, source };
 	}
 
+	/** Saves the usable models of `entry` (see the file's head); refuses a list none of whose models is usable. */
 	async write(_providerId: string, entry: ModelsStoreEntry): Promise<void> {
 		// Wire input: what the gateway answered, as pi-ai parsed it.
-		if (usableModels(entry.models, "the gateway's list").length !== entry.models.length) {
-			throw new Error("radius: the gateway's list has models p4 can't use (malformed or repeated)");
+		const models = usableModels(entry.models, "the gateway's list");
+		if (entry.models.length > 0 && models.length === 0) {
+			throw new Error("radius: the gateway's list holds no usable model");
 		}
-		await this.#lists.write(this.#signIn, entry, this.#context);
-		this.#entry = entry;
+		// By name: the check time is p4's clock at the save, not pi-ai's; pi-ai's `lastModified` and `etag` are pi.dev's
+		// validators, which the gateway's list has none of.
+		const catalog: AccountCatalog = { models, checkedAt: Date.now(), source: entry.source };
+		await this.#lists.write(this.#signIn, catalog, this.#context);
+		this.#catalog = catalog;
 	}
 
 	async delete(): Promise<void> {
 		await this.#lists.drop(this.#signIn, this.#context);
-		this.#entry = undefined;
+		this.#catalog = undefined;
 	}
 }

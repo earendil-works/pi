@@ -27,9 +27,7 @@ import {
 	type P4Principal,
 	PluginError,
 	reportError,
-	sleep,
 	type Writable,
-	withCancel,
 } from "@earendil-works/p4/v1";
 import {
 	getBuiltinModelDataGeneratedAt,
@@ -38,6 +36,7 @@ import {
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
 import { CatalogCache } from "./catalog-cache.ts";
+import { CheckSchedule } from "./check-schedule.ts";
 import { type ModelProviderType, ModelProviderTypes } from "./contract.server.ts";
 import type { ModelInfo, ModelsRefreshedAt, ProviderTypeId } from "./contract.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
@@ -174,10 +173,8 @@ class PiDevCatalog {
 	readonly #cache: CatalogCache;
 	// The entry checked last, for the next fetch's validator; read and written by this object only.
 	#saved: ModelsStoreEntry | undefined;
-	// When the next scheduled check is due (the saved file's, then each check's).
-	#dueAt = 0;
-	// Wakes the schedule when `#dueAt` moved (a person's Refresh checked).
-	#moved = Promise.withResolvers<void>();
+	// When the next check is due: the saved file's time, then each check's (a person's Refresh moves it too).
+	readonly #schedule = new CheckSchedule();
 	#running: Promise<CheckOutcome> | undefined;
 
 	constructor(source: CatalogSource, live: CatalogLive) {
@@ -193,28 +190,19 @@ class PiDevCatalog {
 		this.#live.remote.set(remoteModels(providerType, this.#saved));
 		// Without checks, nothing is refreshed: the time is not shown.
 		if (origin !== null) this.#live.refreshedAt.set(refreshedOf(this.#saved));
-		this.#dueAt = savedDueAt(this.#saved);
+		this.#schedule.dueAt(savedDueAt(this.#saved));
 	}
 
 	/** Checks whenever a check is due, until `ctx` ends (the object's live routine); a failure is reported. */
 	async schedule(ctx: Context): Promise<void> {
 		if (this.#source.origin === null) return;
-		for (;;) {
-			const wait = this.#dueAt - Date.now();
-			if (wait > 0) {
-				// Until the check is due, or a Refresh moved it.
-				const { context, cancel } = withCancel(ctx);
-				await Promise.race([sleep(wait, context).catch(() => {}), this.#moved.promise]);
-				cancel();
-				ctx.abortSignal?.throwIfAborted();
-				continue;
-			}
+		await this.#schedule.run(async (ctx) => {
 			const outcome = await this.check(ctx.abortSignal ?? NEVER);
 			if (outcome.kind === "failed") {
 				const what = `providers: the catalog of ${this.#source.providerType} was not refreshed`;
 				reportError(what, outcome.reason, ctx);
 			}
-		}
+		}, ctx);
 	}
 
 	/**
@@ -263,20 +251,13 @@ class PiDevCatalog {
 			return { kind: "failed", reason: `not saved (${error instanceof Error ? error.name : "an error"})` };
 		}
 		this.#live.refreshedAt.set(refreshedOf(entry));
-		this.#next(CATALOG_REFRESH_MS);
+		this.#schedule.dueIn(CATALOG_REFRESH_MS);
 		return DONE;
 	}
 
 	/** Schedules the check after a failed one (`failedCheckWait`). */
 	#retry(): void {
-		this.#next(failedCheckWait(this.#saved));
-	}
-
-	/** Moves the next scheduled check to `ms` from now, and wakes the schedule. */
-	#next(ms: number): void {
-		this.#dueAt = Date.now() + ms;
-		this.#moved.resolve();
-		this.#moved = Promise.withResolvers<void>();
+		this.#schedule.dueIn(failedCheckWait(this.#saved));
 	}
 }
 
