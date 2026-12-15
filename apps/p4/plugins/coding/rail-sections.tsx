@@ -11,6 +11,7 @@ import type { ArchivedRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ArchiveIcon,
+	CalendarMonthIcon,
 	ConfirmSheet,
 	DeleteIcon,
 	ErrorLine,
@@ -241,6 +242,7 @@ const LevelView = memo(function LevelView({ held, model }: { readonly held: Held
 							<FoldLine
 								foldData={{ "data-coding-older": String(level.older.length) }}
 								greyed={false}
+								Icon={CalendarMonthIcon}
 								nameData={{ "data-coding-older-name": "" }}
 								onToggle={setOlder}
 								open={older}

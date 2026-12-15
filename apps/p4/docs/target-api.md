@@ -5490,16 +5490,16 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   ```
 
   The built-ins contribute like any plugin: the coding plugin Active, Places and the session rows' look (their status
-  mark as the icon, their last activity as the line). A place's settings are no registry: they are its Settings face
-  ("A place's Settings", below).
+  mark as the icon, none while idle, its place kept empty; their last activity as the line). A place's settings are
+  no registry: they are its Settings face ("A place's Settings", below).
 - **The rail** shows, at its top, "+ New" at the root where its `makes` offers the reader anything (the whole top row;
   the add sheet there at Recommended, section 18 `AddThing` with `opens`: in the coding app Pi recommends Session and
   Project, a project Session and Notes, a session Notes (its configuration kinds folded), section 19; a session's pick
   opens the start screen at the place); then the sections `CodingRailSections` gives, in order, a plugin's own under its
   title (nothing drawn that isn't in the registry). The coding plugin's Places (no title) is the tree from the root:
-  per level its sessions newest first (past the first few, "N older", a fold line like a group of things', opens the
-  rest below it and folds them again; it opens by itself when the selection moves into them, and a person's close
-  wins until the selection leaves them and comes back), then its places by name
+  per level its sessions newest first (past the first few, "N older" after a calendar, a fold line like a group of
+  things', opens the rest below it and folds them again; it opens by itself when the selection moves into them, and a
+  person's close wins until the selection leaves them and comes back), then its places by name
   (an icon, its name as a link, a fold, "+" where its `makes` offers anything), each with its level
   below while expanded; with things on, then its things (living here, in groups by kind as a place's Settings face
   groups them, `groupRows` over the page's `useKindGrouping()`, given to the headless model as `RailInputs.grouping`:
