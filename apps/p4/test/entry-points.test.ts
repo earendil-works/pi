@@ -10,7 +10,9 @@
 // `bases.test.ts` that the bases read the base's files only.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import * as chord from "@earendil-works/chord";
 import * as http from "@earendil-works/chord/http";
 import * as react from "@earendil-works/chord/react";
@@ -23,6 +25,7 @@ import * as worker from "@earendil-works/p4/v1/worker";
 import * as ai from "@earendil-works/pi-ai";
 import * as durable from "@earendil-works/pi-durable";
 import * as schema from "@earendil-works/pi-schema";
+import { parseAst } from "rolldown/parseAst";
 
 /** `module`'s exported names that none of `surfaces` exports, sorted. */
 function own(module: object, ...surfaces: readonly object[]): string[] {
@@ -57,7 +60,7 @@ describe("the entry points", () => {
 		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord, schema), [
 			"ATTENTION",
-			"AgentRow",
+			"AgentPickRow",
 			"AgentsThing",
 			"AllPeople",
 			"AppliedHost",
@@ -110,7 +113,6 @@ describe("the entry points", () => {
 			"NO_KIND",
 			"NO_THING",
 			"NO_TIME",
-			"NO_WORKSPACE",
 			"OpensWith",
 			"P4Principal",
 			"PAGE_SIGN_IN_STORAGE",
@@ -198,7 +200,6 @@ describe("the entry points", () => {
 			"collectedByKey",
 			"collectedByPlugin",
 			"compareNames",
-			"comparePersonRoles",
 			"contribute",
 			"covers",
 			"defineSummary",
@@ -230,7 +231,6 @@ describe("the entry points", () => {
 			"pathParts",
 			"pathSegments",
 			"plugin",
-			"pluginRolesOf",
 			"reaches",
 			"reportError",
 			"reportWarning",
@@ -647,8 +647,10 @@ describe("the entry points", () => {
 			"PluginTitles",
 			"ThingPages",
 			"WorkspacePages",
+			"comparePersonRoles",
 			"headingOf",
 			"isConfiguration",
+			"pluginRolesOf",
 			"recommendedAt",
 			"targetKey",
 			"thingFaceOf",
@@ -716,4 +718,78 @@ describe("the entry points", () => {
 			"workerScripts",
 		]);
 	});
+
+	// M2b recheck (Astra must 8, Opus): the stand-ins' seed types are most of this entry's names, and types leave no
+	// trace at run time (nor can this file import the entry: its register readies jsdom first), so its names are read
+	// from its source, type names with them, and checked against target-api's list of them.
+	it("`/v1/testing/page`: page stand-ins, their seeds' and recordings' types, as target-api lists them", () => {
+		const names = pageTestingNames();
+		const runtime = ["insertText", "pageStandIns", "standIn", "standInRows", "standInValue"];
+		const types = [
+			"ElementSize",
+			"Move",
+			"PageStandIns",
+			"PageStandInsOptions",
+			"PlaceTick",
+			"SentFrame",
+			"SentHold",
+			"StandIn",
+			"StandInAgent",
+			"StandInAnswers",
+			"StandInBehavior",
+			"StandInCall",
+			"StandInFacts",
+			"StandInFrames",
+			"StandInGroup",
+			"StandInLink",
+			"StandInList",
+			"StandInPiPerson",
+			"StandInPlace",
+			"StandInPreference",
+			"StandInRows",
+			"StandInSelection",
+			"StandInShareRow",
+			"StandInThing",
+			"StandInThingArgs",
+			"StandInValue",
+			"Standing",
+		];
+		assert.deepEqual(names, { runtime, types });
+		const listed = targetApiNames("/v1/testing/page");
+		assert.deepEqual([...listed.all].sort(), [...runtime, ...types].sort(), "target-api's names");
+		assert.deepEqual([...listed.runtime].sort(), runtime, "target-api's runtime names");
+	});
 });
+
+/**
+ * `/v1/testing/page`'s exported names from its source (`src/api/v1/testing-page.ts`), values and types apart, sorted.
+ */
+function pageTestingNames(): { readonly runtime: string[]; readonly types: string[] } {
+	const path = fileURLToPath(new URL("../src/api/v1/testing-page.ts", import.meta.url));
+	const ast = parseAst(readFileSync(path, "utf8"), { lang: "ts" }, path);
+	const runtime: string[] = [];
+	const types: string[] = [];
+	for (const node of ast.body) {
+		if (node.type !== "ExportNamedDeclaration") continue;
+		for (const specifier of node.specifiers) {
+			if (specifier.exported.type !== "Identifier") continue;
+			const type = node.exportKind === "type" || specifier.exportKind === "type";
+			(type ? types : runtime).push(specifier.exported.name);
+		}
+	}
+	return { runtime: runtime.sort(), types: types.sort() };
+}
+
+/**
+ * The names target-api's entry points table lists for `entry` (its "Its own names: …" row) and those of them it calls
+ * the runtime ones ("(the runtime ones …; the rest types)").
+ */
+function targetApiNames(entry: string): { readonly all: string[]; readonly runtime: string[] } {
+	const doc = readFileSync(fileURLToPath(new URL("../docs/target-api.md", import.meta.url)), "utf8");
+	const row = doc.split("\n").find((line) => line.startsWith(`| \`${entry}\` |`));
+	assert.ok(row !== undefined, `target-api's row of ${entry}`);
+	const own = row.slice(row.indexOf("Its own names:"));
+	const ticked = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]!);
+	const runtimeAt = own.indexOf("(the runtime ones");
+	return { all: ticked(own.slice(0, runtimeAt)), runtime: ticked(own.slice(runtimeAt, own.indexOf(";", runtimeAt))) };
+}

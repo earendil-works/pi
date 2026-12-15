@@ -12,7 +12,7 @@ import { type PageStandIns, pageStandIns, type StandInAgent } from "@earendil-wo
 import { type PagedHold, useLocate, useMessages } from "@earendil-works/p4/v1/web";
 import { useAgentsPicker } from "@earendil-works/p4/v1/web/kit";
 import { useLayoutEffect } from "react";
-import { type AgentRow, AgentsPicker } from "../../src/things/lists.ts";
+import { type AgentPickRow, AgentsPicker } from "../../src/things/lists.ts";
 
 const pi = ids.workspace("pi");
 const probe = plugin("p4-lists-page-probe");
@@ -23,7 +23,7 @@ const messages = probe.messages({
 const facet = defineFacet((_host, self) => self.contribute(Translations, messages.translations));
 
 /** Every answer the probe's picker gave, at each commit. */
-const answers: PagedHold<AgentRow>[] = [];
+const answers: PagedHold<AgentPickRow>[] = [];
 
 /** The agents picker at Pi, its answer at each commit; a word in the page's language, to see the language change. */
 function Probe() {

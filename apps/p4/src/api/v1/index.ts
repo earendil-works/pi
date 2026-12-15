@@ -533,7 +533,6 @@ export {
 	NO_GROUP,
 	NO_KIND,
 	NO_THING,
-	NO_WORKSPACE,
 	OpensWith,
 	Party,
 	PersonView,
@@ -547,7 +546,6 @@ export { DefaultApp } from "../../things/default-app.ts";
 // Names sorted and matched by words, one rule on every host.
 export {
 	compareNames,
-	comparePersonRoles,
 	foldName,
 	matches,
 	matchesWords,
@@ -573,7 +571,7 @@ export {
 } from "../../things/kind.ts";
 export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
 export {
-	AgentRow,
+	AgentPickRow,
 	AgentsThing,
 	AllPeople,
 	ArchivedList,
@@ -614,7 +612,6 @@ export { Me, type MeValue } from "../../things/me.ts";
 export { messages as thingsMessages } from "../../things/messages.ts";
 export { MovePreview, MoveReport } from "../../things/moves.ts";
 export { Person, PersonGroup } from "../../things/person.ts";
-export { pluginRolesOf } from "../../things/plugin-roles.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,

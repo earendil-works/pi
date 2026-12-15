@@ -38,14 +38,14 @@ import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import type { Who } from "../../src/things/access-rules.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { managedByKey, partyKey, partyOf, sourceKey, thingItemKey } from "../../src/things/contract.ts";
-import type { AgentRow } from "../../src/things/lists.ts";
+import type { AgentPickRow } from "../../src/things/lists.ts";
 import { AgentsPicker, PickerList } from "../../src/things/lists.ts";
 import { inviteGroupRows } from "../../src/things/picker.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { roleAt } from "../../src/things/role-at.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine } from "../../src/things/world.ts";
-import { TestArea, TestSession } from "./kinds.ts";
+import { Board, TestArea, TestSession } from "./kinds.ts";
 import { seeded } from "./seeded.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
@@ -86,18 +86,18 @@ const give = (workspace: WorkspaceId, party: Party, role: Role) =>
 /** A picker as a page holds it: its rows now, every page loaded, and a search (answered once its rows are in). */
 type Held = {
 	readonly ref: Reference<typeof PickerList> | Reference<typeof AgentsPicker>;
-	rows(): readonly (PickerRow | AgentRow)[];
+	rows(): readonly (PickerRow | AgentPickRow)[];
 	/** Whether more may follow (the agents' paged window: rows past its end; a whole list: never). */
 	moreAfter(): boolean;
-	all(): Promise<(PickerRow | AgentRow)[]>;
+	all(): Promise<(PickerRow | AgentPickRow)[]>;
 	search(query: string): Promise<void>;
 };
 
 /**
  * Runs `fn` as `principal` holding the picker of `workspace` (`purpose`, searched for `query`): a whole list followed,
  * filtered by the words searched and sorted by name as the page does (`matchesWords`, `compareNames`); for "agents"
- * the agents picker, its pages read by `agents` (each page read now, appended with a repeated key dropped, as the page
- * does).
+ * the agents picker, its list followed, each query sent by `search` (a new window from its first page), its later
+ * pages loaded by `more`.
  */
 function picking(
 	principal: P4Principal,
@@ -151,7 +151,7 @@ function picking(
 }
 
 /** The labels of `rows`, in their order (`""`: an unnamed agent). */
-const labels = (rows: readonly (PickerRow | AgentRow)[]) => rows.map(({ name }) => name);
+const labels = (rows: readonly (PickerRow | AgentPickRow)[]) => rows.map(({ name }) => name);
 
 describe("whom the picker offers", () => {
 	it("offers who is present where the caller is, by folded label, searched by word starts; its check agrees", async () => {
@@ -430,6 +430,41 @@ describe("the agents' picker", () => {
 		});
 	});
 
+	// M2b recheck (Astra should 1): a session's activity patched every agents picker, by name ones too, its offer walked
+	// again each time.
+	it("moves an agent for its session's activity only in the pickers newest first showing it, walking for no offer", async () => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim");
+		await give(p, kim.party, "admin");
+		const hello = await session(p, "Hello", 1);
+		const beta = await session(p, "Beta", 2);
+		const other = await session(q, "Other", 3);
+		const counts = () => [w.count(thingsPlugin.id("world-patches")), w.count(thingsPlugin.id("world-role-walks"))];
+		await picking(kim.principal, { workspace: p, purpose: "agents", query: "hello" }, async (held) => {
+			const before = counts();
+			for (const [row, at] of [
+				[other, 30],
+				[beta, 31],
+				[hello, 32],
+			] as const)
+				await store.setFacts({ kind: TestSession.name, row, touchedAt: ids.epochMs(at) }, context);
+			assert.deepEqual(labels(held.rows()), ["Hello"]);
+			assert.deepEqual(counts(), before, "by name nothing moves: Other not shown, Beta not matching, Hello by name");
+		});
+		await picking(kim.principal, { workspace: p, purpose: "agents" }, async (held, ctx) => {
+			assert.deepEqual(labels(held.rows()), ["Hello", "Beta"]);
+			const [patches, walks] = counts();
+			await store.setFacts({ kind: TestSession.name, row: other, touchedAt: ids.epochMs(40) }, context);
+			assert.deepEqual(counts(), [patches, walks], "Other is shown nowhere");
+			await store.setFacts({ kind: TestSession.name, row: beta, touchedAt: ids.epochMs(50) }, context);
+			await until(held.ref.list, () => labels(held.rows()).join() === "Beta,Hello", within("Beta active", ctx));
+			await store.setFacts({ kind: TestSession.name, row: hello, touchedAt: ids.epochMs(60) }, context);
+			await until(held.ref.list, () => labels(held.rows()).join() === "Hello,Beta", within("Hello active", ctx));
+			assert.deepEqual(counts(), [patches + 2, walks], "Beta's row, then Hello's, with no offer walked again");
+		});
+	});
+
 	it("reads only the agents' rows on the caller's places' paths and below: never a session out of their reach", async () => {
 		const team = await plain(pi, "Team");
 		const other = await plain(pi, "Other");
@@ -443,6 +478,114 @@ describe("the agents' picker", () => {
 			// Team's 60 sessions' agents (their rows at their sessions), none of Other's 60.
 			assert.equal(reads() - before, 60);
 		});
+	});
+});
+
+describe("what an agents offer costs", () => {
+	// M2b recheck (Astra must 4): each agent was checked at every topmost place of the caller's first (a walk each), so
+	// an Admin of N projects paid about N² walks to open the picker, and again for each query.
+	it("walks in proportion to the caller's places and the agents, to open and for a query: 16, 32 and 64 projects", async () => {
+		const kim = await person("Kim");
+		const walks = () => w.count(thingsPlugin.id("world-role-walks"));
+		const reads = () => w.count(thingsPlugin.id("picker-reads"));
+		const samples: { readonly n: number; readonly open: number; readonly query: number; readonly reads: number }[] =
+			[];
+		let first: WorkspaceId | undefined;
+		for (let n = 1; n <= 64; n++) {
+			const project = await plain(pi, `Project${n}`);
+			first ??= project;
+			await give(project, kim.party, "admin");
+			await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: project, name: `Session${n}`, input: {}, by: BY },
+				context,
+			);
+			if (n !== 16 && n !== 32 && n !== 64) continue;
+			const [walked, read] = [walks(), reads()];
+			await picking(kim.principal, { workspace: first, purpose: "agents" }, async (held) => {
+				assert.equal((await held.all()).length, n);
+				const open = walks() - walked;
+				const queried = walks();
+				await held.search("session");
+				assert.equal((await held.all()).length, n);
+				samples.push({ n, open, query: walks() - queried, reads: reads() - read });
+			});
+		}
+		// Each project adds the same work: its row of Kim's, its session's agents (once to open, once for the query).
+		const [a, b, c] = samples as [(typeof samples)[0], (typeof samples)[0], (typeof samples)[0]];
+		const step = (key: "open" | "query" | "reads") => [(b[key] - a[key]) / 16, (c[key] - b[key]) / 32];
+		for (const key of ["open", "query", "reads"] as const) {
+			const [low, high] = step(key);
+			assert.equal(high, low, `${key} per project, at 32 and at 64: ${JSON.stringify(samples)}`);
+		}
+	});
+
+	// M2b recheck (Astra must 5): the agents' cursor walk went with piece 7, but its two kind-wide orders of every
+	// session stayed in the caches: a session made active moved every session of its kind in them, no picker open.
+	it("keeps no order of every session of a kind: a session made active moves only within its own place", async () => {
+		const sessions: WorkspaceId[] = [];
+		const projects: WorkspaceId[] = [];
+		for (let i = 0; i < 8; i++) {
+			const project = await plain(pi, `Project${i}`);
+			projects.push(project);
+			const session = await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: project, name: `Session${i}`, input: {}, by: BY },
+				context,
+			);
+			sessions.push(session);
+			await store.setFacts({ kind: TestSession.name, row: session, touchedAt: ids.epochMs(i + 1) }, context);
+		}
+		const recent = engine.c.workspaces.ordered("recent");
+		const orders = () => projects.map((project) => recent.rows(project).map(({ workspace }) => workspace));
+		const before = orders();
+		await store.setFacts({ kind: TestSession.name, row: sessions[0]!, touchedAt: ids.epochMs(1000) }, context);
+		assert.deepEqual(orders(), before, "each place's sessions newest first, one each");
+		// Asked by name at run time: the caches' type names only the orders declared.
+		for (const name of ["byActivity", "byName"])
+			assert.throws(
+				() => engine.c.workspaces.ordered(name as "recent"),
+				/no ordered index/,
+				`${name}: a kind's sessions in order`,
+			);
+	});
+
+	// M2b recheck (Astra must 4): a role row on a thing never makes its party present at a workspace (the offer's walks
+	// are a workspace's), so the candidates are read from the workspaces' role rows alone.
+	it("reads no role rows on things for its candidates", async (t: TestContext) => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim");
+		await give(p, kim.party, "admin");
+		const s = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: q, name: "S", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(s) } as const;
+		const boards = new Set<string>();
+		for (let i = 0; i < 8; i++) {
+			const thing = await store.make(
+				{ kind: Board.name, name: `Board${i}`, workspace: p, input: {}, by: BY },
+				context,
+			);
+			boards.add(thing);
+			await store.setRole({ thing, workspace: p, party: agent, role: "viewer", source: BY, by: BY }, context);
+		}
+		const here = engine.c.roles.index("here");
+		const get = here.get.bind(here);
+		let read = 0;
+		t.mock.method(here, "get", (at: string) => {
+			if (boards.has(at)) read++;
+			return get(at as never);
+		});
+		const list = await engine.attachList(
+			{ list: "agents", workspace: p, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(list?.value, [], "S's agents, on P's boards only, are not offered at P");
+			assert.equal(read, 0, "the boards' role rows");
+		} finally {
+			list?.detach();
+		}
 	});
 });
 

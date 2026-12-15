@@ -450,12 +450,22 @@ export class AccessRules implements Asks {
 
 	/**
 	 * Whether the picker offers party `key` from `offering` (target §10): present by a row of its own somewhere the
-	 * caller is present, read by key, never by walking the region: at one of the topmost places (where it comes from
-	 * above), at a workspace where it has a row and the caller is present, or at one of the caller's places below such a
-	 * workspace (where it comes down to): a party present where the caller is present is present at one of these.
+	 * caller is present, read by key, never by walking the region: at one of the topmost places first (where it comes
+	 * from above: a few walks, none of its rows read), else by its rows (`offersByRows`).
 	 */
-	offers({ who, places, roots }: Offering, key: PartyKey): boolean {
-		for (const root of roots) if (this.#partyPresentAt(root.workspace, key)) return true;
+	offers(offering: Offering, key: PartyKey): boolean {
+		for (const root of offering.roots) if (this.#partyPresentAt(root.workspace, key)) return true;
+		return this.offersByRows(offering, key);
+	}
+
+	/**
+	 * `offers` by party `key`'s rows alone: at a workspace where it has a row and the caller is present, or at one of
+	 * the caller's places below such a workspace (where it comes down to; the topmost places among them). A party
+	 * present where the caller is present is present at one of these, so this is `offers`' whole answer, without a walk
+	 * per topmost place: what a caller that found the party by its rows asks (the agents' list, whose caller may have
+	 * many).
+	 */
+	offersByRows({ who, places }: Offering, key: PartyKey): boolean {
 		for (const line of this.#linesOf([key])) {
 			if (this.presentAt(line.workspace, who) && this.#partyPresentAt(line.workspace, key)) return true;
 			for (let i = firstUnder(places, line.pathText); i < places.length; i++) {

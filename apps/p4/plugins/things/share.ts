@@ -27,7 +27,8 @@ export function roleText(
 
 /**
  * Writes a role choice for `row` (on `thing` when given): a rung or a plugin role set here, the row unset, or None. A
- * rung or a plugin role keeps the row's plugin roles a row here may hold (`kept`).
+ * rung keeps the plugin roles a row here may hold (`keptExtras`); a plugin role toggled is added or taken off as the
+ * sheet shows it (`row.extras`), beside those kept.
  */
 export function write(
 	share: Pick<ShareTicks, "setRole" | "unsetRole">,
@@ -40,9 +41,9 @@ export function write(
 	const on = thing === undefined ? {} : { thing };
 	switch (choice.kind) {
 		case "rung":
-			return share.setRole({ party: row.party, role: choice.role, extras: kept(row, offered), ...on }, ctx);
+			return share.setRole({ party: row.party, role: choice.role, extras: keptExtras(row, offered), ...on }, ctx);
 		case "extra": {
-			const extras = kept(row, offered).filter((each) => each !== choice.role);
+			const extras = keptExtras(row, offered).filter((each) => each !== choice.role);
 			if (!row.extras.includes(choice.role)) extras.push(choice.role);
 			return share.setRole({ party: row.party, role: row.role, extras, ...on }, ctx);
 		}
@@ -54,12 +55,16 @@ export function write(
 }
 
 /**
- * The plugin roles `row` has (its own and those coming from elsewhere) that a row of its own on the list's target may
- * hold: those offered there (`offered`, the party's audience's) and those its own row there holds already (`setRole`'s
- * check), never one set elsewhere that isn't offered here.
+ * The plugin roles a row of `row`'s party's own on its target is written with when its rung changes (Share's role
+ * pick, Add people, a group's Used in): every one its own row there holds (`extrasHere`, which `setRole` keeps though
+ * no kind there offers it any more), then those it has from elsewhere (`extras`, what Share shows) that the target
+ * offers to its audience (`offered`), each once; never one set elsewhere that the target doesn't offer.
  */
-function kept(row: ShareRow, offered: readonly RoleValue[]): string[] {
-	return row.extras.filter((name) => row.extrasHere.includes(name) || offered.some((role) => role.name === name));
+export function keptExtras(row: Pick<ShareRow, "extras" | "extrasHere">, offered: readonly RoleValue[]): string[] {
+	const kept = [...row.extrasHere];
+	for (const name of row.extras)
+		if (!kept.includes(name) && offered.some((role) => role.name === name)) kept.push(name);
+	return kept;
 }
 
 /** Every plugin role's label, people's and agents' (a row's role in words names any of them). */

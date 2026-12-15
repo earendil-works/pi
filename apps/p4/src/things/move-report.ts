@@ -96,8 +96,9 @@ export function reportedLosses(
 		const row = here === undefined ? undefined : shareRow(r, here, key, undefined);
 		if (row === undefined) unseenParties++;
 		else {
-			// The report's row has no `owner` (no lost party is one: their Admin row at Pi holds everywhere).
-			const { owner: _, ...lost } = row;
+			// The report's row has no `owner` (no lost party is one: their Admin row at Pi holds everywhere) and no
+			// `extrasHere` (what a row of its own at the parent adds: the report names roles by `extras`).
+			const { owner: _, extrasHere: __, ...lost } = row;
 			parties.push(lost);
 		}
 	}

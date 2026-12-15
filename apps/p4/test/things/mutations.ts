@@ -29,6 +29,9 @@ const WORKSPACE_ROLES = "test/things/workspace-roles.test.ts";
 /** Share's pure rules, what a role choice writes among them (`plugins/things/share.ts`, page audit). */
 const SHARE_RULES = "plugins/things/test/share-rules.test.ts";
 
+/** The plugin roles a role write keeps: Share's party sheet, Add people, a group's Used in (page audit). */
+const SHARE_WRITES = "plugins/things/test/share-writes.test.tsx";
+
 /** The page hooks' identity: each the same answer while nothing changed, the next one when something did. */
 const IDENTITY = "test/hook-identity.test.ts";
 
@@ -3986,8 +3989,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "MovePreview refuses an unregistered moved kind in words at admission (page audit, M2b review)",
 		file: "src/things/move-preview.ts",
-		find: "\t\treturn kindNow !== null && !kinds.has(kindNow) ? UNREGISTERED : MOVER;\n",
-		replace: "\t\treturn MOVER;\n",
+		find: "\t\t\tif (kindNow !== null && !kinds.has(kindNow)) return UNREGISTERED;\n",
+		replace: "",
 		tests: ["test/things/move-workspace.test.ts"],
 		fails: "the preview of an unregistered kind's move refused in words",
 	},
@@ -4212,16 +4215,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Share's write keeps a row's roles a row on its target may hold (page audit, M2b review)",
 		file: "plugins/things/share.ts",
-		find: "\treturn row.extras.filter((name) => row.extrasHere.includes(name) || offered.some((role) => role.name === name));",
-		replace: "\treturn [...row.extras];",
+		find: "\t\tif (!kept.includes(name) && offered.some((role) => role.name === name)) kept.push(name);",
+		replace: "\t\tif (!kept.includes(name)) kept.push(name);",
 		tests: [SHARE_RULES],
 		fails: "a role set elsewhere, not offered on the board",
 	},
 	{
 		rule: "Share's write keeps the roles the party's own row holds (page audit, M2b review)",
 		file: "plugins/things/share.ts",
-		find: "\treturn row.extras.filter((name) => row.extrasHere.includes(name) || offered.some((role) => role.name === name));",
-		replace: "\treturn row.extras.filter((name) => offered.some((role) => role.name === name));",
+		find: "\tconst kept = [...row.extrasHere];",
+		replace: "\tconst kept: string[] = [];",
 		tests: [SHARE_RULES],
 		fails: "the role Kim's own row holds",
 	},
@@ -4292,16 +4295,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agents picker by name keeps only the names starting with the query (page audit)",
 		file: "src/things/picker.ts",
-		find: "if (label.unnamed || !line.sort.startsWith(prefix)) return undefined;",
-		replace: "if (label.unnamed) return undefined;",
+		find: 'if (prefix !== "" && !line.sort.startsWith(prefix)) return undefined;',
+		replace: "",
 		tests: [PICKER],
 		fails: "the names starting with s0",
 	},
 	{
 		rule: "a name searched matches only the agents the reader may name (page audit)",
 		file: "src/things/picker.ts",
-		find: "if (label.unnamed || !line.sort.startsWith(prefix)) return undefined;",
-		replace: "if (!line.sort.startsWith(prefix)) return undefined;",
+		find: "\tif (label.unnamed) return undefined;\n\treturn { ...shown, rank: 0, sort: line.sort };",
+		replace: "\treturn { ...shown, rank: 0, sort: line.sort };",
 		tests: [PICKER],
 		fails: "an unnamed agent matches no name",
 	},
@@ -4314,9 +4317,9 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "S's agents through their row in P, High's from Global; Elsewhere's not",
 	},
 	{
-		rule: "a session's activity patches its agent in every agents picker (page audit)",
+		rule: "a session's activity patches its agent in the agents pickers newest first (page audit)",
 		file: "src/things/world.ts",
-		find: 'for (const key of pending.active) patch(list, "parties", key);',
+		find: '\t\tfor (const key of pending.active)\n\t\t\tfor (const list of this.#showing.get(key) ?? []) if (this.#newestFirst.has(list)) patch(list, "parties", key);\n',
 		replace: "",
 		tests: [PICKER],
 		fails: "Alpha active",
@@ -4419,6 +4422,122 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: 'reads "report" but never uses it',
 	},
 	{
+		rule: "Add people keeps a picked party's roles a row here may hold (page audit, M2b recheck)",
+		file: "plugins/things/add-people.tsx",
+		find: "extras: listed === undefined ? [] : keptExtras(listed, offered),",
+		replace: "extras: listed === undefined ? [] : [...listed.extras],",
+		tests: [SHARE_WRITES],
+		fails: "Add on the board",
+	},
+	{
+		rule: "a group's Used in keeps the roles a row here may hold (page audit, M2b recheck)",
+		file: "plugins/things/group-view.tsx",
+		find: "extras: value === NONE || row === undefined ? [] : keptExtras(row, offered),",
+		replace: "extras: value === NONE || row === undefined ? [] : [...row.extras],",
+		tests: [SHARE_WRITES],
+		fails: "Used in at Below",
+	},
+	{
+		rule: "a move's lost party names no roles its own row adds (page audit, M2b recheck)",
+		file: "src/things/move-report.ts",
+		find: "const { owner: _, extrasHere: __, ...lost } = row;",
+		replace: "const { owner: _, ...lost } = row;",
+		tests: ["test/things/move-workspace.test.ts"],
+		fails: "the lost party's fields",
+	},
+	{
+		rule: "MovePreview refuses a destination holding no workspaces in words at admission (page audit, M2b recheck)",
+		file: "src/things/move-preview.ts",
+		find: 'return holds || toAnswers[to]?.ticks.includes("move") !== true ? MOVER : HOLDS_NONE;',
+		replace: "return MOVER;",
+		tests: ["test/things/move-workspace.test.ts"],
+		fails: "the preview of a move to a destination holding no workspaces refused in words",
+	},
+	{
+		rule: "MovePreview tells a destination's structure only to a caller with Move there (page audit, M2b recheck)",
+		file: "src/things/move-preview.ts",
+		find: 'return holds || toAnswers[to]?.ticks.includes("move") !== true ? MOVER : HOLDS_NONE;',
+		replace: "return holds ? MOVER : HOLDS_NONE;",
+		tests: ["test/things/move-workspace.test.ts"],
+		fails: "no Move at U: refused as the move would be",
+	},
+	{
+		rule: "the agents picker offers each agent by its rows, no walk per place of the caller's (page audit, M2b recheck)",
+		file: "src/things/picker.ts",
+		find: "known = r.rules.offersByRows(offering, key);",
+		replace: "known = r.rules.offers(offering, key);",
+		tests: [PICKER],
+		fails: "open per project, at 32 and at 64",
+	},
+	{
+		rule: "an offer by rows reaches the caller's places below a row (page audit, M2b recheck)",
+		file: "src/things/access-rules.ts",
+		find: "\t\t\tfor (let i = firstUnder(places, line.pathText); i < places.length; i++) {",
+		replace: "\t\t\tfor (let i = places.length; i < places.length; i++) {",
+		tests: [PICKER],
+		fails: "High's from Global",
+	},
+	{
+		rule: "the agents picker reads no role rows on things (page audit, M2b recheck)",
+		file: "src/things/picker.ts",
+		find: "\t\tvisited.add(workspace);\n",
+		replace:
+			'\t\tvisited.add(workspace);\n\t\tfor (const { thing } of r.c.places.index("here").get(workspace).values()) r.c.roles.index("here").get(thing);\n',
+		tests: [PICKER],
+		fails: "the boards' role rows",
+	},
+	{
+		rule: "the agents picker keeps each offer for its patches (page audit, M2b recheck)",
+		file: "src/things/picker.ts",
+		find: "\t\tlet known = offers.get(key);",
+		replace: "\t\tlet known: boolean | undefined;",
+		tests: [PICKER],
+		fails: "Beta's row, then Hello's, with no offer walked again",
+	},
+	{
+		rule: "a session's activity moves no agents picker by name (page audit, M2b recheck)",
+		file: "src/things/world.ts",
+		find: 'if (source.list === "agents" && foldName(source.query.trim()) === "") this.#newestFirst.add(list);',
+		replace: 'if (source.list === "agents") this.#newestFirst.add(list);',
+		tests: [PICKER],
+		fails: "by name nothing moves",
+	},
+	{
+		rule: "a session's activity patches only the pickers showing its agent (page audit, M2b recheck)",
+		file: "src/things/world.ts",
+		find: 'for (const list of this.#showing.get(key) ?? []) if (this.#newestFirst.has(list)) patch(list, "parties", key);',
+		replace: 'for (const list of this.#newestFirst) patch(list, "parties", key);',
+		tests: [PICKER],
+		fails: "Other is shown nowhere",
+	},
+	{
+		rule: "the caches keep no order of every session of a kind (page audit, M2b recheck)",
+		file: "src/things/caches.ts",
+		find: '\t\trecent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" },\n',
+		replace:
+			'\t\trecent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" },\n\t\tbyActivity: { by: byEq("kind"), order: ["touchedAt"], direction: "desc" },\n',
+		tests: [PICKER],
+		fails: "byActivity: a kind's sessions in order",
+	},
+	{
+		rule: "the stand-in agents picker searches each workspace apart (page audit, M2b recheck)",
+		file: "src/api/v1/testing/page/people-objects.ts",
+		find: "const source = self.get(AgentRows, { workspace: params.workspace, screen: params.screen });",
+		replace:
+			'const source = self.get(AgentRows, { workspace: "" as typeof params.workspace, screen: params.screen });',
+		tests: ["test/stand-in-people.test.tsx"],
+		fails: 'await shows("AlphaBravo");',
+	},
+	{
+		rule: "the agents picker says why its list is not available (page audit, M2b recheck)",
+		file: "plugins/things/party-picker.tsx",
+		find: '\tif (hold.kind !== "ready") return <HoldError hold={hold} />;\n',
+		replace:
+			'\tif (hold.kind === "failed") return <HoldError hold={hold} />;\n\tif (hold.kind !== "ready") return null;\n',
+		tests: [READ_STATES],
+		fails: "the agents picker refused, in words",
+	},
+	{
 		rule: "a move's read drops an aborted read's offers (page audit)",
 		file: "src/things/use-move.ts",
 		find: "if (!abort.signal.aborted) setOffered({ request, answer });",
@@ -4429,8 +4548,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Share's More roles offers the server's roles for a place (page audit)",
 		file: "plugins/things/share-ticks.ts",
-		find: "const offered = useWatch(at !== undefined && at.kind === undefined ? share?.roles : undefined);",
-		replace: "const offered = useWatch(undefined);",
+		find: "const place = at !== undefined && at.kind === undefined ? share?.roles : undefined;",
+		replace: "const place = undefined;",
 		tests: ["plugins/things/test/share-names.test.ts"],
 		fails: "no kit lives here or above: no Operator",
 	},

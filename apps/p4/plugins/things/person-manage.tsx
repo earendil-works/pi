@@ -9,14 +9,7 @@
 // `Person` could not answer once the removal ends every hold of them). No act on the reader's own row; the machine's
 // owner's a line saying they stay one; another owner's a line saying they are removed as owner first.
 
-import {
-	AllPeople,
-	comparePersonRoles,
-	type PersonId,
-	type PersonRoleRow,
-	PI_WORKSPACE,
-	type PiPersonRow,
-} from "@earendil-works/p4/v1";
+import { AllPeople, type PersonId, type PersonRoleRow, PI_WORKSPACE, type PiPersonRow } from "@earendil-works/p4/v1";
 import { PeopleSignIns, type PersonSignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	ActionRow,
@@ -32,7 +25,7 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { usePersonRoles, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
+import { comparePersonRoles, usePersonRoles, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";

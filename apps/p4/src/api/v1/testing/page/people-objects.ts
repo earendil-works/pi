@@ -35,7 +35,7 @@ import { DENIED } from "../../../../things/admission.ts";
 import { GroupInfo } from "../../../../things/group.ts";
 import { PAGE } from "../../../../things/list-objects.ts";
 import {
-	AgentRowOrder,
+	AgentPickRowOrder,
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
@@ -65,6 +65,7 @@ import type { GroupInfoRow, StandInModel } from "./model.ts";
 import { admitAt, admitAtId, admitOwner } from "./objects.ts";
 import { GroupMemberOrder, PersonGroupOrder } from "./people-orders.ts";
 import { standInsPlugin } from "./plugin.ts";
+import { StandInRows } from "./sources.ts";
 
 /** A place's or a thing's parties, the source of `ShareList.list`. */
 const ShareRows = standInsPlugin.local("share-rows", {
@@ -117,16 +118,20 @@ const RolePlaceRows = standInsPlugin.local("role-place-rows", {
 
 /** What the picker offers for a purpose, the source of `PickerList.list`. */
 const PickerRows = standInsPlugin.local("picker-rows", {
-	version: 1,
+	// 2: `PickerList` 2's rows.
+	version: 2,
 	params: { purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });
 
-/** The seeded agents the agents picker offers one screen, for the query `search` set last (`AgentsPicker`). */
+/**
+ * The seeded agents the agents picker offers one screen in one workspace, for the query `search` set last
+ * (`AgentsPicker`).
+ */
 const AgentRows = standInsPlugin.local("agent-rows", {
 	version: 1,
-	params: { screen: str() },
-	members: { rows: AgentRowOrder, search: method(obj({ query: str() })) },
+	params: { workspace: WorkspaceId, screen: str() },
+	members: { rows: AgentPickRowOrder, search: method(obj({ query: str() })) },
 });
 
 /** The owners' lists' rows: the Pi's people, groups and invite links. */
@@ -242,7 +247,10 @@ export function servePeople(
 	host.serve(AgentRows, (_params, self) => {
 		const typed = self.writable("");
 		return {
-			rows: self.ordered(typed, async (query, observer, context) => model.agents(query).attach(observer, context)),
+			// The seed is fixed: each query's rows are made for its attachment, kept by nothing after it.
+			rows: self.ordered(typed, async (query, observer, context) =>
+				new StandInRows(AgentPickRowOrder, model.agents(query)).attach(observer, context),
+			),
 			search: async ({ query }) => {
 				typed.set(query);
 				return null;
@@ -252,7 +260,7 @@ export function servePeople(
 	host.serve(
 		AgentsPicker,
 		(params, _principal, _admitted, self) => {
-			const source = self.get(AgentRows, { screen: params.screen });
+			const source = self.get(AgentRows, { workspace: params.workspace, screen: params.screen });
 			const list = self.list("list", source.rows, { first: PAGE });
 			return {
 				list: list.value,

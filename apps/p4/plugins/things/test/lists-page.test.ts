@@ -242,6 +242,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 						set: "editor",
 						rowHere: true,
 						opens: true,
+						extrasHere: [],
 						owner: false,
 					},
 				},
@@ -249,7 +250,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					probe: "picker",
 					params: { purpose: "inviteGroup" },
 					alone: true,
-					row: { ...partyRow({ kind: "group", group: lemurs }, "Lemurs"), rank: 0 },
+					row: partyRow({ kind: "group", group: lemurs }, "Lemurs"),
 				},
 			];
 			for (const { probe, params, alone, row } of cases) {

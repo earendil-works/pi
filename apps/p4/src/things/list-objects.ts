@@ -1,11 +1,12 @@
 // The things layer's computed lists on the server (target §14): each list object of `lists.ts`, admitted for a caller
 // present in its workspace, a person or a session's agents alike (the pickers and the invite links: holding Share
 // there; the archive list: present or inert there). A whole list (things, the management listing, Share's list, the
-// invite links, the people and groups picker) is one object per question and caller: its rows a Chord list read whole (`self.list` without a page size) over the
-// ordered member of a source object per list, workspace, caller and filter, which follows the World through the handle
-// the store contributes (`AccessHandles`, as `Gives` does): the World computes the rows and tells their splices in the
-// commit that changed them (`world-rows.ts`, `list-rows.ts`), so a list comes whole and then as row diffs. The paged
-// ones keep a window: the agents' pages read now by `agents` (`picker.ts`), the archive list read from the store
+// invite links, the people and groups picker) is one object per question and caller: its rows a Chord list read whole
+// (`self.list` without a page size) over the ordered member of a source object per list, workspace, caller and filter,
+// which follows the World through the handle the store contributes (`AccessHandles`, as `Gives` does): the World
+// computes the rows and tells their splices in the commit that changed them (`world-rows.ts`, `list-rows.ts`), so a
+// list comes whole and then as row diffs. The paged ones keep a window: the agents picker over the World's view of the
+// agents offered for the query `search` set last (`picker.ts`), the archive list read from the store
 // (`archived-lists.ts`), a page at a time. And `Locate`, a keyed answer followed the same way (one source object per
 // target and caller), whose admission is its answer: denied wherever no list would show the target; `ThingPlace` the
 // same, where one thing lives for a caller let in on it there. The owners' All people also carries their acts on a
@@ -55,8 +56,8 @@ import { callerOfKey, callerOfPrincipal } from "./callers.ts";
 import { type AccessHandle, AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import {
-	type AgentRow,
-	AgentRowOrder,
+	type AgentPickRow,
+	AgentPickRowOrder,
 	AgentsPicker,
 	AgentsThingOrder,
 	AllGroups,
@@ -128,7 +129,8 @@ const LinkRows = thingsPlugin.local("link-rows", {
 
 /** The persons and groups a picker offers one caller in a workspace (`PickerList`), "people" or "inviteGroup". */
 const PickerRows = thingsPlugin.local("picker-rows", {
-	version: 1,
+	// 2: `PickerList` 2's rows.
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });
@@ -140,7 +142,7 @@ const PickerRows = thingsPlugin.local("picker-rows", {
 const AgentRows = thingsPlugin.local("agent-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, screen: str() },
-	members: { rows: AgentRowOrder, search: method(obj({ query: Query })) },
+	members: { rows: AgentPickRowOrder, search: method(obj({ query: Query })) },
 });
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
@@ -344,10 +346,10 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 			rows: self.ordered(typed, (query, observer, ctx) =>
 				attachToWorld(
 					handles,
-					// The agents list's rows are `AgentRow`s (`rowsSpecOf`).
+					// The agents list's rows are `AgentPickRow`s (`rowsSpecOf`).
 					async (handle) =>
 						(await handle.rows({ list: "agents", workspace, asker, query }, observer, ctx)) as
-							| FollowAttachment<AgentRow[]>
+							| FollowAttachment<AgentPickRow[]>
 							| undefined,
 					ctx,
 				),

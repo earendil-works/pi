@@ -6,8 +6,9 @@
 // and for a session's agents apart, each with its label from the kind's data (`KindView.roles`).
 
 import type { KindName, RoleValue, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Audience, pluginRolesOf, ThingKindsView, type Workspace } from "@earendil-works/p4/v1";
+import { type Audience, ThingKindsView, type Workspace } from "@earendil-works/p4/v1";
 import { type Access, useHeld, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { pluginRolesOf } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 
 /**
@@ -31,16 +32,18 @@ export type PluginRoles = Readonly<Record<Audience, readonly RoleValue[]>>;
 
 /**
  * The plugin roles "More roles" offers at `at.workspace`: the server's (`Workspace.roles`, given with `share`: the
- * kinds of the things there and from above, the rule `setRole` checks); on a thing (`at.kind`, a thing's Share) that
- * one kind's (`ThingKindsView`'s). A reader without Share gets every kind's roles, for their rows' labels alone (no
- * menu). `at` undefined: none asked (a reader with no menu and no row naming a plugin role holds nothing for them).
+ * kinds of the things there and from above, the rule `setRole` checks; none while they load, so a write never keeps a
+ * role the place may not offer); on a thing (`at.kind`, a thing's Share) that one kind's (`ThingKindsView`'s). A
+ * reader without Share gets every kind's roles, for their rows' labels alone (no menu). `at` undefined: none asked (a
+ * reader with no menu and no row naming a plugin role holds nothing for them).
  */
 export function usePluginRoles(
 	at: { readonly workspace: WorkspaceId; readonly kind: KindName | undefined } | undefined,
 	share: ShareTicks | undefined,
 ): PluginRoles {
-	const offered = useWatch(at !== undefined && at.kind === undefined ? share?.roles : undefined);
-	const view = useHeld(ThingKindsView, at === undefined || offered !== undefined ? undefined : {}, KINDS);
+	const place = at !== undefined && at.kind === undefined ? share?.roles : undefined;
+	const offered = useWatch(place);
+	const view = useHeld(ThingKindsView, at === undefined || place !== undefined ? undefined : {}, KINDS);
 	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
 	const kind = at?.kind;
 	return useMemo(() => {

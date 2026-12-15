@@ -174,6 +174,10 @@ describe("what a role choice writes", () => {
 		// Kim's own row holds Moderator, whose kind went: a rung change keeps it.
 		const held = row("kim", { extras: [MODERATOR.name], extrasHere: [MODERATOR.name] });
 		assert.deepEqual(await written(held, editor, []), [[MODERATOR.name]], "the role Kim's own row holds");
+		// M2b recheck (Astra must 1): Admin wins outright (no plugin role shown), yet Kim's own row still holds
+		// Moderator.
+		const admin = row("kim", { role: "admin", extras: [], extrasHere: [MODERATOR.name] });
+		assert.deepEqual(await written(admin, editor, []), [[MODERATOR.name]], "Admin to Editor keeps Kim's own role");
 		// A plugin role toggled: added beside what is kept, or taken off.
 		const toggle = { kind: "extra", role: HELPER.name } as const;
 		assert.deepEqual(await written(fromAbove, toggle, [HELPER]), [[HELPER.name]], "Helper added, Moderator not kept");

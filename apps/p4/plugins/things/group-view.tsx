@@ -41,7 +41,8 @@ import { type Joined, joinedBy, type PeopleTexts, usePeopleTexts } from "./peopl
 import { PersonRow } from "./person-row.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { SETTINGS } from "./settings-up.tsx";
-import { useShareTicks } from "./share-ticks.ts";
+import { keptExtras } from "./share.ts";
+import { usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import styles from "./thing-settings.module.css";
 import { TitleInPlace } from "./title-in-place.tsx";
 import { INFO } from "./workspace-info.ts";
@@ -324,6 +325,8 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const share = ready?.can.share;
 	const action = useAction(share);
+	// What a role here may hold: the place's plugin roles, which the group's from elsewhere keep (`keptExtras`).
+	const offered = usePluginRoles(share === undefined ? undefined : { workspace, kind: undefined }, share).people;
 	// Nothing guessed before the answer; nothing for a reader not present there.
 	if (located.kind === "loading" || (located.kind === "ready" && located.path.at(-1)?.present === false)) return null;
 	const row = located.kind === "ready" && located.placement === "people" ? located.row : undefined;
@@ -348,8 +351,8 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 											{
 												party: { kind: "group", group },
 												role: value === NONE ? "none" : (value as Rung),
-												// A rung changes the rung only: the plugin roles of the row stay.
-												extras: value === NONE || row === undefined ? [] : [...row.extras],
+												// A rung changes the rung only: the plugin roles a row here may hold stay.
+												extras: value === NONE || row === undefined ? [] : keptExtras(row, offered),
 											},
 											ctx,
 										),

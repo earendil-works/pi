@@ -40,7 +40,7 @@ import {
 } from "./invite-links.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
-	AgentRowOrder,
+	AgentPickRowOrder,
 	AgentsThingOrder,
 	LinkPersonOrder,
 	LinkRowOrder,
@@ -711,7 +711,7 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 		case "agents":
 			return {
 				...base,
-				order: AgentRowOrder,
+				order: AgentPickRowOrder,
 				compute: () => agentsList(r, source, r.pickerRead),
 				keyed: { kind: "parties", keyOf: partyKeyOf },
 			};

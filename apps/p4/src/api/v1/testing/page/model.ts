@@ -57,8 +57,7 @@ import {
 import { NO_KIND, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
 import type { GroupInfo } from "../../../../things/group.ts";
 import {
-	type AgentRow,
-	AgentRowOrder,
+	type AgentPickRow,
 	ArchivedRowOrder,
 	ChildRowOrder,
 	type InheritedRole,
@@ -483,8 +482,9 @@ export class StandInModel {
 
 	/**
 	 * Where a target sits as `Locate` answers it (see `LocateAnswer`): the path rows from Pi down to `workspace` and a
-	 * thing's row or the workspace's own, for a person present there (and at `under` when given); denied else, and for a
-	 * person or a group, which the model has none of.
+	 * thing's row, a person's or a group's row as the place's Share lists it (`people`, as seeded), or the workspace's
+	 * own, for a person present there (and at `under` when given); denied else (a person or a group the place's people
+	 * don't list: the model has no homes of groups).
 	 */
 	located(
 		workspace: WorkspaceId,
@@ -495,8 +495,15 @@ export class StandInModel {
 		return this.#value(`located:${id}:${thing}:${person}:${group}:${under}`, (): LocateAnswer => {
 			const path = this.#path(id);
 			const present = (at: WorkspaceId) => path?.some((row) => row.workspace === at && row.present) === true;
-			if (path === undefined || !present(id) || person !== "" || group !== "") return DENIED;
+			if (path === undefined || !present(id)) return DENIED;
 			if (under !== "" && !present(this.resolved(under))) return DENIED;
+			if (person !== "" || group !== "") {
+				const key = person !== "" ? `person/${person}` : `group/${group}`;
+				const found = this.#sharingRows(id, "").find((each) => each.partyKey === key);
+				if (found === undefined) return DENIED;
+				const { inherited: _, whenPrivate: __, ...row } = found;
+				return { kind: "ready", placement: "people", path, row, through: null };
+			}
 			if (thing === "") return { kind: "ready", placement: "workspace", path, row: path.at(-1)! };
 			const row: ManagedRow | undefined = this.#thingRows(id).find((each) => each.thing === thing);
 			if (row === undefined) return DENIED;
@@ -684,37 +691,36 @@ export class StandInModel {
 	}
 
 	/**
+	 * The seeded agents the agents picker offers for `query` (`AgentsPicker`, as the server's view orders them): newest
+	 * first, or those whose folded name starts with it, by folded name. The seed never changes: rows made per question,
+	 * kept by nobody here.
+	 */
+	agents(query: string): AgentPickRow[] {
+		const prefix = foldName(query.trim());
+		return this.#agents.flatMap(({ session, name, touchedAt }): AgentPickRow[] => {
+			const party = { kind: "agent" as const, session };
+			const shown = { partyKey: partyKey(party), party, name, unnamed: false };
+			if (prefix === "") return [{ ...shown, rank: -touchedAt, sort: "" }];
+			const sort = foldName(name);
+			return sort.startsWith(prefix) ? [{ ...shown, rank: 0, sort }] : [];
+		});
+	}
+
+	/**
 	 * What the picker offers for `purpose`: the Pi's people and groups (`people`), or its groups (`inviteGroup`), each by
 	 * its party, its name, ranked alike, by key.
 	 */
-	/**
-	 * The seeded agents the agents picker offers for `query` (`AgentsPicker`, as the server's view orders them): newest
-	 * first, or those whose folded name starts with it, by folded name.
-	 */
-	agents(query: string): StandInRows<typeof AgentRowOrder.schema> {
-		const prefix = foldName(query.trim());
-		return this.#rowsOf(`agents:${prefix}`, AgentRowOrder, () =>
-			this.#agents.flatMap(({ session, name, touchedAt }): AgentRow[] => {
-				const party = { kind: "agent" as const, session };
-				const shown = { partyKey: partyKey(party), party, name, unnamed: false };
-				if (prefix === "") return [{ ...shown, rank: -touchedAt, sort: "" }];
-				const sort = foldName(name);
-				return sort.startsWith(prefix) ? [{ ...shown, rank: 0, sort }] : [];
-			}),
-		);
-	}
-
 	picker(purpose: "people" | "inviteGroup"): StandInRows<typeof PickerRowOrder.schema> {
 		return this.#rowsOf(`picker:${purpose}`, PickerRowOrder, () => {
 			const groups = this.#groups.map(({ info: { group, name } }): PickerRow => {
 				const party = { kind: "group" as const, group };
-				return { partyKey: partyKey(party), party, name, unnamed: false, rank: 0 };
+				return { partyKey: partyKey(party), party, name, unnamed: false };
 			});
 			if (purpose === "inviteGroup") return groups;
 			return [
 				...this.#people.map(({ person, name }): PickerRow => {
 					const party = { kind: "person" as const, person };
-					return { partyKey: partyKey(party), party, name, unnamed: false, rank: 0 };
+					return { partyKey: partyKey(party), party, name, unnamed: false };
 				}),
 				...groups,
 			];

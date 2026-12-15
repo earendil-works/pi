@@ -17,7 +17,6 @@ import {
 	type Contract,
 	type KindName,
 	NO_THING,
-	NO_WORKSPACE,
 	type ParamsOf,
 	type PersonId,
 	type SelectionRowKey,
@@ -38,11 +37,11 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { LOADING, UNAVAILABLE } from "../api/v1/web/held.ts";
-import { NO_KIND } from "./contract.ts";
+import { NO_KIND, NO_WORKSPACE } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
 import {
-	type AgentRow,
+	type AgentPickRow,
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
@@ -265,7 +264,7 @@ export function usePicker(
 export function useAgentsPicker(
 	workspace: WorkspaceId,
 	filter: { readonly query: string } & ListScreen,
-): PagedHold<AgentRow> {
+): PagedHold<AgentPickRow> {
 	const screen = useView(filter);
 	const hold = useHeld(AgentsPicker, { workspace, screen }, LIST);
 	const search = hold.kind === "ready" ? hold.held.plain.search : undefined;
@@ -281,7 +280,7 @@ export function useAgentsPicker(
 			(error: unknown) => setRefused({ search, error }),
 		);
 	}, [search, connected, query]);
-	const paged = usePagedHold<AgentRow>(hold);
+	const paged = usePagedHold<AgentPickRow>(hold);
 	return refused !== undefined && refused.search === search ? failedOf(refused, errorText) : paged;
 }
 

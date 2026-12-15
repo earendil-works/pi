@@ -49,6 +49,7 @@ import {
 	usePicker,
 } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { StandInRows } from "../src/api/v1/testing/page/sources.ts";
 import { useMe } from "../src/things/people-page.ts";
 
 const pi = ids.workspace("pi");
@@ -325,6 +326,61 @@ describe("page stand-ins: the people lists", () => {
 			],
 		);
 		assert.deepEqual(page.errors, []);
+	});
+
+	// M2b recheck (Astra must 6): the searched input was keyed by the screen alone (two workspaces' pickers on one
+	// screen shared it), and every query's rows were kept for the page's life, computed again at every change.
+	it("searches each workspace's agents apart on one screen, keeping no query's rows after its list", async (t) => {
+		const other = ids.workspace("other");
+		page = await pageStandIns(
+			{
+				tree: {
+					...TREE,
+					children: [...(TREE.children ?? []), { workspace: other, kind: PLACE, name: "Other", ticks: ["share"] }],
+				},
+				agents: [
+					{ session: ids.session("a"), name: "Alpha", touchedAt: 1 },
+					{ session: ids.session("b"), name: "Bravo", touchedAt: 2 },
+				],
+			},
+			context,
+		);
+		const set = t.mock.method(StandInRows.prototype, "set");
+		const renamed = (name: string) => {
+			const before = set.mock.callCount();
+			page!.behavior.rename(team, name);
+			return set.mock.callCount() - before;
+		};
+		const baseline = renamed("Team 1");
+		let queries: readonly [string, string | undefined] = ["al", undefined];
+		function Agents({ at, query }: { readonly at: WorkspaceId; readonly query: string }) {
+			return <span data-agents={at}>{shown(useAgentsPicker(at, { query }), (row) => row.name)}</span>;
+		}
+		function Pickers() {
+			const [here, there] = queries;
+			return (
+				<p data-shown="">
+					<Agents at={team} query={here} />
+					{there === undefined ? null : <Agents at={other} query={there} />}
+				</p>
+			);
+		}
+		page.render(<Pickers />);
+		await shows("Alpha");
+		queries = ["al", "br"];
+		page.render(<Pickers />);
+		await shows("AlphaBravo");
+		for (const query of ["a", "al", "alp", "alph", "b", "br", "bra"]) {
+			queries = [query, "br"];
+			page.render(<Pickers />);
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector(`[data-agents="${team}"]`)?.textContent,
+					query[0] === "a" ? "Alpha" : "Bravo",
+				),
+			);
+		}
+		assert.equal(renamed("Team 2"), baseline, "the searches' rows, computed again at a rename");
 	});
 
 	it("lists the Pi's people, groups and invite links for an owner, and denies them to anyone else", async () => {

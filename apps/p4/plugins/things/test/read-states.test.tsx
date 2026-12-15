@@ -1,9 +1,9 @@
-// The things plugin's new reads in each of page.md's four states (page audit round 2, M2b review, Astra must 5): a
-// read that failed or was refused says so in words where its data shows, while it is asked for (a refusal without
-// words as the neutral "Not available"), never as empty or as still loading: Share's "Use inherited" on an open party
-// sheet (`PartyInherited`), an open link's people (`InviteLink`), a person's roles (`PersonRoles`), the invite sheet's
-// preview (`InvitePreview`, `InviteAgents`) and Private's question (`PrivatePreview`). On page stand-ins; a sibling hold
-// of the same object confirms its state before a case looks at what the component drew.
+// The things plugin's new reads in each of page.md's four states (page audit round 2, M2b review, Astra must 5): a read
+// that failed or was refused says so in words where its data shows, while it is asked for (a refusal without words as
+// the neutral "Not available"), never as empty or as still loading: Share's "Use inherited" on an open party sheet
+// (`PartyInherited`), an open link's people (`InviteLink`), a person's roles (`PersonRoles`), the invite sheet's
+// preview (`InvitePreview`, `InviteAgents`) and Private's question (`PrivatePreview`). On page stand-ins; a sibling
+// hold of the same object confirms its state before a case looks at what the component drew.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -15,6 +15,7 @@ import {
 	InviteAgents,
 	InvitePreview,
 	type LinkRow,
+	MovePreview,
 	PartyInherited,
 	partyKey,
 	type ShareRow,
@@ -24,10 +25,12 @@ import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ids, Place } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, type PageStandInsOptions, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { useHeld } from "@earendil-works/p4/v1/web";
-import { useInviteLink, usePersonRoles } from "@earendil-works/p4/v1/web/kit";
+import { useAgentsPicker, useInviteLink, usePersonRoles } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { Invite } from "../invite-dialog.tsx";
 import { LinkSheet } from "../link-rows.tsx";
+import { MoveDialog } from "../move-dialog.tsx";
+import { PartyPicker } from "../party-picker.tsx";
 import { PersonRoles } from "../person-manage.tsx";
 import { PrivateSwitch } from "../private-switch.tsx";
 import { ShareRows } from "../share-rows.tsx";
@@ -76,9 +79,15 @@ const TREE: PageStandInsOptions["tree"] = {
 	children: [{ workspace: team, kind: Place.name, name: "Team", ticks: ["share"], people: [ROW], invites: [LINK] }],
 };
 
-/** A stand-in serving `Type` refused, with `words` (a message of the things plugin's) or none. */
-function refused(Type: typeof InviteAgents | typeof InvitePreview, words: boolean) {
-	const denial = words ? deny("things: not given", thingsMessages.message("notGiven")) : deny("things: not given");
+/**
+ * A stand-in serving `Type` refused, with `words` (a message of the things plugin's: `notGiven` by default) or none.
+ */
+function refused(
+	Type: typeof InviteAgents | typeof InvitePreview | typeof MovePreview,
+	words: boolean,
+	key: Parameters<typeof thingsMessages.message>[0] = "notGiven",
+) {
+	const denial = words ? deny("things: not given", thingsMessages.message(key)) : deny("things: not given");
 	return {
 		serve: (host: Parameters<NonNullable<PageStandInsOptions["serve"]>[number]["serve"]>[0]) =>
 			host.serve(
@@ -223,6 +232,79 @@ describe("the things plugin's reads, refused or failed", () => {
 			assert.ok(
 				textOf("[data-things-invite-preview]").includes("Not available"),
 				"the invite preview refused, worded",
+			),
+		);
+	});
+
+	// M2b recheck (Astra must 3): Up reaches a level of a kind no plugin registers now; the move's preview there is
+	// refused in words (the server's admission), which the dialog shows under a disabled Move.
+	it("say in the move dialog why a destination reached by Up takes nothing", async () => {
+		const up = ids.workspace("up");
+		const moved = ids.workspace("moved");
+		const page = await open({
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [
+					{
+						workspace: up,
+						kind: ids.kind("test.gone-kind"),
+						name: "Uninstalled",
+						ticks: ["move"],
+						children: [
+							{
+								workspace: team,
+								kind: Place.name,
+								name: "Team",
+								ticks: ["move"],
+								children: [{ workspace: moved, kind: Place.name, name: "S", ticks: ["move"] }],
+							},
+						],
+					},
+				],
+			},
+			serve: [refused(MovePreview, true, "leafHoldsNoWorkspaces")],
+		});
+		page.render(
+			<MoveDialog kind={Place.name} moving="workspace" onClose={() => {}} parent={team} workspace={moved} />,
+		);
+		await drawn("[data-things-move-up]");
+		await page.user.click(document.querySelector("[data-things-move-up]")!);
+		await drawn(`[data-things-move-here="${up}"]`);
+		await page.user.click(document.querySelector(`[data-things-move-here="${up}"]`)!);
+		await waitFor(() =>
+			assert.ok(
+				textOf("[data-things-move]").includes("This holds no workspaces."),
+				"the move dialog says why Uninstalled takes nothing",
+			),
+		);
+		assert.equal(
+			(document.querySelector("[data-things-move-confirm]") as HTMLButtonElement).disabled,
+			true,
+			"Move stays disabled",
+		);
+	});
+
+	// M2b recheck (Astra should 2): the agents picker drew nothing for a refused list, as for one loading.
+	it("say in the agents picker why its list is not available", async () => {
+		const page = await open();
+		page.behavior.setTicks(team, []);
+		function Picker() {
+			const held = useAgentsPicker(team, { query: "" });
+			return (
+				<>
+					<p data-sibling={held.kind} />
+					<PartyPicker label="Find" onPick={() => {}} purpose="agents" workspace={team} />
+				</>
+			);
+		}
+		page.render(<Picker />);
+		await drawn('[data-sibling="unavailable"]');
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector('[data-things-picker="agents"] [data-error-line]'),
+				"the agents picker refused, in words",
 			),
 		);
 	});

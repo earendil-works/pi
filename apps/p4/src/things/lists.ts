@@ -307,10 +307,10 @@ export const PiPersonRow = obj({
 export type PiPersonRow = Static<typeof PiPersonRow>;
 
 /**
- * A party the picker offers: its key (`partyKey`), the party, its name and `rank` (0: a whole list the page sorts by
- * name; the agents have their own row, `AgentRow`).
+ * A party the picker offers: its key (`partyKey`), the party and its name (a whole list the page sorts by name; the
+ * agents have their own row, `AgentPickRow`).
  */
-export const PickerRow = obj({ partyKey: PartyKey, party: Party, name: str(), unnamed: bool(), rank: num() });
+export const PickerRow = obj({ partyKey: PartyKey, party: Party, name: str(), unnamed: bool() });
 
 /** A party the picker offers (see `PickerRow`). */
 export type PickerRow = Static<typeof PickerRow>;
@@ -320,7 +320,7 @@ export type PickerRow = Static<typeof PickerRow>;
  * agent the caller may not name), and its place in the list's order: newest first (no query: `rank` the session's
  * activity negated, `sort` empty), or by folded name (`rank` 0, `sort` the session's folded name).
  */
-export const AgentRow = obj({
+export const AgentPickRow = obj({
 	partyKey: PartyKey,
 	party: Party,
 	name: str(),
@@ -329,8 +329,8 @@ export const AgentRow = obj({
 	sort: str(),
 });
 
-/** A session's agents the agents picker offers (see `AgentRow`). */
-export type AgentRow = Static<typeof AgentRow>;
+/** A session's agents the agents picker offers (see `AgentPickRow`). */
+export type AgentPickRow = Static<typeof AgentPickRow>;
 
 /**
  * An archived workspace below, as the archive list shows it: its id, workspace kind, name, `parent` (the live workspace
@@ -399,7 +399,7 @@ export const PiGroupRowOrder = ordered(PiGroupRow, { key: ["group"] });
 export const PiPersonRowOrder = ordered(PiPersonRow, { key: ["person"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 /** The agents picker's order, paged: by `rank`, then `sort`, the party key breaking ties. */
-export const AgentRowOrder = ordered(AgentRow, { key: ["partyKey"], order: ["rank", "sort", "partyKey"] });
+export const AgentPickRowOrder = ordered(AgentPickRow, { key: ["partyKey"], order: ["rank", "sort", "partyKey"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 export const PreviewedThingOrder = ordered(PreviewedThing, { key: ["thing"] });
 export const AgentsThingOrder = ordered(AgentsThing, { key: ["thing"] });
@@ -643,7 +643,8 @@ export const AllPeople = thingsPlugin.remote("all-people", {
  * write.
  */
 export const PickerList = thingsPlugin.remote("picker-list", {
-	version: 1,
+	// 2: a row without `rank`.
+	version: 2,
 	params: { workspace: WorkspaceId, purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -662,7 +663,7 @@ export const AgentsPicker = thingsPlugin.remote("agents-picker", {
 	params: { workspace: WorkspaceId, screen: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { list: listOf(AgentRow) },
+	state: { list: listOf(AgentPickRow) },
 	methods: { search: method(obj({ query: Query })), more: method() },
 });
 

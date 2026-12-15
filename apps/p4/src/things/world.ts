@@ -6,8 +6,8 @@
 // views (`world-views.ts`: the Selections and children lists), the computed lists and `Locate`'s answers
 // (`world-rows.ts`, `list-rows.ts`) current, each asker's paths to presence (`presence-paths.ts`: what `Workspace`'s
 // inert admission and a children list read) and the workspaces' lines `Workspace.info` follows (`line-infos.ts`). The
-// whole pickers are computed lists too (`picker.ts`), asked again by every presence change; the agents never (pages
-// read now).
+// pickers are computed lists too (`picker.ts`), asked again by every presence change: the persons and groups whole, the
+// agents a view paged on the wire, a session's activity moving its agent's row by key.
 //
 // What a workspace has available (`WorkspaceAccess`: the things living there or coming down) is computed from its
 // parent's and its own entries (`entries.ts`, three keyed cache reads) and memoized only where it is asked again and
@@ -68,6 +68,7 @@ import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sess
 import { personOf } from "./entries.ts";
 import { Expiries, type WorldClock } from "./expiries.ts";
 import { FiledBelow } from "./filed-below.ts";
+import { foldName } from "./fold.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type LineInfo, LineInfos } from "./line-infos.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
@@ -367,6 +368,11 @@ export class World {
 	 * every presence change, never by what a workspace has available.
 	 */
 	readonly #pickers = new Map<AskedSource, PickerSource["purpose"] | "agents">();
+	/**
+	 * The agents pickers among them ordered newest first (nothing searched): a session's activity moves its agent's row
+	 * there, and in no other list (by name its rank is the same, and it decides nobody's access).
+	 */
+	readonly #newestFirst = new Set<AskedSource>();
 	/**
 	 * The invite links lists among them (`InviteLinks`): asked again by a link or a row of theirs at their workspace,
 	 * any name changed (they show names, never patched by key), and their earliest link's expiry (`#linkExpiries`).
@@ -872,6 +878,7 @@ export class World {
 		const lists = [...this.#lists];
 		this.#lists.clear();
 		this.#pickers.clear();
+		this.#newestFirst.clear();
 		this.#links.clear();
 		this.#linkPeople.clear();
 		this.#previews.clear();
@@ -1194,12 +1201,11 @@ export class World {
 			for (const list of this.#lists) patch(list, "parties", key);
 			for (const list of this.#showing.get(key) ?? []) label(list, key);
 		}
-		// An agents picker orders by a session's activity, which decides nobody's access: a session active patches its
-		// agent's row in every one (a rename is a presence change: every picker was asked again above).
-		for (const [list, purpose] of this.#pickers) {
-			if (purpose !== "agents") continue;
-			for (const key of pending.active) patch(list, "parties", key);
-		}
+		// An agents picker newest first orders by a session's activity, which decides nobody's access: a session active
+		// patches its agent's row in the ones showing it, its offer as their last computation found it (a rename is a
+		// presence change: every picker was asked again above).
+		for (const key of pending.active)
+			for (const list of this.#showing.get(key) ?? []) if (this.#newestFirst.has(list)) patch(list, "parties", key);
 		// An owner made, gone, or a person's owner flag turned: an owner's row is in every people list.
 		for (const key of pending.owners) for (const list of this.#lists) patch(list, "parties", key);
 		// A person whose groups changed: their rung through a group may have changed in any list of parties, or given
@@ -1326,6 +1332,7 @@ export class World {
 		const list = this.#fileList(new RowsSource(rowsSpecOf(this.listReads(), filed), observer));
 		if (source.list === "picker") this.#pickers.set(list, source.purpose);
 		if (source.list === "agents") this.#pickers.set(list, "agents");
+		if (source.list === "agents" && foldName(source.query.trim()) === "") this.#newestFirst.add(list);
 		if (source.list === "links" || source.list === "allLinks") this.#links.add(list);
 		if (source.list === "linkPeople") this.#linkPeople.set(list, source.invite);
 		if (source.list === "invitePreview" || source.list === "inviteAgents" || source.list === "privateLeaving")
@@ -1809,6 +1816,7 @@ export class World {
 		if (!this.#lists.delete(list)) return;
 		this.#release(callerKeyOf(list.spec.asker));
 		this.#pickers.delete(list);
+		this.#newestFirst.delete(list);
 		if (list instanceof RowsSource && (this.#links.delete(list) || this.#linkPeople.delete(list)))
 			this.#linkExpiries.dropOwner(list);
 		if (list instanceof RowsSource) this.#everywhere.delete(list);
