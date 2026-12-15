@@ -1,10 +1,12 @@
-// The real /me theme editor: device appearance, saved overrides and updates across a person's sign-ins.
+// The real /me theme editor: device appearance, saved overrides and updates across a person's sign-ins; the editor's
+// run at a phone's width with the computed colour scheme and a real reload (the desktop's, on page stand-ins:
+// `theme.stand-ins.test.tsx`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { BROWSER_SKIP, Browser, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, Browser, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { Theme } from "../preferences.ts";
 import { REMEMBERED_THEME } from "../remembered-theme.ts";
 import { chromePage } from "./chrome-page.ts";
@@ -40,42 +42,37 @@ async function signIn(browser: Browser, page: OpenedPage, person: PersonId, name
 }
 
 describe("personal theme", { skip: BROWSER_SKIP }, () => {
-	for (const [width, viewport] of [
-		["desktop", DESKTOP],
-		["phone", PHONE],
-	] as const) {
-		it(`defaults to System, saves overrides and returns to the device theme (${width})`, async () => {
-			await chromePage(
-				"anna",
-				async (page) => {
-					await page.open("/me");
-					const { browser } = page;
-					const choice = `document.querySelector(${JSON.stringify(trigger)})`;
-					await browser.wait(
-						`document.querySelector("[data-this-browser]") !== null && ${choice}?.textContent === "System"`,
-					);
-					assert.equal(await browser.evaluate(`${html}.dataset.colorScheme === undefined`), true);
-					await browser.evaluate("window.sameDocument = true");
-					await pick(page, "dark");
-					await browser.wait(
-						`${html}.dataset.colorScheme === "dark" && getComputedStyle(${html}).colorScheme === "dark"`,
-					);
-					await browser.colorScheme("light");
-					assert.equal(await browser.evaluate(`getComputedStyle(${html}).colorScheme`), "dark");
-					await browser.colorScheme("dark");
-					await pick(page, "light");
-					await browser.wait(
-						`${html}.dataset.colorScheme === "light" && getComputedStyle(${html}).colorScheme === "light" && window.sameDocument === true`,
-					);
-					await browser.reload();
-					await browser.wait(`${html}.dataset.colorScheme === "light" && ${choice}?.textContent === "Light"`);
-					await pick(page, "system");
-					await browser.wait(`${html}.dataset.colorScheme === undefined && ${choice}?.textContent === "System"`);
-				},
-				{ viewport, colorScheme: "light" },
-			);
-		});
-	}
+	it("defaults to System, saves overrides and returns to the device theme (phone)", async () => {
+		await chromePage(
+			"anna",
+			async (page) => {
+				await page.open("/me");
+				const { browser } = page;
+				const choice = `document.querySelector(${JSON.stringify(trigger)})`;
+				await browser.wait(
+					`document.querySelector("[data-this-browser]") !== null && ${choice}?.textContent === "System"`,
+				);
+				assert.equal(await browser.evaluate(`${html}.dataset.colorScheme === undefined`), true);
+				await browser.evaluate("window.sameDocument = true");
+				await pick(page, "dark");
+				await browser.wait(
+					`${html}.dataset.colorScheme === "dark" && getComputedStyle(${html}).colorScheme === "dark"`,
+				);
+				await browser.colorScheme("light");
+				assert.equal(await browser.evaluate(`getComputedStyle(${html}).colorScheme`), "dark");
+				await browser.colorScheme("dark");
+				await pick(page, "light");
+				await browser.wait(
+					`${html}.dataset.colorScheme === "light" && getComputedStyle(${html}).colorScheme === "light" && window.sameDocument === true`,
+				);
+				await browser.reload();
+				await browser.wait(`${html}.dataset.colorScheme === "light" && ${choice}?.textContent === "Light"`);
+				await pick(page, "system");
+				await browser.wait(`${html}.dataset.colorScheme === undefined && ${choice}?.textContent === "System"`);
+			},
+			{ viewport: PHONE, colorScheme: "light" },
+		);
+	});
 
 	it("remembers the theme for the next start, and the person's preference replaces a stale one", async () => {
 		await chromePage(
