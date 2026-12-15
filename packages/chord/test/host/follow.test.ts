@@ -167,6 +167,23 @@ describe("calls", () => {
 	});
 });
 
+describe("a failed member's kept error (hot swap)", () => {
+	it("keeps its error's stack as text: the code that made it is collected while the member stays failed", async () => {
+		const { host, view, a } = await served();
+		const code = (() => {
+			const token = { message: "lost" };
+			const fail = (): Error => new Error(token.message, { cause: new Error(`${token.message} below`) });
+			for (const observer of a.observers) observer.advance({ kind: "failed", error: fail() }, context);
+			return new WeakRef(token);
+		})();
+		await delivered();
+		expect(() => view.a.value).toThrow("lost");
+		await expectCollected(code);
+		expect(() => view.a.value).toThrow("lost");
+		await host.close(context);
+	});
+});
+
 describe("types", () => {
 	// ERNDL-1289 (D27): Chord keeps only `detach` and calls it on its own, so a runtime's detach needs no receiver.
 	it("types an attachment's detach as called on its own", () => {

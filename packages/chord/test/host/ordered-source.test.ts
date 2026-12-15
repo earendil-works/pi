@@ -440,6 +440,26 @@ describe("failures", () => {
 		expect(reports).toEqual(["down", "again"]);
 	});
 
+	it("keeps every failure of an episode with its stack as text: the code that made one is collected (hot swap)", async () => {
+		const runtime = new Runtime(rowsOf("abc"));
+		const { source, batch, reports } = await sourceOver(runtime);
+		const quiet = listener(batch);
+		source.open({ ...quiet, sourceFailed: () => {} });
+		await flushed();
+		runtime.fail(new Error("down"));
+		// The episode's second failure, reported no more: kept as the source's failure until its next value.
+		const code = (() => {
+			const token = { message: "still down" };
+			const fail = (): Error => new Error(token.message);
+			runtime.fail(fail());
+			return new WeakRef(token);
+		})();
+		await flushed();
+		expect(reports).toHaveLength(1);
+		await expectCollected(code);
+		expect(source.rows).toBeUndefined();
+	});
+
 	it("attaches again after follow-over's backoff when its attachment rejects or answers undefined", async () => {
 		const runtime = new Runtime(rowsOf("abc"));
 		runtime.refuse = "reject";

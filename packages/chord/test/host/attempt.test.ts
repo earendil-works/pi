@@ -19,12 +19,14 @@ import {
 	type TickName,
 	whileFollowed,
 } from "../../src/contracts/index.ts";
-import { broken, ChordError, isChordError } from "../../src/data/index.ts";
+import { broken, ChordError, isChordError, type Principal } from "../../src/data/index.ts";
 import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import {
 	allow,
 	createHost,
 	defineFacet,
+	type Facet,
+	type Host,
 	type HostError,
 	type ListHandle,
 	type Reference,
@@ -47,7 +49,9 @@ import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import { TableHandle } from "../../src/store/table-handle.ts";
 import { prepareTables } from "../../src/store/table-migration.ts";
+import { LoadedFacets, type SetEntry } from "../../src/surfaces/index.ts";
 import {
+	expectCollected,
 	failLive,
 	failures,
 	fakeTimers,
@@ -1926,5 +1930,110 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 			Read.prototype.fetch = fetch;
 			await world.close();
 		}
+	});
+});
+
+describe("what a host keeps of a failure past its call (hot swap)", () => {
+	const Store = local("gc.store", { version: 1, params: {}, members: { n: int() } });
+	const Waiter = local("gc.waiter", { version: 1, params: {}, members: { n: int() } });
+	const Other = local("gc.other", { version: 1, params: {}, members: { n: int() } });
+	const waiter = defineFacet((h) => h.serve(Waiter, (_, self) => ({ n: self.get(Store, {}).n })));
+
+	/** A plugin of the set: its facet, the same object while its digest is the same. */
+	function entry(name: string, digest: string, facet: Facet<Principal>): SetEntry {
+		return { name, digest, dir: undefined, prepare: () => ({ kind: "facet", facet, digest }) };
+	}
+
+	/** `@gc/other`'s facet of generation `generation`, and a weak reference to what only its code keeps. */
+	function other(generation: number): { readonly facet: Facet<Principal>; readonly code: WeakRef<object> } {
+		const code = { generation };
+		const facet = defineFacet((h) => h.serve(Other, () => ({ n: constant(code.generation) })));
+		return { facet, code: new WeakRef(code) };
+	}
+
+	/**
+	 * Loads `@gc/store` (`store`), `@gc/waiter` (whose host-lifetime object gets the store at load) and `@gc/other`
+	 * through `LoadedFacets`, every frame captured (as a host started deeper, under an app's own start, captures them):
+	 * an error made during the load and kept would keep the load's frames, and with them every facet it loaded. Then
+	 * reloads `@gc/other` to its next generation; its first must be collected while the app keeps what `onError` got
+	 * (the reports it returns).
+	 */
+	async function otherCollected(
+		store: Facet<Principal>,
+		loadedThen: (host: Host) => Promise<void>,
+	): Promise<readonly HostError[]> {
+		const errors: HostError[] = [];
+		const host = createHost({ onError: (error) => errors.push(error) });
+		const limit = Error.stackTraceLimit;
+		Error.stackTraceLimit = Number.POSITIVE_INFINITY;
+		const first = async (): Promise<{ readonly loaded: LoadedFacets; readonly code: WeakRef<object> }> => {
+			const { facet, code } = other(0);
+			const sets = [
+				entry("@gc/store", "s", store),
+				entry("@gc/waiter", "w", waiter),
+				entry("@gc/other", "0", facet),
+			];
+			const { loaded } = await LoadedFacets.load(host, [], sets, context);
+			return { loaded, code };
+		};
+		try {
+			const { loaded, code } = await first().finally(() => {
+				Error.stackTraceLimit = limit;
+			});
+			await loadedThen(host);
+			const next = other(1);
+			const sets = [
+				entry("@gc/store", "s", store),
+				entry("@gc/waiter", "w", waiter),
+				entry("@gc/other", "1", next.facet),
+			];
+			await loaded.reload(host, sets, context);
+			await flushed();
+			await expectCollected(code);
+			return errors;
+		} finally {
+			await host.close(context);
+		}
+	}
+
+	it("a check that parked at load and went on keeps no cause", async () => {
+		const gate = Promise.withResolvers<void>();
+		const slow = defineFacet((h) =>
+			h.serve(Store, (_, self) => {
+				self.open(
+					() => gate.promise,
+					() => {},
+				);
+				return { n: constant(1) };
+			}),
+		);
+		setTimeout(() => gate.resolve(), 0);
+		// The waiter parks on the slow store at load (its first check's cause: "gc.store is loading"), then goes live.
+		const errors = await otherCollected(slow, async (host) => {
+			const waiting = await host.get(Waiter, {}, context);
+			expect(waiting.n.value).toBe(1);
+			waiting.release();
+		});
+		expect(errors).toEqual([]);
+	});
+
+	it("a failed state and its report keep their errors' stacks as text, causes included", async () => {
+		const broken = defineFacet((h) =>
+			h.serve(Store, () => {
+				throw new Error("no store configured");
+			}),
+		);
+		// The store fails broken at load and the waiter stays parked on it: both keep the factory's error (the waiter
+		// as its cause), and onError got the failure.
+		const errors = await otherCollected(broken, async (host) => {
+			const waiting = host.hold(Waiter, {}, context);
+			await flushed();
+			expect(waiting.state.value).toMatchObject({
+				kind: "failed",
+				cause: { kind: "waiting", error: { message: "waiting for gc.store: gc.store: no store configured" } },
+			});
+			waiting.release();
+		});
+		expect(failures(errors)).toEqual(["gc.store: broken"]);
 	});
 });

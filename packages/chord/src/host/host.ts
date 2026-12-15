@@ -47,7 +47,7 @@ import {
 	RemoteObject,
 	type Upstream,
 } from "../remote/internal.ts";
-import { Batch, type BatchError } from "../state/internal.ts";
+import { Batch, type BatchError, handedOut } from "../state/internal.ts";
 import type { ArchivePart } from "../store/archive.ts";
 import { exportHostData, type HostDataCounts, type HostImportOptions } from "../store/host-data.ts";
 import type { ChordStore, Store } from "../store/store.ts";
@@ -1632,8 +1632,13 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		this.#references.get(object.served.contract.name)?.remove(holders, context);
 	}
 
-	/** Reports a background failure to `onError`; a throwing `onError` has nowhere left to report to. */
+	/**
+	 * Reports a background failure to `onError`, its error's stack (and its causes') made text first: an app may keep
+	 * what it is told (a log, a queue), and the frames would keep the code that ran when it was raised. A throwing
+	 * `onError` has nowhere left to report to.
+	 */
 	report(error: HostError): void {
+		handedOut(reportedError(error));
 		try {
 			this.#onError(error);
 		} catch {
@@ -2051,20 +2056,11 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		const identity = this.#identity(served, params, principal, context);
 		let object = this.#objects.get(identity);
 		if (object === undefined) {
-			// Shared by every getter: one getter's cancellation does not cancel it.
+			// Shared by every getter: one getter's cancellation does not cancel it (its context drops the signal, and keeps
+			// the rest of the creator's only for its first activation: `CreatorContext`).
 			const owner = served.kind === "local" ? undefined : principal;
 			const created = dependent?.activationChain() ?? chain;
-			object = new ChordObject(
-				this,
-				served,
-				checked,
-				owner,
-				key,
-				identity,
-				trigger,
-				withoutAbortSignal(context),
-				created,
-			);
+			object = new ChordObject(this, served, checked, owner, key, identity, trigger, context, created);
 			this.#objects.set(identity, object);
 			try {
 				if (!this.backoff.waiting(identity)) object.attempt();
@@ -2253,4 +2249,25 @@ function loadedTwice(name: string): Error {
 function registryServes(served: StagedRegistry, version: number): boolean {
 	const provided = served.registry.version;
 	return provided === version || (provided > version && served.provider.accepts?.[version]?.value !== undefined);
+}
+
+/** The error a report carries (a failure's cause's), `undefined` for a report of a state with none. */
+function reportedError(error: HostError): unknown {
+	switch (error.kind) {
+		case "activation_failed":
+		case "object_failed":
+			return error.failure.error;
+		case "registry_conflict":
+		case "contribution_refused":
+		case "registry_undeclared":
+		case "close_timeout":
+		case "drain_timeout":
+		case "link_closed":
+		case "job_interrupted":
+		case "job_dropped":
+		case "parked_long":
+			return undefined;
+		default:
+			return error.error;
+	}
 }

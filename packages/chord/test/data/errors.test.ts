@@ -66,6 +66,8 @@ describe("ChordError", () => {
 		const back = chordErrorFromJson(json);
 		expect(back).toBeInstanceOf(ChordError);
 		expect(back.toJSON()).toEqual(json);
+		// No frames: they would be the decoder's, never where it was raised, and a wire failure is often kept.
+		expect(back.stack).toBe("ChordError: args/text: bad");
 		expect(new ChordError({ code: "gone", message: "m" }).toJSON()).toEqual({ code: "gone", message: "m" });
 	});
 

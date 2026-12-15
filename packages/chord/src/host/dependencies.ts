@@ -7,8 +7,8 @@
 // a long parking episode.
 
 import type { Context } from "../context/index.ts";
-import { ChordError, type FailureCause, isChordError } from "../data/index.ts";
-import { asChordError, waitingFor } from "../data/internal.ts";
+import { type ChordError, type FailureCause, isChordError } from "../data/index.ts";
+import { asChordError, stackless, waitingFor } from "../data/internal.ts";
 import type { RegistryValueSource } from "../registries/internal.ts";
 import type { ChordObject } from "./object.ts";
 import { type Failed, LOADING, type RefState } from "./ref-state.ts";
@@ -134,7 +134,8 @@ export function parkedCause(check: Extract<Check, { readonly kind: "parked" }>):
 	const { shown } = check;
 	if (shown.kind === "failed") return shown.cause;
 	const label = check.loadingOn ?? "a dependency";
-	return waitingFor(label, new ChordError({ code: "unavailable", message: `${label} is loading` }));
+	// A state, not a throw: no stack (`waitingFor`'s rule).
+	return waitingFor(label, stackless({ code: "unavailable", message: `${label} is loading` }));
 }
 
 /** A parked attempt's state for a blocker `label` that failed with `error`. */

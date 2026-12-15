@@ -5978,3 +5978,44 @@ and "A watch waits through a first failure" (natives).
   retiring by the current composition only (a mapping or a downstream entry made before the latest composition left
   the contribution out kept its code, and a fallback mapping that never used it was dropped); clearing every cache on
   every dynamic write; one notification per batch for a value-free follower (it reads the latest anyway).
+
+## A kept error and an object's creator keep no code (hot swap, 2026-12-15; decided under the owner's blessing for the hot-swap fixes: "we must fix this in a way that plugin authors mostly do not have to think about it")
+
+- **Problem:** after a plugin reload a retired generation must be collectable (§21: each facet script is evaluated
+  alone, old generations are reclaimed by the GC). A server probe (every built-in p4 plugin, reloaded three times)
+  found two Chord holders keeping retired generations for good:
+  - **A kept error's frames.** V8 keeps the function and receiver of every frame of an error's stack until the stack is
+    read as text. `pi.things.thing-records` parked on its store at load ("pi.things.store is loading"), then went
+    live; its attempt's first dependency check kept that cause for its life, and the cause's frames reached
+    `LoadedFacets.load`, whose closure kept every facet the load loaded: every server plugin's first generation.
+  - **An object's creator.** An object kept its creator's context for its life (only the signal dropped). A child made
+    by `self.get` during its creator's activation kept the creator's opener context, whose value is the creator object
+    (ended, or replaced by a reload) and with it its `served.factory`; one made by `ctx.get` in a method kept the call's
+    `ctx`, whose chain node is the creator's attempt (a restart's old attempt) and its factory. Prompt's and
+    providers' retired generations stayed while a child lived.
+- **Rule, errors:** every error Chord keeps past the call that raised it, or hands to an app, has its stack made text
+  where it is kept, its causes' included (`handedOut` walks `cause` and an `AggregateError`'s `errors`, once each, a
+  looping chain ending): an object's failed and ended states and last failure, an attempt's abandonment and seal, a
+  reference's ended and waiting states, a follow's, an ordered source's and a list window's failure, a writable's end,
+  a registry's failure, every report `onError` gets. An attempt's first dependency check keeps its cause only while
+  that park lasts (a reload asks for it right after its commit); a check whose park is over keeps none. Errors that
+  describe a state ("waiting for X: …", "X is loading") and errors rebuilt from the wire carry no stack (`stackless`):
+  their frames would name Chord's code that found the state or decoded the message, never where the failure was raised.
+- **Rule, creators:** an object's context (`CreatorContext`) answers as its creator's, without the creator's signal,
+  until its first activation ended (live, failed, abandoned) or the object ended; then only with the creator's
+  telemetry. Every context made from it (attempts, openers, routines, follows, documents) looks up through it, so one
+  cut reaches them all. The first activation stays the creator's work: §21's old work (an object old work creates opens
+  on the open old attempts), reload cycles (its opener's gate waits), a route's admission refusing a hold behind itself.
+  The telemetry stays: the spans the object's later work makes are parented there and the metrics it counts reach the
+  adapter through it.
+- **Limit, accepted:** a first activation that stays parked keeps its creator's chain until it goes on or ends. It
+  shows `loading` or `failed { waiting }` and is reported `parked_long`: not silent. Cutting it when the creator's scope
+  ends would need a listener per created object on the creator's signal, and a `ctx.get`'s linked signal is released
+  when the get gives up, so it would not even fire there.
+- **Cost:** formatting a kept error's stack once (Chord's state errors and wire errors now skip capturing one at all);
+  one small context node per object, and at its cut one context carrying the telemetry (none without a recording
+  adapter).
+- **Rejected:** dropping every kept error (a failed state must say why); `Error.stackTraceLimit` changes or a global
+  `Error.prepareStackTrace` (process-wide); cutting an object's context at its creation (old work and reload cycles read
+  it during the first activation); dropping the telemetry at the cut (the cost counters of the object's later work would
+  be lost).

@@ -9,7 +9,7 @@ import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import { type Batch, Source, type Subscriber, type WatchStart } from "../state/internal.ts";
+import { type Batch, handedOut, Source, type Subscriber, type WatchStart } from "../state/internal.ts";
 import type { Watch, WatchCall, WatchEnd } from "../watch.ts";
 
 /** The observer a followed runtime is given: Chord's watch shapes (Durable's `Observer`). */
@@ -302,7 +302,8 @@ export class FollowSource extends Source {
 	 */
 	#apply(call: WatchCall<JsonValue>): void {
 		if (call.kind !== "value") {
-			this.#failed = { error: call.error };
+			// Kept until its next value: its stack made text (its frames would keep the runtime's code).
+			this.#failed = { error: handedOut(call.error) };
 			this.#ops = [];
 			this.#mark();
 			return;

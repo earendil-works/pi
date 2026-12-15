@@ -632,11 +632,12 @@ export class OrderedSource implements Dependent {
 	 * never in the middle of it); the rows stay as the last ones.
 	 */
 	#failed(error: unknown): void {
-		this.#failure = { error };
+		// Kept until its next value, every failure of the episode: its stack made text.
+		const reported = handedOut(error);
+		this.#failure = { error: reported };
 		if (!this.#failing) {
 			this.#failing = true;
 			const owner = this.#owner;
-			const reported = handedOut(error);
 			queueMicrotask(() => owner.report(reported));
 		}
 		for (const window of this.#windows) window.sourceFailed(error);

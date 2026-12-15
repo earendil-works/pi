@@ -3,7 +3,7 @@
 // event) or denied (an admission refused the caller: woken by the decision). The failing stage decides, never the
 // error code.
 
-import { asChordError, ChordError } from "./errors.ts";
+import { asChordError, type ChordError, stackless } from "./errors.ts";
 
 /** Why an object, or a request, is failed; the kind comes from the failing stage, never from the error code. */
 export type FailureCause =
@@ -60,7 +60,8 @@ export function waitingFor(blocker: string, error: ChordError): FailureCause {
 	const init = version
 		? ({ code: "unavailable", reason: "version", message } as const)
 		: ({ code: "unavailable", message } as const);
-	return { kind: "waiting", error: new ChordError(init, { cause: error }) };
+	// A state, not a throw: no stack (its frames would name the check that found it and keep what ran then).
+	return { kind: "waiting", error: stackless(init, { cause: error }) };
 }
 
 /** `text` within `length` characters, clipped with "…" when longer. */

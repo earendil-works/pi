@@ -38,7 +38,7 @@ import { appended, NO_ITEMS } from "../lists.ts";
 import type { Contribution, Registry, RegistryValue } from "../registries/index.ts";
 import type { RegistryContribution, RegistryWaiter } from "../registries/internal.ts";
 import type { Writable } from "../state/index.ts";
-import { type Dependent, Derive, type DeriveSource, Source, WritableSource } from "../state/internal.ts";
+import { type Dependent, Derive, type DeriveSource, handedOut, Source, WritableSource } from "../state/internal.ts";
 import type {
 	CachedTableOf,
 	CacheSpec,
@@ -474,8 +474,8 @@ type RoutineRun = { readonly abort: AbortController; readonly calls: Work };
  */
 type Reloaded = { started: boolean; draining: boolean; callsDrained: boolean; routinesStopped: boolean };
 
-/** A first dependency check that did not park: the shared answer. */
-const NOT_PARKED = { done: true, cause: undefined } as const;
+/** A first dependency check that did not park, or whose park is over (it keeps no cause): the shared answer. */
+const CHECKED = { done: true, cause: undefined } as const;
 
 /** No documents declared: the shared empty map. */
 const NO_DOCUMENTS: ReadonlyMap<string, AnyDefinition> = new Map();
@@ -695,7 +695,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	#changed: PromiseWithResolvers<void> | undefined;
 	/**
 	 * Its first dependency check, for a reload (its report, its predecessor's references): waited for by someone, or
-	 * done with why it parked (`undefined`: it did not). Made by the first who asks or by the check.
+	 * done with why it parked while that park lasts (`undefined`: it did not park, or its park is over; a kept cause
+	 * would keep its error past the episode it describes). Made by the first who asks or by the check.
 	 */
 	#check:
 		| { readonly done: false; readonly waiting: PromiseWithResolvers<FailureCause | undefined> }
@@ -1335,7 +1336,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		if (this.#abandoned !== undefined) return;
 		this.#abandoned = outcome;
 		this.#settleCheck(undefined);
-		const reason = outcome.kind === "ended" ? outcome.error : outcome.cause.error;
+		// Kept as what its activation returns, and as the abort reason of its contexts: its stack made text.
+		const reason = handedOut(outcome.kind === "ended" ? outcome.error : outcome.cause.error);
 		this.#token.endsWith(this.#abort.signal);
 		this.#abort.abort(reason);
 		this.#endCalls(this.#abort.signal, ends);
@@ -1477,7 +1479,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/**
 	 * Its first dependency check: why it parked (`parkedCause`), `undefined` when it went on (its dependencies live) or
-	 * its activation ended before, or it was abandoned. It answers the report of the reload that started it; the holds
+	 * its activation ended before, or it was abandoned, or asked once that park was over (a reload asks right after its
+	 * commit, before the check of an attempt it started). It answers the report of the reload that started it; the holds
 	 * a reload kept for it go when its factory's requests are bound, it is denied, or it fails (`dependenciesTaken`),
 	 * not here: an admission parked on a loading source settles it before the factory bound anything.
 	 */
@@ -1494,9 +1497,16 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	#settleCheck(cause: FailureCause | undefined): void {
 		const check = this.#check;
 		if (check?.done === true) return;
-		// Not parked (most attempts): the shared answer, nothing made.
-		this.#check = cause === undefined ? NOT_PARKED : { done: true, cause };
+		// Not parked (most attempts): the shared answer, nothing made. A cause is kept with its stack made text (its frames
+		// would keep whatever ran when it was made: the facets of a host's load).
+		if (cause !== undefined) handedOut(cause.error);
+		this.#check = cause === undefined ? CHECKED : { done: true, cause };
 		check?.waiting.resolve(cause);
+	}
+
+	/** Its park is over: its first check keeps no cause from now on (whoever asked meanwhile has it). */
+	#parkOver(): void {
+		if (this.#check?.done === true) this.#check = CHECKED;
 	}
 
 	/** Whether it is parked on its dependencies (the dependency check runs). */
@@ -1796,6 +1806,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * those still unanswered with `error`.
 	 */
 	#seal(error: ChordError, runs: CutReason, ends: (call: CallContext) => boolean): void {
+		// Kept as its jobs' seal and its contexts' abort reason: its stack made text.
+		handedOut(error);
 		// A drained old attempt stops counting as old work at its seal (once: an abandoned attempt is not draining).
 		if (this.draining) this.#object.host.oldWork.close();
 		if (this.#abandoned === undefined) this.#abandon({ kind: "ended", error }, ends);
@@ -2064,6 +2076,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			}
 		} finally {
 			this.#parkEnded();
+			this.#parkOver();
 			long.stop();
 			for (const release of waits) release();
 			this.#parked = undefined;

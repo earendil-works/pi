@@ -758,8 +758,9 @@ export class Binding implements Holder, UnboundRequest {
 	wait(cause: FailureCause | undefined, place: () => void, leave: () => void): void {
 		const state = this.#state;
 		if (state.kind !== "unbound") return;
-		// Kept while it waits: its stack made text now, so it keeps none of the frames' objects (an ended instance's).
-		if (cause !== undefined) void cause.error.stack;
+		// Kept while it waits: its stack (and its causes') made text now, so it keeps none of the frames' objects (an ended
+		// instance's).
+		if (cause !== undefined) handedOut(cause.error);
 		// Waiting again for the same cause (placed again and refused again) is no change: the same state, no frame.
 		const last = this.#waited;
 		const same = cause !== undefined && last !== undefined && sameCause(last.cause, cause);
@@ -1318,8 +1319,8 @@ export class Binding implements Holder, UnboundRequest {
 
 	/** Ends it from `previous`, its state until now, with `error`, keeping `last` (see `end`). */
 	#end(previous: Unended, error: ChordError, last: LastState): void {
-		// Kept by `ref.state`: its stack is made text now, so the error holds none of the frames' objects.
-		void error.stack;
+		// Kept by `ref.state`: its stack (and its causes') is made text now, so the error holds none of the frames' objects.
+		handedOut(error);
 		const ended: Ended = { kind: "ended", error };
 		const { label } = this;
 		const { grantable } = currentVersion(this.contract);

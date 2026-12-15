@@ -1004,6 +1004,14 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   a stack or a cause; plugin errors never use Chord's codes. An error rebuilt from the wire is not copied and only its
   envelope is checked; a malformed envelope is a protocol error. Chord's root exports `invalid` and `forbidden`, which an
   app's API re-exports, so a plugin throws a decided `ChordError` (decision "Tutorial gaps" (4)).
+  **A kept error holds no frames** (decision "A kept error and an object's creator keep no code"): V8 keeps the function
+  and receiver of every frame of an error's stack until the stack is read as text, so an error kept long keeps the code
+  that ran when it was made (a retired plugin generation, every facet a host's `load` loaded). Every error Chord keeps
+  past the call that raised it, or hands to an app, has its stack made text, and its causes' (`cause`, an
+  `AggregateError`'s `errors`), where it is kept: an object's, a reference's and a source's failed or ended state, an
+  attempt's first dependency check while it is parked (a check whose park is over keeps no cause), a registry's
+  failure, what `onError` gets (an app may keep it). Errors that describe a state rather than a throw ("waiting for X",
+  "X is loading") and errors rebuilt from the wire are made without a stack.
 - **Methods return data,** never objects; an object is handed out as its address and the receiver does `ctx.get`.
 - **No callbacks as arguments,** on either kind: behaviour goes through registries, multi-step work through jobs,
   input through flows, runtime services through core objects. Real schemas instead of `Type.Unsafe`.
@@ -1147,7 +1155,19 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   backoff window is skipped, an attempt starts now, holders are told `loading`. `retryOn` sources must live independently of the
   attempt (registry values); a reference's member is a type error. A facet cannot fail
   after `load`: its setup only declares (a throwing setup leaves its plugin out of `load`, reported in `load`'s
-  `failed`; decision "Per plugin at startup and reload"; owner, 2026-10-26, 2026-10-30).
+  `failed`; decision "Per plugin at startup and reload"; owner, 2026-10-26, 2026-10-30). A failure an object shows is
+  kept with its stack made text (section 5, "A kept error holds no frames").
+- **What an object keeps of its creator** (decision "A kept error and an object's creator keep no code"): an object
+  is made under its first getter's context (a method's `ctx.get`, a factory's `self.get` during its attempt's
+  activation, a root, a hold), without that context's cancellation (one getter's cancel does not end a shared object).
+  It keeps the rest of it only while its first activation runs: that activation is its creator's work (old work during
+  a reload, §21; its opener's gate waits; the route whose admission asked for it). Once that activation ended (live,
+  failed, abandoned) or the object ended, it keeps only the creator's telemetry (the parent of the spans its later work
+  makes, and the metrics that work counts), and every context made from it (its attempts', their openers', routines',
+  follows', documents') sees the cut: a long-lived object made under a short call keeps neither that call, nor the
+  attempt or object that made it, nor their code. **A limit:** a first activation that stays parked keeps its
+  creator's chain until it goes on or ends; it shows `loading` or `failed { waiting }` and is reported `parked_long`,
+  never silent.
 
 ### Admission (slice 14; `slice-14.md` §2; `host/admission.ts`)
 
@@ -1617,7 +1637,9 @@ on. Code outside objects gets a `ctx` from `host.root` (slice 8). Durable's `Con
 (`../context`); bridging is explicit. No code versions, no request ids. A method's `ctx` is also a node of its **call
 chain** (the attempt the method runs on, then the chain of the call that made it): during a reload it tells old work
 from new (section 21), so a root opened inside a method takes the method's `ctx` (`withoutAbortSignal(ctx)`), never a
-fresh context.
+fresh context. An object a `ctx.get` creates keeps that chain only for its first activation, then only the `ctx`'s
+telemetry (section 6, "What an object keeps of its creator"): its own later work (routines, follows, its natives'
+calls) is its own, not the caller's.
 
 **Await what you start in a root or a handler** (decision "Mistakes that wait are reported at once" (e), owner,
 2026-11-03; footgun 10 of the p2 port). What is started with a context ends with it: a root's scope seals when `fn`
@@ -3869,8 +3891,10 @@ type ReloadReport = {
   running on an object at the commit and every call they cause. On one host they are found through `ctx`: a method's
   `ctx` is a node of its call chain (the attempt it runs on, then the chain of the call that made it), so a call,
   `ctx.get` or root scope given the method's `ctx` (`withoutAbortSignal(ctx)` for a root) is old work while any
-  attempt in its chain drains for a restart. The host counts its draining attempts and the old calls it runs for
-  other hosts, so outside reloads no chain is walked. Across hosts a consumer marks such a call `old` (§22); a
+  attempt in its chain drains for a restart. An object old work creates runs its first activation as that work (its
+  opener's calls, a root given its opener's context, bind the open old attempts as the work's own calls do); its later
+  work is its own (section 6, "What an object keeps of its creator"). The host counts its draining attempts and the old
+  calls it runs for other hosts, so outside reloads no chain is walked. Across hosts a consumer marks such a call `old` (§22); a
   provider honours the mark only from a trusted link and runs the call as old work, counted while it runs; a relay
   drops it from a link that is not trusted (a page cannot claim old work).
 - **Old work runs on old attempts:** a call of old work on an object whose old attempt is open runs there, with its

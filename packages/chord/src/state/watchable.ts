@@ -53,12 +53,37 @@ export type WatchStart =
 export const NONE_START: WatchStart = { kind: "none" };
 
 /**
- * An error Chord hands to apps (a failure call, a report), its stack made text first: until then V8 keeps the frames'
- * receivers, which would keep the host behind the throw alive for as long as an app keeps the error.
+ * An error Chord keeps past the call that raised it or hands to apps (a failure call, a report, a failed state), its
+ * stack made text first, and its causes' (`cause`, an `AggregateError`'s `errors`): until then V8 keeps each frame's
+ * function and receiver, which would keep the code and the host behind the throw (a retired plugin generation, the
+ * facets of a host's load) alive for as long as the error is kept.
  */
 export function handedOut<E>(error: E): E {
-	if (error instanceof Error) void error.stack;
+	if (!(error instanceof Error)) return error;
+	void error.stack;
+	const causes = causesOf(error);
+	// A chain may loop: each error is made text once.
+	if (causes.length > 0) formatCauses(causes, new Set([error]));
 	return error;
+}
+
+/** Makes the stacks of `causes` text, and their causes', each error once (`seen`). */
+function formatCauses(causes: readonly unknown[], seen: Set<Error>): void {
+	for (const each of causes) {
+		if (!(each instanceof Error) || seen.has(each)) continue;
+		seen.add(each);
+		void each.stack;
+		formatCauses(causesOf(each), seen);
+	}
+}
+
+/** No causes: the shared empty list. */
+const NO_CAUSES: readonly unknown[] = [];
+
+/** What an error was caused by: its `cause` and an `AggregateError`'s `errors` (most errors have none: no list made). */
+function causesOf(error: Error): readonly unknown[] {
+	const errors: readonly unknown[] = error instanceof AggregateError ? error.errors : NO_CAUSES;
+	return error.cause === undefined ? errors : [error.cause, ...errors];
 }
 
 /**

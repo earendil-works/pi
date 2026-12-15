@@ -84,14 +84,15 @@ export const ChordError = ChordErrorClass as new (init: ChordErrorJson, options?
 
 /**
  * A ChordError made where something ends (an object, a reference, a hold, a link) to reject whoever still waits on
- * it, often nobody: made without a stack. Its stack would name Chord's code that ended the thing, never the caller
- * the error reaches, and capturing and formatting it was a quarter of the time an object's rebuild takes.
+ * it, often nobody, or that describes a state rather than a throw (a dependency waited for): made without a stack. Its
+ * stack would name Chord's code that ended the thing or found the state, never the caller the error reaches, and
+ * capturing and formatting it was a quarter of the time an object's rebuild takes.
  */
-export function stackless(init: ChordErrorJson): ChordError {
+export function stackless(init: ChordErrorJson, options?: ErrorOptions): ChordError {
 	const limit = frames.stackTraceLimit;
 	frames.stackTraceLimit = 0;
 	try {
-		return new ChordError(init);
+		return new ChordError(init, options);
 	} finally {
 		frames.stackTraceLimit = limit;
 	}
@@ -165,7 +166,8 @@ export function asChordError(error: unknown, label: string): ChordError {
 
 /**
  * Rebuilds a ChordError from a link. Checks the envelope only: a known code, a reason allowed for it (required for
- * `invalid`), a string message, no other keys. `details` is kept by reference.
+ * `invalid`), a string message, no other keys. `details` is kept by reference. Made without a stack: its frames would be
+ * the link's decoder, never where it was raised (another host), and a failure from the wire is often kept as a state.
  */
 export function chordErrorFromJson(raw: unknown): ChordError {
 	// Trust boundary: `raw` is fresh JSON from the link decoder.
@@ -180,7 +182,7 @@ export function chordErrorFromJson(raw: unknown): ChordError {
 	}
 	if (typeof message !== "string") throw envelopeError("message is not a string");
 	// The checks above establish the pairing.
-	return new ChordError(json as ChordErrorJson);
+	return stackless(json as ChordErrorJson);
 }
 
 const ENVELOPE_KEYS = new Set(["code", "reason", "message", "details"]);
