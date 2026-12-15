@@ -1,23 +1,24 @@
 /*
  * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's), ported from p3's transcript
- * plugin: its place in the transcript's column, the hang (`--transcript-composer-hang`, contract.web.ts), the chips,
- * the suggestions, a phone's More for the composer's buttons. The notices above the field are Elanor's `Notice`.
- * Elanor's tokens only.
+ * plugin: the hang (`--transcript-composer-hang`, contract.web.ts), the chips, the suggestions, a phone's More for the
+ * composer's buttons. The notices above the field are Elanor's `Notice`. Where the composer stands is its place's: a
+ * conversation's view places it in the transcript's dock (`dock.module.css`). Elanor's tokens only.
  */
 
 /*
- * A container for the quote chip's lead (below). Elanor's panel is one already; ours keeps the rule from depending on
- * that. Unnamed, as CSS modules would rename a container name.
+ * The field hangs out of its place by its text inset where the place asks (`--transcript-composer-hang: 1`, inherited:
+ * the transcript's dock in a wide view), as Elanor's alignment does it: `--composer-hang` set to the panel's own
+ * `--composer-text-inset`, so its text and the footer's first and last texts line up with the content around it.
+ * Elanor's margin hangs it, and its footer reads the hang for its edges. The subagents' bar above the composer writes
+ * that inset out to hang with it (`subagents.module.css`, `.bar`), as it can't read the panel's: a change of Elanor's
+ * inset needs one there too. Unset, the frame stands on the place's edges and the footer's texts 2px inside it
+ * (Elanor's footer inset). 6px above and below the composer are its own. The panel is Elanor's size container
+ * (`composer`): the quote chip's lead, the figures and the model picker follow its width, as Elanor's footer does.
  */
 .panel {
 	--composer-hang: calc(var(--transcript-composer-hang, 0) * var(--composer-text-inset));
 
-	container-type: inline-size;
-	inline-size: 100%;
-	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
-	margin-inline: auto;
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
-	box-sizing: border-box;
+	padding-block: var(--semantic-dimension-space-padding-small);
 }
 
 /* The notices above the field (Elanor's `Notice`): their words select; their buttons don't (Elanor's own rule). */
@@ -31,8 +32,8 @@
 }
 
 /*
- * A quote chip's lead: "Quote:" in a narrow composer (`.panel`), where "Quoted response:" would take half the chip. The
- * long lead stays in the accessibility tree, hidden only visually.
+ * A quote chip's lead: "Quote:" in a narrow composer (the panel, Elanor's container), where "Quoted response:" would
+ * take half the chip. The long lead stays in the accessibility tree, hidden only visually.
  */
 .quoteLeadShort {
 	display: none;

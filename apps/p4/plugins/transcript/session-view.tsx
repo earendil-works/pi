@@ -25,6 +25,7 @@ import {
 	SessionComposer,
 	type SessionComposerHandle,
 	Transcript,
+	TranscriptDock,
 } from "./contract.web.ts";
 import { useMarkRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
@@ -79,12 +80,14 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<readonly 
 						onQuote={writes ? (quote) => composer.current?.quote(quote) : undefined}
 						onPickModel={writes ? () => composer.current?.pickModel() : undefined}
 					/>
-					{main !== undefined && !subagent ? <SubagentsBar session={session} /> : null}
-					{/* Whichever composer `Components` has, only for a reader who may write: a swapped one gates nothing itself.
-				Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
-					{writes && shown !== undefined ? (
-						<SessionComposer conversation={shown} key={shown} ref={composer} session={session} />
-					) : null}
+					<TranscriptDock>
+						{main !== undefined && !subagent ? <SubagentsBar session={session} /> : null}
+						{/* Whichever composer `Components` has, only for a reader who may write: a swapped one gates nothing
+						itself. Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
+						{writes && shown !== undefined ? (
+							<SessionComposer conversation={shown} key={shown} ref={composer} session={session} />
+						) : null}
+					</TranscriptDock>
 				</div>
 			</AttachDrop>
 		</OpenConversationProvider>

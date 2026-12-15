@@ -21,6 +21,7 @@
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import column from "../column.module.css";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
 import { Layout } from "./layout.ts";
 import styles from "./virtual-list.module.css";
@@ -465,7 +466,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	}, [shown]);
 
 	return (
-		<div className={styles.list}>
+		<div className={`${styles.list} ${column.host}`}>
 			{/* Focusable by script, so the to-end button can hand it the focus and the keys then scroll it. */}
 			<div
 				className={styles.scroller}
@@ -475,7 +476,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				onScroll={onScroll}
 				style={byHand ? { overflowAnchor: "none" } : undefined}
 			>
-				<div ref={content} className={styles.content}>
+				<div ref={content} className={`${styles.content} ${column.column}`}>
 					<div className={styles.spacer} style={{ height: layout.offset(first) }} data-transcript-spacer="top" />
 					{rows.slice(first, end).map((row) => (
 						<div

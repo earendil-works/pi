@@ -1,11 +1,12 @@
 // The session frame in a browser on the real server: the header (status mark, name, gear) above the transcript and
-// composer, the mark following the session's row facts live; marking read: the frame writes the reader's ReadAt with
-// the answer time the transcript reports, the rail's row turning read, a lower one refused by the mark's rise rule
-// taken as done (no error), the open session's answer read as it lands and a run's step after it (a message with a tool
-// call) never making it unread, a closed one's answer unread; a reader who may not write gets no Quote and no composer
-// of any kind (a swapped one included). Header items in plugin order, a swapped transcript, the composer's own model
-// state and an answer's Quote into the frame's composer are page stand-ins' (`session-frame.stand-ins.test.tsx`,
-// ERNDL-1768).
+// composer, the composer inside a phone's viewport as short as an open keyboard leaves, the transcript's dock keeping
+// its room below it (the frame's own padding left out), the mark following the session's row facts live; marking read:
+// the frame writes the reader's ReadAt with the answer time the transcript reports, the rail's row turning read, a
+// lower one refused by the mark's rise rule taken as done (no error), the open session's answer read as it lands and a
+// run's step after it (a message with a tool call) never making it unread, a closed one's answer unread; a reader who
+// may not write gets no Quote and no composer of any kind (a swapped one included). Header items in plugin order, a
+// swapped transcript, the composer's own model state and an answer's Quote into the frame's composer are page
+// stand-ins' (`session-frame.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -74,6 +75,15 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-coding-session] [data-composer-field]").getBoundingClientRect().bottom`,
 			);
 			assert.ok(bottom <= 400, `the composer ends at ${bottom}, inside the viewport's 400 px`);
+			// Below the composer the transcript's dock keeps its room (Max's Transcript spec, the dock's padding.bottom: 24px
+			// narrow on a touch screen), the frame's own padding left out.
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer-footer]") !== null`);
+			assert.equal(
+				await browser.evaluate<number>(
+					`Math.round(innerHeight - document.querySelector("[data-coding-session] [data-composer-footer]").getBoundingClientRect().bottom)`,
+				),
+				24,
+			);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

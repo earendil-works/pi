@@ -32,12 +32,14 @@ import {
 	type ToolCardEntry,
 	ToolCards,
 	Transcript,
+	TranscriptDock,
 	type TranscriptProps,
 	toolCard,
 } from "./contract.web.ts";
 import { ConversationModels } from "./conversation-model.ts";
 import { DetailLevel } from "./detail.ts";
 import { DetailPicker } from "./detail-picker.tsx";
+import { TranscriptDockView } from "./dock.tsx";
 import { RowEstimator } from "./list/estimate.ts";
 import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
@@ -69,6 +71,7 @@ export default defineFacet((host, self) => {
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
 		componentOf(Composer, MessageComposer),
+		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),
 		componentOf(AttachDrop, AttachDropZone),
 		componentOf(PathChip, PathChipPart),

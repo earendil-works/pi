@@ -584,7 +584,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
   `max(var(--safe-area-inset-top, 0px), calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px)))`, so
   the window's buttons never cover it (`plugins/things/sheet-frame.module.css`, the coding app's `.drawer`). The
-  host's own controls (the Radius shell's switcher) don't reach the page yet: nothing keeps clear of them.
+  host's own controls (the Radius shell's switcher) don't reach the page yet: nothing keeps clear of them. A view whose
+  foot keeps its own room to the window's bottom edge marks that element `data-main-foot`, and the chrome's main area
+  leaves out its bottom padding while it holds one, so the two never add up (`plugins/chrome/frame.module.css`; the
+  transcript's `TranscriptDock`).
 - **The viewport picks the form**: `useNarrowViewport()`, below 48rem, a media query known before the first render.
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).

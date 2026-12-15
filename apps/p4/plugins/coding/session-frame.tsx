@@ -36,6 +36,7 @@ import {
 	SessionParts,
 	SessionSideProvider,
 	Transcript,
+	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -211,11 +212,13 @@ function FrameBody({
 						onShown={subagent ? undefined : onShown}
 						session={session}
 					/>
-					{main !== undefined && !subagent ? <SubagentsBar session={session} /> : null}
-					{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
-					{writes && shown !== undefined ? (
-						<SessionComposer conversation={shown} key={shown} ref={composer} session={session} />
-					) : null}
+					<TranscriptDock>
+						{main !== undefined && !subagent ? <SubagentsBar session={session} /> : null}
+						{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
+						{writes && shown !== undefined ? (
+							<SessionComposer conversation={shown} key={shown} ref={composer} session={session} />
+						) : null}
+					</TranscriptDock>
 				</div>
 			</AttachDrop>
 		),

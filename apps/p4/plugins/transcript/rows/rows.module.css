@@ -58,6 +58,19 @@
 	display: none;
 }
 
+/*
+ * A run's, a step's or a thought's line (Elanor's Ticker): its fill reaches past its text as far as the transcript's
+ * column has room, 16px, 12px in a narrow column (Max's Ticker spec, its narrow reach), an Elanor gap: Elanor's line
+ * always reaches 16px. Outside a column (no `--transcript-column-padding`), Elanor's reach.
+ */
+.line {
+	--line-reach: var(--transcript-column-padding, var(--semantic-dimension-space-padding-x-large));
+}
+
+.line::before {
+	inset-inline: calc(-1 * min(var(--semantic-dimension-space-padding-x-large), var(--line-reach)));
+}
+
 /* A step's verb is stressed, as in Elanor's agent-activity example. */
 .verb {
 	font-weight: var(--semantic-font-weight-ui-selected);
@@ -273,7 +286,8 @@
  * On a touch screen each action is a finger's target, 48 px square (Elanor's x-large, as the other bars' buttons), its
  * icon at the interface's size (20 px: a quiet button's 16 px reads too small under a finger). The targets stand side
  * by side, never over each other; the first icon stays at the line's start, the targets overhanging the room before
- * it and above and below.
+ * it and above and below; before it no further than the transcript's column has room (12px in a narrow one, the icon
+ * then 2px in).
  */
 @media (pointer: coarse) {
 	.answerFoot {
@@ -283,10 +297,12 @@
 	.answerActions {
 		--answer-icon: var(--semantic-dimension-size-icon);
 		--answer-overhang: calc((var(--answer-icon) - var(--semantic-dimension-size-x-large)) / 2);
+		/* The room before the line: the column's padding; outside a column, the whole overhang. */
+		--answer-room: var(--transcript-column-padding, calc(-1 * var(--answer-overhang)));
 
 		gap: 0;
 		margin-block: var(--answer-overhang);
-		margin-inline-start: var(--answer-overhang);
+		margin-inline-start: max(var(--answer-overhang), -1 * var(--answer-room));
 	}
 
 	.answerActions > * {

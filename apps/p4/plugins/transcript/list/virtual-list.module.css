@@ -1,8 +1,7 @@
 /*
- * The transcript's virtual list (Max's Transcript spec): a scroller filling its pane, its content a column (the
- * transcript's reading width, centered), the spacers never chosen as scroll anchors, the fade at the top (rows that
- * scroll up fade out below it), and the actions over the lower edge: the to-end button, which fades and scales in and
- * out. Elanor's tokens only.
+ * The transcript's virtual list (Max's Transcript spec): a scroller filling its pane, its content the conversation's
+ * column, the spacers never chosen as scroll anchors, the fade at the top (rows that scroll up fade out below it), and
+ * the actions over the lower edge: the to-end button, which fades and scales in and out. Elanor's tokens only.
  */
 
 .list {
@@ -21,17 +20,11 @@
 }
 
 /*
- * The column's room at each side of its rows' text: wider than what reaches past the text (the Ticker line's fill,
- * Elanor's 16 px hang), so that fill keeps a margin to the pane's edge and the list never scrolls sideways.
+ * The rows in the conversation's column (its width and keylines: `../column.module.css`), starting the fade's height
+ * lower, so the start of the conversation is clear of it.
  */
 .content {
-	inline-size: 100%;
-	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
-	margin-inline: auto;
-	/* The fade's height above the first row, so the start of the conversation is clear of it. */
 	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
-	padding-inline: var(--semantic-dimension-space-padding-xx-large);
-	box-sizing: border-box;
 }
 
 .spacer {

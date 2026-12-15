@@ -6,10 +6,10 @@
  * come around it. It is the containing block of what a view positions absolutely, which scrolls with the view, and the
  * scroller a view's sticky element sticks in, at its padding's edge. Under the bar the main area is inset by the bar's
  * own padding (Elanor's x-large; an app's titlebar area moves only the bar's content) and from it (block padding, in a
- * short window no more than a quarter of the height below the bar each). A whole-page view's main area is the window's
- * and no scroller, not even for a script or a focus (a scrollbar there would run under the window controls and the
- * corner button): the view scrolls its own parts. Elanor's tokens only, but the 44 px touch target (no Elanor size;
- * below).
+ * short window no more than a quarter of the height below the bar each; none at the foot of a view that keeps its own
+ * room there, `data-main-foot`). A whole-page view's main area is the window's and no scroller, not even for a script
+ * or a focus (a scrollbar there would run under the window controls and the corner button): the view scrolls its own
+ * parts. Elanor's tokens only, but the 44 px touch target (no Elanor size; below).
  *
  * In an app (the macOS and Windows apps, through the host bridge) the bar, the desktop's or the phone's, is the app's
  * titlebar area, which the bridge sets as `--titlebar-area-{x,y,width,height}` on the root (ERNDL-1209): the bar
@@ -121,6 +121,15 @@
 		)
 	);
 	padding-inline: var(--semantic-dimension-space-padding-x-large);
+}
+
+/*
+ * A view whose foot keeps its own room to the window's bottom edge (a conversation's composer, Max's Transcript spec:
+ * the transcript's dock) marks it `data-main-foot`: while the main area holds one, it leaves out its own bottom
+ * padding, so the two never add up.
+ */
+.frame[data-area="main"]:not([data-bar="own"]) > .main:has([data-main-foot]) {
+	padding-block-end: 0;
 }
 
 /* Printed, the frame flows over the printed pages as the document did: the whole view, not the window's worth of it. */

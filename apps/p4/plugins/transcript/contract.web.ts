@@ -202,6 +202,22 @@ export type AttachDropProps = {
  */
 export const AttachDrop = transcriptWeb.component<AttachDropProps>("attach-drop");
 
+/** What goes below a conversation's transcript in its dock: its subagents' bar and its composer. */
+export type TranscriptDockProps = {
+	readonly children: ReactNode;
+};
+
+/**
+ * The transcript's dock: the area below the transcript's list that holds `children` (Max's Transcript spec, "Dock"), as
+ * wide as the list's column and padded as it is (32px at each side in a view wider than 42rem, 12px in a narrower one),
+ * so `children` stand on the rows' keylines; in a wide view the composer's field hangs out of it by its text inset
+ * (`--transcript-composer-hang`). Its foot is the room below the composer to the window's bottom edge (16px; 24px in a
+ * narrow view on a touch screen; the bottom safe area an app's host gives and 6px where that is more): it carries the
+ * chrome's `data-main-foot`, so the host leaves out its own bottom padding. A conversation's view puts it last, after
+ * the transcript.
+ */
+export const TranscriptDock = transcriptWeb.component<TranscriptDockProps>("transcript-dock");
+
 /** What a placing view quotes into the composer (`ComposerHandle.quote`). */
 export type Quote =
 	/** Markdown quoted in the text (a selection, its code fenced; a note): on its own line, then a new paragraph. */

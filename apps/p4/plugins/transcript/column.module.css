@@ -1,0 +1,40 @@
+/*
+ * The conversation's column (Max's Transcript spec, "Column"): the container of the transcript's rows
+ * (`list/virtual-list.tsx`) and of its loading, denial and failure lines (`transcript-view.tsx`). Their texts stand on
+ * its two keylines, the inner edges of its padding; the dock below the list (`dock.module.css`) stands on the same
+ * ones. Elanor's tokens only.
+ */
+
+/*
+ * The column's container: as wide as the conversation's view, named, so the column follows that view and never another
+ * container it lands in. A named container is scoped to its CSS module, so it and every query of it live in this file.
+ */
+.host {
+	container: conversation / inline-size;
+}
+
+/*
+ * The column: at most the medium content width plus its padding at each side (832px), centred, padded 12px in a
+ * narrow view and 32px in a wide one. What reaches past a text in it (a run line's fill, a touch target) reads its
+ * padding, `--transcript-column-padding`, and stays inside it: the list never scrolls sideways.
+ */
+.column {
+	--transcript-column-padding: var(--semantic-dimension-space-padding-large);
+
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: calc(
+		var(--semantic-dimension-size-max-width-content-medium) +
+		2 *
+		var(--semantic-dimension-space-padding-xxx-large)
+	);
+	margin-inline: auto;
+	padding-inline: var(--transcript-column-padding);
+}
+
+/* Wide: past 42rem, as the dock (`dock.module.css` says why there), so the rows and the composer switch together. */
+@container conversation (inline-size > 42rem) {
+	.column {
+		--transcript-column-padding: var(--semantic-dimension-space-padding-xxx-large);
+	}
+}

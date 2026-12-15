@@ -268,7 +268,10 @@ line fading out (`in-place.ts`, `WaitingLines`: the line shows itself there, the
 mounts).
 
 **The list** (`list/virtual-list.tsx`, Max's [Transcript](https://radius.earendil.com/artifact/01m987bf1afxj88zqbbexn6k25)
-spec): a fade at its top (rows scrolling up fade out under it; the column starts its height lower), and over its lower
+spec): a fade at its top (rows scrolling up fade out under it; the column starts its height lower), its rows 16px
+apart (8px above and below each, not yet the spec's 24px: a new row's estimate can be a line off, and a 24px gap put
+a drawn row within that of the overscan's edge, redrawing it) in the conversation's column (`column.module.css`: at
+most 832px with its padding, 32px at each side in a view wider than 42rem, 12px in a narrower one), and over its lower
 edge the to-end button, an Elanor `IconButton` (secondary, "Scroll to the end"), always mounted so it fades and scales
 in and out (`[data-transcript-to-end][data-shown]` while it shows, out of the tab order while hidden). It shows while
 the reader scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it,
@@ -326,6 +329,18 @@ press and a release once there.
   upload the code before a plugin reload started sends nothing and says to wait or remove it. Upload chips are never
   stored (`draft.ts`: while a draft holds one, the draft as the composer holds it is page state beside the stored
   words), so a page load drops them.
+- `TranscriptDock`: the area below the transcript's list that holds what a conversation's view shows there (the
+  subagents' bar, the composer; `dock.tsx`, `dock.module.css`, Max's Transcript spec, "Dock"). As wide as the list's
+  column and padded as it is, 32px in a view wider than 42rem and 12px in a narrower one (each a named container, the
+  conversation's view), so the composer and the rows share their keylines; in a wide one it sets
+  `--transcript-composer-hang`, so the composer's text stands on the keylines, the frame 16px past them, and the bar
+  starts where the frame does; in a narrow one the frame stands on the dock's edges and the footer's texts 2px inside
+  it. 42rem, not Max's 40rem: Elanor's footer goes narrow at a 40rem panel, which a hung panel is at a 42rem view. Its
+  foot is the room below the composer to the window's bottom edge: 16px (24px in a narrow view on a touch screen), or
+  the bottom safe area an app's host gives and 6px where that is more, the composer's own 6px below it included. It
+  carries the chrome's `data-main-foot`, so the chrome's main area and the coding app's session frame leave out their
+  own bottom padding below it. What reaches past a row's text in the column (a run line's fill, a touch target) stays
+  within its padding (`--transcript-column-padding`): the list never scrolls sideways.
 - `AttachDrop { to, children }`: the conversation's view (transcript and composer) as a drop zone for files, its scrim
   shown while files are dragged over and the composer `to` names can attach; the session's own view and the coding
   app's frame wrap their conversation in it (`attach-drop.tsx`).
