@@ -526,7 +526,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/sign-out.ts`,
 		find: "throw new PluginError(",
 		replace: "throw error; void new PluginError(",
-		tests: [`${C}/test/account-menu.test.ts`, `${C}/test/corner-button.test.ts`, `${C}/test/me-page.test.ts`],
+		tests: [`${C}/test/account-menu.test.ts`, `${C}/test/corner-button.test.ts`],
 	},
 	{
 		rule: "a failed Sign out shows under it in the menu",
@@ -1700,7 +1700,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/me-page.tsx`,
 		find: '{me?.kind === "person" && me.owner ? (',
 		replace: "{false ? (",
-		tests: [`${C}/test/me-page.test.ts`],
+		tests: [`${C}/test/me-page.stand-ins.test.tsx`],
 		fails: "[data-me-owner]",
 	},
 	{

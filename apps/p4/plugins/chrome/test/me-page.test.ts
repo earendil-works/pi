@@ -4,15 +4,16 @@
 // name ("A browser" for one named neither), at its end "This browser" for this page's own wherever it falls (another
 // device of the person marks its own), else the day and time it was last used; nothing wider than the window. A row's
 // sheet says how it signed in (its provider's title), since when and when last used, and ends it (End for another's,
-// its row going live; Sign out for this browser's). A Sign out clicked twice while its answer is on its way sends one
-// request, and its failure shows in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// its row going live; Sign out for this browser's). On page stand-ins (`me-page.stand-ins.test.tsx`): an owner marked
+// in the head once, a member not at all, and a Sign out clicked twice while its answer is on its way sending one
+// request, its failure in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { chromePage, ERROR_TEXT, ownerPage, SIGN_OUT_FAILED } from "./chrome-page.ts";
+import { chromePage } from "./chrome-page.ts";
 
 /** The listed sign-ins: each row's name, whether it is this browser's, its end, and whether it fits the window. */
 const ROWS = `[...document.querySelectorAll("[data-sign-in]")].map((row) => {
@@ -152,46 +153,6 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 			);
 			// The sign-ins stay below them.
 			await page.browser.wait(`document.querySelector("[data-sign-in]") !== null`);
-		});
-	});
-
-	it("marks an owner in the head, once; a member not at all", async () => {
-		await ownerPage([], { viewport: DESKTOP }, async (page) => {
-			await page.open("/me");
-			await page.browser.wait(`document.querySelector("[data-me] [data-me-owner]")?.textContent === "Owner"`);
-			// Their details show their groups, no second Owner.
-			await page.browser.wait(`document.querySelector("[data-things-person-groups]") !== null`);
-			const owners = `[...document.querySelectorAll("[data-me] *")]
-				.filter((e) => e.children.length === 0 && e.textContent === "Owner").length`;
-			assert.equal(await page.browser.evaluate(owners), 1);
-		});
-		await chromePage("anna", async (page) => {
-			await page.open("/me");
-			await page.browser.wait(`document.querySelector("[data-things-person-groups]") !== null`);
-			assert.equal(await page.browser.evaluate(`document.querySelector("[data-me-owner]")`), null);
-		});
-	});
-
-	// Astra, ERNDL-1271 round 1: a second click while the first is on its way.
-	it("sends one sign-out for two clicks while its answer is on its way, and shows its failure", async () => {
-		await chromePage("anna", async (page) => {
-			await page.open("/me");
-			await page.browser.wait(`document.querySelector("[data-this-browser]") !== null`);
-			await page.browser.click("[data-this-browser]");
-			await page.browser.wait(`document.querySelector("[data-sign-in-out]") !== null`);
-			await page.browser.evaluate(`(() => {
-				const real = window.fetch;
-				window.sent = 0;
-				window.fetch = (input, init) =>
-					String(input).endsWith("/_p4/sign-out")
-						? (window.sent += 1, new Promise((answer) => { window.answer = () => answer(new Response(null, { status: 500 })); }))
-						: real(input, init);
-			})()`);
-			await page.browser.click("[data-sign-in-out]");
-			await page.browser.wait(`window.sent === 1 && document.querySelector("[data-sign-in-out]").disabled`);
-			await page.browser.evaluate(`document.querySelector("[data-sign-in-out]").click(); window.answer()`);
-			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
-			assert.equal(await page.browser.evaluate("window.sent"), 1);
 		});
 	});
 });
