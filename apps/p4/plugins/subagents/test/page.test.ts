@@ -120,10 +120,8 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					await browser.click(`${host.root} [data-subagents-chip="reviewer"]`);
 					await browser.wait(shown(`${host.header} [data-subagent-title="${reviewer}"]`));
 					await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
-					assert.equal(
-						await browser.evaluate(`document.querySelector("[data-subagent-name]").textContent`),
-						"reviewer",
-					);
+					// The name comes with its conversation's choice, which may answer after the title shows.
+					await browser.wait(`document.querySelector("[data-subagent-name]")?.textContent === "reviewer"`);
 					await browser.wait(
 						`document.querySelector("${host.root} [data-transcript]")?.textContent.includes("Found 3 issues in auth.ts.")`,
 					);
@@ -145,10 +143,17 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 						true,
 						"its instructions, as written",
 					);
-					assert.equal(
-						await browser.evaluate(`document.querySelector("${host.root} [data-subagents-bar]") === null`),
-						true,
+					// The bar stays, its pill selected, Main not.
+					await browser.wait(
+						`document.querySelector('${host.root} [data-subagents-chip="reviewer"]')?.hasAttribute("data-selected")`,
 					);
+					assert.equal(
+						await browser.evaluate(
+							`document.querySelector("${host.root} [data-subagents-main]").hasAttribute("data-selected")`,
+						),
+						false,
+					);
+					await browser.screenshot(`${SHOTS}/subagents-bar-in-subagent-${look}.png`);
 					assert.equal((await browser.history()).index, before + 1);
 					// Back: the main conversation again.
 					await browser.back();
@@ -304,7 +309,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				// One line, in the transcript's dock: no taller than a chip's line, its start the composer's field's.
 				const line = await browser.evaluate<{ bar: number; chip: number; left: number; field: number }>(`(() => {
 					const bar = document.querySelector("[data-subagents-bar]").getBoundingClientRect();
-					const chip = document.querySelector("[data-subagents-chip]").getBoundingClientRect();
+					const chip = document.querySelector("[data-subagents-main]").getBoundingClientRect();
 					const field = document.querySelector("${host.root} [data-composer-field]").getBoundingClientRect();
 					return { bar: bar.height, chip: chip.height, left: chip.left, field: field.left };
 				})()`);
@@ -373,6 +378,12 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				// A row opens its subagent's transcript in place.
 				await browser.click('[data-subagents-list] [data-subagents-row="agent-39"] button');
 				await browser.wait(shown(`${host.header} [data-subagent-title="${made[38]}"]`));
+				// Its pill is selected; cut, "+N" is selected in its stead.
+				await browser.wait(`(() => {
+					const pill = document.querySelector('[data-subagents-chip="agent-39"]');
+					const holder = pill.hasAttribute("data-cut") ? document.querySelector("[data-subagents-hidden]") : pill;
+					return holder.hasAttribute("data-selected") && !document.querySelector("[data-subagents-main]").hasAttribute("data-selected");
+				})()`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -577,6 +588,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					`(() => { const input = [...document.querySelectorAll('${host.root} [data-row-key^="e:"]')].find((e) => e.textContent.includes("${asked}")); return input === undefined ? undefined : [...document.querySelectorAll('${host.root} [data-transcript-results] [data-subagent-card-open="helper"]')].find((e) => input.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING); })()`;
 				for (const asked of ["Send the helper more", "Spawn another helper"])
 					await browser.wait(`${card(asked)} !== undefined`);
+				await browser.screenshot(`${SHOTS}/subagents-call-results.png`);
 				const opened = async (asked: string, conversation: string) => {
 					await browser.evaluate(`(${card(asked)}.click(), true)`);
 					await browser.wait(`location.pathname.endsWith("~c/${conversation}")`);

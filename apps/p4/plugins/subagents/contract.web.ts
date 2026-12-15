@@ -9,13 +9,16 @@ import { plugin } from "@earendil-works/p4/v1/web";
 const subagentsWeb = plugin("pi.subagents");
 
 /**
- * The bar above the main conversation's composer while the session has subagents not archived: a pill per subagent
- * (working first, its status mark and name; a press opens it), and "+N" for those that don't fit, which opens their
- * list in a popover (Main, each subagent's state, model, fork and last activity, Archive, the archived ones behind a
- * fold). A row opens its transcript through the host's `useOpenConversation`. Nothing
- * while there are none.
+ * The bar above the composer of the conversation shown (`conversation`, the main one's or a subagent's) while the
+ * session has subagents not archived: "Main", then a pill per subagent (working first, its status mark and name), the
+ * shown conversation's pill selected; a press opens it. "+N" for those that don't fit opens their list in a popover
+ * (Main, each subagent's state, model, fork and last activity, Archive, the archived ones behind a fold). A pill or a
+ * row opens its transcript through the host's `useOpenConversation`. Nothing while there are none.
  */
-export const SubagentsBar = subagentsWeb.component<{ readonly session: SessionId }>("bar");
+export const SubagentsBar = subagentsWeb.component<{
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+}>("bar");
 
 /**
  * The title of a session view bound to a subagent's conversation, a breadcrumb: back to the main conversation (the

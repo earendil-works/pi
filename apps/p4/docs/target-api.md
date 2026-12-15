@@ -3172,14 +3172,17 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
 - **On the page**, all read from A on the server (never waking the worker), in the session's own
   view and the coding app's frame alike, each of which places the subagents plugin's tokens and provides its
   conversation opener (section 18, `OpenConversationProvider`):
-  - **The bar** (`SubagentsBar`), one quiet line in the composer's own column right above the main conversation's
-    composer while the session has subagents not archived (nothing otherwise: an archived one is the agents' to restore
-    when a person asks): a pill per subagent, the working ones first and then by last activity, its status mark before
-    its name while it works or failed (an idle one has none, no empty slot), a press opening it; as many as fit the line
-    on a desktop and "+N" for the rest, which opens the list in a popover above the bar, as high as the room above it
-    (never over the composer); sideways scrolling pills on a phone; no count, no other button (with every pill shown the
-    list isn't reached from the bar: the agents list and restore subagents); it reads A's `subagents` alone, so the main
-    conversation's activity renders none of it. The list:
+  - **The bar** (`SubagentsBar { session, conversation }`), one quiet line in the composer's own column right above
+    the composer of the conversation shown, the main one's and a subagent's alike (the way between them stays where it
+    was), while the session has subagents not archived (nothing otherwise: an archived one is the agents' to restore
+    when a person asks): Main first, then a pill per subagent, the working ones first and then by last activity, its
+    status mark before its name while it works or failed (an idle one has none, no empty slot), a press opening it; the
+    shown conversation's pill selected (Elanor's chip selection, `aria-current`; none while an archived subagent shows);
+    as many as fit the line on a desktop and "+N" for the rest (Main never among them), which opens the list in a
+    popover above the bar, as high as the room above it (never over the composer), and is selected in place of a cut
+    pill whose conversation shows; sideways scrolling pills on a phone; no count, no other button (with every pill
+    shown the list isn't reached from the bar: the agents list and restore subagents); it reads A's `subagents` and
+    `main` alone, so the main conversation's activity renders none of it. The list:
     Main pinned on top, then the subagents, the running ones first, then by last activity, newest first; past eight a
     name filter on top (about the rows that fit without scrolling above a laptop's composer); one compact line a row:
     its status mark, name (⑂ when forked), model, what it does (starting before its worker first reported it, thinking,
@@ -3203,8 +3206,9 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   - **Their messages in the main transcript** are messages under their sender line (a press on it opens the
     subagent's view, an archived one's too), their words agent output: drawn as Markdown, as an answer's, cut at
     about four lines under Show more; the main agent's messages to a subagent show
-    as written in its transcript (by the author's `main`, as written). The `subagent` tool's card names the subagent a call is about; the name opens its
-    transcript.
+    as written in its transcript (by the author's `main`, as written). The `subagent` tool's card says what a call did to which subagent, its verb and
+    the subagent's chip (a robot and its name: "Messaged [helper]"); the chip opens the transcript of the conversation
+    the call resolved.
 
 ### The session's row facts
 

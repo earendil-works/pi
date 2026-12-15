@@ -1,10 +1,10 @@
 /* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, one quiet line
- * in the transcript's dock above the composer, in the composer footer's type and muted colour: a pill per subagent
- * (cut on a desktop, "+N" after them opening the list; scrolling sideways on a phone); the list in its popover above
- * the bar (as high as the room above, its rows scrolling under the filter), a compact row per conversation (the open
- * button over the mark, the name, the model, the state and the last activity; ⋯ after it), the archived fold; a
- * subagent's breadcrumb (‹, the session › the subagent, ⋯); a card's subagent name. Rows are at least the phone's
- * touch height. Elanor's tokens only. */
+ * in the transcript's dock above the composer, in the composer footer's type and muted colour: "Main" and a pill per
+ * subagent, the shown one's selected (cut on a desktop, "+N" after them opening the list; scrolling sideways on a
+ * phone); the list in its popover above the bar (as high as the room above, its rows scrolling under the filter), a
+ * compact row per conversation (the open button over the mark, the name, the model, the state and the last activity;
+ * ⋯ after it), the archived fold; a subagent's breadcrumb (‹, the session › the subagent, ⋯); a call's result (its
+ * verb, the subagent's chip). Rows are at least the phone's touch height. Elanor's tokens only. */
 
 /*
  * The bar starts where the composer's field starts: it hangs out of the dock with the field
@@ -65,10 +65,15 @@
 	color: var(--semantic-color-text-primary);
 }
 
+/* The shown subagent is among the cut ones: "+N" takes the selected chip's fill (Elanor's `[data-selected]`). */
+.more[data-selected] {
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-primary);
+}
+
 .more:focus-visible,
 .open:focus-visible,
-.fold:focus-visible,
-.cardName:focus-visible {
+.fold:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
 	outline-offset: var(--semantic-dimension-border-width-focus-ring);
 }
@@ -255,18 +260,15 @@
 	text-overflow: ellipsis;
 }
 
-.cardName {
-	border: 0;
-	padding: 0;
-	background: none;
-	color: var(--semantic-color-text-link);
-	font: inherit;
-	cursor: pointer;
-}
-
-span.cardName {
-	color: inherit;
-	cursor: auto;
+/* A call's result: its verb in the secondary colour, then the subagent's chip, on one line that wraps when narrow. */
+.cardResult {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .refused {

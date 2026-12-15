@@ -123,7 +123,7 @@ main conversation's row or a registered subagent's (a whole report built before 
 included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tool and its
 tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the bar and list (`SubagentsBar`) and a
 subagent's breadcrumb (`SubagentTitle`), which a host of the session's conversations places (the session's own view, the
-coding app's frame), read from A's lists as the page holds them (`useSessionAgent(session, ["subagents"])`; the
+coding app's frame), read from A's lists as the page holds them (`useSessionAgent(session, ["subagents", "main"])`; the
 archived fold holds `archivedSubagents` only while open), a subagent's breadcrumb and composer from its own
 `ConversationChoice` (its name, model choice and whether it is archived, by key). The host binds its session view to a subagent's conversation
 (`~c/<conversation>`: in the coding app its header, its own area and its composer; header items and side entries get

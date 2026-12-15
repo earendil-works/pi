@@ -206,7 +206,10 @@ function FrameBody({
 						session={session}
 					/>
 					<TranscriptDock>
-						{main !== undefined && !subagent ? <SubagentsBar session={session} /> : null}
+						{/* In a subagent's view too: the way to the main conversation and the others stays where it was. */}
+						{main !== undefined && shown !== undefined ? (
+							<SubagentsBar conversation={shown} session={session} />
+						) : null}
 						{/* Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
 						{writes && shown !== undefined ? (
 							<SessionComposer conversation={shown} key={shown} ref={composer} session={session} />

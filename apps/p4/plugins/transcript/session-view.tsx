@@ -84,7 +84,10 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<readonly 
 						onPickModel={writes ? () => composer.current?.pickModel() : undefined}
 					/>
 					<TranscriptDock>
-						{main !== undefined && !subagent ? <SubagentsBar session={session} /> : null}
+						{/* In a subagent's view too: the way to the main conversation and the others stays where it was. */}
+						{main !== undefined && shown !== undefined ? (
+							<SubagentsBar conversation={shown} session={session} />
+						) : null}
 						{/* Whichever composer `Components` has, only for a reader who may write: a swapped one gates nothing
 						itself. Keyed by its conversation: what one composer showed (a pick, a refusal) never shows in another's. */}
 						{writes && shown !== undefined ? (

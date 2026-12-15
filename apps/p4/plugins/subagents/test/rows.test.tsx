@@ -1,7 +1,7 @@
 // The subagents' list rows and bar pills (`agent-list.tsx`, `subagents-bar.tsx`) on page stand-ins, with 20
 // subagents: one subagent starting renders its row and its pill alone; the main conversation starting renders the main
-// row alone, no subagent's row or pill (the bar reads A's subagents list alone), nor the bar itself; a subagent's
-// breadcrumb (`subagent-title.tsx`, its own `ConversationChoice`) renders not at another subagent's activity, nor
+// row alone, no subagent's row or pill (the bar reads A's subagents list alone), nor the bar itself; showing another
+// conversation selects its pill and renders the two pills whose selection changed alone; a subagent's breadcrumb (`subagent-title.tsx`, its own `ConversationChoice`) renders not at another subagent's activity, nor
 // its reader at the main conversation's (it holds A with no member read).
 
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import { AgentKind, type ConversationInfo, SessionWorkspace } from "@earendil-wo
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { useState } from "react";
 import { type AgentLists, agentOf, agentsStandIn, withSubagents } from "../../../test/agent-stand-in.ts";
 import { sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { AgentList } from "../agent-list.tsx";
@@ -25,6 +26,17 @@ const main = ROOT_CONVERSATION;
 const first = ids.conversation("2");
 
 const NO_OPEN = () => {};
+
+/** The bar showing the main conversation, and a button that shows the first subagent's instead. */
+function Switching() {
+	const [shown, show] = useState(main);
+	return (
+		<>
+			<button data-test-show="" onClick={() => show(first)} type="button" />
+			<SubagentsBarView conversation={shown} session={sessionOf(session)} />
+		</>
+	);
+}
 
 /** The list as the bar opens it. */
 function Listed() {
@@ -68,7 +80,7 @@ describe("the subagents' rows and pills", () => {
 		page.render(
 			<>
 				<Listed />
-				<SubagentsBarView session={sessionOf(session)} />
+				<SubagentsBarView conversation={main} session={sessionOf(session)} />
 			</>,
 		);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-subagents-row]").length, 21));
@@ -104,7 +116,7 @@ describe("the subagents' rows and pills", () => {
 		page.render(
 			<>
 				<Listed />
-				<SubagentsBarView session={sessionOf(session)} />
+				<SubagentsBarView conversation={main} session={sessionOf(session)} />
 				<SubagentTitleView conversation={first} session={sessionOf(session)} />
 			</>,
 		);
@@ -129,6 +141,23 @@ describe("the subagents' rows and pills", () => {
 			SubagentTitleView: 0,
 			Crumb: 0,
 		});
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("showing a subagent selects its pill and renders that pill alone", async () => {
+		page.render(<Switching />);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-subagents-chip]").length, 20));
+		const selected = () =>
+			[...document.querySelectorAll<HTMLElement>("[data-subagents-bar] [data-selected]")].map(
+				(element) => element.dataset.subagentsChip ?? "main",
+			);
+		await waitFor(() => assert.deepEqual(selected(), ["main"], "Main while the main conversation shows"));
+		assert.equal(document.querySelector("[data-subagents-main]")?.getAttribute("aria-current"), "true");
+		page.rendered("SubagentChip");
+		await page.user.click(document.querySelector<HTMLElement>("[data-test-show]")!);
+		await waitFor(() => assert.deepEqual(selected(), ["agent-1"], "its pill alone"));
+		assert.equal(document.querySelector("[data-subagents-main]")?.getAttribute("aria-current"), null);
+		assert.deepEqual(page.rendered("SubagentChip"), [first], "the pill whose selection changed alone");
 		assert.deepEqual(page.errors, []);
 	});
 

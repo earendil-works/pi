@@ -112,11 +112,28 @@ describe("subagents on the page, on stand-ins", () => {
 				document.querySelector(`${host.root} [data-transcript-agent-output]`) === null,
 				"its instructions, as written",
 			);
-			assert.ok(document.querySelector(`${host.root} [data-subagents-bar]`) === null, "no bar");
-			// Back: the main conversation again.
+			// The bar stays: its pill selected (Elanor's chip selection, and the current one to a screen reader), Main not.
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector(`${host.root} [data-subagents-chip="reviewer"]`)?.getAttribute("aria-current"),
+					"true",
+					"its pill is the current one",
+				),
+			);
+			assert.ok(document.querySelector(`${host.root} [data-subagents-chip="reviewer"][data-selected]`) !== null);
+			assert.ok(document.querySelector(`${host.root} [data-subagents-main][data-selected]`) === null, "Main not");
+			// Back: the main conversation again, Main selected.
 			page.back();
 			await gone(`${host.header} [data-subagent-title]`);
-			await present(`${host.root} [data-subagents-bar]`);
+			await present(`${host.root} [data-subagents-main][data-selected]`);
+			assert.ok(document.querySelector(`${host.root} [data-subagents-chip][data-selected]`) === null, "no pill");
+			// Main in the bar goes back as ‹ does: back to the entry it came from.
+			await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
+			await present(`${host.header} [data-subagent-title="${reviewer}"]`);
+			await page.user.click(await present(`${host.root} [data-subagents-main]`));
+			await gone(`${host.header} [data-subagent-title]`);
+			assert.ok(!page.history.url.includes("~c"), "Main: the main one's address");
+			assert.equal(page.history.index, index, "Main: back to the entry it came from");
 			// ‹ in its header goes back the same way.
 			await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
 			await page.user.click(await present(`${host.header} [data-subagent-back]`));
@@ -181,12 +198,18 @@ describe("subagents on the page, on stand-ins", () => {
 		agent.archive(first);
 		const second = await subagent("helper");
 		await call({ action: "spawn", name: "helper", task: "Check the logs again" }, second);
-		// Each call's result row names helper (a button where the result kept the conversation it resolved).
+		// Each call's result row says what it did to helper, its chip a button where the result kept the conversation it
+		// resolved.
 		const results = () =>
 			[...document.querySelectorAll<HTMLElement>(`${host.root} [data-transcript-results]`)].filter(
-				(row) => row.textContent === "helper",
+				(row) => row.querySelector('[data-subagent-card="helper"]') !== null,
 			);
 		await waitFor(() => assert.equal(results().length, 3, "each call's result names helper"));
+		assert.deepEqual(
+			results().map((row) => row.textContent),
+			["Started subagenthelper", "Messagedhelper", "Started subagenthelper"],
+			"each with its verb",
+		);
 		for (const [at, conversation] of [first, first, second].entries()) {
 			await waitFor(() => assert.equal(results().length, 3, "back on the main conversation"));
 			const row = results()[at]!;

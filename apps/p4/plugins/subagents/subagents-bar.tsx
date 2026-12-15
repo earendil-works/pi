@@ -1,7 +1,9 @@
-// The subagents' bar (`SubagentsBar`, target §9): a pill per subagent above the main conversation's composer.
-// Nothing at all when every subagent is archived: an archived one is the agents' to restore when a person asks. It
-// reads A's subagents list alone (`agents.ts`), so the main conversation's activity renders none of it. All of it is
-// A's, read on the server: the bar never wakes the session's worker.
+// The subagents' bar (`SubagentsBar`, target §9): "Main" and a pill per subagent above the composer of the conversation
+// shown, in the main conversation's view and in a subagent's alike, so the way between them stays where it was; the
+// shown one's pill is selected (Elanor's chip selection). Nothing at all when every subagent is archived: an archived
+// one is the agents' to restore when a person asks. It reads A's subagents list and which conversation is main alone
+// (`agents.ts`), so the main conversation's activity renders none of it. All of it is A's, read on the server: the bar
+// never wakes the session's worker.
 
 import { Chip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -16,39 +18,92 @@ import { byWork } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
 
-/** The bar and its list for `session` (see the file's head). */
-export function SubagentsBarView({ session }: { readonly session: SessionId }) {
-	const hold = useSessionAgent(session, SUBAGENTS);
+/** The bar and its list for `session`, `conversation` the one shown (see the file's head). */
+export function SubagentsBarView({
+	session,
+	conversation,
+}: {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+}) {
+	const hold = useSessionAgent(session, BAR_READ);
 	const rows = hold.kind === "ready" ? hold.held.data.subagents.rows : undefined;
 	// Sorted once per change of A's list (the main conversation's activity changes none of it).
 	const ordered = useMemo(() => (rows === undefined ? undefined : byWork(rows)), [rows]);
-	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), or has no subagents.
-	if (ordered === undefined || ordered.length === 0) return null;
-	return <Bar ordered={ordered} session={session} />;
+	const main = hold.kind === "ready" ? hold.held.data.main : null;
+	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), has no main
+	// conversation yet, or has no subagents.
+	if (main === null || ordered === undefined || ordered.length === 0) return null;
+	return <Bar main={main} ordered={ordered} session={session} shown={conversation} />;
 }
 
-/** What the bar reads of A: its subagents not archived. */
-const SUBAGENTS = ["subagents"] as const;
+/** What the bar reads of A: its subagents not archived and which conversation is main. */
+const BAR_READ = ["subagents", "main"] as const;
 
-/** The bar of a session with subagents not archived (`ordered`, in the page's order). */
-function Bar({ session, ordered }: { readonly session: SessionId; readonly ordered: readonly SubagentRow[] }) {
+/**
+ * The bar of a session with subagents not archived (`ordered`, in the page's order), `shown` the conversation shown.
+ * "Main" stays out of the measured line: no "+N" ever hides the way back.
+ */
+function Bar({
+	session,
+	ordered,
+	main,
+	shown,
+}: {
+	readonly session: SessionId;
+	readonly ordered: readonly SubagentRow[];
+	readonly main: ConversationKey;
+	readonly shown: ConversationKey;
+}) {
+	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const open = useOpenConversation();
 	// One array per change of A's list: the pills are measured again only then.
 	const pills = useRef<HTMLDivElement>(null);
 	const fit = useFitting(pills, ordered, narrow);
 	const hidden = ordered.length - fit;
+	// The shown subagent among the cut ones: "+N" is selected in its stead.
+	const shownAt = ordered.findIndex((row) => row.conversation === shown);
 	return (
 		<div className={styles.bar} data-subagents-bar="">
+			<Chip.Root
+				className={styles.chip}
+				data-subagents-main=""
+				render={<button {...selection(shown === main)} onClick={() => open?.(main)} type="button" />}
+				variant="soft"
+			>
+				<Chip.Label>{t("main")}</Chip.Label>
+			</Chip.Root>
 			<div className={styles.chips} data-subagents-chips="" ref={pills}>
 				{ordered.map((row, at) => (
-					<SubagentChip key={row.conversation} name={row.name} onOpen={open} row={row} shown={at < fit} />
+					<SubagentChip
+						key={row.conversation}
+						name={row.name}
+						onOpen={open}
+						row={row}
+						selected={at === shownAt}
+						shown={at < fit}
+					/>
 				))}
-				{hidden > 0 ? <More hidden={hidden} open={open} session={session} /> : null}
+				{hidden > 0 ? <More hidden={hidden} open={open} selected={shownAt >= fit} session={session} /> : null}
 			</div>
 		</div>
 	);
 }
+
+/**
+ * The attributes of a pill for the conversation shown (`selected`): Elanor's chip selection look (`data-selected`,
+ * the information fill) and `aria-current`, so a screen reader says which one is shown; none for the others. A chip
+ * takes them on its rendered element: `Chip.Root` sets its own `data-selected` from a composer's selection alone, and
+ * the rendered element's props win over it.
+ */
+function selection(selected: boolean): { readonly "data-selected"?: ""; readonly "aria-current"?: "true" } {
+	return selected ? SELECTED : NOT_SELECTED;
+}
+
+const SELECTED = { "data-selected": "", "aria-current": "true" } as const;
+
+const NOT_SELECTED = {} as const;
 
 /**
  * "+N" and the list it opens: its own popup, so whether the list is open lives only while "+N" shows (gone with it,
@@ -57,10 +112,12 @@ function Bar({ session, ordered }: { readonly session: SessionId; readonly order
 function More({
 	session,
 	hidden,
+	selected,
 	open,
 }: {
 	readonly session: SessionId;
 	readonly hidden: number;
+	readonly selected: boolean;
 	readonly open: OpenConversation | undefined;
 }) {
 	const { t } = useMessages(messages);
@@ -84,6 +141,7 @@ function More({
 					<button
 						aria-label={t("moreSubagents", hidden)}
 						className={styles.more}
+						{...selection(selected)}
 						data-subagents-hidden={hidden}
 						type="button"
 					/>
@@ -104,17 +162,20 @@ function More({
 }
 
 /**
- * A subagent's pill: its status mark before its name while it works or failed, a press opening it; `shown` while it
- * fits the line (else cut, out of the tab order). A memo: a pill renders only when its row, name or place changes.
+ * A subagent's pill: its status mark before its name while it works or failed, a press opening it; `selected` while
+ * its conversation is shown; `shown` while it fits the line (else cut, out of the tab order). A memo: a pill renders
+ * only when its row, name, selection or place changes.
  */
 const SubagentChip = memo(function SubagentChip({
 	name,
 	row,
+	selected,
 	shown,
 	onOpen,
 }: {
 	readonly name: string;
 	readonly row: SubagentRow;
+	readonly selected: boolean;
 	readonly shown: boolean;
 	readonly onOpen: OpenConversation | undefined;
 }) {
@@ -125,7 +186,14 @@ const SubagentChip = memo(function SubagentChip({
 			data-cut={shown ? undefined : ""}
 			data-subagents-chip={name}
 			data-subagents-chip-state={row.run.kind}
-			render={<button onClick={() => onOpen?.(row.conversation)} tabIndex={shown ? 0 : -1} type="button" />}
+			render={
+				<button
+					{...selection(selected)}
+					onClick={() => onOpen?.(row.conversation)}
+					tabIndex={shown ? 0 : -1}
+					type="button"
+				/>
+			}
 			variant="soft"
 		>
 			{/* An idle one has no mark: no empty slot before its name. */}
