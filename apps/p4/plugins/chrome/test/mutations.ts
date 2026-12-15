@@ -84,8 +84,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the person's own modal route names a browser named neither in the reader's language",
 		file: `${C}/me-sign-ins.tsx`,
-		find: '\t\t\tlabel={row.label === "" ? t("aBrowser") : row.label}',
-		replace: "\t\t\tlabel={row.label}",
+		find: '\t\t\tlabel={<span data-sign-in-name="">{row.label === "" ? t("aBrowser") : row.label}</span>}',
+		replace: '\t\t\tlabel={<span data-sign-in-name="">{row.label}</span>}',
 		tests: [`${C}/test/me-modal-route.test.ts`],
 	},
 	{
