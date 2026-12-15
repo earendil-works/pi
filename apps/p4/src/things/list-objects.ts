@@ -53,7 +53,15 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { ArchivedSource } from "./archived-lists.ts";
 import { callerOfKey, callerOfPrincipal } from "./callers.ts";
-import { type AccessHandle, AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
+import {
+	type AccessHandle,
+	AccessHandles,
+	attachToWorld,
+	Gives,
+	heldIdOf,
+	OnPath,
+	ThingsStore,
+} from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import {
 	type AgentPickRow,
@@ -304,7 +312,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 			list: self.list("rows", self.get(ThingRows, { workspace, callerKey: callerKey(principal), kind, from }).rows)
 				.value,
 		}),
-		{ admit: admitPresent },
+		{ admit: admitPresentOrPi },
 	);
 	host.serve(
 		ManagedThingsList,
@@ -742,6 +750,21 @@ function admitPresent(
 ): Watchable<Admission<Present>> {
 	const gives = self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
 	return self.derive([gives], ([answers]) => (answers[workspace] === undefined ? DENIED : PRESENT));
+}
+
+/**
+ * `ThingsList`'s admission: `admitPresent`'s, where `""` (`PI_WORKSPACE`) is Pi, whatever its id, as `Workspace`'s
+ * (the World resolves it for `Gives`, whose answer is keyed by Pi's id, and files the list's rows at Pi's).
+ */
+function admitPresentOrPi(
+	{ workspace }: { readonly workspace: WorkspaceId },
+	principal: P4Principal,
+	self: AdmitSelf,
+): Watchable<Admission<Present>> {
+	const gives = self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
+	return self.derive([heldIdOf(workspace, self), gives], ([id, answers]) =>
+		answers[id] === undefined ? DENIED : PRESENT,
+	);
 }
 
 /**

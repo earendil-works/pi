@@ -1321,13 +1321,18 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined> {
 		if (!this.open) return undefined;
-		// A Pi-wide list names Pi by `PI_WORKSPACE`: filed at Pi's own id.
+		// A Pi-wide list names Pi by `PI_WORKSPACE`, as a things list may (`ThingsList` of `""`, `Workspace`'s alias):
+		// filed at Pi's own id.
 		const piWide =
 			source.list === "allLinks" ||
 			source.list === "allGroups" ||
 			source.list === "allPeople" ||
 			source.list === "personRoles";
-		const filed = piWide ? { ...source, workspace: this.pi } : source;
+		const filed = piWide
+			? { ...source, workspace: this.pi }
+			: source.list === "things"
+				? { ...source, workspace: this.#resolved(source.workspace) }
+				: source;
 		const list = this.#fileList(new RowsSource(rowsSpecOf(this.listReads(), filed), observer));
 		if (source.list === "picker") this.#pickers.set(list, source.purpose);
 		if (source.list === "agents") this.#pickers.set(list, "agents");
@@ -2258,7 +2263,7 @@ export class World {
 		return this.#pi;
 	}
 
-	/** The workspace `workspace` names for `Workspace`'s sources: itself, or Pi for `""` (`PI_WORKSPACE`). */
+	/** The workspace `workspace` names for `Workspace`'s and `ThingsList`'s sources: itself, or Pi for `""` (`PI_WORKSPACE`). */
 	#resolved(workspace: WorkspaceId): WorkspaceId {
 		return workspace === "" ? this.pi : workspace;
 	}

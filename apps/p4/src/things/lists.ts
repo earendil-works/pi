@@ -421,7 +421,8 @@ const From = oneOf("", "here", "above");
  * Things living in `workspace` or coming down to it, that the caller is let in on (target §14, `useThings`), nearest
  * last as the World keeps them (the direction of the harness's held things): those coming down from the farthest
  * workspace above first, then down the path, those living here last, ties by key (the page sorts them by name to show
- * them).
+ * them). `workspace` `""` (`PI_WORKSPACE`) is Pi, whatever its id, as `Workspace`'s: a page lists Pi's things with its
+ * first holds, before Pi's id answers.
  */
 export const ThingsList = thingsPlugin.remote("things-list", {
 	version: 2,

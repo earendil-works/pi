@@ -7141,9 +7141,31 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a workspace's address holds its Workspace beside Locate (in a browser)",
 		file: "src/things/page-view.ts",
-		find: "useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, askedRead ?? NO_READ);",
+		find: "useCarriedHeld(Workspace, place === undefined ? undefined : { workspace: place }, askedRead ?? NO_READ);",
 		replace: "",
 		tests: ["test/open-request-waves.test.ts"],
+	},
+	{
+		rule: "a thing's address holds its workspace with the first holds, for its view's commands (in a browser)",
+		file: "src/things/page-view.ts",
+		find: "const place = target !== undefined && !rejected && !appDraws(route) ? target.workspace : undefined;",
+		replace:
+			'const place = target?.kind === "workspace" && !rejected && !appDraws(route) ? target.workspace : undefined;',
+		tests: ["test/open-request-waves.test.ts"],
+	},
+	{
+		rule: 'the World files a things list of `""` at Pi\'s id',
+		file: "src/things/world.ts",
+		find: "? { ...source, workspace: this.#resolved(source.workspace) }",
+		replace: "? source",
+		tests: ["test/things/list-objects.test.ts"],
+	},
+	{
+		rule: 'a things list of `""` admits one present in Pi',
+		file: "src/things/list-objects.ts",
+		find: "{ admit: admitPresentOrPi }",
+		replace: "{ admit: admitPresent }",
+		tests: ["test/things/list-objects.test.ts"],
 	},
 	{
 		rule: "ERNDL-1476: the group page's hold names its members",
@@ -7208,8 +7230,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an address's workspace view's read set goes with the workspace's first hold",
 		file: "src/things/page-view.ts",
-		find: "useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, askedRead ?? NO_READ);",
-		replace: "useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, NO_READ);",
+		find: "useCarriedHeld(Workspace, place === undefined ? undefined : { workspace: place }, askedRead ?? NO_READ);",
+		replace: "useCarriedHeld(Workspace, place === undefined ? undefined : { workspace: place }, NO_READ);",
 		tests: ["test/things/views.test.tsx"],
 		fails: "its children came with the hold",
 	},

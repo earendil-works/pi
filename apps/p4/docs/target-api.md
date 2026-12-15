@@ -266,10 +266,10 @@ name, in `/v1`:
   and its parser, `plugin(...)`'s `thing`, `workspace`, `interface` and `kindName` (`Kind.name`, a
   `KindName`), the page's address parser, `plugin(...)`'s `view` and `app` (`ViewId`), `epochNow()` (the clock;
   `epochPlus(at, ms)` a time and a span, `epochOf(ms)` an outside library's ms, rounded; `NO_TIME` none), `PI_WORKSPACE`
-  (`""`: Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }`), and in tests `ids` (`/v1/testing`). Everything
-  read back (params, rows, arguments, answers) comes typed through its schema; `idOf(Kind, row)` narrows a mixed row (`{
-  thing, kind }`) to `IdOf<typeof Kind>` by its kind, else `undefined` (for a union of kinds, `IdOfEither<A | B>`:
-  either kind's id, never both).
+  (`""`: Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }`, `ThingsList { workspace: PI_WORKSPACE, ... }`),
+  and in tests `ids` (`/v1/testing`). Everything read back (params, rows, arguments, answers) comes typed through its
+  schema; `idOf(Kind, row)` narrows a mixed row (`{ thing, kind }`) to `IdOf<typeof Kind>` by its kind, else
+  `undefined` (for a union of kinds, `IdOfEither<A | B>`: either kind's id, never both).
 - **New UUID ids are UUIDv7s:** an id the base or a plugin mints as a UUID (a thing's, a workspace's, a person's, a
   group's, an invite's, a plugin's own row id such as a note's, a request id) is `uuidv7()` from `/v1`, Chord's
   generator (`/v1/server` and `/v1/worker` export the same function, in place of pi-ai's); one derived from a key is a
@@ -4193,7 +4193,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | the installed kinds and workspace kinds (each with its plugin, what it implements and the versions the server binds) and every installed interface's owner and history (section 7) | the registries `ThingKinds`, `WorkspaceKinds`, `ThingInterfaces` | `ThingKindsView` | `ThingKindsView` |
 | a caller's things of a kind or of an interface, for another plugin's server code | `thingsSourceOf(self, { workspace, callerKey, kind })` *(reference)* (ERNDL-1427, planned) | | |
 | one thing held as an interface | `thingAs(self, Interface)` (section 7) | | an interface part's `InterfaceHeld` |
-| things living here or coming down, nearest last (filter: `kind`, a kind or an interface token; `from: "here" \| "above"`) | `ThingsList { workspace, kind, from }` | `useThings(workspace, filter)` | a shaping part's held list; a tool: `pi__things__workspace__things` (section 6) |
+| things living here or coming down, nearest last (filter: `kind`, a kind or an interface token; `from: "here" \| "above"`) | `ThingsList { workspace, kind, from }` | `useThings(workspace, filter)` (Pi's: `useThings(PI_WORKSPACE, filter)`, with the page's first holds) | a shaping part's held list; a tool: `pi__things__workspace__things` (section 6) |
 | everything here, bare rows too (the management listing) | | `useManagedThings(workspace, filter)` | |
 | the workspaces right below, and Pi's (the caller's topmost places: Pi's children toward their presence) | `Workspace.children` | `useWorkspace(workspace, ["children"])`, `useWorkspace(PI_WORKSPACE, ["children"])` (Pi), its `held.data.children` | |
 | the archived workspaces below that a restore brings back (the archive list) | | `useArchived(workspace)` | |

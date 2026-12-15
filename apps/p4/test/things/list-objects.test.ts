@@ -26,6 +26,7 @@ import {
 	type Party,
 	type PartyKey,
 	type PersonId,
+	PI_WORKSPACE,
 	type Reference,
 	type Role,
 	type Rung,
@@ -205,6 +206,38 @@ describe("a workspace's things", () => {
 			holding(bob.principal, ThingsList, { workspace: team, kind: NO_KIND, from: "" }, async () => {}),
 			/denied|not/i,
 		);
+	});
+
+	it("lists Pi's things for `\"\"` (`PI_WORKSPACE`) as for Pi's id, live; one only present below is denied", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", pi);
+		const bob = await person("Bob", team);
+		await board(pi, "zebra");
+		await board(team, "Apple");
+		await holding<{ name: string; from: unknown }>(
+			ann.principal,
+			ThingsList,
+			{ workspace: PI_WORKSPACE, kind: NO_KIND, from: "" },
+			async (held, ctx) => {
+				assert.deepEqual(names(held.rows()), ["zebra"]);
+				assert.deepEqual(
+					held.rows().map(({ from }) => from),
+					[null],
+					"living at Pi: its own",
+				);
+				// Filed at Pi's id: a thing made at Pi comes in.
+				await board(pi, "Apricot");
+				await until(held.ref.list, (list) => list.rows.length === 2, within("the new row", ctx));
+				assert.deepEqual(names(held.rows()), ["Apricot", "zebra"]);
+			},
+		);
+		// Inert at Pi (present in Team only): denied, as by Pi's id.
+		for (const workspace of [PI_WORKSPACE, pi])
+			await assert.rejects(
+				holding(bob.principal, ThingsList, { workspace, kind: NO_KIND, from: "" }, async () => {}),
+				/denied|not/i,
+				workspace,
+			);
 	});
 });
 

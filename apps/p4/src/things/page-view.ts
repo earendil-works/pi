@@ -8,7 +8,8 @@
 // rewrites the entry Back or a move went to.
 //
 // A thing's address naming a kind's view holds that view's object while `Locate` loads, rendering nothing, so its hold
-// leaves with Locate's and the view the order confirms finds it held.
+// leaves with Locate's and the view the order confirms finds it held. A target's workspace is held from the first
+// render too (its own object for a workspace; for a thing, a person or a group, the ticks its view's commands read).
 //
 // A target the page already showed that moved is followed to its live path, `?view=`, a registered app's `?app=` and
 // the piece kept (nobody moved the page), also on a Back or Forward to an entry from before the move. One gone for the
@@ -262,10 +263,12 @@ function useDecided(): Decided {
 		(route.kind === "target" && located.kind === "ready" && !real);
 	// A workspace's own object, which the order reads (its kind, its Opens with) and every face of it shows: held from
 	// the first render, with the order's params, so the order finds it held; never where an app will draw it. Where the
-	// address names its view, with what that view reads: its members come with the first answer.
-	const own = target?.kind === "workspace" && !rejected && !appDraws(route);
+	// address names its view, with what that view reads: its members come with the first answer. A thing's (a person's,
+	// a group's) workspace the same way, for the ticks its view's commands read (the things plugin's `TargetCommands`,
+	// mounted with every hosted view): held with the first holds, not in a wave of its own once the view mounts.
+	const place = target !== undefined && !rejected && !appDraws(route) ? target.workspace : undefined;
 	const askedRead = useAskedWorkspaceRead(target?.kind === "workspace" ? view : undefined);
-	useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, askedRead ?? NO_READ);
+	useCarriedHeld(Workspace, place === undefined ? undefined : { workspace: place }, askedRead ?? NO_READ);
 	useHoldAskedView(rejected ? undefined : target, view, pick);
 	return useMemo(() => {
 		const decided = up ?? decide(route, located, real, follows, apps, app, pick);
