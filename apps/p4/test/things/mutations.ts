@@ -2644,7 +2644,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/invite-dialog.tsx",
 		find: "row.shares && faces(row.kind).share",
 		replace: "row.shares",
-		tests: ["plugins/things/test/invite-sheet.test.ts"],
+		tests: ["plugins/things/test/invite-sheet.stand-ins.test.tsx"],
 		fails: "no invite to a configuration thing",
 	},
 	{
