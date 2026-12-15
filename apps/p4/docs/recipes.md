@@ -3059,8 +3059,8 @@ import { messages } from "./messages.ts";
 - An object names what the reader knows: never an id from the arguments.
 - A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
   row of its own right after the script's, drawn by `callDetail`; a top-level call is a card row outside the activity.
-- To react when a call ends while someone watches (not on a reload): `arrived(call, { reader, side })`, once per call
-  that ends without error; the agents' `open` opens its thing for everyone viewing there
+- To react when a call ends while someone watches (not on a reload): `arrived(call, { side })`, once per call
+  that ends without error; the agents' `open` opens its thing on every page showing that transcript
   (`apps/p4/plugins/harness/open-card.tsx`).
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", with the probe's card

@@ -241,7 +241,7 @@ describe("standalone tools' calls", () => {
 		});
 	const listed = (n: number, name: string) => ({ id: n, name, args: "{}", status: "ok" });
 
-	it("puts a settled script's calls of one right after the script, ending its activity, each with its turn", () => {
+	it("puts a settled script's calls of one right after the script, ending its activity", () => {
 		id = 0;
 		const items: TranscriptItem[] = [
 			input(anna),
@@ -257,7 +257,7 @@ describe("standalone tools' calls", () => {
 			["edge", "e:1", "act:e:1", "n:s1/c2", "act:n:s1/c2"],
 		);
 		const nested = rows[3] as Extract<Row, { kind: "nested" }>;
-		assert.deepEqual([nested.call.toolCall, nested.toolCall, nested.call.turn], ["s1", "s1/c2", anna]);
+		assert.deepEqual([nested.call.toolCall, nested.toolCall], ["s1", "s1/c2"]);
 		// Without the tool standalone: one activity, as before.
 		assert.deepEqual(kinds(committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2)), [
 			"edge",
@@ -279,35 +279,6 @@ describe("standalone tools' calls", () => {
 			committedRows(items, new RowCache(), new CallCache(), SHOWN, NO_RESULTS, 2).map((row) => row.key),
 			["edge", "e:1", "act:e:1", "c:o1", "act:c:o1"],
 		);
-	});
-
-	it("knows a turn's author only from an input after a turn's end, never above the loaded entries or a gap", () => {
-		id = 0;
-		const bob = { kind: "person", person: "p2", name: "Bob" };
-		const turnOf = (items: TranscriptItem[]) =>
-			committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2)
-				.flatMap((row) => (row.kind === "activity" ? row.steps : []))
-				.flatMap((step) => (step.kind === "call" ? [(step.call.turn as { name?: string } | undefined)?.name] : []));
-		// A steer by Bob within Anna's turn keeps Anna's; after the answer, Bob's own turn.
-		assert.deepEqual(
-			turnOf([
-				input(anna),
-				assistant([call("c1")], "toolUse"),
-				result("c1"),
-				input(bob),
-				assistant([call("c2")], "toolUse"),
-				result("c2"),
-				assistant([{ type: "text", text: "done" }]),
-				input(bob),
-				assistant([call("c3")], "toolUse"),
-				result("c3"),
-			]),
-			["Anna", "Anna", "Bob"],
-		);
-		// Entries above to load: the first input may be a steer, so unknown until a turn ends.
-		assert.deepEqual(turnOf([{ kind: "earlier" }, input(bob), assistant([call("c4")], "toolUse"), result("c4")]), [
-			undefined,
-		]);
 	});
 
 	it("shows a running script's calls of one in the live tail, keyed as their settled rows", () => {

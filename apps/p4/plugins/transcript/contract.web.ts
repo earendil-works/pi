@@ -13,13 +13,12 @@ import type {
 	JsonObject,
 	JsonValue,
 	MessageData,
-	PersonId,
 	SessionId,
 	TableItem,
 	ThingId,
 } from "@earendil-works/p4/v1";
 import { collect } from "@earendil-works/p4/v1";
-import type { ConversationKey, InputAuthor, Location } from "@earendil-works/p4/v1/harness";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import type { MentionAvailability, MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ImageReference, SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import {
@@ -401,11 +400,6 @@ export type CardCall = {
 	/** The session's id: `useThing(Kind, call.session, thing)` in a card. */
 	readonly session: SessionId;
 	/**
-	 * Who started the turn the call is in: the author of the input that began it, as the loaded entries show it (absent
-	 * while that input lies above them, after a gap, or for a turn no input began).
-	 */
-	readonly turn?: InputAuthor;
-	/**
 	 * A settled script's call: what it acted on, as its tool's `subject()` kept it from the call's final arguments (a file
 	 * tool's `{ path }`, authoritative over `args`, which are the script's request and may be cut); `null` when the
 	 * script's list kept none (a tool without one, a script whose stored list has no subjects). Absent for any other
@@ -531,26 +525,21 @@ export type ToolCard = {
 	/**
 	 * Called once for each call of the tool, top-level or a script's, that ends without error while a transcript of its
 	 * conversation is shown that saw it running: never for calls already over when the transcript came, so a reload
-	 * calls nothing. `reader` is the person reading (none for an agent), `side` the side pane of the session frame
-	 * around the transcript (`useSessionSide`).
+	 * calls nothing. `side` is the side pane of the session frame around the transcript (`useSessionSide`).
 	 */
-	arrived?(
-		call: ArrivedCall,
-		at: { readonly reader: PersonId | undefined; readonly side: SessionSide | undefined },
-	): void;
+	arrived?(call: ArrivedCall, at: { readonly side: SessionSide | undefined }): void;
 };
 
 /**
  * A call that ended while its transcript was shown (`ToolCard.arrived`): its arguments, its last `details()` as the
  * transcript saw them (a script's call may end in the same moment as its script, whose result keeps none: then the
- * last ones seen, or none), and who began its turn (`CardCall.turn`).
+ * last ones seen, or none).
  */
 export type ArrivedCall = {
 	readonly name: string;
 	readonly session: SessionId;
 	readonly args: JsonObject;
 	readonly details: JsonValue | undefined;
-	readonly turn: InputAuthor | undefined;
 };
 
 /** One tool's card, as `ToolCards` keeps it. */
@@ -560,7 +549,7 @@ export type ToolCardEntry = { readonly tool: string; readonly card: ToolCard };
 export const ToolCards = transcriptPlugin.registry<
 	readonly ToolCardEntry[],
 	ReadonlyMap<string, TableItem<ToolCardEntry>>
->("tool-cards", { version: 1 });
+>("tool-cards", { version: 2 });
 
 /** Gives tool `tool`'s calls the card `card` in every transcript. */
 export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {

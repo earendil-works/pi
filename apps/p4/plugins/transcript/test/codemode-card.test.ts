@@ -110,7 +110,6 @@ describe("a real script's result", () => {
 			args: { code },
 			entry: {} as EntryRecord,
 			result,
-			turn: undefined,
 		};
 		return toolCallOf(call, undefined, undefined, message.isError ? "error" : "done", ids.session("s"));
 	}

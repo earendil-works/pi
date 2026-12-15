@@ -83,7 +83,7 @@ function thingPlace(places: ReadonlyMap<ThingId, WorkspaceId>): StandIn {
 }
 
 /**
- * A done `open` of Plan for Anna: with its live details, or (settled in a script) its arguments and turn alone. The
+ * A done `open` of Plan for Anna: with its live details, or (settled in a script) its arguments alone. The
  * details name Plan's home as entries written by an earlier `open` do: the card reads none of it.
  */
 function call(details: boolean, thing: ThingId = plan): ToolCall {
@@ -93,9 +93,7 @@ function call(details: boolean, thing: ThingId = plan): ToolCall {
 		args: { kind: "object", value: { thing } },
 		status: "done",
 		session,
-		...(details
-			? { details: { thing, workspace: p3, to: { person: ids.person("anna"), name: "Anna" } } }
-			: { turn: { kind: "person", person: ids.person("anna"), name: "Anna" } }),
+		...(details ? { details: { thing, workspace: p3, to: { person: ids.person("anna"), name: "Anna" } } } : {}),
 		output: "",
 		images: [],
 		diagnostics: [],

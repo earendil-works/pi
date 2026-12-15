@@ -362,7 +362,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a result whose call isn't loaded is a call of its own",
 		file: `${T}/rows.ts`,
-		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id, turns.author));",
+		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));",
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
 	},

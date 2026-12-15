@@ -22,7 +22,6 @@ const call = (over: Partial<ArrivedCall>): ArrivedCall => ({
 	session: "s1" as SessionId,
 	args: { thing: PLAN },
 	details: { thing: PLAN },
-	turn: undefined,
 	...over,
 });
 

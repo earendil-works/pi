@@ -101,7 +101,6 @@ export function cardCallOf(call: CallRef, status: CallStatus, session: SessionId
 		args: { kind: "object", value: call.args },
 		status,
 		session,
-		...(call.turn === undefined ? {} : { turn: call.turn }),
 	};
 }
 
@@ -234,17 +233,17 @@ function diagnosticsOf(result: EntryRecord): readonly ToolDiagnostic[] {
  */
 const LIVE_NESTED = new WeakMap<LiveNestedSlot, NestedCall>();
 
-/** `slot`'s nested call in `script`'s turn: the one made for it before while the session and turn are the same. */
-function keptNested(slot: LiveNestedSlot, script: Pick<CardCall, "session" | "turn">): NestedCall {
+/** `slot`'s nested call in `script`'s session: the one made for it before while the session is the same. */
+function keptNested(slot: LiveNestedSlot, script: Pick<CardCall, "session">): NestedCall {
 	const kept = LIVE_NESTED.get(slot);
-	if (kept !== undefined && kept.session === script.session && kept.turn === script.turn) return kept;
+	if (kept !== undefined && kept.session === script.session) return kept;
 	const made = liveNested(slot, script);
 	LIVE_NESTED.set(slot, made);
 	return made;
 }
 
-/** A running script's nested call from its slot, in the script's turn (`script`'s session and turn). */
-export function liveNested(slot: LiveNestedSlot, script: Pick<CardCall, "session" | "turn">): NestedCall {
+/** A running script's nested call from its slot, in the script's session (`script`'s). */
+export function liveNested(slot: LiveNestedSlot, script: Pick<CardCall, "session">): NestedCall {
 	const status: CallStatus =
 		slot.summary !== undefined
 			? slot.summary.isError
@@ -258,7 +257,6 @@ export function liveNested(slot: LiveNestedSlot, script: Pick<CardCall, "session
 		args: { kind: "object", value: slot.arguments as JsonObject },
 		status,
 		session: script.session,
-		...(script.turn === undefined ? {} : { turn: script.turn }),
 		toolCall: slot.callId,
 		depth: slot.callId.split("/").length - 1,
 		...(slot.output === undefined ? {} : { output: slot.output }),
@@ -285,17 +283,16 @@ export function nestedToolCall(nested: NestedCall): ToolCall {
 }
 
 /**
- * A settled script's nested call from its result's list, in the script's turn: its arguments whole when their compact
+ * A settled script's nested call from its result's list, in the script's session: its arguments whole when their compact
  * JSON was short enough to keep (most calls), else the cut text; what it acted on as its list kept it (`subject`,
  * `null` when the list kept none).
  */
-function settledNested(listed: ListedCall, parent: string, script: Pick<CardCall, "session" | "turn">): NestedCall {
+function settledNested(listed: ListedCall, parent: string, script: Pick<CardCall, "session">): NestedCall {
 	return {
 		name: listed.name,
 		args: listedArgs(listed.args),
 		status: listed.status === "ok" ? "done" : listed.status,
 		session: script.session,
-		...(script.turn === undefined ? {} : { turn: script.turn }),
 		toolCall: `${parent}/c${listed.id}`,
 		depth: 1,
 		...(listed.error === undefined ? {} : { error: listed.error }),
@@ -353,7 +350,7 @@ export function resultPlacement(
 		nested: (call) => {
 			const listed = listedCalls(call);
 			if (listed === undefined) return NO_RESULTS;
-			const script = { session, ...(call.turn === undefined ? {} : { turn: call.turn }) };
+			const script = { session };
 			const shown: NestedCall[] = [];
 			for (const each of listed) {
 				// The cards first: only a call of a tool with a result is made a call to ask.

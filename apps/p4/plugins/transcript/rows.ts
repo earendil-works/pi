@@ -5,7 +5,7 @@
 
 import { githubTags, repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
-import { drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
+import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { CODEMODE_TOOL } from "./cards.ts";
@@ -27,8 +27,6 @@ export type CallRef = {
 	readonly args: JsonObject;
 	readonly entry: EntryRecord;
 	readonly result: EntryRecord | undefined;
-	/** Who began the call's turn, as the loaded entries show it (`CardCall.turn`). */
-	readonly turn: InputAuthor | undefined;
 };
 
 /** One step of a run: a tool call, an answer's thinking, or (at detail 1) an answer's text that calls follow. */
@@ -284,9 +282,6 @@ export function committedRows(
 	}
 	const rows: Row[] = [];
 	const activity = new Activity(rows, cache, standalone, placement, detail);
-	// The conversation's start is a turn's edge; earlier entries to load or a gap leave the next input unknown (it may
-	// be a steer into a turn whose start isn't loaded) until a turn ends.
-	const turns = new Turns(items[0]?.kind !== "earlier");
 	rows.push(
 		cache.row("edge", [items[0]?.kind === "earlier"], () => ({
 			kind: "edge",
@@ -298,7 +293,6 @@ export function committedRows(
 		if (item.kind === "earlier") continue;
 		if (item.kind === "gap") {
 			activity.flush();
-			turns.unknown();
 			const key = `gap:${item.after}`;
 			rows.push(cache.row(key, [item], () => ({ kind: "gap", key, gap: item })));
 			continue;
@@ -307,18 +301,17 @@ export function committedRows(
 		switch (entry.kind) {
 			case KNOWN.toolResult: {
 				const id = (entry.model?.[0] as { toolCallId?: string } | undefined)?.toolCallId;
-				if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id, turns.author));
+				if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));
 				break;
 			}
 			case KNOWN.system:
 				break;
 			case KNOWN.assistant:
-				assistantRows(entry, results, activity, rows, cache, calls, turns, duplicateAnswerTimes, revealEntry);
+				assistantRows(entry, results, activity, rows, cache, calls, duplicateAnswerTimes, revealEntry);
 				break;
 			case KNOWN.input:
 			case KNOWN.user: {
 				activity.flush();
-				turns.input(entry);
 				const key = `e:${entry.id}`;
 				rows.push(cache.row(key, [entry], () => ({ kind: "user", key, entry })));
 				break;
@@ -343,8 +336,6 @@ export function committedRows(
 			}
 			default: {
 				activity.flush();
-				// A drawn input (a plugin's kind the harness placed) is an input: it may begin a turn.
-				if (drawnInput(entry) !== undefined) turns.input(entry);
 				const key = `e:${entry.id}`;
 				rows.push(cache.row(key, [entry], () => ({ kind: "entry", key, entry })));
 			}
@@ -366,7 +357,6 @@ function assistantRows(
 	rows: Row[],
 	cache: RowCache<Row>,
 	calls: CallCache,
-	turns: Turns,
 	duplicateAnswerTimes: ReadonlySet<number>,
 	revealEntry: EntryId | undefined,
 ): void {
@@ -392,10 +382,9 @@ function assistantRows(
 			cache.row(key, [entry, alone], () => ({ kind: "answer", key, streamingKey: stream, entry, final, alone })),
 		);
 	}
-	for (const part of called) activity.call(calls.of(part, entry, results.get(part.id), turns.author));
+	for (const part of called) activity.call(calls.of(part, entry, results.get(part.id)));
 	// A turn ends with its answer (no calls), a stop or a failure.
 	const ended = called.length === 0 || message.stopReason === "aborted" || message.stopReason === "error";
-	if (ended) turns.end();
 	if (message.stopReason === "aborted") {
 		activity.flush();
 		const key = `stop:${entry.id}`;
@@ -406,35 +395,6 @@ function assistantRows(
 		rows.push(cache.row(key, [entry], () => ({ kind: "failed", key, entry })));
 	}
 	if (ended) activity.endTurn();
-}
-
-/**
- * Who began the turn being read: the author of the first input after a turn's end (an input entry's; Durable's own
- * `pi.user` has none), `undefined` once an input comes while it is unknown (after a gap, or above the loaded entries).
- */
-class Turns {
-	author: InputAuthor | undefined;
-	/** Whether the next input begins a turn: a turn ended before it. */
-	#atEdge: boolean;
-
-	constructor(atEdge: boolean) {
-		this.#atEdge = atEdge;
-	}
-
-	input(entry: EntryRecord): void {
-		if (!this.#atEdge) return;
-		this.author = inputAuthor(entry);
-		this.#atEdge = false;
-	}
-
-	end(): void {
-		this.#atEdge = true;
-	}
-
-	unknown(): void {
-		this.author = undefined;
-		this.#atEdge = false;
-	}
 }
 
 /**
@@ -592,21 +552,19 @@ class Activity {
 type ListedName = { readonly id: number; readonly name: string };
 
 /**
- * Each call's `CallRef`, kept per tool-call part while its result and its turn's author stay the same (weak: parts
- * leave with entries).
+ * Each call's `CallRef`, kept per tool-call part while its result stays the same (weak: parts leave with entries).
  */
 export class CallCache {
 	readonly #refs = new WeakMap<object, CallRef>();
 
-	/** The call of `part` in `entry`, with `result`, in a turn `turn` began. */
+	/** The call of `part` in `entry`, with `result`. */
 	of(
 		part: { readonly id: string; readonly name: string; readonly arguments: Record<string, unknown> },
 		entry: EntryRecord,
 		result: EntryRecord | undefined,
-		turn: InputAuthor | undefined,
 	): CallRef {
 		const kept = this.#refs.get(part);
-		if (kept !== undefined && kept.result === result && kept.turn === turn) return kept;
+		if (kept !== undefined && kept.result === result) return kept;
 		const ref: CallRef = {
 			kind: "call",
 			toolCall: part.id,
@@ -614,18 +572,17 @@ export class CallCache {
 			args: part.arguments as JsonObject,
 			entry,
 			result,
-			turn,
 		};
 		this.#refs.set(part, ref);
 		return ref;
 	}
 
 	/** The call of result `result` (call `id`) whose call isn't loaded: its tool's name, no arguments, the result. */
-	ofResult(result: EntryRecord, toolCall: string, turn: InputAuthor | undefined): CallRef {
+	ofResult(result: EntryRecord, toolCall: string): CallRef {
 		const kept = this.#refs.get(result);
-		if (kept !== undefined && kept.turn === turn) return kept;
+		if (kept !== undefined) return kept;
 		const name = (result.model?.[0] as { toolName?: string } | undefined)?.toolName ?? "";
-		const ref: CallRef = { kind: "result", toolCall, name, args: {}, entry: result, result, turn };
+		const ref: CallRef = { kind: "result", toolCall, name, args: {}, entry: result, result };
 		this.#refs.set(result, ref);
 		return ref;
 	}

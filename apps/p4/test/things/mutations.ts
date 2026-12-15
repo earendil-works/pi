@@ -3186,13 +3186,6 @@ const OPEN: readonly Mutation[] = [
 		replace: "\t\tconst shown: readonly string[] = [];\n\t\tif (shown.length === 0) return;",
 		tests: ["plugins/transcript/test/rows.test.ts"],
 	},
-	{
-		rule: "ERNDL-1314: a steer within a turn doesn't take its author",
-		file: "plugins/transcript/rows.ts",
-		find: "\t\tif (!this.#atEdge) return;\n",
-		replace: "",
-		tests: ["plugins/transcript/test/rows.test.ts"],
-	},
 ];
 
 /** The agents' `rename`: the Rename tick, a thing living at the place, the stand-in naming yielding. */

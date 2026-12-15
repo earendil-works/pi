@@ -1144,7 +1144,8 @@ or a thing; removing a place or a thing."):
   session; agents Admin of a project in a team where they have no role also get the team, inert. `kind` takes a
   workspace kind's agent form ("… is no workspace kind here" otherwise) and answers only places of that kind. It
   reads only `RolePlaces`, and the kinds view only for `kind`.
-- **`pi__things__workspace__open({ thing })`**: shows a thing to everyone viewing the session. It checks the agents
+- **`pi__things__workspace__open({ thing })`**: shows a thing on every page showing that conversation's transcript when
+  the call ends. It checks the agents
   are let in on the thing at its own place (`ThingPlace`, then a `Locate` there), else as `things` lists it (a `Locate`
   from the session: coming down to it); a hidden row counts at neither (it says what a Hide holder would get were it
   shown, no way in), and the page's card and the session's area place a thing by the same rule (section 18); every
@@ -5604,7 +5605,6 @@ type CardArgs = { kind: "object"; value: JsonObject } | { kind: "cut"; text: str
 type CardCall = {
   name: string; args: CardArgs; status: CallStatus;
   session: SessionId;                   // the session's id: `useThing(Kind, call.session, thing, read)` in a card
-  turn?: InputAuthor;                   // who began the call's turn, as the loaded entries show it
   subject?: JsonObject | null;          // a settled script's call: what it acted on, its tool's subject() (write:
 };                                      // { path }), over args (the request); null: its list kept none
 
@@ -5652,10 +5652,10 @@ type ToolCard = {
                                                                     // no diagnostics, its error as its output
   callDetail?: ComponentType<{ call: NestedCall }>;                 // a script's call's part in place of its output
   standalone?: true;                                                // its calls are rows of their own
-  arrived?(call: ArrivedCall, at: { reader: PersonId | undefined; side: SessionSide | undefined }): void;
+  arrived?(call: ArrivedCall, at: { side: SessionSide | undefined }): void;
 };
-// A call that ended while its transcript was shown: its arguments, its last details as seen, its turn's author.
-type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details: JsonValue | undefined; turn: InputAuthor | undefined };
+// A call that ended while its transcript was shown: its arguments, its last details as seen.
+type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details: JsonValue | undefined };
 ```
 
 - **Where the fields come from:** live, from Durable's slots (`pending`, `running`, `sleeping` and `waiting` →
@@ -5737,9 +5737,6 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   an error) links the paths it names at a line as compilers, test runners, stack traces and `grep -n` write them
   (`src/app.ts:12:5`, `src/app.ts(12,5)`), each once its machine says it names a file. The terminal tools' come with the terminals plugin and subagent (the
   subagents plugin's: its words by action, the subagent's name opening its transcript).
-- **A turn's author** (`turn`): the author of the input that began the call's turn, read from the loaded entries: the
-  first input after a turn's end (an answer with no calls, a stop, a failure) or the conversation's start; a steer into
-  a running turn doesn't change it; above the loaded entries or after a gap it is absent until a turn ends.
 - **`standalone`:** a call people should see without opening anything. A script's call of such a tool is also a row of
   its own right after the script's (the script's activity row ends there), drawn by its card's `callDetail` (its words
   without one): while the script runs from its live nested slot, settled from the script's `details.calls` (cut
@@ -5751,7 +5748,7 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   milliseconds and the live slices keep a frame's newest state only), with its line in the script's result (its
   arguments the cut text, its details the last seen, if any). What had ended when the transcript came is never told:
   a top-level call already over, and the calls of a script running then that had ended by then, so a reload tells
-  nothing. `reader` is the person reading (`undefined` for an agent), `side` the session area around the transcript.
+  nothing. `side` is the session area around the transcript.
   What it keeps is bounded by the calls running.
 - **The agents' `open`** (the harness's card, `plugins/harness/open-card.tsx`): an item card, Elanor's `FileCard`
   (as the File pane's): the kind's icon, "Release checklist" (its press opens it), "shown", **Open**; a script's several
@@ -5763,7 +5760,7 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   something", "Not available" and no Open. Open opens it in the session area
   (`useSessionSide().open(thing)`, focused), else through the view host. `standalone`; its `arrived` opens the thing
   in the session area of every transcript that saw the call end, without the focus (`open(thing, { focus: false })`):
-  everyone viewing the session then; whoever comes later gets the card.
+  every page showing that conversation's transcript when the call ends; whoever comes later gets the card.
 - **One card per tool name;** the first in plugin order wins, a second is reported.
 
 ### Mentions on the page
