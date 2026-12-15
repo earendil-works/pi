@@ -1,12 +1,14 @@
 // The subagents on the page (target §9 "Subagents"; ERNDL-1428) on page stand-ins (`subagents-stand-ins.tsx`), in the
-// session's own view and in the coding app's frame: the bar above the main conversation's composer (a pill, no count)
-// and a report in the main transcript, a message under its sender line, its words as Markdown; a pill opens the
-// subagent's view in place (`~c/<conversation>`, one history step) under its breadcrumb (in the session's own view;
-// the coding app's frame has no header), its transcript, the main agent's message to it as written, its composer naming
-// it, no bar; Back, Main in the bar, and in the view ‹ and the session's name return to the main one; a report's sender opens its subagent, archived too, its composer saying a send restores it; a call's result
+// session's own view and in the coding app's frame: the summary above the composer (one subagent at rest by its name
+// alone) and a report in the main transcript, a message under its sender line, its words as Markdown; a row of the
+// summary's list opens the subagent's view in place (`~c/<conversation>`, one history step) under its breadcrumb (in
+// the session's own view; the coding app's frame has no header), its transcript, the main agent's message to it as
+// written, its composer naming it, the summary staying, its list with Main first and the shown one's row selected;
+// Back, Main in the list, and in the view ‹ and the session's name return to the main one; a report's sender opens its subagent, archived too, its composer saying a send restores it; a call's result
 // opens the conversation it resolved, though a later subagent took its name. In a browser (`page.test.ts`): a desktop
 // run each of the history across documents (a view opened by its address), the coding frame's Files at a subagent's
-// folder and its area across a reload, the pills' padding, 40 subagents scrolling, a report cut at about four lines, a
+// folder and its area across a reload, the summary's padding and its list's groups, the popover's closes, 40 subagents
+// scrolling, a report cut at about four lines, a
 // spawn rendering no row again (the renders of a built-in's components, counted by the row they draw: Chord's plugin
 // build minifies the names a stand-in counts by), the read marks (ERNDL-1768).
 
@@ -75,17 +77,27 @@ async function onMain(host: Host): Promise<void> {
 /** The page's own history steps since `from` (an index into `log.moves`): their kinds. */
 const movesSince = (from: number) => w!.page.log.moves.slice(from).map(({ kind }) => kind);
 
+/** Opens `row` (a subagent's name, or "main") from the list the summary in `root` opens. */
+async function openFromList(page: SubagentsWorld["page"], root: string, row: string): Promise<void> {
+	await page.user.click(await present(`${root} [data-subagents-summary]`));
+	await page.user.click(await present(`[data-subagents-list] [data-subagents-row="${row}"] button`));
+}
+
 describe("subagents on the page, on stand-ins", () => {
 	// The desktop's runs, with a view opened by its address, stay in the browser.
 	for (const host of HOSTS)
 		it(`lists them, opens one in place and back, shows their reports (${host.name}, phone)`, async () => {
 			const { page, subagent } = await opened(host, PHONE);
 			const reviewer = await subagent("reviewer");
-			// The bar: its pill, idle; no count, no list button (the list is "+N"'s).
-			const pill = await present(`${host.root} [data-subagents-chip="reviewer"]`);
-			assert.equal(pill.dataset.subagentsChipState, "idle", "idle");
-			assert.doesNotMatch(text(`${host.root} [data-subagents-bar]`), /subagent/, "no count");
-			assert.ok(document.querySelector("[data-subagents-hidden]") === null, "no list button");
+			// The summary: one subagent at rest by its name alone, its working mark still.
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector<HTMLElement>(`${host.root} [data-subagents-summary]`)?.dataset
+						.subagentsSummaryState,
+					"resting",
+				),
+			);
+			assert.equal(text(`${host.root} [data-subagents-summary]`), "reviewer", "its name");
 			// The report: a message under its sender line, its words as Markdown.
 			const output = await present(`${host.root} [data-transcript-agent-output]`);
 			assert.equal(
@@ -99,10 +111,10 @@ describe("subagents on the page, on stand-ins", () => {
 				),
 				"its words as Markdown",
 			);
-			// Its pill opens its transcript in place, one step.
+			// Its row in the summary's list opens its transcript in place, one step.
 			const moves = page.log.moves.length;
 			const index = page.history.index;
-			await page.user.click(pill);
+			await openFromList(page, host.root, "reviewer");
 			await onSubagent(host, reviewer);
 			assert.ok(page.history.url.includes(`/-/~c/${reviewer}`), "at the subagent's address");
 			assert.deepEqual(movesSince(moves), ["push"], "one step");
@@ -128,37 +140,49 @@ describe("subagents on the page, on stand-ins", () => {
 				document.querySelector(`${host.root} [data-transcript-agent-output]`) === null,
 				"its instructions, as written",
 			);
-			// The bar stays: its pill selected (Elanor's chip selection, and the current one to a screen reader), Main not.
-			await waitFor(() =>
-				assert.equal(
-					document.querySelector(`${host.root} [data-subagents-chip="reviewer"]`)?.getAttribute("aria-current"),
-					"true",
-					"its pill is the current one",
-				),
+			// "Main" before the summary, the way back; none over the main conversation.
+			assert.equal(text(`${host.root} [data-subagents-main]`), "Main");
+			// The summary stays; its list: Main first, the way back, and its row the current one.
+			await page.user.click(await present(`${host.root} [data-subagents-summary]`));
+			await present(`[data-subagents-list] [data-subagents-row="main"]`);
+			assert.equal(
+				document.querySelector("[data-subagents-list] [data-subagents-row]")?.getAttribute("data-subagents-row"),
+				"main",
+				"Main first",
 			);
-			assert.ok(document.querySelector(`${host.root} [data-subagents-chip="reviewer"][data-selected]`) !== null);
-			assert.ok(document.querySelector(`${host.root} [data-subagents-main][data-selected]`) === null, "Main not");
-			// Back: the main conversation again, Main selected.
+			assert.equal(
+				document
+					.querySelector('[data-subagents-list] [data-subagents-row="reviewer"] button')
+					?.getAttribute("aria-current"),
+				"true",
+				"its row is the current one",
+			);
+			// Back: the list closes, then the main conversation again; no Main row over it.
 			page.back();
 			await onMain(host);
-			await present(`${host.root} [data-subagents-main][data-selected]`);
-			assert.ok(document.querySelector(`${host.root} [data-subagents-chip][data-selected]`) === null, "no pill");
-			// Main in the bar goes back as ‹ does: back to the entry it came from.
-			await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
+			await gone("[data-subagents-list]");
+			assert.equal(document.querySelector(`${host.root} [data-subagents-main]`), null, "no Main over main");
+			// "Main" goes back as ‹ does: back to the entry it came from; so does Main in the list.
+			await openFromList(page, host.root, "reviewer");
 			await onSubagent(host, reviewer);
 			await page.user.click(await present(`${host.root} [data-subagents-main]`));
+			await onMain(host);
+			assert.equal(page.history.index, index, "Main: back to the entry it came from");
+			await openFromList(page, host.root, "reviewer");
+			await onSubagent(host, reviewer);
+			await openFromList(page, host.root, "main");
 			await onMain(host);
 			assert.ok(!page.history.url.includes("~c"), "Main: the main one's address");
 			assert.equal(page.history.index, index, "Main: back to the entry it came from");
 			// ‹ in its header goes back the same way (the coding app's frame has none).
 			if (host.header === undefined) return;
-			await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
+			await openFromList(page, host.root, "reviewer");
 			await page.user.click(await present(`${host.header} [data-subagent-back]`));
 			await gone(`${host.header} [data-subagent-title]`);
 			assert.ok(!page.history.url.includes("~c"), "the main one's address");
 			assert.equal(page.history.index, index, "‹: back to the entry it came from");
 			// The session's name in its breadcrumb goes back too: a step back to the main one it came from.
-			await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
+			await openFromList(page, host.root, "reviewer");
 			await page.user.click(await present(`${host.header} [data-subagent-session]`));
 			await gone(`${host.header} [data-subagent-title]`);
 			assert.ok(!page.history.url.includes("~c"), "the main one's address, again");
@@ -267,11 +291,11 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 			assert.ok(page.history.url.includes(`/-/~c/${reviewer}/~side/pi.files.pane`), "Files in the subagent's area"),
 		);
 		assert.deepEqual(movesSince(moves), ["push"], "one step");
-		// Back: its transcript, its Files still open in its area; Main in the bar: main's area as it was, Files open there.
+		// Back: its transcript, its Files still open in its area; Main in the list: main's area as it was, Files open there.
 		page.back();
 		await waitFor(() => assert.ok(open(), "its transcript, its Files still open in its area"));
 		assert.ok(page.history.url.endsWith(`/-/~c/${reviewer}?app=pi.coding.app`), "at the subagent's view");
-		await page.user.click(await present(`${host.root} [data-subagents-main]`));
+		await openFromList(page, host.root, "main");
 		await onMain(host);
 		await waitFor(() => assert.ok(open(), "main's area as it was"));
 	});

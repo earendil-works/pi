@@ -9,7 +9,7 @@ server and worker side.
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
 | worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, read, edit, its `location` moving the agents from their next run), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary` and
 `AgentConversation` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent` through `/v1/web/sessions`,
@@ -121,7 +121,7 @@ and `forked`, written with it; `archived`, written by `archiveAgent` alone): A's
 registry, and the worker follows the archived ones' keys through `OwnAgent.archived`. A report updates a listed conversation's observed columns, never `archived`, and never removes the
 main conversation's row or a registered subagent's (a whole report built before a registration or a move of main
 included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tool and its
-tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the bar and list (`SubagentsBar`) and a
+tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the summary chip and its list (`SubagentsBar`) and a
 subagent's breadcrumb (`SubagentTitle`), which a host of the session's conversations places (the session's own view, the
 coding app's frame), read from A's lists as the page holds them (`useSessionAgent(session, ["subagents", "main"])`; the
 archived fold holds `archivedSubagents` only while open), a subagent's breadcrumb and composer from its own
@@ -261,7 +261,7 @@ by that author, the renderer drawing its body (`rows/entry-row.tsx`, `DrawnBody`
 final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"); a run of the
 agent's work between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on Elanor's
 `Ticker` (`rows/activity-row.tsx`, Max's [Ticker](https://radius.earendil.com/artifact/01m8rx7vrqfsrsr1tawmy7khx1)
-spec): while the agent works each step rolls in as it happens, a braille comet (pi's terminal loader) starting the line in
+spec): while the agent works each step rolls in as it happens, a braille comet (pi's terminal loader, the `WorkingMark` token, `rows/working-mark.tsx`) starting the line in
 the place of the steps' icons (a stand-in for the design's sign of a working agent), the newest in the present tense from its card
 (`running`, else `describe`; `call-words.tsx`), the newest thought below the line (`Ticker.Detail`); once over, a
 summary from the cards' `summary` ("Thought" for a run of only thinking, "used web_fetch 3 times" for a tool without a

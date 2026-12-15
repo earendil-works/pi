@@ -45,6 +45,7 @@ import {
 	TranscriptDock,
 	type TranscriptProps,
 	toolCard,
+	WorkingMark,
 } from "./contract.web.ts";
 import { ConversationModels } from "./conversation-model.ts";
 import { DetailLevel } from "./detail.ts";
@@ -58,6 +59,7 @@ import { DetailCommandHold, menuCommands } from "./menu-commands.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
 import { transcriptPlugin } from "./plugin.ts";
+import { WorkingMarkView } from "./rows/working-mark.tsx";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionCommandsView } from "./session-commands.tsx";
 import { SessionComposerView } from "./session-composer.tsx";
@@ -90,6 +92,7 @@ export default defineFacet((host, self) => {
 		componentOf(Composer, MessageComposer),
 		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),
+		componentOf(WorkingMark, WorkingMarkView),
 		componentOf(AttachDrop, AttachDropZone),
 		componentOf(SessionCommands, SessionCommandsView),
 		componentOf(PathChip, PathChipPart),

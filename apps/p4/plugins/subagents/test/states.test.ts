@@ -1,7 +1,7 @@
 // What a subagent's row and header say in its states (target §9 "Subagents"; ERNDL-1428) in a browser: with every
 // subagent archived there is no bar, and its composer shows its model (no loading skeleton) and says a send restores
-// it; its view's Files opens at its folder; one its worker never reported says starting, with no time (in the list "+N"
-// opens: the pills that fit are measured); the main agent's instructions stay plain (not agent output) in its transcript
+// it; its view's Files opens at its folder; one its worker never reported says starting, with no time, among the
+// running ones of the summary's list; the main agent's instructions stay plain (not agent output) in its transcript
 // after main moved. On page stand-ins (`states.stand-ins.test.tsx`, ERNDL-1768): the phone's run of main moved, and
 // both runs of every subagent archived but its model (the providers' model lists aren't served there).
 
@@ -64,16 +64,22 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				);
 			}, context);
-			// Enough others that it is under "+N" (never reported, it sorts last), which opens the list.
-			await crowd(w, w.deployFix, 30, 0);
-			await browser.wait(shown(`${host.root} [data-subagents-hidden]`));
-			await browser.click(`${host.root} [data-subagents-hidden]`);
+			// Among others answered, it is running: starting, before its worker reported it.
+			await crowd(w, w.deployFix, 3, 0);
+			await browser.wait(shown(`${host.root} [data-subagents-summary]`));
+			await browser.click(`${host.root} [data-subagents-summary]`);
 			await browser.wait(shown(`[data-subagents-list] [data-subagents-row="fresh"]`));
 			const words = await browser.evaluate(
 				`document.querySelector('[data-subagents-list] [data-subagents-row="fresh"]').textContent`,
 			);
-			assert.match(String(words), /starting/, "starting, before its worker reported it");
-			assert.doesNotMatch(String(words), /answered|\d+d/, "no answer, no time");
+			assert.match(String(words), /Starting/, "starting, before its worker reported it");
+			assert.doesNotMatch(String(words), /Answered|\d/, "no answer, no time");
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector('[data-subagents-list] [data-subagents-row="fresh"]').closest("[data-subagents-group]").dataset.subagentsGroup`,
+				),
+				"running",
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

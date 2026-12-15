@@ -300,6 +300,16 @@ export type MessageSender =
 	| { readonly kind: "agent"; readonly title: string | undefined }
 	| { readonly kind: "plugin"; readonly name: string };
 
+/** What `WorkingMark` shows: an agent at work (`working`: the comet runs) or at rest (the same cell, still and grey). */
+export type WorkingMarkProps = { readonly working: boolean; readonly className?: string };
+
+/**
+ * The sign of a working agent, as an icon's size: pi's braille comet, a six-dot cell whose head runs clockwise; at rest
+ * the same cell still, so a mark that starts and stops never changes its place or size. The transcript's running line
+ * starts with it; a token, so every place drawing an agent's work draws it alike. Decorative: its words say the state.
+ */
+export const WorkingMark = transcriptWeb.component<WorkingMarkProps>("working-mark");
+
 /** What `SenderLine` is placed with, in a `Message.Bubble` before its pictures and text. */
 export type SenderLineProps = { readonly sender: MessageSender };
 

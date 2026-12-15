@@ -1,12 +1,14 @@
 // The subagents' list and breadcrumb (`agent-list.tsx`, `subagent-title.tsx`, `agents.ts`) on page stand-ins: a
-// refused agent thing says so in the breadcrumb, never a blank name for good; Archive waits while one is under way; a
-// name filter typed stays shown while it filters.
+// refused agent thing says so in the breadcrumb, never a blank name for good; a row's Archive and Archive all wait
+// while one is under way; Archive all archives every done one; the groups (failed first, its reason); in a subagent's
+// view Main first and the shown one's row selected; a name filter typed stays shown while it filters.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context, type JsonValue, sessionOf } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { type AgentLists, agentOf, agentsStandIn, withSubagents } from "../../../test/agent-stand-in.ts";
@@ -57,12 +59,15 @@ function opened(): Promise<PageStandIns> {
 	);
 }
 
-/** The list as the bar opens it. */
-function Listed() {
-	return <AgentList onOpen={() => {}} session={sessionOf(session)} />;
+/** The list as the summary opens it, `shown` the conversation shown (the main one by default). */
+function Listed({ shown = ROOT_CONVERSATION }: { readonly shown?: ConversationKey }) {
+	return <AgentList onOpen={() => {}} session={sessionOf(session)} shown={shown} />;
 }
 
-const archiveItem = () => document.querySelector<HTMLElement>(`[data-subagents-more="agent-1"]`);
+/** The text of what `selector` finds ("" for nothing). */
+const text = (selector: string) => document.querySelector(selector)?.textContent ?? "";
+
+const archiveButton = () => document.querySelector<HTMLButtonElement>(`[data-subagents-archive="agent-1"]`);
 
 describe("the subagents' list and breadcrumb", () => {
 	let page: PageStandIns | undefined;
@@ -85,14 +90,76 @@ describe("the subagents' list and breadcrumb", () => {
 	it("lets Archive wait while one is under way", async () => {
 		page = await opened();
 		page.render(<Listed />);
-		await waitFor(() => assert.ok(archiveItem() !== null));
-		await page.user.click(archiveItem()!);
-		await page.user.click(await page.screen.findByText("Archive"));
+		await waitFor(() => assert.ok(archiveButton() !== null));
+		await page.user.click(archiveButton()!);
 		await waitFor(() => assert.equal(calls.length, 1));
-		await page.user.click(archiveItem()!);
-		await waitFor(() =>
-			assert.ok(document.querySelector("[data-subagents-archive]")?.hasAttribute("data-disabled") === true),
+		// Waiting, they keep the focus (`aria-disabled`, not `disabled`): a pressed one never drops it.
+		await waitFor(() => assert.equal(archiveButton()!.getAttribute("aria-disabled"), "true", "its own waits"));
+		assert.equal(
+			document.querySelector("[data-subagents-archive-done]")?.getAttribute("aria-disabled"),
+			"true",
+			"Archive all too",
 		);
+		await page.user.click(archiveButton()!);
+		assert.equal(calls.length, 1, "no second call");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("archives every done one with Archive all; a failed one first, under its heading, with its reason", async () => {
+		page = await opened();
+		const rows = withSubagents(lists, 4);
+		for (let at = 6; at <= 11; at++) lists.archive(ids.conversation(String(at)));
+		lists.report(
+			rows.map((row) =>
+				row.name === "agent-1"
+					? { ...row, run: { kind: "failed" as const, reason: "Rate limited" } }
+					: row.name === "agent-2"
+						? { ...row, run: { kind: "busy" as const } }
+						: row,
+			),
+		);
+		page.render(<Listed />);
+		await waitFor(() =>
+			assert.deepEqual(
+				[...document.querySelectorAll<HTMLElement>("[data-subagents-group]")].map(
+					(group) =>
+						`${group.dataset.subagentsGroup}:${[...group.querySelectorAll<HTMLElement>("[data-subagents-row]")].map((row) => row.dataset.subagentsRow).join()}`,
+				),
+				["failed:agent-1", "running:agent-2", "done:agent-4,agent-3"],
+			),
+		);
+		assert.ok(text('[data-subagents-row="agent-1"]').includes("Rate limited"), "its reason");
+		assert.equal(document.querySelector('[data-subagents-row="main"]'), null, "no Main in the main view");
+		await page.user.click(document.querySelector<HTMLElement>("[data-subagents-archive-done]")!);
+		await waitFor(() => assert.equal(calls.length, 1));
+		calls.shift()!.settle(null);
+		await waitFor(() => assert.equal(calls.length, 1));
+		calls.shift()!.settle(null);
+		assert.deepEqual(
+			page.log.calls.filter(({ method }) => method === "archiveAgent").map(({ args }) => args),
+			[
+				{ conversation: rows[4]!.conversation, archived: true },
+				{ conversation: rows[3]!.conversation, archived: true },
+			],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("in a subagent's view puts Main first, the way back, and selects the shown one's row", async () => {
+		page = await opened();
+		page.render(<Listed shown={first} />);
+		await waitFor(() => assert.ok(document.querySelector('[data-subagents-row="main"]') !== null));
+		assert.equal(
+			document.querySelector<HTMLElement>("[data-subagents-rows] [data-subagents-row]")?.dataset.subagentsRow,
+			"main",
+			"Main first",
+		);
+		assert.equal(
+			document.querySelector('[data-subagents-row="agent-1"] button')?.getAttribute("aria-current"),
+			"true",
+			"the shown one selected",
+		);
+		assert.equal(document.querySelectorAll("[data-subagents-rows] [aria-current]").length, 1, "it alone");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -110,7 +177,7 @@ describe("the subagents' list and breadcrumb", () => {
 		});
 		await page.user.type(filter, "agent-1");
 		for (let at = 5; at <= 11; at++) lists.archive(ids.conversation(String(at)));
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-subagents-row]").length, 2));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-subagents-row]").length, 1));
 		assert.ok(document.querySelector("[data-subagents-filter]") !== null, "the filter still shows");
 		assert.deepEqual(page.errors, []);
 	});

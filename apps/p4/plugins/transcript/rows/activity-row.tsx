@@ -47,6 +47,7 @@ import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps }
 import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
 import styles from "./rows.module.css";
+import { WorkingMarkView } from "./working-mark.tsx";
 
 /** No steps: the run's line before anything of it is committed. */
 export const NO_STEPS: readonly Step[] = [];
@@ -159,7 +160,11 @@ export function ActivityRow(props: {
 							)
 				}
 			>
-				{going ? <span aria-hidden className={styles.working} data-transcript-working="" /> : null}
+				{going ? (
+					<span className={styles.working} data-transcript-working="">
+						<WorkingMarkView working />
+					</span>
+				) : null}
 				<Ticker.Viewport>{items}</Ticker.Viewport>
 				<Ticker.End aria-hidden>
 					<RunTime from={startOf(steps, streaming)} to={going ? undefined : endOf(steps, streaming)} />

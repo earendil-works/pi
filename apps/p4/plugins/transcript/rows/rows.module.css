@@ -18,40 +18,14 @@
 }
 
 /*
- * A going run's comet, at the start of its line in the place of the steps' icons (hidden while it shows), as wide as an
- * icon and as far from the words: the Line's gap is wider than an item's icon gap, so its end margin takes back the
- * difference. A six-dot braille cell whose blue head runs clockwise (pi's terminal loader, smoothed): the frames of a
- * sprite strip per color scheme (`working-light.png`, `working-dark.png`), one comet wide each, stepped through.
+ * A going run's comet (`WorkingMark`), at the start of its line in the place of the steps' icons (hidden while it
+ * shows), as far from the words as an icon: the Line's gap is wider than an item's icon gap, so its end margin takes
+ * back the difference.
  */
 .working {
+	display: inline-flex;
 	flex: none;
-	inline-size: var(--semantic-dimension-size-x-small);
-	block-size: var(--semantic-dimension-size-x-small);
 	margin-inline-end: calc(var(--semantic-dimension-space-gap-small) - var(--semantic-dimension-space-gap-medium));
-	background: url("./working-light.png") 0 0 / auto 100% no-repeat;
-	animation: comet 800ms steps(20) infinite;
-}
-
-[data-color-scheme="dark"] .working {
-	background-image: url("./working-dark.png");
-}
-
-@media (prefers-color-scheme: dark) {
-	:root:not([data-color-scheme]) .working {
-		background-image: url("./working-dark.png");
-	}
-}
-
-@keyframes comet {
-	to {
-		background-position-x: calc(var(--semantic-dimension-size-x-small) * -20);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.working {
-		animation: none;
-	}
 }
 
 .working + * :where([data-semantic]) > svg {

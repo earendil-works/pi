@@ -32,6 +32,7 @@ export {
 	AutoAwesomeIcon,
 	BuildIcon,
 	CalendarMonthIcon,
+	CallSplitIcon,
 	ChatBubbleIcon,
 	CheckIcon,
 	ChevronLeftIcon,

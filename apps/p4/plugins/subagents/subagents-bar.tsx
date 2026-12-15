@@ -1,24 +1,30 @@
-// The subagents' bar (`SubagentsBar`, target §9): "Main" and a pill per subagent above the composer of the conversation
-// shown, in the main conversation's view and in a subagent's alike, so the way between them stays where it was; the
-// shown one's pill is selected (Elanor's chip selection). Nothing at all when every subagent is archived: an archived
-// one is the agents' to restore when a person asks. It reads A's subagents list and which conversation is main alone
-// (`agents.ts`), so the main conversation's activity renders none of it. All of it is A's, read on the server: the bar
+// The subagents' summary (`SubagentsBar`, target §9): one chip above the composer of the conversation shown (the main
+// one's and a subagent's alike; in a subagent's view after "Main", the way back in one press) saying what the subagents
+// do: while any works the agents' working mark runs and it
+// counts them ("Subagents · 3 running"); at rest the same mark still and how many there are ("Subagents · 8"); failed
+// ones counted in either ("· 1 failed"); one subagent by its name. A run that ends holds the working look a moment
+// (`SETTLE_MS`), so a subagent steered on at once never flickers it. Its press opens the list in a popover over the
+// conversation, at every width as Elanor's model picker opens its list: as wide as the composer and above it, at most
+// about nine rows high (it scrolls past them); Escape, a press outside or Back close it (`usePopup`), the focus back on
+// the chip; a row's press closes it and opens its conversation. Nothing at all when every subagent is archived: an
+// archived one is the agents' to restore when a person asks. It reads A's subagents list and which conversation is main
+// alone, so the main conversation's activity renders none of it. All of it is A's, read on the server: the summary
 // never wakes the session's worker.
 
 import { Chip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { SubagentRow } from "@earendil-works/p4/v1/sessions";
-import { Popover, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
-import { SessionMark, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
-import { type OpenConversation, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
-import { memo, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AgentList, runStatus } from "./agent-list.tsx";
-import { byWork } from "./agents.ts";
+import { Popover, useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
+import { useOpenConversation, WorkingMark } from "@earendil-works/p4/v1/web/transcript";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AgentList } from "./agent-list.tsx";
+import { type Group, groupOf } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
 
-/** The bar and its list for `session`, `conversation` the one shown (see the file's head). */
+/** The summary and its list for `session`, `conversation` the one shown (see the file's head). */
 export function SubagentsBarView({
 	session,
 	conversation,
@@ -28,103 +34,42 @@ export function SubagentsBarView({
 }) {
 	const hold = useSessionAgent(session, BAR_READ);
 	const rows = hold.kind === "ready" ? hold.held.data.subagents.rows : undefined;
-	// Sorted once per change of A's list (the main conversation's activity changes none of it).
-	const ordered = useMemo(() => (rows === undefined ? undefined : byWork(rows)), [rows]);
 	const main = hold.kind === "ready" ? hold.held.data.main : null;
 	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), has no main
 	// conversation yet, or has no subagents.
-	if (main === null || ordered === undefined || ordered.length === 0) return null;
-	return <Bar main={main} ordered={ordered} session={session} shown={conversation} />;
+	if (main === null || rows === undefined || rows.length === 0) return null;
+	return <Bar main={main} rows={rows} session={session} shown={conversation} />;
 }
 
-/** What the bar reads of A: its subagents not archived and which conversation is main. */
+/** What the summary reads of A: its subagents not archived and which conversation is main. */
 const BAR_READ = ["subagents", "main"] as const;
 
 /**
- * The bar of a session with subagents not archived (`ordered`, in the page's order), `shown` the conversation shown.
- * "Main" stays out of the measured line: no "+N" ever hides the way back.
+ * The summary of a session with subagents not archived (`rows`), and its list while open; `shown` the one shown. In a
+ * subagent's view "Main" before it, the way back in one press.
  */
 function Bar({
 	session,
-	ordered,
+	rows,
 	main,
 	shown,
 }: {
 	readonly session: SessionId;
-	readonly ordered: readonly SubagentRow[];
+	readonly rows: readonly SubagentRow[];
 	readonly main: ConversationKey;
 	readonly shown: ConversationKey;
 }) {
-	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
 	const open = useOpenConversation();
-	// One array per change of A's list: the pills are measured again only then.
-	const pills = useRef<HTMLDivElement>(null);
-	const fit = useFitting(pills, ordered, narrow);
-	const hidden = ordered.length - fit;
-	// The shown subagent among the cut ones: "+N" is selected in its stead.
-	const shownAt = ordered.findIndex((row) => row.conversation === shown);
-	return (
-		<div className={styles.bar} data-subagents-bar="">
-			<Chip.Root
-				className={styles.chip}
-				data-subagents-main=""
-				render={<button {...selection(shown === main)} onClick={() => open?.(main)} type="button" />}
-				variant="soft"
-			>
-				<Chip.Label>{t("main")}</Chip.Label>
-			</Chip.Root>
-			<div className={styles.chips} data-subagents-chips="" ref={pills}>
-				{ordered.map((row, at) => (
-					<SubagentChip
-						key={row.conversation}
-						name={row.name}
-						onOpen={open}
-						row={row}
-						selected={at === shownAt}
-						shown={at < fit}
-					/>
-				))}
-				{hidden > 0 ? <More hidden={hidden} open={open} selected={shownAt >= fit} session={session} /> : null}
-			</div>
-		</div>
-	);
-}
-
-/**
- * The attributes of a pill for the conversation shown (`selected`): Elanor's chip selection look (`data-selected`,
- * the information fill) and `aria-current`, so a screen reader says which one is shown; none for the others. A chip
- * takes them on its rendered element: `Chip.Root` sets its own `data-selected` from a composer's selection alone, and
- * the rendered element's props win over it.
- */
-function selection(selected: boolean): { readonly "data-selected"?: ""; readonly "aria-current"?: "true" } {
-	return selected ? SELECTED : NOT_SELECTED;
-}
-
-const SELECTED = { "data-selected": "", "aria-current": "true" } as const;
-
-const NOT_SELECTED = {} as const;
-
-/**
- * "+N" and the list it opens: its own popup, so whether the list is open lives only while "+N" shows (gone with it,
- * never opening by itself when "+N" comes back).
- */
-function More({
-	session,
-	hidden,
-	selected,
-	open,
-}: {
-	readonly session: SessionId;
-	readonly hidden: number;
-	readonly selected: boolean;
-	readonly open: OpenConversation | undefined;
-}) {
-	const { t } = useMessages(messages);
 	const popup = usePopup();
-	// Each opening starts the list afresh: its filter, its fold.
-	const [opening, setOpening] = useState(0);
-	// A row's press closes the list and opens it: one function while the popup and the host's opener stay.
+	const { t } = useMessages(messages);
+	const counts = useCounts(rows);
+	const settled = useSettled(counts);
+	const [first, second] = rows;
+	const only = second === undefined ? first?.name : undefined;
+	// The composer's column: the popover's anchor, so it is as wide as the composer.
+	const line = useRef<HTMLDivElement>(null);
+	const focus = useRef<HTMLDivElement>(null);
+	// A row's press closes the list and opens its conversation: one function while the popup and the host's opener stay.
 	const { onOpenChange } = popup;
 	const openFromList = useCallback(
 		(conversation: ConversationKey) => {
@@ -134,120 +79,151 @@ function More({
 		[onOpenChange, open],
 	);
 	return (
-		<Popover.Root popup={popup}>
-			<Popover.Trigger
-				onClick={() => setOpening((value) => value + 1)}
-				render={
-					<button
-						aria-label={t("moreSubagents", hidden)}
-						className={styles.more}
-						{...selection(selected)}
-						data-subagents-hidden={hidden}
-						type="button"
-					/>
-				}
-			>
-				{`+${hidden}`}
-			</Popover.Trigger>
-			<Popover.Portal>
-				{/* Above the bar, never flipped over the composer: its height is the room above (the list scrolls). */}
-				<Popover.Positioner align="start" collisionAvoidance={{ side: "none" }} side="top" sideOffset={4}>
-					<Popover.Popup aria-label={t("listTitle")} className={styles.popup} data-subagents-list="">
-						<AgentList key={opening} onOpen={openFromList} session={session} />
-					</Popover.Popup>
-				</Popover.Positioner>
-			</Popover.Portal>
-		</Popover.Root>
+		<div className={styles.bar} data-subagents-bar="" ref={line}>
+			{shown === main ? null : (
+				<Chip.Root
+					className={styles.mainChip}
+					data-subagents-main=""
+					render={<button onClick={() => open?.(main)} type="button" />}
+					variant="soft"
+				>
+					<Chip.Label>{t("main")}</Chip.Label>
+				</Chip.Root>
+			)}
+			<Popover.Root popup={popup}>
+				<SummaryChip counts={settled} name={only} />
+				<Popover.Portal>
+					{/* Above the chip, never flipped over the composer: its height is the room above (the list scrolls); as far
+					from the chip as the chip is from the composer (`trayPlace`). */}
+					<Popover.Positioner
+						align="start"
+						anchor={line}
+						className={styles.trayPlace}
+						collisionAvoidance={{ side: "none" }}
+						side="top"
+					>
+						{/* The popup itself takes the focus as it opens: no row looks chosen before the reader chose one. */}
+						<Popover.Popup className={styles.tray} data-subagents-list="" initialFocus={focus} ref={focus}>
+							{/* The list's name alone: the chip under it says the counts, the groups say them again. */}
+							<Popover.Title className={styles.trayTitle}>{t("listTitle")}</Popover.Title>
+							<AgentList onOpen={openFromList} session={session} shown={shown} />
+						</Popover.Popup>
+					</Popover.Positioner>
+				</Popover.Portal>
+			</Popover.Root>
+		</div>
 	);
 }
 
-/**
- * A subagent's pill: its status mark before its name while it works or failed, a press opening it; `selected` while
- * its conversation is shown; `shown` while it fits the line (else cut, out of the tab order). A memo: a pill renders
- * only when its row, name, selection or place changes.
- */
-const SubagentChip = memo(function SubagentChip({
-	name,
-	row,
-	selected,
-	shown,
-	onOpen,
-}: {
-	readonly name: string;
-	readonly row: SubagentRow;
-	readonly selected: boolean;
-	readonly shown: boolean;
-	readonly onOpen: OpenConversation | undefined;
-}) {
-	const status = runStatus(row.run);
-	return (
-		<Chip.Root
-			className={styles.chip}
-			data-cut={shown ? undefined : ""}
-			data-subagents-chip={name}
-			data-subagents-chip-state={row.run.kind}
-			render={
-				<button
-					{...selection(selected)}
-					onClick={() => onOpen?.(row.conversation)}
-					tabIndex={shown ? 0 : -1}
-					type="button"
-				/>
-			}
-			variant="soft"
-		>
-			{/* An idle one has no mark: no empty slot before its name. */}
-			{status === "idle" ? null : (
-				<Chip.Icon>
-					<SessionMark reason={row.run.kind === "failed" ? row.run.reason : undefined} status={status} />
-				</Chip.Icon>
-			)}
-			<Chip.Label>{name}</Chip.Label>
-		</Chip.Root>
-	);
-});
+/** How many subagents are in each group. */
+type Counts = Readonly<Record<Group, number>>;
 
-/** The room kept for "+N" when the pills don't all fit, in pixels (its width at the bar's type). */
-const MORE_ROOM = 40;
+/** The subagents' counts by group: one object while they stay, so the chip renders only when one changes. */
+function useCounts(rows: readonly SubagentRow[]): Counts {
+	let failed = 0;
+	let running = 0;
+	let done = 0;
+	for (const row of rows) {
+		const group = groupOf(row);
+		if (group === "failed") failed++;
+		else if (group === "running") running++;
+		else done++;
+	}
+	return useMemo(() => ({ failed, running, done }), [failed, running, done]);
+}
 
 /**
- * How many of the `shown` pills in `pills` fit its line (a desktop's: the rest are cut, out of the flow, and "+N"
- * follows the last shown, opening the list): all of them when they do, else as many as leave room for "+N". On a phone
- * (`narrow`) all: the line scrolls. Measured after each layout that can change it (the pills, the line's width).
+ * How long the summary keeps a run's look after the last run ended: a subagent's report steered on to it again (a
+ * follow-up from the main agent) starts its next run well within it, so the mark and the words never flicker.
  */
-function useFitting(pills: RefObject<HTMLDivElement | null>, shown: readonly SubagentRow[], narrow: boolean): number {
-	const [fit, setFit] = useState(shown.length);
-	useLayoutEffect(() => {
-		const line = pills.current;
-		if (line === null || narrow) {
-			setFit(shown.length);
+const SETTLE_MS = 1500;
+
+/**
+ * The counts the summary shows: the current ones while any subagent runs (a start shows at once), else the last ones
+ * with a run until the subagents rested for `SETTLE_MS`.
+ */
+function useSettled(counts: Counts): Counts {
+	const working = counts.running > 0;
+	const [rested, setRested] = useState(counts);
+	useEffect(() => {
+		if (working) {
+			setRested(counts);
 			return;
 		}
-		const measure = () => {
-			// The pills: every element but "+N" (cut ones are out of the flow, still measured).
-			const elements = [...line.children].filter((element) => !element.matches("[data-subagents-hidden]"));
-			const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0;
-			const room = line.clientWidth;
-			const widths = elements.map((element) => (element as HTMLElement).offsetWidth);
-			const whole = widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1);
-			if (whole <= room) {
-				setFit(widths.length);
-				return;
-			}
-			let used = 0;
-			let count = 0;
-			for (const width of widths) {
-				const next = used + (count === 0 ? 0 : gap) + width;
-				if (next + gap + MORE_ROOM > room) break;
-				used = next;
-				count++;
-			}
-			setFit(count);
-		};
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(line);
-		return () => observer.disconnect();
-	}, [pills, shown, narrow]);
-	return Math.min(fit, shown.length);
+		const timer = setTimeout(() => setRested(counts), SETTLE_MS);
+		return () => clearTimeout(timer);
+	}, [counts, working]);
+	return working ? counts : rested;
 }
+
+/** One of the summary's words: its key, its text, and whether it counts failures (the negative colour). */
+type SummaryWord = { readonly key: "running" | "all" | "failed"; readonly text: string };
+
+/**
+ * What the summary says after its title: while any runs, how many run; at rest, how many there are; then how many
+ * failed, if any.
+ */
+function useSummaryWords(counts: Counts): readonly SummaryWord[] {
+	const { t } = useMessages(messages);
+	const first: SummaryWord =
+		counts.running > 0
+			? { key: "running", text: t("runningCount", counts.running) }
+			: { key: "all", text: String(counts.running + counts.failed + counts.done) };
+	return counts.failed > 0 ? [first, { key: "failed", text: t("failedCount", counts.failed) }] : [first];
+}
+
+/** The summary's words after a title, each after a middle dot (see `useSummaryWords`). */
+function SummaryWords({ counts }: { readonly counts: Counts }) {
+	return useSummaryWords(counts).map(({ key, text }) => (
+		<span className={styles.count} data-subagents-count={key} key={key}>
+			{text}
+		</span>
+	));
+}
+
+/**
+ * The summary chip, the list's trigger: the agents' working mark (running while any subagent runs, else still: one
+ * place and size, so starting and stopping moves nothing), its title (the one subagent's name, else "Subagents"; muted
+ * at rest) and its words. No caret: the list opens over the conversation from it. A memo: it renders only when a shown
+ * count or its name changes.
+ */
+const SummaryChip = memo(function SummaryChip({
+	name,
+	counts,
+}: {
+	readonly name: string | undefined;
+	readonly counts: Counts;
+}) {
+	const { t } = useMessages(messages);
+	const title = name ?? t("listTitle");
+	const working = counts.running > 0;
+	const words = useSummaryWords(counts);
+	// One subagent at rest and not failed: its name says it all.
+	const quiet = name !== undefined && !working && counts.failed === 0;
+	return (
+		<Popover.Trigger
+			render={
+				<Chip.Root
+					className={styles.summary}
+					data-subagents-summary=""
+					data-subagents-summary-state={working ? "running" : "resting"}
+					render={
+						<button
+							aria-label={quiet ? title : t("summaryLabel", title, words.map(({ text }) => text).join(", "))}
+							type="button"
+						/>
+					}
+					variant="soft"
+				/>
+			}
+		>
+			<Chip.Icon>
+				<WorkingMark working={working} />
+			</Chip.Icon>
+			<Chip.Label>
+				<span className={styles.summaryTitle}>{title}</span>
+				{quiet ? null : <SummaryWords counts={counts} />}
+			</Chip.Label>
+		</Popover.Trigger>
+	);
+});

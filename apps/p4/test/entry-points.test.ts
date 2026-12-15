@@ -516,6 +516,7 @@ describe("the entry points", () => {
 			"AutoAwesomeIcon",
 			"BuildIcon",
 			"CalendarMonthIcon",
+			"CallSplitIcon",
 			"ChatBubbleIcon",
 			"CheckIcon",
 			"ChevronLeftIcon",
