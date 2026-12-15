@@ -35,6 +35,15 @@
 	background: none;
 }
 
+/*
+ * A disabled row (Go to's stale item: not found for what is typed now, so far) keeps its look until the answer is
+ * 300 ms late, then fades: a search answering between two keys greys nothing.
+ */
+.row[data-disabled] {
+	opacity: var(--semantic-number-opacity-disabled);
+	transition: opacity 0s 300ms;
+}
+
 .icon {
 	display: inline-flex;
 	flex: none;

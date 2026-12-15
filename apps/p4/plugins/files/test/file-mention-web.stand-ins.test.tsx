@@ -4,7 +4,9 @@
 // there would work at): a burst of typing within the pause runs one search for the query it settles on; `@` lists the
 // working folder's files by their paths relative to it, a pick is sent as the file's chip; a folder's chip is sent as
 // the folder; on the start screen `@` lists the files where the session would work; a folder's chip adds its folder as
-// a scope, in a session and on the start screen, so its files are listed too, said in full. The text goes in by
+// a scope, in a session and on the start screen, so its files are listed too, said in full; a conversation that works
+// in another folder now makes what the list found in the last one stale at once (disabled, picking nothing) until the
+// new folder's search answers. The text goes in by
 // `insertText` chunks. The browser's `file-mention-web.test.ts` keeps (ERNDL-1768) what the transcript shows and opens
 // (a sent chip opening the File pane or the Files pane, on a phone; the chip in a session without a side pane; an
 // answer's paths) and a workspace's chip on the start screen.
@@ -24,6 +26,7 @@ import { FileMention, type FileSubject } from "../file-mention.ts";
 import {
 	type ComposerAt,
 	chipped,
+	chipText,
 	field,
 	filesComposer,
 	MACHINE,
@@ -127,6 +130,45 @@ describe("a file mention on stand-ins", () => {
 		assert.deepEqual(mentionsSent(), [
 			{ type: "pi.files.file", label: "src/", subject: { machine: MACHINE, path: `${DIR}/src` } },
 		]);
+	});
+});
+
+describe("a file mention where the conversation moves, on stand-ins", () => {
+	it("makes what was found in the last folder stale at once, never picked, until the new folder answers", async () => {
+		const files = tree();
+		const opened = await filesComposer(DESKTOP, files, { kind: "session", folder: DIR }, context, (each) => {
+			page = each;
+		});
+		const p = opened.page;
+		await type(p, "@zq");
+		await offers("zqabc.txt");
+		const before = searches(p).length;
+		const answer = files.holdSearches();
+		try {
+			opened.move(ELSEWHERE);
+			await waitFor(() =>
+				assert.deepEqual(
+					searches(p).slice(before),
+					[{ folder: ELSEWHERE, query: "zq" }],
+					"searched where it works",
+				),
+			);
+			// The same query, another folder: the row is the last folder's file until the search answers.
+			const stale = document.querySelector<HTMLElement>('[data-suggestion="zqabc.txt"][data-disabled]');
+			assert.ok(stale !== null, "the last folder's file stays, disabled");
+			await p.user.click(stale);
+			assert.equal(chipText(), "", "it picks nothing: no chip of a file in the folder left");
+		} finally {
+			// Whatever the case found: a search held on would outlive it.
+			answer();
+		}
+		await offers("zqnotes.md");
+		assert.ok(
+			document.querySelector('[data-suggestion="zqabc.txt"]') === null,
+			"the new folder's files in its place",
+		);
+		await pick(p, "zqnotes.md");
+		await chipped("@zqnotes.md");
 	});
 });
 

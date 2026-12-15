@@ -1,11 +1,13 @@
 // A source's search that answers late (target §18, "Completions"): a server's search, run after a pause in typing.
 // A changed query, a closed trigger or a gone source cancels the running search, and its answer is never reported. It
 // runs through the source's `useAction` as `overlap`: a new query's search never waits on the old one, even one that
-// ignores its cancel. Only a failure that is no refusal is reported as a bug.
+// ignores its cancel. Only a failure that is no refusal is reported as a bug. A search that starts over says so before
+// the page paints (nothing found yet): what the one before found is stale in the list from the render that changed
+// what it searches (another `search`: a conversation working in another folder), never offered for a frame more.
 
 import { type Context, isChordError, type JsonValue, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import { useAction } from "@earendil-works/p4/v1/web";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import type { SourceItem, SourceProps } from "./contract.web.ts";
 
 /** How long typing pauses before a search runs. */
@@ -29,7 +31,8 @@ export function useMentionSearch<R extends JsonValue>(
 ): void {
 	const { query, report } = props;
 	const { overlap } = useAction();
-	useEffect(() => {
+	// A layout effect: the report of nothing found yet reaches the list before a paint or a key (see the file's head).
+	useLayoutEffect(() => {
 		const step = options.step?.(query) === true;
 		const shown = step ? { step } : {};
 		report({ query, items: [], done: false, ...shown });

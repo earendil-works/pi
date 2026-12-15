@@ -60,13 +60,17 @@ export function CommandItemPart(props: {
 	);
 }
 
-/** One row of the menu: its icon, title, hint, and what follows (a command's keys); a press or Enter picks it. */
+/**
+ * One row of the menu: its icon, title, hint, and what follows (a command's keys); a press or Enter picks it, unless it
+ * is `disabled` (shown, and neither does anything: Elanor's result ignores them, and the pick itself is refused).
+ */
 export function MenuRow(props: {
 	readonly title: string;
 	/** What a failure of the pick is reported with: a command's id, a choice's title. */
 	readonly name: string;
 	readonly hint?: string | undefined;
 	readonly icon?: ComponentType | undefined;
+	readonly disabled?: boolean | undefined;
 	readonly onPick: () => CommandResult;
 	readonly children: ReactNode;
 }) {
@@ -74,14 +78,15 @@ export function MenuRow(props: {
 	const Icon = props.icon;
 	const onClick = (event: MouseEvent) => {
 		// Elanor's result closes the dialog on its click, and Base UI's item selects its value: neither for a pick, which
-		// closes the menu itself.
+		// closes the menu itself. A disabled row picks nothing, whatever lets a click through to it.
 		event.preventDefault();
-		menu.pick(props.name, props.onPick);
+		if (props.disabled !== true) menu.pick(props.name, props.onPick);
 	};
 	return (
 		<SearchDialog.Result
 			className={styles.row}
 			data-command-row={props.title}
+			disabled={props.disabled}
 			href=""
 			nativeButton
 			onClick={onClick}

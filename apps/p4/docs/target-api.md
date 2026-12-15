@@ -5794,13 +5794,32 @@ which path an answer wrote names one of its subjects.
   moment), so its group takes its fixed place; one over a server search uses
   `useMentionSearch(props, search)`: `done: false` at once, the search after a 10 ms pause, its context cancelled when
   the query changes, the list closes or the source unmounts; a source reports at most 20.
-- **The list** shows, for the current query, each source's items reported for it, never another query's: a report for
-  another query (a late answer) or from a source no longer rendered (one a reload replaced) is dropped; it answers
-  once every source reported for the query (keeping the last list, stale, until then), "Searching…" while one still
-  searches, "Nothing found" once all are done. Groups in a fixed order: people and agents, things here (every kind
-  opted in with `thingMention`, one group), then each other type in plugin order; a group arriving late joins below
-  the groups shown, so it never moves what Enter picks. Within a group by score, then label (`byRank`); 5 per group, 3
-  on a phone. Enter and Tab pick alike, but on an item that goes on (`continueWith`): Tab goes on, Enter inserts it.
+- **The list** offers, for the current query, each source's items reported for it, never another query's: a report for
+  another query (a late answer) or from a source no longer rendered (one a reload replaced) is dropped, and what a
+  source no longer rendered reported leaves the list at once. A source is its key and the component rendered for it
+  (`ListSource`), and lives as React's instance of it does: made anew with both while every render holds them (its group
+  computed again: another language, a registry that changed elsewhere) it keeps what it told; once another component
+  stands under its key, or the key is rendered no more (a conversation working elsewhere), it is gone for good, and one
+  rendered under the key later starts with nothing, whatever the gone one still reports. The groups that stay keep the
+  order shown. The list answers once every source reported for the query (keeping the last list, stale, until then),
+  "Searching…" while one still searches and no list is there to keep, "Nothing found" once all are done. **A report of
+  nothing found yet** (no item, `done: false`: what `useMentionSearch` reports at once, before the page paints, also
+  when its `search` changes: a conversation working in another folder) **answers nothing:** what its source found before
+  stays, stale (in its group after the `ShownGroup.found` items found for the query), until the source answers. A stale
+  item is shown and never picked: only its source knows whether it matches what is typed now (a search's own syntax, a
+  path's step, a place that changed). **Until an item is found for the query** the last list's groups stay as they are
+  while a source still searches, stale whole (the list still answers the earlier query, `ShownList.asked`; its failures
+  are the current query's alone): typing on never shrinks the list to the sources that answer at once, nor to
+  "Searching…". In the composer that is Elanor's stale list, so Enter waits up to a second for the answer and picks its
+  first item; `ReportedList.empty` says the query has nothing to show so far, on which a query holding a space closes
+  its list instead. **From then on** a group shows what was found for the query first, by score, then label (`byRank`),
+  then, in the room its limit leaves (5 per group, 3 on a phone), the stale items of its sources still searching, each a
+  disabled row. A stale row keeps its look until its answer is 300 ms late, then fades. Groups in a fixed order: people
+  and agents, things here (every kind opted in with `thingMention`, one group), then each other type in plugin order;
+  the order shown is kept (the list is made from what the sources told and the list last shown, once per render: reports
+  taken in one batch never order it by a list nobody saw), so a group arriving late for the query, or one that left the
+  list and comes back, joins below the groups showing what was found (above those still stale) and never moves what
+  Enter picks. Enter and Tab pick alike, but on an item that goes on (`continueWith`): Tab goes on, Enter inserts it.
 - **Text becomes its chip:** a mention left as words becomes its chip once a space is typed right after them, and at a
   send while they are still the words at the open trigger, when exactly one mention item reported while the trigger
   was typed (for any query, late answers too) is named by them (its label, `@Leo`, its `typed` text, or a folder's
@@ -7983,8 +8002,9 @@ handler of each, the page level's last, less the menu's own command and those wh
 out (the menu has none to give), each with its first key and a ⋯ with "Change keys…" (the editor on that command, once
 the menu closed). Typing ranks them by `rankLabel`, then "Go to" lists what the mention types' sources (`purpose:
 "open"`) find at the address's workspace (Global without one), ranked and grouped as the composer's `@` list (both on
-the mentions plugin's `useReportedList`, `/v1/web/mentions`), a late answer dropped, a failed search said in its group's
-place, an item opening a session's side pane left out (the menu has none). A pick closes the menu's sheet and, once that
+the mentions plugin's `useReportedList`, `/v1/web/mentions`), a late answer dropped, a stale item (found for an earlier
+query, its source still searching) a disabled row that opens nothing, a failed search said in its group's place, an item
+opening a session's side pane left out (the menu has none). A pick closes the menu's sheet and, once that
 close landed, gives the focus back to where it was and runs the handler (`runCommand`), so a sheet the handler opens or
 an address it writes stays the page's; an answer with `page` opens the menu again on that page above the one picked
 from, and Escape goes back up a page (from the bottom one it closes). A command that failed, from a pick or a key

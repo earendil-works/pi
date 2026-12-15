@@ -103,7 +103,7 @@ import {
 	useViewChoices,
 	useViewOrder,
 } from "@earendil-works/p4/v1/web/kit";
-import { type ListGroup, useReportedList } from "@earendil-works/p4/v1/web/mentions";
+import { type ListGroup, type ListSource, useReportedList } from "@earendil-works/p4/v1/web/mentions";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
@@ -226,8 +226,8 @@ const PANES = ["left", "right"];
 
 /** What `useReportedList`'s fixture asks: a query, one group of one source (never rendered: nothing reports), limits. */
 const ASKED = { query: "" };
-const GROUPS: readonly ListGroup<{ readonly key: string }, string>[] = [
-	{ key: "probe", title: "Probe", sources: [{ key: "probe" }] },
+const GROUPS: readonly ListGroup<ListSource, string>[] = [
+	{ key: "probe", title: "Probe", sources: [{ key: "probe", component: () => null }] },
 ];
 const LIMITS = { group: 5, step: 10 };
 

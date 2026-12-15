@@ -6,7 +6,9 @@
 // `{ page }` answer keeps the menu open on that page, a page's choice going deeper, Escape back up and from the bottom
 // closed; a handler's page from a key opens the menu on it; mod+K pressed again and Back close it whole; a view that
 // draws its handlers after the menu opened fills its rows in; Go to lists what a mention type's source finds with
-// `purpose: "open"`, a side pane's left out, a late answer dropped, a failed search said in its place; a command that
+// `purpose: "open"`, a side pane's left out, a late answer dropped, a failed search said in its place, and a row found
+// for an earlier query stays while its source still searches, disabled: Enter and a press on it open nothing; a command
+// that
 // failed (picked, from a key, or throwing at once) shows as a notice its × or time closes; the key log logs a press
 // once switched on from the menu, and nothing of a key pressed in a password or one-time-code field. Keys inside the
 // list (arrows, Enter) are the browser test's (`menu.test.ts`). jsdom names no platform: `mod` is Ctrl here.
@@ -130,11 +132,18 @@ const DocMention = defineMentionType(acme.id("doc"), obj({ name: str() }));
 const sourced: { readonly query: string; readonly purpose: string; readonly scope: MentionScope }[] = [];
 const reporters: ((found: Found<{ readonly name: string }>) => void)[] = [];
 
-/** Finds "Docs" (a target) and "Draft" (a side pane's: left out) for any query but "zz", where it fails. */
+/**
+ * Finds "Docs" (a target) and "Draft" (a side pane's: left out) for any query but "zz", where it fails, and "dos",
+ * where it searches until the case reports for it.
+ */
 function DocSource({ query, purpose, scope, report }: SourceProps<{ readonly name: string }>) {
 	useEffect(() => {
 		sourced.push({ query, purpose, scope });
 		reporters.push(report);
+		if (query === "dos") {
+			report({ query, items: [], done: false });
+			return;
+		}
 		if (query === "zz") {
 			report({ query, items: [], done: true, error: "Docs are down" });
 			return;
@@ -490,6 +499,37 @@ describe("the command menu", () => {
 			assert.equal(document.querySelector("[data-command-group] [data-error-line]")?.textContent, "Docs are down"),
 		);
 		assert.ok(document.querySelector("[data-command-empty]") === null, "no Nothing found");
+	});
+
+	it("opens nothing for a row found for an earlier query while its source still searches", async () => {
+		const at = await opened();
+		await openMenu(at, '[data-pane="a"]');
+		const input = document.querySelector<HTMLElement>("[data-command-menu] input")!;
+		await at.user.type(input, "do");
+		await row("Docs");
+		await at.user.type(input, "s");
+		await waitFor(() => assert.equal(sourced.at(-1)?.query, "dos"));
+		const stale = document.querySelector<HTMLElement>('[data-command-row="Docs"][data-disabled]');
+		assert.ok(stale !== null, "the earlier query's row stays, disabled");
+		assert.ok(document.querySelector("[data-command-empty]") === null, "no Searching… in its place");
+		const moves = at.log.moves.length;
+		// Enter goes to the highlighted row, which the stale one still is.
+		assert.ok(stale.hasAttribute("data-highlighted"), "the row keeps the highlight");
+		await at.user.keyboard("{Enter}");
+		await at.user.click(stale);
+		assert.ok(document.querySelector("[data-command-menu]") !== null, "the menu stays open");
+		assert.equal(at.log.moves.length, moves, "neither Enter nor a press opened it");
+		reporters.at(-1)?.({
+			query: "dos",
+			items: [{ key: "docs", subject: { name: "docs" }, label: "Docs", score: 80 }],
+			done: true,
+		});
+		await waitFor(() =>
+			assert.ok(document.querySelector('[data-command-row="Docs"]:not([data-disabled])') !== null, "found for dos"),
+		);
+		await at.user.keyboard("{Enter}");
+		await waitFor(menuGone);
+		assert.deepEqual(at.log.moves.at(-1), { kind: "push", to: "/at/w/docs" }, "found for the query, Enter opens it");
 	});
 
 	it("switches the key log on from the menu: a press then logs its line, a secret's key nothing of it", async () => {

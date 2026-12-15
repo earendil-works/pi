@@ -45,6 +45,7 @@ export {
 	type ListItem,
 	type ListLimits,
 	type ListReport,
+	type ListSource,
 	type ReportedList,
 	type ShownGroup,
 	type ShownList,
@@ -174,7 +175,9 @@ export type SourceProps<R extends JsonValue> = {
 /**
  * What a source found for `query`: its items (20 at most), whether more may still come (`done: false`), whether they
  * are one step of a path (`step`: a folder's entries, as a shell lists them; its group shows more of them), and, when
- * the search failed, what the list says instead of "Nothing found" (`error`).
+ * the search failed, what the list says instead of "Nothing found" (`error`). No items and `done: false` says nothing
+ * found yet (a search on its way): the list keeps what the source found before, shown and never picked, until its next
+ * report with items or `done`.
  */
 export type Found<R extends JsonValue> = {
 	readonly query: string;

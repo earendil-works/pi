@@ -127,7 +127,8 @@ function DefaultsScope(props: Hinted) {
 function Started(props: Hinted & { readonly start: FilesStart }) {
 	const { start, query, report } = props;
 	const failed = start.kind === "failed" ? start.error : undefined;
-	useEffect(() => {
+	// A layout effect: where it searches changed, so what it found there is stale before a paint or a key.
+	useLayoutEffect(() => {
 		// Not known yet: still looking (`done: false`); nowhere to start: nothing found; a failed read: why.
 		if (start.kind === "at") return;
 		report({ query, items: [], done: start.kind !== "loading", ...(failed === undefined ? {} : { error: failed }) });
@@ -147,7 +148,8 @@ function MachineFiles(props: Hinted & { readonly machine: MachineId; readonly fo
 	const home = hold.kind === "ready" ? hold.held.data.home : undefined;
 	const files = home?.kind === "found" && hold.kind === "ready" ? hold.held.plain : undefined;
 	const failed = hold.kind === "failed" ? hold.error : home?.kind === "failed" ? failureText(home) : undefined;
-	useEffect(() => {
+	// A layout effect, as `Started`'s: another machine's files are not held yet.
+	useLayoutEffect(() => {
 		if (files !== undefined) return;
 		// No Use on the machine (denied, withdrawn): the person can't list it, so nothing is found.
 		const done = hold.kind !== "loading";

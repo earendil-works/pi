@@ -119,6 +119,25 @@
 	scroll-margin-block-start: var(--heading);
 }
 
+/*
+ * A stale row (not found for what is typed now, so far: its source still searches, or the last list stays until
+ * something is found; never picked) keeps its look until the answer is 300 ms late, then fades as a disabled row
+ * does: a search answering between two keys greys nothing. Elanor marks it `data-stale` (in a list answering an
+ * earlier query) or `data-disabled` (in one answering this query). Its stale look is colours set through custom
+ * properties at once, which no transition delays, so it is taken back here.
+ */
+.suggestion[data-stale] {
+	--semantic-color-text-primary: inherit;
+	--semantic-color-icon-primary: inherit;
+	color: inherit;
+}
+
+.suggestion[data-stale],
+.suggestion[data-disabled] {
+	opacity: var(--semantic-number-opacity-disabled);
+	transition: opacity 0s 300ms;
+}
+
 /* Elanor's item lays out its icon and name; only the icon's size and the hint's look are set here. */
 .suggestion svg {
 	flex: none;

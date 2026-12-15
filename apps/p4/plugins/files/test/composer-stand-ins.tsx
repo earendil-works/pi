@@ -1,7 +1,8 @@
 // The composer with the `file` mention type on page stand-ins, for the files plugin's composer cases
 // (`file-mention-web.stand-ins.test.tsx`, `path-completion.stand-ins.test.tsx`): the mentions world (`test/mentions-stand-ins.ts`: Anna in
 // the session "Deploy fix" in Team) with the files plugin's page facet, This device at Pi (`m1`), the session's agent
-// thing working at a folder of the case's tree (its main conversation `1`), and the case's machine (`FakeFiles`). The
+// thing working at a folder of the case's tree (its main conversation `1`; `move` has it work at another), and the
+// case's machine (`FakeFiles`). The
 // composer is the session's, writing in its main conversation, or the start screen's (a place's, with the location a
 // session there would work at); its sends are kept for the case to read and answer.
 
@@ -62,8 +63,12 @@ export type ComposerAt =
 	| { readonly kind: "session"; readonly folder: string }
 	| { readonly kind: "start"; readonly folder: string | null };
 
-/** A case's page: its composer, every send it made, in order. */
-export type FilesComposer = { readonly page: PageStandIns; readonly sent: Sent[] };
+/** A case's page: its composer, every send it made, in order, and `move`: the session's agents work at `folder` now. */
+export type FilesComposer = {
+	readonly page: PageStandIns;
+	readonly sent: Sent[];
+	readonly move: (folder: string) => void;
+};
 
 /** Opens the composer `at` over `files` at `viewport`; `opened` gets the page at once (the case's teardown). */
 export async function filesComposer(
@@ -75,7 +80,9 @@ export async function filesComposer(
 ): Promise<FilesComposer> {
 	const conversations = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), ROWS);
 	const settings = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
-	const location = at.folder === null ? null : ({ machine: MACHINE, folder: at.folder } as never);
+	const location = at.folder === null ? null : { machine: MACHINE, folder: ids.folder(at.folder) };
+	// The agent thing's location as the page holds it (one object: one person, one thing), once it is held.
+	let move = (_folder: string) => {};
 	const page = await mentionsStandIns(
 		viewport,
 		context,
@@ -91,22 +98,26 @@ export async function filesComposer(
 				files,
 				conversations,
 				settings,
-				standIn(AgentKind, ({ self, answer }) => ({
-					conversations: conversations.list(self, "conversations").value,
-					subagents: constant({ rows: [], moreAfter: false }),
-					archivedSubagents: constant({ rows: [], moreAfter: false }),
-					settings: settings.list(self, "settings").value,
-					model: constant(null),
-					location: constant(location),
-					main: constant(MAIN),
-					setModel: (args, ctx) => answer("setModel", args, ctx),
-					moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
-					setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
-					setMain: (args, ctx) => answer("setMain", args, ctx),
-					addAgent: (args, ctx) => answer("addAgent", args, ctx),
-					setTools: (args, ctx) => answer("setTools", args, ctx),
-					archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
-				})),
+				standIn(AgentKind, ({ self, answer }) => {
+					const works = self.writable(location);
+					move = (folder) => works.set({ machine: MACHINE, folder: ids.folder(folder) });
+					return {
+						conversations: conversations.list(self, "conversations").value,
+						subagents: constant({ rows: [], moreAfter: false }),
+						archivedSubagents: constant({ rows: [], moreAfter: false }),
+						settings: settings.list(self, "settings").value,
+						model: constant(null),
+						location: self.derive([works], ([at]) => at),
+						main: constant(MAIN),
+						setModel: (args, ctx) => answer("setModel", args, ctx),
+						moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
+						setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
+						setMain: (args, ctx) => answer("setMain", args, ctx),
+						addAgent: (args, ctx) => answer("addAgent", args, ctx),
+						setTools: (args, ctx) => answer("setTools", args, ctx),
+						archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
+					};
+				}),
 			],
 		},
 	);
@@ -128,7 +139,7 @@ export async function filesComposer(
 		),
 	);
 	await page.screen.findByRole("textbox", { name: "Message" });
-	return { page, sent };
+	return { page, sent, move: (folder) => move(folder) };
 }
 
 /** The composer's field. */

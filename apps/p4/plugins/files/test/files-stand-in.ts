@@ -1,6 +1,7 @@
 // Files (`Files`, `contract.ts`) on a page stand-in's server, for the files plugin's page tests on stand-ins: one
 // machine's files as an in-memory tree the test seeds and changes (`set`, `lock`), answering `home` (followed), `info`
-// (through links), `folder`, `complete`, `search` and `read` as the real `Files` does, a folder's `FolderListing`
+// (through links), `folder`, `complete`, `search` (held back while the test says: `holdSearches`) and `read` as the
+// real `Files` does, a folder's `FolderListing`
 // (folders first, then by name, `FILES_PAGE` at first, More widening it, `refresh` reading it again; through
 // `test/folder-stand-in.ts`) and a shown path's `FileShown`. It refuses as the machine does (`places.ts`): a path not
 // there "This file or folder is not here.", a folder it can't read in the machine's words; a listing's or a shown
@@ -86,6 +87,19 @@ export class FakeFiles implements StandIn {
 		for (const [path, node] of Object.entries(nodes)) this.set(path, node);
 	}
 
+	/** What a search waits for before it answers, while the test holds the searches. */
+	#held: Promise<void> | undefined;
+
+	/** Holds every search from now on: none answers before the function this answers is called. */
+	holdSearches(): () => void {
+		const held = Promise.withResolvers<void>();
+		this.#held = held.promise;
+		return () => {
+			this.#held = undefined;
+			held.resolve();
+		};
+	}
+
 	/** Puts `node` at `path`, making the folders above it. */
 	set(path: string, node: FakeNode): void {
 		const parts = path.split("/").filter(Boolean);
@@ -138,10 +152,10 @@ export class FakeFiles implements StandIn {
 							throw invalid("args", `files: ${path} is no file`, { message: messages.message("notFile") });
 						return { kind: "text" as const, text: node.text ?? "", size: (node.text ?? "").length };
 					},
-					search: async ({ folder, query }) => ({
-						files: this.#search(this.#resolved(folder), query),
-						partial: false,
-					}),
+					search: async ({ folder, query }) => {
+						await this.#held;
+						return { files: this.#search(this.#resolved(folder), query), partial: false };
+					},
 					download: async () => ({ url: "/stand-in/download" }),
 					page: async () => ({ url: "/stand-in/page" }),
 					upload: async () => ({ url: "/stand-in/upload" }),

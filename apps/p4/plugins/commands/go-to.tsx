@@ -2,7 +2,8 @@
 // page renders the source of every mention type with both a `source` and an `open`, with `purpose: "open"`, looking at
 // the menu's workspace (`scope`, the menu's own: `base`), and lists what they report for the query as rows a pick opens,
 // as the composer's `@` list does (the mentions plugin's `useReportedList`: late answers dropped, the list answering
-// once every source did, groups in their fixed order, a late group below, by rank, an item once), 5 per group (3 on a
+// once every source did, the last list kept until an item is found and what a source still searching found before kept
+// after that, both stale, groups in their fixed order, a late group below, by rank, an item once), 5 per group (3 on a
 // phone); a group whose search failed and found nothing says why in its place (`Found.error`). An item is a row only
 // where its type's `open` answers a target (`links.open`); one opening a session's side pane (a file) has nowhere to
 // open in the menu and is left out.
@@ -35,8 +36,8 @@ export type GoToItem = {
 };
 
 /**
- * Go to for a query at a workspace: its sources to render (they draw nothing), the list as last answered (its groups, and
- * those that failed), whether every source is done.
+ * Go to for a query at a workspace: its sources to render (they draw nothing), the list as last answered (its groups,
+ * each saying which of its items are stale, and the groups that failed), whether every source is done.
  */
 export type GoTo = {
 	readonly sources: ReactNode;
@@ -61,7 +62,14 @@ export function useGoTo(query: string, workspace: WorkspaceId | undefined): GoTo
 	);
 	if (where === undefined) return { sources: null, shown: list.shown, done: false };
 	const sources = list.sources.map((source) => (
-		<TypeSource entry={source.entry} key={source.key} query={query} report={list.reporterOf(source)} where={where} />
+		<TypeSource
+			Source={source.component}
+			entry={source.entry}
+			key={source.key}
+			query={query}
+			report={list.reporterOf(source)}
+			where={where}
+		/>
 	));
 	return { sources, shown: list.shown, done: list.done };
 }
@@ -70,8 +78,12 @@ export function useGoTo(query: string, workspace: WorkspaceId | undefined): GoTo
 const DESKTOP = { group: 5, step: 5 } as const;
 const PHONE = { group: 3, step: 3 } as const;
 
-/** A mention type Go to renders the source of. */
-type Source = { readonly key: string; readonly entry: MentionTypeEntry };
+/** A mention type Go to renders the source of: its key, the source's component, the type. */
+type Source = {
+	readonly key: string;
+	readonly component: NonNullable<MentionTypeEntry["page"]["source"]>;
+	readonly entry: MentionTypeEntry;
+};
 
 /** The types with a source and an `open`, in their groups, in the fixed order. */
 function groupsOf(
@@ -82,7 +94,8 @@ function groupsOf(
 		{ key: string; title: MessageData; rank: number; plugin: string; sources: Source[] }
 	>();
 	for (const { value: entry, plugin } of types?.values() ?? []) {
-		if (entry.page.source === undefined || entry.page.open === undefined) continue;
+		const component = entry.page.source;
+		if (component === undefined || entry.page.open === undefined) continue;
 		const key = entry.group === "own" ? entry.type.name : entry.group;
 		const group = groups.get(key) ?? {
 			key,
@@ -91,7 +104,7 @@ function groupsOf(
 			plugin,
 			sources: [],
 		};
-		group.sources.push({ key: entry.type.name, entry });
+		group.sources.push({ key: entry.type.name, component, entry });
 		groups.set(key, group);
 	}
 	return [...groups.values()].sort(groupOrder);
@@ -99,13 +112,13 @@ function groupsOf(
 
 /** One type's source, rendered for the query; its items made rows where its `open` answers a target. */
 const TypeSource = memo(function TypeSource(props: {
+	readonly Source: Source["component"];
 	readonly entry: MentionTypeEntry;
 	readonly query: string;
 	readonly where: MentionWhere;
 	readonly report: (found: ListReport<GoToItem>) => void;
 }) {
-	const { entry, query, where, report } = props;
-	const Source = entry.page.source;
+	const { Source, entry, query, where, report } = props;
 	const open = entry.page.open;
 	const mapped = useCallback(
 		(found: Found<JsonValue>) => {
@@ -127,6 +140,5 @@ const TypeSource = memo(function TypeSource(props: {
 		},
 		[entry, open, where, report],
 	);
-	if (Source === undefined) return null;
 	return <Source base purpose="open" query={query} report={mapped} scope={where} where={where} />;
 });

@@ -8,7 +8,12 @@
 // expansions; on the page, obsolete reports are dropped, a late check rechecks, a draft's subject is checked, the
 // groups keep their fixed order, the things list is split once, punctuation matches no words; the `@` query holds two
 // spaces, and words matching nothing after it show no list (ERNDL-1612); a space after a mention's text makes its chip,
-// and a changed query cancels its running search (ERNDL-1768). Run by hand (through
+// and a changed query cancels its running search (ERNDL-1768); the list while a search is out: nothing found yet
+// answers nothing (the earlier items stay, stale, disabled rows), the last list stays until an item is found, what is
+// found comes before the stale, a group back in the list joins below, another component under a source's key starts
+// with nothing and so does a source rendered again after it left (also where a queued report is replayed after it
+// came back), the groups that stay keep their order when a source is gone, only the current query's failures show, a
+// search starting over says so before the page's effects, and Go to opens no stale row. Run by hand (through
 // `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/mentions/test/mutations.ts
 
@@ -23,6 +28,10 @@ const THINGS = [`${M}/test/things-type.test.ts`];
 // `@` entry's two spaces the probe's `@` entry no longer merges with it: the conflict is the rule's failure.
 const PAGE = [`${M}/test/web.stand-ins.test.tsx`];
 const MARKS = ["plugins/transcript/test/mention-marks.test.ts"];
+// The list's rules its probe shows (`reported-list.test.tsx`), a source's own (`sources.test.tsx`), and Go to's.
+const LIST = [`${M}/test/reported-list.test.tsx`];
+const SOURCES = [`${M}/test/sources.test.tsx`];
+const MENU = ["plugins/commands/test/menu.stand-ins.test.tsx"];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -221,10 +230,116 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a late report for an older query, or from a retired source, is dropped",
 		file: `${M}/reported-list.ts`,
-		find: "\t\t\tif (report.query !== query || !sources.includes(source)) return before;\n",
+		find: "\t\t\tif (report.query !== query || !lives) return before;\n",
 		replace: "",
 		tests: PAGE,
 		fails: `shows('[data-suggestion="X now"]')`,
+	},
+	{
+		rule: "a report of nothing found yet answers nothing: what its source found before stays, stale",
+		file: `${M}/reported-list.ts`,
+		find: "const answer = report.done || report.items.length > 0 ? report : before.reports.get(by)?.answer;",
+		replace: "const answer = report;",
+		tests: PAGE,
+		fails: "the search's earlier item stays, disabled",
+	},
+	{
+		rule: "a stale item beside what is found for the query is a disabled row",
+		file: "plugins/transcript/suggestions.tsx",
+		find: "disabled={disabled.has(item)}",
+		replace: "disabled={false}",
+		tests: PAGE,
+		fails: "the search's earlier item stays, disabled",
+	},
+	{
+		rule: "until an item is found for the query the last list stays, never Searching… between two keys",
+		file: `${M}/reported-list.ts`,
+		find: "if (!left && found.length === 0 && searching && last !== undefined && last.groups.length > 0)",
+		replace: "if (false)",
+		tests: PAGE,
+		fails: "the last list stays, stale whole",
+	},
+	{
+		rule: "a group that left the list and comes back joins below the ones shown",
+		file: `${M}/reported-list.ts`,
+		find: "\t\t...first.map((group) => group.key).filter((key) => found.includes(key)),\n",
+		replace: "",
+		tests: PAGE,
+		fails: "X back, below Y",
+	},
+	{
+		rule: "what was found for the query comes before its group's stale items",
+		file: `${M}/reported-list.ts`,
+		find: "items: [...found, ...rest], found: found.length });",
+		replace: "items: [...rest, ...found], found: found.length });",
+		tests: LIST,
+		fails: "what was found first, the stale in the room left",
+	},
+	{
+		rule: "another component under a source's key starts with nothing: what the gone one reported leaves at once",
+		file: `${M}/reported-list.ts`,
+		find: "return stood?.component === source.component ? stood : source;",
+		replace: "return stood ?? source;",
+		tests: LIST,
+		fails: "the gone source's row left with it, before the new one reported",
+	},
+	{
+		rule: "a source rendered again after it left starts with nothing",
+		file: `${M}/reported-list.ts`,
+		find: '\tuseLayoutEffect(() => dispatch({ kind: "sources", sources }), [sources]);\n',
+		replace: "",
+		tests: LIST,
+		fails: "what the source that left found stays away",
+	},
+	{
+		rule: "the sources rendered are told in the queue's order: a replayed report misses no source that left",
+		file: `${M}/reported-list.ts`,
+		find: 'useLayoutEffect(() => dispatch({ kind: "sources", sources }), [sources]);',
+		replace: 'if (facts.sources !== sources) dispatch({ kind: "sources", sources });',
+		tests: LIST,
+		fails: "what the source that left found stays away after the replay",
+	},
+	{
+		rule: "a source's report in the commit that first renders it is taken",
+		file: `${M}/reported-list.ts`,
+		find: "const lives = before.standing.get(by.key) === by || sources.includes(by);",
+		replace: "const lives = before.standing.get(by.key) === by;",
+		tests: LIST,
+		fails: "its report in the commit that first held it is taken",
+	},
+	{
+		rule: "the groups that stay keep the order shown when a source is gone",
+		file: `${M}/reported-list.ts`,
+		find: "const first = last?.asked.query === asked.query ? last.groups.filter((group) => group.found > 0) : [];",
+		replace:
+			"const first = !left && last?.asked.query === asked.query ? last.groups.filter((group) => group.found > 0) : [];",
+		tests: LIST,
+		fails: "the order shown stays: what Enter picks is Y's still",
+	},
+	{
+		rule: "only the current query's failures show, whatever stays of the last list",
+		file: `${M}/reported-list.ts`,
+		find: "return { asked: last.asked, groups: last.groups.map((group) => ({ ...group, found: 0 })), errors };",
+		replace:
+			"return { asked: last.asked, groups: last.groups.map((group) => ({ ...group, found: 0 })), errors: last.errors };",
+		tests: LIST,
+		fails: "the earlier query's failure is gone",
+	},
+	{
+		rule: "a search that starts over says nothing found yet before the page's effects",
+		file: `${M}/mention-search.ts`,
+		find: 'import { useLayoutEffect } from "react";',
+		replace: 'import { useEffect as useLayoutEffect } from "react";',
+		tests: SOURCES,
+		fails: "reported before the page's effects",
+	},
+	{
+		rule: "Go to opens no row found for an earlier query or stale",
+		file: "plugins/commands/menu.tsx",
+		find: "stale={!answers || at >= group.found}",
+		replace: "stale={false}",
+		tests: MENU,
+		fails: "the earlier query's row stays, disabled",
 	},
 	{
 		rule: "a composer whose check comes or changes checks its chips again",

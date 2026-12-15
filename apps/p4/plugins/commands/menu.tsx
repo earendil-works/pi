@@ -259,12 +259,18 @@ function usePlace(): WorkspaceId | undefined {
 
 const INFO = ["info"] as const;
 
-/** The commands found, then Go to's groups; "Searching…" or "Nothing found" while neither has a row or a failure. */
+/**
+ * The commands found, then Go to's groups; "Searching…" or "Nothing found" while neither has a row or a failure. A row
+ * of Go to opens what it names only once the list answers the query typed and its source found it for that query:
+ * until then (a stale one) it is shown disabled, so Enter on it opens nothing found for an earlier query.
+ */
 function GoToPart(props: { readonly query: string; readonly commands: ReactNode; readonly found: boolean }) {
 	const text = useMessageText();
 	const goTo = useGoTo(props.query, usePlace());
-	const groups = goTo.shown?.groups ?? NO_GROUPS;
-	const failed = goTo.shown?.errors ?? NO_ERRORS;
+	const { shown } = goTo;
+	const groups = shown?.groups ?? NO_GROUPS;
+	const failed = shown?.errors ?? NO_ERRORS;
+	const answers = shown?.asked.query === props.query;
 	const empty = !props.found && groups.length === 0 && failed.length === 0;
 	return (
 		<>
@@ -272,8 +278,8 @@ function GoToPart(props: { readonly query: string; readonly commands: ReactNode;
 			{props.commands}
 			{groups.map((group) => (
 				<CommandGroupPart key={group.key} title={group.title}>
-					{group.items.map((item) => (
-						<GoToRow item={item} key={item.key} />
+					{group.items.map((item, at) => (
+						<GoToRow item={item} key={item.key} stale={!answers || at >= group.found} />
 					))}
 				</CommandGroupPart>
 			))}
@@ -295,11 +301,12 @@ function GoToPart(props: { readonly query: string; readonly commands: ReactNode;
 const NO_GROUPS: NonNullable<GoTo["shown"]>["groups"] = [];
 const NO_ERRORS: NonNullable<GoTo["shown"]>["errors"] = [];
 
-/** A row of Go to: a pick opens what it names. */
-function GoToRow({ item }: { readonly item: GoToItem }) {
+/** A row of Go to: a pick opens what it names, unless it is `stale`. */
+function GoToRow({ item, stale }: { readonly item: GoToItem; readonly stale: boolean }) {
 	const links = useLinks();
 	return (
 		<MenuRow
+			disabled={stale}
 			hint={item.hint}
 			icon={item.icon}
 			name={item.key}

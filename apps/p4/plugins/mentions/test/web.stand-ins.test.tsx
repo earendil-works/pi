@@ -9,7 +9,12 @@
 // "Nothing found"; the composer's parts: a button beside Send inserts, a `/` completion inserts its text, two `@`
 // entries whose triggers match alike merge; a query holds two spaces and words matching nothing after an `@` show no
 // list; a space typed after a mention's text makes its chip, a text naming none stays words; a refused send comes back
-// with its chips; a stored draft of the old shape is dropped. In a browser (`web.test.ts`): the sent message's chips in
+// with its chips; a stored draft of the old shape is dropped. The list while a search is out: what the search found
+// before stays beside what is found now, stale (disabled, picking nothing), until it answers; with nothing found yet
+// the last list stays, never "Searching…" between two keys; after a query that found nothing, what is found is there
+// to pick at once; an item found for the query stays picked though another group shows its key stale; a group that
+// left the list and comes back joins below the ones shown. Enter on the list (it waits on a stale list and picks the
+// answer's first item) is the browser's. In a browser (`web.test.ts`): the sent message's chips in
 // the transcript and what they open, one desktop run each of the cases the real editor's picks and edits need, Escape
 // on the list (the list takes keys only while its anchor is in view, which jsdom, laying nothing out, never says), and
 // a page facet reloaded with the composer open.
@@ -132,6 +137,24 @@ const groups = () =>
 		(group) => group.dataset.suggestionGroup,
 	);
 
+/**
+ * Watches the suggestions from now on; the function it answers stops the watch and says whether they ever read `text`
+ * (a state between two waits, which a wait alone would miss).
+ */
+function watching(text: string): () => boolean {
+	let read = false;
+	const look = () => {
+		read ||= document.querySelector("[data-suggestions]")?.textContent?.includes(text) === true;
+	};
+	const observer = new MutationObserver(look);
+	observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+	return () => {
+		look();
+		observer.disconnect();
+		return read;
+	};
+}
+
 /** Waits until the field reads `text` (trimmed). */
 const fieldReads = (text: string) => waitFor(() => assert.equal(field().textContent?.trim(), text));
 
@@ -238,6 +261,108 @@ describe("a picked mention and the field's edits (phone)", () => {
 		);
 		sent[0]!.answer(true);
 		await shows('[data-message] [data-mention-type="pi.mentions.party"]');
+	});
+});
+
+// The list's rules while a search is out (`reported-list.ts`), which no viewport changes: one desktop run each.
+describe("the suggestions while a search is out", () => {
+	/** The `#` sources' groups (each plain completion its own). */
+	const X = "p4-test-mention-probe.direct-x";
+	const Y = "p4-test-mention-probe.direct-y";
+
+	it("keeps what the search found before beside what is found now: stale, shown, never picked", async () => {
+		const { page } = await open(DESKTOP);
+		await type(page, "@pl");
+		await waitFor(() => assert.ok(probe().probeSearches?.pl !== undefined));
+		probe().probeSearches.pl!.answer(["Plan B"]);
+		await shows('[data-suggestions]:not([data-stale]) [data-suggestion="Plan B"]:not([data-disabled])');
+		await type(page, "a");
+		await waitFor(() => assert.ok(probe().probeSearches?.pla !== undefined));
+		// The plans answer `pla` at once, so the list answers it; the search's item is `pl`'s until it answers.
+		await shows('[data-suggestions]:not([data-stale]) [data-suggestion="Open plan"]:not([data-disabled])');
+		const stale = document.querySelector<HTMLElement>('[data-suggestion="Plan B"][data-disabled]');
+		assert.ok(stale !== null, "the search's earlier item stays, disabled");
+		await page.user.click(stale);
+		assert.ok(field().textContent?.endsWith("@pla"), "a stale item picks nothing");
+		assert.equal(count("[data-message] [data-mention-type]"), 0, "no chip of it");
+		probe().probeSearches.pla!.answer(["Plan A"]);
+		await shows('[data-suggestion="Plan A"]:not([data-disabled])');
+		assert.equal(count('[data-suggestion="Plan B"]'), 0, "the answer in its place");
+	});
+
+	it("keeps the last list while nothing is found yet: no Searching… between two keys", async () => {
+		const { page } = await open(DESKTOP);
+		// Leo is found at once; the slow search has answered nothing yet, for neither query.
+		await type(page, "@Le");
+		await shows('[data-suggestions]:not([data-stale]) [data-suggestion="Leo"]');
+		const searching = watching("Searching");
+		await type(page, "x");
+		await waitFor(() => assert.ok(probe().probeSearches?.Lex !== undefined));
+		assert.ok(
+			document.querySelector('[data-suggestions][data-stale] [data-suggestion="Leo"]:not([data-disabled])') !== null,
+			"the last list stays, stale whole (Elanor's: Enter waits on it)",
+		);
+		probe().probeSearches.Lex!.answer(["Lexicon"]);
+		await shows('[data-suggestions]:not([data-stale]) [data-suggestion="Lexicon"]');
+		assert.equal(searching(), false, "never Searching… between the two keys");
+		assert.equal(count('[data-suggestion="Leo"]'), 0, "the answer in the last list's place");
+	});
+
+	// Enter on the offered item is the browser's (`web.test.ts`): jsdom lays nothing out, so the list takes no keys.
+	it("offers what is found, to be picked at once, after a query every source answered with nothing", async () => {
+		const { page } = await open(DESKTOP);
+		await type(page, "ask @open plx");
+		await waitFor(() => assert.ok(probe().probeSearches?.["open plx"] !== undefined));
+		probe().probeSearches["open plx"]!.answer([]);
+		assert.ok(document.querySelector("[data-suggestions]") === null, "nothing found: no list for the words");
+		await page.user.keyboard("{Backspace}");
+		await waitFor(() => assert.ok(probe().probeSearches?.["open pl"] !== undefined));
+		// The plan is the query's own find: there to pick, not waited for behind the search that is out again.
+		const offered = document.querySelector<HTMLElement>(
+			'[data-suggestions]:not([data-stale]) [data-suggestion="Open plan"]:not([data-disabled])',
+		);
+		assert.ok(offered !== null, "found for the query and picked as such, the search still out");
+		await page.user.click(offered);
+		await shows(`[data-message] [data-mention-type="${PlanMention.name}"]`);
+		assert.ok(field().textContent?.startsWith("ask "), "the message stays, with the plan's chip");
+	});
+
+	it("keeps an item found for the query picked, though another group shows the same key stale", async () => {
+		const { page } = await open(DESKTOP);
+		await type(page, "#a");
+		await waitFor(() => assert.ok(probe().probeDirect?.x?.query === "a" && probe().probeDirect?.y?.query === "a"));
+		probe().probeDirect.x!.report("a", []);
+		probe().probeDirect.y!.report("a", ["Same"]);
+		await shows(`[data-suggestion-group="${Y}"] [data-suggestion="Same"]`);
+		await type(page, "b");
+		await waitFor(() => assert.ok(probe().probeDirect.x!.query === "ab" && probe().probeDirect.y!.query === "ab"));
+		// X finds it for `ab`; Y still searches, so its item is `a`'s.
+		probe().probeDirect.x!.report("ab", ["Same"]);
+		probe().probeDirect.y!.report("ab", [], false);
+		await shows(`[data-suggestions]:not([data-stale]) [data-suggestion-group="${X}"] [data-suggestion="Same"]`);
+		const found = document.querySelector<HTMLElement>(`[data-suggestion-group="${X}"] [data-suggestion="Same"]`)!;
+		assert.ok(!found.hasAttribute("data-disabled"), "found for the query: not disabled by Y's stale item");
+		assert.ok(
+			document.querySelector(`[data-suggestion-group="${Y}"] [data-suggestion="Same"][data-disabled]`) !== null,
+			"Y's stays, stale",
+		);
+		await page.user.click(found);
+		await fieldReads("Same");
+	});
+
+	it("puts a group that left the list and comes back below the ones shown", async () => {
+		const { page } = await open(DESKTOP);
+		await type(page, "#a");
+		await waitFor(() => assert.ok(probe().probeDirect?.x?.query === "a" && probe().probeDirect?.y?.query === "a"));
+		probe().probeDirect.x!.report("a", ["X one"]);
+		probe().probeDirect.y!.report("a", ["Y one"]);
+		await shows('[data-suggestion="Y one"]');
+		assert.deepEqual(groups(), [X, Y], "the fixed order");
+		probe().probeDirect.x!.report("a", []);
+		await waitFor(() => assert.deepEqual(groups(), [Y], "X left"));
+		probe().probeDirect.x!.report("a", ["X two"]);
+		await shows('[data-suggestion="X two"]');
+		assert.deepEqual(groups(), [Y, X], "X back, below Y: what Enter picks stayed");
 	});
 });
 
