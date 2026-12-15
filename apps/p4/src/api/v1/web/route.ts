@@ -262,7 +262,9 @@ function targetNamed(
 	const [inner, id] = after;
 	if (inner === "t" || inner === "p" || inner === "g") {
 		if (id === undefined || RESERVED_SEGMENTS.has(id)) return undefined;
-		target = innerTarget(workspace, inner, id);
+		const decoded = inner === "g" ? groupIdOf(id) : id;
+		if (decoded === undefined) return undefined;
+		target = innerTarget(workspace, inner, decoded);
 		after = after.slice(2);
 	}
 	const settings = after[0] === "settings";
@@ -607,7 +609,28 @@ function targetSegments(target: Target): string[] {
 		case "person":
 			return ["p", target.person];
 		case "group":
-			return ["g", target.group];
+			return ["g", groupSegment(target.group)];
+	}
+}
+
+/** Marks group ids that need an extra escape so the HTTP router's one decode leaves a single safe segment. */
+const ESCAPED_GROUP = "~";
+
+/** A group id's segment before the URL's own encoding. Synced ids can contain path separators. */
+function groupSegment(group: GroupId): string {
+	return /[/\\]/.test(group) || group.includes("\0") || group.startsWith(ESCAPED_GROUP)
+		? ESCAPED_GROUP + encodeURIComponent(group)
+		: group;
+}
+
+/** Reverses the extra escape after the URL's own decoding. Malformed input names no group. */
+function groupIdOf(segment: string): string | undefined {
+	if (!segment.startsWith(ESCAPED_GROUP)) return segment;
+	try {
+		const group = decodeURIComponent(segment.slice(ESCAPED_GROUP.length));
+		return group === "" ? undefined : group;
+	} catch {
+		return undefined;
 	}
 }
 

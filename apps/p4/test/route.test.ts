@@ -213,6 +213,26 @@ describe("routeOf", () => {
 		assert.deepEqual(routeOf("/w/%E0%A4%A"), { kind: "unknown" });
 	});
 
+	it("round-trips synced group addresses through a segment the HTTP router can serve", () => {
+		const path = [ids.workspace("pi"), ids.workspace("team")];
+		const workspace = path[1]!;
+		const face = { kind: "none" } as const;
+		for (const group of ["synced-groups/pi.radius/radius/test-org/engineering%2Fops", "~local", "team\\east"]) {
+			const target = { kind: "group", workspace, group: ids.group(group) } as const;
+			const arrival = { kind: "at", target, face, from: undefined, piece: [] } as const;
+			const full = { kind: "target", path, target, face, piece: [], stray: false } as const;
+			for (const [address, route] of [
+				[atPath(arrival), arrival],
+				[targetPath(path, target), full],
+			] as const) {
+				const segment = address.split("/").at(-1)!;
+				assert.doesNotMatch(decodeURIComponent(segment), /[/\\]/, address);
+				assert.deepEqual(routeOf(address), route);
+			}
+		}
+		assert.deepEqual(routeOf("/w/pi/team/g/~%25zz"), { kind: "unknown" });
+	});
+
 	it("round-trips every address the formatters write, ids with any characters", () => {
 		for (const path of [
 			"/",

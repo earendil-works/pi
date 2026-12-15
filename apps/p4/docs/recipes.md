@@ -1464,8 +1464,8 @@ a time (`action.pending`), a refusal on its `ErrorLine`.
   party would have without its own row (`PartyInherited`) and who Private would stop (`usePrivatePreview`) are objects
   of their own, held only where a sheet shows them.
 - Offer a role on a thing only where its row says `shares` (the reader's per-thing Share, as the write checks).
-- `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
-  Private.
+- `<Share workspace thing? />` is the built-in one with role menus, Why?, Add access for one recipient, Invite link,
+  the open links, and Private.
 
 Test: `rc-team/test/team-page.test.tsx`, "the may write switch".
 

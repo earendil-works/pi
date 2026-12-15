@@ -286,25 +286,29 @@ describe("the things plugin's reads, refused or failed", () => {
 		);
 	});
 
-	// M2b recheck (Astra should 2): the agents picker drew nothing for a refused list, as for one loading.
-	it("say in the agents picker why its list is not available", async () => {
-		const page = await open();
-		page.behavior.setTicks(team, []);
+	// M2b recheck (Astra should 2): a recipient source that cannot be read reports its error in the picker.
+	it("say why agent results are unavailable and keep showing people", async () => {
+		const page = await open({
+			people: [{ person: leo, name: "Leo", owner: false, machineOwner: false, roleCount: 1, firstRole: null }],
+		});
+		page.behavior.failHolds({ name: "pi.things.agents-picker" }, "Could not read agents.");
 		function Picker() {
 			const held = useAgentsPicker(team, { query: "" });
 			return (
 				<>
 					<p data-sibling={held.kind} />
-					<PartyPicker label="Find" onPick={() => {}} purpose="agents" workspace={team} />
+					<PartyPicker label="Find" onPick={() => {}} purpose="recipients" workspace={team} />
 				</>
 			);
 		}
 		page.render(<Picker />);
-		await drawn('[data-sibling="unavailable"]');
+		await drawn('[data-sibling="failed"]');
+		await drawn(`[data-things-pick="${ROW.partyKey}"]`);
 		await waitFor(() =>
-			assert.ok(
-				document.querySelector('[data-things-picker="agents"] [data-error-line]'),
-				"the agents picker refused, in words",
+			assert.equal(
+				textOf('[data-things-picker="recipients"] [data-error-line]'),
+				"Could not read agents.",
+				"the agents read failed, in words",
 			),
 		);
 	});

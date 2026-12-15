@@ -542,6 +542,7 @@ export {
 	Caller,
 	callerKeyOf,
 	GroupView,
+	groupRosterPlugin,
 	KeptClaim,
 	KeptFrom,
 	KeptRemoval,

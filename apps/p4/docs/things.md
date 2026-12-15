@@ -116,6 +116,12 @@ choices naming a lost thing, and flags archived lines below with one index seek 
 | Names by id | `target-names.ts`, `target-names-view.ts` | `TargetNames`: a chunk of workspace or thing ids named for one caller, by the rules `Workspace`'s admission (`ownRole`, the paths to presence) and `ThingPlace` (`placedOf`) read, O(depth) a row (lines by key, nothing a workspace holds); the page's chunks `target-chunks.ts`; asked whole by a role row or the groups of its asker, patched by key by a line at, above or below an id, a thing's rename or move |
 | Facts, marks | `row-facts.ts`, `summaries.ts`, `marks.ts`, `my-marks.ts`, `kind-forms.ts` | `touchedAt`, `attention`, summaries (cached columns) and marks (one table) |
 
+**Roster group offers.** An open people picker follows `PluginGroupSources` as well as the usual presence changes.
+A roster group is offered only after its connected source has finished syncing, even when the group has no members.
+`setRole` checks again at the commit, so a pick made before a switch cannot create a dormant grant. Existing role
+rows stay editable or removable; a None row that only stops inheritance cannot be turned into a grant while the
+source is unavailable.
+
 `apply` collects what the commit changed (workspaces whose access rows changed, renamed and shown things, persons,
 parties, labels, presence), drops memos at and below changed workspaces, asks the watchers and lists at watched
 workspaces at and below them (by key), patches by key what only changed a shown field, then settles the open views. A

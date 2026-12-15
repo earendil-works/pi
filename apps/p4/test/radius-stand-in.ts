@@ -52,6 +52,10 @@ export type StandInOAuth = {
 	readonly redirects: string[];
 	/** How many refreshes were asked for. */
 	refreshes(): number;
+	/** Responses for organization rosters. An unlisted organization has an empty roster. */
+	readonly rosters: Map<string, { readonly status: number; readonly body: unknown }>;
+	/** Responses for organization groups. An unlisted organization has no groups. */
+	readonly groups: Map<string, { readonly status: number; readonly body: unknown }>;
 	/** The access tokens Radius takes now. */
 	readonly valid: Set<string>;
 	/** Approves the latest device code. */
@@ -103,6 +107,8 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 		redirects: [],
 		refreshes: () => refreshed,
 		valid: new Set(),
+		rosters: new Map(),
+		groups: new Map(),
 		approve: () => {
 			if (latest !== undefined) devices.set(latest, "approved");
 		},
@@ -208,6 +214,19 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 						organization: { id: owner.organization, name: ORGANIZATION_NAME },
 					}),
 				);
+				return true;
+			}
+			const roster = /^\/v1\/organizations\/([^/]+)\/(members|groups)$/.exec(url.pathname);
+			if (request.method === "GET" && roster !== null) {
+				const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+				const organization = decodeURIComponent(roster[1]!);
+				if (!state.valid.has(bearer) || owners.get(bearer)?.organization !== organization) {
+					send(response, 403, { error: "unauthorized" });
+					return true;
+				}
+				const [, , collection] = roster;
+				const answer = (collection === "members" ? state.rosters : state.groups).get(organization);
+				send(response, answer?.status ?? 200, answer?.body ?? { ok: true, [collection!]: [] });
 				return true;
 			}
 			return false;

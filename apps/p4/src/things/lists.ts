@@ -318,10 +318,16 @@ export const PiPersonRow = obj({
 export type PiPersonRow = Static<typeof PiPersonRow>;
 
 /**
- * A party the picker offers: its key (`partyKey`), the party and its name (a whole list the page sorts by name; the
- * agents have their own row, `AgentPickRow`).
+ * A party the picker offers: its key (`partyKey`), the party, its name and the plugin syncing it if it is a roster
+ * group. The page sorts the whole list by name. Agents have their own row, `AgentPickRow`.
  */
-export const PickerRow = obj({ partyKey: PartyKey, party: Party, name: str(), unnamed: bool() });
+export const PickerRow = obj({
+	partyKey: PartyKey,
+	party: Party,
+	name: str(),
+	unnamed: bool(),
+	rosterPlugin: opt(PluginName),
+});
 
 /** A party the picker offers (see `PickerRow`). */
 export type PickerRow = Static<typeof PickerRow>;
@@ -656,8 +662,8 @@ export const AllPeople = thingsPlugin.remote("all-people", {
  * write.
  */
 export const PickerList = thingsPlugin.remote("picker-list", {
-	// 2: a row without `rank`.
-	version: 2,
+	// 3: a roster group's row names the plugin syncing it.
+	version: 3,
 	params: { workspace: WorkspaceId, purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),

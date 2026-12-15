@@ -396,14 +396,13 @@ function AddMember({
 					label={t("search")}
 					onPick={(row) =>
 						action.run(async (ctx) => {
-							// Narrows only: with `parties="persons"` the picker offers persons alone.
+							// The members picker offers people alone.
 							if (row.party.kind !== "person") return;
 							await onAdd(row.party.person, ctx);
 							sheet.close();
 						})
 					}
-					parties="persons"
-					purpose="people"
+					purpose="members"
 					workspace={workspace}
 				/>
 				<ErrorLine text={action.error} />

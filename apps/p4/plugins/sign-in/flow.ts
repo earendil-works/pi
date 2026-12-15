@@ -3,7 +3,19 @@
 // A sign-in is revoked again if a removal took the person meanwhile: a removal ends the sign-ins it sees after its
 // commit and the flow checks after issuing, so none outlives both.
 
-import { type Ctx, type FacetHost, type P4Principal, PersonId, type SignInId, str } from "@earendil-works/p4/v1";
+import {
+	and,
+	type Ctx,
+	eq,
+	type FacetHost,
+	inArray,
+	type P4Principal,
+	PersonId,
+	query,
+	type SignInId,
+	str,
+	type Tx,
+} from "@earendil-works/p4/v1";
 import { People } from "@earendil-works/p4/v1/server";
 import { SignInFlow, SignIns } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
@@ -39,6 +51,16 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 			completing.set(key, settled);
 			void settled.then(() => completing.get(key) === settled && completing.delete(key));
 			return next;
+		};
+		const personsOf = async (tx: Tx, provider: string, subjects: readonly string[]) => {
+			const mapped = new Map<string, PersonId>();
+			for await (const { subject, person } of tx.rows(
+				identities,
+				query(Identities).where((r) => and(eq(r.provider, provider), inArray(r.subject, subjects))),
+			)) {
+				mapped.set(subject, person);
+			}
+			return mapped;
 		};
 		const personOf = async (provider: string, subject: string, ctx: Ctx<P4Principal>) =>
 			self.tx(async (tx) => (await tx.get(identities, { provider, subject }))?.person, ctx);
@@ -77,6 +99,36 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 					return null;
 				}, ctx);
 				return null;
+			},
+			syncPeople: async ({ source, exclude, members }, ctx) => {
+				const { provider } = source;
+				const subjects = members.map(({ subject }) => subject);
+				const before = await self.tx((tx) => personsOf(tx, provider, subjects), ctx);
+				const enrolled = await people.syncPluginPeople(
+					{
+						source,
+						...(exclude === undefined ? {} : { exclude }),
+						members: members.map((member) => {
+							const person = before.get(member.subject);
+							return person === undefined ? member : { ...member, person };
+						}),
+					},
+					ctx,
+				);
+				const changed = enrolled.filter(({ subject, person }) => before.get(subject) !== person);
+				if (changed.length === 0) return null;
+				return self.tx(async (tx) => {
+					const current = await personsOf(
+						tx,
+						provider,
+						changed.map(({ subject }) => subject),
+					);
+					for (const { subject, person } of changed) {
+						// A sign-in may have associated this subject while the roster was being applied.
+						if (current.get(subject) === before.get(subject)) tx.put(identities, { provider, subject, person });
+					}
+					return null;
+				}, ctx);
 			},
 			revokeIdentity: async ({ provider, subject }, ctx) => {
 				// Read whole, page after page (an identity's sign-ins are its devices: few), then each revoked.

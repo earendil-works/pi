@@ -14,6 +14,7 @@ import {
 	ManagedByKey,
 	type P4Principal,
 	PersonId,
+	PluginName,
 	query,
 	SourceKey,
 	type StoreSelf,
@@ -101,6 +102,14 @@ export const GroupMembers = thingsPlugin.table("group-members", {
 	indexes: { by_person: ["person"], by_source: ["sourceKey"], by_setter: ["byKey", "sourceKey"] },
 });
 
+/** A verified scope still enrolls this subject. A person may be enrolled by more than one scope. */
+export const PluginPeople = thingsPlugin.table("plugin-people", {
+	version: 1,
+	columns: { plugin: PluginName, provider: str(), scope: str(), subject: str(), person: PersonId },
+	key: ["plugin", "provider", "scope", "subject"],
+	indexes: { by_subject: ["plugin", "provider", "subject"], by_person: ["person"] },
+});
+
 /** The machine's owner (row `owner`): the person the store made at its first start, whom the owner link signs in as. */
 export const OwnerMark = thingsPlugin.table("owner", {
 	version: 1,
@@ -151,6 +160,14 @@ export const NO_TARGET = "" as ThingId;
 /** An invite link's id (`<invite>.<secret>` is the link): made by `InviteWrites.create`. */
 export type InviteId = Brand<string, "pi.things.invite">;
 
+const ENROLLMENT = "enrollment/";
+const ENROLLMENT_KEY = sourceKey({ kind: "provider", name: ENROLLMENT });
+
+/** The lifecycle source of people imported by a plugin's roster, not people it made for other reasons. */
+export function enrollmentSource(plugin: PluginName): Source {
+	return { kind: "provider", name: ENROLLMENT + plugin };
+}
+
 /** A new person's id: the one place a person's id is made. */
 function newPerson(): PersonId {
 	return uuidv7() as PersonId;
@@ -161,6 +178,7 @@ export type PeopleTables = {
 	readonly persons: TableOf<typeof Persons>;
 	readonly groups: TableOf<typeof Groups>;
 	readonly groupMembers: TableOf<typeof GroupMembers>;
+	readonly enrollments: TableOf<typeof PluginPeople>;
 	readonly owner: TableOf<typeof OwnerMark>;
 	readonly invites: TableOf<typeof Invites>;
 };
@@ -171,6 +189,7 @@ export function openPeopleTables(self: StoreSelf<P4Principal>): PeopleTables {
 		persons: self.table(Persons),
 		groups: self.table(Groups),
 		groupMembers: self.table(GroupMembers),
+		enrollments: self.table(PluginPeople),
 		owner: self.table(OwnerMark),
 		invites: self.table(Invites),
 	};
@@ -225,7 +244,7 @@ export class PeopleWrites {
 	async renamePerson(tx: Tx, { person, name }: { person: PersonId; name: string }): Promise<null> {
 		const row = await tx.get(this.#t.persons, { person });
 		if (row === undefined) throw invalid("args", `things: no person ${person}`);
-		tx.put(this.#t.persons, { ...row, name });
+		tx.update(this.#t.persons, { person }, { name });
 		return null;
 	}
 
@@ -343,7 +362,9 @@ export function setOwnerRefusal(
 	{ person, owner }: { readonly person: PersonId; readonly owner: boolean },
 	machineOwner: PersonId,
 ): void {
-	if (c.persons.get({ person }) === undefined) throw invalid("args", `things: no person ${person}`);
+	const row = c.persons.get({ person });
+	if (row === undefined) throw invalid("args", `things: no person ${person}`);
+	if (owner && row.owner === 0) requireLocallyManaged(row.madeByKey);
 	if (!owner && person === machineOwner)
 		throw invalid("args", `things: ${person} is the machine's owner`, {
 			message: messages.message("machineOwnerStays"),
@@ -359,4 +380,12 @@ export function removableRefusal(c: Pick<Reads, "persons">, { person }: { readon
 	if (row === undefined) throw invalid("args", `things: no person ${person}`);
 	if (row.owner === 1)
 		throw invalid("args", `things: ${person} is an owner`, { message: messages.message("ownerNotRemoved") });
+	requireLocallyManaged(row.madeByKey);
+}
+
+function requireLocallyManaged(madeBy: SourceKey): void {
+	if (madeBy.startsWith(ENROLLMENT_KEY))
+		throw invalid("args", "things: a plugin manages this person", {
+			message: messages.message("personPluginManaged"),
+		});
 }

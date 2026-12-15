@@ -207,6 +207,28 @@ describe("the cleanup of a source", () => {
 		void (() => store.deleteEverythingFrom({ source: { kind: "manual" } }, context));
 	});
 
+	it("clears every enrollment of a removed person without clearing other people's enrollments", async () => {
+		const kim = await store.createPerson({ name: "Kim", madeBy: directory }, context);
+		const members = [
+			{ subject: "kim", name: "Kim", person: kim },
+			{ subject: "sam", name: "Sam" },
+		];
+		const source = { plugin: ids.plugin("test.rosters"), provider: "test", scope: "first" };
+		const first = await store.syncPluginPeople({ source, members }, context);
+		const sam = first.find(({ subject }) => subject === "sam")?.person;
+		assert.ok(sam);
+		await store.syncPluginPeople({ source: { ...source, scope: "second" }, members }, context);
+		assert.equal(w.rows("plugin-people").filter(({ person }) => person === kim).length, 2);
+
+		const owner = await store.machineOwner({}, context);
+		await store.removePerson({ person: kim, caller: { kind: "person", person: owner.person } }, context);
+		assert.deepEqual(
+			w.rows("plugin-people").map(({ person }) => person),
+			[sam, sam],
+			"person cleanup clears every roster row naming that person",
+		);
+	});
+
 	it("never takes the machine owner's person", async () => {
 		const owner = await store.machineOwner({}, context);
 		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: ids.plugin("pi.things") } }, context);

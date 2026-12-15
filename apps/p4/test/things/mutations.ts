@@ -1118,8 +1118,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273: a rename writes the name",
 		file: "src/things/people.ts",
-		find: "tx.put(this.#t.persons, { ...row, name });",
-		replace: "tx.put(this.#t.persons, row);",
+		find: "tx.update(this.#t.persons, { person }, { name });",
+		replace: "tx.update(this.#t.persons, { person }, { name: row.name });",
 		tests: ["test/things/person-object.test.ts"],
 	},
 	{
@@ -1146,7 +1146,7 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273: Add member's picker offers persons only (in a browser)",
 		file: "plugins/things/party-picker.tsx",
-		find: '(parties === undefined || row.party.kind === "person") && ',
+		find: '(purpose === "recipients" || row.party.kind === "person") && ',
 		replace: "",
 		tests: ["plugins/things/test/group-view.test.ts"],
 	},
@@ -2449,10 +2449,10 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: Add people says a session's agents outside it make it Private",
 		file: "plugins/things/add-people.tsx",
-		find: '{privacy === "stays" || picked === undefined ? null : (',
-		replace: "{true ? null : (",
+		find: "{warns ? (",
+		replace: "{false ? (",
 		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
-		fails: "data-things-add-agent-private",
+		fails: "Chat becomes Private",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a link to one thing with a group previews what the group gives elsewhere",
@@ -2505,24 +2505,24 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: Add waits while the session's Private is unknown",
 		file: "plugins/things/add-people.tsx",
-		find: 'picked === undefined || people.kind !== "ready" || action.pending || privacy === "unknown"',
-		replace: 'picked === undefined || people.kind !== "ready" || action.pending',
+		find: "disabled={!canSave || privacyUnknown}",
+		replace: "disabled={!canSave}",
 		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
 		fails: "unknown Private: warned, Add waits",
 	},
 	{
 		rule: "ERNDL-1503 step 3: the sheet warns while the session's Private is unknown",
 		file: "plugins/things/add-people.tsx",
-		find: 'if (held.kind === "loading") return children("unknown");',
-		replace: 'if (held.kind === "loading") return children("stays");',
+		find: "{warns ? (",
+		replace: '{warns && privacy.kind !== "loading" ? (',
 		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
 		fails: "unknown Private: warned, Add waits",
 	},
 	{
 		rule: "ERNDL-1503 step 3: no Private warning for a session Private already",
 		file: "plugins/things/add-people.tsx",
-		find: 'if (info?.present === true && info.private) return children("stays");',
-		replace: "",
+		find: "const warns = session !== undefined && !(info?.present === true && info.private);",
+		replace: "const warns = session !== undefined;",
 		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
 		fails: "no Private warning for a session Private already",
 	},
@@ -3214,8 +3214,40 @@ const RENAME: readonly Mutation[] = [
 ];
 
 /** The agents' `remove`: never their own session's path, the Move tick, only a reachable thing living there. */
-/** Owners see and remove every person (ERNDL-1607): All people, its acts, Revoke's removal of a link's people. */
+/** All people, the owners' acts, enrollment, and Revoke's removal of a link's people. */
 const PEOPLE: readonly Mutation[] = [
+	{
+		rule: "removing a person clears their roster enrollments",
+		file: "src/things/cleanup.ts",
+		find: "\t\ttx.deleteWhere(t.enrollments, (r) => inArray(r.person, persons));\n",
+		replace: "",
+		tests: ["test/things/cleanup.test.ts"],
+		fails: "person cleanup clears every roster row naming that person",
+	},
+	{
+		rule: "restart clears memberships the roster plugin has not reverified",
+		file: "src/things/plugin-groups.ts",
+		find: "prefix(m.sourceKey, MEMBERS)",
+		replace: "eq(m.sourceKey, MEMBERS)",
+		tests: ["test/things/plugin-groups.test.ts"],
+		fails: "only locally managed memberships are active before reverification",
+	},
+	{
+		rule: "an owner cannot remove a plugin-managed person",
+		file: "src/things/people.ts",
+		find: "\n\trequireLocallyManaged(row.madeByKey);\n",
+		replace: "\n",
+		tests: ["plugins/radius/test/roster-sync.test.ts"],
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "an owner cannot promote a plugin-managed person",
+		file: "src/things/people.ts",
+		find: "if (owner && row.owner === 0) requireLocallyManaged(row.madeByKey);",
+		replace: "",
+		tests: ["plugins/radius/test/roster-sync.test.ts"],
+		fails: "Missing expected rejection",
+	},
 	{
 		rule: "the machine's owner stays an owner, the last owner too",
 		file: "src/things/people.ts",
@@ -4602,15 +4634,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Add people waits for Share's list (page audit, M2b recheck 2)",
 		file: "plugins/things/add-people.tsx",
-		find: 'picked === undefined || people.kind !== "ready" || action.pending || privacy === "unknown"',
-		replace: 'picked === undefined || action.pending || privacy === "unknown"',
+		find: "disabled={!canSave || privacyUnknown}",
+		replace: "disabled={picked === undefined || privacyUnknown}",
 		tests: [SHARE_WRITES],
 		fails: "Add waits for Share's list",
 	},
 	{
 		rule: "Add people says why Share's list is not there (page audit, M2b recheck 2)",
 		file: "plugins/things/add-people.tsx",
-		find: "\t\t\t\t\t\t\t\t<HoldError hold={people} />\n",
+		find: "<HoldError hold={people} />",
 		replace: "",
 		tests: [SHARE_WRITES],
 		// The wait for the words never passes: its source line names them.
@@ -4801,11 +4833,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agents picker says why its list is not available (page audit, M2b recheck)",
 		file: "plugins/things/party-picker.tsx",
-		find: '\tif (hold.kind !== "ready") return <HoldError hold={hold} />;\n',
-		replace:
-			'\tif (hold.kind === "failed") return <HoldError hold={hold} />;\n\tif (hold.kind !== "ready") return null;\n',
+		find: "<HoldError hold={agents} />",
+		replace: "",
 		tests: [READ_STATES],
-		fails: "the agents picker refused, in words",
+		fails: "the agents read failed, in words",
 	},
 	{
 		rule: "a move's read drops an aborted read's offers (page audit)",
@@ -5314,6 +5345,22 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "allowed: (asks) => offers(asks, { ...(workspace === undefined ? {} : { workspace }), caller, party }),",
 		replace: "allowed: () => true,",
 		tests: ["test/things/picker.test.ts", "test/things/group-object.test.ts", "test/things/workspace-object.test.ts"],
+	},
+	{
+		rule: "registry changes re-offer roster groups without waiting for group rows to change",
+		file: "src/things/store.ts",
+		find: "self.on(groupSources, () => world?.groupSourcesChanged());",
+		replace: "",
+		tests: ["test/things/roster-grants.test.ts"],
+		fails: "first Admins offered",
+	},
+	{
+		rule: "a stale roster group cannot receive a fresh grant",
+		file: "src/things/store.ts",
+		find: "rosterGrantRefusal(asks.reads, { at: thing ?? workspace, party, role }, verifiedGroupSource);",
+		replace: "",
+		tests: ["test/things/roster-grants.test.ts"],
+		fails: "Missing expected rejection",
 	},
 	{
 		rule: "the link check judges a link by the token it carries, whichever attempt authenticated it",

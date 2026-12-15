@@ -2,7 +2,7 @@
 // A managing workspace off the reader's paths is left unnamed and fixed words say so, also while its name loads.
 
 import type { PluginName } from "@earendil-works/p4/v1";
-import { compareNames, type ManagedBy, type Named, type Source } from "@earendil-works/p4/v1";
+import { compareNames, groupRosterPlugin, type ManagedBy, type Named, type Source } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { PluginTitles } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
@@ -10,6 +10,8 @@ import { page } from "./page-messages.ts";
 
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
 export type PeopleTexts = {
+	/** "Group", or the syncing plugin's title followed by "group". */
+	groupKind(plugin: PluginName | undefined): string;
 	/**
 	 * "Managed by Family" (`workspaceName`: the managing workspace's name, `undefined` off the reader's paths), the
 	 * owners, a share's, a provider's, a plugin's.
@@ -26,11 +28,20 @@ export function usePeopleTexts(): PeopleTexts {
 	const text = useMessageText();
 	// One object while the language and the plugins' titles stay.
 	return useMemo((): PeopleTexts => {
-		const pluginTitle = (plugin: PluginName) => {
+		const titleOf = (plugin: PluginName) => {
 			const title = titles?.byName.get(plugin)?.title;
-			return title === undefined ? plugin : text(title);
+			return title === undefined ? undefined : text(title);
+		};
+		const pluginTitle = (plugin: PluginName) => titleOf(plugin) ?? plugin;
+		const providerTitle = (name: string) => {
+			const plugin = groupRosterPlugin(name);
+			return plugin === undefined ? name : pluginTitle(plugin);
 		};
 		return {
+			groupKind: (plugin) => {
+				const title = plugin === undefined ? undefined : titleOf(plugin);
+				return title === undefined ? t("groupView") : t("pickerPluginGroup", title);
+			},
 			manager: (managedBy, workspaceName) => {
 				switch (managedBy.kind) {
 					case "people":
@@ -38,7 +49,7 @@ export function usePeopleTexts(): PeopleTexts {
 					case "workspace":
 						return workspaceName === undefined ? t("managedElsewhere") : t("managedByNamed", workspaceName);
 					case "provider":
-						return t("managedByProvider", managedBy.name);
+						return t("managedByProvider", providerTitle(managedBy.name));
 					case "plugin":
 						return t("managedByProvider", pluginTitle(managedBy.plugin));
 				}
@@ -56,7 +67,7 @@ export function usePeopleTexts(): PeopleTexts {
 							texts.add(t("throughShare"));
 							break;
 						case "provider":
-							texts.add(t("fromSource", source.name));
+							texts.add(t("fromSource", providerTitle(source.name)));
 							break;
 						case "plugin":
 							texts.add(t("fromSource", pluginTitle(source.plugin)));

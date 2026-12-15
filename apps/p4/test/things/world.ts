@@ -1,11 +1,12 @@
 // The things plugin's tests' host: `thingsHost` (`/v1/testing`'s kind server's, `src/api/v1/testing/things-host.ts`)
 // with the test kinds (`kinds.ts`) loaded beside the things plugin. `personsRemovedStub` stands in for the sign-in
-// plugin's step for removed persons; `worldWithEngine` catches the store's World.
+// plugin's step for removed persons; `worldWithEngine` catches the store's live World.
 
 import { mock } from "node:test";
 import { type Context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
 import { PersonsRemoved } from "@earendil-works/p4/v1/server";
 import { type ThingsHost, type ThingsHostOptions, thingsHost } from "../../src/api/v1/testing/things-host.ts";
+import { AccessHandles } from "../../src/things/contract.server.ts";
 import { World as TheWorld } from "../../src/things/world.ts";
 import { BOARD, SPACES } from "./kinds.ts";
 
@@ -43,19 +44,23 @@ export function personsRemovedStub(): { readonly plugin: PluginFacet<P4Principal
 }
 
 /**
- * A test host (`world`) and its things store's World, caught at its first commit (the store's first start writes Pi):
- * what counted and summary tests read the World's caches and views through. The store's own object holds the World;
- * no API hands it out.
+ * A test host (`world`) and its things store's World, caught through its live access handle. The store holds the
+ * World; no API hands it out. Checking whether it is open adds no admission or list work to counted tests.
  */
 export async function worldWithEngine(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
 ): Promise<{ readonly w: ThingsHost; readonly engine: TheWorld }> {
-	const apply = mock.method(TheWorld.prototype, "apply");
+	const w = await world(context, more);
+	const open = mock.getter(TheWorld.prototype, "open");
 	try {
-		const w = await world(context, more);
-		return { w, engine: apply.mock.calls[0]!.this as TheWorld };
+		const handles = await w.host.registry(AccessHandles, context);
+		if (handles.value?.open !== true) throw new Error("things test: the World did not open");
+		return { w, engine: open.mock.calls[0]!.this as TheWorld };
+	} catch (error) {
+		await w.close(context);
+		throw error;
 	} finally {
-		apply.mock.restore();
+		open.mock.restore();
 	}
 }

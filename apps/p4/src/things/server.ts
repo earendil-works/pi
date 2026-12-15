@@ -7,6 +7,7 @@ import {
 	AccessHandles,
 	KindHooks,
 	PersonsRemoved,
+	PluginGroupSources,
 	Selections,
 	ThingCleanups,
 	ThingInterfaces,
@@ -14,7 +15,7 @@ import {
 	ThingMarks,
 	WorkspaceKinds,
 } from "./contract.server.ts";
-import { pluginPathOf } from "./contract.ts";
+import { managedByKey, pluginPathOf } from "./contract.ts";
 import { serveDefaultApp } from "./default-app-object.ts";
 import { serveGroup } from "./group-object.ts";
 import type { InterfaceIdentity } from "./interface.ts";
@@ -27,6 +28,7 @@ import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
 import { servePerson } from "./person-object.ts";
 import { stepsByContributor } from "./persons-removed.ts";
+import { pluginGroupManager } from "./plugin-groups.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
@@ -67,6 +69,14 @@ export default defineFacet((host) => {
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(PersonsRemoved, { compose: stepsByContributor });
+	host.serve(PluginGroupSources, {
+		compose: (table, { report }) =>
+			keyedEntries(
+				table,
+				(entry) => (entry === null ? undefined : { [managedByKey(pluginGroupManager(entry.source))]: entry }),
+				report,
+			),
+	});
 	host.serve(ThingCleanups, {
 		compose: (table, { report }) => keyedEntries(table, (cleanup) => ({ [cleanup.owner]: cleanup }), report),
 	});

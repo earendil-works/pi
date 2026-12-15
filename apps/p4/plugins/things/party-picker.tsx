@@ -1,15 +1,15 @@
-// The picker as the components show it (Share's Add people, a group's Add member).
+// The picker for Share's Add access and a group's Add member.
 // The search field is bounded by the query's wire bound, so a paste never makes a call the host refuses. Persons and
 // groups come whole and are filtered on the page as typed (the server's word rule): no request per keystroke. The
 // sessions' agents are read a page at a time, the query debounced. A list that failed or was refused says why.
 
-import { Stack } from "@earendil-works/elanor-react";
-import type { Context, PickerRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { compareNames, matchesWords } from "@earendil-works/p4/v1";
+import { ScrollArea, Stack } from "@earendil-works/elanor-react";
+import type { PickerRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { compareNames, foldName, matches, wordsOf } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
-	CheckIcon,
 	ChoiceRow,
+	type PagedHold,
 	RowList,
 	RowNote,
 	SearchField,
@@ -24,74 +24,72 @@ import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
+import styles from "./party-picker.module.css";
+import { usePeopleTexts } from "./people-lines.ts";
 
-/**
- * The persons and groups (`people`) or the sessions' agents (`agents`) offered in `workspace`, searched;
- * `parties: "persons"` keeps only the persons (a group's members: a group is never one); `onPick` gets the one chosen,
- * `picked` the one marked chosen; while `disabled` (a single choice's write on its way) no row takes a pick;
- * `onSearch` hears each change of the search (a pick kept by its caller is not what the rows show).
- */
+/** Searches Share recipients or potential group members and passes the chosen row to the caller. */
 export function PartyPicker({
 	workspace,
 	purpose,
-	parties,
 	label,
-	picked,
+	autoFocus,
 	disabled = false,
 	onPick,
-	onSearch,
 }: {
 	readonly workspace: WorkspaceId;
-	readonly purpose: "people" | "agents";
-	readonly parties?: "persons";
+	readonly purpose: "members" | "recipients";
 	readonly label: string;
-	readonly picked?: string;
+	readonly autoFocus?: boolean;
 	readonly disabled?: boolean;
 	readonly onPick: (row: PickerRow) => void;
-	readonly onSearch?: () => void;
 }) {
 	const [query, setQuery] = useState("");
-	const search = (next: string) => {
-		setQuery(next);
-		onSearch?.();
-	};
+	const { t } = useMessages(page);
+	const people = useMatchingPeople(workspace, query, purpose);
 	const partyLabel = usePartyLabel();
+	const texts = usePeopleTexts();
 	const render = (row: PickerRow) => (
 		<PartyChoice
 			disabled={disabled}
+			groupLabel={row.party.kind === "group" ? texts.groupKind(row.rosterPlugin) : undefined}
 			key={row.partyKey}
 			name={partyLabel(row.party, row.name)}
 			onPick={onPick}
-			picked={row.partyKey === picked}
 			row={row}
 		/>
 	);
 	return (
-		<Stack data-things-picker={purpose} gap="xSmall">
-			<SearchField data={{ "data-things-picker-query": "" }} onChange={search} placeholder={label} value={query} />
-			{purpose === "agents" ? (
-				<AgentRows query={query} render={render} workspace={workspace} />
+		<Stack align="stretch" data-things-picker={purpose} gap="xSmall">
+			<SearchField
+				autoFocus={autoFocus}
+				clearLabel={purpose === "recipients" ? t("clearRecipientSearch") : undefined}
+				data={{ "data-things-picker-query": "" }}
+				onChange={setQuery}
+				placeholder={label}
+				value={query}
+			/>
+			{purpose === "recipients" ? (
+				<RecipientRows people={people} query={query} render={render} workspace={workspace} />
+			) : people.kind === "ready" ? (
+				<Rows render={render} rows={people.rows} />
 			) : (
-				<WholeRows parties={parties} query={query} render={render} workspace={workspace} />
+				<HoldError hold={people} />
 			)}
 		</Stack>
 	);
 }
 
-/** A paged list's window: whether more rows follow, and how to load them. */
-type MoreRows = { readonly moreAfter: boolean; more(context: Context): Promise<null> };
-
-/** One party as a choice: its mark and name, ✓ when picked; a memo row (its row object stays while unchanged). */
+/** One party as a choice with its mark, name and a group's type at the end. */
 const PartyChoice = memo(function PartyChoice({
 	row,
 	name,
-	picked,
+	groupLabel,
 	disabled,
 	onPick,
 }: {
 	readonly row: PickerRow;
 	readonly name: string;
-	readonly picked: boolean;
+	readonly groupLabel: string | undefined;
 	readonly disabled: boolean;
 	readonly onPick: (row: PickerRow) => void;
 }) {
@@ -99,7 +97,7 @@ const PartyChoice = memo(function PartyChoice({
 		<ChoiceRow
 			data={{ "data-things-pick": row.partyKey }}
 			disabled={disabled}
-			end={picked ? <CheckIcon /> : undefined}
+			end={groupLabel}
 			Icon={usePartyMark(row.party, name)}
 			name={name}
 			onChoose={() => onPick(row)}
@@ -107,79 +105,90 @@ const PartyChoice = memo(function PartyChoice({
 	);
 });
 
-/** The persons and groups (the persons only, `parties: "persons"`) offered: whole, by name. */
-function WholeRows({
-	workspace,
-	parties,
-	query,
-	render,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly parties: "persons" | undefined;
-	readonly query: string;
-	readonly render: (row: PickerRow) => ReactNode;
-}) {
+/** Local name filtering, with only people offered for group membership. */
+function useMatchingPeople(
+	workspace: WorkspaceId,
+	query: string,
+	purpose: "members" | "recipients",
+): WholeHold<PickerRow> {
 	const picker = usePicker(workspace, { purpose: "people" });
 	const rows = picker.kind === "ready" ? picker.rows : undefined;
 	// Filtered and sorted again only when the rows (a new array per change) or the query change.
-	const matching = useMemo(
-		() =>
-			rows
-				?.filter((row) => (parties === undefined || row.party.kind === "person") && matchesWords(row.name, query))
-				.sort(compareNames),
-		[rows, parties, query],
-	);
-	return <Rows hold={matching === undefined ? picker : { kind: "ready", rows: matching }} render={render} />;
+	const matching = useMemo(() => {
+		const words = wordsOf(query);
+		return rows
+			?.filter((row) => (purpose === "recipients" || row.party.kind === "person") && matches(row.name, words))
+			.sort(compareNames);
+	}, [rows, purpose, query]);
+	return matching === undefined ? picker : { kind: "ready", rows: matching };
 }
 
-/** The sessions' agents offered for `query` (debounced), a page at a time, in the walk's order. */
-function AgentRows({
+/** Share searches both sources. A read failure leaves results from the other source available. */
+function RecipientRows({
 	workspace,
+	people,
 	query,
 	render,
 }: {
 	readonly workspace: WorkspaceId;
+	readonly people: WholeHold<PickerRow>;
 	readonly query: string;
 	readonly render: (row: PickerRow) => ReactNode;
 }) {
 	const asked = useDebounced(query);
 	const agents = useAgentsPicker(workspace, { query: asked });
-	// Each query's More its own: a query's refusal or pending page never shows under the next one's rows.
-	return <Rows hold={agents} key={asked} more={agents.kind === "ready" ? agents : undefined} render={render} />;
+	const prefix = foldName(query.trim());
+	const rows = [
+		...(people.kind === "ready" ? people.rows : []),
+		// The previous agent page can still be visible while the next query is loading.
+		...(agents.kind === "ready" ? agents.rows.filter((row) => foldName(row.name).startsWith(prefix)) : []),
+	];
+	const more = agents.kind === "ready" && asked === query ? agents : undefined;
+	const ready = (people.kind === "ready" && more !== undefined) || rows.length > 0 || more?.moreAfter === true;
+	return (
+		<>
+			{ready ? <Rows key={asked} more={more} render={render} rows={rows} /> : null}
+			<HoldError hold={people} />
+			<HoldError hold={agents} />
+		</>
+	);
 }
 
-/**
- * `hold`'s rows as choices, More while a paged list's rows follow, a failed or refused list's reason, or "Nothing
- * matches.".
- */
+/** The choices, with More at the end of a paged list. The search stays visible while the rows scroll. */
 function Rows({
-	hold,
+	rows,
 	more,
 	render,
 }: {
-	readonly hold: WholeHold<PickerRow>;
-	readonly more?: MoreRows;
+	readonly rows: readonly PickerRow[];
+	readonly more?: Extract<PagedHold<PickerRow>, { kind: "ready" }>;
 	readonly render: (row: PickerRow) => ReactNode;
 }) {
 	const { t } = useMessages(page);
 	const action = useAction();
-	// A list that failed or was refused says so (the hold's words, or Not available); nothing while it loads.
-	if (hold.kind !== "ready") return <HoldError hold={hold} />;
-	if (hold.rows.length === 0) return <RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>;
+	if (rows.length === 0 && more?.moreAfter !== true)
+		return <RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>;
 	return (
 		<>
-			<RowList>
-				{hold.rows.map(render)}
-				{more?.moreAfter === true ? (
-					<ActionRow
-						data={{ "data-things-more": "picker" }}
-						disabled={action.pending}
-						label={t("more")}
-						onChoose={() => action.run((ctx) => more.more(ctx))}
-						plain
-					/>
-				) : null}
-			</RowList>
+			<ScrollArea.Root>
+				<ScrollArea.Viewport className={styles.results}>
+					<RowList>
+						{rows.map(render)}
+						{more?.moreAfter === true ? (
+							<ActionRow
+								data={{ "data-things-more": "picker" }}
+								disabled={action.pending}
+								label={t("more")}
+								onChoose={() => action.run((ctx) => more.more(ctx))}
+								plain
+							/>
+						) : null}
+					</RowList>
+				</ScrollArea.Viewport>
+				<ScrollArea.Scrollbar>
+					<ScrollArea.Thumb />
+				</ScrollArea.Scrollbar>
+			</ScrollArea.Root>
 			<ErrorLine text={action.error} />
 		</>
 	);
