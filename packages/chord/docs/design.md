@@ -1007,25 +1007,24 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   **A kept error keeps no code** (decisions "A kept error and an object's creator keep no code", "Kept failures are
   inert copies"). An error kept long would keep the code that raised it: V8 keeps the function and receiver of every
   frame of a stack until it is read as text (a retired plugin generation, every facet a host's `load` loaded), and an
-  error of a plugin's own class keeps that class (its methods, what they close over), as a cause that is a closure
-  does. So Chord hands errors on and keeps them in two ways (`data/kept.ts`). **Originals go only to whoever is
-  handed the error at that moment; everything stored, queued or read later is the kept copy.**
+  error of a plugin's own class keeps that class (its methods, what they close over), as a cause that is a closure does.
+  So Chord hands errors on and keeps them in two ways (`data/kept.ts`). **Originals go only to whoever is handed the
+  error at that moment; everything stored, queued or read later is the kept copy.**
   - **Handed on at the moment** (a call's rejection, a context's abort reason, the report to `onError`, the read whose
     compute threw): the original error, its stack and its causes' (`cause`, an `AggregateError`'s `errors`) made text
     first (`handedOut`). What an app keeps of it (a log of `onError`'s reports, a call's failure in page state) is its
     own choice.
   - **Stored, queued or read later** (every watch's failure call, queued or not, and a watch's opening failure; a later
-    read; an object's, a reference's, a hold's, a route's or a source's failed, refused or ended state and last
-    failure; an attempt's abandonment and parked cause, its jobs' seal; a readiness refusal; a registry's composition
-    or mapping failure; a pending attachment's failure; a job run's outcome; the reports `load` and `reload` return):
-    an inert copy (`keptError`), made once where it is stored: an error of the platform's class (ChordError,
-    PluginError, or the built-in class it derives from), its name, message and stack as text, a ChordError's or
-    PluginError's code, reason and details, its other own enumerable data fields as JSON data (its name, message and
-    stack are read once, guarded; every other field, its cause and an aggregate's entries are read as own data fields,
-    never running an accessor; what is not JSON is left out), its causes copied alike, read only by the walk. Cause chains are walked without
-    recursion, a loop or a shared cause once; neither copying nor formatting ever throws (an error it cannot read becomes
-    one that says so).
-    An error Chord made without a stack or a cause is inert as it is.
+    read; an object's, a reference's, a hold's, a route's or a source's failed, refused or ended state and last failure;
+    an attempt's abandonment and parked cause, its jobs' seal; a readiness refusal; a registry's composition or mapping
+    failure; a pending attachment's failure; a job run's outcome; the reports `load` and `reload` return): an inert copy
+    (`keptError`), made once where it is stored: an error of the platform's class (ChordError, PluginError, or the
+    built-in class it derives from), its name, message and stack as text, a ChordError's or PluginError's code, reason
+    and details, its other own enumerable data fields as JSON data (its name, message and stack are read once, guarded;
+    every other field, its cause and an aggregate's entries are read as own data fields, never running an accessor; what
+    is not JSON is left out), its causes copied alike, read only by the walk. Cause chains are walked without recursion,
+    a loop or a shared cause once; neither copying nor formatting ever throws (an error it cannot read becomes one that
+    says so). An error Chord made without a stack or a cause is inert as it is.
   An attempt's first dependency check keeps its cause only while its park lasts. What a parked or broken attempt shows
   of a dependency's failure is such a copy, never the dependency's error: its cause is compared by value, so it keeps
   the first of failures alike, which would be the first retired provider's. Errors that describe a state ("waiting for
