@@ -1,8 +1,10 @@
 // A version's Markdown on the page: read once per version shown (`readVersion`, through the view's action). A version
 // is written once and never changed, so its text read once can't go stale; what changes, the newest version's number,
 // the view follows (`newest`). While the next version is read, the text read last stays, named by its own version, so
-// the document neither blanks nor shows one version's text under another's number.
+// the document neither blanks nor shows one version's text under another's number. A read no longer wanted (a step past
+// its version, the view gone) is aborted: a version may be 2 MiB.
 
+import { withAbortSignal } from "@earendil-works/p4/v1";
 import { type Access, useAction } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { DocumentKind } from "./contract.ts";
@@ -35,7 +37,10 @@ export function useVersionText(read: Request["read"], version: number): ShownTex
 	const [loaded, setLoaded] = useState<Loaded>();
 	useEffect(() => {
 		let current = true;
-		void run((ctx) => request.read.readVersion({ version: request.version }, ctx)).then((answer) => {
+		const wanted = new AbortController();
+		void run((ctx) =>
+			request.read.readVersion({ version: request.version }, withAbortSignal(wanted.signal, ctx)),
+		).then((answer) => {
 			if (!current) return;
 			setLoaded({
 				request,
@@ -47,6 +52,7 @@ export function useVersionText(read: Request["read"], version: number): ShownTex
 		});
 		return () => {
 			current = false;
+			wanted.abort();
 		};
 	}, [request]);
 	return useMemo((): ShownText => {

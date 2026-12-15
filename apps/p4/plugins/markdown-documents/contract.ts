@@ -68,7 +68,7 @@ export const VersionRead = obj({ version: DocumentVersion, writtenAt: EpochMs, m
 /** A version read whole (see `VersionRead`). */
 export type VersionRead = Static<typeof VersionRead>;
 
-/** The longest comment, in UTF-16 code units. */
+/** The longest comment, in characters (Unicode code points, as the schema counts them). */
 export const COMMENT_MAX = 4_000;
 
 /** How many comments one send carries. */
@@ -101,7 +101,8 @@ export type DocumentComment = Static<typeof DocumentComment>;
 export const SendArgs = obj({
 	version: DocumentVersion,
 	comments: arr(DocumentComment, { min: 1, max: COMMENTS_MAX }),
-	requestId: str({ min: 1, max: 200 }),
+	// The server places it as `<document>:<id>`, within the 200 characters an input's request id may have.
+	requestId: str({ min: 1, max: 160 }),
 });
 
 /** What a person sends (see `SendArgs`). */
@@ -124,9 +125,10 @@ export type SentComment = {
  * beside it); the main agent reads it as their message. A changed shape is a new entry kind.
  */
 export type DocumentCommentsData = {
-	readonly document: string;
+	readonly document: DocumentId;
 	readonly name: string;
 	readonly version: number;
+	// Mutable: an entry's data is a `JsonValue`, whose arrays are.
 	readonly comments: SentComment[];
 };
 
@@ -140,11 +142,10 @@ export const DocumentComments = markdownDocumentsPlugin.entry<DocumentCommentsDa
 export const DocumentView = markdownDocumentsPlugin.view("document");
 
 /**
- * A document: Read sees its newest version, reads any version whole and sends comments to the agent of the session it
- * lives in (`send`, by the calling person); Write includes Read and writes the next version, whole (`writeVersion`, its
- * `base` the version the writer started from) or by exact replacements (`edit`).
+ * Version 1 of the document kind: `writeVersion` took `base` as optional, and there was no `saveUrl`. Its holders are
+ * refused (`server.ts` accepts none): no released Pi had it.
  */
-export const DocumentKind = markdownDocumentsPlugin.thing("document", {
+const DocumentKindV1 = markdownDocumentsPlugin.thing("document", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
@@ -178,6 +179,23 @@ export const DocumentKind = markdownDocumentsPlugin.thing("document", {
 	input: obj({ markdown: opt(DocumentMarkdown) }),
 });
 
+/**
+ * A document: Read sees its newest version, reads any version whole and sends comments to the agent of the session it
+ * lives in (`send`, by the calling person); Write includes Read and writes the next version, whole (`writeVersion`
+ * from `base`, the version the writer started from: refused when another came since) or by exact replacements
+ * (`edit`), and gives the address a person's page saves a whole version through (`saveUrl`: a version is up to 2 MiB,
+ * past what one call carries over the page's link).
+ */
+export const DocumentKind = DocumentKindV1.evolve((e) =>
+	e
+		// A whole write that starts from no version would undo whatever was written since: every write names its base.
+		.args("writeVersion", obj({ markdown: DocumentMarkdown, base: DocumentVersion }))
+		.addMethod("saveUrl", obj({ base: DocumentVersion }), obj({ url: str() }))
+		.changeTick("write", { gives: ["read", "writeVersion", "edit", "saveUrl"] }),
+);
+
 /** A document's id: a thing of `DocumentKind`. */
 export type DocumentId = IdOf<typeof DocumentKind>;
+
+/** A document's id's schema (see `DocumentId`). */
 export const DocumentId = str<DocumentId>();

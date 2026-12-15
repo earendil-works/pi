@@ -3,6 +3,10 @@
 // link), never anything the request says; what they quote is read from the version itself. The harness places them
 // (`SessionInputs`, as the server) as an input of the plugin's own entry kind (`DocumentComments`); the model reads the
 // person's sender block, then the comments in a `document-comments` element naming the document.
+//
+// As a widget's send (`html-widgets/sends.ts`): Send on the session's agent is held until the input is placed, so Send
+// withdrawn while the session's worker gets ready stops it; a request id is the document's, so one document's send
+// never passes for another's retry.
 
 import {
 	type Ctx,
@@ -16,6 +20,7 @@ import {
 	until,
 	type Watchable,
 	type WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { SessionInputs } from "@earendil-works/p4/v1/harness";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
@@ -29,7 +34,6 @@ import {
 	type SentComment,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { escaped } from "./own.ts";
 import type { DocumentsStore } from "./store.ts";
 
 /** Where a send goes and what it reads: the document as its caller sees it, and the objects the kind's factory got. */
@@ -45,11 +49,15 @@ export type SendTarget = {
 	readonly place: Watchable<KindName | null>;
 };
 
+/** The longest text an input from server code carries (`ServerInput.text`, the harness's bound). */
+const INPUT_TEXT_MAX = 1_000_000;
+
 /**
  * Delivers a person's comments on version `version` of document `document` to the main agent of the session the
  * document lives in, by that person: refused for anyone but a person, for a document that lives in no session (or is
- * seen from elsewhere than where it lives), for a person who may not send to that session's agents, for a version the
- * document doesn't have, and for a comment whose place is outside that version's text.
+ * seen from elsewhere than where it lives), for a person who may not send to that session's agents (also once Send
+ * goes before the input is placed), for a version the document doesn't have, for a comment whose place is outside that
+ * version's text or splits a character, and for comments whose text the model would read past the input's bound.
  */
 export async function sent(
 	{ host, workspace, document, store, given, place }: SendTarget,
@@ -62,52 +70,110 @@ export async function sent(
 	const answers = await until(given, () => true, ctx);
 	const answer = Object.hasOwn(answers, document) ? answers[document] : undefined;
 	if (answer?.depth !== 0 || (await until(place, () => true, ctx)) !== SessionWorkspace.name)
-		throw invalid("args", "markdown-documents: this document lives in no session seen here");
+		throw invalid("args", "markdown-documents: this document lives in no session seen here", {
+			message: messages.message("noSession"),
+		});
 	const session = sessionOf(workspace);
 	const access = await ctx.get(SessionAccess, { session, callerKey: callerKey(principal) });
-	let may: boolean;
+	// Held until the input is placed: Send withdrawn meanwhile (`null`: not let in on the agent thing) stops it.
+	const lost = new AbortController();
+	const watching = new AbortController();
 	try {
-		// `null`: not let in on the session's agent thing.
-		may = access.answer.value?.ticks.includes("send") === true;
-	} finally {
-		access.release();
-	}
-	if (!may) throw forbidden("markdown-documents: you may not send to this session's agent");
-	const { markdown } = await store.read({ document, version }, ctx);
-	const quoted = comments.map(({ start, end, text }): SentComment => {
-		if (start >= end || end > markdown.length) {
+		const sends = (now: { readonly ticks: readonly string[] } | null) => now?.ticks.includes("send") === true;
+		// Its first answer once loaded (`undefined` until then).
+		if (!sends(await until(access.answer, (now) => now !== undefined, ctx))) throw mayNotSend();
+		void until(access.answer, (now) => !sends(now), withAbortSignal(watching.signal, ctx)).then(
+			() => lost.abort(),
+			// The watch ended: the session's access is gone; else the delivery is over and stopped watching.
+			() => {
+				if (!watching.signal.aborted) lost.abort();
+			},
+		);
+		const { markdown } = await store.read({ document, version }, ctx);
+		const data: DocumentCommentsData = {
+			document,
+			name: answer.name,
+			version,
+			comments: comments.map(({ start, end, text }) => commentOn(markdown, version, start, end, text)),
+		};
+		const text = commentsText(data);
+		if (text.length > INPUT_TEXT_MAX) {
 			throw invalid(
 				"args",
-				`markdown-documents: a comment's place ${start}..${end} is outside version ${version}'s text`,
+				`markdown-documents: the comments read as ${text.length} characters; at most ${INPUT_TEXT_MAX}`,
 				{
-					message: messages.message("outsideText"),
+					message: messages.message("tooLong"),
 				},
 			);
 		}
-		return { start, end, quote: quoteOf(markdown, start, end), text };
-	});
-	const name = answer.name;
-	const data: DocumentCommentsData = { document, name, version, comments: quoted };
-	await host.root(
-		async (root) =>
-			(await root.get(SessionInputs, { session })).submit(
-				{
-					text: commentsText(data),
-					author: { kind: "person", person: principal.person, name: principal.name },
-					entry: { kind: DocumentComments.kind, data },
-					requestId,
-					whenBusy: "followUp",
-				},
-				root,
-			),
-		ctx,
-	);
+		await host.root(
+			async (root) =>
+				(await root.get(SessionInputs, { session })).submit(
+					{
+						text,
+						author: { kind: "person", person: principal.person, name: principal.name },
+						entry: { kind: DocumentComments.kind, data },
+						// Per document: one document's send never passes for another's with the same id.
+						requestId: `${document}:${requestId}`,
+						whenBusy: "followUp",
+					},
+					root,
+				),
+			withAbortSignal(lost.signal, ctx),
+		);
+	} catch (error) {
+		if (lost.signal.aborted) throw mayNotSend();
+		throw error;
+	} finally {
+		watching.abort();
+		access.release();
+	}
 	return null;
 }
 
-/** The text from `start` to `end` of `markdown`, cut to `QUOTE_MAX` code units. */
+/** The refusal of a person who may not send to the session's agent. */
+function mayNotSend() {
+	return forbidden("markdown-documents: you may not send to this session's agent", {
+		message: messages.message("mayNotSend"),
+	});
+}
+
+/**
+ * The comment from `start` to `end` of version `version`'s `markdown`, saying `text`, with its quote: refused when its
+ * place is outside the text or splits a character (a surrogate pair).
+ */
+function commentOn(markdown: string, version: number, start: number, end: number, text: string): SentComment {
+	if (start >= end || end > markdown.length) {
+		throw invalid(
+			"args",
+			`markdown-documents: a comment's place ${start}..${end} is outside version ${version}'s text`,
+			{
+				message: messages.message("outsideText"),
+			},
+		);
+	}
+	if (splits(markdown, start) || splits(markdown, end)) {
+		throw invalid("args", `markdown-documents: a comment's place ${start}..${end} splits a character`, {
+			message: messages.message("splitsCharacter"),
+		});
+	}
+	return { start, end, quote: quoteOf(markdown, start, end), text };
+}
+
+/** Whether offset `at` of `text` falls between a surrogate pair's halves. */
+function splits(text: string, at: number): boolean {
+	return isLowSurrogate(text.charCodeAt(at)) && isHighSurrogate(text.charCodeAt(at - 1));
+}
+
+const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
+
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
+/** The text from `start` to `end` of `markdown`, cut to `QUOTE_MAX` code units, never between a pair's halves. */
 function quoteOf(markdown: string, start: number, end: number): string {
-	return end - start > QUOTE_MAX ? `${markdown.slice(start, start + QUOTE_MAX)}…` : markdown.slice(start, end);
+	if (end - start <= QUOTE_MAX) return markdown.slice(start, end);
+	const cut = splits(markdown, start + QUOTE_MAX) ? start + QUOTE_MAX - 1 : start + QUOTE_MAX;
+	return `${markdown.slice(start, cut)}…`;
 }
 
 /** What the model reads of comments: one element naming the document and the version, a comment each, all escaped. */
@@ -118,4 +184,12 @@ function commentsText({ document, name, version, comments }: DocumentCommentsDat
 	);
 	const attributes = `document="${escaped(document)}" name="${escaped(name)}" version="${version}"`;
 	return `<document-comments ${attributes}>\n${lines.join("\n")}\n</document-comments>`;
+}
+
+/**
+ * `text` safe inside a double-quoted attribute or an element of text the model reads: markup and quotes escaped, so
+ * what a person or a document says can't close the element it stands in or open one of the harness's.
+ */
+function escaped(text: string): string {
+	return text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }

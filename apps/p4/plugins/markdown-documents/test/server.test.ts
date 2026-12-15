@@ -1,12 +1,13 @@
-// The documents plugin on the server (`kindServer`: its server facet beside the things plugin's): the kind (made from
-// Editor by people and agents, a make's first version written before the commit, empty when the make gave none, its
-// input checked; its versions dropped when it goes, also when its `deleted` runs again), who gets what (a Viewer of a
-// document reads it whole and writes nothing; a Participant writes; a None row denies live; the session's agents read
-// and write theirs), versions (each write the next number, older ones read whole, the newest followed live, across a
-// reload of the plugin; a whole write from an older `base` refused), edits (in order, each old text exactly once, else
-// nothing written), size (2 MiB of UTF-8, counted in bytes), the cost of a new version for its holders, a released
-// document collected, and a send's refusals here (not a person, a document living in no session; the rest end to end in
-// `send.test.ts`).
+// The Markdown documents plugin on the server (`kindServer`: its server facet beside the things plugin's): the kind
+// (made from Editor by people and agents, a make's first version written before the commit, empty when the make gave
+// none, its input checked; its versions dropped when it goes, also when its `deleted` runs again), who gets what (a
+// Viewer of a document reads it whole and writes nothing; a Participant writes; a None row denies live; an outsider is
+// not let in; the session's agents read and write theirs), versions (each write the next number, older ones read
+// whole, the newest followed live, across a reload of the plugin; a whole write from an older `base` refused, one with
+// none refused; line breaks stored as `\n`), edits (in order, each old text exactly once, else nothing written), size
+// (2 MiB of UTF-8, counted in bytes), the cost of a new version for its holders, a released document collected, a save
+// address refused to an agent, and a send's refusals here (not a person, a document living in no session; the rest end
+// to end in `send.test.ts`).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -20,17 +21,17 @@ import { DOCUMENT_BYTES_MAX, type DocumentId, DocumentKind } from "../contract.t
 import documentsServer from "../server.ts";
 import { DocumentsStore } from "../store.ts";
 
-/** The documents plugin's root. */
+/** The Markdown documents plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-/** The documents plugin's name. */
+/** The Markdown documents plugin's name. */
 const DOCUMENTS = "pi.markdown-documents";
 
 /** What Read grants: the tick and the members it gives. */
 const READ = ["newest", "read", "readVersion", "send"];
 
 /** What Write grants: the tick and the members it gives. */
-const WRITE = ["edit", "write", "writeVersion"];
+const WRITE = ["edit", "saveUrl", "write", "writeVersion"];
 
 /** A small document. */
 const MARKDOWN = "# Plan\n\nShip the **first** step.\n";
@@ -72,32 +73,34 @@ describe("the kind", () => {
 		);
 	});
 
-	it("writes a make's first version before the commit, empty without one; refuses an input outside its schema", async () => {
+	it("writes a make's first version before the commit", async () => {
 		const ann = await n.person("Ann");
-		const things = await n.host.get(Things, {}, context);
-		const by = { kind: "person", person: ann.person } as const;
 		const { thing } = await makeThing(
-			things,
+			await n.host.get(Things, {}, context),
 			DocumentKind,
-			{ workspace: n.pi, name: "Report", input: { markdown: MARKDOWN }, by },
+			{ workspace: n.pi, name: "Report", input: { markdown: MARKDOWN }, by: { kind: "person", person: ann.person } },
 			context,
 		);
-		const { thing: empty } = await makeThing(
-			things,
-			DocumentKind,
-			{ workspace: n.pi, name: "New", input: {}, by },
-			context,
-		);
-		assert.deepEqual([await stored(thing), await stored(empty)], [[1], [1]]);
+		assert.deepEqual(await stored(thing), [1]);
+	});
+
+	it("starts a document made without Markdown at an empty version 1", async () => {
+		const empty = await n.thingIn(n.pi, "New", {});
 		await asEditor(empty, async (ref, ctx) => {
-			assert.equal((await ref.readVersion!({}, ctx)).markdown, "");
+			assert.deepEqual(await ref.readVersion!({}, ctx).then(({ version, markdown }) => [version, markdown]), [
+				1,
+				"",
+			]);
 		});
+	});
+
+	it("refuses a make whose input is outside its schema", async () => {
 		await refused(n.thingIn(n.pi, "Number", { markdown: 1 } as never), "invalid");
 	});
 
 	it("drops a document's versions when it goes, and only its; its `deleted` may run again", async () => {
 		const [document, other] = [await documentIn(), await documentIn("Other")];
-		await asEditor(document, (ref, ctx) => ref.writeVersion!({ markdown: "two" }, ctx));
+		await asEditor(document, (ref, ctx) => ref.writeVersion!({ markdown: "two", base: 1 }, ctx));
 		await n.things.remove({ workspace: n.pi, thing: document }, context);
 		await eventually(
 			() => stored(document),
@@ -141,6 +144,13 @@ describe("who gets what in a document", () => {
 		assert.deepEqual(await n.granted(agents, s1, document), [...READ, ...WRITE].sort());
 	});
 
+	it("lets in no one without a role where the document is: an outsider is refused", async () => {
+		const other = await n.workspace(ids.session("elsewhere"));
+		const zed = await n.person("Zed", other);
+		const document = await documentIn();
+		await refused(n.holding(zed, n.pi, document, async () => {}));
+	});
+
 	it("denies Leo once his None row on the document lands: live on the same hold", async () => {
 		const leo = await n.person("Leo");
 		const document = await documentIn();
@@ -161,7 +171,7 @@ describe("versions", () => {
 		const document = await documentIn();
 		await asEditor(document, async (ref, ctx) => {
 			assert.equal(ref.newest!.value.version, 1);
-			assert.equal(await ref.writeVersion!({ markdown: "two" }, ctx), 2);
+			assert.equal(await ref.writeVersion!({ markdown: "two", base: 1 }, ctx), 2);
 			await until(ref.newest!, ({ version }) => version === 2, within("version 2", ctx));
 			const [first, second, newest] = [
 				await ref.readVersion!({ version: 1 }, ctx),
@@ -185,11 +195,25 @@ describe("versions", () => {
 		assert.deepEqual(await stored(document), [2, 1]);
 	});
 
+	it("refuses a whole write that names no base, writing nothing: what came since would be undone", async () => {
+		const document = await documentIn();
+		await asEditor(document, (ref, ctx) => refused(ref.writeVersion!({ markdown: "mine" } as never, ctx), "invalid"));
+		assert.deepEqual(await stored(document), [1]);
+	});
+
+	it("stores line breaks as `\\n`: the page's offsets are in the text its renderer reads", async () => {
+		const document = await documentIn();
+		await asEditor(document, async (ref, ctx) => {
+			await ref.writeVersion!({ markdown: "A\r\n\r\nBeta\rGamma", base: 1 }, ctx);
+			assert.equal((await ref.readVersion!({}, ctx)).markdown, "A\n\nBeta\nGamma");
+		});
+	});
+
 	it("follow the newest for a holder across a reload of the plugin", async () => {
 		const document = await documentIn();
 		await asEditor(document, async (ref, ctx) => {
 			await n.reload();
-			await ref.writeVersion!({ markdown: "after the reload" }, ctx);
+			await ref.writeVersion!({ markdown: "after the reload", base: 1 }, ctx);
 			await until(ref.newest!, ({ version }) => version === 2, within("version 2 after the reload", ctx));
 		});
 	});
@@ -237,9 +261,9 @@ describe("size", () => {
 		await refused(n.thingIn(n.pi, "Big", { markdown: euros }), "invalid");
 		const document = await documentIn();
 		await asEditor(document, async (ref, ctx) => {
-			await refused(ref.writeVersion!({ markdown: euros }, ctx), "invalid", "tooLarge");
+			await refused(ref.writeVersion!({ markdown: euros, base: 1 }, ctx), "invalid", "tooLarge");
 			const under = `**x**${"a".repeat(DOCUMENT_BYTES_MAX - 5)}`;
-			assert.equal(await ref.writeVersion!({ markdown: under }, ctx), 2);
+			assert.equal(await ref.writeVersion!({ markdown: under, base: 1 }, ctx), 2);
 			await refused(ref.edit!({ edits: [{ old: "**x**", new: "a".repeat(20) }] }, ctx), "invalid", "tooLarge");
 		});
 		assert.deepEqual(await stored(document), [2, 1]);
@@ -254,7 +278,7 @@ describe("the cost of a new version", () => {
 		try {
 			const [ann] = holders.held;
 			const before = n.count("chord.query.runs");
-			await ann!.ref.writeVersion!({ markdown: "two" }, ann!.ctx);
+			await ann!.ref.writeVersion!({ markdown: "two", base: 1 }, ann!.ctx);
 			await Promise.all(
 				holders.held.map(({ ref, ctx }) =>
 					until(ref.newest!, ({ version }) => version === 2, within("version 2", ctx)),
@@ -279,13 +303,29 @@ describe("a released document", () => {
 	});
 });
 
-describe("a send", () => {
-	it("is refused for anyone but a person, and for a document living in no session", async () => {
-		const document = await documentIn();
-		const comments = [{ start: 0, end: 6, text: "Shorter?" }];
-		await asEditor(document, (ref, ctx) =>
-			refused(ref.send!({ version: 1, comments, requestId: "r1" }, ctx), "invalid"),
+describe("a save address", () => {
+	it("is refused to an agent: a page saves for a person's sign-in", async () => {
+		const session = ids.session("s1");
+		const s1 = await n.workspace(session);
+		const theirs = await n.thingIn(s1, "Theirs", { markdown: MARKDOWN });
+		await n.holding({ kind: "worker", session }, s1, theirs, (ref, ctx) =>
+			refused(ref.saveUrl!({ base: 1 }, ctx), "forbidden", "noSignIn"),
 		);
+	});
+});
+
+describe("a send", () => {
+	/** One comment on the start of `MARKDOWN`. */
+	const comments = [{ start: 0, end: 6, text: "Shorter?" }];
+
+	it("is refused for a document living in no session, with words for people", async () => {
+		const document = await documentIn();
+		await asEditor(document, (ref, ctx) =>
+			refused(ref.send!({ version: 1, comments, requestId: "r1" }, ctx), "invalid", "noSession"),
+		);
+	});
+
+	it("is refused for anyone but a person", async () => {
 		const session = ids.session("s1");
 		const s1 = await n.workspace(session);
 		const theirs = await n.thingIn(s1, "Theirs", { markdown: MARKDOWN });

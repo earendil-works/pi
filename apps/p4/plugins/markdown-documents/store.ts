@@ -40,7 +40,8 @@ export const DocumentsStore = markdownDocumentsPlugin.local("store", {
 		versions: queries(VersionRow, { ofDocument: obj({ document: DocumentId }) }),
 		/**
 		 * Writes document `document`'s next version (its first for a new document); answers its number. With `base`,
-		 * refused unless `base` is the newest.
+		 * refused unless `base` is the newest: every write but a make's first version has one (`writeVersion` requires
+		 * it).
 		 */
 		write: method(
 			obj({ document: DocumentId, markdown: DocumentMarkdown, base: opt(DocumentVersion) }),
@@ -69,11 +70,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		/** Document `document`'s newest version as stored, read in `tx` (the key's last row). */
 		const newestIn = async (tx: Tx, document: DocumentId) =>
 			(await tx.page(versions, newestFirst(document), 1)).items[0];
-		/** Writes `markdown` as document `document`'s next version after `newest`; answers its number. */
+		/**
+		 * Writes `markdown` as document `document`'s next version after `newest`, its line breaks as `\n`; answers its
+		 * number. One kind of line break: the page's Markdown renderer reads `\r\n` as `\n`, and the places of a person's
+		 * comments are offsets in the text it read.
+		 */
 		const next = (tx: Tx, document: DocumentId, newest: number, markdown: string): number => {
-			checkSize(markdown);
+			const text = markdown.replace(/\r\n?/g, "\n");
+			checkSize(text);
 			const version = newest + 1;
-			tx.put(versions, { document, version, markdown, writtenAt: epochNow() });
+			tx.put(versions, { document, version, markdown: text, writtenAt: epochNow() });
 			return version;
 		};
 		return {

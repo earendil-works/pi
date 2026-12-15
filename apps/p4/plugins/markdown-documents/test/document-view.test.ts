@@ -1,5 +1,5 @@
 // The document view (`document-view.tsx`, `reading-place.ts`) in a browser (skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`): at both widths, light and dark, the newest version rendered (a heading, a table), Edit opening its
+// `CHROMIUM_BIN`): at both widths, the newest version rendered (a heading, a table), Edit opening its
 // Markdown in a text area that is shown and takes the width, a save writing version 2, which shows in its place; at one
 // look, the reader's place kept when a version with text written above it arrives (the block at the top stays where it
 // was, not the pixel), and when that block itself changed, the heading above it stays. Shots in `SHOTS`
@@ -11,9 +11,9 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { closeChecked, type HooksWorld, hooksWorld } from "../../../test/hooks-world.ts";
-import { LOOKS, type Look } from "../../../test/page-tools.ts";
+import type { Look } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type DocumentId, DocumentKind, DocumentView } from "../contract.ts";
 
@@ -21,7 +21,11 @@ import { type DocumentId, DocumentKind, DocumentView } from "../contract.ts";
 const PLAN = "# Q3 plan\n\nShip the **first** step.\n\n| Step | Owner |\n| --- | --- |\n| Draft | Ann |\n";
 
 describe("the document view, in a browser", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	// Phone and desktop: the layout differs by width; nothing asserted differs by colour scheme.
+	for (const look of [
+		{ viewport: DESKTOP, colorScheme: "light" },
+		{ viewport: PHONE, colorScheme: "light" },
+	] satisfies Look[]) {
 		const at = `${look.viewport.phone ? "phone" : "desktop"}, ${look.colorScheme}`;
 		it(`renders the newest version, edits it in a text area that is shown, saves version 2 (${at})`, async () => {
 			const w = await hooksWorld(look);
@@ -72,7 +76,7 @@ function documentIn(w: HooksWorld, markdown: string): Promise<DocumentId> {
 function written(w: HooksWorld, document: DocumentId, markdown: string): Promise<unknown> {
 	return w.page.server.host.root(async (ctx) => {
 		const ref = await ctx.get(DocumentKind.contract, { workspace: w.team, thing: document });
-		return ref.writeVersion!({ markdown }, ctx);
+		return ref.writeVersion!({ markdown, base: (await ref.readVersion!({}, ctx)).version }, ctx);
 	}, context);
 }
 
@@ -136,8 +140,6 @@ async function keptPlace(w: HooksWorld): Promise<void> {
 		return Math.round(target.getBoundingClientRect().top - host.getBoundingClientRect().top);
 	})()`;
 	const before = Number(await w.value(offset));
-	// Wait a frame, so the scroll is noted as the reader's place.
-	await w.page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
 	const above = Array.from({ length: 10 }, (_, i) => `New ${i}.`);
 	await written(w, document, [...above, ...paragraphs].join("\n\n"));
 	await w.shows('[data-markdown-documents-text="2"]');
@@ -173,7 +175,6 @@ async function keptHeading(w: HooksWorld): Promise<void> {
 	})()`);
 	const heading = offsetOf("[data-markdown-documents-text] h2", "Part 3");
 	const before = Number(await w.value(heading));
-	await w.page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
 	// Text written above, and the paragraph at the top changed: it can't be found, its heading can.
 	const above = Array.from({ length: 10 }, (_, i) => `New ${i}.`);
 	const next = [...above, ...[1, 2].flatMap((n) => section(n)), ...section(3, " Changed.")];

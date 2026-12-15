@@ -5124,59 +5124,77 @@ the people who open it: anything several people change, or that keeps data, is a
 - **Errors** an open frame hits (its console's errors, uncaught ones, blocked resources) are kept for the newest version,
   each text once, the first 20, with who reported them, and reach the agents' next request; a new version clears them.
 
-### Documents: Markdown the agents and people write
+### Markdown documents: what the agents and people write
 
-The documents plugin's kind (`DocumentKind`, `pi.markdown-documents.document`, `/v1/markdown-documents`): one Markdown document (a plan, a
-report, notes), every version kept, written by the agents and by people. People read it as text, rendered without raw
-HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no counterpart here).
+The Markdown documents plugin's kind (`DocumentKind`, `pi.markdown-documents.document`, `/v1/markdown-documents`): one
+Markdown document (a plan, a report, notes), every version kept, written by the agents and by people. People read it
+as text, rendered without raw HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no counterpart
+here). Version 2 of the kind: version 1's `writeVersion` took `base` as optional and had no `saveUrl`; its holders are
+accepted from no one (no released Pi had it).
 
 | Tick (`atLeast`) | Gives |
 |---|---|
 | Read (Viewer) | `newest`, `readVersion` (a version whole, the newest when left out), `send` |
-| Write (Participant) | Read, `writeVersion`, `edit` |
+| Write (Participant) | Read, `writeVersion`, `edit`, `saveUrl` |
 
 - **Versions** are written once and never changed (`DocumentsStore`, keyed by the document); a make writes the first,
-  empty when its input gives none; 2 MiB of UTF-8 per version, checked in the store.
-- **`writeVersion({ markdown, base? })`** writes the next version whole. With `base`, the version the writer started
-  from, it is refused (`notNewest`) unless `base` is the newest, checked in the write's transaction: a person's save
-  never undoes a version written meanwhile. A whole-text write is allowed (plugins.md §2, "A method changes what it
-  names, nothing else") because `base` turns a second writer's change into a refusal instead of a loss.
-  **`edit({ edits })`** applies exact replacements to the newest, each `old` once, all or nothing.
+  empty when its input gives none; 2 MiB of UTF-8 per version, checked in the store; line breaks stored as `\n` (the
+  page's renderer reads `\r\n` as `\n`, and a comment's place is an offset in what it read).
+- **`writeVersion({ markdown, base })`** writes the next version whole from `base`, the version the writer started from,
+  refused (`notNewest`) unless `base` is the newest, checked in the write's transaction: a person's save never undoes a
+  version written meanwhile. `base` is required: unlike a widget (written by agents alone), a document is written by
+  people and agents at once. A whole-text write is allowed (plugins.md §2, "A method changes what it names, nothing
+  else") because `base` turns a second writer's change into a refusal instead of a loss. **`edit({ edits })`** applies
+  exact replacements to the newest, each `old` once, all or nothing.
+- **`saveUrl({ base })` and the save route** (`save.ts`, `page-save.ts`): a version is up to 2 MiB, past the 1 MiB one
+  message carries over the page's link, so a person's page saves through `PUT /x/pi.markdown-documents/save/<workspace>/
+  <document>/<base>` with the Markdown as the body, as Files' uploads do: `saveUrl` answers the address signed in as
+  the person for one use (refused to an agent), the route holds the document as that person and calls `writeVersion`;
+  `{ version }`, or 409 with the refusal's details (its words for people), 403 without Write, 413 past the size.
 - **`send({ version, comments, requestId })`**: a person's comments on a version, each `{ start, end, text }` (a stretch
   of its Markdown in UTF-16 code units, and what they say), go to the main agent of the session the document lives in,
-  by the person whose signed-in call it is (never anything the request says); refused for anyone but a person, for a
-  document living in no session, for a person without Send on that session's agents, for a version it doesn't have and
-  for a stretch outside its text. The server reads each quote from the version itself (cut at 2,000 code units), so a
-  comment can't put words in the document's mouth, and places one input through the harness's `SessionInputs` as a
-  drawn input of `DocumentComments` (`pi.markdown-documents.comments`, data `{ document, name, version, comments }`, each comment
-  with its `quote`), `whenBusy: "followUp"`, the `requestId` placing a retry once. The model reads the person's sender
-  block, then `<document-comments document="…" name="…" version="…">` with a `<comment start end>` holding `<quote>` and
-  `<text>` each, every word escaped.
-- **The agents' tools** (`pi__markdown_documents__document__*`, `worker.ts`): `make` (in the session or a place, its first
-  version optional), `read` (a version whole, answering the `version` a `write` passes as `base`), `write` (whole,
-  from a `base`, which the agents' tool requires though the kind doesn't: a person's version saved since is refused
-  instead of undone), `edit` (exact replacements); showing and removing are the things tools' `open` and `remove`. No
-  prompt section: nothing comes back on its own, comments arrive as inputs. A mentioned document expands to its newest
-  version's Markdown, its "Version N:" line counted in the mention's budget, the rest named in `cut` with `read`.
-- **The view** (`DocumentView`, `pi.markdown-documents.document`, `document-view.tsx`): a version rendered with Elanor's
-  `Markdown` under a bar stepping through the versions (its piece: none for the newest, else the version's number, so
-  Back steps back). Each version shown is read once (`readVersion`): a version never changes, so its text can't go
-  stale, and the newest's number is followed (`newest`). While the next version is read the text read last stays,
-  named by its own number; the reader's place is kept across versions (the block at the top of the nearest scroller, by
-  its tag and text, stays where it was: `reading-place.ts`). For a writer on the newest version, Edit opens its
-  Markdown in a text area: a stored page slot per document (`DocumentDraft`, `evict: "last"`), so a switch of tabs or a
-  reload finds it; Save writes from the edit's `base`, a refusal keeping the text with its words; Cancel drops it. A
-  document is made at once from "+ New" (empty), and is mentionable (`@`).
-- **Comments on the page** (`comments.tsx`): text selected in the version shown gets Comment. Each of Elanor's blocks is
-  drawn after a hidden marker with its place in the Markdown (`source-range.ts`), so a selection's blocks are known
-  exactly, and inside them the selected words are found in the source with the inline markup the reader doesn't see
-  skipped; found, the comment's `start` and `end` cover just them, else the blocks whole (the server reads the quote, so
-  a misread quotes too much, never words that aren't there). The comments not sent yet are a stored page slot per
-  document, on one version at a time (`CommentDrafts`, `evict: "last"`), listed above the document with their words
-  highlighted (a CSS custom highlight, `pi-markdown-documents-comments`); Send calls `send` with them all and clears only those
-  it sent; a refusal keeps them with its words. Send shows for every reader: whether the person may send to the
-  session's agent is the server's answer. The transcript draws the input (`entryRenderer`): the document's chip, the
-  version, each quote with its words.
+  by the person whose signed-in call it is (never anything the request says). Refused, each with words for people, for
+  anyone but a person, a document living in no session (or seen there from above), a person without Send on that
+  session's agents (also once Send goes while the input waits: held through the delivery, as a widget's send), a
+  version it doesn't have, a stretch outside its text or splitting a character, and comments whose escaped text is past
+  an input's bound. The server reads each quote from the version itself (cut at 2,000 code units, never inside a
+  surrogate pair), so a comment can't put words in the document's mouth, and places one input through the harness's
+  `SessionInputs` as a drawn input of `DocumentComments` (`pi.markdown-documents.comments`, data
+  `{ document, name, version, comments }`, each comment with its `quote`), `whenBusy: "followUp"`, its request id
+  `<document>:<requestId>` (a retry is placed once per document). The model reads the person's sender block, then
+  `<document-comments document="…" name="…" version="…">` with a `<comment start end>` holding `<quote>` and `<text>`
+  each, every word escaped.
+- **The agents' tools** (`pi__markdown_documents__document__*`, `worker.ts`): `make` (in the session or a place, its
+  first version optional), `read` (a version whole, answering the `version` a `write` passes as `base`), `write` (whole,
+  from a `base`), `edit` (exact replacements); showing and removing are the things tools' `open` and `remove`, which the
+  namespace's line and `make`'s description name. No prompt section: nothing comes back on its own, comments arrive as
+  inputs. A mentioned document expands to its newest version's Markdown, its "Version N:" line counted in the mention's
+  budget, the rest named in `cut` with `read`. No transcript cards for its calls, as widgets: the `open` row is the
+  trace a document shown leaves.
+- **The view** (`DocumentView`, `document-view.tsx`): a version rendered with Elanor's Markdown blocks (keyed by the
+  version, so what Elanor keeps per text, a task's tick, is that version's) under a bar that sticks at the scroller's
+  top and steps through the versions (its piece: none for the newest, else the version's number, so Back steps back).
+  Each version shown is read once (`readVersion`), a read no longer wanted aborted: a version never changes, so its text
+  can't go stale, and the newest's number is followed (`newest`). While the next version is read the text read last
+  stays, named by its own number; the reader's place, noted as the next version starts loading, is put back once it is
+  drawn (the block at the top of the nearest scroller, by its tag and text, else the heading above it:
+  `reading-place.ts`). For a writer on the newest version, Edit opens its Markdown in a text area: a stored page slot
+  per document (`DocumentDraft`, `evict: "last"`), so a switch of tabs or a reload finds it; Save writes from the
+  edit's `base` through the save route, a refusal keeping the text with its words, a save answering after a new edit
+  began clearing nothing; Cancel drops it. A document is made at once from "+ New" (empty), and is mentionable (`@`).
+- **Comments on the page** (`comments.tsx`): text selected in the version shown gets Comment, made on the version it
+  was started on. Each of Elanor's blocks is drawn after a hidden marker with its place in the Markdown
+  (`source-range.ts`), so a selection's blocks are known exactly, and inside them the selected words are found in the
+  source with the inline markup the reader doesn't see skipped and never inside a link's address, the match the
+  selection is (as many passed over as the reader's words show before it); found, the comment's `start` and `end`
+  cover just them, else the blocks whole (the server reads the quote, so a misread quotes too much, never words that
+  aren't there). The comments not sent yet are a stored page slot per document, on one version at a time, with the
+  request id their send goes with, made anew when they change (`CommentDrafts`, `evict: "last"`), listed above the
+  document with their words highlighted (one CSS custom highlight per page, `pi-markdown-documents-comments`, each
+  view adding and taking back its own ranges); Send calls `send` with them all and clears only those it sent; a refusal
+  keeps them with its words. Send shows for every reader: whether the person may send to the session's agent is the
+  server's answer. The transcript draws the input (`entryRenderer`): the document's chip, the version, each quote with
+  its words.
 
 ### Built-in kinds an app makes
 

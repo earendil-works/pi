@@ -35,5 +35,11 @@ export const catalog = {
 		editNotUnique: "Der Text einer Ersetzung steht mehr als einmal im Dokument.",
 		tooLarge: "Das Dokument wäre größer als 2 MiB.",
 		outsideText: "Die Stelle eines Kommentars liegt außerhalb des Dokumenttexts.",
+		splitsCharacter: "Die Stelle eines Kommentars teilt ein Zeichen.",
+		noSession: "Kommentare gehen an den Agenten der Sitzung, in der ein Dokument liegt: dieses liegt in keiner.",
+		mayNotSend: "Du darfst dem Agenten dieser Sitzung keine Nachrichten senden.",
+		tooLong: "Diese Kommentare sind zu lang, um sie zusammen zu senden: sende weniger.",
+		saveFailed: "Das Dokument konnte nicht gespeichert werden.",
+		noSignIn: "Zum Speichern eines Dokuments ist eine Anmeldung nötig.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

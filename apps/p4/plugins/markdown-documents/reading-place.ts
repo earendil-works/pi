@@ -7,7 +7,7 @@
 // code block's or a table's frame, a formula, a diagram), a list's items each a block of its own, so a long list isn't
 // one: whatever element Elanor draws a block with, it is a block here.
 
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 
 /** A heading's tag (`tagName` is upper case): the place to fall back on when the block at the top changed. */
 const HEADING = /^H[1-6]$/;
@@ -21,48 +21,38 @@ type BlockPlace = { readonly key: string; readonly index: number; readonly offse
 /** Where the reader is: the scroll position, the block at the top and the heading at or above it. */
 type ReadingPlace = { readonly scrollTop: number; readonly top?: BlockPlace; readonly heading?: BlockPlace };
 
-/** Keeps the reader's place in `content`'s scroller when `version`, the version drawn, changes. */
-export function useReadingPlace(content: RefObject<HTMLElement | null>, version: number | undefined): void {
+/**
+ * Keeps the reader's place in `content`'s scroller when `version`, the version drawn, changes: noted as the next
+ * version starts loading (`reading`, the old one still drawn), put back once the new one is laid out.
+ */
+export function useReadingPlace(
+	content: RefObject<HTMLElement | null>,
+	version: number | undefined,
+	reading: boolean,
+): void {
 	const place = useRef<ReadingPlace | undefined>(undefined);
-	// Noted once per frame of scrolling (it reads every block's text), and after each version is placed. Every scroll of
-	// the page is heard (a scroll event doesn't bubble, but it is captured) and the scroller found then: a pane moved to
-	// another group has another one.
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const element = content.current;
-		if (!element || version === undefined) return;
-		let frame: number | undefined;
-		const note = () => {
-			frame ??= requestAnimationFrame(() => {
-				frame = undefined;
-				const scroller = scrollerOf(element);
-				if (scroller) place.current = readingPlace(element, scroller);
-			});
-		};
-		const page = element.ownerDocument;
-		page.addEventListener("scroll", note, { capture: true, passive: true });
-		return () => {
-			page.removeEventListener("scroll", note, { capture: true });
-			if (frame !== undefined) cancelAnimationFrame(frame);
-		};
-	}, [content, version]);
+		const scroller = element && scrollerOf(element);
+		if (!reading || !element || !scroller) return;
+		place.current = readingPlace(element, scroller);
+	}, [content, reading]);
 	// After the new version's blocks are laid out and before the browser paints them.
 	useLayoutEffect(() => {
 		const element = content.current;
 		const scroller = element && scrollerOf(element);
-		if (!element || !scroller || version === undefined) return;
 		const before = place.current;
-		if (before !== undefined) {
-			// A scroll since the place was noted counts: the wanted offsets are relative to the position then.
-			const scrolled = scroller.scrollTop - before.scrollTop;
-			const top = scroller.getBoundingClientRect().top;
-			const moved = [before.top, before.heading].flatMap((wanted) => {
-				const found = wanted && blockAt(element, wanted);
-				if (!wanted || !found) return [];
-				return [found.getBoundingClientRect().top - top - (wanted.offset - scrolled)];
-			})[0];
-			if (moved !== undefined && Math.abs(moved) >= 1) scroller.scrollTop += moved;
-		}
-		place.current = readingPlace(element, scroller);
+		place.current = undefined;
+		if (!element || !scroller || version === undefined || before === undefined) return;
+		// A scroll while the version loaded counts: the wanted offsets are relative to the position then.
+		const scrolled = scroller.scrollTop - before.scrollTop;
+		const top = scroller.getBoundingClientRect().top;
+		const moved = [before.top, before.heading].flatMap((wanted) => {
+			const found = wanted && blockAt(element, wanted);
+			if (!wanted || !found) return [];
+			return [found.getBoundingClientRect().top - top - (wanted.offset - scrolled)];
+		})[0];
+		if (moved !== undefined && Math.abs(moved) >= 1) scroller.scrollTop += moved;
 	}, [content, version]);
 }
 
