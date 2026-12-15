@@ -17,7 +17,9 @@
 // part's fetch at the location's environment, also pi-env http's on a daemon connection, as a remote machine's; it
 // doesn't run while a Settings server has its key; one answering 401 asks for a sign-in and starts over once one is
 // kept for its key; none starts before the Settings servers' keys are known, and a key given twice counts once. A read
-// made stale while it ran (its switch turned off) is dropped, never reused.
+// made stale while it ran (its switch turned off) is dropped, never reused. A switch turned off (or the hold lost)
+// withdraws a place's servers at once, before any await: none listed, a call refused, also one waiting out a connect
+// or a tool's call waiting for its first listing; an attempt still finding its environment starts no program.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -41,6 +43,7 @@ import { type ThisDevicePrograms, thisDevicePrograms } from "../../../test/this-
 import { eventually } from "../../../test/until.ts";
 import type { FileServerRun } from "../file-server.ts";
 import { type AuthSink, FileServers, fileKey, type PlaceState } from "../file-servers.ts";
+import { fileTools } from "../file-tools.ts";
 import { McpFilesKind } from "../files-kind.ts";
 import { httpMcp } from "./http-server.ts";
 
@@ -84,11 +87,17 @@ beforeEach(async () => {
 	watching = 0;
 	holdReads = undefined;
 	readsHeld = 0;
+	holdEnvs = undefined;
+	envs = 0;
 	files = new FileServers();
 	files.attach({
 		location: async (key: ConversationKey) => locations[key],
-		env: async (location: Location) =>
-			withdrawn ? undefined : counted(new NodeExecutionEnv({ cwd: location.folder })),
+		env: async (location: Location) => {
+			envs++;
+			const held = holdEnvs;
+			if (held !== undefined && envs > held.after) await held.gate;
+			return withdrawn ? undefined : counted(new NodeExecutionEnv({ cwd: location.folder }));
+		},
 	} as unknown as OpenHarness);
 	files.attachStarter(() => programs.starter);
 	files.want({ thing: FILES, switches: { machineFile: true, projectFile: false }, signIns: {} });
@@ -113,6 +122,12 @@ let holdReads: Promise<void> | undefined;
 
 /** How many reads waited on `holdReads`. */
 let readsHeld = 0;
+
+/** While set, the environments asked after the first `after` answer only once `gate` settles. */
+let holdEnvs: { readonly after: number; readonly gate: Promise<void> } | undefined;
+
+/** How many environments were asked for. */
+let envs = 0;
 
 /** `env` with its running watchers counted, and its reads held while `holdReads` is set. */
 function counted(env: ExecutionEnv): ExecutionEnv {
@@ -339,6 +354,90 @@ describe("a server of the machine's mcp.json", () => {
 		);
 		assert.equal(broken.kind, "read");
 		await running(0);
+	});
+});
+
+describe("a switch turned off", () => {
+	it("withdraws the place's servers at once: none listed, a call refused, the others started again", async () => {
+		await machineFile({ fake: fake() });
+		await projectFile(work, { local: fake() });
+		files.want({ thing: FILES, switches: { machineFile: true, projectFile: true }, signIns: {} });
+		files.sync(locations);
+		const fakeRun = await connected("fake");
+		const local = await connected("local");
+		files.want({ thing: FILES, switches: { machineFile: true, projectFile: false }, signIns: {} });
+		// No await since: nothing of the place answers any more.
+		assert.deepEqual(files.runsAt(work), []);
+		await assert.rejects(local.call("echo", { text: "hi" }, context), /is not connected/);
+		await assert.rejects(fakeRun.call("echo", { text: "hi" }, context), /is not connected/);
+		const again = await connected("fake");
+		assert.notEqual(again, fakeRun, "the machine's server started anew");
+		await running(1);
+		assert.deepEqual(
+			files.runsAt(work).map((run) => run.server.name),
+			["fake"],
+		);
+	});
+
+	it("refuses a call waiting out a connect", async () => {
+		await machineFile({ slow: fake(["--hold", join(folder, "hold")]) });
+		files.sync(locations);
+		const run = await eventually(
+			async () => files.runsAt(work)[0],
+			(found) => found?.status.kind === "connecting",
+		);
+		const waiting = run!.call("echo", { text: "hi" }, context);
+		files.want({ thing: FILES, switches: { machineFile: false, projectFile: false }, signIns: {} });
+		await assert.rejects(waiting, /is not connected/);
+		await running(0);
+	});
+
+	it("refuses a tool's call waiting for its server's first listing", async () => {
+		// One name at two locations: the tool is listed by work's server, the subagent's still starts.
+		const other = await workIn("other");
+		locations = { [ROOT_CONVERSATION]: work, [SUB]: other };
+		await projectFile(work, { srv: fake() });
+		await projectFile(other, { srv: fake(["--hold", join(folder, "hold")]) });
+		files.want({ thing: FILES, switches: { machineFile: true, projectFile: true }, signIns: {} });
+		files.sync(locations);
+		await connected("srv");
+		const starting = (await eventually(
+			async () => files.runsAt(other)[0],
+			(run) => run?.status.kind === "connecting",
+		))!;
+		// Told once the call waits for that server's first attempt.
+		const waits = Promise.withResolvers<void>();
+		const settled = starting.settled.bind(starting);
+		starting.settled = (ctx) => {
+			waits.resolve();
+			return settled(ctx);
+		};
+		const echo = fileTools(files, new Set())
+			.entries.find((entry) => entry.tool === "echo")!
+			.make("srv_echo");
+		const call = echo.execute({ text: "hi" }, { conversationId: 7 } as never, context);
+		await waits.promise;
+		files.want({ thing: FILES, switches: { machineFile: true, projectFile: false }, signIns: {} });
+		await assert.rejects(call, /no longer runs where this conversation works/);
+		await running(0);
+	});
+
+	it("starts no program for an attempt still finding its environment", async () => {
+		await machineFile({ fake: fake() });
+		const gate = Promise.withResolvers<void>();
+		// The place's own environment answers; the server's attempt waits for its own.
+		holdEnvs = { after: 1, gate: gate.promise };
+		files.sync(locations);
+		await eventually(
+			async () => envs,
+			(asked) => asked >= 2,
+		);
+		files.want({ thing: FILES, switches: { machineFile: false, projectFile: false }, signIns: {} });
+		gate.resolve();
+		holdEnvs = undefined;
+		await placeState(work, (state) => state.kind === "read" && state.files.every((read) => read.off));
+		assert.deepEqual(files.runsAt(work), []);
+		assert.deepEqual(await started(), [], "no program started");
 	});
 });
 

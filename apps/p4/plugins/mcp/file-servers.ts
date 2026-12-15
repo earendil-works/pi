@@ -7,7 +7,8 @@
 // A server by URL whose key (`serverKey`) an MCP server thing on the session's path has doesn't run: the Settings
 // server is used, for the agents it gives its tools to only (`take`). Its tokens come from the server, through the
 // nearest MCP files thing held (`authFor`); a sign-in kept or dropped for its key, or another MCP files thing, starts it
-// over.
+// over. A switch turned off (or the thing no longer held) withdraws a place's servers at once, before any await: none
+// answers a call or starts a program under switches that no longer allow it; the reconcile then starts what may run.
 //
 // A place's work runs under a context of its own, ended first at its close, so a close never waits on a machine that
 // doesn't answer; a caller only waits on it with its own.
@@ -186,7 +187,15 @@ export class FileServers {
 		const was = before?.switches;
 		const now = wanted?.switches;
 		if (was?.machineFile === now?.machineFile && was?.projectFile === now?.projectFile) return;
-		for (const place of this.#places.values()) place.refresh();
+		// A switch turned off (or the hold lost): every server here goes now, before any await, so none answers a call
+		// or starts a program under switches that no longer allow it; the reconcile starts again what still may run.
+		const narrowed =
+			(was?.machineFile === true && now?.machineFile !== true) ||
+			(was?.projectFile === true && now?.projectFile !== true);
+		for (const place of this.#places.values()) {
+			if (narrowed) place.withdraw();
+			place.refresh();
+		}
 	}
 
 	/**
@@ -422,6 +431,8 @@ class Place {
 	/** The reconcile under way: a close waits for it, so nothing it starts outlives the place. */
 	#reconciling: Promise<void> | undefined;
 	#again = false;
+	/** The stops of servers withdrawn (`withdraw`): a reconcile and a close wait for them. */
+	#withdrawing: Promise<void> = Promise.resolve();
 	/** Set by a refresh from outside: a failed watcher is replaced at the next reconcile. */
 	#rewatch = false;
 	#closed = false;
@@ -459,6 +470,21 @@ class Place {
 		this.#schedule();
 	}
 
+	/**
+	 * Takes every server here out at once (their stops begun, their calls refused, their tools gone) and drops what was
+	 * read: the switches narrowed. The next reconcile waits for those stops before it starts any server.
+	 */
+	withdraw(): void {
+		const runs = [...this.#runs.values()];
+		this.#runs.clear();
+		this.#stale();
+		if (runs.length === 0) return;
+		const before = this.#withdrawing;
+		this.#withdrawing = Promise.all([before, ...runs.map((run) => run.stop())]).then(() => undefined);
+		this.#parts.tools();
+		this.#parts.status();
+	}
+
 	/** The taken keys changed: reconcile with the files as read. */
 	reconcile(): void {
 		this.#schedule();
@@ -471,6 +497,7 @@ class Place {
 		this.#scope.cancel(new Error("mcp: the place closed"));
 		await this.#reconciling;
 		await this.#idle(this.#state);
+		await this.#withdrawing;
 		this.#reconciled.resolve();
 	}
 
@@ -535,7 +562,8 @@ class Place {
 			this.#read = { machine, project };
 		}
 		if (this.#closed) return;
-		const { machine, project } = this.#read;
+		const read = this.#read;
+		const { machine, project } = read;
 		const configured = locationConfig(machine.config, project.config).servers;
 		// A server by URL whose key an MCP server thing on the path has doesn't run: the Settings server is used. None
 		// starts before those keys are known.
@@ -558,8 +586,10 @@ class Place {
 			return server === undefined || !sameServer(server, run.server);
 		});
 		for (const [name] of stopping) this.#runs.delete(name);
-		await Promise.all(stopping.map(([, run]) => run.stop()));
-		if (this.#closed) return;
+		await Promise.all([this.#withdrawing, ...stopping.map(([, run]) => run.stop())]);
+		// Withdrawn or made stale while it waited (a switch, a change told): the reconcile scheduled with it starts what
+		// may run, never this one from what it read before.
+		if (this.#closed || this.#read !== read) return;
 		const starting = wanted.filter((server) => !this.#runs.has(server.name));
 		for (const server of starting) {
 			const run = new FileServerRun(

@@ -83,7 +83,15 @@ function groupEntries(files: FileServers, plain: string, part: string, placed: r
 							);
 						}
 						// Listed at another location, this one's tools are still coming: its first attempt decides.
-						if (run.starting) await run.settled(context);
+						if (run.starting) {
+							await run.settled(context);
+							// Withdrawn while it waited (a switch turned off, the location left): it answers no call.
+							if (runOf(files, location, plain) !== run) {
+								throw forbidden(
+									`mcp: the MCP server "${server}" of mcp.json no longer runs where this conversation works`,
+								);
+							}
+						}
 						// A call the model emitted before the server listed other tools: refused once the tool is gone.
 						if (!(run.listing?.tools ?? []).some((listed) => listed.name === tool.name)) {
 							throw forbidden(`mcp: the MCP server "${server}" no longer lists the tool ${tool.name}`);

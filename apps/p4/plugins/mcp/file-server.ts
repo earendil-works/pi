@@ -124,6 +124,8 @@ export class FileServerRun {
 		const running = this.#running;
 		if (running === undefined) return;
 		this.#stopped = true;
+		// Before any await: no call goes to the client from here on, though the attempt ends only after it.
+		this.#live = undefined;
 		running.cancel(new Error("mcp: the file server stopped"));
 		for (const waiter of [...this.#waiters]) waiter();
 		await running.done;
@@ -150,7 +152,7 @@ export class FileServerRun {
 	 */
 	async call(tool: string, args: Record<string, unknown>, context: Context): Promise<unknown> {
 		while (!this.#stopped && this.#status.kind === "connecting") await this.#nextStatus(context);
-		const client = this.#live;
+		const client = this.#stopped ? undefined : this.#live;
 		if (client === undefined) {
 			const details = this.#stopped ? "" : (statusProblem(this.#status)?.details ?? "");
 			throw invalid(
@@ -211,6 +213,8 @@ export class FileServerRun {
 		let failure: { readonly error: unknown } | undefined;
 		try {
 			const env = await this.#env(context);
+			// Stopped or started over while the environment was found: no program starts for an attempt that ended.
+			context.abortSignal?.throwIfAborted();
 			transport = this.#open(this.server.transport, env, context);
 			const live = new McpClient(this.#clientOptions());
 			client = live;
@@ -275,6 +279,8 @@ export class FileServerRun {
 
 	/** Takes a listing of `client`, connected: its tools, and calls may go to it. */
 	#listed(client: McpClient, listing: Listing): void {
+		// A listing answered after the stop: the run is out, its tools stay gone.
+		if (this.#stopped) return;
 		this.#listing = listing;
 		this.#live = client;
 		this.#events.tools();
