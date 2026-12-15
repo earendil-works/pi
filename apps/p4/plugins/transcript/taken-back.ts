@@ -7,7 +7,7 @@
 
 import type { PersonId, SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { AgentConversation } from "@earendil-works/p4/v1/sessions";
+import { AgentConversation, type Returned } from "@earendil-works/p4/v1/sessions";
 import { type Access, useAction, useHeld } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent } from "react";
 import { type Message, saidValue } from "./chips.tsx";
@@ -34,17 +34,14 @@ export function useTakenBack(
 	const call = useEffectEvent(action.overlap);
 	useEffect(() => {
 		if (returned === undefined || store === undefined) return;
-		drained(
-			store,
-			returned.map(({ item, said, mentions }) => ({
-				item,
-				message: saidValue(said, mentions),
-				take: async () => {
-					const taken = await call((ctx) => send.take({ item }, ctx));
-					return taken.kind === "done" && taken.value;
-				},
-			})),
-		);
+		drained(store, returned, ({ item, said, mentions }) => ({
+			item,
+			message: saidValue(said, mentions),
+			take: async () => {
+				const taken = await call((ctx) => send.take({ item }, ctx));
+				return taken.kind === "done" && taken.value;
+			},
+		}));
 	}, [returned, send, store]);
 }
 
@@ -61,17 +58,20 @@ type Drain = { readonly queued: Set<number>; readonly waiting: Taking[]; running
 /** Each draft's one drain, by its store: two composers of one draft take into it in one order. */
 const drains = new WeakMap<DraftStore, Drain>();
 
-/** Queues `takings` not queued yet on `store`'s drain, after what waits there, and runs it if it isn't running. */
-function drained(store: DraftStore, takings: readonly Taking[]): void {
+/**
+ * Queues on `store`'s drain the rows of `returned` not queued yet (each made a `Taking` by `takingOf` only then: its
+ * message and its take once), after what waits there, and runs the drain if it isn't running.
+ */
+function drained(store: DraftStore, returned: readonly Returned[], takingOf: (row: Returned) => Taking): void {
 	let drain = drains.get(store);
 	if (drain === undefined) {
 		drain = { queued: new Set(), waiting: [], running: false };
 		drains.set(store, drain);
 	}
-	for (const taking of takings) {
-		if (drain.queued.has(taking.item)) continue;
-		drain.queued.add(taking.item);
-		drain.waiting.push(taking);
+	for (const row of returned) {
+		if (drain.queued.has(row.item)) continue;
+		drain.queued.add(row.item);
+		drain.waiting.push(takingOf(row));
 	}
 	if (!drain.running) void takeAll(store, drain);
 }
