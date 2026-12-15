@@ -41,6 +41,11 @@
 	padding-block: var(--semantic-dimension-space-gap-small);
 }
 
+/* The first row stays first as an earlier page arrives below it: never the browser's anchor (`virtual-list.tsx`). */
+.firstRow {
+	overflow-anchor: none;
+}
+
 /* A requested streaming anchor lets the page put the committed row back by its measured top. */
 .rowWithAlias {
 	position: relative;

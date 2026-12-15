@@ -143,6 +143,9 @@ describe("a long run on a phone", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	/** The page's person, as the probe's inputs name it. */
+	const reader = () => ({ kind: "person" as const, person: w.page.as.person, name: w.page.as.name });
+
 	/** Opens a new session `name` of `count` entries and a message: the reader at its end, its earlier rows unseen. */
 	async function open(name: string, count: number): Promise<void> {
 		session = sessionOf(
@@ -159,9 +162,8 @@ describe("a long run on a phone", { skip: BROWSER_SKIP }, () => {
 				),
 			),
 		);
-		const reader = { kind: "person" as const, person: w.page.as.person, name: w.page.as.name };
-		await writer((probe) => probe.seed({ from: reader, count }, context));
-		await writer((probe) => probe.say({ from: reader, text: "fix the build" }, context));
+		await writer((probe) => probe.seed({ from: reader(), count }, context));
+		await writer((probe) => probe.say({ from: reader(), text: "fix the build" }, context));
 		await w.page.open(`/probe?session=${session}`);
 		await w.shows("[data-transcript-scroller] [data-row-key]");
 	}
@@ -256,6 +258,30 @@ describe("a long run on a phone", { skip: BROWSER_SKIP }, () => {
 		);
 		await writer((probe) => probe.stream({ text: ANSWER, deltas: 10, every: 30 }, context));
 		noBlank(await over());
+	});
+
+	// Seen live: a subagent's run with a steer queued showed the steer at the top and the rest of the screen blank. A call's
+	// output shown in place while it ran (a screen and more) folded to a few lines, and the end held all of that room for
+	// the rest of the turn. The room is at most a quarter of the viewport.
+	it("holds at most a quarter of the viewport when a call's output shown in place folds", async () => {
+		await open("Folded", 60);
+		const beside = await writer((probe) =>
+			probe.slot({ tool: "probe_tool", what: "in place", status: "running", output: output(60, 40) }, context),
+		);
+		await frames(w.page.browser, 4);
+		await w.page.browser.evaluate("(window.rooms = [], window.thoughts = [], true)");
+		for (let n = 0; n < 6; n++) {
+			if (n === 2)
+				await writer((probe) => probe.queue({ text: "Also check the scripts.", from: reader() }, context));
+			await step(ids.epochMs(Date.now()), thought(n, 2), "", output(5, 30));
+		}
+		await writer((probe) => probe.settle({ toolCall: beside, result: output(3, 20), goesOn: true }, context));
+		await frames(w.page.browser, 6);
+		const client = await w.page.browser.evaluate<number>(
+			`document.querySelector("[data-transcript-scroller]").clientHeight`,
+		);
+		const most = Math.max(...(await w.page.browser.evaluate<number[]>("window.rooms")));
+		assert.ok(most <= client / 4 + 1, `the end held ${most} px below the rows, the viewport ${client} px`);
 	});
 
 	// A row got shorter while the run went on (the list's observer set the end's room in the DOM, and asked for a redraw),

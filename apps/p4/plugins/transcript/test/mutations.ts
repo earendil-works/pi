@@ -164,8 +164,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "} else if (s.following && s.glide === undefined) pin();\n\t\t\telse if (byHand",
-		replace: "} else if (false) pin();\n\t\t\telse if (byHand",
+		find: "} else if (s.following && s.glide === undefined) pin();",
+		replace: "} else if (false) pin();",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},

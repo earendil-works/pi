@@ -339,7 +339,8 @@ on where it was; texts there as the transcript opened (`openedTexts`) start from
 handle: it shows at once. Reduced motion is Elanor's: nothing while it streams, then whole. An answer's foot waits for
 its last letter. Until the agent is done and the last letter on screen shows (`Reveals.anyWriting`), the turn goes on:
 the list's `holding` keeps its end's measured room (`[data-transcript-room]`, below the rows), so a shorter thought
-after a longer one, or the thought going as the answer comes, moves nothing below; a width change (a pane resized, a
+after a longer one, or the thought going as the answer comes, moves nothing below; the room is at most a quarter of the
+viewport (a call's output folding once it ended brings the rows down by the rest, never a screen of blank); a width change (a pane resized, a
 side view opened or closed beside the list) wraps the rows anew, which holds no room: each kept height carries the
 width it was measured at, and a row measured anew at another width moves the held room with its height, so the room as
 drawn stays (`list/virtual-list.tsx`, `list/heights.ts`); once over, the room closes in `movement.disclosure`'s time,
@@ -357,7 +358,12 @@ edge the to-end button, an Elanor `IconButton` (secondary, "Scroll to the end"),
 in and out (`[data-transcript-to-end][data-shown]` while it shows, out of the tab order while hidden). It shows while
 the reader scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it,
 in `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a
-press and a release once there.
+press and a release once there. Rows changing above the reader keep the first visible row in place: the browser's
+anchor, else by hand (Safari, and Chromium at the first pixel, where it keeps none). By hand, a correction is a
+transform while a finger is down or a wheel's scroll goes on (its momentum too), written to the position at rest: Safari
+scrolls on its own thread, and a position written meanwhile is undone by the scroll's next step. The first row (the edge)
+is never the anchor: it stays first as an earlier page arrives below it, and a reader kept by it at the top would be
+carried page by page to the conversation's start.
 
 **Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
 - `Transcript { session, conversation, revealEntry?, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
