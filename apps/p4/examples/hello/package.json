@@ -9,10 +9,10 @@
 		"node": ">=26.3.1"
 	},
 	"peerDependencies": {
-		"@earendil-works/p4": "^0.0.1"
+		"@earendil-works/p4": "^1.10.0"
 	},
 	"devDependencies": {
-		"@earendil-works/p4": "0.0.1",
+		"@earendil-works/p4": "1.10.0",
 		"@biomejs/biome": "2.3.5",
 		"@testing-library/dom": "10.4.2",
 		"@testing-library/user-event": "14.6.14",

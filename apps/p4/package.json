@@ -1,7 +1,6 @@
 {
 	"name": "@earendil-works/p4",
-	"version": "0.0.1",
-	"private": true,
+	"version": "1.10.0",
 	"description": "p4: one Pi per person (the server, its command `p4`, and the API plugins import)",
 	"type": "module",
 	"bin": {
