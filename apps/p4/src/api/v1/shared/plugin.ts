@@ -55,7 +55,7 @@ import {
 } from "../../../things/selection-spec.ts";
 import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../../things/thing-value.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../things/workspace.ts";
-import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
+import { type KindName, type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
 import { neverLingers } from "./linger.ts";
 
 /**
@@ -340,6 +340,17 @@ export function pluginNameProblem(name: string): string | undefined {
 	if (name === "pi") return "pi's names are the base's";
 	if (name.split(".")[0] === "mcp") return "mcp__ names are MCP servers' tools";
 	return undefined;
+}
+
+/**
+ * `text` as a kind's name, by the rule `plugin()` makes them by (`<plugin name>.<short name>`: a plugin name
+ * `pluginNameProblem` accepts, a kebab-case short name); `undefined` when it is none. For names read from a file.
+ */
+export function kindNameOf(text: string): KindName | undefined {
+	const dot = text.lastIndexOf(".");
+	if (dot < 0 || !kebab(text.slice(dot + 1)) || pluginNameProblem(text.slice(0, dot)) !== undefined) return undefined;
+	// Checked above by the rule every kind's name is made by.
+	return text as KindName;
 }
 
 /**

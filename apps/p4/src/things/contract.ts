@@ -13,6 +13,7 @@ import {
 	type CallerKey,
 	GroupId,
 	type ItemKey,
+	int,
 	type JsonValue,
 	type KindName,
 	lit,
@@ -38,6 +39,8 @@ import {
 	type ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+// Not through `/v1`: a schema this module uses at its top level must be evaluated before it (the cycle above).
+import { ConfigLayer } from "../api/v1/shared/config-layer.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -272,6 +275,39 @@ export const RowMarks = map(union([bool(), num(), str()]));
 
 /** The marks a reader has on a row (see `RowMarks`). */
 export type RowMarks = Static<typeof RowMarks>;
+
+/** A config file's name as a kept thing's row records it (`mcp.json`). */
+export const KeptFile = str({ min: 1, max: 100 });
+
+/** The fields saying who keeps a thing from which file: the keeper, the layer and the file of its entry. */
+const KEPT_FROM = { keeper: PluginName, layer: ConfigLayer, file: KeptFile };
+
+/**
+ * Who keeps a thing in step with a config file and from where (a row's `kept`, target §8 "Kept things"). People and
+ * agents rename, share and sign in to such a thing; only server code removes it; nobody moves it out of Pi.
+ */
+export const KeptFrom = obj(KEPT_FROM);
+
+/** Who keeps a thing from which file (see `KeptFrom`). */
+export type KeptFrom = Static<typeof KeptFrom>;
+
+/**
+ * A kept make's claim (`makeThing`'s `kept`): who keeps it from where, and the generation of the file's state it was
+ * decided from (a config file's `ConfigGeneration`), checked current at the make's commit.
+ */
+export const KeptClaim = obj({ ...KEPT_FROM, generation: int({ min: 1 }) });
+
+/** A kept make's claim (see `KeptClaim`). */
+export type KeptClaim = Static<typeof KeptClaim>;
+
+/**
+ * A kept removal's check (`Things.remove`'s `kept`): the keeper, the file and the generation of the file's state it was
+ * decided from (the layer doesn't decide a removal).
+ */
+export const KeptRemoval = obj({ keeper: PluginName, file: KeptFile, generation: int({ min: 1 }) });
+
+/** A kept removal's check (see `KeptRemoval`). */
+export type KeptRemoval = Static<typeof KeptRemoval>;
 
 /** The beginning of every session's agents' party key (`partyKey`'s `agent/<session>`): what a prefix query reads. */
 export const AGENT_KEY_PREFIX = "agent/";

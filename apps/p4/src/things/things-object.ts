@@ -9,6 +9,7 @@ import type {
 	P4Principal,
 	Reference,
 	Static,
+	ThingId,
 	Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -26,6 +27,7 @@ import type { Source } from "./contract.ts";
 import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import { attachPulsed } from "./pulse-reads.ts";
+import type { NamedThing } from "./thing-by-key.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** Serves `Things`, `People`, `WorkspaceKindOf` and `HasWorkspaceOfKind` on `host`. */
@@ -143,6 +145,14 @@ export function thingIdFor<C extends Contract, I, F>(
 ): IdOf<ThingKind<C, I, F>> {
 	// A thing of `Kind` kept under `key`: one of its things.
 	return derivedId(pi, Kind.name, key) as IdOf<ThingKind<C, I, F>>;
+}
+
+/**
+ * The id of keyed thing `named` (`namedThing`'s read of a thing named by key in a config file) in the Pi whose id is
+ * `pi` (`Things.pi`), made or not: `thingIdFor`'s derivation.
+ */
+export function keyedThingId(pi: WorkspaceId, named: Extract<NamedThing, { kind: "keyed" }>): ThingId {
+	return derivedId(pi, named.thingKind, named.key);
 }
 
 /**

@@ -541,6 +541,9 @@ export {
 	Caller,
 	callerKeyOf,
 	GroupView,
+	KeptClaim,
+	KeptFrom,
+	KeptRemoval,
 	ManagedBy,
 	NO_GROUP,
 	NO_KIND,
@@ -661,6 +664,8 @@ export {
 	type SummaryFieldRef,
 } from "../../things/summary.ts";
 export { TARGET_NAMES_CHUNK, TargetNames, TargetThing, TargetWorkspace } from "../../things/target-names.ts";
+// A thing named by key in a config file (`{ "thing": "<kind>:<key>" }`), read once where it is applied.
+export { type NamedThing, namedThing, ThingByKey } from "../../things/thing-by-key.ts";
 export { ThingPlace } from "../../things/thing-place.ts";
 export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
 export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
@@ -739,7 +744,7 @@ export {
 // What `p4 plugin new` and the agents' tool ask for, and the repository the scaffold made (target §6).
 export { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
-export { type Plugin, type Preference, plugin } from "./shared/plugin.ts";
+export { kindNameOf, type Plugin, type Preference, plugin } from "./shared/plugin.ts";
 // A plugin's manifest (`plugin.json`), its bounds, where a plugin comes from, a plugin's text file as read (target §21).
 export {
 	MANIFEST_BOUNDS,

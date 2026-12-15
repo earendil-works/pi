@@ -206,7 +206,9 @@ export {
 	Things,
 	WorkspaceKindOf,
 } from "../../things/contract.server.ts";
-export { NEW_AGENTS } from "../../things/contract.ts";
+// `KeptFrom`, `KeptClaim`, `KeptRemoval`: `/v1`'s, here too (who keeps a thing from which config file, a kept make's
+// claim, a kept removal's check), for the keepers' and policy's server code.
+export { KeptClaim, KeptFrom, KeptRemoval, NEW_AGENTS } from "../../things/contract.ts";
 export type {
 	ServerHooks,
 	WorkspaceHooks,
@@ -215,6 +217,7 @@ export type {
 	WorkspaceMakingAnswer,
 	WorkspaceThing,
 } from "../../things/hooks.ts";
+export { KeptDeclaration } from "../../things/kept-declaration.ts";
 export { serveMarks } from "../../things/my-marks.ts";
 export { admitOwner } from "../../things/owner-access.ts";
 export type { Requirement } from "../../things/requires.ts";
@@ -233,7 +236,7 @@ export {
 	thingServer,
 	workspaceServer,
 } from "../../things/thing-server.ts";
-export { makeThing, makeWorkspace, setRowFacts, thingIdFor } from "../../things/things-object.ts";
+export { keyedThingId, makeThing, makeWorkspace, setRowFacts, thingIdFor } from "../../things/things-object.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./shared/check-value.ts";
 export * from "./shared/control.ts";
