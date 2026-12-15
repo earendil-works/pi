@@ -1260,6 +1260,15 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   row of its own after the script that made it: "Applied plugin changes" or "Apply failed", "Restarted the server" or
   "Restart failed", with the lines while its script runs and the error once it settled (a settled script keeps no
   output of its calls).
+- **Turning plugins off and on** ([ERNDL-1666 Turn any plugin off and on in Pi's
+  Settings](https://linear.app/earendil/issue/ERNDL-1666), planned): `pi__control__plugins__list({})` answers `{ plugins:
+  AgentPluginRow[] }` (name, title, description, origin, switch, state, `requires`, `needs`: what `p4 plugin list
+  --json` prints) and `pi__control__plugins__switch({ plugins, on, others? })` answers a `ChangeAnswer` (section 21,
+  "On and off"), under the same Work on This device rule. A refusal is an error result with the refusals as its value,
+  its text what to send ("pi.files is needed by pi.coding, pi.notes: switch them too, or send others: \"leave\""). Not
+  replay safe: a call cut off is never run again and claims nothing (`list` says where the change stands); turning off
+  a plugin the session runs on ends the session's run. Its card: "Turned off SSH hosts", "Turned off 3 plugins",
+  "Switched SSH hosts off, not removed everywhere yet", "Switch refused".
 
 ### Code mode
 
@@ -2063,7 +2072,9 @@ them. Who may see them is answered as while the kind was registered: at each reg
 the kind's table (whom each tick is for, its `atLeast`, the ticks each gives, whether it overrides) beside its
 summary's form, and answers the kind's things by that record while no plugin registers the kind, also across
 restarts; a kind never registered on the store has no record, and its things are answered for nobody. A delete
-meanwhile waits for the kind's `deleted` hook. Reinstalling restores everything.
+meanwhile waits for the kind's `deleted` hook. Reinstalling restores everything. A plugin turned off
+([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666), planned)
+leaves its kinds as uninstalled ones; turning it on brings them back.
 
 | Interface | Kinds | What each kind supplies |
 |---|---|---|
@@ -7481,6 +7492,44 @@ supervisor served, is started again after 1, 2, 4, 8 and 16 s, then the supervis
 served still ends it at once (a busy port, another server). The same command line: the supervisor holds no older copy
 of the code, and a checkout's files are what is on disk. The start that serves gets the failed ones
 (`ServerRuntime.failedStarts`, with `log`): `p4 status` lists them, and the agents' restart says them.
+
+**On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666),
+planned). Any plugin that isn't required can be turned off and on again, without a restart.
+
+- **Which plugins load:** for each plugin that passed the manifest's rules, the strongest source that says something
+  wins: required (the base's set, the device policy's `required` and its sources, and their requirements: no switch,
+  "Required", "Required by device policy (…)", "Required by acme.tools"); the device policy's `deny` (off, no switch:
+  "Off: set by device policy (…)"); the base's always-on list (`ALWAYS_ON`: `pi.backup`, "Always on: backups need it",
+  a disabled switch: switched off, nothing would trim its stores' outboxes); the Pi's `pi.json` `plugins.off` /
+  `plugins.on` (a disabled switch, "Set in pi.json"; a change of the file applies live); the app's switch; the
+  manifest's `"default"` (`"on"` when absent). One pure rule, `selectionOf` (`src/plugin-switches.ts`), runs in the
+  discovery's `select` hook and answers the rows, `p4 plugin list`, the agents' rows and a switch's check. The device
+  policy's file has no on/off of its own: `deny` and `required` say it.
+- **`requires` prompts, it never excludes:** turning a plugin off asks to turn off the selected plugins that need it
+  (one confirm, "Also turn off Coding and Notes (they need it)", checked; unchecked switches the named plugin alone,
+  `others: "leave"`); turning one on offers what it needs. A plugin whose requirement is off runs without it (its holds
+  wait `not_served`), its row "Needs 1 plugin". A requirement denied, locked or missing, or a dependent required or
+  locked, refuses the switch with why. A switch is checked whole and is all-or-nothing.
+- **Where the switches live:** the base's local `pi.plugin-state.store` in the server store (table `switches`, beside
+  the plugin sources' tables), written by the base only, and read in SQL on the closed store before the first
+  discovery (`readSelectionStore`, after its tables' records in Chord's catalog are checked), so a backup carries it.
+- **One ordering point** (`PluginChanges`, `ServerRuntime.plugins.change`): a switch, a `pi.json` generation, a plugin
+  source's publication, a row's "Check again" and Apply run one at a time, each to settlement in the server's own
+  context: its write, the switch projection published, what it owes, a targeted apply of everything owed
+  (`Applying.applyOnly`, recorded as `ApplyRecord.scope`), and the debts paid only by the delivery evidence (the build
+  and every host's outcome). The caller's context bounds only its wait: a committed switch is always delivered or stays
+  owed. The answer (`ChangeAnswer`) is `refused` (nothing written), `delivered`, or `owed` (written, not removed or
+  running everywhere yet: "Off · not removed everywhere yet", "On · not running everywhere yet", which Apply or the same
+  switch again retries).
+- **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
+  disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
+  under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).
+- **Quiet hosts:** the server, every worker and the page drop `registry_undeclared` and `unbound_long` reports about a
+  name of a plugin excluded on purpose (`aboutExcluded`), read from the choices of the discovery Chord installed; the
+  page gets the names from `OffPlugins`. Connected pages converge at the page step; a page cached offline runs its
+  cached set until it reconnects.
+- **The command:** `p4 plugin on|off <names…> [--only]` and `p4 plugin list [--json]` ask the running server (a
+  stopped Pi: start it, or set `plugins.off` in its `pi.json`).
 
 ### The chrome
 
