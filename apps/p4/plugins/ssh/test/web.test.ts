@@ -150,6 +150,10 @@ describe("an SSH host's Settings", { skip: BROWSER_SKIP }, () => {
 				true,
 				"Save waits for a change",
 			);
+			// build.example can't be reached: the server's attempt fails some time after the page shows, and the status
+			// line's problem with its Details comes in above the Connection, moving Save down. Wait for it, so a click
+			// aimed at Save lands on it (testing.md rule 2, "Click what is drawn for good").
+			await w.shows("[data-ssh-settings] [data-ssh-details-toggle]");
 			await w.page.browser.type("[data-ssh-user]", "root");
 			await w.page.browser.click("[data-ssh-save-address]");
 			await eventually(
