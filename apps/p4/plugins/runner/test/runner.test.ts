@@ -8,15 +8,15 @@
 // worker the grace to exit, and a running worker's exit after it (the server's close, its own close and an exit 0, or
 // the grace's kill) is a lost link its session's next start recovers from once a minute (on the monotonic clock), a
 // second within the minute failing it (a starting worker's lost link, or a non-zero exit after its own close, is a
-// crash), a reload it interrupts failed, nothing armed once the runner closed; an exit counts only once the server's
-// store settled, as a crash when the worker's close failed; `pids` lists every worker process not exited. Most cases
-// fork a stand-in worker (`stand-in.ts`) that speaks the control messages and is steered by the test over a socket; the
-// session's lock, the worker's close and its own close of its link when no disconnect comes fork the real worker
-// (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi builds them, which
-// tell the test over the same socket where they are: no test reads a process's state from `/proc`. What it reports of
-// its workers' plugins (their `ready`, each reload's answer, their exit) reaches the base in that order, each report
-// naming its worker's number, higher for each next worker of a session (also one a new runner starts). Workers start
-// with Node's compile cache in the Pi's cache directory.
+// crash), a reload it interrupts failed, nothing armed or reported once the runner's object ended or it closed; an exit
+// counts only once the server's store settled, as a crash when the worker's close failed; `pids` lists every worker
+// process not exited. Most cases fork a stand-in worker (`stand-in.ts`) that speaks the control messages and is steered
+// by the test over a socket; the session's lock, the worker's close and its own close of its link when no disconnect
+// comes fork the real worker (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts`
+// as a Pi builds them, which tell the test over the same socket where they are: no test reads a process's state from
+// `/proc`. What it reports of its workers' plugins (their `ready`, each reload's answer, their exit) reaches the base
+// in that order, each report naming its worker's number, higher for each next worker of a session (also one a new
+// runner starts). Workers start with Node's compile cache in the Pi's cache directory.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -942,6 +942,28 @@ describe("the local runner and a lost link", () => {
 		const closed = new WeakRef(runner);
 		runner = undefined;
 		assert.ok(await collected([closed]), "the closed runner is kept");
+	});
+
+	// A server's close ends the workers' links and the runner's object in one step, then closes the natives one by one: a
+	// worker whose link it ended may exit before the runner's close. That exit is the close's, never a lost link.
+	it("a lost link heard after the runner's end, before its close, is the close's: nothing reported, nothing armed", async () => {
+		const lines: string[] = [];
+		mock.method(console, "error", (...args: unknown[]) => void lines.push(args.map(String).join(" ")));
+		const exited = Promise.withResolvers<void>();
+		t.settled = async () => exited.resolve();
+		const { link } = await ready(t);
+		const end = new AbortController();
+		t.runner.endsWith(end.signal);
+		end.abort();
+		await assert.rejects(t.runner.start(Session({ session: B }), context), /runner: closed/);
+		link.close();
+		await exited.promise;
+		// The exit counts in the microtasks after the store settled: all run before the next turn.
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.deepEqual(lines, [], "nothing reported");
+		assert.deepEqual(t.runner.state(), {});
+		await t.runner.close();
+		assert.deepEqual(lines, [], "nothing reported at the close");
 	});
 
 	// clean-runner round 6 (Opus M1): a server's close closes the links before the runner stops its workers; the stop
