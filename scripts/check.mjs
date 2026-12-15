@@ -39,6 +39,12 @@ const STEPS = [
 	["p4 biome", P4, ["../../scripts/biome-check.mjs", "--write", ...BIOME_SCOPE]],
 	["p4 tsc", P4, [TSC, "--noEmit", ...incremental("p4")]],
 	["p4 machine paths", P4, ["--disable-warning=ExperimentalWarning", "scripts/check-machine-paths.ts"]],
+	// Every mutation rule's line still in its file, so whoever edits a guarded line updates its rule in that commit.
+	[
+		"p4 mutation paths",
+		P4,
+		["--conditions=source", "--disable-warning=ExperimentalWarning", "--test", "test/mutation-paths.test.ts"],
+	],
 ];
 
 const results = await Promise.all(STEPS.map(([name, cwd, args]) => run(name, cwd, args)));
