@@ -4,7 +4,9 @@
 // under way at the last event is followed frame by frame, to its end, and no longer after it. Each change is reported
 // once, a window followed again after `detach` from anew; a defaults change and a change of the content's layout with
 // no resize measure the window again. The Pi switcher in the title bar is a region, the titlebar area after it, and a
-// change of its frame alone (its width follows the Pi's name) measures the window again.
+// change of its frame alone (its width follows the Pi's name) measures the window again. The title bar has Back and
+// Forward first, after the window buttons, then the switcher: each a region in that order, the titlebar area after the
+// switcher.
 
 import AppKit
 import QuartzCore
@@ -210,7 +212,8 @@ extension OnScreen {
 			return rect.quantized
 		}
 
-		@Test func `the switcher in the title bar is a region, the titlebar area after it, and its frame followed`()
+		@Test
+		func `Back and Forward, then the switcher, are regions in that order, the area after them, frames followed`()
 			async throws
 		{
 			// The app's switcher in the title bar, its Pi named by a directory the test changes.
@@ -221,6 +224,7 @@ extension OnScreen {
 			window.setContentSize(CGSize(width: 800, height: 400))
 			window.orderBack(nil)
 			let layout = TitleBarLayout(
+				backForward: BackForwardControl(windowPage: WindowPage()),
 				switcher: PiSwitcher(value: .constant(PiWindow.Value(pi: .local(name: "dev")))).environment(directory))
 			layout.attach(window)
 			defer {
@@ -230,12 +234,18 @@ extension OnScreen {
 			let (tracker, reported) = following(window)
 			defer { tracker.detach() }
 			try await until("the item laid out and measured") {
-				guard let item = window.piSwitcher, item.frame.width > 0 else { return false }
+				guard let item = window.titleBarView(of: .piSwitcher), item.frame.width > 0 else {
+					return false
+				}
 				return try tracker.current?.regions.last?.rect == pageRect(of: item, in: window)
 			}
-			let item = try #require(window.piSwitcher)
+			let item = try #require(window.titleBarView(of: .piSwitcher))
 			let switcher = try pageRect(of: item, in: window)
-			#expect(tracker.current?.regions.map(\.id) == ["window-controls", "pi-switcher"])
+			let regions = try #require(tracker.current?.regions)
+			#expect(regions.map(\.id) == ["window-controls", "back-forward", "pi-switcher"])
+			let backForward = try pageRect(of: try #require(window.titleBarView(of: .backForward)), in: window)
+			#expect(regions[1].rect == backForward)
+			#expect(regions[0].rect.maxX < backForward.minX && backForward.maxX < switcher.minX)
 			#expect(tracker.current?.titlebarArea.minX == switcher.maxX + SafeAreas.gap)
 			// Its width alone changes, with a longer name: no resize, no layout change of the content.
 			source.listing = .loaded([
@@ -244,12 +254,14 @@ extension OnScreen {
 					routes: Pi.standIn("dev").routes)
 			])
 			try await until("measured again as AppKit laid it out") {
-				guard let item = window.piSwitcher, try pageRect(of: item, in: window).width > switcher.width else {
+				guard let item = window.titleBarView(of: .piSwitcher),
+					try pageRect(of: item, in: window).width > switcher.width
+				else {
 					return false
 				}
 				return try reported().last?.regions.last?.rect == pageRect(of: item, in: window)
 			}
-			let wider = try pageRect(of: try #require(window.piSwitcher), in: window)
+			let wider = try pageRect(of: try #require(window.titleBarView(of: .piSwitcher)), in: window)
 			#expect(reported().last?.titlebarArea.minX == wider.maxX + SafeAreas.gap)
 		}
 	}

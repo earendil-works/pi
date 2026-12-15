@@ -1,37 +1,39 @@
 // The window's title bar without a toolbar: the window buttons centred in a bar as tall as the page's top bar, and the
-// Pi switcher after them.
+// app's controls after them: Back and Forward, then the Pi switcher (TitleBarControl.swift).
 //
 // macOS 26 rounds a window's corners concentric with its bar's controls: a window with a toolbar gets a corner of
 // about 32 points, one without a toolbar about 17. The window has none, for the smaller corner, so its title bar alone
 // is AppKit's 32 points, its buttons centred 16 points from the top: above the middle of the page's 52-point top bar.
 // So the title bar's container is made 52 points tall, pinned to the window's top, and the buttons centred in it, as
 // far from the leading edge as from the top (as macOS centres them in a toolbar's bar), keeping AppKit's spacing; AppKit
-// draws them and tracks their hover where they are put. The switcher, which a toolbar item held before, is a hosting
+// draws them and tracks their hover where they are put. Each control, which a toolbar item held before, is a hosting
 // view in the container, beside the title bar view: in the title bar, where AppKit gives it its clicks (a view over the
-// page there gets none, TitlebarDrag.swift), centred in the bar after the buttons.
+// page there gets none, TitlebarDrag.swift), centred in the bar after the buttons, one after the other.
 //
 // AppKit lays the title bar out again whenever it sees fit: a resize, leaving full screen, an appearance or a title
 // change (measured: back at 32 points, the buttons 16 from the top). Each time it moves the container, the title bar
 // view or a button, which posts the view's frame change, so the layout runs again, but in a layout pass, from a view of
 // its own in the title bar view: run from the frame change itself, inside AppKit's layout, AppKit took a frame set
 // there back at once (measured: the zoom button, after a title change). The layout pass runs after AppKit's own and
-// before the window draws, so no frame shows AppKit's places. A switcher whose size changes (the Pi's name) asks for a
-// layout pass too. Each layout posts `titleBarLaidOut`, and ChromeTracker measures the window again.
+// before the window draws, so no frame shows AppKit's places. A control whose size changes (the switcher's Pi's name)
+// asks for a layout pass too. Each layout posts `titleBarLaidOut`, and ChromeTracker measures the window again.
 //
-// In full screen the title bar is in the bar's own window, which AppKit lays out: only the switcher is placed there,
+// In full screen the title bar is in the bar's own window, which AppKit lays out: only the controls are placed there,
 // after AppKit's buttons. The container is the buttons' view's parent, a structure AppKit does not document: a macOS
-// that changes it leaves the buttons where AppKit puts them and the switcher out of the window, and the page follows
+// that changes it leaves the buttons where AppKit puts them and the controls out of the window, and the page follows
 // what is on screen (ChromeTracker measures the frames AppKit ends with).
 
 import AppKit
 import SwiftUI
 
 /// Lays out the title bar of a window: its buttons centred in a bar `TitleBarLayout.barHeight` tall at its top while
-/// windowed, and `Switcher` after them, until `detach`.
+/// windowed, then `BackForward` and `Switcher` after them, until `detach`.
 @MainActor
-final class TitleBarLayout<Switcher: View> {
+final class TitleBarLayout<BackForward: View, Switcher: View> {
+	/// Back and Forward's view in the title bar.
+	let backForward: ControlHost<BackForward>
 	/// The switcher's view in the title bar.
-	let switcher: SwitcherHost<Switcher>
+	let switcher: ControlHost<Switcher>
 	private let pass = LayoutPass()
 	private lazy var observers = Observers(self)
 	private weak var window: NSWindow?
@@ -40,13 +42,20 @@ final class TitleBarLayout<Switcher: View> {
 	/// Laying out now: the frames it sets post changes of their own.
 	private var laying = false
 
-	/// A layout showing `switcher` as the switcher.
-	init(switcher: Switcher) {
-		self.switcher = SwitcherHost(rootView: switcher)
-		self.switcher.identifier = .piSwitcher
-		self.switcher.onResize = { [weak self] in self?.needsLayout() }
+	/// A layout showing `backForward` as Back and Forward and `switcher` as the switcher.
+	init(backForward: BackForward, switcher: Switcher) {
+		self.backForward = ControlHost(rootView: backForward)
+		self.switcher = ControlHost(rootView: switcher)
+		self.backForward.identifier = TitleBarControl.backForward.identifier
+		self.switcher.identifier = TitleBarControl.piSwitcher.identifier
+		for control in controls {
+			control.onResize = { [weak self] in self?.needsLayout() }
+		}
 		pass.onLayout = { [weak self] in self?.layout() }
 	}
+
+	/// The controls' views in the bar's order.
+	private var controls: [any ResizingView] { [backForward, switcher] }
 
 	/// Lays out the title bar of `window` now and each time AppKit moves its parts, until `detach`.
 	func attach(_ window: NSWindow) {
@@ -56,28 +65,33 @@ final class TitleBarLayout<Switcher: View> {
 		layout()
 	}
 
-	/// Takes the switcher out of the title bar and stops laying it out: the window closed or the view went.
+	/// Takes the controls out of the title bar and stops laying it out: the window closed or the view went.
 	func detach() {
 		observers.removeAll()
 		followed = []
-		switcher.removeFromSuperview()
+		for control in controls {
+			control.removeFromSuperview()
+		}
 		pass.removeFromSuperview()
 		window = nil
 	}
 
-	/// The height of the bar the window buttons and the switcher are centred in: the page's top bar's (p4's
+	/// The height of the bar the window buttons and the controls are centred in: the page's top bar's (p4's
 	/// `--titlebar-area-height`, Elanor's top navigation).
 	static var barHeight: CGFloat { 52 }
 
-	/// The gap between the window buttons and the switcher.
-	static var switcherGap: CGFloat { 12 }
+	/// The gap between the window buttons and the first control.
+	static var buttonsGap: CGFloat { 12 }
+
+	/// The gap between two controls.
+	static var controlsGap: CGFloat { 8 }
 
 	/// Asks for a layout in the next layout pass.
 	private func needsLayout() {
 		if !laying { pass.needsLayout = true }
 	}
 
-	/// Places the container, the buttons and the switcher, from what AppKit laid out; again while AppKit moves them as
+	/// Places the container, the buttons and the controls, from what AppKit laid out; again while AppKit moves them as
 	/// they are set, up to three times.
 	private func layout() {
 		guard !laying, let window else { return }
@@ -99,7 +113,9 @@ final class TitleBarLayout<Switcher: View> {
 			buttons.allSatisfy({ $0.superview === bar })
 		else { return nil }
 		if pass.superview !== bar { bar.addSubview(pass) }
-		if switcher.superview !== container { container.addSubview(switcher) }
+		for control in controls where control.superview !== container {
+			container.addSubview(control)
+		}
 		follow([container, bar] + buttons)
 		var moved = false
 		let rightToLeft = window.windowTitlebarLayoutDirection == .rightToLeft
@@ -121,10 +137,15 @@ final class TitleBarLayout<Switcher: View> {
 			}
 		}
 		let end = container.convert(last.frame, from: bar)
-		let size = switcher.fittingSize
-		let x = rightToLeft ? end.minX - Self.switcherGap - size.width : end.maxX + Self.switcherGap
-		let y = ((container.bounds.height - size.height) / 2).rounded()
-		moved = set(switcher, CGRect(origin: CGPoint(x: x, y: y), size: size)) || moved
+		// Where the next control starts, from the buttons' end.
+		var edge = rightToLeft ? end.minX - Self.buttonsGap : end.maxX + Self.buttonsGap
+		for control in controls {
+			let size = control.fittingSize
+			let x = rightToLeft ? edge - size.width : edge
+			let y = ((container.bounds.height - size.height) / 2).rounded()
+			moved = set(control, CGRect(origin: CGPoint(x: x, y: y), size: size)) || moved
+			edge = rightToLeft ? x - Self.controlsGap : x + size.width + Self.controlsGap
+		}
 		return moved
 	}
 
@@ -151,9 +172,16 @@ extension Notification.Name {
 	static let titleBarLaidOut = Notification.Name("PiTitleBarLaidOut")
 }
 
-/// The switcher's hosting view: it says when its size changes, for the layout to place it again.
-final class SwitcherHost<Content: View>: NSHostingView<Content> {
-	/// Called when the switcher's size may have changed (its content changed).
+/// A view that says when its size may have changed.
+@MainActor
+protocol ResizingView: NSView {
+	/// Called when the view's size may have changed.
+	var onResize: (() -> Void)? { get set }
+}
+
+/// A control's hosting view: it says when its size changes, for the layout to place it again.
+final class ControlHost<Content: View>: NSHostingView<Content>, ResizingView {
+	/// Called when the control's size may have changed (its content changed).
 	var onResize: (() -> Void)?
 
 	override func invalidateIntrinsicContentSize() {

@@ -5,8 +5,9 @@
 // area is made again for the page's window at the same screen point and sent there instead, its button and movement or
 // its scroll's deltas and phases kept. Each button's drags and release follow its own press, while another button may
 // be pressed too; none is followed past the window's full screen. A press on a window button is AppKit's, also while
-// the page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). Neither the pointer's
-// moves nor gestures are passed on: WebKit drops a move made for its window while another window is under the pointer
+// the page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). The mouse's side
+// buttons are not passed on: they go through the page's history (PageHistory.swift). Neither the pointer's moves
+// nor gestures are passed on: WebKit drops a move made for its window while another window is under the pointer
 // (Opus, review round 9: measured), and AppKit makes gestures for no window of the app's choosing; the page shows no
 // hover, tooltip or cursor of its own in the bar's row (README, "Known limits").
 
@@ -57,6 +58,8 @@ final class FullScreenClickForwarder {
 		}
 		guard let source = event.window, source !== window, window.standardWindowButton(.closeButton)?.window === source
 		else { return event }
+		// The mouse's side buttons go through the page's history instead (PageHistory.swift).
+		if event.type.isOtherMouse, HistoryShortcuts.sideButton(event.buttonNumber) != nil { return event }
 		let inWindow = window.convertPoint(fromScreen: source.convertPoint(toScreen: event.locationInWindow))
 		switch event.type {
 		case .leftMouseDown, .rightMouseDown, .otherMouseDown:
@@ -137,4 +140,11 @@ extension NSEvent {
 	private static let fixedScrollFields: [CGEventField] = [
 		.scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis3,
 	]
+}
+
+extension NSEvent.EventType {
+	/// Whether this is a press, a drag or a release of a mouse button other than the left and the right one.
+	fileprivate var isOtherMouse: Bool {
+		self == .otherMouseDown || self == .otherMouseDragged || self == .otherMouseUp
+	}
 }

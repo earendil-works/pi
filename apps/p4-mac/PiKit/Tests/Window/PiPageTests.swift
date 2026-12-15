@@ -64,7 +64,8 @@ extension OnScreen {
 					]))
 			])
 			let host = NSHostingView(
-				rootView: PiPage(pi: .local(name: "test"), route: .constant(nil)).environment(directory))
+				rootView: PiPage(pi: .local(name: "test"), route: .constant(nil), windowPage: WindowPage()).environment(
+					directory))
 			window.contentView = host
 			window.orderBack(nil)
 			defer {
@@ -218,7 +219,7 @@ extension OnScreen {
 				backing: .buffered, defer: false)
 			window.isReleasedWhenClosed = false
 			window.contentView = NSHostingView(
-				rootView: PiPage(pi: .local(name: "silent"), route: .constant(nil))
+				rootView: PiPage(pi: .local(name: "silent"), route: .constant(nil), windowPage: WindowPage())
 					.environment(directory)
 					.environment(\.refreshPis, RefreshPisAction(directory: directory)))
 			window.orderBack(nil)

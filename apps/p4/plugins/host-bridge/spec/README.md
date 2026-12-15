@@ -84,15 +84,16 @@ it says `signedOut`, numbered as the `hello` it answers, before its `ready`. The
   box of the element hit, clipped to the viewport and rounded outwards; `null` where the window drags. The page
   answers at once and again each frame while the pointer rests, when the answer changed. The host gives the pointer
   again after each `hello`.
-- **`route`** (Radius): the page tells its route at each host `hello` and after each change of its history entry,
-  also one that keeps its address (Back off a sheet, which is an entry at the same address: `replace`); a state written
-  in place of the entry is none. Its key is the page's path and query as its address spells them (the URL parser's:
+- **`route`** (Radius; the macOS app, which reads it only as the page's history moving, for its Back and Forward, and
+  sends `navigate` for its Home): the page tells its route at each host `hello` and after each change of its history entry, also
+  one that keeps its address (Back off a sheet, which is an entry at the same address: `replace`); a state written in
+  place of the entry is none. Its key is the page's path and query as its address spells them (the URL parser's:
   percent-encoded, an empty query dropped): a plain absolute path, at most 2,048 code points in that spelling, no `//`
   at its start, no backslash, control character or fragment, no `.` or `..` segment (also encoded). Its title is the
-  document's, cut to 256 code points. The host never pushes an entry for a move within its Pi: it sends `navigate`,
-  and the page follows it without a reload, in that spelling (`/me?` is `/me`, `é` is `%C3%A9`): a key past the rule
-  once spelled so is refused as a key that isn't the page's (`'/me?q=' + 'é'.repeat(341)` is 347 code points as
-  sent, 2,052 spelled); a `navigate` to where the page is, in that spelling, reports the route again.
+  document's, cut to 256 code points. The host never pushes an entry for a move within its Pi: it sends `navigate`, and
+  the page follows it without a reload, in that spelling (`/me?` is `/me`, `é` is `%C3%A9`): a key past the rule once
+  spelled so is refused as a key that isn't the page's (`'/me?q=' + 'é'.repeat(341)` is 347 code points as sent, 2,052
+  spelled); a `navigate` to where the page is, in that spelling, reports the route again.
 - **`signIn`**: see "Signed out".
 - **`fileDrag`** (the apps): a drag out of the page carries text, which another app takes as words (Finder: a text
   clipping); with this capability it carries the files the page offers too, as the files themselves. In `dragstart`,

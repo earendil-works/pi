@@ -51,6 +51,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 import WebKit
 
@@ -821,6 +822,109 @@ extension OnScreen {
 			}
 		}
 
+		@Test func `Back and Forward go through the Pi's pages, also across documents, and stop at a sign-in`()
+			async throws
+		{
+			let pi = try TestPi()
+			defer { pi.close() }
+			try await running(pi) { model, _ in
+				try await loaded(model, pi)
+				try await ready(model)
+				#expect(model.page.backForwardList.backList.count == 1, "the sign-in's document is the one before")
+				#expect(model.step(.back) == nil)
+				#expect(model.step(.forward) == nil)
+				// A move the page makes changes its address, which is followed.
+				_ = try await model.page.callJavaScript("history.pushState(null, '', '/w/a')")
+				try await until("Back to the root") { model.step(.back)?.path() == "/" }
+				// A traversal is told by the page's `route`, as p4's page tells it.
+				model.go(.back)
+				try await told(model, "/")
+				#expect(model.step(.forward)?.path() == "/w/a")
+				#expect(model.step(.back) == nil)
+				model.go(.forward)
+				try await told(model, "/w/a")
+				#expect(model.step(.back)?.path() == "/")
+				#expect(model.step(.forward) == nil)
+				// Another document: Back goes back to the one before, covered until it says `ready`.
+				for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {}
+				try await ready(model)
+				#expect(model.step(.back)?.path() == "/w/a")
+				let shownAsked = try #require(asked(model))
+				model.go(.back)
+				try await until("the document before committed") { asked(model).map { $0 > shownAsked } ?? false }
+				#expect(model.page.backForwardList.currentItem?.url.path() == "/w/a")
+				#expect(!model.state.isShown)
+				#expect(model.step(.back) == nil)
+				#expect(model.step(.forward) == nil)
+				try await ready(model)
+				#expect(model.step(.forward)?.path() == "/w/next")
+				#expect(model.step(.back)?.path() == "/")
+				// A sign-in anew leaves its document behind the route loaded again: Back stops there.
+				model.signIn()
+				try await until("the route loaded again") { signInDocuments(pi) == 2 && !model.page.isLoading }
+				try await ready(model)
+				#expect(model.page.backForwardList.backList.last?.url.path() == TestPi.signedIn)
+				#expect(model.step(.back) == nil)
+			}
+		}
+
+		@Test func `Home asks the shown page for the Pi's root, a covered one for nothing`() async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			try await running(pi) { model, _ in
+				try await loaded(model, pi)
+				// Covered: the page has not said `ready`.
+				#expect(!model.canGoHome)
+				_ = try await model.page.callJavaScript(
+					"""
+					window.routes = [];
+					addEventListener('pi-host', (event) => {
+						if (event.detail.kind === 'navigate') window.routes.push(event.detail.key + ' ' + event.detail.entry);
+					});
+					""")
+				model.goHome()
+				try await ready(model)
+				#expect(model.canGoHome)
+				model.goHome()
+				try await until("the page asked for the root") {
+					try await model.page.callJavaScript("return window.routes") as? [String] == ["/ push"]
+				}
+			}
+		}
+
+		@Test func `a move to an entry at the same address is followed once the page tells its route`() async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			try await running(pi) { model, _ in
+				try await loaded(model, pi)
+				try await ready(model)
+				let changed = Mutex(false)
+				withObservationTracking {
+					_ = model.step(.back)
+				} onChange: {
+					changed.withLock { $0 = true }
+				}
+				// A sheet's entry: the same address, so WebKit's list moved but the page's address did not.
+				_ = try await model.page.callJavaScript("history.pushState({ sheet: 1 }, '')")
+				#expect(model.page.backForwardList.backList.last?.url.path() == "/")
+				#expect(model.step(.back) == nil)
+				try await post(model, Self.route("/"))
+				try await until("Back's step observed to change") { changed.withLock { $0 } }
+				#expect(model.step(.back)?.path() == "/")
+			}
+		}
+
+		/// Waits until the page's history is at `key`, then tells its route, as p4's page does after a traversal.
+		private func told(_ model: PiWindowModel, _ key: String) async throws {
+			try await until("at \(key)") { model.page.backForwardList.currentItem?.url.path() == key }
+			try await post(model, Self.route(key))
+		}
+
+		/// The page's `route` at `key`, as its bridge tells a move of its history.
+		private static func route(_ key: String) -> String {
+			"{ kind: 'route', version: 1, key: '\(key)', title: 'Pi', entry: 'push' }"
+		}
+
 		@Test func aDocumentIsShownOnlyOnReadyInTheAppsVersionToTheLatestHello() async throws {
 			let pi = try TestPi()
 			defer { pi.close() }
@@ -1058,9 +1162,11 @@ extension OnScreen {
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, window in
-				#expect(model.drag != nil && model.forwarder != nil && model.keyboard != nil)
+				#expect(
+					model.drag != nil && model.forwarder != nil && model.keyboard != nil && model.shortcuts != nil)
 				NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
-				#expect(model.drag == nil && model.forwarder == nil && model.keyboard == nil)
+				#expect(
+					model.drag == nil && model.forwarder == nil && model.keyboard == nil && model.shortcuts == nil)
 			}
 		}
 

@@ -58,6 +58,12 @@
 // - The Pi's windows needing a sign-in at the same time share one owner link's post (SignInFlight.swift): the first
 //   posts, the others wait for it, holding nothing of their own (a window switched away goes at once), and keep the
 //   sign-in it gave; a window also reuses a sign-in another kept before.
+//
+// Back and Forward (PageHistory.swift) go to the page of the Pi right behind or ahead in WebKit's list
+// (`step`, `go`, PageHistory.swift), while the page is shown; found again at each change of the state, of the page's
+// address, and at each `route` the page tells (the bridge's capability `route`: its history entry changed). The mouse's
+// side buttons and the History menu's keys over the window go there too (PageHistory.swift). Home (`goHome`) has the page show the Pi's root
+// through the bridge's `navigate`.
 
 import AppKit
 import OSLog
@@ -100,6 +106,7 @@ final class PiWindowModel {
 	@ObservationIgnored private(set) var forwarder: FullScreenClickForwarder?
 	@ObservationIgnored private(set) var drag: TitlebarDrag?
 	@ObservationIgnored private(set) var keyboard: PageKeyboard?
+	@ObservationIgnored private(set) var shortcuts: HistoryShortcuts?
 	@ObservationIgnored private weak var window: NSWindow?
 	/// The window's close, followed while it is attached.
 	@ObservationIgnored private var closing: Observers<PiWindowModel>?
@@ -189,6 +196,7 @@ final class PiWindowModel {
 		// The page's web view by its data store, the Pi's own.
 		keyboard = PageKeyboard(window: window) { [store] in $0.configuration.websiteDataStore === store }
 		fileDrag.window = window
+		shortcuts = HistoryShortcuts(window: window) { [weak self] in self?.make($0) }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()
@@ -204,12 +212,14 @@ final class PiWindowModel {
 		forwarder?.stop()
 		drag?.stop()
 		keyboard?.stop()
+		shortcuts?.stop()
 		// Dropped, not only stopped: an answer or a state change coming before the run ends reaches none of them
 		// (Opus, review round 21), nor does a page's dialog come to the closed window (Astra, review round 22: a
 		// fetch's `alert` after the close began a sheet on it).
 		forwarder = nil
 		drag = nil
 		keyboard = nil
+		shortcuts = nil
 		dialogs.window = nil
 		tracker.detach()
 		closing?.removeAll()
@@ -605,6 +615,8 @@ final class PiWindowModel {
 		}
 		trust()
 		followCover()
+		// Not at each measurement while the window resizes: the history moves with the state, the address or a route.
+		if state != before { followHistory() }
 		for effect in effects {
 			switch effect {
 			case .open, .load, .reload:
@@ -660,7 +672,7 @@ final class PiWindowModel {
 		case .reload(let origin, let route):
 			// The current address only if it is one of the Pi's pages: after a crash before the route's document
 			// committed it is still the sign-in's, whose load the decider cancels now.
-			if let url = address, PageNavigation.sameOrigin(url, origin), Self.route(of: url) != nil {
+			if let url = address, PageHistory.isPage(url, of: origin) {
 				_ = page.reload()
 			} else {
 				_ = page.load(Self.address(of: route, on: origin))
@@ -708,6 +720,7 @@ final class PiWindowModel {
 			Task { @MainActor in
 				guard let self else { return }
 				if let route = self.route { self.lastRoute = route }
+				self.followHistory()
 				self.followAddress()
 			}
 		}
@@ -724,6 +737,74 @@ final class PiWindowModel {
 	/// Not `page.url`, which is already a load's not yet committed, and none once the page's process ended.
 	private var address: URL? {
 		page.backForwardList.currentItem?.url
+	}
+
+	/// The address Back or Forward (`direction`) goes to: the page of the Pi right that way in the page's history
+	/// (PageHistory.swift), while the page is shown; none while it is covered, where nothing a person sees would move.
+	func step(_ direction: PageHistory.Direction) -> URL? {
+		switch direction {
+		case .back: steps.back
+		case .forward: steps.forward
+		}
+	}
+
+	/// Where Back and Forward go, as `followHistory` found last.
+	private var steps = Steps()
+
+	/// The addresses Back and Forward go to, if any.
+	struct Steps: Equatable {
+		var back: URL?
+		var forward: URL?
+	}
+
+	/// Finds where Back and Forward go now: at each change of the window's state, of the page's address, and of its
+	/// history entry.
+	///
+	/// WebKit's list is read as it is, but it observes nothing: `WebPage.backForwardList` tells no change, and makes
+	/// its items anew at each read (measured). A new document is a change of the window's state; a move the page makes
+	/// inside it changes its address (`followAddress`), also one its bridge does not tell (Show anyway, a route too long
+	/// for it); a traversal, whose address may change before WebKit's list, and a move to an entry at the same address
+	/// (Back off a sheet) the page's `route` tells (the host bridge's capability), as it changed its history entry.
+	private func followHistory() {
+		// `Steps` is Equatable: setting the same steps again tells no observer.
+		steps = Steps(back: item(.back)?.url, forward: item(.forward)?.url)
+	}
+
+	/// The item of WebKit's list Back or Forward (`direction`) goes to now, while the page is shown.
+	private func item(_ direction: PageHistory.Direction) -> WebPage.BackForwardList.Item? {
+		guard case .shown(let shown) = state else { return nil }
+		// Relative to the current item.
+		let item =
+			switch direction {
+			case .back: page.backForwardList[-1]
+			case .forward: page.backForwardList[1]
+			}
+		return item.flatMap { PageHistory.isPage($0.url, of: shown.origin) ? $0 : nil }
+	}
+
+	/// Whether the person's Home goes anywhere: while the page is shown.
+	var canGoHome: Bool { state.isShown }
+
+	/// The person's Home: the page shows the Pi's root, as a window switched to the Pi with no route of it does (the
+	/// Pi's home app draws it), in a new history entry, without a reload; Back returns.
+	func goHome() {
+		guard state.isShown else { return }
+		bridge.outbox.sendNavigate(to: "/")
+	}
+
+	/// The person's Home, Back or Forward (`move`), from the keys or the mouse's side buttons.
+	func make(_ move: HistoryShortcuts.Move) {
+		switch move {
+		case .home: goHome()
+		case .back: go(.back)
+		case .forward: go(.forward)
+		}
+	}
+
+	/// The person's Back or Forward (`direction`): the page goes to the item that way, if there is one.
+	func go(_ direction: PageHistory.Direction) {
+		guard let item = item(direction) else { return }
+		_ = page.load(item)
 	}
 
 	/// Has the bridge, the dialogs and the navigation decider trust what the state names, and nothing else.
@@ -854,7 +935,7 @@ final class PiWindowModel {
 		case .pointer(let sequence, let ask, let control):
 			if state.takesAnswers(sequence) { drag?.take(PointerAnswer(ask: ask, control: control)) }
 		case .signedOut(let sequence): apply(.signedOut(sequence: sequence))
-		case .route: break
+		case .route: followHistory()
 		case .drag(let files): if state.isShown { fileDrag.offered(files) }
 		case .download(let ask, let url): fileDrag.answered(ask: ask, url: url)
 		}

@@ -64,7 +64,7 @@ extension OnScreen {
 			forwarder.area =
 				SafeAreas.measured(
 					viewport: viewport, bar: CGRect(x: 0, y: 0, width: viewport.width, height: 52), buttons: buttons,
-					shown: 0.5, switcher: nil, leading: .left
+					shown: 0.5, controls: [], leading: .left
 				).titlebarArea
 			try body(page, bar, forwarder)
 		}
@@ -156,6 +156,17 @@ extension OnScreen {
 				#expect(scrolled.modifierFlags.contains(.shift))
 				#expect(got.dropFirst().allSatisfy { $0.buttonNumber == 2 })
 				#expect(got[2].deltaX == 5 && got[2].deltaY == 3)
+			}
+		}
+
+		@Test func `the mouse's side buttons in the area are not passed on, but left to Back and Forward`() throws {
+			try forwarding { page, bar, forwarder in
+				for button: Int64 in [3, 4] {
+					try send(.otherMouseDown, at: onPage, to: bar, through: forwarder, button: button)
+					try send(.otherMouseUp, at: onPage, to: bar, through: forwarder, button: button)
+				}
+				#expect(page.received.isEmpty)
+				#expect(bar.received.map(\.buttonNumber) == [3, 3, 4, 4])
 			}
 		}
 

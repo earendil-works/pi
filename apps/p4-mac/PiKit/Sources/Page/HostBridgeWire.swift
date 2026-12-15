@@ -80,7 +80,8 @@ enum PageMessage: Equatable {
 	/// At the point of the app's pointer numbered `ask`, the page has the control whose box is `control`, or none; with
 	/// the values numbered `sequence`.
 	case pointer(sequence: Int, ask: Int, control: CGRect?)
-	/// The page's route (the capability `route`, which the app does not speak: read as the spec has it, then dropped).
+	/// The page's route (the capability `route`): its history entry changed, or a new `hello` was answered. The app
+	/// reads it as the page's history moving (Back and Forward), not for the route itself, which it reads from WebKit.
 	case route
 	/// The page has no sign-in (the capability `signIn`), in answer to the app's `hello` numbered `sequence`: its
 	/// `ready` after it does not uncover it.
@@ -226,7 +227,7 @@ extension PageMessage {
 		return .message(.pointer(sequence: sequence, ask: ask, control: control))
 	}
 
-	/// A route by its shape, as the page side's reader has it (no route-key rule: the app speaks no `route`): a key of
+	/// A route by its shape, as the page side's reader has it (no route-key rule: the app names no route): a key of
 	/// 1 to 2,048 characters, a title of at most 256, how the history changed.
 	///
 	/// Characters as JSON Schema counts them, code points (pi-schema's `codePoints`).
@@ -253,12 +254,17 @@ enum HostMessage: Encodable, Equatable {
 	case over(at: CGPoint?)
 	/// The page's own drag the app carries was dropped on the page at `at`.
 	case drop(at: CGPoint)
+	/// The route `key` to show, in a new history entry (capability `route`).
+	case navigate(key: String)
 
 	/// The capabilities the app speaks: the pointer in the titlebar area, signing the person in (a page with no
-	/// sign-in says `signedOut`), and the files a drag carries out of the page.
-	static let capabilities = ["pointer", "signIn", "fileDrag"]
+	/// sign-in says `signedOut`), the files a drag carries out of the page, and the page's route, which says when its
+	/// history moved (Back and Forward follow it) and takes the route to show (Home).
+	static let capabilities = ["pointer", "signIn", "fileDrag", "route"]
 
-	private enum Keys: String, CodingKey { case kind, version, sequence, values, capabilities, ask, at, x, y, file }
+	private enum Keys: String, CodingKey {
+		case kind, version, sequence, values, capabilities, ask, at, x, y, file, key, entry
+	}
 
 	func encode(to encoder: any Encoder) throws {
 		var container = encoder.container(keyedBy: Keys.self)
@@ -287,6 +293,10 @@ enum HostMessage: Encodable, Equatable {
 		case .drop(let at):
 			try container.encode("drop", forKey: .kind)
 			try Self.encode(at, in: &container)
+		case .navigate(let key):
+			try container.encode("navigate", forKey: .kind)
+			try container.encode(key, forKey: .key)
+			try container.encode("push", forKey: .entry)
 		}
 	}
 

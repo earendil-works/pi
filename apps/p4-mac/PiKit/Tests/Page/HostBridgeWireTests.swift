@@ -146,7 +146,7 @@ struct HostBridgeWireTests {
 		#expect(hello["kind"] as? String == "hello")
 		#expect(hello["version"] as? Int == 1)
 		#expect(hello["sequence"] as? Int == 3)
-		#expect(hello["capabilities"] as? [String] == ["pointer", "signIn", "fileDrag"])
+		#expect(hello["capabilities"] as? [String] == ["pointer", "signIn", "fileDrag", "route"])
 		#expect((hello["values"] as? NSDictionary) == (expected as NSDictionary))
 		let change = try object(HostMessage.values(sequence: 4, values: values).json)
 		#expect(Set(change.keys) == ["kind", "version", "sequence", "values"])
@@ -173,6 +173,11 @@ struct HostBridgeWireTests {
 		#expect(Set(drop.keys) == ["kind", "version", "at"])
 		#expect(drop["kind"] as? String == "drop")
 		#expect((drop["at"] as? NSDictionary) == (["x": 1, "y": 2] as NSDictionary))
+		let navigate = try object(HostMessage.navigate(key: "/").json)
+		#expect(Set(navigate.keys) == ["kind", "version", "key", "entry"])
+		#expect(navigate["kind"] as? String == "navigate")
+		#expect(navigate["key"] as? String == "/")
+		#expect(navigate["entry"] as? String == "push")
 	}
 
 	/// The JSON object `json`.

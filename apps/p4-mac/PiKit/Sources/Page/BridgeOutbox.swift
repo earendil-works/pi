@@ -222,6 +222,15 @@ final class BridgeOutbox {
 		send(.plain(.drop(at: at)), isolation: isolation)
 	}
 
+	/// Has the page show the route `key` in a new history entry, without a reload (capability `route`).
+	///
+	/// - Parameters:
+	///   - key: The route: a path with its query.
+	///   - isolation: The caller's actor, on which the script's run comes back.
+	func sendNavigate(to key: String, isolation: isolated any Actor = #isolation) {
+		send(.plain(.navigate(key: key)), isolation: isolation)
+	}
+
 	/// Sends the drag's point still to tell the page, if any, and the next one once it was run.
 	private func flushOver(isolation: isolated any Actor) {
 		guard let next = nextOver else { return }

@@ -39,6 +39,7 @@ struct PiApp: App {
 		.commands {
 			PiCommands(directory: delegate.directory, windows: delegate.windows)
 			UpdateCommands(updater: delegate.updater)
+			HistoryCommands()
 			DebugCommands()
 		}
 	}

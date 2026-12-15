@@ -248,6 +248,22 @@
           }
         }
       }
+    },
+    "Back": {
+      "comment": "Goes back in the window's page history: the bar's button and the History menu's item",
+      "extractionState": "manual"
+    },
+    "Forward": {
+      "comment": "Goes forward in the window's page history: the bar's button and the History menu's item",
+      "extractionState": "manual"
+    },
+    "History": {
+      "comment": "The menu that moves the window's page: Home, Back and Forward, as Safari's",
+      "extractionState": "manual"
+    },
+    "Home": {
+      "comment": "History menu: shows the Pi's home page, as the window shows it when switched to the Pi",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

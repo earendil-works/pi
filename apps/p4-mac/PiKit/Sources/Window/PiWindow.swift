@@ -3,15 +3,15 @@
 // value when restoring the window", WindowGroup's documentation), so each window comes back on its Pi; the page of that
 // Pi (PiPage.swift), made anew for each Pi the window switches to (`.id`), the page before dropped; the transparent
 // title bar, no toolbar (for the smaller window corner of a window without one), its window buttons centred in a bar as
-// tall as the page's top bar and the Pi switcher after them (TitleBarLayout.swift, PiSwitcher.swift); its title, the
-// Pi's name (the Window menu, Mission Control, the Dock's window list), hidden.
+// tall as the page's top bar, then Back and Forward and the Pi switcher (TitleBarLayout.swift, PageHistory.swift,
+// PiSwitcher.swift); its title, the Pi's name (the Window menu, Mission Control, the Dock's window list), hidden.
 //
 // The window's own UUID is in its value because SwiftUI brings forward a window that already has the value `openWindow`
 // is given (same page: "If a window with a binding to the same value … already appears … the system brings the existing
 // window to the front"), and a Pi may have several windows. Switching the window's Pi changes `pi` only. The window
 // remembers, in memory, the last route it showed of each Pi: switching back loads it. It tells the app's open windows
-// (OpenWindows.swift) its value while it is open, and its Pi to the menu bar's commands while it is in front
-// (`windowPi`).
+// (OpenWindows.swift) its value while it is open, and its Pi and its page to the menu bar's commands while it is in
+// front (`windowPi`, `windowPage`, `historyMoves`).
 
 import AppKit
 import SwiftUI
@@ -37,6 +37,8 @@ public struct PiWindow: View {
 	@Binding private var value: Value
 	/// The route the window last showed of each Pi.
 	@State private var routes: [Pi.ID: String] = [:]
+	/// The page the window shows, for Back and Forward and the History menu.
+	@State private var windowPage = WindowPage()
 	/// The app's open windows (the app gives them), if any.
 	@Environment(OpenWindows.self) private var windows: OpenWindows?
 	/// The app's directory of Pis (the app gives it), if any.
@@ -51,16 +53,19 @@ public struct PiWindow: View {
 	/// The page of the window's Pi under the bar.
 	public var body: some View {
 		let openPi = windows.map { OpenPiAction(openWindow: openWindow, windows: $0) }
-		PiPage(pi: value.pi, route: $routes[value.pi])
+		PiPage(pi: value.pi, route: $routes[value.pi], windowPage: windowPage)
 			.id(value.pi)
-			// The switcher is hosted in the title bar, out of this view's tree: it gets what it reads here.
+			// The controls are hosted in the title bar, out of this view's tree: they get what they read here.
 			.background(
 				TitleBar(
+					backForward: BackForwardControl(windowPage: windowPage),
 					switcher: PiSwitcher(value: $value).environment(directory).environment(\.openPi, openPi))
 			)
 			// A Pi of this Mac is named by its identity: the window follows no listing for it.
 			.navigationTitle(Text(verbatim: value.pi.name))
 			.focusedSceneValue(\.windowPi, value.pi)
+			.focusedSceneValue(\.windowPage, windowPage)
+			.historyMoves(of: windowPage)
 			.environment(\.openPi, openPi)
 			.onAppear { windows?.show(value) }
 			.onChange(of: value) { windows?.show(value) }
@@ -68,11 +73,15 @@ public struct PiWindow: View {
 	}
 }
 
-/// The window's title bar (TitleBarLayout.swift), laid out once the view is in the window, showing `switcher`.
-private struct TitleBar<Switcher: View>: NSViewRepresentable {
+/// The window's title bar (TitleBarLayout.swift), laid out once the view is in the window, showing `backForward` and
+/// `switcher`.
+private struct TitleBar<BackForward: View, Switcher: View>: NSViewRepresentable {
+	let backForward: BackForward
 	let switcher: Switcher
 
-	func makeCoordinator() -> TitleBarLayout<Switcher> { TitleBarLayout(switcher: switcher) }
+	func makeCoordinator() -> TitleBarLayout<BackForward, Switcher> {
+		TitleBarLayout(backForward: backForward, switcher: switcher)
+	}
 
 	func makeNSView(context: Context) -> NSView {
 		let view = AccessorView()
@@ -83,10 +92,11 @@ private struct TitleBar<Switcher: View>: NSViewRepresentable {
 	}
 
 	func updateNSView(_ view: NSView, context: Context) {
+		context.coordinator.backForward.rootView = backForward
 		context.coordinator.switcher.rootView = switcher
 	}
 
-	static func dismantleNSView(_ view: NSView, coordinator: TitleBarLayout<Switcher>) {
+	static func dismantleNSView(_ view: NSView, coordinator: TitleBarLayout<BackForward, Switcher>) {
 		coordinator.detach()
 	}
 
@@ -103,7 +113,20 @@ private struct TitleBar<Switcher: View>: NSViewRepresentable {
 	}
 }
 
+/// The page a window shows, for its bar and the History menu.
+///
+/// It holds the page's model weakly: a page switched away from goes with its own view, once its requests end, as one
+/// in a closed window does; the view graph keeps a strong one past both (measured).
+@MainActor
+@Observable
+final class WindowPage {
+	/// The model of the page, while it is the window's.
+	weak var model: PiWindowModel?
+}
+
 extension FocusedValues {
 	/// The Pi of the window in front, for the menu bar's commands.
 	@Entry public var windowPi: Pi.ID?
+	/// The page of the window in front, for the History menu.
+	@Entry var windowPage: WindowPage?
 }
