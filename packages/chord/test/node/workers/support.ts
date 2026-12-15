@@ -1,19 +1,23 @@
 // Test support for the workers component (slice 10 §3, §4): a server routing `Session` to forked fixture workers, the
 // fixture plugins copied into a temporary root, each address's start data (its behaviour) chosen by the test, and the
-// helpers the workers test files share (the grace shortened, gate directories, a state entry, a rollout's hosts).
+// helpers the workers test files share (the grace shortened, gate directories, a state entry, a rollout's hosts). Every
+// fleet of a test file forks from the worker base its first one built (the process's build memo, decision "A build memo
+// for test harnesses"): tests never edit the checkout, and the file fails at its end when a kept base's input changed.
 
+import { realpathSync } from "node:fs";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { afterEach, onTestFinished, vi } from "vitest";
+import { afterAll, afterEach, expect, onTestFinished, vi } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { remote, str } from "../../../src/contracts/index.ts";
 import { createHost, type Host, type HostError, type PluginFacet } from "../../../src/host/index.ts";
 import * as chord from "../../../src/index.ts";
 import type { JsonValue } from "../../../src/json.ts";
 import { createPlugins, type Plugins, type RolloutHost } from "../../../src/node/plugins/index.ts";
+import { BuildMemo } from "../../../src/node/surfaces/build-memo.ts";
 import {
 	createWorkers,
 	type Workers,
@@ -43,6 +47,14 @@ export type TestPrincipal =
 export const ENTRY = fileURLToPath(new URL("../fixtures/workers/worker.ts", import.meta.url));
 
 const PLUGINS = fileURLToPath(new URL("../fixtures/workers/plugins/", import.meta.url));
+
+/** The test file's build memo over the checkout (its real path): one worker base per entry and conditions. */
+const MEMO = new BuildMemo({ under: [realpathSync(fileURLToPath(new URL("../../../../../", import.meta.url)))] });
+
+// The memo's contract: a kept base's input that changed during the file (a person's edit of the checkout) fails it.
+afterAll(() => {
+	expect(MEMO.changedInputs()).toEqual([]);
+});
 
 const made: { readonly root: string; readonly close: () => Promise<void> }[] = [];
 
@@ -78,6 +90,8 @@ export async function fleet(
 		readonly entry?: string;
 		/** The workers' `baseDir` (none by default: a temporary directory). */
 		readonly baseDir?: string;
+		/** The workers' build memo (by default the test file's, over the checkout). */
+		readonly memo?: BuildMemo;
 		readonly idleMs?: number;
 		readonly heartbeat?: { readonly ping?: number; readonly close?: number };
 		readonly start?: (address: { readonly key: string }, context: Context) => Promise<JsonValue>;
@@ -126,6 +140,7 @@ export async function fleet(
 			kind: "worker",
 			entry: options.entry ?? ENTRY,
 			...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
+			memo: options.memo ?? MEMO,
 			execArgv: ["--conditions=source", "--experimental-strip-types", "--no-warnings"],
 			authorize: options.authorize ?? (() => true),
 			...(options.admit === undefined ? {} : { admit: options.admit }),

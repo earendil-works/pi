@@ -7,14 +7,15 @@
 // only, not a changed resolution: the contract covers the checkout's dependencies and resolution metadata too. The
 // memo checks nothing before a reuse (three rounds of validating resolution each found another way esbuild consults
 // the file system unrecorded).
-// Production passes none: a server builds its base once per start. One build per request at a time; failures never
+// Production passes none: a server builds its bases once per start. One build per request at a time; failures never
 // kept.
 
 import { readFileSync } from "node:fs";
 import { sep } from "node:path";
 import { awaitWithContext, type Context } from "../../context/index.ts";
-import { contentHash } from "../plugins/base-inputs.ts";
+import { type BaseInputs, contentHash } from "../plugins/base-inputs.ts";
 import { within } from "../plugins/discover.ts";
+import type { WorkerBaseRequest, WorkerBundle } from "../workers/base.ts";
 import type { BaseBundle, BasePlatform } from "./bundle.ts";
 
 /** What a build memo serves: base entries under these directories (real paths), which the process never changes. */
@@ -31,11 +32,16 @@ export type BundleRequest = {
 	readonly resolution: { readonly conditions: readonly string[]; readonly tsconfig?: string };
 };
 
-/** Base bundles kept for the life of the process: a test harness's (`webSurface`'s `memo`). */
+/**
+ * Base bundles and worker bases kept for the life of the process: a test harness's (`webSurface`'s and
+ * `createWorkers`' `memo`).
+ */
 export class BuildMemo {
 	readonly #under: readonly string[];
-	/** Each request's kept base, or its build under way. */
-	readonly #kept = new Map<string, Kept>();
+	/** Each surface request's kept base, or its build under way. */
+	readonly #bases = new Map<string, Kept<BaseBundle>>();
+	/** Each worker base request's kept bundle, or its build under way. */
+	readonly #workerBases = new Map<string, Kept<WorkerBundle>>();
 
 	constructor(options: BuildMemoOptions) {
 		this.#under = options.under;
@@ -46,7 +52,7 @@ export class BuildMemo {
 	 * caller started. A request whose entry lies outside the memo's directories is built every time.
 	 */
 	async base(request: BundleRequest, build: () => Promise<BaseBundle>, context: Context): Promise<BaseBundle> {
-		if (!this.#under.some((dir) => within(dir, request.entry))) return build();
+		if (!this.#keeps(request.entry)) return build();
 		const key = JSON.stringify([
 			request.entry,
 			request.platform,
@@ -54,58 +60,102 @@ export class BuildMemo {
 			request.resolution.conditions,
 			request.resolution.tsconfig,
 		]);
-		for (;;) {
-			const kept = this.#kept.get(key);
-			if (kept?.kind === "built") return kept.result;
-			if (kept === undefined) return this.#build(key, build);
-			// Another caller's build: waited for (bounded by this caller), then looked at again (a failed one is gone).
-			await awaitWithContext(kept.ended, context);
-		}
+		return kept(this.#bases, key, build, context);
 	}
 
 	/**
-	 * The inputs of the kept bases (`node_modules` aside: packages change by an install, not an edit) whose bytes differ
-	 * from what their build read, or that are gone: an edit the contract rules out, for the harness to report when its
-	 * process ends. A tripwire, not a validation: an edit restored meanwhile, a new file resolution would now prefer, a
-	 * `package.json`, tsconfig or link change and an install leave the recorded inputs as they were. Synchronous, for an
-	 * `exit` handler.
+	 * The worker base kept for `request`, or `build()`'s, kept from then on, as `base` keeps a surface's: every
+	 * `createWorkers` of the process with that entry and those conditions forks from one bundle (each writing it into
+	 * its own directory).
 	 */
-	changedInputs(): string[] {
-		const changed: string[] = [];
-		for (const kept of this.#kept.values()) {
-			if (kept.kind !== "built") continue;
-			for (const [file, hash] of kept.result.inputs) {
-				if (file.includes(`${sep}node_modules${sep}`)) continue;
-				let now: string | undefined;
-				try {
-					now = contentHash(readFileSync(file));
-				} catch {
-					// Gone, or no longer readable: changed all the same.
-				}
-				if (now !== hash) changed.push(file);
-			}
-		}
-		return changed;
+	async workerBase(
+		request: WorkerBaseRequest,
+		build: () => Promise<WorkerBundle>,
+		context: Context,
+	): Promise<WorkerBundle> {
+		if (!this.#keeps(request.entry)) return build();
+		return kept(this.#workerBases, JSON.stringify([request.entry, request.conditions]), build, context);
 	}
 
-	/** Builds `key`, its entry `building` meanwhile; keeps the result, or forgets the key when the build fails. */
-	async #build(key: string, build: () => Promise<BaseBundle>): Promise<BaseBundle> {
-		const ended = Promise.withResolvers<void>();
-		this.#kept.set(key, { kind: "building", ended: ended.promise });
-		try {
-			const result = await build();
-			this.#kept.set(key, { kind: "built", result });
-			return result;
-		} catch (error) {
-			this.#kept.delete(key);
-			throw error;
-		} finally {
-			ended.resolve();
-		}
+	/**
+	 * The inputs of the kept bases and worker bases (`node_modules` aside: packages change by an install, not an edit)
+	 * whose bytes differ from what their build read, or that are gone: an edit the contract rules out, for the harness to
+	 * report when its process ends. A tripwire, not a validation: an edit restored meanwhile, a new file resolution would
+	 * now prefer, a `package.json`, tsconfig or link change and an install leave the recorded inputs as they were.
+	 * Synchronous, for an `exit` handler.
+	 */
+	changedInputs(): string[] {
+		return [...changedOf(this.#bases), ...changedOf(this.#workerBases)];
+	}
+
+	/** Whether an entry lies under the memo's directories: only such a request is kept. */
+	#keeps(entry: string): boolean {
+		return this.#under.some((dir) => within(dir, entry));
 	}
 }
 
-/** A request's kept base, or its build under way (`ended` once it settled, however). */
-type Kept =
+/** What a memo keeps: a surface's base bundle or a worker base, each with the files its build read. */
+type Built = { readonly inputs: BaseInputs };
+
+/** A request's kept build, or its build under way (`ended` once it settled, however). */
+type Kept<T extends Built> =
 	| { readonly kind: "building"; readonly ended: Promise<void> }
-	| { readonly kind: "built"; readonly result: BaseBundle };
+	| { readonly kind: "built"; readonly result: T };
+
+/**
+ * The build kept in `memo` for `key`, or `build()`'s, kept from then on; waits no longer than `context` for a build
+ * another caller started.
+ */
+async function kept<T extends Built>(
+	memo: Map<string, Kept<T>>,
+	key: string,
+	build: () => Promise<T>,
+	context: Context,
+): Promise<T> {
+	for (;;) {
+		const entry = memo.get(key);
+		if (entry?.kind === "built") return entry.result;
+		if (entry === undefined) return keptBuild(memo, key, build);
+		// Another caller's build: waited for (bounded by this caller), then looked at again (a failed one is gone).
+		await awaitWithContext(entry.ended, context);
+	}
+}
+
+/** Builds `key`, its entry `building` meanwhile; keeps the result, or forgets the key when the build fails. */
+async function keptBuild<T extends Built>(
+	memo: Map<string, Kept<T>>,
+	key: string,
+	build: () => Promise<T>,
+): Promise<T> {
+	const ended = Promise.withResolvers<void>();
+	memo.set(key, { kind: "building", ended: ended.promise });
+	try {
+		const result = await build();
+		memo.set(key, { kind: "built", result });
+		return result;
+	} catch (error) {
+		memo.delete(key);
+		throw error;
+	} finally {
+		ended.resolve();
+	}
+}
+
+/** The inputs of `memo`'s kept builds whose bytes differ from what their build read, or that are gone. */
+function changedOf(memo: ReadonlyMap<string, Kept<Built>>): string[] {
+	const changed: string[] = [];
+	for (const entry of memo.values()) {
+		if (entry.kind !== "built") continue;
+		for (const [file, hash] of entry.result.inputs) {
+			if (file.includes(`${sep}node_modules${sep}`)) continue;
+			let now: string | undefined;
+			try {
+				now = contentHash(readFileSync(file));
+			} catch {
+				// Gone, or no longer readable: changed all the same.
+			}
+			if (now !== hash) changed.push(file);
+		}
+	}
+	return changed;
+}

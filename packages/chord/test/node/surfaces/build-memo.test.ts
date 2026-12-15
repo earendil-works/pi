@@ -9,7 +9,10 @@
 //   `changedInputs` names the edited file (a gone one too; nothing under node_modules; nothing when nothing changed);
 // - builds under way: one build for concurrent lookups, one for the joiners of a rejected build, failures never kept,
 //   a joiner's wait ended by its own context while the owner's build is kept;
-// - retention: a dropped memo is collected with its kept bases.
+// - worker bases: kept for their entry and conditions (each set apart), an entry outside its directories built every
+//   time, failures never kept, concurrent lookups one build, the kept bundle served after an input's edit and
+//   `changedInputs` naming it;
+// - retention: a dropped memo is collected with its kept bases and worker bases.
 
 import { createHash } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
@@ -19,6 +22,7 @@ import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/con
 import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
 import { type BaseBundle, buildBase } from "../../../src/node/surfaces/bundle.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
+import { bundleWorkerBase, type WorkerBaseRequest, type WorkerBundle } from "../../../src/node/workers/base.ts";
 import { expectCollected } from "../../support.ts";
 import { tempRoot, writeFiles } from "../plugins/support.ts";
 
@@ -267,11 +271,72 @@ describe("builds under way", () => {
 	});
 });
 
+describe("worker bases", () => {
+	/** A memo over a new root holding a worker entry importing `v.ts`, and a lookup counting its esbuild builds. */
+	async function workerMemo() {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"worker.ts": 'import { v } from "./v.ts";\nconsole.log(v);\n',
+			"v.ts": 'export const v = "one";\n',
+		});
+		const memo = new BuildMemo({ under: [root] });
+		const request: WorkerBaseRequest = { entry: join(root, "worker.ts"), conditions: [] };
+		let builds = 0;
+		const build = (asked: WorkerBaseRequest) => () => {
+			builds++;
+			return bundleWorkerBase(asked);
+		};
+		const base = (asked: WorkerBaseRequest = request) => memo.workerBase(asked, build(asked), context);
+		return { root, memo, request, base, builds: () => builds };
+	}
+
+	it("keeps a worker base for its entry and conditions: repeated and concurrent lookups build once", async () => {
+		const t = await workerMemo();
+		const results = await Promise.all([t.base(), t.base()]);
+		expect(results[1]).toBe(results[0]);
+		expect(await t.base()).toBe(results[0]);
+		expect(t.builds()).toBe(1);
+		const special = { ...t.request, conditions: ["special"] };
+		expect(await t.base(special)).not.toBe(results[0]);
+		expect(await t.base(special)).toBe(await t.base(special));
+		expect(t.builds()).toBe(2);
+	});
+
+	it("builds a worker entry outside its directories every time", async () => {
+		const t = await workerMemo();
+		const other = new BuildMemo({ under: [await tempRoot()] });
+		const build = () => bundleWorkerBase(t.request);
+		const first = await other.workerBase(t.request, build, context);
+		expect(await other.workerBase(t.request, build, context)).not.toBe(first);
+		expect(other.changedInputs()).toEqual([]);
+	});
+
+	it("keeps no worker base whose build rejected", async () => {
+		const t = await workerMemo();
+		const failing = async (): Promise<WorkerBundle> => {
+			throw new Error("broken");
+		};
+		await expect(t.memo.workerBase(t.request, failing, context)).rejects.toThrow("broken");
+		await t.base();
+		expect(t.builds()).toBe(1);
+	});
+
+	it("serves the kept worker base after an input's edit, by design; changedInputs names the file", async () => {
+		const t = await workerMemo();
+		const kept = await t.base();
+		expect(t.memo.changedInputs()).toEqual([]);
+		await writeFile(join(t.root, "v.ts"), 'export const v = "two";\n');
+		expect(await t.base()).toBe(kept);
+		expect(t.builds()).toBe(1);
+		expect(t.memo.changedInputs()).toEqual([join(t.root, "v.ts")]);
+	});
+});
+
 describe("retention", () => {
-	it("collects a dropped memo with its kept bases", async () => {
+	it("collects a dropped memo with its kept bases and worker bases", async () => {
 		const root = await tempRoot();
 		await writeFile(join(root, "page.ts"), "x");
-		/** A memo holding one kept base, known only by weak references. */
+		/** A memo holding one kept base and one kept worker base, known only by weak references. */
 		const kept = async () => {
 			const memo = new BuildMemo({ under: [root] });
 			const built = await memo.base(
@@ -279,7 +344,12 @@ describe("retention", () => {
 				() => readingBuild(join(root, "page.ts")),
 				context,
 			);
-			return [new WeakRef(memo), new WeakRef(built)];
+			const worker = await memo.workerBase(
+				{ entry: join(root, "page.ts"), conditions: [] },
+				async () => ({ files: [], inputs: new Map() }),
+				context,
+			);
+			return [new WeakRef(memo), new WeakRef(built), new WeakRef(worker)];
 		};
 		await expectCollected(...(await kept()));
 	});

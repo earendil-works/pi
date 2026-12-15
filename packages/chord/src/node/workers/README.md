@@ -72,7 +72,13 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   `<dataDir>/cache/workers/<kind>/`), else a new temporary one; written again when a cleaner removed one of them
   (checked at each fork, into a new temporary directory or `baseDir` again; a chunk removed while a worker runs fails
   that worker's import of it); removed by `close` once every worker exited or was killed (a stopping worker's closers
-  may still import a lazy chunk). A build that ends after `close` writes nothing: the kit releases the data
+  may still import a lazy chunk). A component given a `memo` (`BuildMemo`, `surfaces/build-memo.ts`: a test
+  harness's, decision "A build memo for test harnesses") takes the bundle another component of the process built for
+  the same entry and conditions (an entry under the memo's directories; any other is built every time), kept for the
+  process's life with no check before a reuse (the harness's contract: those directories do not change meanwhile;
+  `changedInputs()` names the kept inputs that did); each component still writes the files into its own directory and
+  removes only that one, and its `inputs` are the build's record. Its wait for another component's build ends at its
+  own close. A build that ends after `close` writes nothing: the kit releases the data
   directory's lock after the component's close, so a later start's component may own `baseDir` by then. With
   `compileCache` every fork gets `NODE_COMPILE_CACHE` (unless `env` sets it): Node keeps the compiled code of the bundle and the packages it loads between forks and, with
   a `baseDir` that stays the same, between starts (about 18 ms of the first fork's start in example 53). A built base's

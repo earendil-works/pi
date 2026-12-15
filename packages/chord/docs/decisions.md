@@ -5067,6 +5067,18 @@ process the base the first of them built.
 - **Builds under way:** one build per request at a time. A lookup finding one waits, bounded by its own context (a
   closing surface stops waiting; the build goes on), then looks again: a kept base is taken, a failed build (never
   kept) is built again by the first lookup, the others joining it.
+- **Worker bases too** (2026-12-15; the owner: "ok do it. really want those test timings asap"): every workers
+  component bundled its worker base anew (esbuild over ~280 files, 55 ms idle, ~220 ms under load), a test file's fleets
+  all of the same fixture entry. `createWorkers({ memo })` takes the bundle the memo keeps for the entry and the
+  conditions of its `execArgv` (`workerBase`), under the same rules: only an entry under the memo's directories, no
+  check before a reuse, one build per request at a time, failures never kept, `changedInputs()` covering worker bases
+  too. The memo keeps the build's files in memory; each component writes them into its own directory and removes only
+  that one at its close, and its `built.inputs` are the build's record (what the kit's `base` mark compares). Chord's
+  workers tests pass one memo per test file over the checkout and fail the file when a kept input changed:
+  `workers.test.ts` alone 42.3 and 36.8 s without, 34.4 and 30.2 s with (alternating runs under a load of ~20).
+  Rejected for the same reasons as the page base: a cache inside Chord validated by re-hashing the build's recorded
+  inputs (it misses a resolution that would now pick another file: a changed `package.json`, a new preferred
+  candidate, a swapped link).
 - **Rejected:**
   - validating a kept base (the three rounds above);
   - a memo inside Chord for every app (no production gain);

@@ -4583,7 +4583,12 @@ without polling).
   and 50 MiB of a p2 session worker's heap for its life; stack traces name the bundle's files and functions, and an app
   that wants them mapped passes the flag in `execArgv`, at that cost. `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork).
   The files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of
-  them), removed at `close`. The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
+  them), removed at `close`. A test harness's build memo (`createWorkers({ memo })`, decision "A build memo for test
+  harnesses") hands every workers component of the process with the same entry (under the memo's directories) and
+  conditions the bundle the first one built, kept for the process's life with no check before a reuse, under the
+  harness's contract that those directories do not change meanwhile; each component writes the files into its own
+  directory, removes only that one, and its `inputs` are the build's record. Production passes none: a server builds
+  each kind's base once per start. The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
   `processLock`, `processLockState`, and what an app's own runner uses to work as the component does: the crossing of
   errors and reports over the control channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the
   rollout's comparison of what a worker runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set,
@@ -4782,7 +4787,7 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   its file, in a package the base imports too, a template or conditional target every file it matches (decision "Lazy
   page modules"); built in the base child, which a surface's `close()` or its context's abort kills, or taken from a
   harness's build memo: decision "A build memo for test harnesses", a base kept for a test process's life by its
-  request, under the harness's contract that the checkout does not change meanwhile); at page load the kind's
+  request, under the harness's contract that the checkout does not change meanwhile; the same memo keeps worker bases); at page load the kind's
   current plugin set as one combined file named by its hash, later changed plugins one script each, each a script that
   registers itself (no eval); new scripts apply in place (`host.reload` in the page), their stylesheets (named by their
   content) loaded before and each plugin left with the stylesheet of the code it runs; pages learn of them through an
