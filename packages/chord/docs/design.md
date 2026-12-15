@@ -1008,18 +1008,22 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   inert copies"). An error kept long would keep the code that raised it: V8 keeps the function and receiver of every
   frame of a stack until it is read as text (a retired plugin generation, every facet a host's `load` loaded), and an
   error of a plugin's own class keeps that class (its methods, what they close over), as a cause that is a closure
-  does. So Chord hands errors on and keeps them in two ways (`data/kept.ts`):
-  - **Handed on at the moment** (a call's rejection, a context's abort reason, a watch's failure call, a report to
-    `onError`): the original
-    error, its stack and its causes' (`cause`, an `AggregateError`'s `errors`) made text first (`handedOut`). What an
-    app keeps of it (a log of `onError`'s reports) is its own choice.
-  - **Kept by Chord** (an object's, a reference's, a hold's or a source's failed, refused or ended state, its last
-    failure, an attempt's abandonment and parked cause, its jobs' seal, a readiness refusal, a registry's composition or mapping
-    failure, a pending attachment's failure, a job run's outcome, the reports `load` and `reload` return): an inert
-    copy (`keptError`): an error of the platform's class (ChordError, PluginError, or the built-in class it derives
-    from), its name, message and stack as text, a ChordError's or PluginError's code, reason and details, its other own
-    enumerable fields as JSON data (what is not JSON left out), its causes copied alike. Cause chains are walked without
-    recursion, a loop or a shared cause once.
+  does. So Chord hands errors on and keeps them in two ways (`data/kept.ts`). **Originals go only to whoever is
+  handed the error at that moment; everything stored, queued or read later is the kept copy.**
+  - **Handed on at the moment** (a call's rejection, a context's abort reason, the report to `onError`, the read whose
+    compute threw): the original error, its stack and its causes' (`cause`, an `AggregateError`'s `errors`) made text
+    first (`handedOut`). What an app keeps of it (a log of `onError`'s reports, a call's failure in page state) is its
+    own choice.
+  - **Stored, queued or read later** (every watch's failure call, queued or not, and a watch's opening failure; a later
+    read; an object's, a reference's, a hold's, a route's or a source's failed, refused or ended state and last
+    failure; an attempt's abandonment and parked cause, its jobs' seal; a readiness refusal; a registry's composition
+    or mapping failure; a pending attachment's failure; a job run's outcome; the reports `load` and `reload` return):
+    an inert copy (`keptError`), made once where it is stored: an error of the platform's class (ChordError,
+    PluginError, or the built-in class it derives from), its name, message and stack as text, a ChordError's or
+    PluginError's code, reason and details, its other own enumerable data fields as JSON data (an accessor is never
+    run; what is not JSON is left out), its causes copied alike, read only by the walk. Cause chains are walked without
+    recursion, a loop or a shared cause once; copying never throws (an error it cannot read becomes one that says so).
+    An error Chord made without a stack or a cause is inert as it is.
   An attempt's first dependency check keeps its cause only while its park lasts. What a parked or broken attempt shows
   of a dependency's failure is such a copy, never the dependency's error: its cause is compared by value, so it keeps
   the first of failures alike, which would be the first retired provider's. Errors that describe a state ("waiting for

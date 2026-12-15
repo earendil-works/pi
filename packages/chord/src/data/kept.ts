@@ -1,11 +1,13 @@
 // How Chord keeps an error past the call that raised it (design §5, "A kept error keeps no code"). An error handed on
-// at the moment (a call's rejection, a report to `onError`) is the original, its stack and its causes' made text
-// (`handedOut`): until then V8 keeps every frame's function and receiver. An error Chord stores (a failed state, a
-// parked cause, a returned report) is an inert copy (`keptError`): a stack as text, an error class of the platform's,
+// at the moment to the one who meets it (a call's rejection, a context's abort reason, the report to `onError`, the
+// read whose compute threw) is the original, its stack and its causes' made text (`handedOut`): until then V8 keeps
+// every frame's function and receiver. An error Chord stores, or tells later (a failed state, a parked cause, a watch's
+// failure call, a returned report), is an inert copy (`keptError`): a stack as text, an error class of the platform's,
 // data fields as JSON data, causes copied alike; nothing of the code that raised it (its frames, a plugin's error class
-// and its methods, a cause that is a closure).
+// and its methods, a cause that is a closure). Neither ever throws: an error is a plugin's value, read at a trust
+// boundary (own data fields only, never an accessor), and a failure to read it fails no store.
 
-import { ChordError, isChordError, PluginError, withoutStack } from "./errors.ts";
+import { ChordError, isChordError, isKept, markKept, PluginError, withoutStack } from "./errors.ts";
 
 /**
  * `error` itself, its stack and its causes' (`cause`, an `AggregateError`'s `errors`) made text: for an error handed
@@ -13,7 +15,7 @@ import { ChordError, isChordError, PluginError, withoutStack } from "./errors.ts
  */
 export function handedOut<E>(error: E): E {
 	if (!(error instanceof Error)) return error;
-	void error.stack;
+	stackOf(error);
 	const causes = causesOf(error);
 	if (causes.length === 0) return error;
 	const pending = [...causes];
@@ -22,32 +24,33 @@ export function handedOut<E>(error: E): E {
 		const each = pending.pop();
 		if (!(each instanceof Error) || seen.has(each)) continue;
 		seen.add(each);
-		void each.stack;
+		stackOf(each);
 		for (const cause of causesOf(each)) pending.push(cause);
 	}
 	return error;
 }
 
 /**
- * An inert copy of `error`, for a store that keeps it (a failure state, a parked cause, a returned report): an error of
- * the platform's class (ChordError, PluginError, or the built-in error class `error` derives from), its name, message
- * and stack as text, a ChordError's or PluginError's code, reason and details, its other own enumerable fields as JSON
- * data (what is not JSON is left out), and its causes copied alike (shared and looping ones once, no recursion). A
- * value that is no error: itself when primitive, else its JSON data. A copy is kept as it is.
+ * An inert copy of `error`, for a store that keeps it or a watch told later: an error of the platform's class
+ * (ChordError, PluginError, or the built-in error class `error` derives from), its name, message and stack as text, a
+ * ChordError's or PluginError's code, reason and details, its other own enumerable data fields as JSON data (an
+ * accessor or what is not JSON is left out), and its causes copied alike (read once each, by the walk: shared and
+ * looping ones once, no recursion). A value that is no error: itself when primitive, else its JSON data. A copy, or an
+ * error Chord made inert (`stackless` without a cause), is kept as it is.
  */
 export function keptError<E extends ChordError | PluginError>(error: E): E;
 export function keptError(error: Error): Error;
 export function keptError(error: unknown): unknown;
 export function keptError(error: unknown): unknown {
 	if (!(error instanceof Error)) return keptValue(error);
-	if (Object.hasOwn(error, KEPT)) return error;
+	if (isKept(error)) return error;
 	const copy = shell(error);
-	if (error.cause === undefined && !(error instanceof AggregateError)) return copy;
+	if (causesOf(error).length === 0) return copy;
 	const copies = new Map<Error, Error>([[error, copy]]);
 	const pending: Error[] = [error];
 	const linked = (value: unknown): unknown => {
 		if (!(value instanceof Error)) return keptValue(value);
-		if (Object.hasOwn(value, KEPT)) return value;
+		if (isKept(value)) return value;
 		let kept = copies.get(value);
 		if (kept === undefined) {
 			kept = shell(value);
@@ -58,8 +61,10 @@ export function keptError(error: unknown): unknown {
 	};
 	for (let original = pending.pop(); original !== undefined; original = pending.pop()) {
 		const kept = copies.get(original)!;
-		if (original.cause !== undefined) define(kept, "cause", linked(original.cause));
-		if (original instanceof AggregateError) define(kept, "errors", original.errors.map(linked));
+		const cause = ownData(original, "cause");
+		if (cause !== undefined) define(kept, "cause", linked(cause));
+		const errors = errorsOf(original);
+		if (errors !== undefined) define(kept, "errors", errors.map(linked));
 	}
 	return copy;
 }
@@ -67,36 +72,78 @@ export function keptError(error: unknown): unknown {
 /** No causes: the shared empty list. */
 const NO_CAUSES: readonly unknown[] = [];
 
-/** What an error was caused by: its `cause` and an `AggregateError`'s `errors` (most errors have none: no list made). */
+/**
+ * What an error was caused by: its own `cause` and an `AggregateError`'s own `errors`, data only (most errors have
+ * none: no list made).
+ */
 function causesOf(error: Error): readonly unknown[] {
-	const errors: readonly unknown[] = error instanceof AggregateError ? error.errors : NO_CAUSES;
-	return error.cause === undefined ? errors : [error.cause, ...errors];
+	const cause = ownData(error, "cause");
+	const errors = errorsOf(error) ?? NO_CAUSES;
+	return cause === undefined ? errors : [cause, ...errors];
 }
 
-/** Marks an inert copy (`keptError`), so it is kept as it is. */
-const KEPT: unique symbol = Symbol("chord.kept");
+/** An `AggregateError`'s own `errors`, when they are a list. */
+function errorsOf(error: Error): readonly unknown[] | undefined {
+	if (!(error instanceof AggregateError)) return undefined;
+	const errors = ownData(error, "errors");
+	return Array.isArray(errors) ? errors : undefined;
+}
 
-/** `error` copied without its causes: its class the platform's, its stack text, its data fields JSON data. */
+/**
+ * `error`'s own data field `key`: what its maker set, never an accessor run (a plugin's getter may throw or close
+ * over its code).
+ */
+function ownData(error: Error, key: string): unknown {
+	const descriptor = Object.getOwnPropertyDescriptor(error, key);
+	return descriptor !== undefined && Object.hasOwn(descriptor, "value") ? descriptor.value : undefined;
+}
+
+/** `error`'s stack made text, or `undefined` when there is none or reading it threw (a `prepareStackTrace` of an app's). */
+function stackOf(error: Error): string | undefined {
+	try {
+		const { stack } = error;
+		return stack === undefined ? undefined : String(stack);
+	} catch {
+		return undefined;
+	}
+}
+
+/** `error` copied without its causes; never throws: an error it cannot read becomes one that says so. */
 function shell(error: Error): Error {
-	const stack = String(error.stack);
+	try {
+		return copyOf(error);
+	} catch {
+		// A copy never fails the store that keeps it (a message getter of a plugin's class that throws).
+		const copy = withoutStack(() => new Error(UNREADABLE));
+		markKept(copy);
+		return copy;
+	}
+}
+
+/** What a copy of an error that cannot be read says. */
+const UNREADABLE = "an error that could not be read";
+
+/** `error` copied without its causes: its class the platform's, its stack text, its own data fields JSON data. */
+function copyOf(error: Error): Error {
 	const copy = bare(error);
-	define(copy, "stack", stack);
-	if (copy.name !== error.name) define(copy, "name", String(error.name));
-	// Trust boundary: an error's own fields are whatever its maker set (a plugin's class).
-	const fields = error as unknown as Record<string, unknown>;
+	const stack = stackOf(error);
+	if (stack !== undefined) define(copy, "stack", stack);
+	const name = textOf(error.name);
+	if (copy.name !== name) define(copy, "name", name);
 	const target = copy as unknown as Record<string, unknown>;
 	for (const key of Object.keys(error)) {
-		if (Object.hasOwn(copy, key)) continue;
-		const value = keptValue(fields[key]);
+		// Causes only through the walk (`keptError`): read here too, a chain's every suffix would be copied as data.
+		if (key === "cause" || key === "errors" || Object.hasOwn(copy, key)) continue;
+		const value = keptValue(ownData(error, key));
 		if (value !== undefined) target[key] = value;
 	}
-	define(copy, KEPT, true);
+	markKept(copy);
 	return copy;
 }
 
 /** A new error of `error`'s platform class with its message (and a ChordError's or PluginError's fields), no stack. */
 function bare(error: Error): Error {
-	const message = String(error.message);
+	const message = textOf(error.message);
 	if (isChordError(error)) {
 		const { code, reason, details } = error;
 		// The fields were read from a ChordError, so the pairing holds.
@@ -107,6 +154,11 @@ function bare(error: Error): Error {
 	if (error instanceof AggregateError) return withoutStack(() => new AggregateError([], message));
 	const Builtin = builtinOf(error);
 	return withoutStack(() => new Builtin(message));
+}
+
+/** `value` as text: an error's message or name is a plugin's value. */
+function textOf(value: unknown): string {
+	return typeof value === "string" ? value : String(value);
 }
 
 /** The built-in error classes a copy keeps (realm code, never a plugin's), `AggregateError` aside. */

@@ -1092,12 +1092,12 @@ export class Hold implements Holder, UnboundRequest {
 	 * Refuses the hold with `cause`, holding nothing: it keeps `request`, indexed under its type while `waiting` (a
 	 * publication starts it again), for a `retry` otherwise.
 	 */
-	#refuse(request: HoldRequest, refusal: FailureCause): void {
+	#refuse(request: HoldRequest, cause: FailureCause): void {
 		// Kept until a retry or a publication: an inert copy (a host address's throw keeps its plugin's code).
-		const cause = keptCause(refusal);
-		this.#state = { kind: "refused", request: owned(request), cause };
-		this.#latest = { kind: "refused", error: cause.error };
-		if (cause.kind === "waiting") this.#provider.link.host.index(request.type, this, cause);
+		const kept = keptCause(cause);
+		this.#state = { kind: "refused", request: owned(request), cause: kept };
+		this.#latest = { kind: "refused", error: kept.error };
+		if (kept.kind === "waiting") this.#provider.link.host.index(request.type, this, kept);
 		this.#provider.send({
 			kind: "failed",
 			hold: this.id,

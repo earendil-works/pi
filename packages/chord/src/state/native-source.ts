@@ -3,6 +3,7 @@
 // ones (writables, registry values) give their watches and observers one call per batch that changed them.
 
 import type { Context } from "../context/index.ts";
+import { keptError } from "../data/internal.ts";
 import {
 	NativeWatch,
 	type NativeWatchable,
@@ -12,7 +13,6 @@ import {
 } from "../watch.ts";
 import type { Batch } from "./batch.ts";
 import { Dependents } from "./dependents.ts";
-import { handedOut } from "./watchable.ts";
 
 /**
  * A synchronous observer of a native source (Durable's observer shape): `advance` is called inside the batch that
@@ -162,7 +162,7 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 		const watch: NativeWatch<T> = new NativeWatch(value, () => this.#unfollow(watch), batch.reportListener);
 		this.#watches.add(watch);
 		if (context.abortSignal !== undefined) watch.observeAbort(context.abortSignal);
-		if (start.kind === "failed") watch.fail(handedOut(start.error), context);
+		if (start.kind === "failed") watch.fail(keptError(start.error), context);
 		return watch;
 	}
 
@@ -293,7 +293,8 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 				if (shown.kind !== "value") return;
 				this.#shown = FAILED;
 			}
-			const error = handedOut(start.error);
+			// Told its kept failure (an inert copy): a watch's call may wait for a busy listener.
+			const error = keptError(start.error);
 			for (const watch of this.#watches) watch.fail(error, context);
 			for (const observer of [...this.#observers.keys()]) observer.advance({ kind: "failed", error }, context);
 			return;

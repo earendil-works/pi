@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { ChordError, isChordError, PluginError } from "../../src/data/index.ts";
-import { handedOut, keptError } from "../../src/data/internal.ts";
+import { handedOut, keptError, stackless } from "../../src/data/internal.ts";
 import { expectCollected } from "../support.ts";
 
 /**
@@ -122,6 +122,57 @@ describe("keptError: an inert copy for a store", () => {
 		expect([copiedB.message, copiedB.cause]).toEqual(["b", copy]);
 		const top = keptError(deepLoop(10_000)) as Error;
 		expect(top.message).toBe("wrapped");
+	});
+
+	it("reads own data fields only: an accessor, even one that throws, is never run", () => {
+		let runs = 0;
+		const error = Object.defineProperty(new Error("setup failed"), "diagnostic", {
+			enumerable: true,
+			get() {
+				runs++;
+				throw new Error("resource closed");
+			},
+		});
+		const copy = keptError(error) as Error & { readonly diagnostic?: unknown };
+		expect([copy.message, copy.diagnostic, runs]).toEqual(["setup failed", undefined, 0]);
+		// An error it cannot read at all (a message getter that throws) becomes one that says so: copying never throws.
+		class Unreadable extends Error {
+			override get message(): string {
+				throw new Error("closed");
+			}
+		}
+		expect((keptError(new Unreadable()) as Error).message).toBe("an error that could not be read");
+	});
+
+	it("reads a cause only through its walk: a chain of 100 errors with an enumerable cause is read 100 times, not 5,050", () => {
+		let reads = 0;
+		const make = (): Error =>
+			Object.assign(new Error("wrapped"), {
+				metadata: {
+					toJSON: () => {
+						reads++;
+						return 1;
+					},
+				},
+			});
+		let top = make();
+		for (let i = 1; i < 100; i++) {
+			const error = make();
+			error.cause = top;
+			top = error;
+		}
+		const copy = keptError(top) as Error;
+		expect([(copy.cause as Error).message, reads]).toEqual(["wrapped", 100]);
+	});
+
+	it('keeps an error Chord made without a stack or a cause as it is; a missing stack is no text "undefined"', () => {
+		const ended = stackless({ code: "released", reason: "ended", message: "app.x: ended" });
+		expect(keptError(ended)).toBe(ended);
+		const caused = stackless({ code: "unavailable", message: "waiting" }, { cause: new Error("below") });
+		expect(keptError(caused)).not.toBe(caused);
+		const bare = new Error("no stack");
+		Object.defineProperty(bare, "stack", { value: undefined });
+		expect((keptError(bare) as Error).stack).toBe("Error: no stack");
 	});
 
 	it("keeps a value that is no error as data: a primitive as it is, an object as its JSON", () => {

@@ -89,7 +89,10 @@ export const ChordError = ChordErrorClass as new (init: ChordErrorJson, options?
  * capturing and formatting it was a quarter of the time an object's rebuild takes.
  */
 export function stackless(init: ChordErrorJson, options?: ErrorOptions): ChordError {
-	return withoutStack(() => new ChordError(init, options));
+	const error = withoutStack(() => new ChordError(init, options));
+	// No frames and only its own JSON fields: inert as it is, unless a cause is kept with it (`keptError`).
+	if (options?.cause === undefined) markKept(error);
+	return error;
 }
 
 /** What `make` returns, any error it constructs made without a stack (V8 captures no frame). */
@@ -101,6 +104,22 @@ export function withoutStack<T>(make: () => T): T {
 	} finally {
 		frames.stackTraceLimit = limit;
 	}
+}
+
+/**
+ * Marks an inert error (`keptError`'s copies, and a ChordError made without a stack or a cause): kept as it is. A
+ * symbol of Chord's own, not enumerable: no wire form or JSON shows it.
+ */
+const KEPT: unique symbol = Symbol("chord.kept");
+
+/** Marks `error` as inert (`KEPT`). */
+export function markKept(error: Error): void {
+	Object.defineProperty(error, KEPT, { value: true, writable: true, configurable: true });
+}
+
+/** Whether `error` is marked inert (`KEPT`): a copy, or made without a stack or a cause. */
+export function isKept(error: Error): boolean {
+	return Object.hasOwn(error, KEPT);
 }
 
 /** V8's count of frames a new error captures (Node, workerd, Chrome); another engine ignores it and captures as ever. */

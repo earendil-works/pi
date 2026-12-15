@@ -28,21 +28,13 @@ import {
 	takesNoArgs,
 } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
-import { invalid, keptCause, keptError, sameCause, stackless } from "../data/internal.ts";
+import { handedOut, invalid, keptCause, keptError, sameCause, stackless } from "../data/internal.ts";
 import { Keyed, type KeyedSlot, type SealToken, Singleton } from "../documents/internal.ts";
 import type { JsonValue } from "../json.ts";
 import { RETRY_HOPS } from "../link/internal.ts";
 import { appended, NO_ITEMS } from "../lists.ts";
 import { SmallSet } from "../small-set.ts";
-import {
-	type Batch,
-	Constant,
-	type DeriveSource,
-	handedOut,
-	openWhenValued,
-	Source,
-	startable,
-} from "../state/internal.ts";
+import { type Batch, Constant, type DeriveSource, openWhenValued, Source, startable } from "../state/internal.ts";
 import { storedText } from "../store/text.ts";
 import type { NativeWatchable, Watch, Watchable } from "../watch.ts";
 import type { PinnedKey } from "./attempt.ts";

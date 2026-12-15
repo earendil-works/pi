@@ -5993,24 +5993,34 @@ and "A watch waits through a first failure" (natives).
     (ended, or replaced by a reload) and with it its `served.factory`; one made by `ctx.get` in a method kept the call's
     `ctx`, whose chain node is the creator's attempt (a restart's old attempt) and its factory. Prompt's and
     providers' retired generations stayed while a child lived.
-- **Rule, errors handed on:** an error Chord hands to app code at the moment (a call's rejection, a context's abort
-  reason, a watch's failure call, a report to `onError`) is the original, its stack made text first, its causes' too (`handedOut` walks `cause`
-  and an `AggregateError`'s `errors` with a worklist, each error once: no recursion, so a chain 10,000 deep that loops
-  through an aggregate ends). What an app keeps of it is its own choice.
+- **Rule, the boundary (a second review round):** originals go only to whoever is handed the error at that moment (a
+  call's rejection, a context's abort reason, the synchronous report to `onError`, the read whose compute threw), their
+  stacks and their causes' made text first (`handedOut`, a worklist, each error once, no recursion: a chain 10,000 deep
+  that loops through an aggregate ends). Every watch's failure call, queued or not, and every later read gets the kept
+  copy, whatever the timing (a call may wait for a busy listener for as long as it likes, and an original kept to tell
+  it would keep the retired code; a derive rethrowing its original into its delivery, a reference telling an open watch
+  the original and a late one the copy, made the identity depend on timing). A call's direct rejection is formatted
+  too, its identity unchanged: p4 keeps call failures in page state. What an app keeps of what it is handed is its own
+  choice.
 - **Rule, errors kept (a review round: "Kept failures are inert copies"):** formatting frees the frames, but an error
   of a plugin's own class (`class MyError extends Error`, p4's plugins define them) keeps that class, its methods and
   what they close over, and a cause may be any value, a closure too. Every error Chord itself keeps past its call is an
   inert copy (`keptError`, `data/kept.ts`): an error of the platform's class (ChordError, PluginError, or the built-in
   class it derives from), its name, message and stack as text, a ChordError's or PluginError's code, reason and details,
-  its other own enumerable fields as JSON data (what is not JSON left out), its causes copied alike (iteratively, a
-  shared or looping cause once). A copy is marked, so it is kept as it is. Where: an object's failed and ended states
+  its other own enumerable data fields as JSON data (an accessor is never run: a copy reads own data descriptors only;
+  what is not JSON left out), its causes copied alike, read only by the walk (iteratively, a shared or looping cause
+  once; an enumerable `cause` copied as data too made a chain's work quadratic). Copying never throws: an error it
+  cannot read becomes one that says so, so a plugin's odd error never fails a load or an activation. A copy is marked,
+  so it is kept as it is, and so is an error Chord made without a stack or a cause (`stackless`): an end's error is
+  never copied, a live failure's once, the copy passed along the seal path. Where: an object's failed and ended states
   and last failure; an attempt's abandonment, its jobs' seal and its first dependency check (whose cause is kept only while that park
   lasts: a reload asks for it right after its commit); a reference's waiting, refused and ended states and the values
-  it keeps; a hold's refusal; a remote object's failure; a replica's, a derive's (every failure of an episode, a
-  source's throw too), a framed source's, a follow's, an ordered source's and a list window's failure, a shared read's
+  it keeps; a hold's refusal; a remote object's failure; a route's resolve failure and a route admission's broken
+  verdict; every watch's failure call; a replica's, a derive's (every failure of an episode, a source's throw too, and
+  what its `start` opens a watch at), a framed source's, a follow's, an ordered source's and a list window's failure, a shared read's
   outcome; a pending attachment's failure; a writable's end; a readiness refusal; a registry's composition and mapping
-  failure and what its waiters were told; a job run's outcome; the reports `load`, `reload` and a loader return; the
-  unbound clock's waits. What a parked or broken attempt shows of a dependency's failure is such a copy too: it
+  failure and what its waiters were told; a job run's outcome; the reports `load`, `reload` (a plugin given twice
+  included) and a loader return; the unbound clock's waits. What a parked or broken attempt shows of a dependency's failure is such a copy too: it
   compares a new cause with the one it shows by value and keeps the old one when they say the same, so a reader parked
   on a registry whose providers, reload after reload, fail alike kept the first retired provider's error. Errors that
   describe a state ("waiting for X: …", "X is loading") and errors rebuilt from the wire carry no stack (`stackless`):

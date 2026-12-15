@@ -1163,3 +1163,56 @@ describe("rechecks of a watch waiting to open through references (ERNDL-1797)", 
 		expect(probes).toBe(0);
 	});
 });
+
+describe("what a released reference keeps of a failure (hot swap)", () => {
+	const Thing = local("gc.thing", { version: 1, params: {}, members: { n: int() } });
+
+	for (const read of [true, false]) {
+		it(`a lazy derive failed before the release${read ? ", read once" : ", never read"}: it keeps a copy, not the plugin's error`, async () => {
+			const host = createHost({ onError: () => {} });
+			const { ref, code } = await (async () => {
+				const code = { generation: 0 };
+				class OwnError extends Error {
+					get generation(): number {
+						return code.generation;
+					}
+				}
+				let set: (() => void) | undefined;
+				const facet = defineFacet((h) =>
+					h.serve(Thing, (_, self) => {
+						const input = self.writable(0);
+						set = () => input.set(1);
+						return {
+							n: self.derive([input], ([n]) => {
+								if (n === 1) throw new OwnError("bad");
+								return code.generation;
+							}),
+						};
+					}),
+				);
+				await host.load([{ name: "@gc/thing", facet }], context);
+				const ref = await host.get(Thing, {}, context);
+				expect(ref.n.value).toBe(0);
+				set!();
+				return { ref, code: new WeakRef(code) };
+			})();
+			if (read) expect(() => ref.n.value).toThrow("bad");
+			ref.release();
+			const healthy = defineFacet((h) => h.serve(Thing, () => ({ n: constant(2) })));
+			await host.reload([{ name: "@gc/thing", facet: healthy }], context);
+			const current = await host.get(Thing, {}, context);
+			expect(current.n.value).toBe(2);
+			current.release();
+			await expectCollected(code);
+			const kept = (() => {
+				try {
+					return ref.n.value;
+				} catch (error) {
+					return error;
+				}
+			})();
+			expect([(kept as Error).constructor, (kept as Error).message]).toEqual([Error, "bad"]);
+			await host.close(context);
+		});
+	}
+});

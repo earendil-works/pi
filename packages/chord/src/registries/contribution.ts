@@ -3,7 +3,8 @@
 // What it made of its value goes when the provider changes, when it is left out, and when it is another registry's
 // value and an input of the table that value was derived from leaves (§17).
 
-import { type Dependent, type DeriveSource, handedOut, type NativeSource, Source } from "../state/internal.ts";
+import { handedOut } from "../data/internal.ts";
+import { type Dependent, type DeriveSource, type NativeSource, Source } from "../state/internal.ts";
 import type { Built, RegistryRecord, Retired } from "./record.ts";
 import type { RegistryEntry, RegistryProvider } from "./registry.ts";
 import type { RegistryValueSource } from "./value.ts";

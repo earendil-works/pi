@@ -26,6 +26,7 @@ import {
 	binds,
 	canonicalJson,
 	checkParams,
+	handedOut,
 	identityKey,
 	invalid,
 	keptError,
@@ -48,7 +49,7 @@ import {
 	RemoteObject,
 	type Upstream,
 } from "../remote/internal.ts";
-import { Batch, type BatchError, handedOut } from "../state/internal.ts";
+import { Batch, type BatchError } from "../state/internal.ts";
 import type { ArchivePart } from "../store/archive.ts";
 import { exportHostData, type HostDataCounts, type HostImportOptions } from "../store/host-data.ts";
 import type { ChordStore, Store } from "../store/store.ts";
@@ -2245,7 +2246,8 @@ function reloadAborted(): ChordError {
 
 /** The error of a plugin name given twice: the second is refused. */
 function loadedTwice(name: string): Error {
-	return new Error(`plugin "${name}" is loaded twice`);
+	// Kept in a report the app may keep: an inert copy (its frames would be the staging's, and keep the facets given).
+	return keptError(new Error(`plugin "${name}" is loaded twice`));
 }
 
 /** Whether registry provider `served` serves readers of `version`: its own, or an older one its `accepts` maps back. */

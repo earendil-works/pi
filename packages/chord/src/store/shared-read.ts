@@ -198,8 +198,10 @@ export class SharedRead implements ReadSink, QueryOwner {
 		}
 	}
 
-	/** The value of a run, or its failure; a row the code cannot read fails it. */
-	/** A run's outcome, kept for later subscribers: a failure as an inert copy (a row decoder may be plugin code). */
+	/**
+	 * The value of a run, or its failure (a row the code cannot read fails it), kept for later subscribers: a failure as
+	 * an inert copy (a row decoder may be plugin code).
+	 */
 	#outcomeOf(run: ReadRun): ReadOutcome {
 		if (run.kind === "failed") return { kind: "failed", error: keptError(run.error) };
 		if (run.kind === "count") return { kind: "value", value: run.count };

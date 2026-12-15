@@ -4,7 +4,8 @@
 // only when something follows it then, and from then on it reads only while something does, as a named reader does.
 
 import type { Context } from "../context/index.ts";
-import { type Demand, type FramedOwner, handedOut } from "../state/internal.ts";
+import { handedOut } from "../data/internal.ts";
+import type { Demand, FramedOwner } from "../state/internal.ts";
 import type { LiveQuery } from "../store/live-query.ts";
 import type { LiveTarget } from "../store/shared-read.ts";
 

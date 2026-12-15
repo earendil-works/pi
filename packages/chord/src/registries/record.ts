@@ -6,9 +6,9 @@
 // code is never kept by a table nobody reads.
 
 import { ChordError } from "../data/index.ts";
-import { invalid, keptError, stackless } from "../data/internal.ts";
+import { handedOut, invalid, keptError, stackless } from "../data/internal.ts";
 import type { UnboundClock } from "../host/unbound-clock.ts";
-import { type Batch, handedOut, type NativeStart } from "../state/internal.ts";
+import type { Batch, NativeStart } from "../state/internal.ts";
 import type { RegistryContribution } from "./contribution.ts";
 import type { ComposeContext, RegistryConflict, RegistryEntry, RegistryProvider, RegistryTable } from "./registry.ts";
 import { RegistryValueSource } from "./value.ts";

@@ -1074,8 +1074,8 @@ export class ChordObject implements Target {
 		this.#state = { kind: "failed", failure };
 		this.#lastFailure = kept.error;
 		this.#withdraw(attempt);
-		// Its calls and contexts get the error itself now.
-		attempt.seal(cause.error);
+		// Its calls and contexts get the error itself now; its stores the one copy.
+		attempt.seal(cause.error, "restart", kept.error);
 		// Its references follow every member on until the commits admitted before the seal adopted and published once
 		// (frames included), then stop. A retry's factory and hydration wait for both (its ending), so no old commit
 		// lands in a new attempt.
@@ -1999,11 +1999,13 @@ export class ChordObject implements Target {
 		const { error } = ending;
 		const state = this.#state;
 		if (state.kind === "ended") return { kind: "none" };
+		// Kept for its holders and late callers, its attempts' abandonment and their jobs' seal: one inert copy.
+		const kept = keptError(error);
 		// A restart's teardown (its old attempt's end) finishes before this one (they share its documents).
 		const previous = this.host.endingOf(this.identity);
 		// Its ending rejects the callers of a restart's old attempt too, at once, and of calls a readmission spared; that
 		// attempt's end closes it.
-		this.#extras?.old?.attempt.seal(error);
+		this.#extras?.old?.attempt.seal(error, "restart", kept);
 		this.#endSpared(error);
 		this.#dropKept();
 		this.#extras?.readiness?.release();
@@ -2013,8 +2015,7 @@ export class ChordObject implements Target {
 		if (this.#extras !== undefined) this.#extras.readiness = undefined;
 		if (this.#extras !== undefined) this.#extras.showsReadiness = undefined;
 		if (this.#extras !== undefined) this.#extras.startSuccessor = undefined;
-		// Kept for its holders and late callers: an inert copy, as a failure's.
-		this.#state = { kind: "ended", ended: { kind: "ended", error: keptError(error) } };
+		this.#state = { kind: "ended", ended: { kind: "ended", error: kept } };
 		this.#context.cut();
 		this.#wakeGate();
 		for (const records of this.#extras?.jobs?.values() ?? NO_JOBS) records.end(error);
@@ -2032,7 +2033,8 @@ export class ChordObject implements Target {
 		// Its attempt's contexts abort before its references end: a call's context links both, and a transaction its
 		// end cancels then finds the attempt's end as what aborted it, not its caller's (ERNDL-1190). The seal below
 		// finishes the attempt's end.
-		if (state.kind === "activating" || state.kind === "live") state.attempt.abandon({ kind: "ended", error });
+		if (state.kind === "activating" || state.kind === "live")
+			state.attempt.abandon({ kind: "ended", error }, { kind: "ended", error: kept });
 		const holders = this.#holders.snapshot();
 		this.#holders.clear();
 		this.host.unreferenced(this, holders, this.#context);
@@ -2050,7 +2052,7 @@ export class ChordObject implements Target {
 		// A failed attempt is closed (or closing) since it failed.
 		if (state.kind === "waiting" || state.kind === "failed") return { kind: "end", previous };
 		if (state.kind === "live") this.#withdraw(state.attempt);
-		state.attempt.seal(error);
+		state.attempt.seal(error, "restart", kept);
 		return { kind: "close", attempt: state.attempt, previous };
 	}
 

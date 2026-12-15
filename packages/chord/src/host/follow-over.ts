@@ -7,10 +7,10 @@
 
 import { awaitWithContext, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
-import { keptError } from "../data/internal.ts";
+import { handedOut, keptError } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
 import { RegistryValueSource } from "../registries/internal.ts";
-import { type Dependent, FollowedSource, handedOut } from "../state/internal.ts";
+import { type Dependent, FollowedSource } from "../state/internal.ts";
 import type { ChordMetrics } from "../telemetry.ts";
 import type { WatchCall, WatchEnd } from "../watch.ts";
 import { nextDelay } from "./backoff.ts";

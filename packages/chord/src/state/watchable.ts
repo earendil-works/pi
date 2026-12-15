@@ -2,7 +2,7 @@
 
 import { awaitWithContext, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
-import { handedOut } from "../data/internal.ts";
+import { keptError } from "../data/internal.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import { Watch, type Watchable, type WatchCall, type WatchEnd } from "../watch.ts";
@@ -52,9 +52,6 @@ export type WatchStart =
  * only where it is thrown (`Source.unreadable`).
  */
 export const NONE_START: WatchStart = { kind: "none" };
-
-/** Re-exported for the state layer's users (`state/internal.ts`): defined with the data layer's errors. */
-export { handedOut };
 
 /**
  * What reads a source and is marked by its changes: a derive, or a reference's member forwarding to derives (`Source.
@@ -248,7 +245,8 @@ export abstract class Source implements Watchable<JsonValue> {
 	 * recover; they stay open, and its next value is `[["r", value]]`.
 	 */
 	protected failWatches(error: unknown, context: Context): void {
-		this.forward({ kind: "failed", error: handedOut(error) }, context);
+		// Told the source's kept failure (an inert copy): a watch's call may wait for a busy listener.
+		this.forward({ kind: "failed", error: keptError(error) }, context);
 	}
 
 	/**

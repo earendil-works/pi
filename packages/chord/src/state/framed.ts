@@ -4,11 +4,11 @@
 
 import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
-import { keptError } from "../data/internal.ts";
+import { handedOut, keptError } from "../data/internal.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import type { Batch } from "./batch.ts";
-import { handedOut, NONE_START, Source, type WatchStart } from "./watchable.ts";
+import { NONE_START, Source, type WatchStart } from "./watchable.ts";
 
 /** Who a framed source belongs to: named in errors, and told its failures after its first value (once per episode). */
 export type FramedOwner = {

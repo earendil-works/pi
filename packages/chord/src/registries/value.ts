@@ -7,8 +7,8 @@
 // registries it is contributed to learn when its composition is retired, and drop what they built from it (§17).
 
 import { ChordError, isChordError } from "../data/index.ts";
-import { asChordError, keptError } from "../data/internal.ts";
-import { type Batch, FollowedSource, handedOut, type NativeStart } from "../state/internal.ts";
+import { asChordError, handedOut, keptError } from "../data/internal.ts";
+import { type Batch, FollowedSource, type NativeStart } from "../state/internal.ts";
 import type { RegistryContribution } from "./contribution.ts";
 import type { Built, RegistryRecord, Retired } from "./record.ts";
 

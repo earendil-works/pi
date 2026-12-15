@@ -4277,6 +4277,50 @@ describe("what an object keeps (hold memory)", () => {
 	});
 });
 
+describe("how many copies an end makes (hot swap)", () => {
+	const Item = local("gc.item", { version: 1, params: { id: int() }, members: { n: int() } });
+
+	/** The copies `keptError` makes while `run` runs: each sets its stack text on a new error (counted, not timed). */
+	async function copiesWhile(run: () => Promise<void>): Promise<number> {
+		const defined = vi.spyOn(Object, "defineProperty");
+		try {
+			await run();
+			return defined.mock.calls.filter(([, key]) => key === "stack").length;
+		} finally {
+			defined.mockRestore();
+		}
+	}
+
+	it("releasing a healthy object copies nothing: its end's error is made inert", async () => {
+		const { host } = await loaded((h) => h.serve(Item, () => ({ n: constant(1) })));
+		const ref = await host.get(Item, { id: 1 }, context);
+		const copies = await copiesWhile(async () => {
+			ref.release();
+			await flushed();
+		});
+		expect(copies).toBe(0);
+		await host.close(context);
+	});
+
+	it("a live failure is copied once for every store of the object and its attempt", async () => {
+		let self: Self | undefined;
+		const { host } = await loaded((h) =>
+			h.serve(Item, (_, s) => {
+				self = s;
+				return { n: constant(1) };
+			}),
+		);
+		const ref = await host.get(Item, { id: 1 }, context);
+		const copies = await copiesWhile(async () => {
+			failLive(attempted, self!, new ChordError({ code: "unavailable", message: "boom" }));
+			await flushed();
+		});
+		expect([ref.state.value.kind, copies]).toEqual(["failed", 1]);
+		ref.release();
+		await host.close(context);
+	});
+});
+
 describe("what an object keeps of its creator (hot swap)", () => {
 	const Child = local("gc.child", { version: 1, params: { id: int() }, members: { n: int() } });
 	const Creator = local("gc.creator", {
