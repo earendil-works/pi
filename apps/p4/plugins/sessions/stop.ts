@@ -30,6 +30,7 @@ import {
 } from "@earendil-works/p4/v1/harness";
 import { type ConversationId, defineDoc, InboxDoc } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { Observation, Observer } from "@earendil-works/pi-durable";
 import { sessionsPlugin } from "./plugin.ts";
 
@@ -124,9 +125,9 @@ async function stopped(open: OpenHarness, id: ConversationId, context: Context):
 	const returned = withdrawn.flatMap((item): ReturnRow[] => {
 		const author = inputAuthor(item.entry);
 		if (author?.kind !== "person" || drawnInput(item.entry) !== undefined) return [];
-		// An input the harness placed: its user message is parts, the sender block first (`inputDraft`).
-		const parts = saidParts(item.content as readonly { type: string; text?: string }[], item.entry);
-		const said = parts.flatMap((part) => (part.type === "text" ? [part.text ?? ""] : [])).join("\n\n");
+		// Cast: an input the harness placed is a user message of pi-ai's parts, the sender block first (`inputDraft`).
+		const parts = saidParts(item.content as readonly (TextContent | ImageContent)[], item.entry);
+		const said = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
 		// Cast: a stored mention's subject is JSON (its type's schema checked it at send); `SentMention` says `unknown`.
 		const mentions = [...inputMentions(item.entry)] as ReturnRow["mentions"];
 		return [{ item: item.id, person: author.person, said, mentions }];
