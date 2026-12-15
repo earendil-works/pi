@@ -11,35 +11,27 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
-	AgentsThing,
-	allow,
-	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	InviteAgents,
-	InvitePreview,
 	type LinkRow,
-	ordered,
-	PreviewedThing,
+	type PreviewedThing,
 	type ThingId,
 	Translations,
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import {
-	type PageStandIns,
-	type StandIn,
-	type StandInGroup,
-	type StandInLink,
-	type StandInPlace,
-	type StandInThing,
-	standInRows,
+import type {
+	PageStandIns,
+	StandInGroup,
+	StandInLink,
+	StandInPlace,
+	StandInThing,
 } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import { BellKind, messages as bellMessages } from "../../../test/plugins/hooks-probe/contract.ts";
-import { shareRow } from "./share-stand-ins.ts";
+import { invitePreviews, previewKey as key, shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 const plan = ids.thing("plan", NotesKind);
@@ -57,9 +49,6 @@ const leo = ids.person("leo");
 const bellWords = defineFacet((_host, self) => {
 	self.contribute(Translations, bellMessages.translations);
 });
-
-/** An invite's preview's things in its order: by thing. */
-const PreviewedThingOrder = ordered(PreviewedThing, { key: ["thing"] });
 
 /** The notes plugin's page facet (a note's ticks' words), and the registries it and they contribute to. */
 const NOTES = ["notes", "mentions", "transcript", "preferences"];
@@ -107,40 +96,6 @@ function tree(
 				children: options.children ?? [],
 			},
 		],
-	};
-}
-
-/** A preview's key: the link's rung, its thing (`""`: this place) and its group (`""`: none). */
-const key = (role: string, thing = "", group = "") => `${role} ${thing} ${group}`;
-
-/**
- * Each link's preview by `table`, per `key` (a link it doesn't name previews nothing); the place's own agents working on
- * nothing (no session).
- */
-function previews(table: Readonly<Record<string, readonly PreviewedThing[]>>): StandIn {
-	const lists = new Map(
-		Object.entries(table).map(([name, rows], at) => [name, standInRows(`preview-${at}`, PreviewedThingOrder, rows)]),
-	);
-	const none = standInRows("preview-none", PreviewedThingOrder, []);
-	const working = standInRows("invite-agents", ordered(AgentsThing, { key: ["thing"] }), []);
-	return {
-		serve: (host) => {
-			for (const list of lists.values()) list.serve(host);
-			none.serve(host);
-			working.serve(host);
-			host.serve(
-				InviteAgents,
-				(_params, _principal, _admitted, self) => ({ agents: working.list(self, "agents").value }),
-				{ admit: () => constant(allow({})) },
-			);
-			host.serve(
-				InvitePreview,
-				({ thing, role, group }, _principal, _admitted, self) => ({
-					things: (lists.get(key(role, thing, group)) ?? none).list(self, "things").value,
-				}),
-				{ admit: () => constant(allow({})) },
-			);
-		},
 	};
 }
 
@@ -227,7 +182,7 @@ async function inviteSheet(
 			builtIns: NOTES,
 			facets: options.facets ?? [],
 			groups: options.groups ?? [],
-			serve: [previews(options.table ?? {})],
+			serve: [invitePreviews(options.table ?? {})],
 			...(options.answers === undefined ? {} : { answers: options.answers }),
 			viewport: options.viewport ?? DESKTOP,
 		},
@@ -451,7 +406,7 @@ for (const viewport of [DESKTOP, PHONE])
 					kinds: [NotesKind, TagKind],
 					builtIns: NOTES,
 					facets: [{ name: "chrome-kinds", facet: chromeKinds }],
-					serve: [previews({})],
+					serve: [invitePreviews({})],
 					viewport,
 				},
 			);

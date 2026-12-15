@@ -2563,7 +2563,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/invite-dialog.tsx",
 		find: "share === undefined ? undefined : { workspace, agentsOn: MachineV1.name },",
 		replace: "undefined,",
-		tests: ["plugins/things/test/invite-machines.test.ts"],
+		tests: ["plugins/things/test/invite-machines.stand-ins.test.tsx"],
 		fails: "This session's agent works on: Box, This device",
 	},
 	{
