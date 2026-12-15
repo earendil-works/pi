@@ -22,7 +22,7 @@ export {
 } from "./discover.ts";
 export { type BuiltScript, type EvaluateOptions, evaluateFacet, type HostPackages, pluginFile } from "./evaluate.ts";
 export { FacetCache, type FacetCacheOptions } from "./facet-cache.ts";
-export { HostExports, type HostPlace } from "./host-exports.ts";
+export { HostExports, type HostResolution } from "./host-exports.ts";
 export {
 	type FetchOptions,
 	FetchRefused,

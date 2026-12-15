@@ -1,18 +1,35 @@
-// Tests of the host packages' names (`host-exports.ts`): an ES module's names read by bundling it as the app loads it
-// (its default, names through an `export *`, past a stylesheet and a `?url` asset it imports); none for CommonJS, for an
-// `export *` of CommonJS, and for a package that doesn't resolve; each package and place read once, the reads going
-// with their owner.
+// Tests of the host packages' names (`host-exports.ts`): an ES module's names read as the app's hosts load it (its
+// default, names through an `export *`, past a stylesheet and a `?url` asset it imports), resolved as the page's base
+// build resolves (the browser's `module` condition, the app's conditions, no tsconfig); none for CommonJS, for an
+// `export *` of CommonJS, and for a package that doesn't resolve; each package read once per platform, also by plugins
+// components sharing one owner; the reads going with their owner.
 
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { HostExports, type HostPlace } from "../../../src/node/plugins/index.ts";
+import { describe, expect, it, vi } from "vitest";
+import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
+import type * as Esbuild from "../../../src/node/esbuild.ts";
+import { createPlugins, HostExports } from "../../../src/node/plugins/index.ts";
 import { expectCollected } from "../../support.ts";
-import { tempRoot, writePackage } from "./support.ts";
+import { tempRoot, writeFiles, writePackage, writePlugin } from "./support.ts";
+
+/** The reads esbuild made: the builds with a metafile and an entry (a facet build has no metafile). */
+const reads = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock("../../../src/node/esbuild.ts", async (importOriginal) => {
+	const original = await importOriginal<typeof Esbuild>();
+	return {
+		...original,
+		esbuildBuild: (options: Parameters<typeof original.esbuildBuild>[0]) => {
+			if (options.metafile === true && options.entryPoints !== undefined) reads.count++;
+			return original.esbuildBuild(options);
+		},
+	};
+});
 
 /**
  * A directory with an app's packages in its `node_modules`: `esm` (an ES module with a default, a stylesheet, a `?url`
- * asset and an `export *`), `cjs` (CommonJS) and `mixed` (an ES module re-exporting all of `cjs`).
+ * asset and an `export *`), `cjs` (CommonJS), `mixed` (an ES module re-exporting all of `cjs`) and `picked` (another
+ * module under each of `module`, `source` and the default), and a tsconfig whose `paths` would send `esm` elsewhere.
  */
 async function app(): Promise<string> {
 	const dir = await realpath(await tempRoot());
@@ -35,40 +52,101 @@ async function app(): Promise<string> {
 	);
 	await writePackage(dir, "cjs", { "index.js": "exports.three = 3;" });
 	await writePackage(dir, "mixed", { "index.js": 'export * from "cjs";\nexport const four = 4;' }, { type: "module" });
+	await writePackage(
+		dir,
+		"picked",
+		{
+			"default.js": "export const byDefault = 1;",
+			"module.js": "export const byModule = 1;",
+			"source.js": "export const bySource = 1;",
+		},
+		{
+			type: "module",
+			exports: { source: "./source.js", module: "./module.js", default: "./default.js" },
+		},
+	);
+	await writeFiles(dir, {
+		"tsconfig.json": JSON.stringify({ compilerOptions: { paths: { esm: ["./elsewhere.js"] } } }),
+		"elsewhere.js": "export const wrong = 1;",
+	});
 	return dir;
 }
 
-/** `dir` as a browser build's place, no conditions. */
-const browser = (dir: string): HostPlace => ({ dir, platform: "browser", conditions: [] });
+/** The names `specifier` exports on `platform` as read over `dir` with `conditions`, sorted. */
+async function namesOf(
+	dir: string,
+	specifier: string,
+	platform: "node" | "browser" = "browser",
+	conditions: readonly string[] = [],
+): Promise<string[] | undefined> {
+	const names = await new HostExports({ dir, conditions }).names(specifier, platform);
+	return names === undefined ? undefined : [...names].sort();
+}
 
 describe("a host package's names", () => {
 	it("are an ES module's: its default and what an export * reaches, past a stylesheet and an asset", async () => {
-		const names = await new HostExports().names("esm", browser(await app()));
-		expect([...(names ?? [])].sort()).toEqual(["default", "one", "two"]);
+		expect(await namesOf(await app(), "esm")).toEqual(["default", "one", "two"]);
 	});
 
 	it("are none for CommonJS, for an export * of CommonJS, and for a package that doesn't resolve", async () => {
-		const exports = new HostExports();
-		const place = browser(await app());
-		expect(await exports.names("cjs", place)).toBeUndefined();
-		expect(await exports.names("mixed", place)).toBeUndefined();
-		expect(await exports.names("absent", place)).toBeUndefined();
-	});
-
-	it("are read once per package and place", async () => {
-		const exports = new HostExports();
 		const dir = await app();
-		const first = await exports.names("esm", browser(dir));
-		expect(await exports.names("esm", browser(dir))).toBe(first);
-		const node = await exports.names("esm", { ...browser(dir), platform: "node" });
-		expect(node).not.toBe(first);
-		expect(await exports.names("esm", browser(join(dir, "node_modules")))).not.toBe(first);
+		expect(await namesOf(dir, "cjs")).toBeUndefined();
+		expect(await namesOf(dir, "mixed")).toBeUndefined();
+		expect(await namesOf(dir, "absent")).toBeUndefined();
 	});
 
-	it("go with their owner", async () => {
-		const place = browser(await app());
-		let exports: HostExports | undefined = new HostExports();
-		const names = new WeakRef((await exports.names("esm", place))!);
+	it("are read as the page's base build resolves: a browser's `module`, the app's conditions, no tsconfig", async () => {
+		const dir = await app();
+		expect(await namesOf(dir, "picked", "browser")).toEqual(["byModule"]);
+		expect(await namesOf(dir, "picked", "node")).toEqual(["byDefault"]);
+		expect(await namesOf(dir, "picked", "browser", ["source"])).toEqual(["bySource"]);
+		// The tsconfig's `paths` beside the app would answer `wrong`.
+		expect(await namesOf(dir, "esm", "node")).toEqual(["default", "one", "two"]);
+	});
+});
+
+describe("reading a host package's names", () => {
+	it("happens once per package and platform", async () => {
+		const exports = new HostExports({ dir: await app(), conditions: [] });
+		const first = exports.names("esm", "browser");
+		expect(exports.names("esm", "browser")).toBe(first);
+		expect(exports.names("esm", "node")).not.toBe(first);
+		expect(await exports.names("esm", "node")).not.toBe(await first);
+	});
+
+	it("happens once for plugins components sharing one owner", async () => {
+		const dir = await app();
+		const exports = new HostExports({ dir, conditions: [] });
+		const before = reads.count;
+		for (const name of ["first", "second"]) {
+			const root = await tempRoot();
+			await writePlugin(root, name, {
+				"web.ts": 'import { one } from "esm";\nexport default { setup: () => one };',
+			});
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					kinds: { web: { platform: "browser", hostPackages: ["esm"] } },
+					hostExports: exports,
+					onError: (error) => {
+						throw error;
+					},
+				},
+				context,
+			);
+			try {
+				const built = await plugins.build([name], context);
+				expect(built.facets.map(({ kind }) => kind)).toEqual(["script"]);
+			} finally {
+				plugins.close();
+			}
+		}
+		expect(reads.count - before).toBe(1);
+	});
+
+	it("keeps its reads only as long as their owner", async () => {
+		let exports: HostExports | undefined = new HostExports({ dir: await app(), conditions: [] });
+		const names = new WeakRef((await exports.names("esm", "browser"))!);
 		const owner = new WeakRef(exports);
 		exports = undefined;
 		await expectCollected(owner, names);

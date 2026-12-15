@@ -4,26 +4,26 @@
 // from") and npm packages are inlined: a bare import from a file resolves the Node way and is checked against the
 // dependencies of that file's nearest `package.json` inside its repository, its files inside a `node_modules` at or
 // above it up to its install top. Host packages, this component, the plugin's `chord.external` packages and Node
-// builtins stay external, answered at evaluation by the `require` the script takes; a host package whose names are
-// known (`host-exports.ts`) is imported through a stub re-exporting them, so an import of a name it lacks fails the
-// build, naming the file and the name; another path of a host package's package (`react-dom/client` beside `react-dom`)
-// is refused, never bundled as a second copy. The app's API is imported only at a listed version the kind provides, one
-// version per facet, never Chord directly; an API subpath that is none of the API's own modules (a plugin's contract
-// the app publishes) is a file of the API package, inlined as a copy and recorded as one. The result is plain data, the
-// same value a worker or a page evaluates where it runs; a failed build is a result, never a throw.
+// builtins stay external, answered at evaluation by the `require` the script takes; an ES import of a host package
+// whose names the app gives (`host-exports.ts`) goes through a stub re-exporting them, so an import of a name it lacks
+// fails the build, naming the file and the name; another path of a host package's package (`react-dom/client` beside
+// `react-dom`) is refused, never bundled as a second copy. The app's API is imported only at a listed version the kind
+// provides, one version per facet, never Chord directly; an API subpath that is none of the API's own modules (a
+// plugin's contract the app publishes) is a file of the API package, inlined as a copy and recorded as one. The result
+// is plain data, the same value a worker or a page evaluates where it runs; a failed build is a result, never a throw.
 
 import { createHash } from "node:crypto";
 import { lstat, readFile, readlink, realpath } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { BuildFailure, Plugin as EsbuildPlugin, Loader, Message, OnLoadResult } from "esbuild";
+import type { BuildFailure, Plugin as EsbuildPlugin, ImportKind, Loader, Message, OnLoadResult } from "esbuild";
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
 import { MAX_LINK_HOPS } from "../files/file-targets.ts";
 import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
 import { inside, type Plugin, type PluginPackage, packageAbove } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
-import { HostExports } from "./host-exports.ts";
+import type { HostExports } from "./host-exports.ts";
 import { type PublishedExports, publishedExports } from "./published-exports.ts";
 import { inlineSourceMap } from "./stack.ts";
 
@@ -71,7 +71,10 @@ export type BuildOptions = {
 	readonly plugins?: readonly Plugin[];
 	/** Where the app serves a browser build's assets: the URL prefix their imports evaluate to (`/` by default). */
 	readonly publicPath?: string;
-	/** The host packages' names, read once for every build that shares it (a plugins component's); else per build. */
+	/**
+	 * The host packages' names as the app's hosts load them (`HostExports`, shared by the builds of a plugins component or
+	 * a test process): an ES import of a name a host package lacks fails the build. Without, no host package is checked.
+	 */
 	readonly hostExports?: HostExports;
 };
 
@@ -390,8 +393,6 @@ class ImportRules {
 	readonly #ownersByPackage = new Map<string, Owner>();
 	/** The repositories of the plugins of its root lying outside the root's real path (linked into it). */
 	readonly #linked: readonly string[];
-	/** The host packages' names (`HostExports`): the shared reads of `options.hostExports`, else this build's own. */
-	readonly #hostExports: HostExports;
 
 	constructor(own: Plugin, kind: string, entry: string, options: BuildOptions) {
 		this.#own = own;
@@ -404,7 +405,6 @@ class ImportRules {
 			this.#hostPaths.set(name, [...(this.#hostPaths.get(name) ?? []), specifier]);
 		}
 		this.#linked = linkedRepositories(own, options);
-		this.#hostExports = options.hostExports ?? new HostExports();
 		this.plugin = {
 			name: "chord-plugin-imports",
 			setup: (builder) => {
@@ -424,7 +424,7 @@ class ImportRules {
 					const importer = args.namespace === SCOPED_CSS ? resolve(this.#own.dir, args.importer) : args.importer;
 					const resolved = await this.#resolve(args.path, importer, args.kind);
 					if (resolved.kind === "error") return { errors: [{ text: resolved.text }] };
-					if (resolved.kind === "external") return this.#external(args.path, args.resolveDir);
+					if (resolved.kind === "external") return this.#external(args.path, args.kind);
 					if (resolved.kind === "api-file") return this.#publishedFile(args.path, resolved);
 					const found = await builder.resolve(resolved.kind === "path" ? resolved.path : args.path, {
 						kind: args.kind,
@@ -501,26 +501,18 @@ class ImportRules {
 	}
 
 	/**
-	 * An external import of `specifier` from a file in `resolveDir`: a host package whose names are known resolves to its
-	 * stub, which esbuild checks every named import against; anything else stays external as it is.
+	 * An external import of `specifier` (esbuild's import `kind`): an ES import of a host package whose names the app's
+	 * `hostExports` knows resolves to its stub, which esbuild checks every named import against; anything else (a
+	 * `require`, which must answer the host's own module, a package no names are known of) stays external as it is.
 	 */
-	async #external(specifier: string, resolveDir: string) {
-		const names = this.#hostPackages.has(specifier) ? await this.#hostNames(specifier, resolveDir) : undefined;
+	async #external(specifier: string, kind: ImportKind) {
+		const { hostExports, platform } = this.#options;
+		const names =
+			kind === "import-statement" && hostExports !== undefined && this.#hostPackages.has(specifier)
+				? await hostExports.names(specifier, platform)
+				: undefined;
 		if (names === undefined) return { path: specifier, external: true };
 		return { path: specifier, namespace: HOST_STUB, pluginData: names };
-	}
-
-	/**
-	 * The names host package `specifier` exports as the app loads it: resolved from the app's API directory under its
-	 * conditions when the API publishes files there (the app's own copy of every host package), else from `resolveDir`.
-	 */
-	#hostNames(specifier: string, resolveDir: string): Promise<ReadonlySet<string> | undefined> {
-		const files = this.#options.api?.files;
-		return this.#hostExports.names(specifier, {
-			dir: files?.dir ?? resolveDir,
-			platform: this.#options.platform,
-			conditions: files?.conditions ?? [],
-		});
 	}
 
 	/**

@@ -33,6 +33,7 @@ import { type AppApi, buildFacet } from "./build.ts";
 import { discoverPlugins, type Plugin, pluginListing } from "./discover.ts";
 import { evaluateFacet, type HostPackages } from "./evaluate.ts";
 import type { FacetCache } from "./facet-cache.ts";
+import type { HostExports } from "./host-exports.ts";
 
 /** What `testPlugin` takes besides the plugin's directory. */
 export type TestPluginOptions<P extends Principal = Principal> = {
@@ -59,6 +60,8 @@ export type TestPluginOptions<P extends Principal = Principal> = {
 	readonly address?: Address;
 	/** A test harness's facet build cache (`FacetCache`): the plugin's facet taken from it while a kept one fits. */
 	readonly cache?: FacetCache;
+	/** The host packages' names its build checks ES imports against (`HostExports`, the harness's); none: unchecked. */
+	readonly hostExports?: HostExports;
 };
 
 /** A plugin loaded alone: its live host, the registries collected for it, and what it waits for. */
@@ -108,6 +111,7 @@ export async function testPlugin<P extends Principal = Principal>(
 		platform: options.platform ?? "node",
 		plugins: plugin.plugins,
 		...(options.api === undefined ? {} : { api: options.api }),
+		...(options.hostExports === undefined ? {} : { hostExports: options.hostExports }),
 	};
 	const { cache } = options;
 	const built = await (cache === undefined

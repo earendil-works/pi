@@ -6055,30 +6055,44 @@ and "A watch waits through a first failure" (natives).
   `defineFacet` from `@earendil-works/p4/v1/web` (it is `/v1`'s) built cleanly, its apply's web step said nothing, and
   the page threw `(0, l.defineFacet) is not a function` when it loaded the script. The person or the agent applying it
   learnt of it only from the browser's console.
-- **Rule:** a plugin build resolves a host package whose names it knows to a stub module, `export { "a", "b", … } from
-  "<package>"`, whose own import of the package stays external (`host-exports.ts`, `build.ts`). esbuild checks every
-  named import against the stub and refuses a missing one with its own error, located: `web.tsx:1:10: No matching
-  export in "@acme/app/v3/web" for import "defineFacet"` (the stub's namespace taken out of the text). The script is
-  the same as before: esbuild inlines the stub into a `require` of the package.
-  - **The names** are read by bundling the package as the app loads it: from the API's files directory with its
-    conditions when the app's API publishes files there (the app's own copy of every host package), else from the
-    importing file's directory, for the kind's platform; esbuild's metafile lists the entry's exports.
+- **Rule:** a plugin build resolves an ES import (`import`, `export … from`) of a host package whose names it knows to
+  a stub module, `export { "a", "b", … } from "<package>"`, whose own import of the package stays external
+  (`host-exports.ts`, `build.ts`). esbuild checks every named import against the stub and refuses a missing one with
+  its own error, located: `web.tsx:1:10: No matching export in "@acme/app/v3/web" for import "defineFacet"` (the
+  stub's namespace taken out of the text). A named or default import is the same property read of the package's
+  `require` as before; a namespace import (`import * as api`) becomes an object of getters over the names. A
+  `require(…)` of a host package stays a plain external `require`: it must answer the host's own module.
+  - **Where the names come from: the app says.** `HostExports` is made over a `HostResolution`, the app's directory and
+    the conditions its hosts run with (p4: its package, `source` in a checkout, none in an install, which loads the
+    compiled API), and passed to `createPlugins`, `testPlugin` or `buildFacet` as `hostExports`. A read bundles the
+    package from there as the page's base build resolves it (`surfaces/bundle.ts`: a browser adds `module`; no
+    tsconfig) and takes the entry's exports from esbuild's metafile. Without `hostExports` nothing is checked: Chord
+    never guesses a resolution (an importer's directory would read a plugin's own stale copy and refuse valid code).
   - **Unchecked, as before:** a CommonJS package (React, React DOM: their names exist only when they run; esbuild
     checks no named import of CommonJS either), an ES module whose `export *` reaches CommonJS (the bundle's
     `__reExport` helper: its names are not all static), and a package the read can't bundle (it doesn't resolve, a
-    file type the read has no loader for). Never a false refusal: a package the read is unsure of is let through.
+    file type the read has no loader for). Never a false refusal from a guess: a package the read is unsure of is let
+    through. esbuild's own limits stay: a TypeScript file's `export { x } from "<package>"` (it may be a type, so
+    esbuild lets it through; a JavaScript file's is checked) and a namespace import's property read
+    (`api.absent()` builds) are not refused.
   - **Types:** a TypeScript import used only as a type is dropped by esbuild before the check, as without the stub.
-  - **Once per package and place:** `HostExports` keeps each read (package, directory, platform, conditions) for its
-    owner's life: the plugins component's, so a process reads each host package once; a change of a host package is a
-    base change, which a restart applies. `buildFacet` without one reads for its own build.
+  - **Once per owner:** `HostExports` keeps each read (platform, package) for its life: a production server's plugins
+    component reads each host package once; a test harness shares one across its process's components (p4: one per
+    test process, as its facet cache, never a production-global map). It is a first read's snapshot: a host package
+    is base code, whose change a restart applies. `FacetCache`'s key holds the resolution (a build checked against
+    other names is another build).
 - **Measured** (p4's 21 host packages of its three kinds, `heavy.sh bench`): reading all of them takes about 1.05 s
   at once (1.8 s one after another; the largest, `/v1/server`, `/v1/web`, `/v1/web/kit` and Elanor, 230-270 ms each),
-  again 0.07 ms; a p4 test server's start went from 720-890 ms to 930-1,110 ms and its first apply (the page's and the
-  workers' sets) from 2.4-3.1 s to 3.2-3.6 s, once per process; later builds pay nothing. A facet a test run's facet
-  cache keeps reads nothing.
+  again nothing; a p4 server's start went from 720-890 ms to 930-1,110 ms and its first apply (the page's and the
+  workers' sets) from 2.4-3.1 s to 3.2-3.6 s, once per server process. In a test process the reads are shared by every
+  test server (see the measurement with the change's tests).
 - **Rejected:**
   - evaluating the host package in the build's process to list its names (a page's packages don't run in Node: CSS
     imports, the DOM);
+  - reading from the importing file's directory when the app names none (a plugin's own older copy of a host package
+    refused valid code, and every plugin directory became a key for the component's life);
   - checking only the app's API modules (a missing Elanor or Base UI name is the same mistake);
   - a check after the build over its output's property reads (`(0, x.name)`): minified code names nothing reliably,
-    and esbuild already locates the import.
+    and esbuild already locates the import;
+  - a cheaper read with the package's own imports external, following each `export *` (about 0.3 s instead of 1.05 s
+    for p4's): it adds a resolver of its own for the follow, for a cost paid once per server process.

@@ -72,6 +72,7 @@ export class FacetCache {
 		const places = [plugin.root, plugin.dir, plugin.repo, ...linkedRepositories(plugin, options)];
 		const files = options.api?.files;
 		if (files !== undefined) places.push(files.dir);
+		if (options.hostExports !== undefined) places.push(options.hostExports.resolution.dir);
 		return places.every((place) => this.#under.some((dir) => within(dir, place)));
 	}
 
@@ -160,6 +161,8 @@ function keyOf(plugin: Plugin, kind: string, options: BuildOptions): string {
 		options.publicPath ?? "/",
 		api === undefined ? null : [api.name, api.versions],
 		files === undefined ? null : [files.dir, files.modules, files.conditions ?? []],
+		// Checked against the host packages' names, where they are read; or not checked.
+		options.hostExports?.resolution ?? null,
 		linkedRepositories(plugin, options),
 		plugin.name,
 		plugin.layout,

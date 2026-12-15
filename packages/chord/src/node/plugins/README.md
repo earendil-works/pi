@@ -105,11 +105,12 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   root it lies in; it counts as that version's import, and its own bare imports must be host packages. A plugin's root may lie under a `node_modules` (an app
   installed from npm with its plugins): only the path below the root counts. A single-file plugin imports host packages
   only (and the API's published files, whose own relative imports are the API's). External: host packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node
-  builtins (Node builds; a browser build refuses both). A host package whose names `hostExports` knows (`HostExports`,
-  `host-exports.ts`: an ES module bundled from `api.files.dir` under its conditions, else from the importer's
-  directory; CommonJS, an `export *` of CommonJS and a package that doesn't bundle unknown) is imported through a stub
-  re-exporting them, so an import of a name it lacks fails the build (`No matching export in "<package>" for import
-  "<name>"`); the script is the same `require` of the package. Browser builds collect CSS into one stylesheet (`css`; a
+  builtins (Node builds; a browser build refuses both). With `hostExports` (`HostExports`, `host-exports.ts`: an app's
+  host packages read where its hosts load them, `{ dir, conditions }`, as the page's base build resolves; CommonJS, an
+  `export *` of CommonJS and a package that doesn't bundle unknown), an ES import of a host package whose names are
+  known goes through a stub re-exporting them, so an import of a name it lacks fails the build (`No matching export in
+  "<package>" for import "<name>"`); a named import stays a property read of the package's `require`, a `require(…)`
+  stays plain. Without it no host package is checked. Browser builds collect CSS into one stylesheet (`css`; a
   `*.module.css` file scoped to its plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import
   esbuild's mapping, `composes` and escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an
   `@import`ed file plain CSS) and assets (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files
@@ -152,7 +153,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   than an hour (a crashed install's) are removed at the next one. A caller serializes an install into a root with that
   root's applies: an apply during it sees the claimed, still empty directory as a broken folder, which in a stacked
   root claims the name.
-- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache? }, ctx)` (`testing.ts`): the
+- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache?, hostExports? }, ctx)`
+  (`testing.ts`): the
   plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
   listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the
   folder above a scope folder `@scope` for a repository inside one; a `package.json` above it that can't be read fails
@@ -195,7 +197,9 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   Chord infers this from no path, and every other root is source; roots of one `stack` shadow by specificity (as
   `discoverPlugins`). A record that changed under a name (another copy wins it) drops the name's builds at that
   discovery, so no kind's first set pairs it with another copy's build. It starts the watcher and uses a plugin runtime.
-  A test harness passes `cache` (`FacetCache`): every facet build goes through it. **`select(found, ctx)`**
+  A test harness passes `cache` (`FacetCache`): every facet build goes through it. With `hostExports`, builds check ES
+  imports against the names the app's host packages export; a harness may share one `HostExports` across its process's
+  components. **`select(found, ctx)`**
   (ERNDL-1839), optional: after every discovery (each build, the first use, an install's) the app chooses among
   `found.plugins` (the merged discovery, read-only: `shadowed` and `problems` with `root`, `entry` and `claim` beside
   them), answering per Chord name `{ kind: "load", required }` or `{ kind: "exclude", reason }`; one it does not name
