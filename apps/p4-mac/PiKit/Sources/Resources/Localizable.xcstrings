@@ -169,10 +169,6 @@
       "comment": "Says on the window's cover why Pi didn't start: starting it ended without a reason from Pi",
       "extractionState": "manual"
     },
-    "Another app is at %@. It was left as it is.": {
-      "comment": "Says in the alert why Pi couldn't be moved to Applications: another app (not a copy of this one) has its name there; %@ is its path, as /Applications/Pi.app",
-      "extractionState": "manual"
-    },
     "This Mac": {
       "comment": "The source of the Pis on this Mac: the title of their section in the menus of Pis",
       "extractionState": "manual"
@@ -263,6 +259,10 @@
     },
     "Home": {
       "comment": "History menu: shows the Pi's home page, as the window shows it when switched to the Pi",
+      "extractionState": "manual"
+    },
+    "Another app named “%@” is already in %@. Move it to the Trash or rename it, then open Pi again.": {
+      "comment": "Says in the alert why Pi couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Pi), the second the folder's (as Applications)",
       "extractionState": "manual"
     }
   },

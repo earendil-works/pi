@@ -207,16 +207,26 @@ import Testing
 		(
 			.running(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory)),
 			"Quit the Pi in /Applications first."
-		),
-		(
-			.otherApp(URL(filePath: "/Applications/Pi.app", directoryHint: .isDirectory), bundleID: "com.earendil.pi"),
-			"Another app is at /Applications/Pi.app. It was left as it is."
-		),
+		)
 	]
 
 	@Test(arguments: reasons)
 	func aFailedMoveSaysItsReason(_ error: AppMoveError, _ reason: String) {
 		#expect(error.localizedDescription == reason)
+	}
+
+	// The owner's words (2026-12-15): what is in the way, named as the Finder shows it, and what to do.
+	@Test func anotherAppInTheWayIsNamedAsTheFinderShowsItWithWhatToDo() throws {
+		// p2's app: "Pi.app" in a folder "Applications", its extension hidden as the Finder hides an app's.
+		var p2 = fixture.destination.appending(path: "Pi.app", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: p2, withIntermediateDirectories: true)
+		var hidden = URLResourceValues()
+		hidden.hasHiddenExtension = true
+		try p2.setResourceValues(hidden)
+		#expect(
+			AppMoveError.otherApp(p2, bundleID: "com.earendil.pi").localizedDescription
+				== "Another app named “Pi” is already in Applications. Move it to the Trash or rename it, then open Pi again."
+		)
 	}
 }
 
