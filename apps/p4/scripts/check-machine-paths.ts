@@ -1,7 +1,7 @@
 // The machine-paths guard (`npm run check:machine-paths`, part of `npm run check`; a plugin's author runs it on their
 // own folders: `node <pi checkout>/apps/p4/scripts/check-machine-paths.ts <folder>...`): code that takes a machine's
 // path apart by the server's own rules, or mints a placed folder by hand, is how two spellings of one folder get
-// stored. It parses each file (TypeScript's own parser, `typescript/unstable/sync`: one project of the files, nothing
+// stored. It parses each file (TypeScript's own parser, `typescript/sync`: one project of the files, nothing
 // resolved) and matches syntax nodes, reporting per file and line:
 // - `node:path` (`path`, `posix`, `win32`) imported or re-exported, a type alone left out, in a file a plugin's page or
 //   worker facet loads (its contracts, `web.tsx`, `worker.ts` and what they import by relative path): a machine path
@@ -30,7 +30,7 @@ import {
 	type SourceFile,
 	SyntaxKind,
 	type TypeNode,
-} from "typescript/unstable/ast";
+} from "typescript/ast";
 import {
 	isAsExpression,
 	isCallExpression,
@@ -49,8 +49,19 @@ import {
 	isTemplateExpression,
 	isTypeAssertion,
 	isTypeReferenceNode,
-} from "typescript/unstable/ast/is";
-import { API } from "typescript/unstable/sync";
+} from "typescript/ast/is";
+import { serverFS } from "typescript/fs";
+import { API } from "typescript/sync";
+
+// The API takes every file system callback or a sentinel for it; the ones not served from memory read the disk.
+const OS_FILE_SYSTEM = {
+	directoryExists: serverFS.useOS,
+	getAccessibleEntries: serverFS.useOS,
+	realpath: serverFS.useOS,
+	stat: serverFS.useOS,
+	writeFile: serverFS.useOS,
+	removeFile: serverFS.useOS,
+} as const;
 
 /** One finding: where, which rule, the line. */
 type Finding = { readonly file: string; readonly line: number; readonly rule: string; readonly text: string };
@@ -122,12 +133,13 @@ function parsed<T>(files: readonly string[], check: (sourceOf: (file: string) =>
 	const api = new API({
 		cwd: FOLDERS[0]!,
 		fs: {
-			fileExists: (name) => (resolve(name) === config ? true : undefined),
-			readFile: (name) => (resolve(name) === config ? text : undefined),
+			...OS_FILE_SYSTEM,
+			fileExists: (name) => (resolve(name) === config ? true : serverFS.useOS),
+			readFile: (name) => (resolve(name) === config ? text : serverFS.useOS),
 		},
 	});
 	try {
-		const program = api.updateSnapshot({ openProjects: [config] }).getProject(config)!.program;
+		const program = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config)!.program;
 		return check((file) => program.getSourceFile(file));
 	} finally {
 		api.close();

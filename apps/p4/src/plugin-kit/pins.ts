@@ -9,7 +9,7 @@ export const TOOL_PINS = {
 	"@testing-library/user-event": "14.6.14",
 	"@types/node": "22.19.19",
 	jsdom: "31.0.1",
-	typescript: "7.0.2",
+	typescript: "7.1.1-rc",
 } as const;
 
 /** The Node the repository needs: p4's `engines.node`. */
