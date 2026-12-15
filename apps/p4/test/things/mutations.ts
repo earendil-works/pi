@@ -1836,7 +1836,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "plugins/things/add-thing.tsx",
 		find: "const blocked = make === undefined || action.pending || madeAlready;",
 		replace: "const blocked = make === undefined || madeAlready;",
-		tests: ["plugins/things/test/add-thing.test.ts"],
+		tests: ["plugins/things/test/make-sheet.stand-ins.test.tsx"],
 	},
 	// No rule for Make held after a make that succeeded (`madeAlready`): what it made opens in the same moment, the sheet
 	// going with it, so no test sees the gap.
@@ -2250,8 +2250,8 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "editable && row.rowHere ? { workspace, thing: thing ?? NO_THING, party: row.partyKey } : undefined,",
 		replace: "editable ? { workspace, thing: thing ?? NO_THING, party: row.partyKey } : undefined,",
-		tests: ["plugins/things/test/share-menu.test.ts"],
-		fails: 'data-pick-option="inherit"',
+		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		fails: "Use inherited needs a row here",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a row's shares is the World's per-thing Share decision",
@@ -2282,7 +2282,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "const target = row.opens ? targetOf(row.party, workspace) : undefined;",
 		replace: "const target = targetOf(row.party, workspace);",
-		tests: ["plugins/things/test/share-names.test.ts"],
+		tests: ["plugins/things/test/share-names.stand-ins.test.tsx"],
 		fails: "a guest of one thing opens no page",
 	},
 	{
@@ -2290,8 +2290,8 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: 'const offered = row.party.kind === "agent" ? roles.agents : roles.people;',
 		replace: "const offered = roles.people;",
-		tests: ["plugins/things/test/share-names.test.ts"],
-		fails: "p4-test-agent-kit.operator",
+		tests: ["plugins/things/test/share-names.stand-ins.test.tsx"],
+		fails: "the agents' Operator offered",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a phone's row is a 48 px target",
@@ -2314,7 +2314,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/add-people.tsx",
 		find: '{privacy === "stays" || picked === undefined ? null : (',
 		replace: "{true ? null : (",
-		tests: ["plugins/things/test/share-adding.test.ts"],
+		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
 		fails: "data-things-add-agent-private",
 	},
 	{
@@ -2354,7 +2354,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/invite-dialog.tsx",
 		find: "const listed = useManagedThings(workspace);",
 		replace: "const listed = useThings(workspace);",
-		tests: ["plugins/things/test/share-invite-target.test.ts"],
+		tests: ["plugins/things/test/share-invite-target.stand-ins.test.tsx"],
 		fails: "the Share-only thing is its own target, by name",
 	},
 	{
@@ -2362,7 +2362,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/invite-dialog.tsx",
 		find: '? { kind: "thing", thing: chosen }\n\t\t: undefined;',
 		replace: '? { kind: "thing", thing: chosen }\n\t\t: PLACE;',
-		tests: ["plugins/things/test/share-invite-target.test.ts"],
+		tests: ["plugins/things/test/share-invite-target.stand-ins.test.tsx"],
 		fails: "the gone target holds the link and its preview",
 	},
 	{
@@ -2370,7 +2370,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/add-people.tsx",
 		find: 'picked === undefined || people.kind !== "ready" || action.pending || privacy === "unknown"',
 		replace: 'picked === undefined || people.kind !== "ready" || action.pending',
-		tests: ["plugins/things/test/share-adding.test.ts"],
+		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
 		fails: "unknown Private: warned, Add waits",
 	},
 	{
@@ -2378,7 +2378,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/add-people.tsx",
 		find: 'if (held.kind === "loading") return children("unknown");',
 		replace: 'if (held.kind === "loading") return children("stays");',
-		tests: ["plugins/things/test/share-adding.test.ts"],
+		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
 		fails: "unknown Private: warned, Add waits",
 	},
 	{
@@ -2386,7 +2386,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/add-people.tsx",
 		find: 'if (info?.present === true && info.private) return children("stays");',
 		replace: "",
-		tests: ["plugins/things/test/share-adding.test.ts"],
+		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
 		fails: "no Private warning for a session Private already",
 	},
 	{
@@ -2402,7 +2402,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/invite-dialog.tsx",
 		find: "share === undefined || target === undefined ? undefined : { workspace, thing, role, group: group ?? NO_GROUP },",
 		replace: "share === undefined ? undefined : { workspace, thing, role, group: group ?? NO_GROUP },",
-		tests: ["plugins/things/test/share-invite-target.test.ts"],
+		tests: ["plugins/things/test/share-invite-target.stand-ins.test.tsx"],
 		fails: "previews asked: One's alone",
 	},
 	{
@@ -2410,8 +2410,8 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "return <>{from === undefined ? role : `",
 		replace: "return <>{true ? role : `",
-		tests: ["plugins/things/test/share-menu.test.ts"],
-		fails: "Editor · from Global",
+		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		fails: "Owner · from Global",
 	},
 	{
 		rule: "ERNDL-1503 step 3: the invite sheet holds the agents' machines for a session (page audit: InviteAgents)",
@@ -2434,8 +2434,8 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "const editable = share !== undefined && !row.owner;",
 		replace: "const editable = share !== undefined;",
-		tests: ["plugins/things/test/share-menu.test.ts"],
-		fails: "the owner's sheet has no Role pick",
+		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		fails: 'no [data-things-party-role="',
 	},
 	{
 		rule: "ERNDL-1503 step 3: Remove from here writes None",
