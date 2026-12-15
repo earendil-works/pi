@@ -4017,7 +4017,9 @@ Order: the server, then every running worker by the same rules, then the clients
     links, and each file is handed back to it by its real path, so modules are what they would be without links kept),
     the names of each directory outside its plugin's folder one of its files lies in (and of that directory's parent for
     an `index.*` file: `shared/foo.ts` beside `shared/foo/index.ts` changes what `../shared/foo` resolves to), and its
-    plugin folder's files, those three as the file watcher's layout showed them when the build started and still shows
+    plugin folder's files but its `test/` folder's (never part of a folder view; a build that read from it lists that
+    folder and every directory beneath it instead), those three as the file watcher's layout showed them when the build
+    started and still shows
     after a rescan of them at its end (its view). A part the start did not show (a directory not listed yet, a link not
     read yet) or that changed while the build ran counts as differing, also one that came back (a link switched and
     restored: the layout keeps each names set and each link target as one object until it changes, so the start and the

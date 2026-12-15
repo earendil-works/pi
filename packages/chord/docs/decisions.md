@@ -5068,8 +5068,9 @@ process the base the first of them built.
 - **Rejected:**
   - validating a kept base (the three rounds above);
   - a memo inside Chord for every app (no production gain);
-  - memoizing facets (the measurement above; later taken up across a test run's processes, with a validation the
-    watcher's record gives: decision "A facet build cache for test harnesses");
+  - memoizing facets (the measurement above; later taken up across a test run's processes, under the same contract
+    with a tripwire: decision "A facet build cache for test harnesses");
+
   - one process-wide production watcher as the validity (production's base tracking is restart-needed detection,
     which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code);
   - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
@@ -5523,8 +5524,10 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
     `exports` map, a preferred file appearing are the contract's).
   - **Never kept:** a failed build; a build that went through a link (the tripwire checks files, not the links on their
     way) or bundled a package (installed packages are not compared).
-  - **Failures stay the builder's:** a plugin folder gone answers its failed build; a kept file that holds no JSON is a
-    miss; the run's directory gone keeps nothing. A lookup never throws what the build would not.
+  - **Failures stay the builder's:** the cache's own file system failures are misses on a read (a listing, a kept
+    file gone, unreadable or holding no JSON, an input gone or unreadable: the build then reports its own failure) and
+    keep nothing on a write (the run's directory gone, never made again, or not writable): the build already made is
+    answered. A lookup never throws what the build would not; `buildFacet` itself is never wrapped or retried.
   - **Builds under way:** lookups of one key in one process wait for its build (bounded by their own contexts), then
     look again; processes of the run may build one facet at once, each writing its own file (written aside, then
     renamed). Each lookup gets its own object: a build's identity stays the watcher's (`#kept` by object).
@@ -5583,9 +5586,15 @@ Refines "One file watcher: changed is what differs from what runs".
     there concerns no tree, and its watches go. No build reads a plugin's tests. One that does (a fixture imported, a
     link there gone through) keeps nothing: that folder is watched from then on (for the watcher's life) and listed, and
     the build is made again, so its view holds what resolution saw there (a preferred file added, a link retargeted
-    mark it). The skip is set at the discovery that finds the plugin, before any of that discovery's builds takes its
-    view; the first scan, which discovery must follow, still lists them. Only `test/` folders: p4's, Herd's and
-    gamelab's plugins keep every `*.test.*` file in one.
+    mark it). Whether a build is made again is decided by what was skipped at its start, so two builds reading one
+    test folder at once both are; the folder itself a link counts. The skip is set at the discovery that finds the
+    plugin, before any of that discovery's builds takes its view; the first scan, which discovery must follow, still
+    lists them. Only `test/` folders: p4's, Herd's and gamelab's plugins keep every `*.test.*` file in one.
+  - **A test folder is never part of a folder view:** a record compares its plugin folder's files but its `test/`
+    folder's, watched or not, so one facet starting to read from it changes no other build's view. A build that read
+    from it compares it through listings instead: that folder and every directory beneath it, each watched alone, so a
+    file added or removed there marks its importers only. The cost is one watch and one listing per directory of an
+    imported test folder, paid only by a plugin whose code imports from its tests.
 - **Measured** (one process starting and closing six p4 test servers, Linux): 61,273 `lstat` and 3,022 `readdir`
   calls before, 25,678 and 1,433 after (per start about 10,200 and 500 before, 4,300 and 240 after; with the facet
   build cache on, about 8,600 `lstat` a start before and 3,600 after). A start now scans the tree once, then each built plugin's folder without

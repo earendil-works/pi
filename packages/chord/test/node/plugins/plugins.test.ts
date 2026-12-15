@@ -77,13 +77,15 @@ const reads = vi.hoisted(() => ({
 }));
 
 /**
- * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes); an lstat, stat or
+ * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes), `exhausted` makes it
+ * throw for want of watches (ENOSPC: watching stops, sweeps still see everything); an lstat, stat or
  * open of a path in `gates` waits until the test releases it (`statGate`); `touched` lists the paths every stat, lstat,
  * realpath, readdir, open and readFile named, `calls` each such call as `"<call> <path>"`; a call in `unavailable`
  * (`"<call> <path>"`, `"readFile /x/package.json"`) finds no descriptor (EMFILE).
  */
 const io = vi.hoisted(() => ({
 	deaf: false,
+	exhausted: false,
 	gates: new Map<string, { readonly entered: () => void; readonly wait: Promise<void> }>(),
 	touched: [] as string[],
 	calls: [] as string[],
@@ -94,8 +96,10 @@ vi.mock("node:fs", async (importOriginal) => {
 	const actual = await importOriginal<typeof Fs>();
 	return {
 		...actual,
-		watch: (...args: Parameters<typeof Fs.watch>) =>
-			io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args),
+		watch: (...args: Parameters<typeof Fs.watch>) => {
+			if (io.exhausted) throw Object.assign(new Error("test: no watches left"), { code: "ENOSPC" });
+			return io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args);
+		},
 	};
 });
 
@@ -4282,6 +4286,28 @@ describe("one scan for a start: rescans of parts, ignored names and test folders
 		}
 	});
 
+	it("marks a plugin whose copied file's folder went again after a build read it back, watching or not", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", { "worker.ts": reading("../lib/dir/n.ts") });
+		const lib = join(root, "lib");
+		const put = () => writeFiles(root, { "lib/dir/n.ts": 'export const v = "one";' });
+		await put();
+		io.exhausted = true;
+		const { plugins, dirty } = await started(root);
+		io.exhausted = false;
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(lib, { recursive: true });
+			expect(await dirty()).toEqual(["p"]);
+			await put();
+			expect((await plugins.build(["p"], context)).facets[0]?.kind).toBe("script");
+			await rm(lib, { recursive: true });
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
 	it("starts clean with a node_modules folder in a plugin: no scan names it", async () => {
 		const root = await realpath(await tempRoot());
 		await writePlugin(root, "p", { "worker.ts": "export default {};", "node_modules/lib/index.js": "1" });
@@ -4304,6 +4330,75 @@ describe("one scan for a start: rescans of parts, ignored names and test folders
 			expect(await dirty()).toEqual([]);
 			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
 			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("leaves a plugin's other facet clean when one of its facets starts reading from its test folder", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+			"server.ts": "export default {};",
+		});
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		try {
+			await plugins.scripts("server", context);
+			expect(await dirty()).toEqual([]);
+			await plugins.scripts("worker", context);
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a test folder that is a link itself, and marks it retargeted", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture.ts"),
+			"a/fixture.ts": 'export const v = "one";',
+			"b/fixture.ts": 'export const v = "two";',
+		});
+		symlinkSync("a", join(p, "test"), "dir");
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(join(p, "test"));
+			symlinkSync("b", join(p, "test"), "dir");
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with two plugins reading one test folder at once; an edit there marks its importers only", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "worker.ts": reading("../p/test/fixture") });
+		const q = await writePlugin(root, "q", { "worker.ts": "export default {};", "test/q.test.ts": "" });
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			// A file added to the test folder: a listing both importers compare (`b` an index file's parent), `q` none.
+			await writeFile(join(p, "test", "notes.md"), "");
+			expect(await dirty()).toEqual(["b", "p"]);
+			await rm(join(p, "test", "notes.md"));
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture", "index.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["b", "p"]);
+			await writeFile(join(p, "test", "fixture", "index.ts"), 'export const v = "one";');
+			await writeFile(join(q, "test", "q.test.ts"), "edited");
+			expect(await dirty()).toEqual([]);
 		} finally {
 			plugins.close();
 		}

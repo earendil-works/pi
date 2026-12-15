@@ -219,7 +219,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   (every link of a chain, a directory's too, from the path esbuild selected: `preserveSymlinks`, each file handed back
   by its real path), the listing of each directory outside its plugin's folder one of its files lies in (and of that
   directory's parent for an `index.*` file: `shared/foo.ts` added beside `shared/foo/index.ts` changes what
-  `../shared/foo` resolves to), and its plugin folder's files, those three (its view, `BuildView`) as the file watcher's
+  `../shared/foo` resolves to), and its plugin folder's files but its `test/` folder's (a test folder is never part of a
+  folder view: a build that read from it compares it through listings, that folder and every directory beneath it),
+  those three (its view, `BuildView`) as the file watcher's
   layout stood when the build started (after the trees' first scans and its folder's first listing) and still stands
   after a rescan of them at its end (`PluginWatcher.built`): a part the start did not show, or that changed while the
   build ran (also one that came back: the layout's names sets and link targets compare by identity), counts as
