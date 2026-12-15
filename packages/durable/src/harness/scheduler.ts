@@ -47,7 +47,7 @@ import type {
 } from "../types.ts";
 import { agentHooks, DEFAULT_RESTART_LIMIT } from "./agent.ts";
 import { advanceRange, type ContextRange, rangeEntry, readContextFrom } from "./context.ts";
-import type { WithdrawnInput } from "./inbox.ts";
+import { type QueuedInput, type WithdrawnInput, withdrawnInput } from "./inbox.ts";
 import { providerSessionsByRuntime } from "./provider.ts";
 import { DURABLE_TELEMETRY_SCHEMA } from "./telemetry.ts";
 import type {
@@ -260,8 +260,11 @@ export type TaskSchedulerOptions = {
 	readonly gated: (record: AnyTaskRecord) => boolean;
 	/** Harness cleanup staged in the commit that makes an outcome the scheduler wrote itself terminal. */
 	readonly settleOutcome: (tx: Transaction, record: AnyTaskRecord, outcome: SchedulerOutcome) => Promise<void>;
-	/** Withdraw a conversation's queued inputs, for conversation abort and abort cascades. */
-	readonly withdrawInputs: (tx: Transaction, conversationId: ConversationId) => Promise<readonly WithdrawnInput[]>;
+	/**
+	 * Withdraw a conversation's queued inputs, for conversation abort and abort cascades; answers the removed items as
+	 * drafts of `tx` (only the abort keeps them: it copies them).
+	 */
+	readonly withdrawInputs: (tx: Transaction, conversationId: ConversationId) => Promise<readonly QueuedInput[]>;
 	/** Invocation-bound handle of an existing conversation, for task runtimes and tools. */
 	readonly conversation: (
 		id: ConversationId,
@@ -722,8 +725,9 @@ export class TaskScheduler {
 			}
 			const withdrawn: WithdrawnInput[] = [];
 			for (const id of queued) {
-				if (this.#inScope({ kind: "conversation", conversation: id }, scope, background) === true)
-					withdrawn.push(...(await this.#withdrawInputs(tx, id)));
+				if (this.#inScope({ kind: "conversation", conversation: id }, scope, background) !== true) continue;
+				// Copied out of the commit's drafts: the abort answers them after it.
+				for (const item of await this.#withdrawInputs(tx, id)) withdrawn.push(withdrawnInput(item, id));
 			}
 			return { reached, withdrawn };
 		}, context);

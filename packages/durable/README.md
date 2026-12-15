@@ -916,7 +916,7 @@ A fork sees its parent's entries up to `entryId` and continues independently. It
 
 ## Abort and Subagents
 
-`await root.abort(context)` stops a conversation: queued inputs are withdrawn (queued writes stay, and so do inputs submitted with `onAbort: "keep"`), every task of its current work is aborted, and the call resolves once the conversation is idle, with the inputs it withdrew (`{ withdrawn }`, each its `pi.inbox` item with its conversation). They are decided in the commit that marks the run, so a host can hand each back to its sender without missing one that arrived while it prepared the abort.
+`await root.abort(context)` stops a conversation: queued inputs are withdrawn (queued writes stay, and so do inputs submitted with `onAbort: "keep"`), every task of its current work is aborted, and the call resolves once the conversation is idle, with the inputs it withdrew (`ConversationAbortResult`, `{ withdrawn }`, each its `pi.inbox` item with its conversation). They are decided in the commit that marks the run, so a host can hand each back to its sender without missing one that arrived while it prepared the abort.
 
 A conversation can be **owned** by a task. A subagent tool creates its child inside `api.commit()` with `ownership: { kind: "task", taskId: api.taskId }`, then drives it through `api.conversation(id)`:
 

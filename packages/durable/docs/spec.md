@@ -764,10 +764,7 @@ interface Conversation {
    * `{ background: true }` also aborts background work under the conversation (section 5.4). Resolves with the
    * queued inputs it withdrew.
    */
-  abort(
-    context: Context,
-    options?: { readonly background?: boolean },
-  ): Promise<{ readonly withdrawn: readonly WithdrawnInput[] }>;
+  abort(context: Context, options?: { readonly background?: boolean }): Promise<ConversationAbortResult>;
   waitForIdle(context: Context): Promise<void>;
   /** The structural view (section 9.3) as a watch; `window` bounds its entries. */
   watch(context: Context, window?: ConversationWindow): Promise<ConversationWatch>;
@@ -2549,7 +2546,7 @@ background flag reaches when the operation is admitted and withdraws the queued
 inputs of every conversation it reaches. It then waits until every task it
 marked is terminal and the conversation is ordinarily idle; background work
 created afterwards is neither marked nor awaited. It resolves with the inputs it
-withdrew (`withdrawn`; inputs kept with `onAbort: "keep"` are not among them),
+withdrew (`ConversationAbortResult`'s `withdrawn`; inputs kept with `onAbort: "keep"` are not among them),
 each its `pi.inbox` item (mode, content, entry) with its conversation, in ID
 order per conversation: the withdrawal and the marks are one
 commit, so a host that hands withdrawn inputs back to their senders misses none
@@ -3121,6 +3118,9 @@ type InboxState = { items: InboxItem[] };
 
 /** A queued input `Conversation.abort()` withdrew, with its conversation. */
 type WithdrawnInput = Exclude<InboxItem, { mode: "write" }> & { readonly conversationId: ConversationId };
+
+/** What `Conversation.abort()` resolves with: the queued inputs it withdrew in its commit. */
+type ConversationAbortResult = { readonly withdrawn: readonly WithdrawnInput[] };
 ```
 
 | field | value |
@@ -4016,7 +4016,7 @@ interface ConversationHandle {
    * appended entries carry the task's `byTaskId`. Rejects once the invocation is aborted or ended.
    */
   admit(tx: Tx, submission: SubmissionDraft): Promise<SubmissionId>;
-  abort(context: Context): Promise<{ readonly withdrawn: readonly WithdrawnInput[] }>;
+  abort(context: Context): Promise<ConversationAbortResult>;
   waitForIdle(context: Context): Promise<void>;
 }
 
