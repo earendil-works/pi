@@ -72,7 +72,10 @@ Commit small, by explicit paths (docs/process.md).
 
    The server, every running worker and the pages reload the changed plugins; running calls finish on the old code;
    tables stay. A plugin whose new code fails keeps its old code: the failure shows on the Plugins page and in the
-   apply's lines, and nothing else is hurt. Fix and apply again.
+   apply's lines, and nothing else is hurt. Fix and apply again. The apply only publishes the pages' new scripts: the
+   pages load them after it answered, so a web facet that builds but throws in the page (`failed to load in a page:
+   …`) shows on the Plugins page and in the server's log as soon as the owner's page reports it, and in the next
+   apply's `web` line.
 3. **Restart for a base change.** The base is what the server's, the workers' and the page's bases read: `src/` (the
    `/v1*` entry points and the things layer among it) and Chord, never a plugin's file (a built-in's contract is
    bundled into the plugins that import it) ([base.md](base.md), "Apply and restart"). An apply changes none of it and

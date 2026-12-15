@@ -71,10 +71,13 @@ function applyTool(session: SessionId) {
 	return defineTool({
 		name: APPLY_TOOL,
 		description:
-			"Builds the plugins whose files changed and loads them everywhere they run (the server, every session's " +
-			'worker, this one too, and the open pages), as `p4 apply` does. Answers `{ kind: "applied", plugins, ' +
-			"record }`: the plugins it added, changed or removed, and the apply's record (each step's hosts, what failed " +
-			"there with Chord's `file:line:column: text` lines, the step that stopped it, and `restartNeeded`: the files " +
+			"Builds the plugins whose files changed and loads them on the server and in every session's worker (this " +
+			"one too), as `p4 apply` does; the pages get the new web scripts published and load them after this call " +
+			"answers, so a web facet that builds but fails to load in a page shows in the next apply's web step (and on " +
+			'the Plugins page and in the server log). Answers `{ kind: "applied", plugins, record }`: the plugins it ' +
+			"added, changed or removed, and the apply's record (each step's hosts, what failed there with Chord's " +
+			"`file:line:column: text` lines or a page's `failed to load in a page: …`, the step that stopped it, and " +
+			"`restartNeeded`: the files " +
 			`of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}). An apply that reloads the ` +
 			'control plugin\'s own server code may answer only `{ kind: "replaced" }`: the object answering it was ' +
 			"replaced; check the Plugins page for the latest record and pending changes. Needs Work on This device.",

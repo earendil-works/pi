@@ -54,6 +54,7 @@ import {
 	type EpochMs,
 	epochNow,
 	epochOf,
+	type FailedPlugin,
 	type FolderPath,
 	type PluginPath,
 	reportError,
@@ -98,6 +99,7 @@ import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./in
 import { SignInLinks } from "./links.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
+import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import thingsServerFacet from "./things/server.ts";
@@ -167,6 +169,8 @@ export type ServerError =
 	| { readonly kind: "plugins"; readonly error: PluginsError }
 	/** A plugin of a root that is not required failed at the start (its build, evaluation or setup): left out. */
 	| { readonly kind: "plugin_failed"; readonly error: PluginFailure }
+	/** A plugin's web facet failed to load in an owner's page (its script threw there): once per new failure. */
+	| { readonly kind: "web_plugin_failed"; readonly error: FailedPlugin }
 	/** A base did not build (the page's) or scan (the server's, the workers'): not compared until it does. */
 	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown }
 	/** The last apply's record could not be read at the start (taken as none) or written after an apply. */
@@ -438,6 +442,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ name: "chord.web", facet: web.facet },
 			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
 			{ name: "pi.server", facet: serverCoreFacet(runtime) },
+			{
+				name: "pi.page-plugins",
+				facet: pagePluginsFacet(failures, (error) => options.onError({ kind: "web_plugin_failed", error })),
+			},
 			{ name: "pi.things", facet: thingsServerFacet },
 			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),

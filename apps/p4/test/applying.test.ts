@@ -1,7 +1,8 @@
 // The base's one apply path (`src/applying.ts`), over a stand-in of Chord's apply that runs the steps it is given in
 // order and stops at an aborted context, as Chord's does: each apply is recorded with the next number, its hosts'
 // outcomes as lines, the server's and the page's steps' reports taken as those hosts' complete failures (a worker's
-// never edited here; the same lists again publish nothing); a requester aborted before the rollout's first step builds
+// never edited here; the same lists again publish nothing), the page's step's record listing the load failures the
+// owner's pages reported but those of the plugins it published anew; a requester aborted before the rollout's first step builds
 // nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its end under
 // the server's own context and is recorded; the server's close ends it; an apply in flight says what it waits on (a
 // rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the scan's
@@ -287,6 +288,51 @@ describe("the one apply path", () => {
 			{ host: { kind: "server" }, failed: [] },
 			{ host: { kind: "web" }, failed: [] },
 		]);
+	});
+
+	it("lists the load failures the owner's pages reported in the page's step, dropping those of the plugins it published", async () => {
+		failures.webStarted([]);
+		failures.pageFailed([
+			{ plugin: ids.pluginPath("d"), lines: ["failed to load in a page: d is broken"] },
+			{ plugin: ids.pluginPath("e"), lines: ["failed to load in a page: e is broken"] },
+		]);
+		const path = new Applying(
+			{
+				plugins: chordApply(Promise.resolve()),
+				bases: INSTALLED_BASES,
+				steps: () => ({
+					server: step("server", "server", report([])),
+					workers: step("workers", "s1", report([])),
+					// `e` published anew: the pages load its new script and report it again if it fails.
+					web: step("web", "web", report(["e"], ["c"])),
+				}),
+				records,
+				failures,
+				onWaiting: () => {},
+			},
+			own.context,
+		);
+		const { record } = await path.apply(context);
+		assert.deepEqual(record.steps.at(-1), {
+			name: "web",
+			hosts: [
+				{
+					kind: "reloaded",
+					host: "web",
+					failed: [
+						{ plugin: "c", lines: ["c.tsx:1:2: broken"] },
+						{ plugin: "d", lines: ["failed to load in a page: d is broken"] },
+					],
+				},
+			],
+		});
+		assert.deepEqual(
+			failures.followed.value.map(({ host, failed }) => ({ host, plugins: failed.map(({ plugin }) => plugin) })),
+			[
+				{ host: { kind: "server" }, plugins: [] },
+				{ host: { kind: "web" }, plugins: ["c", "d"] },
+			],
+		);
 	});
 
 	it("publishes no failures for an apply whose base steps report the lists their hosts have", async () => {

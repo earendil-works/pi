@@ -8,7 +8,9 @@
 // that hung up, leaves a whole rollout and its record.
 //
 // The server's and the page's steps report their hosts' complete failure lists by step, never by a host's name, which a
-// session may share; the apply path edits no other host's failures. While the page's base build runs past its deadline
+// session may share; the apply path edits no other host's failures. The page's step publishes scripts and runs none:
+// what failed to load in the owner's pages (reported since, and not cleared by this step) is added to its host's
+// failures in the record, so `p4 apply` and the agents' tool say it. While the page's base build runs past its deadline
 // (`Bases.pageLate`), the page's step fails its host without waiting, so no apply queues behind it. What an apply in
 // flight waits on is told every minute (`onWaiting`), so a stuck apply says where it is.
 
@@ -20,12 +22,19 @@ import {
 	withoutAbortSignal,
 } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, Plugins, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
-import { type AppliedHost, type ApplyRecord, type BaseComparison, type EpochMs, epochNow } from "@earendil-works/p4/v1";
+import {
+	type AppliedHost,
+	type ApplyRecord,
+	type BaseComparison,
+	type EpochMs,
+	epochNow,
+	type FailedPlugin,
+} from "@earendil-works/p4/v1";
 import type { ApplyResult } from "@earendil-works/p4/v1/server";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
 import { failedPlugins, linesOf } from "./failure-lines.ts";
-import type { BaseHost, PluginFailures } from "./plugin-failures.ts";
+import type { PluginFailures } from "./plugin-failures.ts";
 
 /** What the apply path works with. */
 export type ApplyingOptions = {
@@ -94,7 +103,7 @@ export class Applying {
 			reload: (built, context) => {
 				run.started();
 				waits("rollout: server");
-				return this.#baseStep(steps.server, "server", built, context);
+				return this.#serverStep(steps.server, built, context);
 			},
 		};
 		const workers: RolloutStep = {
@@ -114,14 +123,14 @@ export class Applying {
 				const late = bases.pageLate();
 				if (late !== undefined)
 					return { hosts: [{ kind: "failed", host: steps.web.name, error: new Error(late) }] };
-				return this.#baseStep(steps.web, "web", built, context);
+				return this.#webStep(steps.web, built, context);
 			},
 		};
 		const recorded = (async () => {
 			try {
 				waits("building");
 				const applied = await plugins.apply([server, workers, web], run.context);
-				return { ...applied, comparison, record: this.#record(applied, comparison) };
+				return { ...applied, comparison, record: this.#record(applied, comparison, web.name) };
 			} finally {
 				run.release();
 				done();
@@ -132,25 +141,43 @@ export class Applying {
 		return awaitWithContext(recorded, requester);
 	}
 
-	/**
-	 * Runs base step `step` (the server's or the page's: the step, not a host's name, says which base host it reloads)
-	 * and takes each reload's report, the host's complete list of failing plugins, as that host's current failures.
-	 */
-	async #baseStep(step: RolloutStep, host: BaseHost, built: Built, context: Context) {
+	/** Runs the server's step and takes each reload's report, its complete list of failing plugins, as its failures. */
+	async #serverStep(step: RolloutStep, built: Built, context: Context) {
 		const reloaded = await step.reload(built, context);
 		for (const each of reloaded.hosts) {
-			if (each.kind === "reloaded") this.#options.failures.baseReported(host, failedPlugins(each.report.failed));
+			if (each.kind === "reloaded") this.#options.failures.serverReported(failedPlugins(each.report.failed));
 		}
 		return reloaded;
 	}
 
-	/** Records `applied` with `comparison` as the next apply: its number, then the record and its file. */
-	#record(applied: AppliedChanges, comparison: BaseComparison): ApplyRecord {
-		const { records } = this.#options;
+	/**
+	 * Runs the page's step and takes each publication's report as the page's build failures, the plugins it published
+	 * anew dropping their load failures (`PluginFailures.webReported`).
+	 */
+	async #webStep(step: RolloutStep, built: Built, context: Context) {
+		const reloaded = await step.reload(built, context);
+		for (const each of reloaded.hosts) {
+			if (each.kind !== "reloaded") continue;
+			const { added, changed, removed } = each.report.plugins;
+			this.#options.failures.webReported(failedPlugins(each.report.failed), [...added, ...changed, ...removed]);
+		}
+		return reloaded;
+	}
+
+	/**
+	 * Records `applied` with `comparison` as the next apply: its number, then the record and its file. The page's step
+	 * (`web`, its name) lists the load failures the owner's pages reported beside its build failures.
+	 */
+	#record(applied: AppliedChanges, comparison: BaseComparison, web: string): ApplyRecord {
+		const { records, failures } = this.#options;
+		const loads = failures.webLoads();
 		const record: ApplyRecord = {
 			seq: records.next(),
 			appliedAt: epochNow(),
-			steps: applied.steps.map(({ name, hosts }) => ({ name, hosts: hosts.map(appliedHost) })),
+			steps: applied.steps.map(({ name, hosts }) => ({
+				name,
+				hosts: hosts.map((host) => appliedHost(host, name === web ? loads : [])),
+			})),
 			stopped:
 				applied.stopped === undefined
 					? null
@@ -163,11 +190,11 @@ export class Applying {
 	}
 }
 
-/** One host's outcome as the record keeps it: plain data, errors as their lines. */
-function appliedHost(host: RolloutHost): AppliedHost {
+/** One host's outcome as the record keeps it: plain data, errors as their lines, `more` failures after its report's. */
+function appliedHost(host: RolloutHost, more: readonly FailedPlugin[]): AppliedHost {
 	switch (host.kind) {
 		case "reloaded":
-			return { kind: "reloaded", host: host.host, failed: failedPlugins(host.report.failed) };
+			return { kind: "reloaded", host: host.host, failed: [...failedPlugins(host.report.failed), ...more] };
 		case "stopped":
 			return { kind: "stopped", host: host.host };
 		case "failed":
