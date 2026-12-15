@@ -86,8 +86,9 @@ export class BackupUploader {
 			...(options.intervalMs === undefined ? {} : { intervalMs: options.intervalMs }),
 			...(options.urgentMs === undefined ? {} : { urgentMs: options.urgentMs }),
 		});
-		// Whatever the store holds that the target does not (commits from before a restart), soon.
-		this.#scheduler.notify(false);
+		// Whatever the store holds that the target does not (commits from before a restart, or all of it for a target just
+		// chosen or backup just turned on) goes at once, as an urgent commit does: the person sees it synced, not 5 s later.
+		this.#scheduler.notify(true);
 	}
 
 	/** The store committed; `urgent` for what should leave the machine soon (`isUrgentCommit`). */

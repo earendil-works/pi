@@ -296,7 +296,8 @@ describe("the session's uploads", () => {
 		});
 	});
 
-	// Waits out the ordinary flush (5 s, Chord's `FlushScheduler`) twice: a slow case, every gate runs it in a lane of its own.
+	// Waits out the ordinary flush (5 s, Chord's `FlushScheduler`) for its second commit: a slow case, every gate runs it
+	// in a lane of its own.
 	it("upload a commit made while running, within the ordinary flush (slow)", async () => {
 		await withWorkerFacet(async (t) => {
 			const { dir, store } = (await t.host.registry(WorkerRuntime, context)).value;
