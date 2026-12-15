@@ -327,6 +327,8 @@ describe("the entry points", () => {
 			"abortWhenLost",
 			"acceptHostKey",
 			"admitOwner",
+			"applyDeltaImmutable",
+			"assertDeltaOp",
 			"attachTerminal",
 			"callerKey",
 			"callerOf",
