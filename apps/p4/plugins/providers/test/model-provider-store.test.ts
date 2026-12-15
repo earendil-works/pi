@@ -414,7 +414,11 @@ describe("refreshing", () => {
 			await written.promise;
 			assert.ok(storedProvider(s.w, thing)?.holder);
 			assert.deepEqual((await rowOf(thing))?.models, ["small"]);
-			await s.w.crash(context);
+			// The crash closes the store at once; the rotation's delivery, let go then, finds it closed: the delivery is
+			// lost, and the call ends before the host's close drains it (held, it would wait out the drain's bound).
+			const crashed = s.w.crash(context);
+			deliver.resolve();
+			await crashed;
 			await first;
 			s = await s.restart();
 			store = await s.host.get(ModelProviderStore, {}, context);
