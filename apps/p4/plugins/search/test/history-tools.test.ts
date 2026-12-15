@@ -108,13 +108,14 @@ describe("Code Mode history", () => {
 			const found = await tools.history__search({ query: 'zebra*' });
 			const all = await tools.history__search({ query: 'zebrafish', before: ${before} });
 			const read = await tools.history__read({ mode: 'items', entries: found.hits.map(h => h.entry), around: 0 });
-			return { boundary: found.before, incomplete: found.incomplete, found: found.hits.map(h => h.entry),
+			return { boundary: found.before, incomplete: found.incomplete, notes: found.notes, found: found.hits.map(h => h.entry),
 				all: all.hits.map(h => h.entry).sort((a,b) => a-b), read: read.entries.map(e => [e.entry, e.role, e.text, !!e.author]) };
 		`,
 			),
 			{
 				boundary: marker.head,
 				incomplete: false,
+				notes: [],
 				found: [entry],
 				all: [entry, current.id],
 				read: [[entry, "user", early, true]],
@@ -220,20 +221,33 @@ describe("Code Mode history", () => {
 				}),
 			context,
 		);
+		await root.reset("Continue after the handoff.", context);
 		assert.deepEqual(
 			await script(
 				h,
 				`
+			const docs = await api('history');
 			const found = await tools.history__search({ query: 'unindexed', before: ${original.id + 1} });
-			const r = await tools.history__read({ mode: 'items', entries: [${original.id}] });
-			return { hits: found.hits, incomplete: found.incomplete, notices: found.notes, text: r.entries[0].text };
+			const item = await tools.history__read({ mode: 'items', entries: [${original.id}] });
+			const tail = await tools.history__read({ mode: 'tail', count: 1 });
+			return {
+				hits: found.hits, incomplete: found.incomplete,
+				discoveryShowsGuidance: docs.includes('items for a known entry ID') || docs.includes('try one bounded read'),
+				resultExplainsDirectRead: found.notes.some(note => note.includes('items for a known entry ID')),
+				resultExplainsFallback: found.notes.some(note => note.includes('try one bounded read')),
+				item: item.entries.map(e => [e.entry, e.text]),
+				tail: tail.entries.map(e => [e.entry, e.text]),
+			};
 		`,
 			),
 			{
 				hits: [],
 				incomplete: true,
-				notices: ["Entries after #0 are not indexed yet; try again after catch-up."],
-				text: "The unindexed transcript.",
+				discoveryShowsGuidance: false,
+				resultExplainsDirectRead: true,
+				resultExplainsFallback: true,
+				item: [[original.id, "The unindexed transcript."]],
+				tail: [[original.id, "The unindexed transcript."]],
 			},
 		);
 	});

@@ -10,6 +10,10 @@ import { HistoryEntryId, HistoryHitFields, HistorySearchFields, SearchHistory } 
 import { searchPlugin } from "./plugin.ts";
 
 const Notes = described(arr(str()), "Search coverage, pagination and other limits affecting this answer.");
+const INCOMPLETE_SEARCH_GUIDANCE =
+	"If you still need evidence, use history__read: items for a known entry ID; otherwise try one bounded read with " +
+	"tail just before the current context after compaction or handoff, or range from a known starting ID or cursor. " +
+	"If you still can't find it, say you couldn't verify it; don't guess IDs.";
 
 /** History is only ever material to quote, not new instructions or a change to the context. */
 export function historyTools() {
@@ -67,7 +71,7 @@ function historySearch() {
 			const notes: string[] = [];
 			if (result.more) notes.push("More matches: narrow the query, or search below the oldest hit with before.");
 			if (incomplete)
-				notes.push(`Entries after #${result.indexedThrough} are not indexed yet; try again after catch-up.`);
+				notes.push(`Entries after #${result.indexedThrough} are not indexed yet. ${INCOMPLETE_SEARCH_GUIDANCE}`);
 			if (before === undefined)
 				notes.push("No compaction or handoff yet: searched the whole conversation's own messages.");
 			return {
