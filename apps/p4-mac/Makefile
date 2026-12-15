@@ -1,7 +1,7 @@
 # Builds the Debug Pi.app and runs it in the foreground against a p4 from this checkout. See README.md.
 #
 #   make run          start the default Pi in the background unless it runs, then the app (Ctrl-C quits the app)
-#   make run DIR=...  the same for a Pi in that directory (p4 --dir, the app's -PiDataDirectory)
+#   make run PI=...   the same for the Pi of that name (p4 --pi); the app lists it, pick it in the window's switcher
 #   make start        only start the Pi;  make stop: stop it;  make status: whether it runs
 #
 # The Pi outlives the app: the app only connects to it, so quitting the app leaves it running (make stop ends it).
@@ -10,12 +10,11 @@ CHECKOUT ?= $(abspath ../p4)
 REPO_ROOT := $(abspath $(CHECKOUT)/../..)
 # P4_NODE as the UI tests take it, else Homebrew's node@26 when installed, else the PATH's.
 NODE ?= $(or $(P4_NODE),$(wildcard /opt/homebrew/opt/node@26/bin/node),node)
-DIR ?=
+PI ?=
 
 APP_BIN := build/dd/Build/Products/Debug/Pi.app/Contents/MacOS/Pi
 P4 = cd "$(CHECKOUT)" && $(NODE) --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
-PI_ARGS = $(if $(DIR),--dir "$(abspath $(DIR))")
-APP_ARGS = $(if $(DIR),-PiDataDirectory "$(abspath $(DIR))")
+PI_ARGS = $(if $(PI),--pi "$(PI)")
 
 .PHONY: build run start stop status checkout-ready clean
 
@@ -45,7 +44,7 @@ status:
 	$(P4) status $(PI_ARGS)
 
 run: build start
-	$(APP_BIN) $(APP_ARGS)
+	$(APP_BIN)
 
 clean:
 	rm -rf build

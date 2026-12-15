@@ -19,9 +19,10 @@ open build/dd/Build/Products/Debug/Pi.app
 ```
 
 Or `make run`: it builds the app, starts the default Pi from this checkout unless it runs and runs the app in the
-foreground; `make stop` stops the Pi. Or `open Pi.xcodeproj` and run. A new window shows the default Pi (its data
-directory `~/Library/Application Support/Pi/Pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`;
-no variable moves it); the window's switcher, File › New Window for Pi and the Dock's menu list this Mac's other Pis, as
+foreground; `make run PI=<name>` starts the Pi of that name instead, which the window's switcher lists; `make stop`
+stops the Pi. Or `open Pi.xcodeproj` and run. A new window shows the default Pi (its data directory
+`~/Library/Application Support/Pi/Pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no
+variable moves it); the window's switcher, File › New Window for Pi and the Dock's menu list this Mac's other Pis, as
 `p4 list --json` gives them ("Several Pis", below). To show the Pis of another home, launch the app with
 `CFFIXED_USER_HOME=<home>`: every p4 the app runs gets its home folder as `HOME`. A Debug build carries no runtime and
 starts no Pi: while none answers, it waits, and its window says to start one with `p4`. It lists the Pis with its
