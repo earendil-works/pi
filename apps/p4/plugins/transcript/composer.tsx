@@ -33,7 +33,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { Attachers, type PartsReport, useAttachParts } from "./attachers.tsx";
+import { Attachers, PARTS_LOADING, type PartsReport, useAttachParts } from "./attachers.tsx";
 import { useChipScopes } from "./chip-scopes.ts";
 import {
 	ChipPlaceContext,
@@ -64,10 +64,13 @@ import { SendMenu } from "./send-menu.tsx";
 import { MessageSuggestions, type TriggerNamed } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
 import { UploadNotices } from "./upload-notices.tsx";
-import { type AttachThrough, type DraftUploads, useDraftUploads } from "./uploads.ts";
+import { type AttachPartNow, type DraftUploads, useDraftUploads } from "./uploads.ts";
 
 /** The slots a composer takes unless its placing view picks (`ComposerProps.slots`): all of them. */
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "suggestions", "attach"];
+
+/** Where no `attach` part is (the slot dropped): no part attaches. */
+const NOWHERE: AttachPartNow = () => undefined;
 
 /** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
@@ -209,15 +212,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// Outside a session, files are held until a send makes one, while any `attach` part could take them there.
 	const holding = attaching && props.where.session === undefined;
 	const attachParts = useAttachParts();
-	// How files attach here: the `attach` parts' report while the slot is taken in a session (none: the composer takes
-	// no files; the slot dropped, its parts' last report goes with them).
-	const [reported, setAttach] = useState<AttachThrough>();
-	const onReport = useCallback(
-		(report: PartsReport) =>
-			setAttach(report.kind === "attach" ? { part: report.part, attach: report.attach } : undefined),
-		[],
-	);
-	const attach = attaching && !holding ? reported : undefined;
+	// How files attach here: the `attach` parts' report while the slot is taken in a session (none attaching: the
+	// composer takes no files; the slot dropped, its parts' last report goes with them).
+	const [reported, onReport] = useState<PartsReport>(PARTS_LOADING);
+	const report = attaching && !holding ? reported : undefined;
+	const attach = report?.kind === "attach" ? report : undefined;
 	const attachable = holding ? attachParts.length > 0 : attach !== undefined;
 	const onAttach = useCallback(
 		(files: File[], details: ComposerAttachDetails<MessageChip>) => {
@@ -227,12 +226,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		[attach, holding, uploads],
 	);
 	// The failures' Retry: held files go again with a send of the draft; else every failed upload again, through the
-	// part attaching now if it is the one each went through (its current code); one whose part left, or another in its
-	// place, retries nothing and says so.
+	// part it went through (its current code); one whose part loads stays as it was; one whose part left, or another
+	// plugin's in its place, retries nothing and says so.
 	const retry = useCallback(() => {
 		if (holding) actions.current?.submit();
-		else uploads.retry(attach, t("retryGone"));
-	}, [holding, uploads, attach, t]);
+		else uploads.retry(report?.now ?? NOWHERE, t("retryGone"));
+	}, [holding, uploads, report, t]);
 	useImperativeHandle(
 		props.ref,
 		() => ({
@@ -372,7 +371,6 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			uploads,
 			attaching,
 			holding,
-			onReport,
 			retry,
 		],
 	);
