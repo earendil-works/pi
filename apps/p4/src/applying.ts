@@ -1,6 +1,11 @@
 // The base's one apply path (target §2, §21): `p4 apply`, `ControlPlugins`' `apply()` and an agent's shell call it.
-// The record's number comes next in rollout order: Chord starts an apply only after the previous one settled, and no
-// rollout ends without I/O, so an earlier apply's record is always taken first.
+// The records follow rollout order: Chord rolls applies out in the order they are called, but an apply's answer may
+// still wait for its base files' comparison when the next one's rollout ends; an apply records once the one called
+// before it recorded (or ended without a record), so a record's number comes next in rollout order.
+//
+// Each apply compares the base files' code once (`ObservedPlugins.changedBaseNow`, which the restart marks show): in
+// its page step, whose guard reads it, else once its rollout ended (a rollout stopped or failed before that step); the
+// record's `restartNeeded` is that comparison, so the guard and the answer never disagree.
 //
 // The record outlives whoever asked: the requester's abort counts only until the rollout's first step starts (before
 // it, the apply builds nothing); from then on the rollout runs under the server's own context to its end and is
@@ -75,6 +80,8 @@ export class Applying {
 	readonly #own: Context;
 	/** What the apply in flight waits on now; `undefined` with none. */
 	#waiting: ApplyWaiting | undefined;
+	/** Settles once the last apply called recorded (or ended without a record): the next records after it. */
+	#recordTurn: Promise<void> = Promise.resolve();
 
 	/** What the apply in flight waits on now (the server's status says it); `undefined` with none. */
 	get waiting(): ApplyWaiting | undefined {
@@ -124,6 +131,8 @@ export class Applying {
 				return steps.workers.reload(built, context);
 			},
 		};
+		/** This apply's one comparison of the base files' code, once its page step made it. */
+		let compared: readonly string[] | undefined;
 		const web: RolloutStep = {
 			...steps.web,
 			reload: async (built, context) => {
@@ -136,8 +145,8 @@ export class Applying {
 					return { hosts: [{ kind: "failed", host: steps.web.name, error: new Error(late) }] };
 				// Scripts built against base code the pages don't run yet would fail there (a name their `/v1` lacks):
 				// the pages keep their set, Chord keeps its plugins dirty, the first apply after the restart publishes it.
-				const changed = await plugins.changedBaseNow();
-				const held = bases.pageRead(changed);
+				compared = await plugins.changedBaseNow();
+				const held = bases.pageRead(compared);
 				if (held.length > 0) {
 					const error = new Error([PAGE_BASE_CHANGED, ...held].join("\n"));
 					return { hosts: [{ kind: "failed", host: steps.web.name, error }] };
@@ -145,12 +154,19 @@ export class Applying {
 				return this.#webStep(steps.web, built, context);
 			},
 		};
+		const before = this.#recordTurn;
+		const turn = Promise.withResolvers<void>();
+		this.#recordTurn = turn.promise;
 		const recorded = (async () => {
 			try {
 				waits("building");
-				const applied = await plugins.apply([server, workers, web], run.context);
+				const rolled = await plugins.apply([server, workers, web], run.context);
+				const restartNeeded = compared ?? (await plugins.changedBaseNow());
+				const applied = { ...rolled, restartNeeded };
+				await before;
 				return { ...applied, comparison, record: this.#record(applied, comparison, web.name) };
 			} finally {
+				turn.resolve();
 				run.release();
 				done();
 			}

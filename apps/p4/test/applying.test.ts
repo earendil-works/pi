@@ -1,6 +1,8 @@
 // The base's one apply path (`src/applying.ts`), over a stand-in of Chord's apply that runs the steps it is given in
 // order and stops at an aborted context, as Chord's does: each apply is recorded with the next number, its hosts'
-// outcomes as lines, the server's and the page's steps' reports taken as those hosts' complete failures (a worker's
+// outcomes as lines, its `restartNeeded` its one comparison of the base files' code (the page step's, else one made
+// after a rollout that stopped before it), the records in rollout order though an earlier apply still compares when a
+// later one ends; the server's and the page's steps' reports taken as those hosts' complete failures (a worker's
 // never edited here; the same lists again publish nothing), the page's step's record listing the load failures the
 // owner's pages reported but those of the plugins it published anew; a requester aborted before the rollout's first
 // step builds nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its
@@ -66,24 +68,46 @@ function step(name: string, host: string, reloaded: ReturnType<typeof report>, g
 	};
 }
 
-/** Chord's apply as far as the path relies on it: its turn, then each step in order, stopping at an aborted context. */
-function chordApply(turn: Promise<void>) {
+/** Chord's list of base files that differ: its comparison (`changedBaseNow`) keeps `app.ts`, whose code changed. */
+const CHORD_NAMED = ["/p4/src/app.ts", "/p4/src/comment-only.ts"];
+
+/**
+ * Chord's apply as far as the path relies on it: its turn, then each step in order, stopping at an aborted context, or
+ * after the server's step for an apply `stops` names (a rollout that stopped); and the base files' comparison
+ * (`changedBaseNow`: `app.ts` alone changed its code), each call after `compared(call)` when given.
+ */
+function chordApply(
+	turn: Promise<void>,
+	more: { readonly stops?: (apply: number) => boolean; readonly compared?: (call: number) => Promise<void> } = {},
+) {
 	const ran: string[] = [];
-	return {
+	let applies = 0;
+	const chord = {
 		ran,
-		// No base code changed: the page's step publishes.
-		changedBaseNow: async () => [],
+		/** How many comparisons were asked so far. */
+		compares: 0,
+		changedBaseNow: async () => {
+			const call = chord.compares++;
+			await more.compared?.(call);
+			return ["/p4/src/app.ts"];
+		},
 		apply: async (steps: readonly RolloutStep[], ctx: Context): Promise<AppliedChanges> => {
+			const call = applies++;
 			await turn;
 			const done: AppliedChanges["steps"][number][] = [];
 			for (const each of steps) {
 				ctx.abortSignal?.throwIfAborted();
 				ran.push(each.name);
 				done.push({ name: each.name, hosts: (await each.reload({} as Built, ctx)).hosts });
+				if (more.stops?.(call) === true) {
+					const stopped = { step: each.name, error: new Error("the rollout stopped") };
+					return { steps: done, stopped, restartNeeded: CHORD_NAMED };
+				}
 			}
-			return { steps: done, stopped: undefined, restartNeeded: ["/p4/src/app.ts"] };
+			return { steps: done, stopped: undefined, restartNeeded: CHORD_NAMED };
 		},
 	};
+	return chord;
 }
 
 let dataDir: string;
@@ -175,17 +199,20 @@ function webPlugins(dir: string) {
 }
 
 /**
- * What `web` serves the pages now, as a page holds it (its `WebScripts`, on a host of the test's own): the digest of
- * plugin `p`'s script.
+ * What `web` serves the pages, as a page holds it (its `WebScripts`, on a host of the test's own): `digest()`, the
+ * digest of plugin `p`'s script now; `close`, the host's.
  */
-async function servedBy(web: WebSurface<P4Principal>): Promise<() => Promise<string | undefined>> {
+async function servedBy(web: WebSurface<P4Principal>) {
 	const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 	await host.load([{ name: "chord.web", facet: web.facet }], context);
-	return async () => {
-		const scripts = await host.get(WebScripts, {}, context);
-		const state = scripts.scripts.value;
-		scripts.release();
-		return state.kind === "built" ? state.set.plugins.find(({ name }) => name === "p")?.digest : undefined;
+	return {
+		digest: async (): Promise<string | undefined> => {
+			const scripts = await host.get(WebScripts, {}, context);
+			const state = scripts.scripts.value;
+			scripts.release();
+			return state.kind === "built" ? state.set.plugins.find(({ name }) => name === "p")?.digest : undefined;
+		},
+		close: () => host.close(context),
 	};
 }
 
@@ -376,6 +403,45 @@ describe("the one apply path", () => {
 		);
 	});
 
+	it("records the comparison it made, not Chord's list: once in the page step, once after a rollout that stopped before it", async () => {
+		const chord = chordApply(Promise.resolve(), { stops: (apply) => apply === 1 });
+		const path = applying(chord);
+		const published = await path.apply(context);
+		assert.equal(chord.compares, 1, "the page step's comparison, the record's too");
+		assert.deepEqual(published.record.restartNeeded, ["/p4/src/app.ts"]);
+		const stopped = await path.apply(context);
+		assert.equal(chord.compares, 2, "compared once the stopped rollout ended");
+		assert.deepEqual(stopped.record.restartNeeded, ["/p4/src/app.ts"]);
+	});
+
+	// An apply whose rollout stopped compares after it, while the next apply rolls out: that one recorded first, and
+	// the earlier one then replaced the last record with a lower number.
+	it("records in rollout order: a later apply waits for the record of one still comparing after its rollout", async () => {
+		const held = Promise.withResolvers<void>();
+		const chord = chordApply(Promise.resolve(), {
+			stops: (apply) => apply === 0,
+			compared: (call) => (call === 0 ? held.promise : Promise.resolve()),
+		});
+		const path = applying(chord);
+		const earlier = path.apply(context);
+		await eventually(
+			() => chord.compares,
+			(compares) => compares === 1,
+		);
+		const later = path.apply(context);
+		await eventually(
+			() => chord.compares,
+			(compares) => compares === 2,
+		);
+		assert.deepEqual(chord.ran, ["server", "server", "workers", "web"]);
+		const recordedYet = records.followed.value;
+		assert.equal(recordedYet, null, "the later apply waits for the earlier one's record");
+		held.resolve();
+		const [first, second] = await Promise.all([earlier, later]);
+		assert.deepEqual([first.record.seq, second.record.seq], [1, 2]);
+		assert.equal(records.followed.value?.seq, 2);
+	});
+
 	it("publishes no failures for an apply whose base steps report the lists their hosts have", async () => {
 		const path = applying(chordApply(Promise.resolve()));
 		await path.apply(context);
@@ -524,6 +590,7 @@ describe("the one apply path", () => {
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
 		const plugins = new ObservedPlugins(webPlugins(dir), failures);
 		const web = webSurface<P4Principal>({ plugins, entry: main, routes: false }, own.context);
+		const served = await servedBy(web);
 		try {
 			const bases = new BaseRecords(
 				{
@@ -549,8 +616,7 @@ describe("the one apply path", () => {
 				own.context,
 			);
 			assert.equal((await path.apply(context)).record.steps.at(-1)?.hosts[0]?.kind, "reloaded");
-			const served = await servedBy(web);
-			const first = await served();
+			const first = await served.digest();
 			assert.notEqual(first, undefined, "p is served");
 			// The page's base code and its plugin both change: the plugin's new script may call the new `api`.
 			await writeFile(api, "export const api = 2;\n");
@@ -563,7 +629,7 @@ describe("the one apply path", () => {
 				hosts: [{ kind: "failed", host: "web", lines: [PAGE_BASE_CHANGED, await realpath(api)] }],
 			});
 			assert.deepEqual(plugins.state.value.dirty, ["p"]);
-			assert.equal(await served(), first, "the pages are served the set before");
+			assert.equal(await served.digest(), first, "the pages are served the set before");
 			// The page's base as built again (as after the restart that loads it); a change of the server's base alone
 			// holds the page nothing.
 			await writeFile(api, "export const api = 1;\n");
@@ -572,8 +638,11 @@ describe("the one apply path", () => {
 			assert.deepEqual(published.record.restartNeeded, [await realpath(join(dir, "server.ts"))]);
 			assert.equal(published.record.steps.at(-1)?.hosts[0]?.kind, "reloaded");
 			assert.deepEqual(plugins.state.value.dirty, []);
-			assert.notEqual(await served(), first, "p's new script published");
+			const last = await served.digest();
+			assert.notEqual(last, undefined, "p is served");
+			assert.notEqual(last, first, "p's new script published");
 		} finally {
+			await served.close();
 			web.close();
 			plugins.close();
 		}

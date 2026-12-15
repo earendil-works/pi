@@ -6,7 +6,8 @@
 // and never waited for (a file still being hashed counts as changed). The marks are one value fed by one watch of
 // Chord's `state` (started by the first follower, stopped at the close); a file Chord names already is not published
 // again when its bytes change once more, so a code edit after an edit that changed no code shows at the next apply:
-// every apply compares afresh (`changedBaseNow`, its answer's `restartNeeded`), and the marks take that comparison.
+// the apply path compares afresh once per apply (`changedBaseNow`, its record's `restartNeeded`), and the marks take
+// that comparison. Marks that equal those shown are not published again.
 
 import type { Context } from "@earendil-works/chord/context";
 import type {
@@ -111,7 +112,7 @@ export class ObservedPlugins implements Plugins {
 	async #setMarks(value: FollowedValue<PluginMarks>, marks: PluginMarks): Promise<void> {
 		const seq = ++this.#marksSeq;
 		const shown = await this.#withCodeChanges(marks);
-		if (seq === this.#marksSeq) value.set(shown);
+		if (seq === this.#marksSeq && !sameMarks(value.value, shown)) value.set(shown);
 	}
 
 	/** `marks` with their base files those whose code changed, compared again when the list or the records changed. */
@@ -133,17 +134,6 @@ export class ObservedPlugins implements Plugins {
 		const records = this.#code.records;
 		const changed = await this.#code.changed(named);
 		if (seq === this.#compareSeq) this.#marksBase = { named, records, changed };
-		return changed;
-	}
-
-	/**
-	 * Compares `named` afresh for an apply and shows the result in the marks: Chord publishes no new list when a file it
-	 * names already changes again (a code edit after a comment-only one), so the marks would keep the older comparison
-	 * while the apply answers this one.
-	 */
-	async #compareForApply(named: readonly string[]): Promise<string[]> {
-		const changed = await this.#compare(named);
-		void this.#marks?.then(({ value, watch }) => this.#setMarks(value, watch.value));
 		return changed;
 	}
 
@@ -182,9 +172,12 @@ export class ObservedPlugins implements Plugins {
 		return this.#seenAfter(this.#inner.rollout(steps, built, context));
 	}
 
-	async apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
-		const applied = await this.#seenAfter(this.#inner.apply(steps, context));
-		return { ...applied, restartNeeded: await this.#compareForApply(applied.restartNeeded) };
+	/**
+	 * Chord's apply: its `restartNeeded` is Chord's list, files whose code is the same included; the apply path compares
+	 * their code once per apply (`changedBaseNow`).
+	 */
+	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
+		return this.#seenAfter(this.#inner.apply(steps, context));
 	}
 
 	installDependencies(name: string, context: Context): Promise<void> {
@@ -204,10 +197,13 @@ export class ObservedPlugins implements Plugins {
 
 	/**
 	 * The base files whose code a restart would load, as Chord's last scan left its list (an apply's verify), without a
-	 * scan of its own; the marks show this comparison.
+	 * scan of its own, compared afresh: Chord publishes no new list when a file it names already changes again (a code
+	 * edit after a comment-only one), so the marks would keep an older comparison; they show this one.
 	 */
-	changedBaseNow(): Promise<string[]> {
-		return this.#compareForApply(this.#inner.state.value.base);
+	async changedBaseNow(): Promise<string[]> {
+		const changed = await this.#compare(this.#inner.state.value.base);
+		void this.#marks?.then(({ value, watch }) => this.#setMarks(value, watch.value));
+		return changed;
 	}
 
 	async changedBase(context: Context): Promise<readonly string[]> {
@@ -274,6 +270,18 @@ function samePlugin(a: PluginRow, b: PluginRow): boolean {
 		a.facets.length === b.facets.length &&
 		a.facets.every((facet, i) => facet === b.facets[i])
 	);
+}
+
+/** Whether two marks are the same, field by field. */
+function sameMarks(a: PluginMarks, b: PluginMarks): boolean {
+	return (
+		a.set === b.set && sameNames(a.dirty, b.dirty) && sameNames(a.install, b.install) && sameNames(a.base, b.base)
+	);
+}
+
+/** Whether two lists of names are the same, in the same order. */
+function sameNames(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((name, i) => name === b[i]);
 }
 
 /** Whether two problem rows are the same, field by field. */

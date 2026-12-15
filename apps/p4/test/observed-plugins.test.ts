@@ -2,7 +2,8 @@
 // of the test's own: after a call that discovered, a changed discovery reaches its followers as rows, an unchanged one
 // publishes nothing; the page's first web set tells its failed builds once; the marks are followed through a watch;
 // a base file counts as changed only when its code did (a comment or a type alone is no change), and the marks show
-// an apply's comparison though Chord's list did not change (a code edit after a comment-only one, and back).
+// an apply's comparison though Chord's list did not change (a code edit after a comment-only one, and back), the same
+// marks not published again.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -116,6 +117,12 @@ describe("the observed plugins component", () => {
 	});
 });
 
+/** An apply as the apply path makes it: Chord's rollout, then its one comparison of the base files' code. */
+async function applied(over: ObservedPlugins): Promise<string[]> {
+	await over.apply([], context);
+	return over.changedBaseNow();
+}
+
 describe("the base code", () => {
 	let base: string;
 	let file: string;
@@ -165,7 +172,7 @@ describe("the base code", () => {
 			'import { helper } from "./helper.ts";\nexport const double = (value: number) => helper(value) * 3;\n',
 		);
 		assert.deepEqual(await plugins.changedBase(context), [file]);
-		assert.deepEqual((await plugins.apply([], context)).restartNeeded, [file]);
+		assert.deepEqual(await applied(plugins), [file]);
 		await eventually(
 			() => observer.values.at(-1)?.base ?? [],
 			(named) => named.includes(file),
@@ -191,27 +198,33 @@ describe("the base code", () => {
 		attached?.detach();
 	});
 
-	// Astra, review round 1: Chord publishes no new list for a file it names already, so the marks kept the comment-only
-	// edit's comparison while the apply's guard compared the code edit after it: no Restart offered, the page held.
+	// Chord publishes no new list for a file it names already, so the marks kept the comment-only edit's comparison
+	// while the apply's guard compared the code edit after it: no Restart offered, the page held.
 	it("shows an apply's comparison in the marks: a code edit after a comment-only edit of a file Chord names already", async () => {
 		await record();
 		const observer = recording<PluginMarks>();
 		const attached = await plugins.marks(observer, context);
 		const source = await readFile(file, "utf8");
 		await writeFile(file, `// A comment only.\n${source}`);
-		assert.deepEqual((await plugins.apply([], context)).restartNeeded, []);
+		assert.deepEqual(await applied(plugins), []);
 		await eventually(
-			() => observer.values.at(-1)?.base,
+			() => (observer.values.at(-1) ?? attached?.value)?.base,
 			(named) => named !== undefined && named.length === 0,
 		);
+		// The marks as they were: nothing published.
+		assert.equal(observer.values.length, 0);
 		// The same file's code changes now; Chord's list stays the same.
 		await writeFile(file, `// A comment only.\n${source.replace("* 2", "* 3")}`);
 		assert.deepEqual(await plugins.changedBaseNow(), [file]);
 		await eventually(
-			() => observer.values.at(-1)?.base,
+			() => (observer.values.at(-1) ?? attached?.value)?.base,
 			(named) => named?.includes(file) === true,
 		);
-		assert.deepEqual((await plugins.apply([], context)).restartNeeded, [file]);
+		// The next apply's comparison finds the same: the marks are not published again.
+		const published = observer.values.length;
+		assert.deepEqual(await applied(plugins), [file]);
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(observer.values.length, published);
 		attached?.detach();
 	});
 
@@ -221,16 +234,16 @@ describe("the base code", () => {
 		const attached = await plugins.marks(observer, context);
 		const source = await readFile(file, "utf8");
 		await writeFile(file, source.replace("* 2", "* 3"));
-		assert.deepEqual((await plugins.apply([], context)).restartNeeded, [file]);
+		assert.deepEqual(await applied(plugins), [file]);
 		await eventually(
-			() => observer.values.at(-1)?.base,
+			() => (observer.values.at(-1) ?? attached?.value)?.base,
 			(named) => named?.includes(file) === true,
 		);
 		// The code as it was, a comment more: the bytes differ from the record's, the code doesn't.
 		await writeFile(file, `// A comment only.\n${source}`);
-		assert.deepEqual((await plugins.apply([], context)).restartNeeded, []);
+		assert.deepEqual(await applied(plugins), []);
 		await eventually(
-			() => observer.values.at(-1)?.base,
+			() => (observer.values.at(-1) ?? attached?.value)?.base,
 			(named) => named !== undefined && named.length === 0,
 		);
 		attached?.detach();
@@ -299,7 +312,7 @@ describe("the base code", () => {
 		await asked;
 		await writeFile(file, `// A comment only.\n${await readFile(file, "utf8")}`);
 		// Chord names the file; its code isn't hashed yet: the apply answers at once, the file in its list.
-		assert.deepEqual((await hold.apply([], context)).restartNeeded, [file]);
+		assert.deepEqual(await applied(hold), [file]);
 		release();
 		await eventually(
 			() => observer.values.at(-1)?.base,
