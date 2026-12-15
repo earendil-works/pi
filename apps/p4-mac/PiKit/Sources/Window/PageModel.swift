@@ -151,14 +151,17 @@ final class PageModel: SignInGroup.Member {
 		if signing { SignInGroup.leave(storeID) }
 	}
 
-	/// The model of a page reached through `connection`, its data store's identifier `storeID`, speaking to the page
-	/// through `outbox`, loading `route` once signed in (the route the window last showed of the Pi; none: its root).
-	init(route: String?, connection: any PiConnection, storeID: UUID, outbox: BridgeOutbox) {
-		machine = WindowMachine(route: route)
+	/// The model of a page whose window starts as `machine` (a window just opened: `connecting`, its route the one the
+	/// window last showed of the Pi), reached through `connection`, its data store's identifier `storeID`, speaking to
+	/// the page through `outbox`.
+	init(_ machine: WindowMachine, connection: any PiConnection, storeID: UUID, outbox: BridgeOutbox) {
+		self.machine = machine
 		self.connection = connection
 		self.storeID = storeID
 		self.outbox = outbox
 		outbox.onScript = { [weak self] outcome in self?.scriptEnded(outcome) }
+		// The bridge trusts and speaks as the state it starts in says; no `hello` is on its way yet.
+		_ = followBridge(machine.state)
 	}
 
 	/// Gives the model its view, which it follows from now on.
@@ -375,8 +378,11 @@ final class PageModel: SignInGroup.Member {
 
 	// MARK: - The table
 
-	/// Moves the window's state with `event` and runs what that transition asks for.
-	private func apply(_ event: WindowState.Event) {
+	/// Moves the window's state with `event` and runs what that transition asks for: the table's events in, as the
+	/// model derives them (and the shared traces give them, ConformanceTests.swift).
+	///
+	/// - Returns: The effects the transition asked for, run (not those of the events they led to).
+	@discardableResult func apply(_ event: WindowState.Event) -> [WindowState.Effect] {
 		let before = state
 		var next = machine
 		let effects = next.take(event)
@@ -417,6 +423,7 @@ final class PageModel: SignInGroup.Member {
 		for effect in effects {
 			run(effect)
 		}
+		return effects
 	}
 
 	/// Runs `effect` of the transition just made: at once, or in the current run's task group.

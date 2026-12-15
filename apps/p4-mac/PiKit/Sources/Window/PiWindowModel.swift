@@ -65,7 +65,8 @@ final class PiWindowModel {
 		// Made once, for the connection and the store alike.
 		let (connection, storeID) = route.connection()
 		host = PageHost(storeID: storeID, open: open)
-		pageModel = PageModel(route: shown, connection: connection, storeID: storeID, outbox: host.bridge.outbox)
+		pageModel = PageModel(
+			WindowMachine(route: shown), connection: connection, storeID: storeID, outbox: host.bridge.outbox)
 		pointer = PagePointer { [outbox = host.bridge.outbox] at, ask in outbox.sendPointer(at: at, ask: ask) }
 		fileDrag = FileDrag(
 			outbox: host.bridge.outbox, origin: { [outbox = host.bridge.outbox] in outbox.origin },
