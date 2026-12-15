@@ -2,8 +2,8 @@
 // on the path, finds a plugin in any layout Chord discovers, rejects what it can't test (an unknown removal, a failed
 // first load), keeps a plugin whose new code fails on its old generation (a setup or an evaluation throwing) without
 // calling that retained, sees a removed plugin's every generation go, catches a generation a restarted object's late
-// contribution leaves in a reader that changed first, tells a memoized child given another plugin's handler as a prop
-// (which keeps the replaced one: the plugin guide's rule) from a child reading it itself, and leaves nothing behind.
+// contribution leaves in a reader that changed first, keeps a memoized child's handler of another plugin and a child's
+// self-read one both within the bar (at most the current and the previous generation), and leaves nothing behind.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

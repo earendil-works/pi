@@ -1,8 +1,8 @@
 // Hot swap of each built-in plugin alone (`hotSwapRun` lane `alone`, testing.md "Hot swap"): every facet of a copy of
-// the built-in plugins marked, one plugin applied twice, the others untouched; after each apply every host keeps no
-// replaced generation of any plugin (an unchanged plugin or the base keeping a reloaded one's values shows only here).
-// One case per built-in plugin, so the runner shards the file by case. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// the built-in plugins marked, one plugin applied twice, the others untouched; after each apply every host keeps at
+// most the current and the previous generation of any plugin (an unchanged plugin or the base keeping a reloaded one's
+// values shows only here). One case per built-in plugin, so the runner shards the file by case. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import { readdirSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -21,7 +21,7 @@ const BUILDS = { timeout: 600_000 };
 
 describe("hot swap of each built-in plugin alone", { skip: BROWSER_SKIP }, () => {
 	for (const plugin of BUILT_INS) {
-		it(`keeps no replaced generation on any host: ${plugin}`, BUILDS, async () => {
+		it(`keeps at most the current and the previous generation on any host: ${plugin}`, BUILDS, async () => {
 			await builtInsCollected("alone", { alone: [plugin], applies: 2 });
 		});
 	}

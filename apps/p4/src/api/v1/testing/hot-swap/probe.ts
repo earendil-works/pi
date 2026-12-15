@@ -477,8 +477,10 @@ class ProbeRun {
 	remove(plugins: readonly string[]): void {
 		for (const plugin of plugins) this.#removed.add(plugin);
 		// Retired by the removal's apply, the next one.
-		for (const [key, gen] of this.#current) {
-			if (plugins.includes(key.slice(0, key.lastIndexOf("/")))) this.#retiredAt.set(`${key}#${gen}`, this.#step + 1);
+		for (const file of this.#files) {
+			if (!plugins.includes(file.plugin)) continue;
+			const key = keyOf(file);
+			this.#retiredAt.set(`${key}#${this.#current.get(key)}`, this.#step + 1);
 		}
 	}
 
@@ -724,8 +726,8 @@ class ProbeRun {
 		const text = [
 			`# Hot swap, ${title}: ${this.#files.length} marked facets`,
 			"",
-			"The bar: after each apply every generation retired before it is gone on every host; the current one and the",
-			"one this apply replaced may live (the previous is checked at the next apply).",
+			"The bar: at most the current and the previous generation. After apply k every generation up to k - 2 is gone on",
+			"every host; the one apply k replaced may live until apply k + 1.",
 			"",
 			"## Steps",
 			...list(this.steps),
