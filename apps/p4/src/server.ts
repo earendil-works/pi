@@ -110,6 +110,7 @@ import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
+import { servePluginStateStore } from "./selection-store.ts";
 import { startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
 
@@ -684,7 +685,8 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
 );
 
 /**
- * The base's facet: it serves `ServerRuntime` (the process values), `WorkerRunners` (the one runner: the first by
+ * The base's facet: it serves `ServerRuntime` (the process values), `PluginStateStore` (the plugins' switches and
+ * sources, `selection-store.ts`), `WorkerRunners` (the one runner: the first by
  * plugin name, a second one reported as a conflict), `WorkerRunnerWraps` (in plugin order), `LinkOpened` (every hook
  * called, in plugin order), `SignedOutPageScripts` (in plugin order, composed into the page's inline script once),
  * and `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
@@ -692,6 +694,7 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
 export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 	return defineFacet<P4Principal>((host) => {
 		host.serve(ServerRuntime, { compose: () => runtime });
+		servePluginStateStore(host);
 		host.serve(WorkerRunners, {
 			compose: ([first, ...others], { report }) => {
 				// Two runners would each start workers of one session's store: a misconfiguration, never a choice.

@@ -246,6 +246,15 @@ The build's record is added once it ends, and the next apply compares it. The de
 (the first apply, or the owner opening the Plugins page): a page request may have begun the build earlier inside Chord's
 web surface, which tells no one when, so that first apply waits a full deadline though the build began earlier.
 
+**The selection store** (`src/selection-store.ts`): the plugins' switches and sources, which discovery needs before
+any plugin loads, live in the base's local `pi.plugin-state.store` (`PluginStateStore`, served by the base's facet
+`pi.server`), in the server store, so a backup carries them. The start reads them below Chord, in SQL on the closed
+file (`readSelectionStore`), after a staged restore is taken: no facet is served before the first discovery, which
+the selection filters. Each table's record in Chord's catalog is checked first, with Chord's own refusals; the columns
+read keep their meaning at every version ([data.md](data.md) "Read before Chord: the selection store"). Turning
+plugins off and on reads and writes it: [ERNDL-1666 Turn any plugin off and on in Pi's
+Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
+
 ## The API surface
 
 | Entry point | For | Holds (target-api §2 lists every name) |

@@ -2269,6 +2269,38 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/html-widgets/test/widget-view.stand-ins.test.tsx"],
 		fails: "no frame of version 1 under version 2's label",
 	},
+	{
+		rule: "ERNDL-1666: the selection store's reader refuses a table newer than the code",
+		file: "src/selection-store.ts",
+		find: "if (recorded.version > definition.version) {",
+		replace: "if (false) {",
+		tests: ["test/selection-store.test.ts"],
+		fails: "refused as newer",
+	},
+	{
+		rule: "ERNDL-1666: the selection store's reader refuses a version recorded with another definition",
+		file: "src/selection-store.ts",
+		find: "if (at.fingerprint !== recorded.fingerprint) {",
+		replace: "if (false) {",
+		tests: ["test/selection-store.test.ts"],
+		fails: "Missing expected exception",
+	},
+	{
+		rule: "ERNDL-1666: the selection store's reader refuses a migrating version with no step to resume",
+		file: "src/selection-store.ts",
+		find: 'if (recorded.state === "migrating" && at.evolution?.migration.step === undefined) {',
+		replace: "if (false) {",
+		tests: ["test/selection-store.test.ts"],
+		fails: "the reader's verdict and Chord's",
+	},
+	{
+		rule: "ERNDL-1666: the selection store's reader checks each stored plugin name",
+		file: "src/selection-store.ts",
+		find: 'const problem = typeof plugin === "string" ? pluginNameProblem(plugin) : "not text";',
+		replace: "const problem = undefined;",
+		tests: ["test/selection-store.test.ts"],
+		fails: "Missing expected exception",
+	},
 ];
 
 await mutate(MUTATIONS);

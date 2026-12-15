@@ -260,6 +260,29 @@ async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4P
 `openNodeSqliteDatabase` and `callerKey` come from `/v1/server`, the rest from `/v1`; `store.ts` exports `RowsV1`. A kind's
 change is tested through a holder of the older contract (`NoteKindV1.contract`), which binds through `accepts`.
 
+## Read before Chord: the selection store
+
+One store is read below Chord: the base's local `pi.plugin-state.store` in the server store (`src/selection-store.ts`),
+which holds what discovery needs before any plugin loads: the app's plugin switches (`switches`: `plugin`, `on`,
+`switchedAt`), the app's plugin sources (`sources`) and what each resolved to (`source-records`). The selection filters
+the first discovery, before any facet is served, so the start reads these tables in SQL on the closed file
+(`readSelectionStore`, after a staged restore is taken and before the store opens). The base writes them only through
+the local; it never writes SQL.
+
+- **Each table's record in Chord's catalog is checked first** (`chord_tables`: its version, state and fingerprint),
+  with the refusals Chord's activation makes (`checkRecorded`, a copy pinned to Chord by
+  `test/selection-store.test.ts`): a version newer than the code, one the history doesn't have, one recorded with
+  another definition, or one migrating with no data step fail the start, naming the table. A table recorded
+  `migrating` with a step is read: its bootstrap columns are the same at every version.
+- **The bootstrap rule:** the columns the reader reads (`switches`' `plugin` and `on`; every column of `sources` but
+  `addedAt`; every column of `source-records` but `publishedAt` and `boundary`) keep their names and meaning at every
+  version. A version may add columns or indexes, never rename, drop or re-encode these: one that must is a new table.
+  They are scalars, because a `json(...)` column migrates its cells when Chord reads them, which a reader below Chord
+  can't.
+- **Each cell is a trust boundary:** a stored plugin name is checked with `pluginNameProblem`, the sources' kinds and
+  states against their sets, each artifact rebuilt and checked with `Artifact`; a bad cell fails the start naming its
+  table. A table that is absent reads empty, on its own (a store from before the sources' tables has `switches` only).
+
 ## Latency and cost
 
 - A data step (`rows`, `update`) runs while the object activates, in chunks of 100 rows. Every other commit of the

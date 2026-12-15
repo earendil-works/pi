@@ -1,8 +1,8 @@
 // The base's plugin state as data (target §21), which the control plugin shows to the owner.
 // The base keeps it (`ServerRuntime.plugins`); server code only reads it.
 
-import { arr, bool, int, lit, nul, obj, oneOf, type Static, str, union } from "@earendil-works/chord";
-import { EpochMs, PluginPath, SessionId } from "./ids.ts";
+import { arr, type Brand, bool, int, lit, nul, obj, oneOf, type Static, str, union } from "@earendil-works/chord";
+import { EpochMs, PluginName, PluginPath, SessionId } from "./ids.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
@@ -107,3 +107,35 @@ export const PluginMarks = obj({ dirty: arr(PluginPath), install: arr(PluginPath
 
 /** The plugins' marks (see `PluginMarks`). */
 export type PluginMarks = Static<typeof PluginMarks>;
+
+/** A plugin by its declared name, on or off: a stored switch and a request's entry. */
+export const PluginOnOff = obj({ plugin: PluginName, on: bool() });
+
+/** A plugin by its declared name, on or off (see `PluginOnOff`). */
+export type PluginOnOff = Static<typeof PluginOnOff>;
+
+/** A plugin source's key: the repository it names, without transport, account or what it asks for. */
+export type PluginSourceKey = Brand<string, "pi.plugin-source">;
+
+/** A plugin source's key (see the type). */
+export const PluginSourceKey = str<PluginSourceKey>();
+
+/** What a plugin source resolved to: the exact thing installed (an npm version, a git commit, a folder). */
+export const Artifact = union([
+	obj({ kind: lit("npm"), name: str(), version: str() }),
+	obj({
+		kind: lit("git"),
+		url: str(),
+		ref: union([
+			obj({ kind: lit("branch"), name: str() }),
+			obj({ kind: lit("tag"), name: str() }),
+			obj({ kind: lit("head") }),
+			obj({ kind: lit("commit") }),
+		]),
+		commit: str(),
+	}),
+	obj({ kind: lit("dir"), path: str() }),
+]);
+
+/** What a plugin source resolved to (see `Artifact`). */
+export type Artifact = Static<typeof Artifact>;
