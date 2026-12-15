@@ -44,22 +44,23 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 		async () => {
 			try {
 				const report = await hotSwapRun(
-					{ lane: "idle", plugins: [testPlugin("hot-swap-leak")], applies: 2 },
+					{ lane: "idle", plugins: [testPlugin("hot-swap-leak")], applies: 3 },
 					context,
 				);
 				const kept = report.retained.map((each) => `${each.step}: ${each.host}#${each.gen}`).sort();
 				assert.deepEqual(
 					kept,
+					// The bar: after apply k every generation up to k - 2 gone; the leak keeps each one for good.
 					[
-						"apply 1: page#0",
-						"apply 1: server#0",
-						"apply 1: worker#0",
 						"apply 2: page#0",
-						"apply 2: page#1",
 						"apply 2: server#0",
-						"apply 2: server#1",
 						"apply 2: worker#0",
-						"apply 2: worker#1",
+						"apply 3: page#0",
+						"apply 3: page#1",
+						"apply 3: server#0",
+						"apply 3: server#1",
+						"apply 3: worker#0",
+						"apply 3: worker#1",
 					],
 					report.text,
 				);
@@ -81,7 +82,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 	it("finds a plugin whose facet lies in src/ and reports its leak", BUILDS, async () => {
 		try {
 			const report = await hotSwapRun(
-				{ lane: "idle", kinds: ["server"], plugins: [testPlugin("hot-swap-layout-b")], applies: 1 },
+				{ lane: "idle", kinds: ["server"], plugins: [testPlugin("hot-swap-layout-b")], applies: 2 },
 				context,
 			);
 			assert.deepEqual(report.marked, ["hot-swap-layout-b/server"], report.text);
@@ -176,8 +177,8 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 							lane: "idle",
 							kinds: [kind],
 							plugins: [testPlugin("hot-swap-sample")],
-							applies: 1,
-							// Generation 1's setup leaks a closure of its own, then throws: kept on generation 0.
+							applies: 2,
+							// Generation 1's setup leaks a closure of its own, then throws: kept on generation 0; checked at apply 2.
 							edit: (file, gen, source) =>
 								file.kind === kind && gen === 1
 									? source.replace(
@@ -217,7 +218,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 				lane: "idle",
 				kinds: ["web"],
 				plugins: [testPlugin("hot-swap-sample")],
-				applies: 1,
+				applies: 2,
 				edit: throwing("setup", 1),
 				afterStep: async (page) => {
 					opened = page;
@@ -226,9 +227,12 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 				// once the client reported: both reports are read for the same step.
 				targets: async (server) => {
 					const apply = server.apply.bind(server);
+					let applied = 0;
 					server.apply = async (ctx) => {
 						const errors = opened!.browser.errors.length;
 						const result = await apply(ctx);
+						// Only the first apply's: generation 2 takes the page again.
+						if (++applied > 1) return result;
 						await eventually(
 							() => opened!.browser.errors.length,
 							(count) => count > errors,
@@ -256,10 +260,23 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("rejects a run that applies nothing", BUILDS, async () => {
+	for (const applies of [0, 1]) {
+		it(
+			`rejects a run that applies ${applies === 0 ? "nothing" : "once"}: the bar checks from the second apply on`,
+			BUILDS,
+			async () => {
+				await assert.rejects(
+					hotSwapRun({ lane: "idle", kinds: ["web"], plugins: [testPlugin("hot-swap-sample")], applies }, context),
+					new RegExp(`applies is a whole number of at least 2, not ${applies}`),
+				);
+			},
+		);
+	}
+
+	it("rejects a removal of every marked plugin: no apply is left to check it by", BUILDS, async () => {
 		await assert.rejects(
-			hotSwapRun({ lane: "idle", kinds: ["web"], plugins: [testPlugin("hot-swap-sample")], applies: 0 }, context),
-			/applies is a positive whole number, not 0/,
+			hotSwapRun({ lane: "idle", plugins: [testPlugin("hot-swap-sample")], remove: ["hot-swap-sample"] }, context),
+			/remove takes every marked plugin/,
 		);
 	});
 
@@ -269,7 +286,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 				lane: "idle",
 				kinds: ["server"],
 				plugins: [testPlugin("hot-swap-donor"), testPlugin("hot-swap-consumer")],
-				applies: 1,
+				applies: 2,
 				remove: ["hot-swap-donor"],
 			},
 			context,
@@ -288,7 +305,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 					lane: "idle",
 					kinds: ["web"],
 					plugins: [testPlugin("hot-swap-sample")],
-					applies: 1,
+					applies: 2,
 					// Generation 1's facet keeps nothing of its script: its token can't be kept, the check can't prove anything.
 					edit: (_file, gen, source) =>
 						gen === 1 ? source.replace("defineFacet(() => {})", "defineFacet(Boolean)") : source,
@@ -301,18 +318,23 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 
 	it("rejects an alone lane naming no plugin", BUILDS, async () => {
 		await assert.rejects(
-			hotSwapRun({ lane: "alone", alone: [], plugins: [testPlugin("hot-swap-sample")], applies: 1 }, context),
+			hotSwapRun({ lane: "alone", alone: [], plugins: [testPlugin("hot-swap-sample")], applies: 2 }, context),
 			/names no plugin to apply/,
 		);
 	});
 
 	it("sees a removed plugin's every generation go", BUILDS, async () => {
 		const report = await hotSwapRun(
-			{ lane: "idle", plugins: [testPlugin("hot-swap-sample")], applies: 1, remove: ["hot-swap-sample"] },
+			{
+				lane: "idle",
+				plugins: [testPlugin("hot-swap-sample"), testPlugin("hot-swap-steady")],
+				applies: 2,
+				remove: ["hot-swap-sample"],
+			},
 			context,
 		);
 		assertClean(report);
-		assert.ok(report.text.includes("- removal: all retired generations collected"), report.text);
+		assert.ok(report.text.includes("- after the removal: every generation retired before it collected"), report.text);
 	});
 
 	it(
@@ -358,38 +380,35 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 		},
 	);
 
-	it("reports a handler a memoized child got as a prop, and collects one the child reads itself", BUILDS, async () => {
-		const report = await hotSwapRun(
-			{
-				lane: "idle",
-				kinds: ["web"],
-				applies: 2,
-				plugins: [
-					testPlugin("hot-swap-memo"),
-					testPlugin("hot-swap-handler-memo"),
-					testPlugin("hot-swap-handler-id"),
-				],
-				unmarked: { "hot-swap-memo/web": "the reader, never reloaded" },
-			},
-			context,
-		);
-		const kept = new Set(report.retained.map((each) => each.plugin));
-		assert.ok(
-			kept.has("hot-swap-handler-memo"),
-			`the prop-fed handler's replaced generation is kept:\n${report.text}`,
-		);
-		assert.ok(
-			!kept.has("hot-swap-handler-id"),
-			`the self-read handler's replaced generation is gone:\n${report.text}`,
-		);
-		assert.deepEqual(report.applyFailures, [], report.text);
-	});
+	it(
+		"keeps a memoized child's handler of another plugin at most one apply, as a child reading it itself",
+		BUILDS,
+		async () => {
+			// The bar: a memoized child keeping the handler it was given until it renders again keeps at most the previous
+			// generation (the page remounts after an apply); a generation kept for good fails (the leak controls).
+			const report = await hotSwapRun(
+				{
+					lane: "idle",
+					kinds: ["web"],
+					applies: 3,
+					plugins: [
+						testPlugin("hot-swap-memo"),
+						testPlugin("hot-swap-handler-memo"),
+						testPlugin("hot-swap-handler-id"),
+					],
+					unmarked: { "hot-swap-memo/web": "the reader, never reloaded" },
+				},
+				context,
+			);
+			assertClean(report);
+		},
+	);
 
 	it("leaves nothing behind: no tokens, no folders, after a run and after a failing one", BUILDS, async () => {
 		const temp = await mkdtemp(join(tmpdir(), "p4-hot-swap-control-"));
 		try {
 			const sample = [testPlugin("hot-swap-sample")];
-			assertClean(await hotSwapRun({ lane: "idle", plugins: sample, applies: 1, temp }, context));
+			assertClean(await hotSwapRun({ lane: "idle", plugins: sample, applies: 2, temp }, context));
 			assert.deepEqual(await readdir(temp), [], "the run's folders removed");
 			await assert.rejects(
 				hotSwapRun({ lane: "idle", kinds: ["web"], plugins: sample, edit: throwing("setup", 0), temp }, context),

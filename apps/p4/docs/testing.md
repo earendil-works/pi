@@ -711,8 +711,12 @@ direction and the phone's real drawer), at the one width its browser-only step n
 
 An apply replaces a plugin's code while the page, the server and the workers run on: the old generation must be
 collected, or every apply keeps another copy of the plugin's module state (Chord's design §21, "Loader D"). One
-retained closure keeps its whole generation: a facet's files are one script with one scope.
-`hotSwapProbe({ lane, plugins }, ctx)` (`/v1/testing`, `src/api/v1/testing/hot-swap/`) checks it for your plugin:
+retained closure keeps its whole generation: a facet's files are one script with one scope. The bar, one for the page,
+the server and the worker: **at most the current and the previous generation**. After apply k every generation up to
+k - 2 is gone on every host; the one apply k replaced may live until apply k + 1 (the page remounts its UI when an
+apply ends, and what React keeps of the last render goes with the next). Anything older, or growth, fails with what
+holds it. `hotSwapProbe({ lane, plugins }, ctx)` (`/v1/testing`, `src/api/v1/testing/hot-swap/`) checks it for your
+plugin:
 
 - it copies `plugins`, finds their facets as Chord's discovery does (every layout it accepts) and ends each facet file
   with a generation token (an object kept in the script's scope, held weakly by its host), and opens a real server, a
@@ -721,13 +725,14 @@ retained closure keeps its whole generation: a facet's files are one script with
   server's and the worker's reload reports, the page's publication, the plugins the page's client reports it kept on
   their old code). Every failure they report is listed in `applyFailures`, by host and plugin, edited or not (a
   removal can break a plugin importing the removed one's files). A plugin a host kept is expected on its old generation
-  there, its rejected generation gone like any replaced one; every other edited facet on its new one. The server and the
-  worker run what they will once the apply resolved, the page once it took the scripts or its client reported. Then the
-  page is idle (two frames drawn, then an idle callback), every host's garbage is collected, and it checks at once:
-  every expected generation alive (else the check proves nothing: the run ends), every other one gone; the first load's
-  generations are checked so too. A stopped rollout, a host outcome it can't place, an expected
-  generation a host doesn't run, or `applies` that isn't a positive whole number ends the run: the probe rejects with
-  an Error carrying the report's text;
+  there, its rejected generation retired like any replaced one; every other edited facet on its new one. The server and
+  the worker run what they will once the apply resolved, the page once it took the scripts or its client reported. Then
+  the page is idle (two frames drawn, then an idle callback), every host's garbage is collected, and it checks at once:
+  every expected generation alive (else the check proves nothing: the run ends; the first load's generations are
+  checked so too), and every generation retired before this apply gone. So that every run checks something, `applies`
+  is at least 2 (3 by default) and a removal is followed by one more apply of what is left (removing every marked
+  plugin is refused). A stopped rollout, a host outcome it can't place, an expected generation a host doesn't run, or
+  fewer than 2 `applies` ends the run: the probe rejects with an Error carrying the report's text;
 - `lane`: `together` (every marked plugin per apply, the page toured between), `idle` (no tour: readers that never
   render again), `alone` (one plugin at a time, the others untouched); `remove` takes plugins out at the end;
 - the tour is what a person reaches, in the same document (never a page load, which would start every generation
@@ -739,7 +744,7 @@ retained closure keeps its whole generation: a facet's files are one script with
   `WeakRef` reads;
 - the report (`HotSwapReport`): `retained` (each with its retaining path from that host's heap snapshot, read once per
   host and step, then removed unless `keepSnapshots` keeps it in `out`), `applyFailures`, and the Markdown `text`,
-  which a failing assertion prints whole.
+  which states the bar and which a failing assertion prints whole.
 
 ```ts
 const report = await hotSwapProbe({ lane: "idle", plugins: [PLUGIN] }, context);
@@ -751,13 +756,13 @@ under it in four browser files the runner takes like any other, and runs wheneve
 base, Chord or Durable (the files load every built-in without importing one, so `--changed` names them for any plugin;
 `scripts/test-changes.ts`): `test/hot-swap-together.test.ts` and `test/hot-swap-idle.test.ts` (every built-in, all
 kinds), `test/hot-swap-alone.test.ts` (one case per built-in, sharded by the runner from its recorded timings), and its
-controls in
-`test/hot-swap-controls.test.ts` (a leak it must report on every host with its holder, a plugin in `src/`, a removal
-naming no folder, a run applying nothing, a failed first load, a kept-old failed staging on the server and on the page
-(and a rejected generation that leaked, reported with its path), a removal, a late
-contribution of a restarted object, a memoized child given another plugin's handler as a prop next to one reading it
-itself, nothing left behind). Their cost in a gate: COST. What a plugin must do to pass is the plugin guide's rule on
-what outlives its owner (`plugins.md` §7).
+controls in `test/hot-swap-controls.test.ts` (a leak that keeps every generation for good, which it must report on
+every host with its holder, a plugin in `src/`, a removal naming no folder or every marked plugin, a run applying fewer
+than twice, a failed first load, a kept-old failed staging on the server and on the page (and a rejected generation
+that leaked, reported with its path), a removal, a late contribution of a restarted object, a memoized child given
+another plugin's handler as a prop next to one reading it itself (both within the bar), nothing left behind). Their
+cost in a gate: COST. What a plugin must do to pass is the plugin guide's rule on what outlives its owner (`plugins.md`
+§7).
 
 ## Footguns
 

@@ -8,10 +8,12 @@
 // code (`devtools-heap.ts`). A plugin a host kept is expected on its old generation there, the rejected one counting as
 // replaced; every other edited facet on its new one. The server and the worker run what they will once the apply
 // resolved, the page once it took the scripts or reported a failure; then the page is idle, every host's garbage is
-// collected and checked at once: every expected generation alive, every other one gone. A retained one is reported
-// with its retaining path from that host's heap snapshot (`heap-snapshot.ts`). A stopped rollout, a host outcome the
-// probe can't place, or an expected generation a host doesn't run ends the run at once: it rejects with an Error
-// carrying the report's text.
+// collected and checked at once against the bar, at most the current and the previous generation: every expected
+// generation alive, every generation retired before this apply gone (the one this apply replaced or rejected may live
+// until the next apply checks it). A retained one is reported with its retaining path from that host's heap snapshot
+// (`heap-snapshot.ts`). A stopped rollout, a host outcome the probe can't place, or an expected generation a host
+// doesn't run ends the run at once: it rejects with an Error carrying the report's text. So that every run checks
+// something, it applies at least twice, and a removal is followed by one more apply of what is left.
 //
 // Lanes: `together` edits every marked facet per apply and tours the page between (`tour.ts`); `idle` the same with no
 // tour (readers that never render again); `alone` applies one plugin at a time, the others untouched (a kept plugin or
@@ -70,7 +72,10 @@ export type HotSwapProbeOptions = {
 	readonly plugins: readonly string[];
 	/** The facet kinds marked: all three by default. */
 	readonly kinds?: readonly FacetKind[];
-	/** Applies per lane (`alone`: per plugin); 3 by default (two retired generations and the current one). */
+	/**
+	 * Applies per lane (`alone`: per plugin), at least 2 (the bar lets the previous generation live until the next
+	 * apply); 3 by default.
+	 */
 	readonly applies?: number;
 	/** Folder names of `plugins` removed after the applies, applied once more: every generation of theirs must go. */
 	readonly remove?: readonly string[];
@@ -143,9 +148,10 @@ export function hotSwapProbe(options: HotSwapProbeOptions, context: Context): Pr
 /** `hotSwapProbe` with p4's own run options (`HotSwapRunOptions`). */
 export async function hotSwapRun(options: HotSwapRunOptions, context: Context): Promise<HotSwapReport> {
 	const applies = options.applies ?? 3;
-	if (!Number.isInteger(applies) || applies < 1) {
+	// The bar keeps the generation an apply replaced until the next apply: only the second apply on checks anything.
+	if (!Number.isInteger(applies) || applies < 2) {
 		throw new Error(
-			`hotSwapProbe: applies is a positive whole number, not ${applies}: a run that applies nothing proves nothing`,
+			`hotSwapProbe: applies is a whole number of at least 2, not ${applies}: the previous generation may live until the next apply, so a run with fewer checks nothing`,
 		);
 	}
 	const ends: (() => Promise<void> | void)[] = [];
@@ -199,6 +205,9 @@ async function prepare(
 	if (builtIn !== undefined) discovered.push(await discover(builtIn, kinds, context));
 	const files = markedFiles(discovered, options.unmarked ?? {});
 	const removed = removedPlugins(discovered[0]!, options.remove ?? []);
+	if (removed.plugins.length > 0 && files.every((file) => removed.plugins.includes(file.plugin))) {
+		throw new Error("hotSwapProbe: remove takes every marked plugin: no apply is left to check the removal by");
+	}
 	const folder = await realpath(await mkdtemp(join(temp, "p4-hot-swap-folder-")));
 	ends.push(() => removeTree(folder));
 	const groups =
@@ -305,6 +314,11 @@ async function walk(
 		await state.apply([], "removal", page, heap, context);
 		await state.check("removal", page);
 		await options.afterStep?.(page, "removal");
+		// What the removal retired may live until the next apply: one more, of what is left, checks it.
+		const left = files.filter((file) => !setup.removed.plugins.includes(file.plugin));
+		await state.apply(left, "after the removal", page, heap, context);
+		await state.check("after the removal", page);
+		await options.afterStep?.(page, "after the removal");
 	}
 	await state.sameDocument(page, "the end");
 }
@@ -400,6 +414,13 @@ class ProbeRun {
 	readonly #originals = new Map<string, string>();
 	/** The plugins removed: none of their generations may live. */
 	readonly #removed = new Set<string>();
+	/** The applies so far: the first load is 0, each apply (a removal's too) one more. */
+	#step = 0;
+	/**
+	 * When each generation that stopped being expected did (`<plugin>/<kind>#<gen>` → the apply that replaced, rejected
+	 * or removed it): the bar lets it live until the next apply's check.
+	 */
+	readonly #retiredAt = new Map<string, number>();
 	/** The failures recorded, by step, host and plugin (`#failed`): each once. */
 	readonly #recorded = new Set<string>();
 	/** What a stopped run could not place, for its report. */
@@ -455,6 +476,10 @@ class ProbeRun {
 	/** Records `plugins` removed: their every generation must go. */
 	remove(plugins: readonly string[]): void {
 		for (const plugin of plugins) this.#removed.add(plugin);
+		// Retired by the removal's apply, the next one.
+		for (const [key, gen] of this.#current) {
+			if (plugins.includes(key.slice(0, key.lastIndexOf("/")))) this.#retiredAt.set(`${key}#${gen}`, this.#step + 1);
+		}
 	}
 
 	/**
@@ -499,6 +524,7 @@ class ProbeRun {
 		heap: DevToolsHeap,
 		context: Context,
 	): Promise<void> {
+		this.#step++;
 		const next = new Map<string, number>();
 		for (const file of files) next.set(keyOf(file), (this.#written.get(keyOf(file)) ?? 0) + 1);
 		for (const file of files) await this.mark([file], next.get(keyOf(file))!);
@@ -601,7 +627,17 @@ class ProbeRun {
 			.filter((file) => !runs(states, file, want.get(keyOf(file))))
 			.map((file) => `${host.name} ${keyOf(file)}#${want.get(keyOf(file))}`);
 		if (lost.length > 0) return this.#stop(step, lost);
-		for (const [key, gen] of want) this.#current.set(key, gen);
+		for (const [key, gen] of want) {
+			const before = this.#current.get(key);
+			// Replaced now: it may live until the next apply's check.
+			if (before !== undefined && before !== gen) this.#retiredAt.set(`${key}#${before}`, this.#step);
+			this.#current.set(key, gen);
+		}
+		// Rejected now (a host kept the plugin on its old code): the same.
+		for (const file of ofHost) {
+			const key = keyOf(file);
+			if (want.get(key) !== next.get(key)) this.#retiredAt.set(`${key}#${next.get(key)}`, this.#step);
+		}
 		return client;
 	}
 
@@ -636,8 +672,10 @@ class ProbeRun {
 	}
 
 	/**
-	 * Checks every host at once (garbage collected): each current generation alive, every other one gone. Every host's
-	 * tokens are read first; then, for each host that retained something, one snapshot and one walk for all of them.
+	 * Checks every host at once (garbage collected) against the bar, at most the current and the previous generation:
+	 * each current generation alive, and every generation retired before this apply gone (the one this apply replaced
+	 * or rejected may live until the next). Every host's tokens are read first; then, for each host that retained
+	 * something, one snapshot and one walk for all of them.
 	 */
 	async check(step: string, page: OpenedPage): Promise<void> {
 		await idle(page);
@@ -647,7 +685,7 @@ class ProbeRun {
 		for (const { host, states } of readings) await this.#alive(step, host, states);
 		const found: string[] = [];
 		for (const { host, states } of readings) {
-			const retired = states.filter((state) => state.alive && !this.#isCurrent(state));
+			const retired = states.filter((state) => state.alive && !this.#isCurrent(state) && this.#retiredBefore(state));
 			if (retired.length === 0) continue;
 			const paths = await this.#paths(host, retired);
 			retired.forEach((state, index) => {
@@ -656,7 +694,9 @@ class ProbeRun {
 				found.push(`${host.name} ${state.plugin}/${state.kind}#${state.gen}`);
 			});
 		}
-		this.steps.push(`${step}: ${found.length === 0 ? "all retired generations collected" : found.join(", ")}`);
+		this.steps.push(
+			`${step}: ${found.length === 0 ? "every generation retired before it collected" : found.join(", ")}`,
+		);
 	}
 
 	/** Throws unless the page is the document the run started in (a load would start every generation over). */
@@ -683,6 +723,9 @@ class ProbeRun {
 		const list = (items: readonly string[]) => (items.length === 0 ? ["none"] : items.map((each) => `- ${each}`));
 		const text = [
 			`# Hot swap, ${title}: ${this.#files.length} marked facets`,
+			"",
+			"The bar: after each apply every generation retired before it is gone on every host; the current one and the",
+			"one this apply replaced may live (the previous is checked at the next apply).",
 			"",
 			"## Steps",
 			...list(this.steps),
@@ -728,6 +771,11 @@ class ProbeRun {
 		} finally {
 			if (!this.#keep) await rm(snapshot, { force: true });
 		}
+	}
+
+	/** Whether `state`'s generation stopped being expected before this apply: the bar wants it gone. */
+	#retiredBefore(state: TokenState): boolean {
+		return (this.#retiredAt.get(`${state.plugin}/${state.kind}#${state.gen}`) ?? 0) < this.#step;
 	}
 
 	#isCurrent(state: TokenState): boolean {
