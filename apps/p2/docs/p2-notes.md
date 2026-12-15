@@ -1691,8 +1691,12 @@ call, hold, method, relay and activation; nothing is measured or walked for it. 
   the server's cursor (`SearchFeed`, worker principals only, session from the principal), scans each root/subagent
   conversation's immutable history after it in pages of 200, and sends them; each call returns once the server
   committed it, and the cursor sent stays put until the last page of a range, so an interrupted scan repeats the
-  range (idempotent by entry ID). It runs at start and after every commit adding entries (Durable
-  `observeCommits`), and retries after an error (server unreachable, reload) from a fresh cursor. The speaker and
+  range (idempotent by entry ID). At start it reads every conversation's cursor and catches each up;
+  then it keeps the cursors itself and, after each commit adding entries (Durable `observeCommits`), catches up only the
+  conversations the commit wrote to (`plugins/search/feeder.ts`; a session with a thousand subagents made every entry cost
+  a server round trip and a read per conversation before). A change of the subagent registry or the main document (a new
+  subagent, a `/tree` branch) reads the conversations again, a new one from the server's cursor; an error (server
+  unreachable, reload) or a lost connection makes the next pass a full one, every cursor read again (`search-feeder.test.ts`). The speaker and
   peer-sender blocks are not indexed. Owner-only `Search.rebuildIndex({ session })` (Pi Mobile's) starts a persisted job on `SearchIndex` (stop the worker, reset its entries, scan from a fresh worker; an archived session's starts without resuming its work and stops again) and answers once it started; `Search.rebuilds` shows it running and why it failed (`rebuild-index.test.ts`). Owner-only `Search.search({ query, archived, sessions })`: sessions whose title or
   cwd contains the query (sidebar order) and up to 41 message hits (literal terms, all required) in the archive scope,
   within `sessions` when given (3; a sidebar list's own sessions, applied before ranking and the limit).
