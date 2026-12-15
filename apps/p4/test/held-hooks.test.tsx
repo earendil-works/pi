@@ -1202,6 +1202,45 @@ describe("a mounted reader's updates React abandons", () => {
 		await page.screen.findByText("reader Root");
 		assert.equal(await kept(refs), 0, "no reference an abandoned update tried kept");
 	});
+
+	it("answers the list's committed array again after an update React abandoned, its answers the same", async () => {
+		let go: (step: number) => void = () => {};
+		let tried = 0;
+		const arrays: (readonly unknown[])[] = [];
+		function Probe() {
+			const [step, setStep] = useState(0);
+			const holds = useHeldEach(
+				Workspace,
+				(step === 1 ? [pi, TRIED[0]!] : [pi]).map((workspace) => ({ workspace })),
+				INFO,
+			);
+			useLayoutEffect(() => {
+				go = setStep;
+				if (holds[0]!.kind === "ready") arrays.push(holds);
+			});
+			if (step === 1) {
+				tried++;
+				throw STALLED;
+			}
+			return (
+				<p>{`step ${step} ${holds.map((hold) => (hold.kind === "ready" ? hold.held.data.info.name : hold.kind)).join(",")}`}</p>
+			);
+		}
+		page.render(
+			<Suspense fallback={<p>waiting</p>}>
+				<Probe />
+			</Suspense>,
+		);
+		await page.screen.findByText("step 0 Root");
+		const before = arrays.at(-1)!;
+		startTransition(() => go(1));
+		await waitFor(() => assert.ok(tried > 0, "the update rendered"));
+		flushSync(() => go(2));
+		await page.screen.findByText("step 2 Root");
+		const after = arrays.at(-1)!;
+		assert.ok(after[0] === before[0], "Root's answer, the same");
+		assert.ok(after === before, "the list's array, the same while every committed answer is");
+	});
 });
 
 /** No place after Root. */

@@ -197,7 +197,9 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 		tracker.current ??= new ReadTracker(host, who.kind === "named" ? namedHolder(who.name) : siteHolder(Type.name));
 	const reads = tracking ? tracker.current : undefined;
 	useEffect(() => reads?.mount(), [reads]);
-	return reads === undefined ? answers : reads.wrap(answers);
+	const answered = reads === undefined ? answers : reads.wrap(answers);
+	useTrackerCommitted(reads, answered);
+	return answered;
 }
 
 /**
@@ -214,6 +216,14 @@ function useGivenBackAtUnmount(kept: { current: Leases | undefined }): void {
 		},
 		[kept],
 	);
+}
+
+/**
+ * Tells `reads` the array of this commit (`ReadTracker.committed`): after a render React abandoned, it answers that
+ * array again while its answers are the same. A hook of its own, so its closure keeps no more than these two.
+ */
+function useTrackerCommitted(reads: ReadTracker | undefined, answered: readonly unknown[]): void {
+	useLayoutEffect(() => reads?.committed(answered), [reads, answered]);
 }
 
 /** The params of a hook call with their Map keys, built once. */

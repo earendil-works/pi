@@ -1,8 +1,10 @@
-// Which read members a holder uses (page.md, "Holds"): a member read and never used costs a render at each change.
-// The tracking wrapper is made once per answer, so it is new exactly when the answer is: the identity rule holds per
-// hook call. Unused members are checked a microtask after unmount (a remount in the same commit checks nothing) and at
-// `pagehide`; the call site's stack is formatted only when a warning is reported. A page hold reads members it never
-// renders by design (its first answer carries what later readers need), so it is untracked. Base page code.
+// Which read members a holder uses (page.md, "Holds"): a member read and never used costs a render at each change. The
+// tracking wrapper is made once per answer, so it is new exactly when the answer is: the identity rule holds per hook
+// call; the array of wrappers is the last committed one while its answers are (a render React abandoned between two
+// commits makes no new one). Unused members are checked a microtask after unmount (a remount in the same commit checks
+// nothing) and at `pagehide`; the call site's stack is formatted only when a warning is reported. A page hold reads
+// members it never renders by design (its first answer carries what later readers need), so it is untracked. Base page
+// code.
 
 import { type ComponentType, createContext, createElement } from "react";
 import { BACKGROUND_CONTEXT, type Contract, reportWarning } from "../index.ts";
@@ -30,6 +32,8 @@ export class ReadTracker {
 	/** The answers wrapped last and their wrappers (the array answered while the answers are the same). */
 	#answers: readonly AnyHold[] = NO_HOLDS;
 	#wrapped: readonly AnyHold[] = NO_HOLDS;
+	/** The wrappers' array of the last commit (`committed`): a render React abandoned in between doesn't replace it. */
+	#committed: readonly AnyHold[] = NO_HOLDS;
 	/** Each ready answer's wrapper, by the answer: one moved in the list keeps its wrapper. */
 	readonly #wrappers = new WeakMap<AnyHold, AnyHold>();
 	/** How many mounts are live (a remount in one commit unmounts and mounts again). */
@@ -51,16 +55,24 @@ export class ReadTracker {
 
 	/**
 	 * `answers` with each ready one wrapped: an answer wrapped before keeps its wrapper, wherever it is in the list, and
-	 * the array is the last one while every element is.
+	 * the array is the last committed one, else the last one, while every element is.
 	 */
 	wrap<H>(answers: readonly H[]): readonly H[] {
 		const holds = answers as readonly AnyHold[];
 		if (holds === this.#answers) return this.#wrapped as readonly H[];
 		const wrapped = holds.map((hold) => this.#wrapOne(hold));
-		const same = wrapped.length === this.#wrapped.length && wrapped.every((hold, at) => hold === this.#wrapped[at]);
 		this.#answers = holds;
-		if (!same) this.#wrapped = wrapped;
+		this.#wrapped = sameHolds(wrapped, this.#committed)
+			? this.#committed
+			: sameHolds(wrapped, this.#wrapped)
+				? this.#wrapped
+				: wrapped;
 		return this.#wrapped as readonly H[];
+	}
+
+	/** Records `wrapped` as the array of the commit now (a layout effect's). */
+	committed(wrapped: readonly unknown[]): void {
+		this.#committed = wrapped as readonly AnyHold[];
 	}
 
 	/** Mounts the tracker; answers its unmount (`useEffect`'s setup and cleanup). */
@@ -108,6 +120,11 @@ export class ReadTracker {
 		this.#wrappers.set(hold, wrapper);
 		return wrapper;
 	}
+}
+
+/** Whether `a` and `b` hold the same answers in the same order. */
+function sameHolds(a: readonly AnyHold[], b: readonly AnyHold[]): boolean {
+	return a.length === b.length && a.every((hold, at) => hold === b[at]);
 }
 
 /** Whether the hooks below track what they read: off under a page hold. */

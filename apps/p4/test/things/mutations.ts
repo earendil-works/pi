@@ -872,6 +872,14 @@ const MOVED_IN: readonly Mutation[] = [
 		fails: "Root's info, its entry gone, collected while the list stays",
 	},
 	{
+		rule: "a hook call's array is the last committed one while its answers are (page audit M3 review)",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "sameHolds(wrapped, this.#committed)",
+		replace: "false",
+		tests: ["test/held-hooks.test.tsx"],
+		fails: "the list's array, the same while every committed answer is",
+	},
+	{
 		rule: "held.can names only granted ticks, no prototype's (page audit M3)",
 		file: "src/api/v1/web/access.ts",
 		find: "const can: Record<string, Owned> = Object.create(null);",
