@@ -283,7 +283,7 @@ describe("the coding app's main area on stand-ins", () => {
 			context,
 		);
 		const field = await present("[data-coding-start-composer] [data-message]");
-		assert.equal(document.querySelector("[data-sessions-first-login]"), null, "no ask before a send");
+		assert.ok(document.querySelector("[data-sessions-first-login]") === null, "no ask before a send");
 		await page.user.click(field);
 		insertText(field, "Tidy the build");
 		await waitFor(() => assert.ok(field.textContent?.includes("Tidy the build"), "the message typed"));

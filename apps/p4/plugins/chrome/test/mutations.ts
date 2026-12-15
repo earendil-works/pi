@@ -1714,8 +1714,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an app tile's href is under the host's link base",
 		file: `${C}/app-tiles.tsx`,
-		find: "render={<a href={href} ",
-		replace: "render={<a href={entry.path} ",
+		find: "render={<a href={entry.href} />}",
+		replace: "render={<a href={entry.app.id} />}",
 		tests: [`${C}/test/app-tiles.test.tsx`],
 		fails: "a tile's href under the link base",
 	},
