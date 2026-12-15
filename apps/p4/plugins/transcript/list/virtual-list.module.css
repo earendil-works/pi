@@ -12,7 +12,13 @@
 	flex: 1;
 }
 
+/*
+ * Positioned, so it contains its rows' absolute elements (the visually hidden ", " of a call row): with `.list` as their
+ * containing block, those in rows below the scroller's edge stretched the pane's own scroller, which then scrolled the
+ * whole conversation, composer and all, up off its place.
+ */
 .scroller {
+	position: relative;
 	flex: 1;
 	min-block-size: 0;
 	overflow-y: auto;
