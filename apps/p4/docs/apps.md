@@ -296,7 +296,8 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   or failed says so and only one on its way draws as loading; an open level reads only what it draws (`HeldLevel`:
   its path, whether the reader is present there, its children). The rail is plain recursion: a component per open
   level, a fold unmounting it. What the main area shows (`RailSelection`: a workspace, or a thing at the place it is
-  shown in) and how each level stands (a page slot per root and level, so a plugin reload keeps the folds) is the
+  shown in) and how each level stands (page slots per root and level, `coding/rail-folds.ts`: the person's own folds
+  and expansions stored per person on the device, a level the address's path opened page state alone) is the
   model's `state` (`RailState`), hooks each row reads on its own, so a click or a fold renders only the rows whose
   answer changed. The
   model turns their answers into everything a view needs: sections in order, a level's rows (`level(held)`), its

@@ -6133,7 +6133,11 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   history step, and the focus stays on the control. When expanded its border resizes by drag or arrow keys; reopening
   restores the width kept per person on this device (the stored page slot `pi.coding.rail-width`, set as a drag ends).
   Collapsed or not is kept per person on this device (the stored page slot `pi.coding.sidebar-collapsed`, staying per
-  device when the things switch becomes a preference). On a phone a
+  device when the things switch becomes a preference). The rail's folds are kept per person on this device too, per rail root
+  (`coding/rail-folds.ts`): each level the person opened or folded (the stored page slot `pi.coding.rail-level`), and
+  the root's Archive, a level's "inherited" and "disabled" folds and each group of things (`pi.coding.rail-fold`); a
+  level only the address's path opened is not kept, so a page load opens the path it starts at and what the person
+  opened, never every place visited before. On a phone a
   left drawer behind ☰ (Elanor's `Drawer`, the chrome's `AppSwitcher` at its head; ☰ leads the title bar) opened through
   `useSheet` or a swipe from the left edge, so Back closes it first and a pick inside it takes its entry.
 - **The rail's links: only tapping the place that opens with another app leaves the coding app.** A place row whose own

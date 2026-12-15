@@ -1,17 +1,15 @@
 // The rail's data (target §20, "The rail"): the app's frame keeps what outlives the rail's components and makes the
 // rail's model of it; the rail's components hold what they draw through the model's level source.
 // A level is held only while open and reads only what it draws, so a fold stops it. The rail stays mounted (the phone's
-// drawer keeps it while closed), so closing and reopening the drawer sends nothing. Expansion is page state (a page
-// slot per rail root and level, so it outlives a reload of the coding plugin): a level on the address's path opens when
-// the path first reaches it, then only the person's folds and expansions decide.
+// drawer keeps it while closed), so closing and reopening the drawer sends nothing. Expansion is kept in page slots per
+// rail root and level (`rail-folds.ts`): a level on the address's path opens when the path first reaches it, then only
+// the person's folds and expansions decide, and those are kept on this device.
 
 import type { KindName, PathRow, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	Apps,
 	type Held,
 	type Hold,
-	plugin,
-	slotOf,
 	type Target,
 	useHost,
 	useKindGrouping,
@@ -20,7 +18,6 @@ import {
 	useManagedThings,
 	useMessageText,
 	useNames,
-	usePageSlot,
 	useRegistry,
 	useWatch,
 	useWorkspace,
@@ -42,6 +39,7 @@ import {
 	type CodingRailSection,
 	CodingRailSections,
 } from "./contract.web.ts";
+import { foldLevel, reachLevels, useOpening } from "./rail-folds.ts";
 import {
 	type HeldLevel,
 	isSelected,
@@ -49,7 +47,6 @@ import {
 	type LevelFacts,
 	type LevelMay,
 	type LevelSource,
-	type Opening,
 	type RailActs,
 	type RailModel,
 	type RailSelection,
@@ -107,15 +104,17 @@ export function useRailModel(
 	useLayoutEffect(() => frame.select(selected), [frame, selected]);
 	// A level on the address's path opens the first time the path reaches it (from then on only the person's folds and
 	// expansions decide: leaving the path folds nothing); before the browser draws.
-	useLayoutEffect(() => {
-		for (const row of path) {
-			const opening = slotOf(host, RailOpenings, openingKey(root, row.workspace));
-			if (opening.read() === undefined) opening.set("path");
-		}
-	}, [host, root, path]);
+	useLayoutEffect(
+		() =>
+			reachLevels(
+				root,
+				path.map((row) => row.workspace),
+				host,
+			),
+		[host, root, path],
+	);
 	const toggle = useCallback(
-		(workspace: WorkspaceId, open: boolean) =>
-			slotOf(host, RailOpenings, openingKey(root, workspace)).set(open ? "person" : "folded"),
+		(workspace: WorkspaceId, open: boolean) => foldLevel(root, workspace, open, host),
 		[host, root],
 	);
 	const state = useMemo(() => stateOf(frame, root), [frame, root]);
@@ -187,17 +186,6 @@ function useSelection(focus: Target | null): RailSelection | undefined {
 }
 
 /**
- * How each level stands in the rail (`Opening`), per rail root and level: page state, so a reload of the coding plugin
- * keeps the folds (none yet: folded, or opened when the address's path reaches it).
- */
-const RailOpenings = plugin("pi.coding").pageSlot<Opening | undefined>("rail-opening", { initial: undefined });
-
-/** The part of `RailOpenings` level `workspace` of the rail rooted at `root` keeps. */
-function openingKey(root: WorkspaceId, workspace: WorkspaceId): string {
-	return `${root}:${workspace}`;
-}
-
-/**
  * What the main area shows, for one frame: the address's focus mirrored where each row reads its own answer (a copy of
  * the prop kept on purpose: a click renders only the two rows whose answer changed, never the whole rail).
  */
@@ -229,7 +217,7 @@ class Selected {
 function stateOf(frame: Selected, root: WorkspaceId): RailState {
 	return {
 		useSelected: (row) => useSyncExternalStore(frame.subscribe, () => isSelected(row, frame.selected())),
-		useOpening: (workspace) => usePageSlot(RailOpenings, openingKey(root, workspace))[0] ?? "folded",
+		useOpening: (workspace) => useOpening(root, workspace),
 	};
 }
 

@@ -2,7 +2,7 @@
 // any plugin's. Rows draw through `RailRowView`, so a replaced row look applies here too.
 // The tree is plain recursion: each open level is a component holding what it draws, so a fold unmounts it and lets go
 // of it. Every fold that is no place's (the root's Archive, a level's things) is one
-// `FoldLine`, which toggles. The root's Archive is read only while open, as the app's list (its screen the app's, not
+// `FoldLine`, which toggles; every fold is kept per person on this device (`rail-folds.ts`). The root's Archive is read only while open, as the app's list (its screen the app's, not
 // the history entry's: switching sessions keeps what More loaded and opens no new list); its rows' Restore and Delete
 // go through one hold per distinct place among the loaded rows, shared with the tree.
 
@@ -22,11 +22,12 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
-import { type ComponentType, memo, type ReactNode, useState } from "react";
+import { type ComponentType, memo, type ReactNode } from "react";
 import { type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
+import { type RailFold, useRailFold } from "./rail-folds.ts";
 import { MenuActions, useMenuState } from "./rail-menu.tsx";
 import type {
 	HeldLevel,
@@ -50,10 +51,13 @@ export function PlacesSection({ root, model }: { readonly root: WorkspaceId; rea
 	);
 }
 
+/** The root's Archive fold. */
+const ARCHIVE: RailFold = { kind: "archive" };
+
 /** The root's Archive: a fold that opens the archived places and sessions below it in place, read only while open. */
 function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useRailFold(root, ARCHIVE);
 	return (
 		<div data-coding-archive={open ? "open" : "folded"}>
 			<SideNavigation.Root>
@@ -295,7 +299,7 @@ function LevelThingRows({
 }) {
 	const listed = model.source.useThings(workspace);
 	const grouping = model.source.useGrouping();
-	return <ThingRows model={model} things={model.things(workspace, path, listed, grouping)} />;
+	return <ThingRows level={workspace} model={model} things={model.things(workspace, path, listed, grouping)} />;
 }
 
 /** A row's key: its workspace's or its thing's id. */
@@ -362,7 +366,15 @@ function Below({
  * A level's things: here by group, then those from above (their groups) and the hidden ones, each behind a fold; a line
  * while they load or failed.
  */
-function ThingRows({ things, model }: { readonly things: LevelThings; readonly model: RailModel }) {
+function ThingRows({
+	level,
+	things,
+	model,
+}: {
+	readonly level: WorkspaceId;
+	readonly things: LevelThings;
+	readonly model: RailModel;
+}) {
 	const { t } = useMessages(messages);
 	if (things.kind === "loading")
 		return (
@@ -379,17 +391,17 @@ function ThingRows({ things, model }: { readonly things: LevelThings; readonly m
 	return (
 		<>
 			{things.here.map((group) => (
-				<GroupItems group={group} key={group.group.key} model={model} />
+				<GroupItems group={group} key={group.group.key} level={level} model={model} />
 			))}
 			{things.aboveCount === 0 ? null : (
-				<Fold fold="above" label={t("fromAboveCount", things.aboveCount)}>
+				<Fold fold="above" label={t("fromAboveCount", things.aboveCount)} level={level} model={model}>
 					{things.above.map((group) => (
-						<GroupItems folded="above" group={group} key={group.group.key} model={model} />
+						<GroupItems folded="above" group={group} key={group.group.key} level={level} model={model} />
 					))}
 				</Fold>
 			)}
 			{things.hidden.length === 0 ? null : (
-				<Fold fold="hidden" label={t("hiddenCount", things.hidden.length)}>
+				<Fold fold="hidden" label={t("hiddenCount", things.hidden.length)} level={level} model={model}>
 					{things.hidden.map((row) => (
 						<ThingItem folded="hidden" key={row.thing} model={model} row={row} />
 					))}
@@ -401,18 +413,26 @@ function ThingRows({ things, model }: { readonly things: LevelThings; readonly m
 
 /**
  * A group of things: one thing its row; more a line like a place's (its kind's or heading's icon, its title, the
- * place's fold after it: `RowFold`) opening their rows below it, nested. `folded`: the fold the group sits behind (its rows marked with it).
+ * place's fold after it: `RowFold`) opening their rows below it, nested. `level`: the level listing it; `folded`: the
+ * fold the group sits behind (its rows marked with it).
  */
 function GroupItems({
 	group: { group, rows },
+	level,
 	model,
 	folded,
 }: {
 	readonly group: ThingGroup;
+	readonly level: WorkspaceId;
 	readonly model: RailModel;
 	readonly folded?: "above";
 }) {
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useRailFold(model.root, {
+		kind: "group",
+		level,
+		among: folded ?? "here",
+		group: group.key,
+	});
 	const [only] = rows;
 	// Keyed by its thing: another thing alone in the group is another item (no menu or dialog state of the first).
 	if (rows.length === 1 && only !== undefined)
@@ -461,19 +481,23 @@ function ThingItem({
 }
 
 /**
- * One fold, "<label> ▾" (a line like a place's, `FoldLine`), drawing `children` below it while open; `fold` names it
- * for tests (`data-coding-things-fold` on its fold button).
+ * One fold of level `level`'s things, "<label> ▾" (a line like a place's, `FoldLine`), drawing `children` below it
+ * while open; `fold` names it, also for tests (`data-coding-things-fold` on its fold button).
  */
 function Fold({
 	fold,
+	level,
 	label,
+	model,
 	children,
 }: {
 	readonly fold: "above" | "hidden";
+	readonly level: WorkspaceId;
 	readonly label: string;
+	readonly model: RailModel;
 	readonly children: ReactNode;
 }) {
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useRailFold(model.root, { kind: fold, level });
 	return (
 		<>
 			<SideNavigation.Item>
