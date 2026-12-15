@@ -68,16 +68,25 @@ export function controlOf<M extends ToWorker | FromWorker>(message: unknown): M 
 	return (message as { readonly [ENVELOPE]: M })[ENVELOPE];
 }
 
-/** `error` as it crosses. */
+/** `error` as it crosses; never throws, whatever plugin code threw. */
 export function crossed(error: unknown): CrossedError {
-	if (isChordError(error)) {
-		return {
-			message: error.message,
-			code: error.code,
-			...(error.reason === undefined ? {} : { reason: error.reason }),
-		};
+	return { message: thrownMessage(error), ...crossedCode(error) };
+}
+
+/**
+ * A thrown ChordError's code and reason, each read once, when both reads succeed and give strings: a thrown value may be
+ * a revoked proxy (the `instanceof` throws) or have throwing or non-string getters, and only strings cross.
+ */
+function crossedCode(error: unknown): { readonly code?: string; readonly reason?: string } {
+	try {
+		if (!isChordError(error)) return {};
+		const code: unknown = error.code;
+		const reason: unknown = error.reason;
+		if (typeof code !== "string") return {};
+		return typeof reason === "string" ? { code, reason } : { code };
+	} catch {
+		return {};
 	}
-	return { message: thrownMessage(error) };
 }
 
 /** A crossed error as an error again: a ChordError when its code is one, an `Error` otherwise. */

@@ -295,7 +295,7 @@ describe("required roots at load (slice 12 §1)", () => {
 			createPluginRuntime().load(host, { kind: "worker", core: [], scripts, modules: HOST_PACKAGES }, context),
 		);
 		expect(error).toBeInstanceOf(PluginError);
-		expect((error as PluginError).message).toMatch(/^required plugin failed at load: "odd": /);
+		expect((error as PluginError).message).toBe('required plugin failed at load: "odd": [an unprintable object]');
 		await host.close(context);
 	});
 

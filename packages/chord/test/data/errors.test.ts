@@ -163,7 +163,8 @@ describe("helpers", () => {
 			},
 		});
 		expect(thrownMessage(getter)).toBe("[an unprintable object]");
-		const tag = Object.create(null, {
+		// An ordinary object: `String` reaches `Object.prototype.toString`, which reads the tag.
+		const tag = Object.create(Object.prototype, {
 			[Symbol.toStringTag]: {
 				get: () => {
 					throw new Error("no tag");

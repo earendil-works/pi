@@ -25,6 +25,34 @@ describe("errors", () => {
 		expect(uncrossed({ message: "odd", code: "no-such-code" })).toMatchObject({ message: "odd" });
 	});
 
+	it("cross whatever plugin code threw without throwing, keeping a ChordError's readable code and reason", () => {
+		const { proxy, revoke } = Proxy.revocable({}, {});
+		revoke();
+		expect(crossed(proxy)).toEqual({ message: "[an unprintable object]" });
+		const throwing = (field: "message" | "code" | "reason") => {
+			const error = new ChordError({ code: "invalid", reason: "args", message: "bad" });
+			Object.defineProperty(error, field, {
+				get: () => {
+					throw new Error(`no ${field}`);
+				},
+			});
+			return error;
+		};
+		// The message unreadable: the code and reason still cross, and come back as the same ChordError.
+		const noMessage = crossed(throwing("message"));
+		expect(noMessage).toEqual({ message: "[an unprintable object]", code: "invalid", reason: "args" });
+		const back = uncrossed(noMessage);
+		expect(isChordError(back, "invalid") && back.reason).toBe("args");
+		expect(crossed(throwing("code"))).toEqual({ message: "bad" });
+		expect(crossed(throwing("reason"))).toEqual({ message: "bad" });
+		// Only strings cross: a symbol would break the channel's serialization after the crossing.
+		const symbolic = new ChordError({ code: "invalid", reason: "args", message: "bad" });
+		Object.defineProperty(symbolic, "reason", { value: Symbol("args") });
+		expect(crossed(symbolic)).toEqual({ message: "bad", code: "invalid" });
+		const round = uncrossed(crossed(new ChordError({ code: "invalid", reason: "args", message: "bad" })));
+		expect(isChordError(round, "invalid") && round.reason).toBe("args");
+	});
+
 	it("crosses a report's failures and parked causes and back", () => {
 		const report = crossedReport({
 			plugins: { added: ["@a/x"], changed: [], removed: [] },

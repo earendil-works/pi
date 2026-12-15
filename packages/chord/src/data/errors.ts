@@ -126,7 +126,8 @@ export class PluginError extends Error {
 
 /**
  * A thrown value's message, never throwing: an error's `message`, any other value as `String` gives it. A value neither
- * reads (no prototype, a throwing getter or conversion: what plugin code may throw) is named by its type alone.
+ * conversion reads (no prototype, a throwing getter or `toString`: what plugin code may throw) is named by its type
+ * alone.
  */
 export function thrownMessage(error: unknown): string {
 	try {
