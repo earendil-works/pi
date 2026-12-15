@@ -4,11 +4,25 @@
 // another person's value keeps an unconfirmed change on top; a refusal takes it back and rejects; a change asked before
 // the state loaded waits for it; a change that changes nothing posts nothing, and one whose function throws shows
 // nothing; a pushed value that one change no longer applies to drops that change alone (it rejects), the frame going
-// on; a watcher that changes the state again posts after the change it saw.
+// on; a watcher that changes the state again posts after the change it saw. The committed module the view posts
+// (`state-bridge.generated.ts`) is a fresh build of it.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
+import { stateBridgeModule } from "../build-state-bridge.ts";
 import { type StateInfo, stateBridge, type WidgetStateApi } from "../state-bridge.ts";
+
+describe("the module the view posts", () => {
+	it("is committed as a fresh build makes it", async () => {
+		const committed = await readFile(new URL("../state-bridge.generated.ts", import.meta.url), "utf8");
+		assert.equal(
+			committed,
+			await stateBridgeModule(),
+			"state-bridge.generated.ts is stale: run build-state-bridge.ts",
+		);
+	});
+});
 
 /** What the frame posted, what its watcher saw, and a way to post to it as the view does. */
 type Bridged = {
