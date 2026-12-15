@@ -65,6 +65,7 @@ export const catalog = {
 		signOutRefused: "Dieser Browser kann hier nicht abgemeldet werden: Ein anderer Anmeldedienst hat ihn angemeldet.",
 		menu: "Menü",
 		nothingToShow: "Hier gibt es noch nichts anzuzeigen.",
+		openPlugins: "Plugins öffnen",
 		notFound: "Unter dieser Adresse gibt es nichts.",
 		stopped: "Diese Ansicht wurde wegen eines Fehlers angehalten.",
 		details: "Details",

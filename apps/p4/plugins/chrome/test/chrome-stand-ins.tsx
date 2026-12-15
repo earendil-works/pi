@@ -102,6 +102,8 @@ export function Root() {
 export async function chromeStandIns(
 	options: {
 		readonly who?: Who;
+		/** `who` is an owner of the Pi. */
+		readonly owner?: true;
 		readonly address: string;
 		readonly plugins?: readonly (keyof typeof PLUGINS)[];
 		readonly viewport?: Viewport;
@@ -123,7 +125,7 @@ export async function chromeStandIns(
 	];
 	const page = await pageStandIns(
 		{
-			as: { person: ids.person(who), name: who[0]!.toUpperCase() + who.slice(1) },
+			as: { person: ids.person(who), name: who[0]!.toUpperCase() + who.slice(1), owner: options.owner === true },
 			tree: tree(who, options.inA ?? []),
 			serve: [...(options.serve ?? []), ...(options.commands ? [piKeysStandIn()] : [])],
 			builtIns: ["chrome", ...(options.commands ? ["commands"] : []), "things", "layout", "preferences"],

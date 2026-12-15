@@ -24,13 +24,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { CodingApp, Project } from "@earendil-works/p4/v1/coding";
-import {
-	ControlPlugins,
-	FailingOrder,
-	ListedPluginOrder,
-	type PluginsStatus,
-	ProblemOrder,
-} from "@earendil-works/p4/v1/control";
+import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
 import { SessionPresence, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -52,6 +46,7 @@ import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcrip
 import { waitFor } from "@testing-library/dom";
 import { type AgentsStandIn, agentRow, agentsStandIn } from "./agent-stand-in.ts";
 import type { ConversationStandIn } from "./conversation-stand-in.ts";
+import { ownerPluginsStandIn } from "./owner-plugins-stand-in.ts";
 import { pathTo } from "./page-tools.ts";
 
 export const PI = ids.workspace("pi");
@@ -154,39 +149,17 @@ function thingPlaces(tree: StandInPlace): StandIn {
 
 /**
  * What the coding app's frame holds of other plugins' servers, served quiet, so a hold never waits unbound (reported
- * once a case outlasts five seconds): who is here in a session (no one), and the owner's plugins (`status`, by default
- * nothing changed; no plugins, problems or failures listed).
+ * once a case outlasts five seconds): who is here in a session (no one), and the owner's plugins
+ * (`ownerPluginsStandIn`: `status`, nothing listed).
  */
 function quiet(status: StandInValue<PluginsStatus>): readonly StandIn[] {
-	const plugins = standInRows("plugins", ListedPluginOrder, []);
-	const problems = standInRows("problems", ProblemOrder, []);
-	const failing = standInRows("failing", FailingOrder, []);
 	return [
-		plugins,
-		problems,
-		failing,
+		...ownerPluginsStandIn(status),
 		{
-			serve: (host, calls) => {
+			serve: (host) => {
 				host.serve(SessionPresence, () => ({ count: constant(0), first: constant([]) }), {
 					admit: () => constant(allow({})),
 				});
-				host.serve(
-					ControlPlugins,
-					(params, _principal, _admitted, self) => ({
-						status: status.watch(self),
-						plugins: plugins.list(self, "plugins").value,
-						problems: problems.list(self, "problems").value,
-						failing: failing.list(self, "failing").value,
-						marks: constant({ dirty: [], install: [], set: true, base: [] }),
-						lastApply: constant(null),
-						supervised: constant(false),
-						apply: (args, ctx) =>
-							calls.answer({ contract: ControlPlugins.name, params, method: "apply", args }, ctx),
-						restart: (args, ctx) =>
-							calls.answer({ contract: ControlPlugins.name, params, method: "restart", args }, ctx),
-					}),
-					{ admit: () => constant(allow({})) },
-				);
 			},
 		},
 	];

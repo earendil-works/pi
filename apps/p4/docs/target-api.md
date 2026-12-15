@@ -7621,7 +7621,9 @@ eviction bounds the rest (a session never opened again).
 ### Plugins
 
 The owner's Plugins page (`PluginsPage`, the chrome's component; the coding app hosts it under its own header at
-`~plugins`, opened by the Plugins chip and Pi's Settings, "This Pi → Plugins"): one row per plugin by its title (its
+`~plugins`, opened by the Plugins chip, Pi's Settings ("This Pi → Plugins"), ⌘K's Plugins, and, for an owner, Plugins
+in the corner button's menu and the phone's apps sheet, and "Open Plugins" on home with nothing to show): one row per
+plugin by its title (its
 `pluginTitle`; one without a title its folder's name in words), its state at the end only when it isn't simply running
 (needs install, failed, changed: the first that applies, so a failed build Chord keeps dirty reads "failed"), each
 opening its sheet: its state, its facets, its folder (its root's path and its own, a `PluginPath`), and each failure's
@@ -7805,8 +7807,8 @@ chip, the connection while not connected, the account; an app's items where it g
 that takes the whole page (`area: "page"`), and the area the view draws in. It asks the page host once
 what the page shows (`usePageView`), so it knows the view's
 area before the view renders, and `PageView` renders it; an unknown path is its own, and home without an app says there
-is nothing to show yet. Over whatever it shows it draws the modal route the address names (section 21, "Modal routes"),
-from the page's start, in every state of the frame (a whole-page view, an app hiding the chrome, the first load). The
+is nothing to show yet (to an owner with "Open Plugins": no app is there to reach the Plugins page from). Over
+whatever it shows it draws the modal route the address names (section 21, "Modal routes"), from the page's start, in every state of the frame (a whole-page view, an app hiding the chrome, the first load). The
 chrome knows nothing of apps beyond the routes and views above. The chrome is the page's root (`PageRoot`, the base's
 one slot): when its web facet failed to build, threw in this browser or isn't installed, the base page shows a notice
 instead (no plugin named, the repair at the command line: `p4 status` and the server's log say what failed; fix it,
@@ -7868,7 +7870,8 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   view's way to Home, the apps and the account. It sits after the view's area, which is a stacking context
   of its own: nothing a view layers (a fixed toolbar, any `z-index`) covers it; it is Elanor's secondary icon button,
   the surface behind it, so it stays visible over any view. On a desktop it opens a menu (Home, the listed apps, the
-  drawing one ✓, then the person's own modal route, "Your settings"); on a phone the apps sheet with the same rows; a
+  drawing one ✓, then the person's own modal route, "Your settings", and for an owner Plugins); on a phone the apps
+  sheet with the same rows (Plugins beside "Your settings"); a
   viewport widening with the sheet open takes the sheet and the stack's history entry with it.
 - **An app deciding on the chrome** (`appView`'s `chrome: "app"`, section 21 "Views and apps") gets the whole page
   without the bar or the corner button until it says otherwise with `useChrome(visible)`; the frame follows each call

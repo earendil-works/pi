@@ -1,6 +1,6 @@
-// The phone's apps sheet (target §21 "The chrome", phone), the corner button's: Home, the apps and the person's own
-// modal route. It opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the sheet's
-// entry.
+// The phone's apps sheet (target §21 "The chrome", phone), the corner button's: Home, the apps, the person's own
+// modal route and an owner's Plugins (the Plugins page is no listed app). It opens through `useSheet`, so Back closes
+// it first; a pick navigates, the new page taking the sheet's entry.
 
 import { Text } from "@earendil-works/elanor-react";
 import {
@@ -11,6 +11,7 @@ import {
 	PersonIcon,
 	PiMark,
 	RowList,
+	ShapesIcon,
 	type Sheet,
 	SheetFrame,
 	useLinkHref,
@@ -22,11 +23,12 @@ import { type PageShown, useModalRouteHref } from "@earendil-works/p4/v1/web/kit
 import { MeModalRoute } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
+import { PLUGINS_PAGE, useOwner } from "./plugins-chip.tsx";
 import { useSwitcherEntries } from "./switcher.ts";
 
 /**
  * The apps sheet (the corner button's, on a phone, where no bar is drawn): Home, the page's apps (`switcher.ts`), the
- * drawing one ✓, then the person's own modal route over the page shown.
+ * drawing one ✓, then the person's own modal route over the page shown and an owner's Plugins.
  */
 export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly page: PageShown }) {
 	const { t } = useMessages(messages);
@@ -35,6 +37,7 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 	const linkHref = useLinkHref();
 	const modalRouteHref = useModalRouteHref();
 	const drawing = page.kind === "app" ? page.app.id : undefined;
+	const owner = useOwner();
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={t("menu")}>
 			<div className={styles.groups} data-apps-sheet="">
@@ -68,6 +71,14 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 							Icon={PersonIcon}
 							name={t("me")}
 						/>
+						{owner ? (
+							<ChoiceRow
+								data={{ "data-sheet-plugins": "" }}
+								href={linkHref(PLUGINS_PAGE)}
+								Icon={ShapesIcon}
+								name={t("plugins")}
+							/>
+						) : null}
 					</RowList>
 				</section>
 			</div>

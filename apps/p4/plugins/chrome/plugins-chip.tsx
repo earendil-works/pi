@@ -24,10 +24,15 @@ import { messages } from "./messages.ts";
  * held).
  */
 export function useOwnerPlugins<const R extends Read<typeof ControlPlugins>>(read: R): Hold<typeof ControlPlugins, R> {
-	const me = useMe();
-	const owner = me?.kind === "person" && me.owner;
+	const owner = useOwner();
 	// Only an owner asks: the object admits nobody else, and a refused hold would be one more round trip per page.
 	return useHeld(ControlPlugins, owner ? {} : undefined, read);
+}
+
+/** Whether the person signed in is an owner: the ways into the Plugins page show only for one. */
+export function useOwner(): boolean {
+	const me = useMe();
+	return me?.kind === "person" && me.owner;
 }
 
 /** What the chip reads: the status the server works out. */

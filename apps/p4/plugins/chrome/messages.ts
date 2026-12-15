@@ -75,6 +75,7 @@ export const messages = chromePlugin.messages({
 		signOutRefused: "This browser can't be signed out here: another sign-in provider signed it in.",
 		menu: "Menu",
 		nothingToShow: "Nothing to show here yet.",
+		openPlugins: "Open Plugins",
 		notFound: "There is nothing at this address.",
 		stopped: "This view stopped with an error.",
 		details: "Details",
