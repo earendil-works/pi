@@ -40,7 +40,9 @@ export function LanguagePicker() {
 				disabled={action.pending}
 				{...popup}
 				onValueChange={(next: string | null) => {
-					if (next !== null) action.run((ctx) => set(next || null, ctx));
+					// The dropdown tells the value it shows again when that value's item leaves the list (an unavailable
+					// saved language, reset): nothing to write.
+					if (next !== null && next !== selected) action.run((ctx) => set(next || null, ctx));
 				}}
 			>
 				<Dropdown.Trigger aria-label={t("language")} data-preference-choice={Language.name}>
