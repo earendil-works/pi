@@ -2,8 +2,9 @@
 // against the fake MCP server over HTTP: a server the agents hold with Use gives a tool per tool it lists, named after
 // the server and the tool as pi names MCP tools (`mcp__<server>__<tool>`), in a namespace per server, which a script
 // calls with the tool's arguments and gets the server's result; a tool the server lists later (a program telling its
-// tools changed) comes once it is listed; a second server of the same name gets a short hash; a rename renames; a
-// server whose tools are still coming is listed as connecting, and a script's call to one waits until it is listed.
+// tools changed) comes once it is listed; a second server of the same name gets a short hash; a rename renames, and so
+// does an alias (its name again once cleared); a server whose tools are still coming is listed as connecting, and a
+// script's call to one waits until it is listed.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -151,6 +152,34 @@ describe("an MCP server's tools in code mode", () => {
 			((value as { names?: string[] }).names ?? []).includes("mcp__Other__echo"),
 		)) as { names: string[] };
 		assert.deepEqual(renamed.names, ["mcp__Fake__echo", "mcp__Local__echo", "mcp__Other__echo"]);
+	});
+
+	it("names a server's tools after its alias once set, after its name again once cleared", async () => {
+		const aliased = await t.host.root(async (ctx) => {
+			const by = { kind: "person", person: (await machineOwner(t, context)).person } as const;
+			const input = { transport: { kind: "http" as const, url: http.url } };
+			const things = await ctx.get(Things, {});
+			return (await makeThing(things, McpServerKind, { workspace: h.workspace, name: "Named", input, by }, ctx))
+				.thing;
+		}, context);
+		const setAlias = (alias: string) =>
+			t.host.root(async (ctx) => {
+				const server = await ctx.get(McpServerKind.contract, { workspace: h.workspace, thing: aliased });
+				await withTicks(server, "edit")!.setAlias({ alias }, ctx);
+			}, context);
+		const listed = () =>
+			script(`return { names: Object.keys(tools).filter((name) => /^mcp__(Named|github)__echo$/.test(name)) };`);
+		const named = (value: unknown) => (value as { names?: string[] }).names ?? [];
+		await eventually(listed, (value) => named(value).includes("mcp__Named__echo"));
+		await setAlias("github");
+		assert.deepEqual(named(await eventually(listed, (value) => named(value).includes("mcp__github__echo"))), [
+			"mcp__github__echo",
+		]);
+		await setAlias("");
+		assert.deepEqual(named(await eventually(listed, (value) => named(value).includes("mcp__Named__echo"))), [
+			"mcp__Named__echo",
+		]);
+		await t.host.root(async (ctx) => (await ctx.get(Things, {})).remove({ thing: aliased }, ctx), context);
 	});
 
 	it("puts each server's tools in a namespace of its own", async () => {

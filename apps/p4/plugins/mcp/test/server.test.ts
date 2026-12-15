@@ -436,18 +436,20 @@ describe("changes", () => {
 });
 
 describe("who may", () => {
-	it("gives Read to all, Edit (the transport, its change, Reconnect, the sign-in) to people, Use (the input schemas, the call) to agents", async () => {
+	it("gives Read to all, Edit (the transport, its change, the alias, Reconnect, the sign-in) to people, Use (the input schemas, the call) to agents", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
 		const server = await makeAs(ann, { kind: "http", url: http.url }, here);
 		const leo = await k.person("Leo");
 		await k.role(k.pi, k.pi, { kind: "person", person: leo.person }, "viewer");
-		assert.deepEqual(await k.granted(leo, here, server), ["read", "source", "status", "tools"]);
+		assert.deepEqual(await k.granted(leo, here, server), ["alias", "read", "source", "status", "tools"]);
 		assert.deepEqual(await k.granted(ann, here, server), [
+			"alias",
 			"edit",
 			"read",
 			"reconnect",
+			"setAlias",
 			"setTransport",
 			"signIn",
 			"signOut",
@@ -459,6 +461,7 @@ describe("who may", () => {
 			"transport",
 		]);
 		assert.deepEqual(await k.granted({ kind: "worker", session }, here, server), [
+			"alias",
 			"call",
 			"inputSchemas",
 			"instructions",

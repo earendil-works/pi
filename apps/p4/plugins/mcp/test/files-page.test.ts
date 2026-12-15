@@ -1,15 +1,17 @@
-// The MCP files' Settings part seen from a session (`files-settings.tsx`) in a browser, in the coding app: opened from the session's Settings, Pi's MCP files show their two switches (the
-// machine's file on, the project's off) and below them the session's folder with the machine's file's server, its
-// status line Connected with its tool, a press opening its sheet with the tool it lists; an entry the file left out
-// (an HTTP server) is a row "Not loaded", a press opening its reason; a project's file that is there while its switch
-// is off says so; a server whose program fails shows Can't connect, and its sheet the program's error output in
-// the details. The servers and the entry left out are seen on a phone (the folder wraps, the status fits its row, the
-// sheet's Back); the failing program and the project's file once. While the session's worker isn't running, the part
-// says so and starts none; once the worker runs, the servers show. The part open keeps no worker up: once nothing else
-// holds it, the worker stops and the part says so; both at the phone's and the desktop's widths. Opened from a project's
-// Settings it shows only the note and the switches: page stand-ins' (`files-settings.test.tsx`, ERNDL-1768). The session works on This device in a
-// folder of the case's own, the machine's home in a short folder of its own with its `mcp.json`; its worker is started
-// first unless a case says otherwise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The MCP files' Settings part seen from a session (`files-settings.tsx`) in a browser, in the coding app: opened from
+// the session's Settings, Pi's MCP files show their two switches (the machine's file on, the project's off) and below
+// them the session's folder with the machine's file's server, its status line Connected with its tool, a press opening
+// its sheet with the tool it lists; an entry the file left out (a server by URL naming a credential of its own) is a
+// row "Not loaded", a press opening its reason; a server by URL asking for a sign-in says so, its sheet showing its
+// address and Sign in; a project's file that is there while its switch is off says so; a server whose program fails
+// shows Can't connect, and its sheet the program's error output in the details. The servers and the entry left out are
+// seen on a phone (the folder wraps, the status fits its row, the sheet's Back); the failing program and the project's
+// file once. While the session's worker isn't running, the part says so and starts none; once the worker runs, the
+// servers show. The part open keeps no worker up: once nothing else holds it, the worker stops and the part says so;
+// both at the phone's and the desktop's widths. Opened from a project's Settings it shows only the note and the
+// switches: page stand-ins' (`files-settings.test.tsx`, ERNDL-1768). The session works on This device in a folder of
+// the case's own, the machine's home in a short folder of its own with its `mcp.json`; its worker is started first
+// unless a case says otherwise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -45,6 +47,7 @@ import { address } from "../../../test/coding-area.ts";
 import { press } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type McpFilesId, McpFilesKind } from "../files-kind.ts";
+import { oauthMcp } from "./oauth-server.ts";
 
 /** The fake server as a program. */
 const PROGRAM = fileURLToPath(new URL("./stdio-server.ts", import.meta.url));
@@ -183,7 +186,10 @@ function noErrors(w: FilesWorld): void {
 
 describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 	it("shows the switches, the folder's servers with their status, and an entry left out (phone)", async () => {
-		const w = await filesWorld(PHONE, { fake: fake(), web: { url: "https://example.com/mcp" } });
+		const w = await filesWorld(PHONE, {
+			fake: fake(),
+			web: { url: "https://example.com/mcp", headers: { Authorization: "Bearer x" } },
+		});
 		try {
 			await openFromSettings(w, 2);
 			assert.equal(
@@ -215,7 +221,7 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 			await shows(w, "[data-mcp-file-reason]");
 			assert.match(
 				await textOf(w, "[data-mcp-file-reason]"),
-				/HTTP servers aren't loaded from mcp.json yet; add https:\/\/example.com\/mcp as an MCP server/,
+				/"headers" is refused: a file doesn't choose where a credential goes/,
 			);
 			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-refused-phone.png"));
 			noErrors(w);
@@ -237,6 +243,24 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 			noErrors(w);
 		} finally {
 			await w.close();
+		}
+	});
+
+	it("shows a server by URL asking for a sign-in, its sheet with its address and Sign in", async () => {
+		const oauth = await oauthMcp();
+		const w = await filesWorld(DESKTOP, { secure: { url: oauth.url } });
+		try {
+			await openFromSettings(w, 2);
+			const row = '[data-mcp-file-server="secure"]';
+			await shows(w, `${row} [data-mcp-status="signIn"]`);
+			await press({ page: w.page }, row);
+			await shows(w, '[data-mcp-sign-in="ask"]');
+			assert.equal(await textOf(w, "[data-mcp-file-url]"), oauth.url);
+			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-sign-in-desktop.png"));
+			noErrors(w);
+		} finally {
+			await w.close();
+			await oauth.close();
 		}
 	});
 

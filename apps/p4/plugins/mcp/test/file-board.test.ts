@@ -20,6 +20,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { builtInPlugin, ids, pluginFacet, within } from "@earendil-works/p4/v1/testing";
 import { type SessionsServer, sessionsServer, withMachines } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -83,7 +84,14 @@ function known(folder: string): FileStatus {
 	return {
 		kind: "known",
 		thing: null,
-		places: [{ machine: "m", folder: ids.folder(folder), state: { kind: "read", files: [] }, servers: [] }],
+		places: [
+			{
+				machine: ids.thing("m", MachineV1),
+				folder: ids.folder(folder),
+				state: { kind: "read", files: [], replaced: [] },
+				servers: [],
+			},
+		],
 	};
 }
 

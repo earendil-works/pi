@@ -2,10 +2,17 @@
 // It prepares the host as the server's connection (`SshAccess.prepareServed`), which a carry-over drops once stale.
 // A host that can't be reached now makes it unavailable; the problem is kept for its Settings until a connection
 // works, except one from a connection prepared before the host changed, which is dropped. The host is the whole remote
-// machine from `/`: nothing of Pi's is on it to hide. The keeper closes what a connect opened.
+// machine from `/`: nothing of Pi's is on it to hide. Its HTTP requests go through `pi-env http` on the same
+// connection (`connectionFetch`). The keeper closes what a connect opened.
 
 import type { Context, FolderPath, Reference } from "@earendil-works/p4/v1";
-import { piEnvDaemons, placedFolder, RemoteExecutionEnv, sshConnection } from "@earendil-works/p4/v1/server";
+import {
+	connectionFetch,
+	piEnvDaemons,
+	placedFolder,
+	RemoteExecutionEnv,
+	sshConnection,
+} from "@earendil-works/p4/v1/server";
 import {
 	keptTerminals,
 	type MachineConnection,
@@ -59,5 +66,12 @@ async function connectHost(
 	// The connection started, so pi-env detected the host's system.
 	const platform = remote()?.platform === "windows" ? "windows" : "posix";
 	const terminals = keptTerminals(connection);
-	return { host: { env, hidden: [], platform, home, terminals }, close: () => connection.close() };
+	const http = connectionFetch(connection);
+	return {
+		host: { env, hidden: [], platform, home, terminals, fetch: http.fetch },
+		close: () => {
+			http.close();
+			connection.close();
+		},
+	};
 }

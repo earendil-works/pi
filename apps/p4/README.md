@@ -139,12 +139,14 @@ first apply; a release records none, its code changes by an upgrade).
   skills on the session's machine listed in the agents' prompt and offered by `@`, by two switches, one seeded in Pi;
   prompt templates: the templates on the session's machine a person picks, by two switches, one seeded in Pi; Settings
   lists the files, the skills and the templates at the place);
-  `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `ssh` (the
-  SSH host machine kind: its connections, keys, the owners' ssh aliases); `mcp` (the MCP server kind: a Model Context
-  Protocol server Pi's server connects to over HTTP or as a program on This device, its status and tools, an HTTP
-  server's OAuth sign-in kept in Secrets, its tools in the agents' code mode; the MCP files kind ("mcp.json" in
-  Settings): the stdio servers of `mcp.json` files, the session's machine's `~/.pi/p4/mcp.json` and the project's
-  `.pi/mcp.json`, run as programs where the agents work, by two switches, one seeded in Pi; a session's Settings lists
+  `environments` (the machine interface, This device, the machine rule, the keeper of machine connections, HTTP
+  requests sent from a machine); `ssh` (the SSH host machine kind: its connections, keys, the owners' ssh aliases);
+  `mcp` (the MCP server kind: a Model Context Protocol server Pi's server connects to over HTTP or as a program on This
+  device, its status and tools, its alias naming its tools, an HTTP server's OAuth sign-in kept in Secrets, its tools in
+  the agents' code mode; the MCP files kind ("mcp.json" in Settings): the servers of `mcp.json` files, the session's
+  machine's `~/.pi/p4/mcp.json` and the project's `.pi/mcp.json`, run where the agents work (a program started there,
+  or an address reached from there, its sign-in the MCP files thing's, made from the session's Settings, an MCP server
+  added in Settings for the same server used instead), by two switches, one seeded in Pi; a session's Settings lists
   them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is
   listed as connecting, and a script's call to one waits for it); `radius`
   (the Pi's one sign-in to Radius by browser or device code, Settings → Radius, `RadiusAccess`; separate switches

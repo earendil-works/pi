@@ -1,7 +1,8 @@
 // The environments plugin on a session's worker: the machine kinds' environments, This device, the harness part.
 // This device's entry runs here because the worker runs on the device the server runs on: one daemon connection per
-// worker where the mode has one. A program starts only while its machine still lets the agents work there (its
-// reference live with Work at the start), so no other plugin checks the machine rule or names a kind.
+// worker where the mode has one; its requests are the plain fetch. A program starts, and a request leaves, only while
+// its machine still lets the agents work there (its reference live with Work at the start or the request), so no other
+// plugin checks the machine rule or names a kind.
 //
 // While the machine the conversation works on is held but its reference still loads (a cold worker's first request),
 // the prompt keeps the line the model read last, never "no machine" and then the real line: a section changed back and
@@ -16,6 +17,7 @@ import {
 	type KindName,
 	type RegistryTable,
 	type ThingId,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
 import {
@@ -37,10 +39,12 @@ import {
 	shownText,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { MachineV1, ThisDevice } from "./contract.ts";
+import { type MachineFetch, MachineV1, plainFetch, ThisDevice } from "./contract.ts";
 import {
 	type MachineEnvironment,
 	MachineEnvs,
+	type MachineFetcher,
+	MachineFetches,
 	type MachineProcess,
 	MachineProcesses,
 	type MachineProcessOptions,
@@ -56,6 +60,7 @@ export default defineFacet((host, self) => {
 	const mode = localMode(piEnvDaemons().local);
 	host.serve(MachineEnvs, { compose: envsByKind });
 	host.serve(MachineProcesses, { compose: theStarter });
+	host.serve(MachineFetches, { compose: theFetcher });
 	thingHarness(self, ThisDevice);
 	// This device's entry comes from an object of its own, which owns the worker's daemon connection.
 	contribute(host, environmentsPlugin.id("this-device-env"), (part) => {
@@ -69,6 +74,8 @@ export default defineFacet((host, self) => {
 				kind: ThisDevice.name,
 				env: async (_thing, _workspace, { folder }) => envs.value.at(folder),
 				process: (_thing, _workspace, { folder }, options) => envs.value.process(folder, options),
+				// The worker runs on This device: its requests already leave from it.
+				fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
 			},
 		]);
 	});
@@ -93,6 +100,16 @@ export default defineFacet((host, self) => {
 				return at.start(options, context);
 			},
 		});
+		part.contribute(MachineFetches, {
+			fetch: (env, context) => async (input, init) => {
+				const at = given.get(env);
+				if (at === undefined)
+					throw new Error("environments: a request leaves only from where a machine's environment runs");
+				const signal = init?.signal;
+				// The request's own end ends what it looks up first too.
+				return at.fetch(input, init, signal ? withAbortSignal(signal, context) : context);
+			},
+		});
 	});
 });
 
@@ -100,6 +117,7 @@ export default defineFacet((host, self) => {
 type Given = {
 	readonly machine: string;
 	start(options: MachineProcessOptions, context: Context): Promise<MachineProcess>;
+	fetch(input: Parameters<MachineFetch>[0], init: RequestInit | undefined, context: Context): Promise<Response>;
 };
 
 /** The machine kinds' entries on this worker, by kind, live. */
@@ -135,6 +153,7 @@ function machinePart(
 			given.set(env, {
 				machine: held.ref.name.value,
 				start: (options, context) => startOn(held, envs, location, options, context),
+				fetch: (input, init, context) => fetchOn(held, envs, input, init, context),
 			});
 			return env;
 		},
@@ -161,6 +180,23 @@ async function startOn(
 	if (entry === undefined || !worksNow(held))
 		throw forbidden(`environments: machine ${held.thing} no longer lets the agents work in ${location.folder}`);
 	return entry.process(held.thing, held.workspace, location, options, context);
+}
+
+/**
+ * A request sent from held machine `held` through its kind's entry now: refused once the machine no longer lets the
+ * agents work there, or its kind has no entry on this worker any more.
+ */
+async function fetchOn(
+	held: Machine,
+	envs: Entries,
+	input: Parameters<MachineFetch>[0],
+	init: RequestInit | undefined,
+	context: Context,
+): Promise<Response> {
+	const entry = envs.value.get(held.kind);
+	if (entry === undefined || !worksNow(held))
+		throw forbidden(`environments: machine ${held.thing} no longer lets the agents work there`);
+	return entry.fetch(held.thing, held.workspace, input, init, context);
 }
 
 /** What the agent reads when no machine gives it an environment. */
@@ -211,6 +247,26 @@ function envsByKind(
 	}
 	return byKind;
 }
+
+/**
+ * `MachineFetches`' value: the machine part's one fetcher, or one whose requests are all refused while it is not live
+ * (a reload). Another plugin's contribution is reported and the first by plugin name kept.
+ */
+function theFetcher(table: RegistryTable<MachineFetcher>, { report }: ComposeContext): MachineFetcher {
+	const [first, ...more] = table;
+	if (more.length > 0) {
+		report({
+			message: "only the environments plugin's machine part sends requests from machines",
+			plugins: table.map(({ plugin }) => plugin),
+		});
+	}
+	return first?.value ?? NO_FETCHER;
+}
+
+/** The fetcher while the machine part is not live: every request refused, so its caller tries again. */
+const NO_FETCHER: MachineFetcher = {
+	fetch: () => () => Promise.reject(new Error("environments: no request leaves while the machine part restarts")),
+};
 
 /**
  * `MachineProcesses`' value: the machine part's one starter, or one refusing every start while it is not live (a

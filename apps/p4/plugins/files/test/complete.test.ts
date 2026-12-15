@@ -32,6 +32,7 @@ const host = (env: ExecutionEnv): MachineHost => ({
 	env,
 	hidden: [],
 	platform: "posix",
+	fetch,
 	home: dir as FolderPath,
 });
 

@@ -1,9 +1,10 @@
-// Checks the `mcp.json` files a session's worker reads: the machine's (`~/.pi/p4/mcp.json`) and the project's.
-// Both are untrusted (whoever can write the machine's files wrote them, and the agents can edit them), so they may only
-// start programs where the agents already run commands: stdio servers only, run with the machine's own environment.
-// Refused: HTTP servers (where their requests run and their sign-in goes is open; they are added in Settings),
-// credentials (a file does not choose where a credential goes), placement, and `${NAME}` except as an environment value
-// naming its own variable (left out: the program inherits it), since Pi expands no variables.
+// Checks the `mcp.json` files a session's worker reads: the machine's (`~/.pi/p4/mcp.json`) and the project's. Both are
+// untrusted (whoever can write the machine's files wrote them, and the agents can edit them), so they may only reach
+// what the agents already reach from where they work: stdio servers, run with the machine's own environment, and
+// servers by URL, whose requests leave from the location's machine and whose sign-in is the MCP files thing's, by the
+// entry's name and its URL (`serverKey`). Refused: credentials, also in an address (a file does not choose where a
+// credential goes; an address's own are never repeated), placement, and `${NAME}` except as an environment value naming
+// its own variable (left out: the program inherits it), since Pi expands no variables.
 //
 // The project's file may turn a server of the machine's file on or off; it never redefines one. Two servers whose names
 // would give the same tool names (`a-b`, `a_b`) are refused after the first. Pure: the worker's loads read the files,
@@ -11,17 +12,28 @@
 
 import { isMcpServerOverride, STATELESS_PROTOCOL_VERSION, validateMcpServerConfig } from "@earendil-works/p4/v1/worker";
 
-/** A stdio server a file gives, checked (see the file's head). */
+/**
+ * How a file's server is reached: a program started at the location (`stdio`: the program and its arguments, run
+ * directly without a shell; variables added to the machine's environment, as written, none expanded; where it runs,
+ * relative to the location's folder or a full path, `undefined`: the location's folder), or an address its requests go
+ * to from the location's machine (`http`).
+ */
+export type FileTransport =
+	| {
+			readonly kind: "stdio";
+			readonly command: string;
+			readonly args: readonly string[];
+			readonly env: Readonly<Record<string, string>>;
+			readonly cwd: string | undefined;
+	  }
+	| { readonly kind: "http"; readonly url: string };
+
+/** A server a file gives, checked (see the file's head). */
 export type FileServer = {
-	/** Its name in the file: tool names start with it. */
+	/** Its name in the file: tool names start with it, and it is the alias of its key (`serverKey`). */
 	readonly name: string;
-	/** The program and its arguments, run directly without a shell. */
-	readonly command: string;
-	readonly args: readonly string[];
-	/** Variables added to the machine's environment, as written (none expanded). */
-	readonly env: Readonly<Record<string, string>>;
-	/** Where it runs: relative to the location's folder, or a full path (`undefined`: the location's folder). */
-	readonly cwd: string | undefined;
+	/** How it is reached. */
+	readonly transport: FileTransport;
 	/** What the file says of it (`""`: nothing). */
 	readonly description: string;
 	/** How long a request may take, in milliseconds (`undefined`: the client's default). */
@@ -108,19 +120,32 @@ export function locationConfig(machine: FileConfig | undefined, project: Project
 	return { servers, problems: [...(machine?.problems ?? []), ...(project?.problems ?? [])] };
 }
 
-/** Whether `a` and `b` start the same program the same way, field by field (a change restarts it). */
+/** Whether `a` and `b` reach the same server the same way, field by field (a change restarts it). */
 export function sameServer(a: FileServer, b: FileServer): boolean {
 	return (
 		a.name === b.name &&
-		a.command === b.command &&
-		a.cwd === b.cwd &&
 		a.timeoutMs === b.timeoutMs &&
 		a.protocol === b.protocol &&
 		a.description === b.description &&
-		a.args.length === b.args.length &&
-		a.args.every((arg, at) => arg === b.args[at]) &&
-		sameRecord(a.env, b.env)
+		sameTransport(a.transport, b.transport)
 	);
+}
+
+/** Whether two transports are the same, field by field. */
+function sameTransport(a: FileTransport, b: FileTransport): boolean {
+	switch (a.kind) {
+		case "http":
+			return b.kind === "http" && a.url === b.url;
+		case "stdio":
+			return (
+				b.kind === "stdio" &&
+				a.command === b.command &&
+				a.cwd === b.cwd &&
+				a.args.length === b.args.length &&
+				a.args.every((arg, at) => arg === b.args[at]) &&
+				sameRecord(a.env, b.env)
+			);
+	}
 }
 
 /** The `mcpServers` entries of a file's text, or why it can't be read. */
@@ -144,31 +169,67 @@ function entriesOf(
 	return { kind: "entries", entries: Object.entries(parsed.mcpServers ?? {}) };
 }
 
+/** Why a file names no credential. */
+const CREDENTIALS = "a file doesn't choose where a credential goes; sign in from the mcp.json settings instead";
+
 /** Fields a file may not set, and why. */
 const REFUSED_FIELDS: readonly (readonly [string, string])[] = [
-	["auth", "credentials are for MCP servers added in Settings"],
-	["oauth", "credentials are for MCP servers added in Settings"],
-	["headers", "credentials are for MCP servers added in Settings"],
+	["auth", CREDENTIALS],
+	["oauth", CREDENTIALS],
+	["headers", CREDENTIALS],
 	["runOn", "a server of an mcp.json file runs where the agents work"],
 	["shared", "a server of an mcp.json file runs for its session alone"],
 ];
 
-/** One entry checked as a stdio server (see the file's head), or why it is refused. */
+/** One entry checked (see the file's head), or why it is refused. */
 function serverOf(
 	name: string,
 	raw: unknown,
 ): { readonly kind: "server"; readonly server: FileServer } | { readonly kind: "invalid"; readonly reason: string } {
-	const invalid = (reason: string) => ({ kind: "invalid" as const, reason });
 	const result = validateMcpServerConfig(name, raw);
 	if (result.kind === "invalid") return invalid(result.error);
-	if (result.kind === "http") {
-		return invalid(
-			`HTTP servers aren't loaded from mcp.json yet; add ${result.config.url} as an MCP server in Settings instead`,
-		);
-	}
 	const config = result.config;
 	for (const [field, why] of REFUSED_FIELDS)
 		if (config[field] !== undefined) return invalid(`"${field}" is refused: ${why}`);
+	const transport = result.kind === "http" ? httpOf(result.config.url) : stdioOf(result.config);
+	if (transport.kind === "invalid") return transport;
+	return {
+		kind: "server",
+		server: {
+			name,
+			transport: transport.transport,
+			description: config.description?.trim() ?? "",
+			timeoutMs: config.timeout === undefined ? undefined : Math.round(config.timeout * 1000),
+			protocol: config.protocol === STATELESS_PROTOCOL_VERSION ? STATELESS_PROTOCOL_VERSION : "auto",
+			enabled: config.enabled ?? true,
+		},
+	};
+}
+
+/** A refusal saying `reason`. */
+function invalid(reason: string): { readonly kind: "invalid"; readonly reason: string } {
+	return { kind: "invalid", reason };
+}
+
+/** What `transportOf` answers: a transport, or why it is refused. */
+type Checked = { readonly kind: "transport"; readonly transport: FileTransport } | ReturnType<typeof invalid>;
+
+/**
+ * An entry's address, checked (pi-mcp checked that it is an `http` or `https` URL): one carrying credentials
+ * (`user:password@`) is refused without saying them, as it would be shown and reported.
+ */
+function httpOf(url: string): Checked {
+	const parsed = new URL(url);
+	if (parsed.username !== "" || parsed.password !== "") {
+		return invalid(`the address carries credentials (user@ or user:password@): ${CREDENTIALS}`);
+	}
+	// Not repeated: an address may carry a key in its query.
+	if (VARIABLE.test(url)) return invalid(`${UNEXPANDED} (in the address)`);
+	return { kind: "transport", transport: { kind: "http", url } };
+}
+
+/** An entry's program, checked. */
+function stdioOf(config: StdioConfig): Checked {
 	const args = config.args ?? [];
 	for (const word of [config.command, ...args, ...(config.cwd === undefined ? [] : [config.cwd])]) {
 		if (VARIABLE.test(word)) return invalid(`${UNEXPANDED} (in "${word}")`);
@@ -180,21 +241,11 @@ function serverOf(
 		if (VARIABLE.test(value)) return invalid(`${UNEXPANDED} (env ${variable})`);
 		env[variable] = value;
 	}
-	return {
-		kind: "server",
-		server: {
-			name,
-			command: config.command,
-			args,
-			env,
-			cwd: config.cwd,
-			description: config.description?.trim() ?? "",
-			timeoutMs: config.timeout === undefined ? undefined : Math.round(config.timeout * 1000),
-			protocol: config.protocol === STATELESS_PROTOCOL_VERSION ? STATELESS_PROTOCOL_VERSION : "auto",
-			enabled: config.enabled ?? true,
-		},
-	};
+	return { kind: "transport", transport: { kind: "stdio", command: config.command, args, env, cwd: config.cwd } };
 }
+
+/** A stdio entry as pi-mcp checked it. */
+type StdioConfig = Extract<ReturnType<typeof validateMcpServerConfig>, { kind: "stdio" }>["config"];
 
 /** A variable reference, `${NAME}`. */
 const VARIABLE = /\$\{[^}]*\}/;

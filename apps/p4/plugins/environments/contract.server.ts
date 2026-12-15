@@ -3,10 +3,12 @@
 // (trusted code) always may. The caller's answer lists every tick the given ones give, so a person let in only by a
 // kind's own tick (an SSH host's Edit) sees the machine but may not use it.
 //
-// The keeper keeps one connection per machine, shared by every caller and closed only by the keeper. A connection never
-// enters the machine interface: a remote reference carries data, not handles.
+// The keeper keeps one connection per machine, shared by every caller and closed only by the keeper. A machine's HTTP
+// requests leave from it through the same host (`MachineHost.fetch`). A connection never enters the machine interface:
+// a remote reference carries data, not handles.
 
 import {
+	BACKGROUND_CONTEXT,
 	type Caller,
 	type Context,
 	type Ctx,
@@ -23,6 +25,7 @@ import {
 	type ThingId,
 	type Watchable,
 	type WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type {
 	AttachTerminalOptions,
@@ -32,7 +35,7 @@ import type {
 	TerminalOptions,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
+import { type MachineFetch, type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -120,6 +123,11 @@ export type MachineHost = {
 	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
 	readonly platform: MachinePlatform;
 	/**
+	 * HTTP requests leaving from the machine (`MachineFetch`): This device's plain fetch; through pi-env's `http` mode
+	 * on its connection elsewhere (pi-env's `connectionFetch`). Bound to the connection: a dropped one refuses them.
+	 */
+	readonly fetch: MachineFetch;
+	/**
 	 * The machine's kept terminals, through its pi-env connection (`keptTerminals`); absent where it has none (This
 	 * device on Node without a daemon). A kept terminal's program outlives the connection that started it.
 	 */
@@ -169,8 +177,8 @@ export type MachineConnector = {
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
-	// A connector's host has `home`.
-	{ version: 2 },
+	// A connector's host has `home` and `fetch`.
+	{ version: 3 },
 );
 
 /** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
@@ -188,8 +196,8 @@ export type MachineKeep = {
 
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
-	// A reached host has `home`.
-	version: 2,
+	// A reached host has `home` and `fetch`.
+	version: 3,
 });
 
 /**
@@ -211,6 +219,26 @@ export async function reachMachine(
 	if (answer === null) return undefined;
 	const id = idOf(MachineV1, { thing: machine, kind: answer.kind, implements: answer.implements });
 	return id === undefined ? undefined : keep.reach(id, answer.kind, context);
+}
+
+/**
+ * A fetch whose requests leave from machine `machine` as the server reaches it in `workspace` through the keeper (`keep`
+ * answering `MachineConnections`' value now), reached again at each request (a host is valid only until its connection
+ * is dropped): a request is refused when the machine isn't there; a request's own `signal` ends its reach too.
+ */
+export function machineFetch(
+	things: Reference<typeof Things>,
+	keep: () => MachineKeep,
+	workspace: WorkspaceId,
+	machine: ThingId,
+): MachineFetch {
+	return async (input, init) => {
+		const signal = init?.signal ?? undefined;
+		const context = signal ? withAbortSignal(signal, BACKGROUND_CONTEXT) : BACKGROUND_CONTEXT;
+		const host = await reachMachine(things, keep(), workspace, machine, context);
+		if (host === undefined) throw new Error(`environments: machine ${machine} can't be reached here`);
+		return host.fetch(input, init);
+	};
 }
 
 /**

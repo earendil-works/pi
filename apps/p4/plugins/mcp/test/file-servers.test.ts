@@ -1,20 +1,23 @@
 // The servers of `mcp.json` files per location (`file-servers.ts`, `file-server.ts`), over This device's real
 // environments in a temporary folder (a home of its own there) and real programs (the fake MCP server, started as the
-// environments plugin starts them on This device: `test/this-device.ts`), with a stand-in for the open harness
-// (where each conversation works, and the environment at a location, none once Work is withdrawn). Each start of the
-// fake server leaves a file named by its process id, so a case counts the programs alive. Lifecycle: the machine file's
+// environments plugin starts them on This device: `test/this-device.ts`), with a stand-in for the open harness (where
+// each conversation works, and the environment at a location, none once Work is withdrawn). Each start of the fake
+// server leaves a file named by its process id, so a case counts the programs alive. Lifecycle: the machine file's
 // server starts at a location and answers a call, in the location's folder or its `cwd`, with the file's variables and
-// the machine's inherited one; readiness waits for a server slow to start at most a second, its tools coming once
-// it lists them; an edit of its entry restarts it (one program alive after), an edit of another entry
-// leaves it running; the file removed, or its entry disabled, stops it; the project's file runs only with its switch
-// on (shown as there but unread while it is off), and can turn a machine's server off; the location left stops its
-// servers, a location again starts them anew,
-// never twice at once; a program that ends is started again after a pause, its failure shown meanwhile; a program that
-// fails at its start shows its error output, a call to it refused with that output, and is tried again; the machine's
-// programs lost (their end rejects, as a lost daemon connection does) start again; Work withdrawn stops every server,
-// Work back starts them; no MCP files thing held stops them; a program that ignores its input's end and SIGTERM is
-// killed at the stop; the close leaves no program, no watcher and no listener. What a place shows: an entry the file
-// refused, with its reason; a file that isn't JSON.
+// the machine's inherited one; readiness waits for a server slow to start at most a second, its tools coming once it
+// lists them; an edit of its entry restarts it (one program alive after), an edit of another entry leaves it running;
+// the file removed, or its entry disabled, stops it; the project's file runs only with its switch on (shown as there
+// but unread while it is off), and can turn a machine's server off; the location left stops its servers, a location
+// again starts them anew, never twice at once; a program that ends is started again after a pause, its failure shown
+// meanwhile; a program that fails at its start shows its error output, a call to it refused with that output, and is
+// tried again; the machine's programs lost (their end rejects, as a lost daemon connection does) start again; Work
+// withdrawn stops every server, Work back starts them; no MCP files thing held stops them; a program that ignores its
+// input's end and SIGTERM is killed at the stop; the close leaves no program, no watcher and no listener. What a place
+// shows: an entry the file refused, with its reason; a file that isn't JSON. A server by URL speaks through the machine
+// part's fetch at the location's environment, also pi-env http's on a daemon connection, as a remote machine's; it
+// doesn't run while a Settings server has its key; one answering 401 asks for a sign-in and starts over once one is
+// kept for its key; none starts before the Settings servers' keys are known, and a key given twice counts once. A read
+// made stale while it ran (its switch turned off) is dropped, never reused.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -23,15 +26,26 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { MachineV1, plainFetch } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
+import {
+	Connection,
+	connectionFetch,
+	type ExecutionEnv,
+	NodeExecutionEnv,
+	piEnvDaemons,
+} from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type ThisDevicePrograms, thisDevicePrograms } from "../../../test/this-device.ts";
 import { eventually } from "../../../test/until.ts";
 import type { FileServerRun } from "../file-server.ts";
-import { FileServers, type PlaceState } from "../file-servers.ts";
+import { type AuthSink, FileServers, fileKey, type PlaceState } from "../file-servers.ts";
+import { McpFilesKind } from "../files-kind.ts";
+import { httpMcp } from "./http-server.ts";
+
+/** The MCP files thing the agents hold. */
+const FILES = ids.thing("files", McpFilesKind);
 
 /** The fake server as a program. */
 const PROGRAM = fileURLToPath(new URL("./stdio-server.ts", import.meta.url));
@@ -68,6 +82,8 @@ beforeEach(async () => {
 	withdrawn = false;
 	programs = await thisDevicePrograms(context);
 	watching = 0;
+	holdReads = undefined;
+	readsHeld = 0;
 	files = new FileServers();
 	files.attach({
 		location: async (key: ConversationKey) => locations[key],
@@ -75,7 +91,7 @@ beforeEach(async () => {
 			withdrawn ? undefined : counted(new NodeExecutionEnv({ cwd: location.folder })),
 	} as unknown as OpenHarness);
 	files.attachStarter(() => programs.starter);
-	files.want({ machineFile: true, projectFile: false });
+	files.want({ thing: FILES, switches: { machineFile: true, projectFile: false }, signIns: {} });
 });
 
 afterEach(async () => {
@@ -92,10 +108,26 @@ async function workIn(name: string): Promise<Location> {
 	return { machine: MACHINE, folder: ids.folder(join(folder, name)) };
 }
 
-/** `env` with its running watchers counted. */
+/** While set, a file's read answers only once it settles, with the text read before (a slow machine). */
+let holdReads: Promise<void> | undefined;
+
+/** How many reads waited on `holdReads`. */
+let readsHeld = 0;
+
+/** `env` with its running watchers counted, and its reads held while `holdReads` is set. */
 function counted(env: ExecutionEnv): ExecutionEnv {
 	const watch = env.watch.bind(env);
+	const readTextFile = env.readTextFile.bind(env);
 	return Object.assign(env, {
+		readTextFile: async (...args: Parameters<ExecutionEnv["readTextFile"]>) => {
+			const read = await readTextFile(...args);
+			const held = holdReads;
+			if (held !== undefined) {
+				readsHeld++;
+				await held;
+			}
+			return read;
+		},
 		watch: async (...args: Parameters<ExecutionEnv["watch"]>) => {
 			const started = await watch(...args);
 			if (!started.ok) return started;
@@ -176,6 +208,32 @@ function placeState(location: Location, done: (state: PlaceState) => boolean): P
 }
 
 describe("a server of the machine's mcp.json", () => {
+	it("stops when its switch goes off during a read already under way: the stale read is dropped", async () => {
+		await machineFile({ fake: fake() });
+		await projectFile(work, { local: fake() });
+		files.want({ thing: FILES, switches: { machineFile: true, projectFile: true }, signIns: {} });
+		files.sync(locations);
+		await connected("fake");
+		await connected("local");
+		const gate = Promise.withResolvers<void>();
+		holdReads = gate.promise;
+		// A read begins with the project's file on, and waits.
+		files.refresh();
+		await eventually(
+			async () => readsHeld,
+			(held) => held > 0,
+		);
+		holdReads = undefined;
+		// Turned off during that read: what it read is stale (no file changed, so no watcher tells it again).
+		files.want({ thing: FILES, switches: { machineFile: true, projectFile: false }, signIns: {} });
+		gate.resolve();
+		await eventually(
+			async () => files.runsAt(work).map((run) => run.server.name),
+			(names) => names.length === 1 && names[0] === "fake",
+		);
+		await running(1);
+	});
+
 	it("starts at the location, answers a call, and lists its tools", async () => {
 		await machineFile({ fake: fake() });
 		files.sync(locations);
@@ -259,7 +317,7 @@ describe("a server of the machine's mcp.json", () => {
 	});
 
 	it("shows an entry the file refused, with its reason, and a file that isn't JSON", async () => {
-		await machineFile({ fake: fake(), web: { url: "https://example.com/mcp" } });
+		await machineFile({ fake: fake(), web: { url: "https://example.com/mcp", headers: { Authorization: "x" } } });
 		files.sync(locations);
 		await connected("fake");
 		const state = await placeState(work, (now) => now.kind === "read");
@@ -270,7 +328,10 @@ describe("a server of the machine's mcp.json", () => {
 			read?.problems.map(({ server }) => server),
 			["web"],
 		);
-		assert.match(read?.problems[0]?.reason ?? "", /aren't loaded from mcp.json yet; add https:\/\/example.com\/mcp/);
+		assert.match(
+			read?.problems[0]?.reason ?? "",
+			/"headers" is refused: a file doesn't choose where a credential goes/,
+		);
 		await writeFile(join(folder, "home/.pi/p4/mcp.json"), "{ not json");
 		const broken = await placeState(
 			work,
@@ -278,6 +339,152 @@ describe("a server of the machine's mcp.json", () => {
 		);
 		assert.equal(broken.kind, "read");
 		await running(0);
+	});
+});
+
+describe("a server by URL", () => {
+	it("speaks through the machine part's fetch at the location's environment, and lists its tools", async () => {
+		const http = await httpMcp();
+		const sent: string[] = [];
+		files.attachFetcher(() => ({
+			fetch: (env) => async (input, init) => {
+				sent.push(env.cwd);
+				return fetch(input, init);
+			},
+		}));
+		try {
+			files.take([]);
+			await machineFile({ web: { url: http.url } });
+			files.sync(locations);
+			const run = await connected("web");
+			assert.ok((run.listing?.tools ?? []).some(({ name }) => name === "echo"));
+			assert.ok(sent.length > 0 && sent.every((cwd) => cwd === work.folder), sent.join(", "));
+		} finally {
+			await http.close();
+		}
+	});
+
+	it("lists its tools and answers a call through pi-env http on a daemon connection, as a remote machine sends them", async () => {
+		const daemon = piEnvDaemons().local;
+		assert.ok(daemon !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
+		const http = await httpMcp();
+		const connection = new Connection({ command: [daemon] });
+		const machine = connectionFetch(connection);
+		files.attachFetcher(() => ({ fetch: () => machine.fetch }));
+		try {
+			files.take([]);
+			await machineFile({ web: { url: http.url } });
+			files.sync(locations);
+			const run = await connected("web");
+			assert.deepEqual(await run.call("echo", { text: "through the daemon" }, context), {
+				content: [{ type: "text", text: "through the daemon" }],
+			});
+		} finally {
+			await files.close();
+			machine.close();
+			connection.close();
+			await http.close();
+		}
+	});
+
+	it("doesn't run while its key is taken by a Settings server, and runs again once it isn't", async () => {
+		const http = await httpMcp();
+		files.attachFetcher(() => ({ fetch: () => plainFetch }));
+		try {
+			files.take([]);
+			await machineFile({ web: { url: http.url } });
+			files.sync(locations);
+			const run = await connected("web");
+			const key = fileKey(run.server, work);
+			assert.ok(key !== undefined);
+			files.take([key]);
+			await placeState(work, (state) => state.kind === "read" && state.replaced.some(({ name }) => name === "web"));
+			assert.deepEqual(files.runsAt(work), []);
+			files.take([]);
+			await connected("web");
+		} finally {
+			await http.close();
+		}
+	});
+
+	it("starts none before the Settings servers' keys are known: none reached, no token asked", async () => {
+		const http = await httpMcp();
+		let asked = 0;
+		files.attachFetcher(() => ({ fetch: () => plainFetch }));
+		files.attachAuth({
+			token: async () => {
+				asked++;
+				return { kind: "signIn" };
+			},
+			unauthorized: async () => ({ kind: "signIn" }),
+		} as unknown as AuthSink);
+		try {
+			await machineFile({ fake: fake(), web: { url: http.url } });
+			files.sync(locations);
+			await connected("fake");
+			await placeState(work, (state) => state.kind === "read");
+			assert.deepEqual(
+				files.runsAt(work).map((run) => run.server.name),
+				["fake"],
+				"the program runs, the server by URL waits",
+			);
+			assert.equal(http.connects(), 0, "never reached");
+			assert.equal(asked, 0, "no token asked");
+			files.take([]);
+			await connected("web");
+		} finally {
+			await http.close();
+		}
+	});
+
+	it("counts a key given twice once: the set [A, A] no longer replaces B", async () => {
+		const http = await httpMcp();
+		files.attachFetcher(() => ({ fetch: () => plainFetch }));
+		try {
+			files.take([]);
+			await machineFile({ a: { url: `${http.url}?a` }, b: { url: `${http.url}?b` } });
+			files.sync(locations);
+			const a = fileKey((await connected("a")).server, work)!;
+			const b = fileKey((await connected("b")).server, work)!;
+			files.take([a, b]);
+			await placeState(work, (state) => state.kind === "read" && state.replaced.length === 2);
+			files.take([a, a]);
+			await connected("b");
+			assert.deepEqual(
+				files.runsAt(work).map((run) => run.server.name),
+				["b"],
+			);
+		} finally {
+			await http.close();
+		}
+	});
+
+	it("asks for a sign-in when the server answers 401, and starts over once one is kept for its key", async () => {
+		const http = await httpMcp();
+		http.requireBearer("t-1");
+		let token: string | undefined;
+		files.attachFetcher(() => ({ fetch: () => plainFetch }));
+		files.attachAuth({
+			token: async () => (token === undefined ? { kind: "signIn" } : { kind: "token", token }),
+			unauthorized: async () => ({ kind: "signIn" }),
+		} as unknown as AuthSink);
+		try {
+			files.take([]);
+			await machineFile({ web: { url: http.url } });
+			files.sync(locations);
+			const asking = await eventually(
+				async () => files.runsAt(work)[0],
+				(run) => run?.status.kind === "signIn",
+			);
+			assert.equal(asking?.status.kind === "signIn" ? asking.status.problem.message.key : "", "signInNeeded");
+			token = "t-1";
+			const key = fileKey(asking!.server, work)!;
+			files.want({ thing: FILES, switches: { machineFile: true, projectFile: false }, signIns: { [key]: "r1" } });
+			await connected("web");
+			assert.ok(http.authorizations().includes("Bearer t-1"));
+		} finally {
+			await http.close();
+		}
 	});
 });
 
@@ -302,7 +509,7 @@ describe("the project's mcp.json", () => {
 			],
 			"the project's file shown there, unread",
 		);
-		files.want({ machineFile: true, projectFile: true });
+		files.want({ thing: FILES, switches: { machineFile: true, projectFile: true }, signIns: {} });
 		await connected("local");
 		await running(1);
 		assert.deepEqual(
@@ -411,7 +618,7 @@ describe("a place's servers", () => {
 		files.want(undefined);
 		await placeState(work, (state) => state.kind === "off");
 		await running(0);
-		files.want({ machineFile: true, projectFile: false });
+		files.want({ thing: FILES, switches: { machineFile: true, projectFile: false }, signIns: {} });
 		await connected("fake");
 	});
 

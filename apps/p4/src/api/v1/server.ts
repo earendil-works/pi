@@ -81,14 +81,17 @@ export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-du
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 // pi-env's client, for machine kinds' connections (This device through its daemon, remote machines: an SSH host's
 // connection and its host-key trust, a Radius machine's relayed channel as a `Transport`), programs started there
-// with plain pipes (`openProcess`) and their kept terminals (`keptTerminals`, below); the daemons it starts are found
-// by `piEnvDaemons` (exported below).
+// with plain pipes (`openProcess`), their kept terminals (`keptTerminals`, below) and the HTTP requests sent from them
+// (`connectionFetch`, a machine host's `fetch`: `pi-env http` on its connection); the daemons it starts are found by
+// `piEnvDaemons` (exported below).
 export {
 	type AttachTerminalOptions,
 	acceptHostKey,
 	attachTerminal,
 	Connection,
+	type ConnectionFetch,
 	closeTerminal,
+	connectionFetch,
 	forgetHostKey,
 	type KeptTerminal,
 	LocalExecutionEnv,
@@ -109,7 +112,8 @@ export {
 	type TransportEvents,
 } from "@earendil-works/pi-env";
 // pi-mcp's client, for the MCP servers Pi's server connects to (the mcp plugin): over HTTP or as a program on This
-// device, with the errors a failed connect tells apart and the revision whose tool changes need a subscription.
+// device, with the errors a failed connect tells apart and the revision whose tool changes need a subscription; and a
+// server's namespace as pi names it, which a server's key (its sign-in's) starts with.
 export {
 	McpAuthRequiredError,
 	McpClient,
@@ -120,6 +124,7 @@ export {
 	McpSessionExpiredError,
 	McpTimeoutError,
 	type McpTransport,
+	mcpNamespace,
 	STATELESS_PROTOCOL_VERSION,
 	StdioTransport,
 	StreamableHttpTransport,

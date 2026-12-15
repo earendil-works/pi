@@ -1,9 +1,23 @@
 // The mcp plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import type { Problem } from "@earendil-works/p4/v1";
+import {
+	type Admission,
+	allow,
+	type Caller,
+	constant,
+	deny,
+	invalid,
+	type P4Principal,
+	type PersonId,
+	type Problem,
+	type SessionId,
+	type Watchable,
+} from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { McpServerKind, type McpStatus, type McpTransportInput } from "./contract.ts";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type McpServerKey, McpServerKind, type McpStatus, type McpTransportInput } from "./contract.ts";
+import { McpFilesKind } from "./files-kind.ts";
 
 /** The problem `status` holds: none while connected, or while connecting the first time. */
 export function statusProblem(status: McpStatus): Problem | null {
@@ -37,6 +51,53 @@ export function sameTransport(a: McpTransportInput, b: McpTransportInput): boole
 /** The MCP server's sign-in flow's name (`CredentialFlows`, `sign-in-flow.ts`): the kind's. */
 export const MCP_FLOW = flowOf(McpServerKind);
 
+/** The sign-in flow of the `mcp.json` files' servers by URL (`sign-in-flow.ts`): the MCP files kind's. */
+export const MCP_FILES_FLOW = flowOf(McpFilesKind);
+
 /** Sign-in methods for an HTTP MCP server. */
 export const OAUTH = "oauth";
 export const OAUTH_LOOPBACK = "oauth-loopback";
+
+/**
+ * An MCP server's key, what tells one server from another wherever it is configured (an MCP server thing, an
+ * `mcp.json` entry): `<namespace>|<url>`, as pi keys a server's sign-in (`mcpNamespace(alias)|String(new URL(url))`),
+ * so one address can be several servers, each its own account. `namespace` is `mcpNamespace(alias)` from the caller's
+ * API. One exception: an address on a loopback host (`localhost`, `127.0.0.0/8`, `::1`) is another server on every
+ * machine, so its key also names the machine it is reached from (`<namespace>|<url>|<machine>`): a sign-in there never
+ * follows it to another machine. Public names stay shared: one sign-in serves every machine reaching them.
+ */
+export function serverKey(namespace: string, url: string, machine: MachineId): McpServerKey {
+	const parsed = new URL(url);
+	const key = `${namespace}|${String(parsed)}`;
+	// The one mint of a server's key.
+	return (isLoopback(parsed) ? `${key}|${machine}` : key) as McpServerKey;
+}
+
+/** Whether `url`'s host is this machine's own: `localhost`, `127.0.0.0/8` or `::1` (`URL.hostname`'s `[::1]`). */
+export function isLoopback(url: URL): boolean {
+	return LOOPBACK_HOST.test(url.hostname);
+}
+
+/** A loopback host as `URL.hostname` writes it. */
+const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/;
+
+/**
+ * The person `caller` is: the sign-ins (an MCP server's Edit, an MCP files thing's) are people's; server code and the
+ * agents sign in nowhere.
+ */
+export function personOf(caller: Caller): PersonId {
+	if (caller.kind !== "person") throw invalid("args", "mcp: only a person signs in at an MCP server");
+	return caller.person;
+}
+
+const OWN_WORKER: Admission<Record<string, never>> = allow({});
+
+const NOT_OWN: Admission<never> = deny("mcp: a session's own worker only");
+
+/** The admission of an object only session `session`'s own worker holds (its file servers' report and sign-ins). */
+export function ownWorker(
+	{ session }: { readonly session: SessionId },
+	principal: P4Principal,
+): Watchable<Admission<Record<string, never>>> {
+	return constant(principal.kind === "worker" && principal.session === session ? OWN_WORKER : NOT_OWN);
+}

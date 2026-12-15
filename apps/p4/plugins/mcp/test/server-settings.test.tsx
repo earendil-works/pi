@@ -2,7 +2,7 @@
 // from connected to connecting draws none of the tools again (the tools stay while it reconnects), and one tool's
 // description changing draws that tool's row alone. Read only (seen from a place below), an Editor sees the status,
 // the tools and the address as a value, nothing to press; a Viewer sees the status and the tools, no field (both moved
-// from `web.test.ts`, ERNDL-1768). The part in a browser on the real server: `web.test.ts`.
+// from `web.test.ts`, ERNDL-1768). An alias typed in is saved with `setAlias` alone. The part in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -64,11 +64,13 @@ describe("an MCP server's tools on the page", () => {
 						status: () => status.watch(self),
 						tools: () => listed.watch(self),
 						source: () => constant(null),
+						alias: () => constant(""),
 						inputSchemas: () => constant({}),
 						outputSchemas: () => constant({}),
 						instructions: () => constant(""),
 						signedIn: () => constant(false),
 						setTransport: (args, ctx) => answer("setTransport", args, ctx),
+						setAlias: (args, ctx) => answer("setAlias", args, ctx),
 						reconnect: (ctx) => answer("reconnect", undefined, ctx),
 						call: (args, ctx) => answer("call", args, ctx),
 						startSignIn: (args, ctx) => answer("startSignIn", args, ctx),
@@ -148,11 +150,13 @@ async function editable(
 					status: () => status.watch(self),
 					tools: () => constant(listed),
 					source: () => constant(null),
+					alias: () => constant(""),
 					inputSchemas: () => constant({}),
 					outputSchemas: () => constant({}),
 					instructions: () => constant(""),
 					signedIn: () => constant(false),
 					setTransport: (args, ctx) => answer("setTransport", args, ctx),
+					setAlias: (args, ctx) => answer("setAlias", args, ctx),
 					reconnect: (ctx) => answer("reconnect", undefined, ctx),
 					call: (args, ctx) => answer("call", args, ctx),
 					startSignIn: (args, ctx) => answer("startSignIn", args, ctx),
@@ -194,6 +198,24 @@ describe("an MCP server's Settings with Edit", () => {
 		);
 		assert.equal(((await shown("[data-mcp-save]")) as HTMLButtonElement).disabled, true, "nothing to save");
 		assert.deepEqual(page.errors, []);
+	});
+
+	it("saves an alias typed in with setAlias alone, the address left as it is", async () => {
+		page = await editable(standInValue<McpTransport | null>(AT_A), standInValue<McpStatus>({ kind: "connected" }));
+		page.render(<EditPart />);
+		const alias = (await shown("input[data-mcp-alias]")) as HTMLInputElement;
+		assert.equal(alias.value, "", "its name's until set");
+		assert.equal(((await shown("[data-mcp-save]")) as HTMLButtonElement).disabled, true, "nothing to save");
+		await page.user.type(alias, "github");
+		await page.user.click(await shown("[data-mcp-save]"));
+		await waitFor(() =>
+			assert.deepEqual(
+				page!.log.calls.flatMap(({ method, args }) =>
+					method === "setAlias" || method === "setTransport" ? [[method, args]] : [],
+				),
+				[["setAlias", { alias: "github" }]],
+			),
+		);
 	});
 
 	it("the sign-in sheet goes, with its history entry, when the server stops being reached over HTTP", async () => {

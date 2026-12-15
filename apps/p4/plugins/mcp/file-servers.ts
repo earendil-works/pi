@@ -4,25 +4,41 @@
 // still closes waits for that close first, so a server never runs twice at one location. Where an environment can't
 // watch (or its watcher failed), the files are read again only at the next change told from outside (no timers).
 //
+// A server by URL whose key (`serverKey`) an MCP server thing on the session's path has doesn't run: the Settings
+// server is used, for the agents it gives its tools to only (`take`). Its tokens come from the server, through the
+// nearest MCP files thing held (`authFor`); a sign-in kept or dropped for its key, or another MCP files thing, starts it
+// over.
+//
 // A place's work runs under a context of its own, ended first at its close, so a close never waits on a machine that
 // doesn't answer; a caller only waits on it with its own.
 
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context, reportError, withCancel } from "@earendil-works/p4/v1";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Context,
+	type Reference,
+	reportError,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
-import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
-import type { MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
+import { type ExecutionEnv, mcpNamespace } from "@earendil-works/p4/v1/worker";
+import type { MachineFetcher, MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import type { McpServerKey } from "./contract.ts";
+import { type McpFileAuth, SIGN_IN } from "./file-auth.ts";
 import {
 	type FileConfig,
 	type FileProblem,
+	type FileServer,
 	locationConfig,
 	type ProjectConfig,
 	parseMachineFile,
 	parseProjectFile,
 	sameServer,
 } from "./file-config.ts";
-import { FileServerRun } from "./file-server.ts";
-import type { McpFilesSwitches } from "./files-kind.ts";
+import { type FileAuth, FileServerRun } from "./file-server.ts";
+import type { McpFilesId, McpFilesSwitches } from "./files-kind.ts";
+import { serverKey } from "./own.ts";
 
 /** A running watcher (Durable's `FileWatcher`). */
 type Watcher = Extract<Awaited<ReturnType<ExecutionEnv["watch"]>>, { ok: true }>["value"];
@@ -48,13 +64,30 @@ export type FileRead = {
 
 /**
  * What a place shows: reading (before its first reconcile), off (no MCP files thing held), no machine (no environment
- * at the location), or the files read (those whose switch is on).
+ * at the location), or the files read (those whose switch is on) with the servers by URL that don't run because an MCP
+ * server thing on the session's path has their key (`replaced`: the Settings server is used).
  */
 export type PlaceState =
 	| { readonly kind: "reading" }
 	| { readonly kind: "off" }
 	| { readonly kind: "noMachine" }
-	| { readonly kind: "read"; readonly files: readonly FileRead[] };
+	| { readonly kind: "read"; readonly files: readonly FileRead[]; readonly replaced: Replaced[] };
+
+/** A server by URL a Settings server replaces: its name and address. */
+export type Replaced = { readonly name: string; readonly url: string };
+
+/**
+ * The nearest MCP files thing the agents hold: its id, its switches, and its sign-ins (by server key, a revision that
+ * changes with each one).
+ */
+export type Wanted = {
+	readonly thing: McpFilesId;
+	readonly switches: McpFilesSwitches;
+	readonly signIns: Readonly<Record<string, string>>;
+};
+
+/** The server's side of the sign-ins (`McpFileAuth`'s methods, as the worker holds it). */
+export type AuthSink = Pick<Reference<typeof McpFileAuth>, "token" | "unauthorized">;
 
 /** A server running at a location, as the tools read it. */
 export type PlacedRun = { readonly location: Location; readonly run: FileServerRun };
@@ -77,12 +110,32 @@ const REFUSING: MachineProcessStarter = {
 /** The starter while none is attached: every start refused (the attempts try again). */
 const NO_STARTER = (): MachineProcessStarter => REFUSING;
 
+/** A fetcher whose every request is refused. */
+const REFUSING_FETCHER: MachineFetcher = {
+	fetch: () => () => Promise.reject(new Error("mcp: no request leaves while the machine part is not here")),
+};
+
+/** The fetcher while none is attached: every request refused (the attempts try again). */
+const UNATTACHED_FETCHER = (): MachineFetcher => REFUSING_FETCHER;
+
+/** `server`'s key at `location` (`serverKey`), for a server by URL; `undefined` for a program. */
+export function fileKey(server: FileServer, location: Location): McpServerKey | undefined {
+	const { transport } = server;
+	return transport.kind === "http" ? serverKey(mcpNamespace(server.name), transport.url, location.machine) : undefined;
+}
+
 /** The servers of `mcp.json` files on this worker (see the file's head). */
 export class FileServers {
 	#harness: OpenHarness | undefined;
 	#starter: () => MachineProcessStarter = NO_STARTER;
-	/** The nearest MCP files thing's switches (`undefined`: none held, nothing runs). */
-	#switches: McpFilesSwitches | undefined;
+	#fetcher: () => MachineFetcher = UNATTACHED_FETCHER;
+	/** The server's side of the sign-ins (`undefined`: none yet). */
+	#auth: AuthSink | undefined;
+	/** The keys of the MCP server things on the session's path: a server by URL with one doesn't run. */
+	/** `undefined` until the server's first answer: no server by URL starts before it. */
+	#taken: ReadonlySet<McpServerKey> | undefined;
+	/** The nearest MCP files thing the agents hold (`undefined`: none held, nothing runs). */
+	#wanted: Wanted | undefined;
 	readonly #places = new Map<string, Place>();
 	/** Places closing, by key: one opened again at that key waits for it. */
 	readonly #closing = new Map<string, Promise<void>>();
@@ -90,7 +143,7 @@ export class FileServers {
 	readonly #statusChanged = new Set<() => void>();
 	/** Settles once the locations were synced and the switches told, once each. */
 	readonly #synced = Promise.withResolvers<void>();
-	readonly #wanted = Promise.withResolvers<void>();
+	readonly #wantKnown = Promise.withResolvers<void>();
 	/** What the places' work runs under: no caller's, ended at the close. */
 	readonly #own = withCancel(BACKGROUND_CONTEXT);
 	#closed = false;
@@ -106,13 +159,78 @@ export class FileServers {
 		this.#starter = starter ?? NO_STARTER;
 	}
 
-	/** Takes the nearest MCP files thing's switches (`undefined`: none held); every place follows a change. */
-	want(switches: McpFilesSwitches | undefined): void {
-		const before = this.#switches;
-		this.#switches = switches;
-		this.#wanted.resolve();
-		if (before?.machineFile === switches?.machineFile && before?.projectFile === switches?.projectFile) return;
+	/** Takes the machine part's fetcher, read at each attempt (`undefined`: none any more, every request refused). */
+	attachFetcher(fetcher: (() => MachineFetcher) | undefined): void {
+		this.#fetcher = fetcher ?? UNATTACHED_FETCHER;
+	}
+
+	/** Takes the server's side of the sign-ins (`undefined`: none any more, every server by URL asks for a sign-in). */
+	attachAuth(auth: AuthSink | undefined): void {
+		this.#auth = auth;
+	}
+
+	/**
+	 * Takes the nearest MCP files thing the agents hold (`undefined`: none held): every place follows a change of the
+	 * switches; a server by URL starts over when its sign-in changed, or the thing did (its sign-ins are another's).
+	 */
+	want(wanted: Wanted | undefined): void {
+		const before = this.#wanted;
+		this.#wanted = wanted;
+		this.#wantKnown.resolve();
+		const thingChanged = before?.thing !== wanted?.thing;
+		for (const { location, run } of this.runs()) {
+			const key = fileKey(run.server, location);
+			if (key === undefined) continue;
+			if (thingChanged || before?.signIns[key] !== wanted?.signIns[key]) run.restart();
+		}
+		const was = before?.switches;
+		const now = wanted?.switches;
+		if (was?.machineFile === now?.machineFile && was?.projectFile === now?.projectFile) return;
 		for (const place of this.#places.values()) place.refresh();
+	}
+
+	/**
+	 * Takes the keys of the MCP server things on the session's path (`null`: not known, none any more); every place
+	 * follows a change of the set (one key twice counts once).
+	 */
+	take(keys: readonly McpServerKey[] | null): void {
+		const before = this.#taken;
+		const after = keys === null ? undefined : new Set(keys);
+		if (before === undefined ? after === undefined : after !== undefined && sameSet(before, after)) return;
+		this.#taken = after;
+		for (const place of this.#places.values()) place.reconcile();
+	}
+
+	/** The keys of the MCP server things on the session's path; `undefined` while not known. */
+	get taken(): ReadonlySet<McpServerKey> | undefined {
+		return this.#taken;
+	}
+
+	/** The tokens of `server` at `location` (`FileAuth`), through the nearest MCP files thing held when asked. */
+	authFor(server: FileServer, location: Location): FileAuth {
+		const { transport } = server;
+		const key = fileKey(server, location);
+		const ask = (wanted: Wanted | undefined) =>
+			transport.kind === "http" && wanted !== undefined
+				? { files: wanted.thing, alias: server.name, url: transport.url, machine: location.machine }
+				: undefined;
+		return {
+			token: async (context) => {
+				const asked = ask(this.#wanted);
+				const auth = this.#auth;
+				return asked === undefined || auth === undefined ? SIGN_IN : auth.token(asked, context);
+			},
+			unauthorized: async (token, challenge, context) => {
+				const asked = ask(this.#wanted);
+				const auth = this.#auth;
+				if (asked === undefined || auth === undefined) return SIGN_IN;
+				return auth.unauthorized({ ...asked, token, challenge }, context);
+			},
+			signedIn: () => {
+				const signIns = this.#wanted?.signIns;
+				return key !== undefined && signIns !== undefined && Object.hasOwn(signIns, key);
+			},
+		};
 	}
 
 	/** Every place reconciles again: what the agents hold changed (a machine's Work given or taken back). */
@@ -150,7 +268,7 @@ export class FileServers {
 	 * resume and sends for the harness's whole bound. Rejects when `context` ends.
 	 */
 	async ready(context: Context): Promise<void> {
-		await awaitWithContext(Promise.all([this.#synced.promise, this.#wanted.promise]), context);
+		await awaitWithContext(Promise.all([this.#synced.promise, this.#wantKnown.promise]), context);
 		const places = [...this.#places.values()];
 		await awaitWithContext(Promise.all(places.map((place) => place.reconciled)), context);
 		const { context: bounded, cancel } = withCancel(context);
@@ -220,7 +338,7 @@ export class FileServers {
 
 	/** The switches now (`undefined`: no MCP files thing held). */
 	get switches(): McpFilesSwitches | undefined {
-		return this.#switches;
+		return this.#wanted?.switches;
 	}
 
 	/** Opens the place of `location` under `key`, after the earlier place there closed. */
@@ -229,6 +347,7 @@ export class FileServers {
 			servers: this,
 			own: this.#own.context,
 			starter: () => this.#starter(),
+			fetcher: () => this.#fetcher(),
 			tools: () => this.#tell(this.#toolsChanged),
 			status: () => this.#tellStatus(),
 		});
@@ -256,16 +375,25 @@ export class FileServers {
 	}
 }
 
+/** Whether two sets hold the same members. */
+function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
+	return a.size === b.size && [...a].every((member) => b.has(member));
+}
+
 /** A location's key: its machine and folder. */
 function keyOf({ machine, folder }: Location): string {
 	return `${machine}\n${folder}`;
 }
 
-/** What a place works with: its owner's switches and harness, the starter, the context of shared work, its events. */
+/**
+ * What a place works with: its owner's switches, harness, taken keys and sign-ins, the starter and fetcher, the context
+ * of shared work, its events.
+ */
 type PlaceParts = {
 	readonly servers: FileServers;
 	readonly own: Context;
 	readonly starter: () => MachineProcessStarter;
+	readonly fetcher: () => MachineFetcher;
 	readonly tools: () => void;
 	readonly status: () => void;
 };
@@ -288,6 +416,8 @@ class Place {
 	#binding: Binding | undefined;
 	/** The files read last (`undefined`: not read since a change or a switch). */
 	#read: { readonly machine: Parsed<FileConfig>; readonly project: Parsed<ProjectConfig> } | undefined;
+	/** Counts the reads made stale (a change told, a switch, another binding): a read older than the count is dropped. */
+	#readGeneration = 0;
 	#state: PlaceState = { kind: "reading" };
 	/** The reconcile under way: a close waits for it, so nothing it starts outlives the place. */
 	#reconciling: Promise<void> | undefined;
@@ -324,8 +454,13 @@ class Place {
 
 	/** Something outside changed (the switches, what the agents hold): read again and reconcile. */
 	refresh(): void {
-		this.#read = undefined;
+		this.#stale();
 		this.#rewatch = true;
+		this.#schedule();
+	}
+
+	/** The taken keys changed: reconcile with the files as read. */
+	reconcile(): void {
 		this.#schedule();
 	}
 
@@ -345,8 +480,14 @@ class Place {
 	#filesChanged(binding: Binding, change: FileChange): void {
 		if (binding !== this.#binding) return;
 		if (change.kind === "failed") binding.failed = true;
-		this.#read = undefined;
+		this.#stale();
 		this.#schedule();
+	}
+
+	/** Drops what was read: the next reconcile reads again, and a read under way now is dropped once it answers. */
+	#stale(): void {
+		this.#read = undefined;
+		this.#readGeneration++;
 	}
 
 	/** Reconciles in the background: one at a time, one more after it when something changed during it. */
@@ -382,17 +523,35 @@ class Place {
 		const binding = await this.#bound(env);
 		if (this.#closed) return;
 		if (this.#read === undefined) {
+			const generation = this.#readGeneration;
 			const machine = switches.machineFile
 				? await readMachine(env, binding.paths.machine, own)
 				: await notRead(env, "machine", binding.paths.machine, own);
 			const project = switches.projectFile
 				? await readProject(env, binding.paths.project, machine.config?.servers ?? [], own)
 				: await notRead(env, "project", binding.paths.project, own);
+			// Made stale while it read: the next reconcile, scheduled with that change, reads again.
+			if (generation !== this.#readGeneration) return;
 			this.#read = { machine, project };
 		}
 		if (this.#closed) return;
 		const { machine, project } = this.#read;
-		const wanted = locationConfig(machine.config, project.config).servers;
+		const configured = locationConfig(machine.config, project.config).servers;
+		// A server by URL whose key an MCP server thing on the path has doesn't run: the Settings server is used. None
+		// starts before those keys are known.
+		const taken = servers.taken;
+		const isReplaced = (server: FileServer) => {
+			const key = fileKey(server, this.location);
+			return key !== undefined && taken?.has(key) === true;
+		};
+		const wanted = configured.filter(
+			(server) => !isReplaced(server) && (server.transport.kind !== "http" || taken !== undefined),
+		);
+		const replaced = configured.flatMap((server) =>
+			server.transport.kind === "http" && isReplaced(server)
+				? [{ name: server.name, url: server.transport.url }]
+				: [],
+		);
 		const byName = new Map(wanted.map((server) => [server.name, server] as const));
 		const stopping = [...this.#runs].filter(([name, run]) => {
 			const server = byName.get(name);
@@ -406,13 +565,22 @@ class Place {
 			const run = new FileServerRun(
 				server,
 				this.location,
-				{ harness: () => servers.harness, starter: this.#parts.starter },
+				{
+					harness: () => servers.harness,
+					starter: this.#parts.starter,
+					fetcher: this.#parts.fetcher,
+					auth: servers.authFor(server, this.location),
+				},
 				{ tools: this.#parts.tools, status: this.#parts.status },
 			);
 			this.#runs.set(server.name, run);
 			run.start(own);
 		}
-		this.#state = { kind: "read", files: [machine.read, project.read].filter((read) => read !== undefined) };
+		this.#state = {
+			kind: "read",
+			files: [machine.read, project.read].filter((read) => read !== undefined),
+			replaced,
+		};
 		// The tools are each run's to tell: a stopped one told them gone, a new one tells its first listing.
 		this.#parts.status();
 	}
@@ -436,7 +604,7 @@ class Place {
 			failed: false,
 		};
 		this.#binding = binding;
-		this.#read = undefined;
+		this.#stale();
 		const targets = [binding.paths.machine, binding.paths.project].filter((path) => path !== "");
 		const watched = await env.watch(
 			targets.map((path) => ({ path })),
@@ -454,7 +622,7 @@ class Place {
 		const binding = this.#binding;
 		if (binding === undefined) return;
 		this.#binding = undefined;
-		this.#read = undefined;
+		this.#stale();
 		await binding.watcher?.stop(BACKGROUND_CONTEXT);
 	}
 

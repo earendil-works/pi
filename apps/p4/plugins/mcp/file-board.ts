@@ -31,6 +31,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { FileStatus, McpFileReport, McpFileStatus } from "./file-status.ts";
+import { ownWorker } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /** A report with the incarnation of the worker that sent it. */
@@ -108,12 +109,6 @@ export function serveFileBoard(host: FacetHost<P4Principal>): void {
 }
 
 const ADMITTED: Admission<Record<string, never>> = allow({});
-
-const NOT_OWN: Admission<never> = deny("mcp: a session's own worker only");
-
-/** `McpFileReport`'s admission: the session's own worker only. */
-const ownWorker: Admit<typeof McpFileReport, P4Principal> = ({ session }, principal) =>
-	constant(principal.kind === "worker" && principal.session === session ? ADMITTED : NOT_OWN);
 
 const NO_ACCESS: Admission<never> = deny("mcp: no access to this session");
 

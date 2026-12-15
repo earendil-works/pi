@@ -12,9 +12,11 @@ import {
 	reportError,
 	untilAborted,
 } from "@earendil-works/p4/v1";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { HeldThings, type Holding } from "@earendil-works/p4/v1/worker/harness";
-import type { FileServers, PlaceState as ServersPlaceState } from "./file-servers.ts";
+import type { FileServer } from "./file-config.ts";
+import { type FileServers, fileKey, type PlaceState as ServersPlaceState } from "./file-servers.ts";
 import { type FileStatus, McpFileReport, type PlaceStatus } from "./file-status.ts";
 import { type McpFilesId, McpFilesKind } from "./files-kind.ts";
 import { mcpPlugin } from "./plugin.ts";
@@ -94,10 +96,17 @@ function statusOf(files: FileServers, holding: Holding | undefined | null): File
 					name: run.server.name,
 					status: run.status,
 					tools: (run.listing?.tools ?? []).map(({ name, title, description }) => ({ name, title, description })),
+					http: httpOf(run.server, location),
 				})),
 			}),
 		),
 	};
+}
+
+/** A server by URL's address and key at `location`; `null` for a program. */
+function httpOf(server: FileServer, location: Location): PlaceStatus["servers"][number]["http"] {
+	const key = fileKey(server, location);
+	return server.transport.kind === "http" && key !== undefined ? { url: server.transport.url, key } : null;
 }
 
 /** A place's state as the contract carries it (a file's problem of the whole file has no server: `null`). */
@@ -109,5 +118,6 @@ function stateOf(state: ServersPlaceState): PlaceStatus["state"] {
 			...file,
 			problems: file.problems.map(({ server, reason }) => ({ server: server ?? null, reason })),
 		})),
+		replaced: state.replaced,
 	};
 }

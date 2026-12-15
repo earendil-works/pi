@@ -45,6 +45,16 @@ export const MachineV1 = environmentsPlugin.interface("machine", {
 	},
 });
 
+/**
+ * A machine's fetch: a standard `fetch` whose requests leave from the machine, so they reach what only the machine
+ * reaches (a server on its `localhost`, one inside a network it is on). This device's is the plain fetch; a machine
+ * reached through pi-env sends them through `pi-env http` there. Generic: it knows HTTP, nothing on top of it.
+ */
+export type MachineFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+/** The plain fetch as a `MachineFetch` (This device's, the server's own), called without a receiver. */
+export const plainFetch: MachineFetch = (input, init) => fetch(input, init);
+
 /** A machine's id: a thing of any kind implementing `pi.environments.machine`. */
 export type MachineId = IdOf<typeof MachineV1>;
 

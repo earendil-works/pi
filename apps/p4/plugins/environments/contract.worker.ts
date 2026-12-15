@@ -1,12 +1,13 @@
 // The environments plugin's contract for worker facets (`@earendil-works/p4/v1/worker/environments`, target §7, §19).
 // The owner's harness part asks the entry of a held machine's kind for its environment, so the part never names a kind;
-// a kind with no entry on this worker gives no environment. Of a kind contributed twice, the first by plugin name keeps
-// it; the second is reported.
+// a kind with no entry on this worker gives no environment. Programs start and HTTP requests leave only where an
+// environment the part gave runs (`MachineProcesses`, `MachineFetches`). Of a kind contributed twice, the first by
+// plugin name keeps it; the second is reported.
 
 import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
-import type { MachineId } from "./contract.ts";
+import type { MachineFetch, MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /**
@@ -40,8 +41,9 @@ export type MachineProcess = {
 /**
  * A machine kind's native side on a session's worker, for its machine `machine` held by the session's agent with Work
  * in `workspace` (where a kind's own server objects admit the agent): the execution environment at `location` on it,
- * and a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
- * the machine unreachable).
+ * a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
+ * the machine unreachable), and an HTTP request sent from it (`MachineFetch`'s arguments; rejects as `fetch` does, and
+ * when the machine can't be reached).
  */
 export type MachineEnvironment = {
 	readonly kind: KindName;
@@ -53,6 +55,13 @@ export type MachineEnvironment = {
 		options: MachineProcessOptions,
 		context: Context,
 	): Promise<MachineProcess>;
+	fetch(
+		machine: MachineId,
+		workspace: WorkspaceId,
+		input: Parameters<MachineFetch>[0],
+		init: RequestInit | undefined,
+		context: Context,
+	): Promise<Response>;
 };
 
 /** The machine kinds' environments on this worker, by kind name. */
@@ -61,8 +70,8 @@ export const MachineEnvs = environmentsPlugin.registry<
 	ReadonlyMap<KindName, MachineEnvironment>
 >(
 	"envs",
-	// An entry has `process`.
-	{ version: 2 },
+	// An entry has `process` and `fetch`.
+	{ version: 3 },
 );
 
 /**
@@ -84,3 +93,20 @@ export type MachineProcessStarter = {
 export const MachineProcesses = environmentsPlugin.registry<MachineProcessStarter, MachineProcessStarter>("processes", {
 	version: 1,
 });
+
+/**
+ * HTTP requests from where the agents work: `fetch(env, context)` answers a fetch (`MachineFetch`) whose requests
+ * leave from the machine of `env`, an environment the harness gave for a location (`OpenHarness.env`, as for
+ * `MachineProcesses`), each request sent while the machine still lets the agents work there (its reference live with
+ * Work at that request, its kind's entry on this worker) and refused otherwise; `context` bounds what a request looks
+ * up first (a remote machine's target), a request's own `signal` the request.
+ */
+export type MachineFetcher = {
+	fetch(env: ExecutionEnv, context: Context): MachineFetch;
+};
+
+/**
+ * The machine part's fetcher. Contributor: the environments plugin's machine part, as for `MachineProcesses`.
+ * Consumers: plugins sending requests from where the agents work (the MCP servers of `mcp.json` files named by URL).
+ */
+export const MachineFetches = environmentsPlugin.registry<MachineFetcher, MachineFetcher>("fetches", { version: 1 });

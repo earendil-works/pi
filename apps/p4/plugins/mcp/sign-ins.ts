@@ -1,10 +1,11 @@
 // The MCP servers' sign-ins on the server (`McpSignIns`): the store's one writer, so the Secrets each server's sign-in
 // is kept in follow what the store selects. A kept sign-in's credential is put into Secrets, then selected only while
-// the server is still at the address it signed in at (refused, it goes again). A replaced token is retired, then leaves
-// Secrets and the store's list as best it can (a failure is reported; the next write, or the next activation, tries
-// again). Before it goes live, every secret of a server the store no longer selects is removed, an interrupted
-// sign-in's included. A server signed in through a sign-in source is made only by the source's plugin, at the source's
-// address. Server code of this plugin only: the server kind checks who may.
+// the server is still at the address it signed in at (refused, it goes again). A replaced token (another address,
+// a sign-in again or out) is retired, then leaves Secrets and the store's list as best it can
+// (a failure is reported; the next write, or the next activation, tries again). Before it goes live, every secret of a
+// server the store no longer selects is removed, an interrupted sign-in's included. A server signed in through a
+// sign-in source is made only by the source's plugin, at the source's address. Server code of this plugin only: the
+// server kind checks who may.
 
 import {
 	type Ctx,
@@ -23,7 +24,7 @@ import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { McpSignInSources } from "./contract.server.ts";
-import { McpServerId, McpTransport } from "./contract.ts";
+import { McpAlias, McpServerId, McpTransport } from "./contract.ts";
 import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { MCP_FLOW } from "./own.ts";
@@ -33,12 +34,14 @@ import { McpStore } from "./store.ts";
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
 	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
-	// (`FolderPath`: a Windows one too).
-	version: 4,
+	// (`FolderPath`: a Windows one too); `setAlias`.
+	version: 5,
 	params: {},
 	members: {
 		/** Writes MCP server `server`'s transport (another address drops its sign-in). */
 		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
+		/** Writes MCP server `server`'s alias (`""`: its name): its tools' names only, its sign-in stays. */
+		setAlias: method(obj({ server: McpServerId, alias: McpAlias })),
 		/**
 		 * Makes MCP server `server` reach `transport` through sign-in source `source`: refused unless the source is
 		 * there, plugin `by` (the make's) is its maker, and `transport` is the source's address.
@@ -92,6 +95,10 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			setTransport: async (args, ctx) => {
 				await store.setTransport(args, ctx);
 				await cleanUp(args.server, ctx);
+				return null;
+			},
+			setAlias: async (args, ctx) => {
+				await store.setAlias(args, ctx);
 				return null;
 			},
 			keep: async ({ server, person, attempt }, ctx) => {

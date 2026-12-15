@@ -2,11 +2,11 @@
 // Its byte stream goes through the server's relay, so every channel opens in one place, where its outcome becomes the
 // machine's last problem and a disconnect closes it. The relay's ticket is asked anew at each start: a relay that
 // restarted gives another. The connect waits for the agent's `hello`, so a machine that can't be reached now makes it
-// unavailable. `connections` keeps each connection by host for the machine's forward carrier. The keeper closes what
-// a connect opened.
+// unavailable. Its HTTP requests go through `pi-env http` on the same connection (`connectionFetch`). `connections`
+// keeps each connection by host for the machine's forward carrier. The keeper closes what a connect opened.
 
 import { BACKGROUND_CONTEXT, type Context, type FolderPath, type Reference } from "@earendil-works/p4/v1";
-import { Connection, placedFolder, RemoteExecutionEnv } from "@earendil-works/p4/v1/server";
+import { Connection, connectionFetch, placedFolder, RemoteExecutionEnv } from "@earendil-works/p4/v1/server";
 import {
 	keptTerminals,
 	type MachineConnection,
@@ -60,13 +60,21 @@ async function connectMachine(
 		connection.close();
 		throw error;
 	}
+	const http = connectionFetch(connection);
 	const host: MachineHost = {
 		env,
 		hidden: [],
 		platform: os === "windows" ? "windows" : "posix",
 		home,
 		terminals: keptTerminals(connection),
+		fetch: http.fetch,
 	};
 	connections.set(host, connection);
-	return { host, close: () => connection.close() };
+	return {
+		host,
+		close: () => {
+			http.close();
+			connection.close();
+		},
+	};
 }

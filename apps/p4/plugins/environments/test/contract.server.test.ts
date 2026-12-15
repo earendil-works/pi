@@ -84,8 +84,8 @@ describe("the registries' versions", () => {
 		return { host, errors };
 	}
 
-	/** A host as a connector of version 1 had it: no `home`. */
-	type HostV1 = Omit<MachineHost, "home">;
+	/** A host as a connector of version 1 had it: no `home` (nor version 3's `fetch`). */
+	type HostV1 = Omit<MachineHost, "home" | "fetch">;
 
 	// Astra, round 1: a connector built against version 1 was composed as one whose host has a home.
 	it("leaves a connector of version 1 (its host without `home`) out of `MachineHosts`, reported", async (t) => {
@@ -109,6 +109,60 @@ describe("the registries' versions", () => {
 		]);
 		assert.equal((await host.registry(MachineHosts, context)).value.get(kind), undefined, "no version 1 connector");
 		assert.ok(errors.some((error) => error.kind === "contribution_refused"));
+	});
+
+	it("leaves a connector of version 2 (its host without `fetch`) out of `MachineHosts`, reported", async (t) => {
+		const OldHosts = plugin("pi.environments").registry<
+			{ kind: string; connect(): Promise<{ host: Omit<MachineHost, "fetch">; close(): void }> },
+			unknown
+		>("hosts", { version: 2 });
+		const kind = ids.kind("test.old-box");
+		const old = defineFacet((_host, self) =>
+			self.contribute(OldHosts, {
+				kind,
+				connect: async () => ({
+					host: { env: {} as MachineHost["env"], home: ids.folder("/home/box"), hidden: [], platform: "posix" },
+					close: () => {},
+				}),
+			}),
+		);
+		const { host, errors } = await hostWith(t, [
+			{ name: "pi.environments", facet: defineFacet(serveHosts) },
+			{ name: "test.old-box", facet: old },
+		]);
+		assert.equal((await host.registry(MachineHosts, context)).value.get(kind), undefined, "no version 2 connector");
+		assert.ok(errors.some((error) => error.kind === "contribution_refused"));
+	});
+
+	it("keeps a reader of `MachineConnections` waiting on a keeper of version 2 (no host's `fetch`), never bound", async (t) => {
+		const OldConnections = plugin("pi.environments").registry<unknown, unknown>("connections", { version: 2 });
+		const Probe = plugin("test.keeper-reader").local("probe", { version: 1, params: {}, members: {} });
+		const { host } = await hostWith(t, [
+			{
+				name: "pi.environments",
+				facet: defineFacet((facet) =>
+					facet.serve(OldConnections, {
+						compose: () => ({ status: () => "ready", reach: async () => undefined }),
+					}),
+				),
+			},
+			{
+				name: "test.keeper-reader",
+				facet: defineFacet((facet) =>
+					facet.serve(Probe, (_params, self) => {
+						self.registry(MachineConnections);
+						return {};
+					}),
+				),
+			},
+		]);
+		const probe = host.hold(Probe, {}, context);
+		await until(
+			probe.state,
+			(state) => state.kind === "failed" && state.cause.kind === "waiting",
+			within("the reader waiting on version 2", context),
+		);
+		probe.release();
 	});
 
 	// Astra, round 1: a reader of version 2 bound to a keeper of version 1 and read no home.

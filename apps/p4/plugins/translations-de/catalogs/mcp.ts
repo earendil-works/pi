@@ -27,6 +27,9 @@ export const catalog = {
 		missingCommand: "Gib den Befehl ein, der den Server startet.",
 		badFolder: "Der Ordner ist ein vollständiger Pfad, der mit / beginnt (unter Windows mit einem Laufwerk, C:\\).",
 		save: "Speichern",
+		alias: "Alias",
+		aliasPlaceholder: "Wie sein Name",
+		aliasLine: "Seine Werkzeuge sind nach dem Alias benannt (mcp__alias__werkzeug), wie pi sie benennt.",
 		reconnect: "Neu verbinden",
 		tools: "Werkzeuge",
 		noTools: "Der Server bietet keine Werkzeuge an.",
@@ -39,6 +42,8 @@ export const catalog = {
 		details: "Details",
 		copied: "Kopiert",
 		unreachable: "Der Server ist nicht erreichbar. Prüfe die Adresse und ob der Server läuft.",
+		machineHttpUnsupported:
+			"Pi auf dem Rechner der Sitzung ist zu alt, um von dort Anfragen zu senden. Aktualisiere es.",
 		httpStatus: (status: number) => `Der Server antwortete mit HTTP ${status}. Prüfe die Adresse.`,
 		notMcp: "Der Server hat nicht wie ein MCP-Server geantwortet.",
 		serverError: "Der Server hat mit einem Fehler geantwortet.",
@@ -67,7 +72,7 @@ export const catalog = {
 		filesTickRead: "Sehen, welche Dateien ihre Server starten",
 		filesTickEdit: "Ändern, welche Dateien ihre Server starten",
 		filesNote:
-			"Startet die MCP-Server aus mcp.json-Dateien dort, wo die Agenten arbeiten, als Programme auf dem Rechner der Sitzung.",
+			"Startet die MCP-Server aus mcp.json-Dateien dort, wo die Agenten arbeiten: Programme auf dem Rechner der Sitzung und Adressen, die er erreicht.",
 		machineFile: "Die Datei des Rechners (~/.pi/p4/mcp.json)",
 		projectFile: "Die Datei des Projekts (.pi/mcp.json)",
 		filesHidden: "Hier deaktiviert: Hier und darunter laufen keine mcp.json-Server.",
@@ -77,6 +82,7 @@ export const catalog = {
 		filesNone: "Hier laufen keine mcp.json-Server.",
 		filesOther: "In dieser Sitzung gilt eine nähere mcp.json-Einstellung.",
 		notLoaded: "Nicht geladen",
+		usesSettingsServer: (url: string) => `Verwendet den in den Einstellungen hinzugefügten MCP-Server für ${url}`,
 		fileOff: (path: string) => `${path} ist vorhanden, wird hier aber nicht gelesen: Sein Schalter ist aus.`,
 		projectFileOff: (path: string) =>
 			`${path} ist vorhanden, wird hier aber nicht gelesen: Schalte oben „Die Datei des Projekts“ ein (zuerst „Hier überschreiben“ im Projekt).`,

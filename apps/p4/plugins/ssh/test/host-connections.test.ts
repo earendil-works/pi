@@ -1,7 +1,7 @@
 // A worker's SSH connections (`host-connections.ts`): one per host, kept while the target stays the same; a new
 // revision (a change of the host's trust or key) replaces it, the old one closed; a program starts on the host's kept
-// connection in the location's folder; and a close latches first, so a lookup still waiting when the worker's entry
-// ends opens no connection afterwards.
+// connection in the location's folder; a request goes out through the fetch of the host's kept connection, closed with
+// it; and a close latches first, so a lookup still waiting when the worker's entry ends opens no connection afterwards.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,17 +24,22 @@ type Made = { readonly options: SshConnectOptions; readonly connection: Connecti
 /** A program started through the stand-in `openProcess`: the connection it was started on, and its folder. */
 type Started = { readonly connection: Connection; readonly cwd: string };
 
+/** A fetch made through the stand-in `connectionFetch`: its connection, the URLs it sent, how often it was closed. */
+type Opened = { readonly connection: Connection; readonly sent: string[]; closes: number };
+
 /**
  * Connections made through stand-ins: each lookup answers what `next` gives; `made` records every connection,
- * `started` every program.
+ * `started` every program, `opened` every fetch.
  */
 function connectingWith(next: () => Promise<SshTarget>): {
 	readonly connecting: HostConnecting;
 	readonly made: Made[];
 	readonly started: Started[];
+	readonly opened: Opened[];
 } {
 	const made: Made[] = [];
 	const started: Started[] = [];
+	const opened: Opened[] = [];
 	const connecting: HostConnecting = {
 		lookup: () => next(),
 		sshConnection: (options) => {
@@ -57,8 +62,19 @@ function connectingWith(next: () => Promise<SshTarget>): {
 			// A stand-in: the program is only handed back, never used.
 			return {} as MachineProcess;
 		}) as unknown as typeof openProcess,
+		connectionFetch: (connection) => {
+			const entry: Opened = { connection, sent: [], closes: 0 };
+			opened.push(entry);
+			return {
+				fetch: async (input: string | URL | Request) => {
+					entry.sent.push(String(input));
+					return new Response("ok");
+				},
+				close: () => void entry.closes++,
+			};
+		},
 	};
-	return { connecting, made, started };
+	return { connecting, made, started, opened };
 }
 
 describe("a host's connection on a worker", () => {
@@ -89,6 +105,21 @@ describe("a program on a host", () => {
 		assert.equal(made.length, 1, "the environment's connection");
 		assert.deepEqual(started, [{ connection: made[0]!.connection, cwd: "/home/anna" }]);
 		connections.close();
+	});
+});
+
+describe("a request from a host", () => {
+	it("goes out through the fetch of the host's kept connection, opened once, closed with it", async () => {
+		const { connecting, made, opened } = connectingWith(async () => TARGET);
+		const connections = new HostConnections(connecting);
+		await connections.fetch(BOX, WORKSPACE, "http://localhost:1/a", undefined, context);
+		await connections.fetch(BOX, WORKSPACE, "http://localhost:1/b", undefined, context);
+		assert.equal(made.length, 1, "one connection");
+		assert.equal(opened.length, 1, "one fetch for it");
+		assert.ok(opened[0]!.connection === made[0]!.connection, "on the host's connection");
+		assert.deepEqual(opened[0]!.sent, ["http://localhost:1/a", "http://localhost:1/b"]);
+		connections.close();
+		assert.equal(opened[0]!.closes, 1, "closed with the connection");
 	});
 });
 
