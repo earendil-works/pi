@@ -1020,9 +1020,11 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
     or mapping failure; a pending attachment's failure; a job run's outcome; the reports `load` and `reload` return):
     an inert copy (`keptError`), made once where it is stored: an error of the platform's class (ChordError,
     PluginError, or the built-in class it derives from), its name, message and stack as text, a ChordError's or
-    PluginError's code, reason and details, its other own enumerable data fields as JSON data (an accessor is never
-    run; what is not JSON is left out), its causes copied alike, read only by the walk. Cause chains are walked without
-    recursion, a loop or a shared cause once; copying never throws (an error it cannot read becomes one that says so).
+    PluginError's code, reason and details, its other own enumerable data fields as JSON data (its name, message and
+    stack are read once, guarded; every other field, its cause and an aggregate's entries are read as own data fields,
+    never running an accessor; what is not JSON is left out), its causes copied alike, read only by the walk. Cause chains are walked without
+    recursion, a loop or a shared cause once; neither copying nor formatting ever throws (an error it cannot read becomes
+    one that says so).
     An error Chord made without a stack or a cause is inert as it is.
   An attempt's first dependency check keeps its cause only while its park lasts. What a parked or broken attempt shows
   of a dependency's failure is such a copy, never the dependency's error: its cause is compared by value, so it keeps

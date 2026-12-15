@@ -32,6 +32,7 @@ import {
 	keptError,
 	principalJson,
 	principalKey,
+	stackless,
 } from "../data/internal.ts";
 import type { TransactionCancelled } from "../documents/internal.ts";
 import type { JsonValue } from "../json.ts";
@@ -1341,8 +1342,9 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		const key = canonicalJson(revocation, context);
 		const revoked = (principal: Principal): boolean =>
 			!this.#isOwn(principal, context) && this.#revocationKeys.revokes(principal, key, context);
+		// Made where something ends, for whoever still waits on it: no stack, inert as it is (an end copies nothing).
 		const error = (label: string): ChordError =>
-			new ChordError({ code: "forbidden", reason: "revoked", message: `${label}: revoked` });
+			stackless({ code: "forbidden", reason: "revoked", message: `${label}: revoked` });
 		for (const object of [...this.#objects.values()]) {
 			if (object.principal === undefined || !revoked(object.principal)) continue;
 			object.end(error(object.label));

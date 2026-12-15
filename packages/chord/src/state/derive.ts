@@ -219,8 +219,10 @@ export class Derive extends Source implements Dependent {
 			if (state.kind !== "failed") return;
 			if (before === TOLD_NO_LAST) {
 				if (this.#good !== NO_VALUE) this.tellRecheck();
+			} else if (before !== TOLD) {
 				// Its watches are told its stored failure (an inert copy), never the error the read threw.
-			} else if (before !== TOLD) this.failWatches(state.error, context);
+				this.failWatches(state.error, context);
+			}
 			return;
 		}
 		this.#retired = false;

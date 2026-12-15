@@ -5,7 +5,8 @@
 // failure call, a returned report), is an inert copy (`keptError`): a stack as text, an error class of the platform's,
 // data fields as JSON data, causes copied alike; nothing of the code that raised it (its frames, a plugin's error class
 // and its methods, a cause that is a closure). Neither ever throws: an error is a plugin's value, read at a trust
-// boundary (own data fields only, never an accessor), and a failure to read it fails no store.
+// boundary (its name, message and stack read once, guarded; every other field, a cause and an aggregate's errors
+// included, as an own data field without running an accessor), and a failure to read it fails no store or call.
 
 import { ChordError, isChordError, isKept, markKept, PluginError, withoutStack } from "./errors.ts";
 
@@ -14,10 +15,19 @@ import { ChordError, isChordError, isKept, markKept, PluginError, withoutStack }
  * to app code now, which an app may keep. Each error once; a looping or deep chain is walked without recursion.
  */
 export function handedOut<E>(error: E): E {
-	if (!(error instanceof Error)) return error;
+	try {
+		if (error instanceof Error) formatChain(error);
+	} catch {
+		// Formatting never stands between the error and whoever it is handed to (a proxy's trap that throws).
+	}
+	return error;
+}
+
+/** Makes the stacks of `error` and of its causes text, each error once, without recursion. */
+function formatChain(error: Error): void {
 	stackOf(error);
 	const causes = causesOf(error);
-	if (causes.length === 0) return error;
+	if (causes.length === 0) return;
 	const pending = [...causes];
 	const seen = new Set<Error>([error]);
 	while (pending.length > 0) {
@@ -27,7 +37,6 @@ export function handedOut<E>(error: E): E {
 		stackOf(each);
 		for (const cause of causesOf(each)) pending.push(cause);
 	}
-	return error;
 }
 
 /**
@@ -42,6 +51,16 @@ export function keptError<E extends ChordError | PluginError>(error: E): E;
 export function keptError(error: Error): Error;
 export function keptError(error: unknown): unknown;
 export function keptError(error: unknown): unknown {
+	try {
+		return copiedTree(error);
+	} catch {
+		// A copy never fails the store that keeps it (a proxy's trap that throws): it says it could not be read.
+		return unreadable();
+	}
+}
+
+/** `keptError`'s copy of `error` and of its causes. */
+function copiedTree(error: unknown): unknown {
 	if (!(error instanceof Error)) return keptValue(error);
 	if (isKept(error)) return error;
 	const copy = shell(error);
@@ -82,19 +101,28 @@ function causesOf(error: Error): readonly unknown[] {
 	return cause === undefined ? errors : [cause, ...errors];
 }
 
-/** An `AggregateError`'s own `errors`, when they are a list. */
+/**
+ * An `AggregateError`'s own `errors`, when they are a list: its entries read as own data fields into a list of
+ * Chord's own (no iteration, spread or `map` of the plugin's array, no element getter run; an accessor's entry is
+ * left `undefined`).
+ */
 function errorsOf(error: Error): readonly unknown[] | undefined {
 	if (!(error instanceof AggregateError)) return undefined;
 	const errors = ownData(error, "errors");
-	return Array.isArray(errors) ? errors : undefined;
+	if (!Array.isArray(errors)) return undefined;
+	const length = ownData(errors, "length");
+	if (typeof length !== "number") return undefined;
+	const entries: unknown[] = [];
+	for (let index = 0; index < length; index++) entries.push(ownData(errors, String(index)));
+	return entries;
 }
 
 /**
- * `error`'s own data field `key`: what its maker set, never an accessor run (a plugin's getter may throw or close
+ * `value`'s own data field `key`: what its maker set, never an accessor run (a plugin's getter may throw or close
  * over its code).
  */
-function ownData(error: Error, key: string): unknown {
-	const descriptor = Object.getOwnPropertyDescriptor(error, key);
+function ownData(value: object, key: string): unknown {
+	const descriptor = Object.getOwnPropertyDescriptor(value, key);
 	return descriptor !== undefined && Object.hasOwn(descriptor, "value") ? descriptor.value : undefined;
 }
 
@@ -114,14 +142,16 @@ function shell(error: Error): Error {
 		return copyOf(error);
 	} catch {
 		// A copy never fails the store that keeps it (a message getter of a plugin's class that throws).
-		const copy = withoutStack(() => new Error(UNREADABLE));
-		markKept(copy);
-		return copy;
+		return unreadable();
 	}
 }
 
-/** What a copy of an error that cannot be read says. */
-const UNREADABLE = "an error that could not be read";
+/** An inert error saying that an error could not be read. */
+function unreadable(): Error {
+	const copy = withoutStack(() => new Error("an error that could not be read"));
+	markKept(copy);
+	return copy;
+}
 
 /** `error` copied without its causes: its class the platform's, its stack text, its own data fields JSON data. */
 function copyOf(error: Error): Error {
@@ -132,8 +162,10 @@ function copyOf(error: Error): Error {
 	if (copy.name !== name) define(copy, "name", name);
 	const target = copy as unknown as Record<string, unknown>;
 	for (const key of Object.keys(error)) {
-		// Causes only through the walk (`keptError`): read here too, a chain's every suffix would be copied as data.
-		if (key === "cause" || key === "errors" || Object.hasOwn(copy, key)) continue;
+		// Causes only through the walk (`keptError`): read here too, a chain's every suffix would be copied as data. An
+		// aggregate's errors too; another error's `errors` field is data (a validator's list of failures).
+		if (key === "cause" || (key === "errors" && error instanceof AggregateError) || Object.hasOwn(copy, key))
+			continue;
 		const value = keptValue(ownData(error, key));
 		if (value !== undefined) target[key] = value;
 	}

@@ -2166,6 +2166,42 @@ describe("what a host keeps of a failure past its call (hot swap)", () => {
 		await host.close(context);
 	});
 
+	it("a call failing with an aggregate whose entry is a getter that throws: the caller gets that aggregate", async () => {
+		const Run = local("gc.aggregate", { version: 1, params: {}, members: { go: method() } });
+		let runs = 0;
+		const aggregate = new AggregateError([new Error("child")], "no result");
+		Object.defineProperty(aggregate.errors, 0, {
+			get() {
+				runs++;
+				throw new Error("resource closed");
+			},
+		});
+		const { host } = await loaded((h) =>
+			h.serve(Run, () => ({
+				go: async () => {
+					throw aggregate;
+				},
+			})),
+		);
+		const ref = await host.get(Run, {}, context);
+		expect([await ref.go(context).catch((error: unknown) => error), runs]).toEqual([aggregate, 0]);
+		ref.release();
+		await host.close(context);
+	});
+
+	it("a derive throwing a value with no string form: its activation fails broken, nothing is left unhandled", async () => {
+		const Odd = local("gc.odd", { version: 1, params: {}, members: { n: int() } });
+		const { host, errors } = await loaded((h) =>
+			h.serve(Odd, (_, self) => ({
+				n: self.derive([], () => {
+					throw Object.create(null);
+				}),
+			})),
+		);
+		expect(failures(errors)).toEqual(["gc.odd: broken"]);
+		await host.close(context);
+	});
+
 	it("a plugin name given twice in a reload: the report keeps a copy, the retired generation is collected", async () => {
 		const Same = local("gc.same", { version: 1, params: {}, members: { n: int() } });
 		const host = createHost({ onError: () => {} });

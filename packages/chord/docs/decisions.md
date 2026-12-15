@@ -6007,10 +6007,12 @@ and "A watch waits through a first failure" (natives).
   what they close over, and a cause may be any value, a closure too. Every error Chord itself keeps past its call is an
   inert copy (`keptError`, `data/kept.ts`): an error of the platform's class (ChordError, PluginError, or the built-in
   class it derives from), its name, message and stack as text, a ChordError's or PluginError's code, reason and details,
-  its other own enumerable data fields as JSON data (an accessor is never run: a copy reads own data descriptors only;
-  what is not JSON left out), its causes copied alike, read only by the walk (iteratively, a shared or looping cause
-  once; an enumerable `cause` copied as data too made a chain's work quadratic). Copying never throws: an error it
-  cannot read becomes one that says so, so a plugin's odd error never fails a load or an activation. A copy is marked,
+  its other own enumerable data fields as JSON data (its name, message and stack are read once, guarded; every other
+  field, its cause and an aggregate's entries are read as own data descriptors, never running an accessor; an
+  `errors` field of an error that is no aggregate is data; what is not JSON left out), its causes copied alike, read only by the walk (iteratively, a shared or looping cause
+  once; an enumerable `cause` copied as data too made a chain's work quadratic). Neither copying nor formatting ever
+  throws: an error it cannot read becomes one that says so, so a plugin's odd error never fails a load, an activation
+  or a call's answer. A copy is marked,
   so it is kept as it is, and so is an error Chord made without a stack or a cause (`stackless`): an end's error is
   never copied, a live failure's once, the copy passed along the seal path. Where: an object's failed and ended states
   and last failure; an attempt's abandonment, its jobs' seal and its first dependency check (whose cause is kept only while that park

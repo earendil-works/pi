@@ -165,6 +165,28 @@ describe("keptError: an inert copy for a store", () => {
 		expect([(copy.cause as Error).message, reads]).toEqual(["wrapped", 100]);
 	});
 
+	it("reads an aggregate's entries as data, never running an entry's getter, in both walks", () => {
+		let runs = 0;
+		const aggregate = new AggregateError([new Error("child"), new Error("second")], "no result");
+		Object.defineProperty(aggregate.errors, 0, {
+			get() {
+				runs++;
+				throw new Error("resource closed");
+			},
+		});
+		expect(handedOut(aggregate)).toBe(aggregate);
+		const copy = keptError(aggregate) as AggregateError;
+		expect([runs, copy.errors.length, (copy.errors[1] as Error).message]).toEqual([0, 2, "second"]);
+	});
+
+	it("keeps an `errors` field of an error that is no aggregate as data (a validator's list of failures)", () => {
+		const failures = [{ instancePath: "/n", keyword: "type", message: "must be integer" }];
+		const copy = keptError(Object.assign(new Error("validation failed"), { errors: failures })) as Error & {
+			readonly errors?: unknown;
+		};
+		expect(copy.errors).toEqual(failures);
+	});
+
 	it('keeps an error Chord made without a stack or a cause as it is; a missing stack is no text "undefined"', () => {
 		const ended = stackless({ code: "released", reason: "ended", message: "app.x: ended" });
 		expect(keptError(ended)).toBe(ended);
