@@ -50,7 +50,6 @@ export type DraftStore = {
 	readonly takenBack: (message: Message) => void;
 	/** Calls `focus` when a message is taken back into the draft (`takenBack`); answers how to stop. */
 	readonly onTakenBack: (focus: () => void) => () => void;
-
 	/** A stop or a withdrawal failed for `reason`. */
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */
@@ -62,13 +61,13 @@ export function conversationDraft(session: SessionId, conversation: Conversation
 	return `${session}/${conversation}`;
 }
 
-/** The store of `person`'s draft `draft` on this page: one per draft and running code. */
-export function useDraftStore(person: PersonId, draft: string): DraftStore {
-	return draftStoreOf(useHost(), person, draft);
-}
-
-/** `useDraftStore` for a reader not known yet: `undefined` until they are. */
-export function useReaderDraft(person: PersonId | undefined, draft: string): DraftStore | undefined {
+/**
+ * The store of `person`'s draft `draft` on this page: one per draft and running code; `undefined` while `person` isn't
+ * known.
+ */
+export function useDraftStore(person: PersonId, draft: string): DraftStore;
+export function useDraftStore(person: PersonId | undefined, draft: string): DraftStore | undefined;
+export function useDraftStore(person: PersonId | undefined, draft: string): DraftStore | undefined {
 	const host = useHost();
 	return person === undefined ? undefined : draftStoreOf(host, person, draft);
 }

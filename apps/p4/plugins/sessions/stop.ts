@@ -3,10 +3,10 @@
 // follower) count each in the conversation's `StopsDoc` first: whoever reports what a stop ended (a subagent's
 // carriers) reports each stop once, however many inputs it ended.
 //
-// The abort withdraws the people's queued inputs and keeps everyone else's (the harness submits those with
-// `onAbort: "keep"`: nobody could send them again). It answers what it withdrew, decided in the commit that marks the
-// run, so none queued meanwhile is missed: each person's are recorded in the conversation's `ReturnsDoc` until a
-// composer of theirs takes them back into the draft (`AgentConversation.returns`, `take`), on any device.
+// The abort withdraws the people's typed queued messages and keeps everyone else's (the harness submits those with
+// `onAbort: "keep"`: nobody could send them again; a widget's send is kept too). It answers what it withdrew once the
+// run stopped, and each person's are then recorded in the conversation's `ReturnsDoc` until a composer of theirs takes
+// them back into the draft (`AgentConversation.returned`, `take`), on any device.
 
 import type { Context, JsonValue, PersonId } from "@earendil-works/p4/v1";
 import {
@@ -18,8 +18,9 @@ import {
 	type SentMention,
 	saidParts,
 } from "@earendil-works/p4/v1/harness";
-import { defineDoc, InboxDoc } from "@earendil-works/p4/v1/worker";
+import { type ConversationId, defineDoc, InboxDoc } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import type { Observation, Observer } from "@earendil-works/pi-durable";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** How many times p4 stopped a conversation (each a commit before its abort). A fork starts with none. */
@@ -58,6 +59,25 @@ export const ReturnsDoc = defineDoc<{ items: ReturnRow[] }>({
 	initial: () => ({ items: [] }),
 	checkpointWhen: (value) => value.items.length === 0,
 });
+
+/**
+ * Observes conversation `id`'s `ReturnsDoc` with `observer` (Durable's `observeDoc`), made first when the conversation
+ * has none yet: Durable observes only a document that is there, so one made by a later Stop would never be seen.
+ */
+export async function observeReturns(
+	open: OpenHarness,
+	id: ConversationId,
+	observer: Observer<Readonly<{ items: ReturnRow[] }>>,
+	context: Context,
+): Promise<Observation<Readonly<{ items: ReturnRow[] }>>> {
+	const observed = await open.durable.observeDoc(ReturnsDoc, id, observer, context);
+	if (observed !== undefined) return observed;
+	await open.durable.commit(async (tx) => {
+		await tx.doc(ReturnsDoc, id);
+	}, context);
+	// Made just now, and nothing retires it.
+	return (await open.durable.observeDoc(ReturnsDoc, id, observer, context))!;
+}
 
 /**
  * Stops conversation `conversation` of `open`'s session: counts the stop, aborts it (Durable's abort), and records the

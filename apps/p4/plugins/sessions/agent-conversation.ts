@@ -3,7 +3,7 @@
 // across the harnesses the worker opens (a reload of the harness plugin replaces the harness and the view continues),
 // and maps it once to images as references. A send's author is the call's caller. A queued send is taken back only by
 // its sender, never by a Stop holder: a Stop withdraws every person's typed message at once, each kept for its sender
-// (`returns`, `take`), this one message alone is its sender's.
+// (`returned`, `take`), this one message alone is its sender's.
 import {
 	type Context,
 	type FacetHost,
@@ -12,6 +12,7 @@ import {
 	type P4Principal,
 	unknown,
 	until,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import {
 	ConversationKey,
@@ -29,16 +30,20 @@ import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type Sen
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
-import { ReturnsDoc, stopConversation } from "./stop.ts";
+import { observeReturns, type ReturnRow, ReturnsDoc, stopConversation } from "./stop.ts";
+
+/** One of a person's rows of `ReturnsDoc` as `AgentConversation.returned` gives it: without the person. */
+type Returned = Omit<ReturnRow, "person">;
 
 /**
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
- * no conversation of the session), `view` with images as references.
+ * no conversation of the session), `view` with images as references, and `returns`, its `ReturnsDoc` while followed
+ * (`null` for a key that is no conversation).
  */
 export const Followed = sessionsPlugin.local("followed-conversation", {
-	version: 1,
+	version: 2,
 	params: { conversation: ConversationKey },
-	members: { raw: unknown(), view: unknown() },
+	members: { raw: unknown(), view: unknown(), returns: whileFollowed(unknown()) },
 });
 
 /** Serves `AgentConversation` on `host`, and the one follow per conversation behind it. */
@@ -56,11 +61,15 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 		const mapped = viewMapper();
 		// Cast: `raw` is Durable's view, `unknown` on this local contract.
 		const view = self.derive([raw], ([value]) => (value === null ? null : mapped(value as ConversationView)));
-		return { raw, view };
+		const returns = self.follow(harness, async (open: OpenHarness, observer, ctx) => {
+			if ((await open.durable.conversation(id, ctx)) === undefined) return { value: null, detach: () => {} };
+			return observeReturns(open, id, observer, ctx);
+		});
+		return { raw, view, returns };
 	});
 	host.serve(
 		AgentConversation,
-		({ conversation }, _principal, _admitted, self) => {
+		({ conversation }, principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const id = conversationId(conversation);
 			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as
@@ -76,8 +85,23 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 			// one), and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop and
 			// Archive do), or its holders would follow a view they may not read.
 			const followed = self.get(Followed, { conversation });
+			// One object per person (the host's principal key): the person's own rows of the conversation's returns.
+			const person = principal?.kind === "person" ? principal.person : undefined;
 			return {
 				view: () => followed.view,
+				returned: () => {
+					let shown: Returned[] = [];
+					return self.derive([followed.returns], ([value]) => {
+						// Cast: `returns` is the `ReturnsDoc`'s value, `unknown` on the local contract.
+						const rows = (value as { readonly items: readonly ReturnRow[] } | null)?.items ?? [];
+						const mine = person === undefined ? [] : rows.filter((row) => row.person === person);
+						// Another person's rows changing changes not this one's: the same value, nothing sent.
+						if (mine.length === shown.length && mine.every((row, at) => row.item === shown[at]!.item))
+							return shown;
+						shown = mine.map(({ item, said, mentions }) => ({ item, said, mentions }));
+						return shown;
+					});
+				},
 				entries: async (query: EntriesQuery, ctx: Context) => entriesOf((await open(ctx)).conversation, query, ctx),
 				image: async (ref: ImageRef, ctx: Context) => {
 					const { conversation: found } = await open(ctx);
@@ -132,15 +156,6 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const { harness: found } = await open(ctx);
 					const result = await found.durable.abortSubmission(queued.id, ctx, id);
 					return result === "aborted" ? "withdrawn" : "gone";
-				},
-				// The caller's queued messages Stops withdrew (`ReturnsDoc`), in the order queued; read now, nothing waits.
-				returns: async (_args, ctx) => {
-					const caller = authorOf(ctx.principal);
-					const { harness: found } = await open(ctx);
-					const kept = (await found.durable.snapshot(ReturnsDoc, id, ctx))?.items ?? [];
-					return kept
-						.filter((returned) => returned.person === caller.person)
-						.map(({ item, said, mentions }) => ({ item, said, mentions }));
 				},
 				// Takes one back for the caller: true for the one take that removed it (two composers, two devices: one gets
 				// it), false when it is gone already or another person's.

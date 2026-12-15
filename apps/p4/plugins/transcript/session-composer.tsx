@@ -199,7 +199,7 @@ function Wired(
 	const reader = useMe();
 	// The reader's own queued messages a Stop withdrew come back into this draft.
 	const draft = conversationDraft(session, conversation);
-	useTakenBack(model.live, sender, reader?.kind === "person" ? reader.person : undefined, draft);
+	useTakenBack(session, conversation, sender, reader?.kind === "person" ? reader.person : undefined, draft);
 	// Where the composer goes, a refused or failed agent thing or choice says so (the transcript's hold is ready).
 	const missing = hold.kind === "ready" ? own : hold;
 	if (missing?.kind === "failed") return <ErrorLine text={missing.error} />;
