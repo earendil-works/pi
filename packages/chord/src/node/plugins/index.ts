@@ -12,9 +12,12 @@ export {
 	type DiscoveryOptions,
 	type DiscoveryProblem,
 	discoverPlugins,
+	type ExcludedPlugin,
 	type NameClaim,
 	type Plugin,
+	type PluginChoice,
 	type PluginRoot,
+	type PluginsDiscovery,
 	type ShadowedPlugin,
 } from "./discover.ts";
 export { type BuiltScript, type EvaluateOptions, evaluateFacet, type HostPackages, pluginFile } from "./evaluate.ts";

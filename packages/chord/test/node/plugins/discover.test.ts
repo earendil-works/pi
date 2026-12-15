@@ -2,7 +2,7 @@
 // repositories or a root that is one, a repository of one plugin (facet files at its top or in `src/`) or of its
 // `chord.plugins` folders, scope folders, names as folders' paths, the nearest `package.json` and its install top,
 // what is reported, the first root winning a name, overlapping roots, symlinks, required roots, single-file plugins;
-// `inside` (a `..x` name lies inside, a `..` component leaves).
+// `inside` (a `..x` name lies inside, a `..` component leaves); the app's choice among the plugins (`chooseAmong`).
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, type Stats } from "node:fs";
@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import {
+	chooseAmong,
 	type Discovery,
 	discoveryIo,
 	inside,
@@ -993,5 +994,50 @@ describe("samePlugin", () => {
 		for (const other of others) {
 			expect(samePlugin(plugin, { ...plugin, ...other })).toBe(false);
 		}
+	});
+});
+
+describe("choosing among discovered plugins (ERNDL-1839)", () => {
+	/** A synthetic plugin `name` of root `/r`, required as `required`. */
+	const pluginOf = (name: string, required: boolean): Plugin => ({
+		name,
+		dir: `/r/${name}`,
+		root: "/r",
+		repo: `/r/${name}`,
+		required,
+		layout: "directory",
+		facets: { server: `/r/${name}/server.ts` },
+		package: undefined,
+	});
+	const [a, b, c, d] = [pluginOf("a", false), pluginOf("b", true), pluginOf("c", false), pluginOf("d", true)];
+	const found: Discovery = { plugins: [a, b, c, d], shadowed: [], problems: [] };
+
+	it("moves an excluded plugin to excluded with its reason, both lists in discovery's order", () => {
+		const choices = new Map([
+			["c", { kind: "exclude", reason: "Turned off" }],
+			["a", { kind: "exclude", reason: "Denied by the admin" }],
+		] as const);
+		const chosen = chooseAmong(found, choices);
+		expect(chosen.plugins).toEqual([b, d]);
+		expect(chosen.excluded).toEqual([
+			{ plugin: a, reason: "Denied by the admin" },
+			{ plugin: c, reason: "Turned off" },
+		]);
+		expect(chosen.choices).toBe(choices);
+	});
+
+	it("gives a plugin loaded with other requiredness a new record, and keeps the record of one loaded as it is or not named", () => {
+		const chosen = chooseAmong(
+			found,
+			new Map([
+				["a", { kind: "load", required: true }],
+				["b", { kind: "load", required: false }],
+				["c", { kind: "load", required: false }],
+			] as const),
+		);
+		expect(chosen.plugins).toEqual([{ ...a, required: true }, { ...b, required: false }, c, d]);
+		expect(chosen.plugins[2]).toBe(c);
+		expect(chosen.plugins[3]).toBe(d);
+		expect(chosen.excluded).toEqual([]);
 	});
 });

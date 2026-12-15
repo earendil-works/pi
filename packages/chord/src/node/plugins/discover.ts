@@ -74,7 +74,10 @@ export type Plugin = {
 	readonly root: string;
 	/** The real path of its repository (the root itself when the root is one); a single-file plugin's is its root's. */
 	readonly repo: string;
-	/** Whether its root is required: its build, evaluation or setup failing at `load` rejects the load. */
+	/**
+	 * Whether its build, evaluation or setup failing at `load` rejects the load: the app's choice
+	 * (`PluginsOptions.select`), else its root's.
+	 */
 	readonly required: boolean;
 	/** A folder of a repository, or files at a root's top (`hello.server.ts`): host packages only, no files. */
 	readonly layout: "directory" | "file";
@@ -115,6 +118,40 @@ export type Discovery = {
 	readonly shadowed: readonly ShadowedPlugin[];
 	readonly problems: readonly DiscoveryProblem[];
 };
+
+/** The app's choice for one discovered plugin: it loads (required or not), or it is excluded (`reason`: display text). */
+export type PluginChoice =
+	| { readonly kind: "load"; readonly required: boolean }
+	| { readonly kind: "exclude"; readonly reason: string };
+
+/** A plugin discovery found and the app excluded (`PluginsOptions.select`): absent on every host, never built. */
+export type ExcludedPlugin = { readonly plugin: Plugin; readonly reason: string };
+
+/**
+ * The plugins component's discovery: `Discovery`, its plugins split by the app's choices, and the map `select` answered
+ * for it (by identity; `undefined` without a hook), so the app pairs its own judgement with the discovery installed.
+ */
+export type PluginsDiscovery = Discovery & {
+	readonly excluded: readonly ExcludedPlugin[];
+	readonly choices: ReadonlyMap<string, PluginChoice> | undefined;
+};
+
+/**
+ * `discovery` split by `choices` (by name): an excluded plugin moves to `excluded`; a loaded one takes the requiredness
+ * chosen (a new record only when it differs); one `choices` does not name loads as its root says. Both lists keep
+ * discovery's order.
+ */
+export function chooseAmong(discovery: Discovery, choices: ReadonlyMap<string, PluginChoice>): PluginsDiscovery {
+	const plugins: Plugin[] = [];
+	const excluded: ExcludedPlugin[] = [];
+	for (const plugin of discovery.plugins) {
+		const choice = choices.get(plugin.name);
+		if (choice?.kind === "exclude") excluded.push({ plugin, reason: choice.reason });
+		else if (choice === undefined || choice.required === plugin.required) plugins.push(plugin);
+		else plugins.push({ ...plugin, required: choice.required });
+	}
+	return { ...discovery, plugins, excluded, choices };
+}
 
 /** What discovery takes besides the roots: the app's facet kinds (`["server", "worker", "web", "tui"]`). */
 export type DiscoveryOptions = { readonly kinds: readonly string[] };
@@ -359,11 +396,19 @@ export function facetKey(plugin: string, kind: string): string {
 }
 
 /**
- * The plugins of `discovery` that own paths: the kept ones and the shadowed ones (their folders are on disk: a copy of
- * one's file is still its root's, an edit inside one is no edit of another plugin's).
+ * The plugins of `discovery` holding their names: the chosen and the excluded ones (what is installed is kept by name,
+ * whether or not it loads).
  */
-export function pathOwners(discovery: Discovery): Plugin[] {
-	return [...discovery.plugins, ...discovery.shadowed.map(({ plugin }) => plugin)];
+export function nameHolders(discovery: PluginsDiscovery): Plugin[] {
+	return [...discovery.plugins, ...discovery.excluded.map(({ plugin }) => plugin)];
+}
+
+/**
+ * The plugins of `discovery` that own paths: the name holders and the shadowed ones (their folders are on disk: a copy
+ * of one's file is still its root's, an edit inside one is no edit of another plugin's).
+ */
+export function pathOwners(discovery: PluginsDiscovery): Plugin[] {
+	return [...nameHolders(discovery), ...discovery.shadowed.map(({ plugin }) => plugin)];
 }
 
 /** The facets `discovery` found, each by its `facetKey`. */
@@ -376,9 +421,10 @@ export function facetKeys(discovery: Discovery): Set<string> {
 }
 
 /**
- * Whether two records of one plugin build the same: the same root and requiredness (the import rules and `load`'s
- * depend on them: a plugin another root wins now is built again), directory, repository, layout, facet files
- * (else its code moved) and the folder of its `package.json` (else its imports resolve elsewhere).
+ * Whether two records of one plugin build the same: the same root and requiredness, the app's choice or its root's (the
+ * import rules and `load`'s depend on them: a plugin another root wins now is built again, one whose requiredness
+ * changed once, so the current set carries the new record to a host's `load`), directory, repository, layout, facet
+ * files (else its code moved) and the folder of its `package.json` (else its imports resolve elsewhere).
  */
 export function samePlugin(before: Plugin, after: Plugin): boolean {
 	if (before.root !== after.root || before.required !== after.required) return false;

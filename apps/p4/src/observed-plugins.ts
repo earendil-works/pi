@@ -22,11 +22,11 @@ import type {
 	AppliedChanges,
 	BaseInputs,
 	Built,
-	Discovery,
 	HostPackages,
 	PluginScript,
 	PluginSource,
 	Plugins,
+	PluginsDiscovery,
 	PluginsState,
 	RolloutResult,
 	RolloutStep,
@@ -68,7 +68,7 @@ export class ObservedPlugins implements Plugins {
 	/** Told when a judgement failed (the last judged rows stay). */
 	readonly #onJudgeFailed: (error: unknown) => void;
 	/** The discovery last seen: its judgement is the last one started. */
-	#seen: Discovery;
+	#seen: PluginsDiscovery;
 	/** The judgement of the last discovery seen; its outcome stands once it is the last one started. */
 	#judging: Promise<void>;
 	/** The last judgement that succeeded: what the rows are. */
@@ -128,7 +128,7 @@ export class ObservedPlugins implements Plugins {
 		return this.#inner.state;
 	}
 
-	get discovery(): Discovery {
+	get discovery(): PluginsDiscovery {
 		return this.#inner.discovery;
 	}
 

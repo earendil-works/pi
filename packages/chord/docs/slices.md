@@ -419,6 +419,11 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   (`package-records.ts`). Tests in `test/node/plugins/discover.test.ts`, `plugins.test.ts`, `watcher.test.ts`,
   `package-records.test.ts` (each a describe naming ERNDL-1839); decision "Roots in a stack: a Pi's own plugins over
   the shared ones".
+- **A selection of plugins** (built 2026-12-15, no slice of its own; ERNDL-1839): `PluginsOptions.select`, `chooseAmong`
+  and `PluginsDiscovery` (`excluded`, `choices`) in `node/plugins/discover.ts` and `plugins.ts`, requiredness per
+  plugin on the `Plugin` record, discoveries one at a time in order, excluded plugins as path owners and name holders
+  in the watcher (`nameHolders`). Tests in `discover.test.ts`, `plugins.test.ts`, `watcher.test.ts` (each a describe
+  naming ERNDL-1839); decision "The app chooses which discovered plugins load; required per plugin".
 
 ## The slices
 

@@ -25,6 +25,9 @@ plugins.state                                         // { dirty, install, set, 
 // onError gets PluginsError: a build's or reload's (BatchError), watch_failed, compare_failed (paths unread for descriptors)
 await plugins.watchBase(baseBundle.inputs);           // a base bundle's record: what it read, compared with the files
 const restartNeeded = await plugins.changedBase(ctx); // after a verify: the base files `base` names, in order
+// select (optional): after every discovery, which plugins load (required or not) and which are excluded
+//   select: async (found, ctx) => new Map([["ssh", { kind: "exclude", reason: "Turned off" }]])
+plugins.discovery                                     // { plugins (chosen), excluded, shadowed, problems, choices }
 const built = await plugins.build(plugins.state.value.dirty, ctx);
 await plugins.rollout([plugins.step("server", server), workers.step("workers")], built, ctx);   // the app's order
 ```
@@ -182,7 +185,21 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   `discoverPlugins`). A record that changed under a name (another copy wins it) drops the name's builds at that
   discovery, so no kind's first set pairs it with another copy's build. It starts the watcher and uses a plugin
   runtime. A test harness passes `cache` (`FacetCache`): every facet build goes through it.
-  - `scripts(kind, ctx)`: the kind's complete current set, every discovered plugin's facet of it built at first use,
+  **`select(found, ctx)`** (ERNDL-1839), optional: after every discovery (each build, the first use, an install's) the
+  app chooses among `found.plugins` (the merged discovery, read-only: `shadowed` and `problems` with `root`, `entry`
+  and `claim` beside them), answering per Chord name `{ kind: "load", required }` or `{ kind: "exclude", reason }`; one
+  it does not name loads as its root says. `discovery` is a `PluginsDiscovery`: `plugins` the chosen ones (a plugin
+  loaded with other requiredness is a new record carrying it, which ships to every host, so the server and every
+  worker reject `load` on the same answer), `excluded` (`{ plugin, reason }`), `choices` (the map answered, by
+  identity). An excluded plugin is one discovery did not find, on every host: never built, in no set, removed by the
+  next apply when it runs, no failure or problem; it still owns its paths (an edit inside it asks for nothing, a copy
+  of its file stays its root's and evaluates in the importer, its linked repository stays watched) and holds its name
+  for installs (its `package.json` tracked, credited by an install at its top; it asks for an install once chosen).
+  The hook rejects only without an answer or for what must stop the app: that discovery fails (`load` rejects with it,
+  an apply ships nothing), the next use asks again. Discoveries run one at a time in the order they start, so its
+  answers are installed in that order. A `Built` reflects its discovery: an app serializes direct `build`, `rollout`
+  and `reload` calls with its applies and never ships a `Built` after a later discovery excluded one of its plugins.
+  - `scripts(kind, ctx)`: the kind's complete current set, every chosen plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
   - `load(host, { kind, core, modules }, ctx)`: `kind`'s current set loaded with the runtime.
@@ -193,8 +210,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     after it, and the caller stops waiting at once); a call that finds no descriptor is no answer: its root keeps its
     last complete listing whole (reported once, `compare_failed`; `set` stays until a discovery reads every root), and
     without one yet the discovery fails (the next use tries again); first uses at once share one first discovery. It
-    builds every facet of `names`, of plugins discovered since, and of plugins that build otherwise now (`samePlugin`:
-    their files moved, or another root wins them with the same files: its import rules and requiredness): `{ facets,
+    builds every facet of `names`, of plugins chosen since, and of plugins that build otherwise now (`samePlugin`:
+    their files moved, another root wins them with the same files, its import rules; or their requiredness changed),
+    compared with the discovery as of its call (a discovery published meanwhile hides no change): `{ facets,
     plugins, removed }`, plain data (`plugins`: the built plugins as discovered, by name; a clone reloads the same).
     After a discovery, the plugins whose last build copied a file of a plugin directory no longer discovered are marked
     dirty and built too (`PluginWatcher.markReaders`). A plugin whose build fails keeps its loaded facet and stays dirty
@@ -217,9 +235,11 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     stays dirty. Given a copy of a build (not the object `build` returned), it changes no record, and the plugins it
     shipped stay dirty. A rollout that stops leaves what its steps shipped so far dirty until a rollout ships it
     everywhere.
-  - `installDependencies(name, ctx)` (a discovery first; the install of its top counts the bytes that discovery read as
-    installed for every plugin sharing the top at once, then verifies: an edit while it ran still asks for an install;
-    they are latched dirty, as is every running facet whose build bundled a package from that top),
+  - `installDependencies(name, ctx)` (a discovery first, `name` one of its chosen plugins; the install of its top counts
+    the bytes that discovery read as installed for every plugin sharing the top at once, an excluded one too, then
+    verifies: an edit while it ran still asks for an install; the chosen plugins installing at that top when it ends
+    are latched dirty, not a copy that won a name meanwhile, as is every running facet whose build bundled a package
+    from that top),
     `installPlugin(source, root, ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
 - **The marks** (`watcher.ts`, `running-records.ts`, `base-records.ts`, on Chord's file watcher `../files/`; decision
   "One file watcher: changed is what differs from what runs"): computed by comparing disk with what runs, never latched

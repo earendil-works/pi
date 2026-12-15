@@ -3,8 +3,8 @@
 // and passes the host its complete set at each reload: unchanged plugins (the same digest, shipped from the same plugin
 // directory: `pluginFile` binds it) as the same facet objects, removed ones (loaded, not shipped) left out; a plugin
 // whose build or evaluation failed keeps its loaded facet (left out at startup) and is reported with the host's report;
-// at startup one of a required root (the app's own) rejects the load once the host's load settled. The plugins
-// component (`createPlugins`) uses one.
+// at startup a required one (`Plugin.required`: the app's choice, else its root's) rejects the load once the host's
+// load settled. The plugins component (`createPlugins`) uses one.
 
 import { setFlagsFromString } from "node:v8";
 import type { Context } from "../../context/index.ts";
@@ -20,8 +20,8 @@ import { evaluateFacet, type HostPackages } from "./evaluate.ts";
 export type PluginScript = { readonly plugin: Plugin; readonly built: BuiltFacet };
 
 /**
- * `load`'s rejection when a required root did not deliver its plugins: some failed (their build, evaluation or setup),
- * or discovery reported problems in it (a missing root, an invalid `package.json`, a name another root has). The host's
+ * `load`'s rejection when required plugins were not delivered: some failed (their build, evaluation or setup), or
+ * discovery reported problems in a required root (a missing root, an invalid `package.json`, a name another root has). The host's
  * load settled (the others are loaded); the app decides what follows (stopping, mostly). `failed` is the whole
  * report's list.
  */

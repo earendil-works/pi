@@ -4143,34 +4143,59 @@ Order: the server, then every running worker by the same rules, then the clients
   - **Discovery** is not watched for what it reads: every build (an apply's, a reload's) runs discovery again in full
     over the roots but the installed ones (each listed once, its first complete listing kept), after the roots' first
     scans, and takes its result: whatever discovery would find, a build finds, for any layout. A plugin that builds
-    otherwise now is built again with its new record: its files moved, or another root wins it with the same files
-    (its import rules and `load`'s requiredness are that root's); a directory plugin whose `package.json` has other
-    bytes asks for an install (every plugin using that `package.json`), and one that became a single-file plugin loses
-    its install mark (it has no manifest to install from). **Roots in a stack** (`{ path, stack }`, ERNDL-1839: a Pi's
-    own plugin root over the family's shared one, as skills and prompts take the most specific copy): of the roots of
-    one stack the earlier is more specific, and a plugin whose name an earlier root of its stack holds, or claims with a
-    broken folder, is shadowed: listed apart (`shadowed`, with the path of what holds the name), no problem, never
-    built. A repository folder that is no plugin (an invalid `package.json` or `chord.plugins`, no facet file) claims
-    its name and every name below it (`suite` covers `suite/polls`, `@acme/polls` never `@acme/polls2`); a listed folder
-    or a single-file group that is no plugin claims exactly its name; a root's claims count for the later roots of its
-    stack only, the earliest claim covering a name naming what shadows it. So a broken more specific copy keeps the
-    name: nothing loads under it at discovery and its problem shows (unlike a build that fails at a reload, which keeps
-    the plugin's loaded facet: old code kept, not discovery taking the other copy again). Between roots of different
-    stacks or of none a taken name stays a problem; an overlap is a problem before any shadowing, so one physical path
-    has one owner (a single file reached through a root and a link to it too). A shadowed plugin still owns its paths:
-    an edit inside it asks for nothing, a facet file coming or going raises `set`, a copy of one of its files stays its
-    root's. A problem names the root whose listing reported it and, in a root of repositories, the top-level `entry` it
-    came from (a repository folder or a link, `acme-polls`; a merge's problem its losing plugin's), so an app attributes
-    a problem by listing, never by real path. A record that changed under a name (another copy wins it, or it moved)
-    drops the name's builds at that discovery, those under way too, before any kind's first set reads them. Discovery
-    follows the file watcher's read rules: each of its calls takes a descriptor of the watcher's limiter under the
-    build's context and the component's close (no call starts after the close, and a caller waiting for the discovery
-    stops at once); a call that finds no descriptor is no answer, never a missing entry or an invalid manifest: the root
-    it was listing keeps its last complete listing whole (its path goes into the `compare_failed` report) and `set`
-    stays until a discovery reads every root (the change it stands for may be in that root), and a discovery of a root
-    with no complete listing yet fails (the next use tries again); a facet file gone since a kept listing fails its
-    build, the plugin keeping its loaded facet. First uses at once share one first discovery. It costs about 2 ms per
-    build for a plugin root of 19 plugins, 4 ms for 48, 8 ms for 100 (`benchmarks.md`).
+    otherwise now is built again with its new record: its files moved, or another root wins it with the same files (its
+    import rules are that root's), or its requiredness changed (the app's choice, else its root's); a directory plugin
+    whose `package.json` has other bytes asks for an install (every plugin using that `package.json`), and one that
+    became a single-file plugin loses its install mark (it has no manifest to install from). **Roots in a stack** (`{
+    path, stack }`, ERNDL-1839: a Pi's own plugin root over the family's shared one, as skills and prompts take the most
+    specific copy): of the roots of one stack the earlier is more specific, and a plugin whose name an earlier root of
+    its stack holds, or claims with a broken folder, is shadowed: listed apart (`shadowed`, with the path of what holds
+    the name), no problem, never built. A repository folder that is no plugin (an invalid `package.json` or
+    `chord.plugins`, no facet file) claims its name and every name below it (`suite` covers `suite/polls`, `@acme/polls`
+    never `@acme/polls2`); a listed folder or a single-file group that is no plugin claims exactly its name; a root's
+    claims count for the later roots of its stack only, the earliest claim covering a name naming what shadows it. So a
+    broken more specific copy keeps the name: nothing loads under it at discovery and its problem shows (unlike a build
+    that fails at a reload, which keeps the plugin's loaded facet: old code kept, not discovery taking the other copy
+    again). Between roots of different stacks or of none a taken name stays a problem; an overlap is a problem before
+    any shadowing, so one physical path has one owner (a single file reached through a root and a link to it too). A
+    shadowed plugin still owns its paths: an edit inside it asks for nothing, a facet file coming or going raises `set`,
+    a copy of one of its files stays its root's. A problem names the root whose listing reported it and, in a root of
+    repositories, the top-level `entry` it came from (a repository folder or a link, `acme-polls`; a merge's problem its
+    losing plugin's), so an app attributes a problem by listing, never by real path. A record that changed under a name
+    (another copy wins it, or it moved) drops the name's builds at that discovery, those under way too, before any
+    kind's first set reads them. Discovery follows the file watcher's read rules: each of its calls takes a descriptor
+    of the watcher's limiter under the build's context and the component's close (no call starts after the close, and a
+    caller waiting for the discovery stops at once); a call that finds no descriptor is no answer, never a missing entry
+    or an invalid manifest: the root it was listing keeps its last complete listing whole (its path goes into the
+    `compare_failed` report) and `set` stays until a discovery reads every root (the change it stands for may be in that
+    root), and a discovery of a root with no complete listing yet fails (the next use tries again); a facet file gone
+    since a kept listing fails its build, the plugin keeping its loaded facet. First uses at once share one first
+    discovery. It costs about 2 ms per build for a plugin root of 19 plugins, 4 ms for 48, 8 ms for 100
+    (`benchmarks.md`).
+  - **A selection** (ERNDL-1839): the app's `select(found, ctx)` hook runs after every discovery (each build, the first
+    use, an install's), with the merged discovery read-only (`found.plugins` the candidates, `found.shadowed`,
+    `found.problems` with `root`, `entry` and `claim`), and answers per Chord name `load { required }` or `exclude {
+    reason }` (display text); a plugin it does not name loads as its root says. An excluded plugin is one discovery did
+    not find, on every host: never built, no facet of it loaded as that plugin, in no set, removed by the next apply
+    when it runs (the existing removal path: `Built.removed`, every host reloaded without it, its records retired), and
+    no failure or problem; it is listed in `discovery.excluded` with its reason, and `discovery.choices` is the map the
+    hook answered (by identity), so the app pairs its own judgement with the discovery installed. It still owns its
+    paths (its folder is on disk): an edit inside it asks for nothing, a copy of one of its files stays its root's (and
+    evaluates in the importer's script, as any copy), its linked repository stays watched, its `package.json` stays
+    tracked by name (an edit made while it is off asks for an install once it is chosen), and an install of a plugin
+    sharing its install top credits it too. Requiredness is per plugin: the answer's `required` is written onto the
+    `Plugin` record (a new record only when it differs), which ships to every host with the script, so the server and
+    every worker reject `load` on the same answer; a root's `required` flag still makes its discovery problems fatal. A
+    requiredness change rebuilds the plugin once (the record differs). The hook rejects only when it has no answer or
+    for what must stop the app (a required plugin missing): that discovery fails (the first use's `load` rejects with
+    it, an apply ships nothing) and the next use asks again. Discoveries run one at a time in the order they start (a
+    caller that stops waiting leaves its place; a discovery queued after it still waits for the one before), so the
+    hook's answers are installed in the order they were asked: a stalled install's discovery never publishes over a
+    later switch's. A build compares with the discovery as of its call (what an apply's marks were computed from), so a
+    discovery published meanwhile hides no change from it. A `Built` reflects the discovery it was made from: an app
+    serializes its direct `build`, `rollout` and `reload` calls with its applies and never ships a `Built` after a later
+    discovery excluded one of its plugins (it would bring it back until the next apply). Cost: the hook once per
+    discovery, the split one pass.
   - A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in order (server, workers,
     clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent tool) is the app's. One
     base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in slice
@@ -4236,8 +4261,8 @@ app's API publishes are the API's, so a plugin copies the running app's, as it u
   frozen at the importer's build) or a registry entry (one live instance).
 - **Base code** is the API modules, bootstrap (hosts, store, components such as `createHttp` and `createWorkers`, which
   take settings and process values and return facets) and one start-data facet serving process values as core
-  objects. Every implementation, the harness and core registry providers included, is a plugin; the app's own root is
-  required (a failure at startup stops the app).
+  objects. Every implementation, the harness and core registry providers included, is a plugin; the app says which
+  plugins are required (a failure at startup stops the app: `select`), by default its own root's.
 - **Single-file plugins:** `<name>.<kind>.ts(x)` at the top of a root that is no repository, grouped by name, no
   `package.json`, importing only the API; a folder of the same name replaces it as the same plugin.
 - **Installs** from git (a branch, tag or commit cloned into `<root>/<repository>`) or npm (`<root>/<name>`,

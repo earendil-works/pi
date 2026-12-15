@@ -30,8 +30,11 @@ import { memoryLinkPair } from "../../../src/link/index.ts";
 import { ContentReads } from "../../../src/node/files/content-reads.ts";
 import type * as Build from "../../../src/node/plugins/build.ts";
 import {
+	createPluginRuntime,
 	createPlugins,
+	type Discovery,
 	type KindDefinition,
+	type PluginChoice,
 	type PluginError,
 	type PluginRoot,
 	type Plugins,
@@ -4690,7 +4693,7 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		}
 	});
 
-	it("builds a plugin whose winner a concurrent discovery published after the apply read its marks (Opus S1, Astra M1)", async () => {
+	it("builds a plugin whose winner a discovery queued before the build's own published (Opus S1, Astra M1)", async () => {
 		const { own, shared, plugins } = await stacked(NO_NPM);
 		try {
 			await writeFiles(join(shared, "x"), { "server.ts": facet("shared") });
@@ -4698,16 +4701,17 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 			await plugins.scripts("server", context);
 			await writeFiles(join(own, "x"), { "server.ts": facet("own") });
 			await settleFileEvents();
-			// The apply reads its marks and starts its build; its discovery is held at a read of `y`'s package.json.
+			// An install's discovery, held at a read of `y`'s package.json, finds own `x`.
 			holdRead(join(y, "package.json"));
-			const applied = plugins.apply([quiet(["server"])], context);
+			const installing = plugins.installDependencies("y", context);
 			await reads.reached.promise;
-			// Meanwhile an install's discovery publishes own `x`.
-			await plugins.installDependencies("y", context);
+			// A build called now (as an apply does once it read its marks) compares with the discovery as of its call.
+			const building = plugins.build([], context);
 			reads.resume.resolve();
-			await applied;
-			const shipped = plugins.current("server")!.find(({ plugin }) => plugin.name === "x")!;
-			expect(inputsOf(shipped)).toEqual([join(own, "x", "server.ts")]);
+			await installing;
+			const built = await building;
+			expect(built.plugins.x?.dir).toBe(join(own, "x"));
+			expect(built.facets.map(({ plugin }) => plugin)).toContain("x");
 		} finally {
 			plugins.close();
 		}
@@ -4762,5 +4766,460 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 				plugins.close();
 			}
 		});
+	});
+});
+
+/** A host as `createHost` makes it. */
+type AnyHost = ReturnType<typeof createHost>;
+
+describe("a selection of plugins (ERNDL-1839)", () => {
+	const off = (...names: string[]): Map<string, PluginChoice> =>
+		new Map(names.map((name) => [name, { kind: "exclude", reason: "Turned off" }]));
+
+	/**
+	 * The component over `roots`, whose `select` answers `answer(found)` (by default the map `choices` holds now); every
+	 * `found` it was asked with recorded in `asked`.
+	 */
+	const selecting = async (
+		roots: readonly PluginRoot[],
+		options: {
+			readonly answer?: (found: Discovery) => Promise<ReadonlyMap<string, PluginChoice>>;
+			readonly install?: PluginsOptions["install"];
+		} = {},
+	) => {
+		await settleFileEvents();
+		const asked: Discovery[] = [];
+		const state = { choices: new Map<string, PluginChoice>() as ReadonlyMap<string, PluginChoice> };
+		const answer = options.answer ?? (async () => state.choices);
+		const plugins = createPlugins(
+			{
+				roots,
+				kinds: kindsOf(HOST_PACKAGES),
+				...(options.install === undefined ? {} : { install: options.install }),
+				select: (found) => {
+					asked.push(found);
+					return answer(found);
+				},
+				onError: () => {},
+			},
+			context,
+		);
+		await settleFileEvents();
+		return { plugins, asked, state };
+	};
+
+	/** A facet serving `test.<name>` labelled `label`. */
+	const serving = (name: string, label: string) =>
+		[
+			'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+			`const T = local("test.${name}", { version: 1, params: {}, members: { label: str() } });`,
+			`export default defineFacet((host) => host.serve(T, () => ({ label: constant(${JSON.stringify(label)}) })));`,
+		].join("\n");
+	const typeOf = (name: string) => local(`test.${name}`, { version: 1, params: {}, members: { label: str() } });
+	const load = (plugins: Plugins, host: AnyHost, kind: string) =>
+		plugins.load(host, { kind, core: [], modules: HOST_PACKAGES }, context);
+	const marks = async (plugins: Plugins) => {
+		await plugins.changedBase(context);
+		return plugins.state.value;
+	};
+
+	it("never builds or evaluates an excluded plugin on any host; a file of it another plugin imports evaluates there", async () => {
+		const root = await tempRoot();
+		const marker = (kind: string) => `globalThis.__chord1839 = "${kind}";\nthrow new Error("${kind} evaluated");`;
+		await writePlugin(root, "a", {
+			"contract.ts": 'export const label = "from a";',
+			"server.ts": marker("server"),
+			"worker.ts": marker("worker"),
+			"web.ts": marker("web"),
+		});
+		await writePlugin(root, "b", {
+			"server.ts": [
+				'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+				'import { label } from "../a/contract.ts";',
+				'const T = local("test.b", { version: 1, params: {}, members: { label: str() } });',
+				"export default defineFacet((host) => host.serve(T, () => ({ label: constant(label) })));",
+			].join("\n"),
+		});
+		const { plugins, state } = await selecting([root]);
+		state.choices = off("a");
+		const count = builds.count;
+		const [onServer, onWorker] = [createHost({ onError: () => {} }), createHost({ onError: () => {} })];
+		expect((await load(plugins, onServer, "server")).failed).toEqual([]);
+		expect((await load(plugins, onWorker, "worker")).failed).toEqual([]);
+		expect(await plugins.scripts("web", context)).toEqual([]);
+		expect(builds.count - count).toBe(1);
+		expect((globalThis as { __chord1839?: string }).__chord1839).toBeUndefined();
+		expect((await onServer.get(typeOf("b"), {}, context)).label.value).toBe("from a");
+		expect(plugins.discovery.excluded.map(({ plugin, reason }) => [plugin.name, reason])).toEqual([
+			["a", "Turned off"],
+		]);
+		expect(plugins.discovery.problems).toEqual([]);
+		await onServer.close(context);
+		await onWorker.close(context);
+		plugins.close();
+	});
+
+	it("asks select once per discovery with the merged discovery: a name passed once, the shadowed copy apart, problems attributed", async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		const other = await realpath(await tempRoot());
+		await writePlugin(own, "x", { "server.ts": "export default {};" });
+		await writePlugin(shared, "x", { "server.ts": "export default {};" });
+		await writePlugin(shared, "y", { "server.ts": "export default {};" });
+		await writePlugin(other, "y", { "server.ts": "export default {};" });
+		await writeFiles(other, { "bad/package.json": "{ not json", "bad/server.ts": "" });
+		const { plugins, asked } = await selecting([
+			{ path: own, stack: "owner" },
+			{ path: shared, stack: "owner" },
+			other,
+		]);
+		await plugins.build([], context);
+		expect(asked).toHaveLength(1);
+		const [found] = asked;
+		expect(found!.plugins.map(({ name, root }) => [name, root])).toEqual([
+			["x", own],
+			["y", shared],
+		]);
+		expect(found!.shadowed.map(({ plugin, by }) => [plugin.dir, by])).toEqual([[join(shared, "x"), join(own, "x")]]);
+		expect(found!.problems.map(({ root, entry, claim }) => [root, entry, claim?.name])).toEqual(
+			expect.arrayContaining([
+				[other, "bad", "bad"],
+				[other, "y", undefined],
+			]),
+		);
+		await plugins.apply([NO_PAGES], context);
+		expect(asked).toHaveLength(2);
+		plugins.close();
+	});
+
+	it("fails a discovery when select rejects: the first use rejects with its error and the next asks again; an apply ships nothing", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		let fails = true;
+		const failing = new Error("the policy could not be read");
+		const { plugins } = await selecting([root], {
+			answer: async () => {
+				if (fails) throw failing;
+				return new Map();
+			},
+		});
+		const host = createHost({ onError: () => {} });
+		expect(await rejection(load(plugins, host, "worker"))).toBe(failing);
+		fails = false;
+		expect((await load(plugins, host, "worker")).failed).toEqual([]);
+		await itemPlugin(root, "a", "a2");
+		fails = true;
+		const { steps, shipped } = recordingSteps();
+		expect(await rejection(plugins.apply(steps, context))).toBe(failing);
+		expect(shipped).toEqual([]);
+		fails = false;
+		await plugins.apply(steps, context);
+		expect(shipped).toEqual([["worker"], ["worker"]]);
+		await host.close(context);
+		plugins.close();
+	});
+
+	it("ends the waits on a select that never settles at the close: the load, an apply queued behind it; its late answer installs nothing", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const held = Promise.withResolvers<ReadonlyMap<string, PluginChoice>>();
+		const { plugins, asked } = await selecting([root], { answer: () => held.promise });
+		const host = createHost({ onError: () => {} });
+		const loading = rejection(load(plugins, host, "worker"));
+		const applying = rejection(plugins.apply([NO_PAGES], context));
+		await waitFor(() => expect(asked).toHaveLength(1));
+		plugins.close();
+		expect(String(await loading)).toContain("plugins: the component closed");
+		expect(await applying).toBeInstanceOf(Error);
+		held.resolve(off("a"));
+		await flushed();
+		expect(plugins.discovery).toMatchObject({ plugins: [], excluded: [], choices: undefined });
+		expect(asked).toHaveLength(1);
+		await host.close(context);
+	});
+
+	it("runs discoveries in order: a caller that stops waiting leaves its place, the next starts once the one before installed", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const answers: { readonly found: Discovery; readonly release: (choices: Map<string, PluginChoice>) => void }[] =
+			[];
+		const { plugins } = await selecting([root], {
+			answer: (found) => {
+				const held = Promise.withResolvers<Map<string, PluginChoice>>();
+				answers.push({ found, release: held.resolve });
+				return held.promise;
+			},
+		});
+		const first = plugins.build([], context);
+		await waitFor(() => expect(answers).toHaveLength(1));
+		const controller = new AbortController();
+		const second = rejection(plugins.build([], withAbortSignal(controller.signal, context)));
+		const third = plugins.build([], context);
+		controller.abort(new Error("left"));
+		expect(String(await second)).toContain("left");
+		await flushed();
+		expect(answers).toHaveLength(1);
+		const [firstChoices, thirdChoices] = [off("a"), new Map<string, PluginChoice>()];
+		answers[0]!.release(firstChoices);
+		expect(Object.keys((await first).plugins)).toEqual([]);
+		expect(plugins.discovery.choices).toBe(firstChoices);
+		await waitFor(() => expect(answers).toHaveLength(2));
+		answers[1]!.release(thirdChoices);
+		expect(Object.keys((await third).plugins)).toEqual(["a"]);
+		expect(plugins.discovery.choices).toBe(thirdChoices);
+		plugins.close();
+	});
+
+	it("installs an install's held answer (on) before an apply's (off) asked after it: the plugin runs on no host", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "a", { "worker.ts": itemSource("a", "a1") }, { dependencies: {} });
+		// The install's discovery (the second) is held in its select, its answer taken before.
+		const held = Promise.withResolvers<void>();
+		const holding = Promise.withResolvers<void>();
+		const { plugins, state, asked } = await selecting([root], {
+			install: { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] },
+			answer: async () => {
+				const choices = state.choices;
+				if (asked.length === 2) {
+					holding.resolve();
+					await held.promise;
+				}
+				return choices;
+			},
+		});
+		const host = createHost({ onError: () => {} });
+		await load(plugins, host, "worker");
+		const installing = plugins.installDependencies("a", context);
+		await holding.promise;
+		state.choices = off("a");
+		const applied = plugins.apply([plugins.step("worker", host)], context);
+		await flushed();
+		held.resolve();
+		await installing;
+		const { steps } = await applied;
+		expect(reportOf(steps[0]!.hosts).plugins.removed).toEqual(["a"]);
+		expect(plugins.discovery.excluded.map(({ plugin }) => plugin.name)).toEqual(["a"]);
+		expect(plugins.current("worker")).toEqual([]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		await host.close(context);
+		plugins.close();
+	});
+
+	it("rejects load for a plugin the app made required, and not for one it made optional in a required root; a worker's runtime alike", async () => {
+		const throwing = 'throw new Error("at import");\nexport default {};';
+		for (const required of [true, false]) {
+			const root = await tempRoot();
+			await writePlugin(root, "p", { "worker.ts": throwing });
+			await itemPlugin(root, "q", "q1");
+			const { plugins, state } = await selecting([{ path: root, required: !required }]);
+			state.choices = new Map([["p", { kind: "load", required }]]);
+			const hosts = [createHost({ onError: () => {} }), createHost({ onError: () => {} })];
+			const loads = [
+				load(plugins, hosts[0]!, "worker"),
+				plugins
+					.scripts("worker", context)
+					.then((scripts) =>
+						createPluginRuntime().load(
+							hosts[1]!,
+							{ kind: "worker", core: [], scripts, modules: HOST_PACKAGES },
+							context,
+						),
+					),
+			];
+			for (const loading of loads) {
+				if (required) {
+					const error = (await rejection(loading)) as PluginError;
+					expect([error.name, error.required.map(({ plugin }) => plugin)]).toEqual(["PluginError", ["p"]]);
+				} else expect(failedNames(await loading)).toEqual(["p"]);
+			}
+			for (const host of hosts) await host.close(context);
+			plugins.close();
+		}
+	});
+
+	it("rejects load for a problem in a required root whatever select answers", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "bad/package.json": "{ not json", "bad/worker.ts": "" });
+		await itemPlugin(root, "q", "q1");
+		const { plugins, state } = await selecting([{ path: root, required: true }]);
+		state.choices = new Map([["q", { kind: "load", required: false }]]);
+		const host = createHost({ onError: () => {} });
+		const error = (await rejection(load(plugins, host, "worker"))) as PluginError;
+		expect(error.problems.map(({ path }) => path)).toEqual([expect.stringContaining(join(root, "bad"))]);
+		await host.close(context);
+		plugins.close();
+	});
+
+	it("keeps a required plugin's old code at an apply whose build fails: reported, dirty, and a fresh host's load rejects naming it", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "r", "r1");
+		const { plugins, state } = await selecting([root]);
+		state.choices = new Map([["r", { kind: "load", required: true }]]);
+		const host = createHost({ onError: () => {} });
+		await load(plugins, host, "worker");
+		await writeFiles(join(root, "r"), { "worker.ts": "export default {" });
+		const { steps } = await plugins.apply([plugins.step("worker", host)], context);
+		expect(failedNames(reportOf(steps[0]!.hosts))).toEqual(["r"]);
+		expect((await host.get(typeOf("r"), {}, context)).label.value).toBe("r1");
+		expect((await marks(plugins)).dirty).toEqual(["r"]);
+		const fresh = createHost({ onError: () => {} });
+		const error = (await rejection(load(plugins, fresh, "worker"))) as PluginError;
+		expect(error.required.map(({ plugin }) => plugin)).toEqual(["r"]);
+		await host.close(context);
+		await fresh.close(context);
+		plugins.close();
+	});
+
+	it("removes a running plugin excluded at an apply on every host and adds it back when it loads again", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "a", {
+			"server.ts": serving("a", "a1"),
+			"worker.ts": itemSource("a", "a1"),
+			"web.ts": "export default 1;",
+		});
+		await itemPlugin(root, "b", "b1");
+		const { plugins, state } = await selecting([root]);
+		const [onServer, onWorker] = [createHost({ onError: () => {} }), createHost({ onError: () => {} })];
+		await load(plugins, onServer, "server");
+		await load(plugins, onWorker, "worker");
+		await plugins.scripts("web", context);
+		const pages: string[][] = [];
+		const web: RolloutStep = {
+			name: "web",
+			kinds: ["web"],
+			reload: async () => {
+				pages.push(plugins.current("web")!.map(({ plugin }) => plugin.name));
+				return { hosts: [] };
+			},
+		};
+		const steps = [plugins.step("server", onServer), plugins.step("worker", onWorker), web];
+		state.choices = off("a");
+		const removed = await plugins.apply(steps, context);
+		expect(removed.steps.slice(0, 2).map(({ hosts }) => reportOf(hosts).plugins.removed)).toEqual([["a"], ["a"]]);
+		expect(pages).toEqual([[]]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		state.choices = new Map();
+		const added = await plugins.apply(steps, context);
+		expect(added.steps.slice(0, 2).map(({ hosts }) => reportOf(hosts).plugins.added)).toEqual([["a"], ["a"]]);
+		expect(pages).toEqual([[], ["a"]]);
+		expect((await onServer.get(typeOf("a"), {}, context)).label.value).toBe("a1");
+		expect((await marks(plugins)).dirty).toEqual([]);
+		await onServer.close(context);
+		await onWorker.close(context);
+		plugins.close();
+	});
+
+	it("rebuilds no reader of an excluded plugin's contract; once its folder goes while off, the reader is latched", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "a", { "contract.ts": titled("one"), "worker.ts": "export default {};" });
+		await writePlugin(root, "b", { "worker.ts": reader.replace("polls", "a") });
+		const { plugins, state } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		state.choices = off("a");
+		const count = builds.count;
+		const result = await plugins.apply([noHosts], context);
+		expect(builds.count).toBe(count);
+		expect(result.stopped).toBeUndefined();
+		expect(plugins.current("worker")!.map(({ plugin }) => plugin.name)).toEqual(["b"]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		rmSync(join(root, "a"), { recursive: true });
+		const latched = await plugins.build([], context);
+		expect(latched.facets.map(({ plugin, kind }) => [plugin, kind])).toEqual([["b", "failed"]]);
+		plugins.close();
+	});
+
+	it("marks a plugin whose requiredness the app changed after its kind's first set dirty; its next build carries the record", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const { plugins, state } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		state.choices = new Map([["a", { kind: "load", required: true }]]);
+		await expect(plugins.installDependencies("unknown", context)).rejects.toThrow('no plugin "unknown"');
+		expect((await marks(plugins)).dirty).toEqual(["a"]);
+		await plugins.apply([noHosts], context);
+		expect(plugins.current("worker")![0]!.plugin.required).toBe(true);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("credits an excluded plugin sharing the install top of the one installed: chosen again, it asks no install", async () => {
+		const root = await tempRoot();
+		const manifest = { chord: { plugins: ["a", "b"] } };
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify(manifest),
+			"a/worker.ts": "export default {};",
+			"b/worker.ts": "export default {};",
+		});
+		const { plugins, state } = await selecting([root], {
+			install: { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] },
+		});
+		state.choices = off("suite/b");
+		await plugins.scripts("worker", context);
+		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
+		expect((await marks(plugins)).install).toEqual(["suite/a"]);
+		await plugins.installDependencies("suite/a", context);
+		state.choices = new Map();
+		await plugins.apply([noHosts], context);
+		expect((await marks(plugins)).install).toEqual([]);
+		plugins.close();
+	});
+
+	it("credits the bytes the install's own discovery read, not a later discovery's; a late install of a directory replaced credits nothing there", async () => {
+		const tools = await tempRoot();
+		const go = join(tools, "go");
+		const started = join(tools, "started");
+		// npm, held until `go` exists (polled by the child: the test itself never sleeps).
+		await writeFiles(tools, {
+			"npm.mjs": [
+				'import { existsSync, writeFileSync } from "node:fs";',
+				`writeFileSync(${JSON.stringify(started)}, "");`,
+				`const wait = () => (existsSync(${JSON.stringify(go)}) ? process.exit(0) : setTimeout(wait, 5));`,
+				"wait();",
+			].join("\n"),
+		});
+		const install = { npmCommand: [process.execPath, join(tools, "npm.mjs")] };
+		const held = async (plugins: Plugins, during: () => Promise<void>) => {
+			rmSync(go, { force: true });
+			rmSync(started, { force: true });
+			const installing = plugins.installDependencies("a", context);
+			await waitFor(() => expect(readFileSync(started, "utf8")).toBe(""));
+			await during();
+			writeFileSync(go, "");
+			await installing;
+		};
+		// The package.json edited A to B while npm runs, and a discovery reads B: A's bytes are credited.
+		const root = await tempRoot();
+		await writePlugin(root, "a", { "worker.ts": "export default {};" }, { dependencies: {} });
+		const edited = await selecting([root], { install });
+		await edited.plugins.scripts("worker", context);
+		await held(edited.plugins, async () => {
+			await writeFile(join(root, "a", "package.json"), JSON.stringify({ type: "module", dependencies: { x: "1" } }));
+			await edited.plugins.build([], context);
+		});
+		expect((await marks(edited.plugins)).install).toEqual(["a"]);
+		edited.plugins.close();
+		// A link flipped from one complete copy to another while the install of the first runs: the second's record stays.
+		const linked = await realpath(await tempRoot());
+		const copies = await realpath(await tempRoot());
+		const [one, two] = [join(copies, "one"), join(copies, "two")];
+		await writePlugin(copies, "one", { "worker.ts": "export default {};" }, { version: "1.0.0", dependencies: {} });
+		await writePlugin(copies, "two", { "worker.ts": "export default {};" }, { version: "2.0.0", dependencies: {} });
+		symlinkSync(one, join(linked, "a"));
+		const flipped = await selecting([linked], { install });
+		await flipped.plugins.scripts("worker", context);
+		await held(flipped.plugins, async () => {
+			symlinkSync(two, join(linked, "staged"));
+			replaceLink(join(linked, "staged"), join(linked, "a"));
+			await flipped.plugins.build([], context);
+		});
+		await flipped.plugins.apply([noHosts], context);
+		expect(await marks(flipped.plugins)).toMatchObject({ install: [], dirty: [] });
+		expect(flipped.plugins.current("worker")![0]!.plugin.dir).toBe(two);
+		await writeFile(
+			join(two, "package.json"),
+			JSON.stringify({ type: "module", version: "2.0.1", dependencies: {} }),
+		);
+		expect((await marks(flipped.plugins)).install).toEqual(["a"]);
+		flipped.plugins.close();
 	});
 });

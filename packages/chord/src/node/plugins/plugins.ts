@@ -19,6 +19,7 @@ import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "./base-inputs.ts";
 import { type AppApi, type BuiltFacet, buildFacet } from "./build.ts";
 import {
+	chooseAmong,
 	type Discovery,
 	type DiscoveryOptions,
 	discoveryIo,
@@ -28,8 +29,11 @@ import {
 	type ListedRoot,
 	listPluginRoot,
 	mergeRootListings,
+	nameHolders,
 	type Plugin,
+	type PluginChoice,
 	type PluginRoot,
+	type PluginsDiscovery,
 	type RootDiscovery,
 	type RootListing,
 	samePlugin,
@@ -46,9 +50,9 @@ export type PluginsOptions = {
 	/**
 	 * The directories plugins are listed in, in order: the first root's plugin wins a duplicate name (a problem, or, when
 	 * both roots are of one `stack`, the later one shadowed). A root marked `required` (`{ path, required: true }`, the
-	 * app's own) makes `load` reject when one of its plugins fails; one marked `installed` (shipped with the app: changed
-	 * only by an upgrade, which restarts) is listed once, never watched and never read at an apply (D26, D210). Every
-	 * other root is source.
+	 * app's own) makes `load` reject when one of its plugins fails (unless `select` chooses otherwise) or discovery
+	 * reports a problem in it; one marked `installed` (shipped with the app: changed only by an upgrade, which restarts)
+	 * is listed once, never watched and never read at an apply (D26, D210). Every other root is source.
 	 */
 	readonly roots: readonly PluginRoot[];
 	/**
@@ -77,6 +81,22 @@ export type PluginsOptions = {
 	 * it fits. Production passes none.
 	 */
 	readonly cache?: FacetCache;
+	/**
+	 * Chooses which discovered plugins load, after every discovery: `found`, the merged discovery before the app's choice
+	 * (the candidates, what a more specific root shadows, the problems), read-only; only `found.plugins` are chosen among
+	 * (a name two roots have is a problem or a shadow already). An excluded plugin is one discovery did not find, on every
+	 * host: never built, no facet of it loaded as that plugin, removed by the next apply that takes it when it runs,
+	 * listed in `discovery.excluded` with the reason, and no failure or problem; it still owns its paths (a copy of its
+	 * file stays its root's, an edit inside it is no other plugin's). One it does not name loads, required as its root
+	 * says. It rejects only when it has no answer (it could not read: out of descriptors) or for what must stop the app
+	 * (a required plugin missing, a policy that failed closed): a rejection fails that discovery (the first use's: `load`
+	 * rejects with it; an apply's: nothing ships; the next use asks again). A plugin it can judge as bad (an invalid
+	 * manifest) is excluded with its reason, not a rejection. It publishes nothing of its own: the app pairs what it
+	 * judged with the discovery Chord installed through `discovery.choices`. Discoveries run one at a time, so its
+	 * answers are installed in the order they were asked; it must settle (a hook that never does holds every later
+	 * discovery until the close).
+	 */
+	readonly select?: (found: Discovery, context: Context) => Promise<ReadonlyMap<string, PluginChoice>>;
 	/** The watcher cannot watch (reported once), and the marks' watch listeners that threw. */
 	readonly onError: (error: PluginsError) => void;
 };
@@ -139,19 +159,25 @@ export interface Plugins {
 	 * names the changed base files as the file watcher's scans left them (following it reads nothing).
 	 */
 	readonly state: Watchable<PluginsState>;
-	/** The plugins of the last discovery: the loaded ones in `plugins`, those a more specific root shadows in `shadowed`. */
-	readonly discovery: Discovery;
 	/**
-	 * Builds every facet of `names` (and of plugins discovered since the last build, or that build otherwise now: moved,
-	 * or won by another root; discovery runs again first, in full but an installed root's, D191, through the watcher's
-	 * limiter until the close, D207): plain data. It changes no current set: a rollout ships it. A plugin whose last
-	 * build copied a file of a plugin no longer discovered is marked dirty and built too: it fails naming the file and
-	 * keeps its loaded facet.
+	 * The plugins of the last discovery: the chosen ones in `plugins`, the excluded ones in `excluded` (`select`), those a
+	 * more specific root shadows in `shadowed`.
+	 */
+	readonly discovery: PluginsDiscovery;
+	/**
+	 * Builds every facet of `names` (and of plugins chosen since the last build, or that build otherwise now: moved, won
+	 * by another root, required otherwise; discovery runs again first, in full but an installed root's, D191, through the
+	 * watcher's limiter until the close, D207, `select` asked again): plain data. It changes no current set: a rollout
+	 * ships it. A plugin whose last build copied a file of a plugin no longer discovered is marked dirty and built too:
+	 * it fails naming the file and keeps its loaded facet. A `Built` reflects the discovery it was made from: an app
+	 * serializes its direct calls of `build`, `rollout` and `reload` with its applies and never ships a `Built` after a
+	 * later discovery excluded one of its plugins (that would bring it back until the next apply taking it).
 	 */
 	build(names: readonly string[], context: Context): Promise<Built>;
 	/**
-	 * The complete current set of `kind`: every discovered plugin's facet of it (built on first use, once for every
-	 * first use at once), as the last rollout or reload shipping `kind` left it; what a worker starts with.
+	 * The complete current set of `kind`: every chosen plugin's facet of it (built on first use, once for every first use
+	 * at once, from the latest discovery), as the last rollout or reload shipping `kind` left it; what a worker starts
+	 * with.
 	 */
 	scripts(kind: string, context: Context): Promise<readonly PluginScript[]>;
 	/**
@@ -162,9 +188,9 @@ export interface Plugins {
 	/**
 	 * Loads `host` with `kind`'s current set, evaluated with `modules` (the host packages, this process's instances, by
 	 * specifier; kept for the host's reloads), and `core` (the app's own facets): a plugin whose build or evaluation
-	 * fails is left out and reported with the host's report. A required root's plugin failing, and a problem discovery
-	 * reported in a required root (missing, an invalid package, a name another root has), reject the load with a
-	 * `PluginError` once the host's load settled.
+	 * fails is left out and reported with the host's report. A required plugin failing (`Plugin.required`: the app's
+	 * choice, else its root's), and a problem discovery reported in a required root (missing, an invalid package, a name
+	 * another root has), reject the load with a `PluginError` once the host's load settled.
 	 */
 	load<P extends Principal>(
 		host: Host<P>,
@@ -174,7 +200,8 @@ export interface Plugins {
 	/**
 	 * Applies `built` to the current set of `host`'s kind (loaded by `load`) and reloads `host` with that complete set,
 	 * after its earlier reloads (`PluginRuntime.reload`). The host's report. What runs of the facets it took elsewhere is
-	 * not known: their plugins stay dirty until a rollout ships them everywhere.
+	 * not known: their plugins stay dirty until a rollout ships them everywhere. Never with a `Built` made before a
+	 * later discovery excluded one of its plugins (`build`).
 	 */
 	reload<P extends Principal>(host: Host<P>, built: Built, context: Context): Promise<ReloadReport>;
 	/** An in-process rollout step named `name`: `reload(host, built)`, one host named `name`. */
@@ -184,7 +211,8 @@ export interface Plugins {
 	 * and stops at one that rejects; failed plugins and hosts do not stop it. The facets of the built plugins applied on
 	 * every host of every step (not failed on any, every built kind of theirs shipped by a step) become what runs of
 	 * them; the others stay dirty until a rollout ships them everywhere, as do all it shipped when it stops, or when it
-	 * was given a copy of a build (no build the watcher knows).
+	 * was given a copy of a build (no build the watcher knows). Never with a `Built` made before a later discovery
+	 * excluded one of its plugins (`build`).
 	 */
 	rollout(steps: readonly RolloutStep[], built: Built, context: Context): Promise<RolloutResult>;
 	/**
@@ -200,9 +228,10 @@ export interface Plugins {
 	 */
 	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges>;
 	/**
-	 * Installs plugin `name`'s dependencies at its package's install top (`installDependencies`): what every plugin
-	 * sharing that top installs from counts as installed (an edit made while it ran still asks again), and they are
-	 * dirty.
+	 * Installs chosen plugin `name`'s dependencies at its package's install top (`installDependencies`): what every
+	 * plugin sharing that top installs from (an excluded one too) counts as installed as the discovery before it read it
+	 * (an edit made while it ran still asks again; a plugin found at another directory since keeps its own record), and
+	 * they are dirty.
 	 */
 	installDependencies(name: string, context: Context): Promise<void>;
 	/**
@@ -240,8 +269,8 @@ class PluginsComponent implements Plugins {
 	readonly #options: PluginsOptions;
 	readonly #watcher: PluginWatcher;
 	readonly #runtime: PluginRuntime;
-	#discovery: Discovery = { plugins: [], shadowed: [], problems: [] };
-	/** The plugins of the last discovery by name, made once per discovery (never changed: a discovery replaces it). */
+	#discovery: PluginsDiscovery = { plugins: [], shadowed: [], problems: [], excluded: [], choices: undefined };
+	/** The chosen plugins of the last discovery by name, made once per discovery (never changed: a discovery replaces it). */
 	#byName: ReadonlyMap<string, Plugin> = new Map();
 	#discovered = false;
 	/** The first discovery while under way: every first use meanwhile waits for it, none lists again (D207). */
@@ -275,6 +304,8 @@ class PluginsComponent implements Plugins {
 	readonly #kinds = new WeakMap<object, string>();
 	/** The latest apply, settled to nothing: the next one starts after it. */
 	#applying: Promise<void> = Promise.resolve();
+	/** The latest discovery, settled to nothing: the next one starts after it. */
+	#discovering: Promise<void> = Promise.resolve();
 	/** The component's own work (a first making), not any caller's: it ends at `close`. */
 	readonly #own: { readonly context: Context; readonly cancel: (reason?: unknown) => void };
 
@@ -300,19 +331,18 @@ class PluginsComponent implements Plugins {
 		return this.#watcher as unknown as Watchable<PluginsState>;
 	}
 
-	get discovery(): Discovery {
+	get discovery(): PluginsDiscovery {
 		return this.#discovery;
 	}
 
 	async build(names: readonly string[], context: Context): Promise<Built> {
-		// `before`: the plugins as of the call (an apply's dirty marks were computed from them), taken before any
+		// `before`: the chosen plugins as of the call (an apply's dirty marks were computed from them), taken before any
 		// discovery, a concurrent one's too, can replace them: a plugin another discovery found otherwise meanwhile still
 		// builds otherwise now.
 		const before = this.#byName;
 		// Discovery runs again in full (an installed root's kept): whatever discovery would find, a build finds, whatever
 		// events came (D191).
-		await this.#discover(context);
-		const now = this.#discovery.plugins;
+		const now = (await this.#discover(context)).plugins;
 		const kept = new Set(now.map((plugin) => plugin.name));
 		// Removed: what the last discovery had, and what still runs (a removal an earlier rollout did not deliver).
 		const removed = [...new Set([...before.keys(), ...this.#watcher.running()])].filter((name) => !kept.has(name));
@@ -320,7 +350,8 @@ class PluginsComponent implements Plugins {
 		// earlier one, until a build of it runs): else it keeps running code the app no longer has.
 		const readers = this.#watcher.readers();
 		// A plugin that builds otherwise now is built again too: its files moved (a single file became a directory, a
-		// facet file came or went), or another root wins it (its import rules and requiredness are that root's).
+		// facet file came or went), another root wins it (its import rules are that root's), or the app made it required
+		// or not (a host's `load` reads the record).
 		const wanted = now.filter((plugin) => {
 			const previous = before.get(plugin.name);
 			return (
@@ -540,18 +571,16 @@ class PluginsComponent implements Plugins {
 	async installDependencies(name: string, context: Context): Promise<void> {
 		// A discovery first, so the install counts the bytes on disk as installed (not an older discovery's), and a change
 		// after its reads asks again.
-		await this.#discover(context);
-		const discovery = this.#discovery;
+		const discovery = await this.#discover(context);
 		const plugin = discovery.plugins.find((each) => each.name === name);
 		if (plugin === undefined) throw new Error(`plugins.installDependencies: no plugin "${name}"`);
+		// Its sharers as this discovery read them, excluded ones too: a later discovery's bytes were not installed.
+		const sharers = nameHolders(discovery).filter((each) => each.package?.top === plugin.package?.top);
 		await installDependencies(plugin, context, this.#options.install);
 		const top = plugin.package?.top;
 		if (top === undefined) return;
 		// Committed before anything the caller may stop waiting for: the install happened.
-		this.#watcher.installed(
-			top,
-			discovery.plugins.filter((each) => each.package?.top === top),
-		);
+		this.#watcher.installed(top, sharers);
 		// Then the package files are read again whatever their stamps: an edit made while the install ran asks again,
 		// the bytes it installed do not.
 		await this.#watcher.verify(context);
@@ -572,28 +601,46 @@ class PluginsComponent implements Plugins {
 	}
 
 	/**
-	 * Discovers the plugins again, every root listed but an installed one (listed once, D191, D210), each call through the
-	 * watcher's limiter; the changes of the plugin set seen until now clear. A root whose listing found no descriptor
-	 * keeps its last complete listing, and its path is reported once (`compare_failed`), and the set mark stays (what it
-	 * stands for may be in that root); one with none yet fails the discovery (the next use tries again, D207). The
-	 * component's close ends it: no call starts after it, the caller's wait ends, nothing is published.
+	 * Discovers the plugins again (`#discoverNow`), one discovery at a time: it starts once the one before it installed
+	 * or failed, so the app's answers are installed in the order they were asked. A caller whose context aborts, or the
+	 * close, stops its wait; a discovery queued after it still waits for the one before. Answers the discovery installed.
 	 */
-	async #discover(context: Context): Promise<void> {
+	#discover(context: Context): Promise<PluginsDiscovery> {
 		// `withCancel` gives its context a signal.
 		const live = withAbortSignal(this.#own.context.abortSignal!, context);
+		const previous = this.#discovering;
+		const current = awaitWithContext(previous, live).then(() => this.#discoverNow(live));
+		this.#discovering = Promise.allSettled([previous, current]).then(() => {});
+		return current;
+	}
+
+	/**
+	 * Discovers the plugins again in `live` (the caller's context and the close), every root listed but an installed one
+	 * (listed once, D191, D210), each call through the watcher's limiter, and asks the app's `select`; the changes of the
+	 * plugin set seen until now clear. A root whose listing found no descriptor keeps its last complete listing, and its
+	 * path is reported once (`compare_failed`), and the set mark stays (what it stands for may be in that root); one with
+	 * none yet fails the discovery (the next use tries again, D207); so does `select` rejecting. An abort ends it: no
+	 * call starts after it, the caller's wait ends, nothing is published (a late answer of `select` neither).
+	 */
+	async #discoverNow(live: Context): Promise<PluginsDiscovery> {
 		// After the roots' first scans: whatever came or went after them, the watcher sees as a change of the set.
 		await this.#watcher.treesScanned(live);
 		const seen = this.#watcher.discoverySnapshot();
 		const { listings, unread, error } = await awaitWithContext(this.#listRoots(live), live);
-		// Closed as the listings came in: nothing is published.
+		live.abortSignal?.throwIfAborted();
+		const roots = this.#options.roots;
+		const merged = mergeRootListings(
+			listings.map((listed, index): RootDiscovery => ({ ...listed, stack: stackOf(roots[index]!) })),
+		);
+		const select = this.#options.select;
+		const choices = select === undefined ? undefined : await awaitWithContext(select(merged, live), live);
+		// Aborted or closed as the listings or the choices came in: nothing is published.
 		live.abortSignal?.throwIfAborted();
 		this.#listings = listings;
 		const previous = this.#byName;
 		const previousOwners = this.#watcher.owners;
-		const roots = this.#options.roots;
-		this.#discovery = mergeRootListings(
-			listings.map((listed, index): RootDiscovery => ({ ...listed, stack: stackOf(roots[index]!) })),
-		);
+		this.#discovery =
+			choices === undefined ? { ...merged, excluded: [], choices: undefined } : chooseAmong(merged, choices);
 		this.#byName = new Map(this.#discovery.plugins.map((plugin) => [plugin.name, plugin]));
 		this.#discovered = true;
 		this.#dropBuilds(previous);
@@ -602,6 +649,7 @@ class PluginsComponent implements Plugins {
 		// Every discovery, a build's or an install's: the running readers of a plugin directory gone are marked.
 		this.#watcher.markReaders(previousOwners, this.#watcher.owners);
 		if (unread.length > 0) this.#options.onError({ kind: "compare_failed", paths: unread, error });
+		return this.#discovery;
 	}
 
 	/**
@@ -691,7 +739,7 @@ class PluginsComponent implements Plugins {
 	#discoverFirst(context: Context): Promise<void> {
 		if (this.#discovered) return Promise.resolve();
 		if (this.#first === undefined) {
-			const first = this.#discover(this.#own.context);
+			const first = this.#discover(this.#own.context).then(() => {});
 			const forget = (): void => {
 				if (this.#first === first) this.#first = undefined;
 			};

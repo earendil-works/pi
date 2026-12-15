@@ -5776,3 +5776,41 @@ Refines "References share one wire hold".
 - **Cost:** in the merge, one map lookup per plugin and, for a stacked plugin, one walk of its name's prefixes over the
   repository claims; nothing at builds or scans. `discoverPlugins`, `discoverRepository` (unstacked) and the component
   merge the same way; a root whose listing found no descriptor keeps its last listing with its stack.
+  `installPlugin` counts a shadowed plugin's name as taken: its own empty claim of the directory it installs into would
+  otherwise shadow a later root's plugin of that name and displace it.
+
+## The app chooses which discovered plugins load; required per plugin (ERNDL-1839, 2026-12-15; the owner approved it)
+
+- **Problem:** every discovered plugin was built and loaded (a kind's set took the discovery whole), so an app could
+  turn a plugin off only by deleting its folder; and `required` was a root's flag, so an app whose own root is required
+  could not say that only some of its plugins stop the start. p4 needs "off" to mean never built, never evaluated as
+  that plugin, on no host, and no failure; its manifest checks (a duplicate manifest name, a reserved prefix, a bad
+  `plugin.json`) must refuse a plugin before any of its code runs.
+- **Rule:** `PluginsOptions.select(found, ctx)` runs after every discovery with the merged discovery read-only and
+  answers per Chord name `load { required }` or `exclude { reason }`; an unnamed plugin loads as its root says. The
+  component's `discovery` is a `PluginsDiscovery`: the chosen `plugins`, the `excluded` with their reasons, and the
+  `choices` map answered (by identity, so the app pairs its own snapshot with the discovery installed). Everything that
+  builds, makes sets, marks and installs reads the chosen plugins only: an excluded plugin is one discovery did not
+  find, removed through the existing removal path when it runs. It still owns its paths (watcher maps, copy rules,
+  linked repositories, install tops) and holds its name for install records, so an edit inside it raises nothing and a
+  contract another plugin copied from it stays that root's file. `required` is written onto the `Plugin` record (a new
+  record only when it differs), which ships to every host, so the server and every worker decide `load` alike; a
+  requiredness change rebuilds once; a root's flag still makes its discovery problems fatal. The hook rejects only
+  without an answer or for what must stop the app (the discovery fails; the next use asks again). Discoveries run one
+  at a time in the order they start (a stalled install's discovery never publishes over a later switch's), and a
+  build compares with the discovery as of its call. A `Built` is not replayed across a selection change (a stated rule
+  for direct `build`/`rollout`/`reload` callers, no fence in `ship`: the rollout's accounting would still adopt what a
+  fence skipped).
+- **Rejected:**
+  - a per-plugin predicate without the whole list: a duplicate manifest name needs all candidates at once, and reading
+    `plugin.json` needs I/O;
+  - a filter after the build: an excluded plugin's code would still be built and its build errors reported;
+  - quieting the kernel's reports for an excluded plugin's names in Chord (`registry_undeclared`, `unbound_long`): it
+    would need the absent names on every host (the first page's bootstrap carries no metadata, an absence-only change
+    reaches no worker), a new `Scripts` contract version and changes to workers, the runner and p2; the app filters in
+    its reporters instead;
+  - a check in staging that a plugin serves names only under its manifest name: delegated names (chrome serves
+    `chord.locale.choice`), reloads that pass only `{ name, facet }` and digest-only reuse would all change; the app's
+    static plugin check and its manifest rules stand in for now.
+- **Cost:** the hook once per discovery (2-8 ms today plus the app's reads), one pass to split; a discovery waits for
+  the one before it (milliseconds). A hook that never settles holds later discoveries until it settles or the close.

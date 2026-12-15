@@ -30,13 +30,14 @@ import type { BaseInputs } from "./base-inputs.ts";
 import { BaseRecords } from "./base-records.ts";
 import type { BuiltFacet } from "./build.ts";
 import {
-	type Discovery,
 	FACET_EXTENSIONS,
 	facetKey,
 	inside,
 	installedRoot,
+	nameHolders,
 	type Plugin,
 	type PluginRoot,
+	type PluginsDiscovery,
 	pathOwners,
 	SOURCE_FOLDER,
 	samePlugin,
@@ -138,8 +139,11 @@ export class PluginWatcher extends Source {
 	#retiredInstall = 0;
 	/** The latest raise of `set` not yet cleared (0: none). */
 	#set = 0;
-	#discovery: Discovery = { plugins: [], shadowed: [], problems: [] };
-	/** The last discovery's plugins by name; of the plugins owning paths, directory ones by directory, files by file. */
+	#discovery: PluginsDiscovery = { plugins: [], shadowed: [], problems: [], excluded: [], choices: undefined };
+	/**
+	 * The last discovery's chosen plugins by name; of the plugins owning paths (excluded and shadowed ones too), directory
+	 * ones by directory, files by file.
+	 */
 	#plugins = new Map<string, Plugin>();
 	#owners: readonly Plugin[] = [];
 	#byDirectory = new Map<string, Plugin>();
@@ -222,15 +226,16 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * The plugins discovery found: marks are for them, and for the ones still running (a removal to ship; their records
-	 * go when it ships); a removed plugin, or one that is a single file now, loses what is installed for it; `set` clears
-	 * when the discovery read every root (`seen`; `undefined`: a root kept its last listing) and no raise came after it
-	 * started. Its `owners` (`pathOwners`: the shadowed plugins too) own their paths: an edit inside one asks for nothing
-	 * but its folder's entries, their repositories linked from outside the roots are watched as trees, their install
-	 * tops kept. The discovered plugins' packages are wanted (through links), their discovered bytes the latest until a
-	 * scan started after it read them (asked for now).
+	 * The plugins discovery found and the app chose: marks are for them, and for the ones still running (a removal to
+	 * ship; their records go when it ships: an excluded plugin that runs is one); a removed plugin, or one that is a
+	 * single file now, loses what is installed for it; `set` clears when the discovery read every root (`seen`;
+	 * `undefined`: a root kept its last listing) and no raise came after it started. Its `owners` (`pathOwners`: the
+	 * excluded and shadowed plugins too) own their paths: an edit inside one asks for nothing but its folder's entries,
+	 * their repositories linked from outside the roots are watched as trees, their install tops kept. The packages of the
+	 * plugins holding their names (`nameHolders`: an excluded one's edit asks for an install once it is chosen) are
+	 * wanted (through links), their discovered bytes the latest until a scan started after it read them (asked for now).
 	 */
-	know(discovery: Discovery, seen: DiscoverySnapshot | undefined): void {
+	know(discovery: PluginsDiscovery, seen: DiscoverySnapshot | undefined): void {
 		// A discovery ending after the close (its apply abandoned) leaves nothing.
 		if (this.#closed) return;
 		this.#discovery = discovery;
@@ -248,7 +253,7 @@ export class PluginWatcher extends Source {
 		// Linked repositories first: their manifests' reread needs their trees held.
 		this.#watchLinked(owners);
 		this.#skipTests(owners);
-		this.#packages.know(discovery.plugins);
+		this.#packages.know(nameHolders(discovery));
 		this.#changed();
 	}
 
