@@ -36,7 +36,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import { type DocumentId, DocumentKind } from "../contract.ts";
 
-/** The documents plugin's folder: its worker facet is the session's. */
+/** The Markdown documents plugin's folder: its worker facet is the session's. */
 const DOCUMENTS = fileURLToPath(new URL("../", import.meta.url));
 
 /** The mentions plugin: a document's mention expands on the session's worker. */

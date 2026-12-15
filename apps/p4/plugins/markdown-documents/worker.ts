@@ -1,6 +1,6 @@
-// The documents plugin on a session's worker: the document kind's tools for the agents (`make`, `write`, `edit`,
-// `read`) and what a mentioned document expands to. Each tool opens the document it acts on for its call, as the
-// agents, and checks its tick then. Nothing comes back to the agent on its own: a person's comments arrive as their
+// The Markdown documents plugin on a session's worker: the document kind's tools for the agents (`make`, `write`,
+// `edit`, `read`) and what a mentioned document expands to. Each tool opens the document it acts on for its call, as
+// the agents, and checks its tick then. Nothing comes back to the agent on its own: a person's comments arrive as their
 // input (`sends.ts`), so the kind has no prompt section.
 //
 // Showing a document to a person is the things tools' `open`; removing one, their `remove`.

@@ -5166,12 +5166,15 @@ accepted from no one (no released Pi had it).
   message carries over the page's link, so a person's page saves through `PUT /x/pi.markdown-documents/save/<workspace>/
   <document>/<base>` with the Markdown as the body, as Files' uploads do: `saveUrl` answers the address signed in as
   the person for one use (refused to an agent), the route holds the document as that person and calls `writeVersion`;
-  `{ version }`, or 409 with the refusal's details (its words for people), 403 without Write, 413 past the size.
+  `{ version }`, or 409 with the refusal's details (its words for people), 403 without Write (also Write withdrawn
+  while the body comes or the version is written: nothing is written), 400 for a body that is no UTF-8, 413 past the
+  size; a leading U+FEFF is kept as the Markdown's own.
 - **`send({ version, comments, requestId })`**: a person's comments on a version, each `{ start, end, text }` (a stretch
   of its Markdown in UTF-16 code units, and what they say), go to the main agent of the session the document lives in,
   by the person whose signed-in call it is (never anything the request says). Refused, each with words for people, for
   anyone but a person, a document living in no session (or seen there from above), a person without Send on that
-  session's agents (also once Send goes while the input waits: held through the delivery, as a widget's send), a
+  session's agents (also once Send goes, or the document leaves the session, while the input waits: both held through
+  the delivery, as a widget's send holds Send), a
   version it doesn't have, a stretch outside its text or splitting a character, and comments whose escaped text is past
   an input's bound. The server reads each quote from the version itself (cut at 2,000 code units, never inside a
   surrogate pair), so a comment can't put words in the document's mouth, and places one input through the harness's
@@ -5201,11 +5204,15 @@ accepted from no one (no released Pi had it).
 - **Comments on the page** (`comments.tsx`): text selected in the version shown gets Comment, made on the version it
   was started on. Each of Elanor's blocks is drawn after a hidden marker with its place in the Markdown
   (`source-range.ts`), so a selection's blocks are known exactly, and inside them the selected words are found in the
-  source with the inline markup the reader doesn't see skipped and never inside a link's address, the match the
-  selection is (as many passed over as the reader's words show before it); found, the comment's `start` and `end`
+  source with the inline markup the reader doesn't see skipped, never starting in what the source holds and the reader
+  doesn't see (a link's address, an image's alt text, a fence's info string, a reference definition, a list item's
+  mark), the match the selection is (as many passed over, overlapping ones too, as the reader's words show before it),
+  a search examining at most 2 million characters; found, the comment's `start` and `end`
   cover just them, else the blocks whole (the server reads the quote, so a misread quotes too much, never words that
   aren't there). The comments not sent yet are a stored page slot per document, on one version at a time, with the
-  request id their send goes with, made anew when they change (`CommentDrafts`, `evict: "last"`), listed above the
+  request id their send goes with, made anew when they change, and whether that send is out (`CommentDrafts`,
+  `evict: "last"`): while it is, here or before a reload, they don't change (Send again is the same send, placed once),
+  and a comment that can't be added keeps its form and words; listed above the
   document with their words highlighted (one CSS custom highlight per page, `pi-markdown-documents-comments`, each
   view adding and taking back its own ranges); Send calls `send` with them all and clears only those it sent; a refusal
   keeps them with its words. Send shows for every reader: whether the person may send to the session's agent is the

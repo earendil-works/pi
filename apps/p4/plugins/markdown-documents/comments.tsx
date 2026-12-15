@@ -78,15 +78,20 @@ function excerpt(words: string): string {
 	return `${words.slice(0, low >= 0xdc00 && low <= 0xdfff ? EXCERPT - 1 : EXCERPT)}…`;
 }
 
-/** The form a comment on `range` is written in: its words quoted, Add (off while blank) and Cancel. */
+/**
+ * The form a comment on `range` is written in: its words quoted, Add (off while blank) and Cancel, and why it couldn't
+ * be added (`refused`), its words kept.
+ */
 export function CommentForm({
 	range,
 	onAdd,
 	onCancel,
+	refused,
 }: {
 	readonly range: SourceRange;
 	readonly onAdd: (text: string) => void;
 	readonly onCancel: () => void;
+	readonly refused: string | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const [text, setText] = useState("");
@@ -118,6 +123,7 @@ export function CommentForm({
 					{t("add")}
 				</Button>
 			</div>
+			<ErrorLine text={refused} />
 		</div>
 	);
 }
@@ -143,15 +149,19 @@ export function CommentsPanel({
 	const { t } = useMessages(messages);
 	const action = useAction(read);
 	const keys = rowKeys(drafts.comments);
+	// While a send of them is out (here or before a reload), the comments don't change: only Send again, the same send.
+	const frozen = drafts.sending || action.pending;
 	const remove = (gone: DraftComment) => onChange((now) => without(now, [gone]));
 	const send = async () => {
-		const sending = drafts.comments;
-		const comments = sending.map(({ start, end, text }) => ({ start, end, text }));
-		const sent = await action.run((ctx) =>
-			read.send({ version: drafts.version, comments, requestId: drafts.requestId }, ctx),
+		const { requestId } = drafts;
+		const comments = drafts.comments.map(({ start, end, text }) => ({ start, end, text }));
+		onChange((now) => (now?.requestId === requestId ? { ...now, sending: true } : now));
+		const sent = await action.run((ctx) => read.send({ version: drafts.version, comments, requestId }, ctx));
+		// These comments, as they were sent (nothing changes them while it is out): placed, they go; refused, they stay
+		// to change.
+		onChange((now) =>
+			now?.requestId !== requestId ? now : sent.kind === "done" ? null : { ...now, sending: false },
 		);
-		// Only those it sent: one written while it was out stays.
-		if (sent.kind === "done") onChange((now) => without(now, sending));
 	};
 	return (
 		<section className={styles.panel} data-markdown-documents-comments={drafts.comments.length}>
@@ -171,6 +181,7 @@ export function CommentsPanel({
 							aria-label={t("remove")}
 							data-markdown-documents-draft-remove={index}
 							density="default"
+							disabled={frozen}
 							hierarchy="tertiary"
 							onClick={() => remove(comment)}
 						>
@@ -183,7 +194,7 @@ export function CommentsPanel({
 				<Button
 					data-markdown-documents-comments-clear=""
 					density="compact"
-					disabled={action.pending}
+					disabled={frozen}
 					hierarchy="tertiary"
 					onClick={() => onChange(() => null)}
 				>

@@ -65,7 +65,7 @@ async function asEditor<T>(
 }
 
 describe("the kind", () => {
-	it("is registered by the documents plugin, made from Editor by people and agents", async () => {
+	it("is registered by the Markdown documents plugin, made from Editor by people and agents", async () => {
 		const entry = (await n.host.registry(ThingKinds, context)).value.get(DocumentKind.name);
 		assert.deepEqual(
 			[entry?.plugin, entry?.value.make],

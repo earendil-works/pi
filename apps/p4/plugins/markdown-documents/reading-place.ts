@@ -23,37 +23,36 @@ type ReadingPlace = { readonly scrollTop: number; readonly top?: BlockPlace; rea
 
 /**
  * Keeps the reader's place in `content`'s scroller when `version`, the version drawn, changes: noted as the next
- * version starts loading (`reading`, the old one still drawn), put back once the new one is laid out.
+ * version starts loading (`reading`, the old one still drawn), put back once the read ended with another version laid
+ * out. A read that ended otherwise (failed, or the same version read again) drops what it noted.
  */
 export function useReadingPlace(
 	content: RefObject<HTMLElement | null>,
 	version: number | undefined,
 	reading: boolean,
 ): void {
-	const place = useRef<ReadingPlace | undefined>(undefined);
+	const place = useRef<{ readonly at: ReadingPlace; readonly version: number | undefined } | undefined>(undefined);
+	// After the drawn version's blocks are laid out and before the browser paints them.
 	useLayoutEffect(() => {
 		const element = content.current;
 		const scroller = element && scrollerOf(element);
-		if (!reading || !element || !scroller) return;
-		place.current = readingPlace(element, scroller);
-	}, [content, reading]);
-	// After the new version's blocks are laid out and before the browser paints them.
-	useLayoutEffect(() => {
-		const element = content.current;
-		const scroller = element && scrollerOf(element);
+		if (reading) {
+			if (element && scroller) place.current = { at: readingPlace(element, scroller), version };
+			return;
+		}
 		const before = place.current;
 		place.current = undefined;
-		if (!element || !scroller || version === undefined || before === undefined) return;
+		if (!element || !scroller || before === undefined || before.version === version) return;
 		// A scroll while the version loaded counts: the wanted offsets are relative to the position then.
-		const scrolled = scroller.scrollTop - before.scrollTop;
+		const scrolled = scroller.scrollTop - before.at.scrollTop;
 		const top = scroller.getBoundingClientRect().top;
-		const moved = [before.top, before.heading].flatMap((wanted) => {
+		const moved = [before.at.top, before.at.heading].flatMap((wanted) => {
 			const found = wanted && blockAt(element, wanted);
 			if (!wanted || !found) return [];
 			return [found.getBoundingClientRect().top - top - (wanted.offset - scrolled)];
 		})[0];
 		if (moved !== undefined && Math.abs(moved) >= 1) scroller.scrollTop += moved;
-	}, [content, version]);
+	}, [content, version, reading]);
 }
 
 /** The nearest element around `element` that scrolls vertically, if any. */
