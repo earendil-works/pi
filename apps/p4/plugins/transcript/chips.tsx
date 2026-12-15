@@ -8,7 +8,7 @@ import { arr, type JsonValue, lit, obj, type Static, str, union } from "@earendi
 import type { SentMention } from "@earendil-works/p4/v1/harness";
 import { type MentionPart, type MentionWhere, PartyMention } from "@earendil-works/p4/v1/mentions";
 import type { SendPart } from "@earendil-works/p4/v1/sessions";
-import { DescriptionIcon, formatBytes, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { createContext, type ReactNode, use, useSyncExternalStore } from "react";
 import styles from "./composer.module.css";
@@ -324,7 +324,7 @@ function ChipView(props: { readonly chip: MessageChip }) {
  * send" in its tooltip; failed, the negative hue and why in its tooltip.
  */
 function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly uploads: DraftUploads }) {
-	const { t, locale } = useMessages(messages);
+	const { t } = useMessages(messages);
 	const state = useSyncExternalStore(uploads.subscribe, () => uploads.state(chip.id));
 	const failed = state?.kind === "failed";
 	return (
@@ -348,9 +348,7 @@ function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly
 			<Chip.Label>{t("upload")}</Chip.Label>
 			<Chip.Separator />
 			<Chip.Label>{chip.label}</Chip.Label>
-			{state?.kind === "pending" ? (
-				<Chip.Label data-upload-size="">{formatBytes(state.size, locale)}</Chip.Label>
-			) : null}
+			{state?.kind === "pending" ? <Chip.Label data-upload-size="">{t("fileSize", state.size)}</Chip.Label> : null}
 			{state?.kind === "uploading" ? (
 				<Chip.Progress
 					aria-label={t("uploading", chip.label)}

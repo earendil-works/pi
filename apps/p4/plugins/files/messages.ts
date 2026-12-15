@@ -1,5 +1,6 @@
 // The files plugin's texts people see, imported by the server's refusals and by every facet that renders.
 
+import { formatBytes } from "@earendil-works/p4/v1";
 import { filesPlugin } from "./plugin.ts";
 
 /** The files plugin's texts, by key. */
@@ -22,8 +23,10 @@ export const messages = filesPlugin.messages({
 		/** The question before an upload replaces a file of its name. */
 		replaceShort: "Already there",
 		replaceYes: "Replace",
-		/** An upload under way: how much of it went. */
-		sentOf: (sent: string, size: string) => `${sent} of ${size}`,
+		/** An upload under way: how much of it went, in bytes. */
+		sentOf: (sent: number, size: number) => `${formatBytes(sent)} of ${formatBytes(size)}`,
+		/** A size in bytes, in the language read (`formatBytes`: "21 bytes", "1.5 kB"). */
+		size: (bytes: number) => formatBytes(bytes),
 		uploadProgress: (name: string) => `Uploading ${name}`,
 		cancelUpload: (name: string) => `Cancel the upload of ${name}`,
 		dismissUpload: (name: string) => `Dismiss the upload of ${name}`,

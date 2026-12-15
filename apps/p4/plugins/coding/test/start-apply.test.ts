@@ -1,7 +1,8 @@
 // Held files across a plugin apply of the transcript plugin (`transcript/uploads.ts`, `files-at-send.tsx`), in a
 // browser: a held or failed file from before says at once, by its name, to attach it again, with no Retry; a send under
 // way, its upload out, waiting for its part's report, or not yet asked for (the apply came between Send and the
-// upload), comes back with those words, its upload aborted, never waiting on and never with an internal error.
+// upload), comes back with those words, its upload aborted, never waiting on and never with an internal error; a
+// closed notice hides only the files it named.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -98,6 +99,49 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it("says a later file again after its notice was closed for an earlier one", async () => {
+		const dir = join(await mkdtemp(join(tmpdir(), "p4-start-apply-")), "transcript");
+		await cp("plugins/transcript", dir, { recursive: true });
+		const w = await startWorld(DESKTOP, { plugins: [dir], leaveOut: ["transcript"] });
+		const { browser } = w.page;
+		const notice = "[data-upload-unheld]";
+		try {
+			await uploadsIn(browser, "hold");
+			await pasteFiles(browser, FIELD, [plainFile("old.txt", "old")]);
+			await browser.wait(`${count(chip("pending"))} === 1`);
+			await apply(w, dir);
+			await browser.wait(`${q(notice)}?.textContent.includes("old.txt was attached before an update") === true`);
+			await browser.settled(FIELD);
+			await browser.click(`${notice} button[aria-label="Close"]`);
+			await browser.wait(`${q(notice)} === null`);
+			// The old chip taken out (Backspace selects it, a second removes it), a new file attached, another apply.
+			await browser.settled(FIELD);
+			for (let press = 0; press < 3; press++)
+				for (const type of ["rawKeyDown", "keyUp"] as const)
+					await browser.call("Input.dispatchKeyEvent", {
+						type,
+						key: "Backspace",
+						code: "Backspace",
+						windowsVirtualKeyCode: 8,
+					});
+			await browser.wait(`${count(chip("pending"))} === 0`);
+			await pasteFiles(browser, FIELD, [plainFile("new.txt", "new")]);
+			await browser.wait(`${count(chip("pending"))} === 1`);
+			await apply(w, dir);
+			await browser.wait(`${q(notice)}?.textContent.includes("new.txt was attached before an update") === true`);
+			assert.equal(
+				await browser.evaluate<boolean>(`${q(notice)}.textContent.includes("old.txt")`),
+				false,
+				"the file the closed notice named stays unsaid",
+			);
+			assert.equal(await browser.evaluate<number>("window.uploadCount"), 0, "nothing uploaded");
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+			await rm(dirname(dir), { recursive: true, force: true });
 		}
 	});
 

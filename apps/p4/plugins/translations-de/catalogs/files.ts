@@ -1,6 +1,6 @@
 // German catalog for pi.files.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatBytes, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/files";
 
 export const catalog = {
@@ -19,7 +19,8 @@ export const catalog = {
 		folder: "Ordner",
 		replaceShort: "Bereits vorhanden",
 		replaceYes: "Ersetzen",
-		sentOf: (sent: string, size: string) => `${sent} von ${size}`,
+		sentOf: (sent: number, size: number) => `${formatBytes(sent)} von ${formatBytes(size)}`,
+		size: (bytes: number) => formatBytes(bytes),
 		uploadProgress: (name: string) => `${name} wird hochgeladen`,
 		cancelUpload: (name: string) => `Upload von ${name} abbrechen`,
 		dismissUpload: (name: string) => `Upload von ${name} ausblenden`,

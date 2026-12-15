@@ -11,7 +11,6 @@ import {
 	DescriptionIcon,
 	DownloadIcon,
 	ExpandMoreIcon,
-	formatBytes,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
@@ -56,7 +55,7 @@ type LookProps = { readonly entry: FileEntry; readonly showing: FileShowing };
  * viewer chosen again shows at once.
  */
 function FlatFile({ entry, showing }: LookProps) {
-	const { t, locale } = useMessages(messages);
+	const { t } = useMessages(messages);
 	const { viewer, opened, statusOf, keyOf, onStatusOf } = showing;
 	const ready = statusOf(viewer).kind !== "loading";
 	const [drawn, setDrawn] = useState(viewer);
@@ -66,7 +65,7 @@ function FlatFile({ entry, showing }: LookProps) {
 	// The viewer drawn: the one chosen once it is ready, else the one before it (gone with its file: the one chosen).
 	const shown = ready || !opened.includes(drawn) ? viewer : drawn;
 	const status = statusOf(shown);
-	const size = formatBytes(entry.size, locale);
+	const size = t("size", entry.size);
 	const type = useTypeNamed(entry.name);
 	return (
 		<div className={styles.sheet} data-files-file={entry.path} data-files-place="pane">
@@ -131,7 +130,7 @@ function useTypeNamed(name: string): string | undefined {
 
 /** The look in place (see the file's head). */
 function CardFile({ entry, showing }: LookProps) {
-	const { t, locale } = useMessages(messages);
+	const { t } = useMessages(messages);
 	const { viewer } = showing;
 	const { component: Viewer } = viewer;
 	const status = showing.statusOf(viewer);
@@ -145,7 +144,7 @@ function CardFile({ entry, showing }: LookProps) {
 					<DescriptionIcon />
 				</FileCard.Icon>
 				<FileCard.Title>{entry.name}</FileCard.Title>
-				<FileCard.Description>{formatBytes(entry.size, locale)}</FileCard.Description>
+				<FileCard.Description>{t("size", entry.size)}</FileCard.Description>
 				<FileCard.Actions>
 					<ViewerMenu showing={showing} />
 					<IconButton

@@ -6,7 +6,8 @@
 // a sibling still under way aborted as the send gives them back held (a failed one failed, why said), and the next
 // send takes them again; nothing attaching there fails them all with why; an attempt replaced by another, or whose
 // context ended, ends its wait as cancelled; a held chip, or a failed one, the code before a reload had is said at once
-// by its name (never an internal id) as a file to attach again, and a send of it stops.
+// by its name (never an internal id) as a file to attach again, and a send of it stops; closing that notice hides only
+// the files it named. The notices are read from the uploads' data alone, never the draft (no sent draft kept).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -15,6 +16,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { plugin, type SlotValue, slotOf } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { collected } from "../../../test/until.ts";
 import type { Message, UploadChip } from "../chips.tsx";
 import { type DraftStore, useDraftStore } from "../draft.ts";
 import { ATTACH_MAX, type Deferred, type DraftUploads, useDraftUploads } from "../uploads.ts";
@@ -59,7 +61,7 @@ describe("a draft's uploads", () => {
 		);
 		// What the code before the reload left: the chip uploading, its job gone with that code.
 		slotOf(page.host, Uploads, PART).set({
-			states: { [CHIP.id]: { kind: "uploading", sent: 10, size: 100 } },
+			states: { [CHIP.id]: { kind: "uploading", name: "crash.log", sent: 10, size: 100 } },
 			leftOut: [],
 			failedDismissed: false,
 			notices: { failed: [], leftOut: [] },
@@ -103,7 +105,7 @@ describe("a draft's uploads", () => {
 		);
 		assert.deepEqual(uploads.notices().leftOut, ["big.zip"]);
 		const chip = chips[0]!;
-		assert.deepEqual(uploads.state(chip.id), { kind: "pending", size: 10 });
+		assert.deepEqual(uploads.state(chip.id), { kind: "pending", name: "notes.txt", size: 10 });
 		const message: Message = ["see ", chip];
 		store.edit(message);
 		const { attach, uploaded, land } = attachStandIn();
@@ -128,7 +130,7 @@ describe("a draft's uploads", () => {
 		const stop = uploads.follow();
 		const [chip] = uploads.hold([new File(["a"], "a.txt")]);
 		store.edit(["see ", chip!]);
-		assert.deepEqual(uploads.state(chip!.id), { kind: "pending", size: 1 });
+		assert.deepEqual(uploads.state(chip!.id), { kind: "pending", name: "a.txt", size: 1 });
 		store.edit(["see "]);
 		assert.equal(uploads.state(chip!.id), undefined, "its file gone with it");
 		assert.equal(uploads.sending(["see "]).kind, "ready");
@@ -147,8 +149,12 @@ describe("a draft's uploads", () => {
 		assert.equal(await sent, undefined, "one failed: nothing to send");
 		assert.deepEqual(uploads.notices().failed, [], "said once the send gave them back");
 		files.settle("back");
-		assert.deepEqual(uploads.state(first!.id), { kind: "pending", size: 1 }, "the landed one held again");
-		assert.deepEqual(uploads.state(second!.id), { kind: "failed", why: "connection lost" });
+		assert.deepEqual(
+			uploads.state(first!.id),
+			{ kind: "pending", name: "a.txt", size: 1 },
+			"the landed one held again",
+		);
+		assert.deepEqual(uploads.state(second!.id), { kind: "failed", name: "b.txt", why: "connection lost" });
 		assert.deepEqual(uploads.notices().failed, [{ name: "b.txt", why: "connection lost" }]);
 		assert.equal(uploads.waiting(), undefined);
 		// Sent again: both go, the failed one too, wherever that send goes.
@@ -167,7 +173,7 @@ describe("a draft's uploads", () => {
 		const files = deferredOf(uploads, [chip!]);
 		files.refuse("no machine to upload to");
 		files.settle("back");
-		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", why: "no machine to upload to" });
+		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "a.txt", why: "no machine to upload to" });
 		assert.deepEqual(uploads.notices().failed, [{ name: "a.txt", why: "no machine to upload to" }]);
 	});
 
@@ -177,17 +183,17 @@ describe("a draft's uploads", () => {
 			context,
 		);
 		slotOf(page.host, Uploads, PART).set({
-			states: { [CHIP.id]: { kind: "pending", size: 100 } },
+			states: { [CHIP.id]: { kind: "pending", name: "crash.log", size: 100 } },
 			leftOut: [],
 			failedDismissed: false,
 			notices: { failed: [], leftOut: [] },
 		});
 		page.render(<Probe />);
 		await waitFor(() => assert.ok(uploads !== undefined));
-		assert.deepEqual(uploads!.notices().unheld, [], "never named by an internal id while the draft lacks its chip");
+		// The draft doesn't hold its chip yet (a message on its way back): its name is the data's, never an internal id.
+		assert.deepEqual(uploads!.notices().unheld, ["crash.log"], "said at once, by its name");
 		const message: Message = ["see ", CHIP as UploadChip];
 		store!.edit(message);
-		assert.deepEqual(uploads!.notices().unheld, ["crash.log"], "said at once, by the name the draft gives it");
 		assert.equal(uploads!.sending(message).kind, "stranded");
 		assert.deepEqual(uploads!.notices().stranded, []);
 	});
@@ -202,8 +208,8 @@ describe("a draft's uploads", () => {
 		assert.equal(await sent, undefined, "the failure answered without waiting for slow.txt");
 		files.settle("back");
 		assert.deepEqual(aborted, ["slow.txt"], "the sibling's upload aborted");
-		assert.deepEqual(uploads.state(slow!.id), { kind: "pending", size: 1 });
-		assert.deepEqual(uploads.state(broken!.id), { kind: "failed", why: "connection lost" });
+		assert.deepEqual(uploads.state(slow!.id), { kind: "pending", name: "slow.txt", size: 1 });
+		assert.deepEqual(uploads.state(broken!.id), { kind: "failed", name: "broken.txt", why: "connection lost" });
 	});
 
 	it("ends an attempt whose scope ended (replaced), its tries aborted at once, a later one landing alone", async () => {
@@ -237,7 +243,7 @@ describe("a draft's uploads", () => {
 		land("a.txt");
 		await assert.rejects(call, "the context's end ends the upload's wait");
 		files.settle("back");
-		assert.deepEqual(uploads.state(chip!.id), { kind: "pending", size: 1 }, "held again");
+		assert.deepEqual(uploads.state(chip!.id), { kind: "pending", name: "a.txt", size: 1 }, "held again");
 	});
 
 	it("says a failed upload the code before a reload started is to attach again, with no Retry", async () => {
@@ -246,7 +252,7 @@ describe("a draft's uploads", () => {
 			context,
 		);
 		slotOf(page.host, Uploads, PART).set({
-			states: { [CHIP.id]: { kind: "failed", why: "connection lost" } },
+			states: { [CHIP.id]: { kind: "failed", name: "crash.log", why: "connection lost" } },
 			leftOut: [],
 			failedDismissed: false,
 			notices: { failed: [{ name: "crash.log", why: "connection lost" }], leftOut: [] },
@@ -259,5 +265,59 @@ describe("a draft's uploads", () => {
 		assert.deepEqual(uploads!.notices().failed, [], "no failure offering Retry");
 		assert.equal(uploads!.sending(["see ", CHIP as UploadChip]).kind, "stranded");
 		stop();
+	});
+
+	it("hides, once its notice is closed, only the files it named: a later one is said, a send stopped says them all", async () => {
+		page = await pageStandIns(
+			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
+			context,
+		);
+		const slot = slotOf(page.host, Uploads, PART);
+		slot.set({
+			states: { [CHIP.id]: { kind: "pending", name: "crash.log", size: 100 } },
+			leftOut: [],
+			failedDismissed: false,
+		});
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(uploads !== undefined));
+		assert.deepEqual(uploads!.notices().unheld, ["crash.log"]);
+		uploads!.dismissUnheld();
+		assert.deepEqual(uploads!.notices().unheld ?? [], [], "closed");
+		// Another file this code never had (the code before a later reload held it).
+		const before = slot.read() as { readonly states: object };
+		slot.set({ ...before, states: { ...before.states, "chip-2": { kind: "pending", name: "new.txt", size: 1 } } });
+		assert.deepEqual(uploads!.notices().unheld, ["new.txt"], "a file the closed notice didn't name is said");
+		const message: Message = ["see ", CHIP as UploadChip];
+		store!.edit(message);
+		assert.equal(uploads!.sending(message).kind, "stranded");
+		assert.deepEqual(uploads!.notices().unheld, ["crash.log", "new.txt"], "a send stopped at them says them all");
+	});
+
+	it("reads its notices from its own data alone: an edit of the draft makes none again, and no draft sent stays held", async () => {
+		const { uploads, store } = await opened();
+		const stop = uploads.follow();
+		const stopReading = uploads.subscribe(() => {
+			uploads.notices();
+			uploads.waiting();
+		});
+		// A large message whose file left it before it was sent, then another message.
+		const [chip] = uploads.hold([new File(["a"], "a.txt")]);
+		let rest: Message | undefined = ["sample words".repeat(30_000)];
+		store.edit([...rest, chip!]);
+		store.edit(rest);
+		assert.equal(uploads.state(chip!.id), undefined, "its file gone with its chip");
+		assert.equal(uploads.sending(rest).kind, "ready");
+		store.sent();
+		uploads.hold([{ name: "big.zip", size: ATTACH_MAX + 1 } as File]);
+		const notices = uploads.notices();
+		assert.deepEqual(notices.leftOut, ["big.zip"]);
+		store.edit(["later"]);
+		assert.equal(uploads.notices(), notices, "an edit makes no notices again");
+		store.sent();
+		stopReading();
+		stop();
+		const sent = new WeakRef(rest);
+		rest = undefined;
+		assert.ok(await collected([sent]), "the sent message is let go");
 	});
 });

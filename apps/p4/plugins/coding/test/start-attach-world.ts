@@ -168,8 +168,9 @@ export async function leaveAndReturn(w: CodingWorld): Promise<void> {
 	await browser.settled(FIELD);
 }
 
-/** Changes the copy of the transcript plugin at `dir` and applies it, its page code then the new one. */
+/** Changes the copy of the transcript plugin at `dir` and applies it, its page code then the new one (again and again). */
 export async function apply(w: CodingWorld, dir: string): Promise<void> {
+	await w.page.browser.evaluate("window.applied = false");
 	const web = join(dir, "web.tsx");
 	await writeFile(web, `${await readFile(web, "utf8")}\nwindow.applied = true;\n`);
 	await until(w.page.server.plugins, ({ set, dirty }) => set || dirty.length > 0, context);
