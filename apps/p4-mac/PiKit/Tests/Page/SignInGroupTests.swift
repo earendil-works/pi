@@ -114,4 +114,247 @@ import Testing
 		_ = await Self.outcome(alone)
 		#expect(SignInGroup.kept[pi] == nil, "a flight with no window signing in keeps nothing after it")
 	}
+
+	// MARK: - The windows' turns
+
+	/// Windows on one Pi taking their turns (WindowUnderTest.swift), with no WebKit and no window.
+	@Suite(.timeLimit(.minutes(1))) @MainActor struct Turns {
+		/// Runs `body` with `count` windows just opened on one Pi, none running yet, its posts held; ends them after.
+		private func windows(_ count: Int, _ body: ([WindowUnderTest]) async throws -> Void) async throws {
+			let pi = StandInPi()
+			pi.holdsPosts = true
+			let windows = (0..<count).map { _ in WindowUnderTest(pi) }
+			var failure: (any Error)?
+			do { try await body(windows) } catch { failure = error }
+			for window in windows { await window.end() }
+			if let failure { throw failure }
+		}
+
+		/// Starts `window` and has it reach its turn's flight: posting (the first) or waiting for another's.
+		private func redeeming(_ window: WindowUnderTest) async throws {
+			window.run()
+			try await window.openSignIn()
+			try await until("redeeming") {
+				if case .redeeming = window.state { return true }
+				return false
+			}
+		}
+
+		@Test(arguments: [0, 1])
+		func `windows opening at once with nothing kept redeem one link, also when one of them goes`(going: Int)
+			async throws
+		{
+			try await windows(3) { windows in
+				let pi = windows[0].pi
+				// Each document's storage its own: the one sign-in must be written in each, as WebKit hands it to
+				// the other web content processes only later.
+				for window in windows { window.view.hasOwnStorage = true }
+				try await redeeming(windows[0])
+				try await until("the first link posted") { pi.posts == 1 }
+				for window in windows.dropFirst() { try await redeeming(window) }
+				// The one posting (its post ends all the same), or one waiting for its turn.
+				windows[going].runs[0].cancel()
+				pi.release()
+				let open = windows.indices.filter { $0 != going }.map { windows[$0] }
+				for window in open {
+					try await until("the route asked for") { window.view.loads.contains("load /") }
+					#expect(window.view.stored == StandInPi.signIn(for: "token-1"), "kept before the route loads")
+				}
+				#expect(pi.connection.links == 1 && pi.redeemed.count == 1)
+			}
+		}
+
+		@Test func `a window waiting for another's post holds nothing of its own and goes at once when switched away`()
+			async throws
+		{
+			try await windows(1) { windows in
+				let pi = windows[0].pi
+				try await redeeming(windows[0])
+				try await until("the first link posted") { pi.posts == 1 }
+				weak var model: PageModel?
+				weak var view: StandInView?
+				do {
+					let third = WindowUnderTest(pi)
+					model = third.model
+					view = third.view
+					try await redeeming(third)
+					third.runs[0].cancel()
+					await third.runs[0].value
+				}
+				try await until("its model and page gone") { model == nil && view == nil }
+				#expect(pi.posts == 1 && pi.redeemed.isEmpty, "the first post still held")
+				pi.release()
+				try await windows[0].loadRoute()
+			}
+		}
+
+		@Test func `a window whose shared sign-in was refused signs in with a flight of its own, not a recovery`()
+			async throws
+		{
+			try await windows(2) { windows in
+				let pi = windows[0].pi
+				pi.refusals = 1
+				try await redeeming(windows[0])
+				try await until("the first link posted") { pi.posts == 1 }
+				try await redeeming(windows[1])
+				pi.release()
+				for window in windows { try await window.loadRoute() }
+				#expect(!windows[1].model.machine.recovered, "signed in, not recovered from a failure")
+			}
+		}
+
+		@Test func `windows that saw their shared sign-in fail share the next one`() async throws {
+			try await windows(3) { windows in
+				let pi = windows[0].pi
+				pi.refusals = 1
+				try await redeeming(windows[0])
+				try await until("the first link posted") { pi.posts == 1 }
+				for window in windows.dropFirst() { try await redeeming(window) }
+				// The first post is refused; the next flight's post is held.
+				pi.letOneThrough()
+				try await until("the next flight's link posted") { pi.posts == 2 }
+				pi.release()
+				for window in windows { try await window.loadRoute() }
+				#expect(pi.connection.links == 2 && pi.posts == 2, "one more flight for all")
+			}
+		}
+
+		@Test func `a window switched away while its post is under way still gives the others its sign-in`()
+			async throws
+		{
+			try await windows(1) { windows in
+				let pi = windows[0].pi
+				weak var model: PageModel?
+				var first: WindowUnderTest? = WindowUnderTest(pi)
+				model = first?.model
+				try await redeeming(try #require(first))
+				try await until("its link posted") { pi.posts == 1 }
+				try await redeeming(windows[0])
+				// Its run given up, nothing of the test holding it: its post holds it to the post's end.
+				first?.runs[0].cancel()
+				first = nil
+				pi.release()
+				try await windows[0].loadRoute()
+				#expect(pi.connection.links == 1 && pi.posts == 1, "its post kept, for the other")
+				try await until("the window that posted it gone after") { model == nil }
+			}
+		}
+
+		@Test func `a window switched away while its link is asked for goes before the answer and posts nothing`()
+			async throws
+		{
+			// While its link is asked for, a flight holds the Pi's connection, not the window.
+			try await windows(1) { windows in
+				let pi = windows[0].pi
+				pi.connection.holdsLinks = true
+				weak var model: PageModel?
+				weak var view: StandInView?
+				do {
+					let window = WindowUnderTest(pi)
+					model = window.model
+					view = window.view
+					try await redeeming(window)
+					try await until("its link asked for") { pi.connection.linkAsks == 1 }
+					window.runs[0].cancel()
+					await window.runs[0].value
+				}
+				try await until("its model and page gone") { model == nil && view == nil }
+				#expect(pi.connection.links == 0, "before the ask answered")
+				// The next window's sign-in comes after that flight's end: one post in all, its own.
+				pi.release()
+				pi.holdsPosts = false
+				windows[0].run()
+				try await windows[0].signIn()
+				#expect(pi.connection.links == 2 && pi.posts == 1, "nothing posted for a window gone")
+			}
+		}
+
+		@Test func `a sign-in found once the window's sign-in no longer counts is not kept for the Pi's windows`()
+			async throws
+		{
+			try await windows(1) { windows in
+				// No run going on: no sign-in of it counts.
+				SignInGroup.keep(
+					"late", of: windows[0].pi.origin, for: windows[0].model, SignInGroup.Ticket(signIn: 0, run: 0))
+				#expect(SignInGroup.kept[windows[0].pi.store] == nil)
+			}
+		}
+
+		@Test func `a sign-in kept on another origin of the same store is not used there`() async throws {
+			try await windows(1) { windows in
+				let pi = windows[0].pi
+				try await redeeming(windows[0])
+				try await until("the first link posted") { pi.posts == 1 }
+				// The Pi started again on another port: the same data store, another origin.
+				let moved = StandInPi(origin: URL(string: "http://127.0.0.1:8790")!, store: pi.store)
+				let other = WindowUnderTest(moved)
+				do {
+					try await redeeming(other)
+					pi.release()
+					try await windows[0].loadRoute()
+					try await other.loadRoute()
+				} catch {
+					await other.end()
+					throw error
+				}
+				await other.end()
+				#expect(moved.connection.links == 1, "a link of its own")
+				#expect(
+					!moved.checks.contains(StandInPi.signIn(for: "token-1")), "the first origin's sign-in never asked")
+			}
+		}
+
+		@Test func `a second window checks the first one's sign-in and reuses it`() async throws {
+			try await windows(2) { windows in
+				let pi = windows[0].pi
+				pi.holdsPosts = false
+				windows[0].run()
+				try await windows[0].signIn()
+				windows[1].run()
+				try await windows[1].signIn()
+				let token = StandInPi.signIn(for: "token-1")
+				#expect(pi.redeemed.count == 1, "one owner link for both")
+				#expect(pi.checks == [token], "the second window checked the first's sign-in")
+				#expect(windows[1].pi.stored == token)
+			}
+		}
+
+		@Test func `a queued window started again asks at once, not after another window's post`() async throws {
+			try await windows(2) { windows in
+				let pi = windows[0].pi
+				try await redeeming(windows[0])
+				try await until("the first window's link posted") { pi.posts == 1 }
+				try await redeeming(windows[1])
+				windows[1].runs[0].cancel()
+				windows[1].run()
+				try await windows[1].openSignIn()
+				#expect(
+					windows[0].state == .redeeming(origin: pi.origin, refusedOnce: false), "its post still held")
+			}
+		}
+
+		@Test func `a window keeps the Pi's sign-in also when its document's storage changes under it`() async throws {
+			// A change under the turn (another page of the Pi writing or removing the sign-in) is no unreachable Pi.
+			try await windows(1) { windows in
+				let window = windows[0]
+				let pi = window.pi
+				pi.holdsPosts = false
+				window.run()
+				try await window.show()
+				pi.accepted.remove(StandInPi.signIn(for: "token-1"))
+				let elsewhere = "signed-in-elsewhere"
+				pi.accepted.insert(elsewhere)
+				SignInGroup.kept[pi.store] = (pi.origin, elsewhere)
+				pi.holdsChecks = elsewhere
+				window.model.signIn()
+				try await window.openSignIn()
+				try await until("the windows' sign-in asked about, held") { pi.checks.contains(elsewhere) }
+				window.pi.stored = "stranger"
+				pi.release()
+				try await window.loadRoute()
+				#expect(window.pi.stored == elsewhere)
+				#expect(pi.connection.links == 1 && !window.model.machine.recovered, "no link, no recovery")
+			}
+		}
+	}
 }

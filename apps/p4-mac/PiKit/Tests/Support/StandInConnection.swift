@@ -12,7 +12,8 @@ final class StandInConnection: PiConnection {
 	var answer: URL?
 	/// How many times it was asked for the origin.
 	private(set) var asks = 0
-	/// How many owner links it gave.
+	/// How many owner links it was asked for, and how many it gave.
+	private(set) var linkAsks = 0
 	private(set) var links = 0
 	/// Whether asks for the origin wait for the test (`release`).
 	var holdsAsks = false
@@ -35,6 +36,7 @@ final class StandInConnection: PiConnection {
 
 	/// The owner link it gives: `origin` with a fresh token, as p4's (`/_p4/sign-in/owner/#token-N`).
 	@MainActor func signInLink(for origin: URL) async throws -> URL {
+		linkAsks += 1
 		if holdsLinks { await withCheckedContinuation { waiting.append($0) } }
 		links += 1
 		return URL(string: origin.absoluteString + "/_p4/sign-in/owner/#token-\(links)")!

@@ -345,12 +345,17 @@ final class PageModel: SignInGroup.Member {
 		return PageRoute.route(of: url)
 	}
 
-	/// Tells the state how a bridge script ended; a failure while the web view has no address is the page's process's
-	/// end, which `crashed` tells (WebKit clears the address before it fails the scripts).
+	/// Tells the state how a bridge script ended, while the window's view is there; a failure while the web view has no
+	/// address is the page's process's end, which `crashed` tells (WebKit clears the address before it fails the
+	/// scripts).
+	///
+	/// A script that ends after the view went (the window closed or switched away, its page released meanwhile) is no
+	/// outcome of a page the window shows.
 	private func scriptEnded(_ outcome: BridgeOutbox.ScriptOutcome) {
+		guard let view else { return }
 		switch outcome {
 		case .delivered: apply(.delivered)
-		case .failed where view?.hasAddress == false: break
+		case .failed where !view.hasAddress: break
 		case .failed: apply(.scriptFailed)
 		}
 	}
