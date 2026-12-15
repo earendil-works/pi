@@ -1518,7 +1518,12 @@ location are dropped.
   key's object failed `waiting` over a link (refused there: a new hold is a new request, and a relay's failed route
   resolves again for it) holds anew; a broken remote object leaves the index for good (also after it recovers); a
   private retry after `too_large/part` (below) is never indexed. Within one commit, the watch callbacks of several
-  references sharing a replica run in subscription order, not hold order. No hold survives its last reference.
+  references sharing a replica run in subscription order, not hold order. No hold survives its last reference. **The
+  shared object keeps the data its key names, never a consumer's contract** (decision "A shared remote object keeps no
+  consumer's contract"): its type's name and the contract's current version as data (members, grants, fingerprint);
+  its references may hold different copies of one contract (each plugin generation bundles its own, whose `hostAddress`
+  is that generation's code), and a copy kept by the shared object would keep its generation alive after a reload for
+  as long as the hold lives. A private retry places with the retrying reference's own contract (below).
 - **`ref.state`** is a `NativeWatchable` (slice 3b) of a tagged value; watches get each new state:
 
   ```ts
@@ -1566,8 +1571,9 @@ location are dropped.
   { hold, hops }` message, which also re-runs a refused hold's start: the host address, binding; design audit 2026-10-27;
   on a parked object it passes on to the failed dependencies, §6); success goes `loading`, then `live`. A retry of a
   shared hold the provider refused restarts it for every reference sharing it; after `too_large/part` the retrying
-  reference alone moves to a new private remote object, placed anew, keeping its own watches, subscriptions, calls and
-  last values (the others stay failed until they retry). A provider
+  reference alone moves to a new private remote object, placed anew by its own contract (its own `hostAddress`: its
+  path and the address its hold names from that one placement; one that throws fails only it, broken), keeping its own
+  watches, subscriptions, calls and last values (the others stay failed until they retry). A provider
   tells a pending hold's consumer each failure (`failed`, with the rest of its backoff window for a transient one),
   each new cause of an object parked on a failed dependency, and the next attempt (`loading`).
 - **Parked calls** (slice 3b): calls made while the reference is loading are queued in order, each waiting at most the

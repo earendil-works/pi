@@ -218,7 +218,9 @@ within each link's limits, compression at the origin, activation chains and revo
   first binding bound before it attaches (a resolver re-entering finds it, and a reference that resolver releases is not
   its last), and only it takes its entry out (by identity): at its last release, a broken failure, `gone`, revocation
   and the host's close, each before anything is told, and never put back. `self.get` references, a private retry's
-  object and one made where the key's object is failed `waiting` over a link are never stored. Its bindings (one per
+  object and one made where the key's object is failed `waiting` over a link are never stored. It keeps its type's
+  name and its contract's current `VersionData`, never a reference's contract (whose `hostAddress` is a plugin
+  generation's code; decision "A shared remote object keeps no consumer's contract"). Its bindings (one per
   reference, in the order they joined): `hold` adds one (one joining a bound object records, per member it has not seen,
   the replica's count of values then: every member when the object is not live, else those failed or missing;
   `Replica.generation`), `unhold` removes one (not the last: `cancelCalls` on the current hold, nothing else sent; the
@@ -231,8 +233,9 @@ within each link's limits, compression at the origin, activation chains and revo
   its references' last values; one it lacks fails, `forbidden` when not granted), `call` (only while live; one it lacks
   fails likewise), `retry` (sends `retry` while failed on an open link, for every binding; after a part past the limits
   only the retrying binding moves, `Binding.transfer`, to a private `RemoteObject` with copies of the replicas,
-  `Replica.fork`, placed anew with `host.pathOf` and held with a new id, now or on that path's next link; a placement
-  that throws fails only that object broken). Its holds made while the object that declared it activates carry that
+  `Replica.fork`, placed anew by the retrying binding's own contract with `host.placementOf`, its path and hold
+  address from that one placement, and held with a new id, now or on that path's next link; a placement that throws
+  fails only that object broken). Its holds made while the object that declared it activates carry that
   object's chain (`activationChain`). A snapshot or state part past the link's limits fails only its hold (`tooLarge`):
   released at the provider, out of the table, every reference broken `too_large/part` and moved to the host's `unplaced`
   path, so no reconnect holds it and no route resolves for it, until `retry`; the message's other entries apply. Its

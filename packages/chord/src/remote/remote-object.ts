@@ -10,7 +10,6 @@ import type { TelemetryCarrier, TelemetryContext, TelemetrySpan } from "@earendi
 import { BACKGROUND_CONTEXT, type Context, withTelemetry } from "../context/index.ts";
 import type { Contract } from "../contracts/index.ts";
 import {
-	currentMembers,
 	currentVersion,
 	grantedMembers,
 	type MemberNames,
@@ -194,10 +193,20 @@ const grantedSets = new WeakMap<VersionData, GrantedSets>();
 export class RemoteObject implements Target {
 	/** The object in errors: its type, and its params key when it has params. */
 	readonly label: string;
-	readonly contract: Contract;
+	/** Its type's name. */
+	readonly #type: string;
+	/**
+	 * Its contract's current version as data (members, grants, fingerprint): what its holds ask for and its bindings
+	 * decode by. Equal for every reference sharing it (the sharing key names version and fingerprint); it keeps no
+	 * consumer's contract, whose `hostAddress` is that consumer's code (a retired plugin generation's, after a reload).
+	 */
+	readonly #version: VersionData;
 	readonly #host: AnyHost;
-	/** The address its holds name (its host's, as its type's `hostAddress` computed it). */
-	readonly #address: WireAddress;
+	/**
+	 * The address its holds name (its host's, as its type's `hostAddress` computed it); a private retry's placement
+	 * sets it with its path.
+	 */
+	#address: WireAddress;
 	/** Whom its reference acts for: named on route links (`actingFor`). */
 	readonly caller: Caller;
 	/** Its params as L1 checked them, for placing it anew (a private retry after a part past the limits). */
@@ -235,8 +244,9 @@ export class RemoteObject implements Target {
 	#firsts: FirstOutcomes | undefined;
 
 	/**
-	 * Made for its first reference (its getter's `trigger`), on `path`; `unindex` takes it out of its path's sharing
-	 * table (none: a private object, never shared).
+	 * Made for its first reference (its getter's `trigger`) of `contract`, on `path`; `unindex` takes it out of its
+	 * path's sharing table (none: a private object, never shared). It keeps `contract`'s name and current version, not
+	 * the contract.
 	 */
 	constructor(
 		host: AnyHost,
@@ -250,10 +260,11 @@ export class RemoteObject implements Target {
 		unindex?: () => void,
 	) {
 		this.#host = host;
-		this.contract = contract;
-		// One join: a flat string (a template keeps the tree of its concatenations, 96 B per object).
-		this.label = params.key === "" ? contract.name : [contract.name, "(", params.key, ")"].join("");
 		const { name: type } = contract;
+		this.#type = type;
+		this.#version = currentVersion(contract);
+		// One join: a flat string (a template keeps the tree of its concatenations, 96 B per object).
+		this.label = params.key === "" ? type : [type, "(", params.key, ")"].join("");
 		// Its hold is shared work (decision "Shared work"): a root on the host's adapter whatever its first getter's
 		// context, linked to that getter's span when traced; its first hold carries the span's carrier (`#holdTrace`).
 		if (!untraced(host.telemetry)) {
@@ -288,8 +299,8 @@ export class RemoteObject implements Target {
 	 * each hold (a first one, a re-hold): kept, it cost 96 B per object for one message per link.
 	 */
 	get request(): HoldRequest {
-		const { name: type, version, fingerprint } = this.contract;
-		return { type, version, fingerprint, params: jsonPart(this.#params.params), address: this.#address };
+		const { version, fingerprint } = this.#version;
+		return { type: this.#type, version, fingerprint, params: jsonPart(this.#params.params), address: this.#address };
 	}
 
 	/** Over a link the provider decides what each version sees: its state as it is. */
@@ -399,7 +410,7 @@ export class RemoteObject implements Target {
 	/** The followed members its references follow now, as indexes into its version's sorted state members, ascending. */
 	#followsNow(follows: ConsumerFollows): readonly number[] {
 		if (follows.counts.size === 0) return NO_ITEMS;
-		const names = sortedState(currentVersion(this.contract));
+		const names = sortedState(this.#version);
 		const indexes: number[] = [];
 		for (let index = 0; index < names.length; index++) if (follows.counts.has(names[index]!)) indexes.push(index);
 		return indexes;
@@ -414,7 +425,7 @@ export class RemoteObject implements Target {
 		const before = follows.told;
 		const n = ++follows.n;
 		follows.told = now;
-		const names = sortedState(currentVersion(this.contract));
+		const names = sortedState(this.#version);
 		// Both ascending: one merge walk finds the members started and gone, O(both), no search per member.
 		const gone: number[] = [];
 		let at = 0;
@@ -465,7 +476,7 @@ export class RemoteObject implements Target {
 		const unseen = new Map<string, number>();
 		// Indexed once per join: a search of the binding's names per member made a join O(members²).
 		const granted = new Set(bound.names.state);
-		for (const member of currentMembers(this.contract).state.keys()) {
+		for (const member of this.#version.members.state.keys()) {
 			const replica = bound.replicas.get(member);
 			const good = live && granted.has(member) && replica?.start().kind === "value";
 			if (!good) unseen.set(member, replica?.generation ?? 0);
@@ -528,7 +539,7 @@ export class RemoteObject implements Target {
 		this.#held("ended");
 		const attributes = {
 			"chord.host": this.#host.spanHost,
-			type: this.contract.name,
+			type: this.#type,
 			object: capped(this.label),
 			"address.kind": this.#address.kind,
 		};
@@ -583,14 +594,14 @@ export class RemoteObject implements Target {
 		const side = this.#side!;
 		const id = this.#holdId;
 		const data = bound.methods.get(method);
-		if (data === undefined) throw lacking(this.label, this.contract, method, "method");
+		if (data === undefined) throw lacking(this.label, this.#version, method, "method");
 		const index = bound.names.methods.indexOf(method);
 		// Arguments are checked by the provider.
 		const parent = context.telemetry;
 		if (untraced(parent)) return side.call(id, index, data, args, binding, context);
 		const attributes = {
 			"chord.host": this.#host.spanHost,
-			type: this.contract.name,
+			type: this.#type,
 			member: method,
 			object: capped(this.label),
 			"address.kind": this.#address.kind,
@@ -616,7 +627,7 @@ export class RemoteObject implements Target {
 		const bound = this.#bound;
 		if (bound === undefined) throw new ChordError({ code: "not_ready", message: `${this.label}: not bound yet` });
 		const replica = bound.replicas.get(member);
-		if (replica === undefined) throw lacking(this.label, this.contract, member, "state member");
+		if (replica === undefined) throw lacking(this.label, this.#version, member, "state member");
 		return replica;
 	}
 
@@ -631,7 +642,7 @@ export class RemoteObject implements Target {
 		const state = this.#state;
 		if (state.kind === "live") {
 			if (replica !== undefined) return { kind: "live", source: replica, instance: bound };
-			return { kind: "lacking", error: lacking(this.label, this.contract, member, "state member") };
+			return { kind: "lacking", error: lacking(this.label, this.#version, member, "state member") };
 		}
 		// A denial too: its references keep their last values, their calls reject.
 		if (state.kind === "failed") return { kind: "failed", error: state.cause.error, last: replica, instance: bound };
@@ -710,15 +721,18 @@ export class RemoteObject implements Target {
 
 	/**
 	 * Moves `binding` to a private object (never shared) that keeps what this one had for it (its grant, copies of its
-	 * replicas with their counts: its last values and seen members stay its own) and places it anew; the others stay
+	 * replicas with their counts: its last values and seen members stay its own) and places it anew with the binding's
+	 * own contract (its own `hostAddress`: never another reference's, whose code may be retired); the others stay
 	 * here, failed, until they retry. The binding leaves first, so this object ending with its last binding never ends
 	 * it. A placement that throws fails only the private object broken (`hostAddress`, a route that refuses).
 	 */
 	#retryAlone(binding: Binding): void {
 		const { batch, unplaced } = this.#host;
+		// A binding is unreleased while it retries: it has its contract.
+		const { contract } = binding;
 		const own = new RemoteObject(
 			this.#host,
-			this.contract,
+			contract,
 			this.#params,
 			this.#address,
 			this.caller,
@@ -736,21 +750,25 @@ export class RemoteObject implements Target {
 		this.#countFollows(binding, false);
 		binding.transfer(own);
 		if (this.#bindings.size === 0) this.#end(stackless({ code: "released", message: `${this.label}: released` }));
-		own.#place();
+		own.#place(contract);
 	}
 
-	/** Places a private object anew, on its path now (a throwing `hostAddress` or route fails it broken). */
-	#place(): void {
-		let path: Path;
+	/**
+	 * Places a private object anew by `contract` (its one reference's): on the path and with the address of one
+	 * placement now (a throwing `hostAddress` or route fails it broken).
+	 */
+	#place(contract: Contract): void {
+		let placed: { readonly path: Path; readonly address: WireAddress };
 		try {
-			path = this.#host.pathOf(this.contract, this.#params.params, this.caller.principal);
+			placed = this.#host.placementOf(contract, this.#params.params, this.caller.principal);
 		} catch (error) {
-			this.#fail(asChordError(error, this.contract.name));
+			this.#fail(asChordError(error, this.#type));
 			return;
 		}
 		this.#path.detach(this);
-		this.#path = path;
-		path.attach(this);
+		this.#path = placed.path;
+		this.#address = placed.address;
+		placed.path.attach(this);
 	}
 
 	/**
@@ -788,7 +806,7 @@ export class RemoteObject implements Target {
 	 */
 	prepareBound(entry: BoundEntry, link: HostLink): () => void {
 		const granted = this.#grantedFrom(entry);
-		const data = grantedMembers(currentVersion(this.contract), granted);
+		const data = grantedMembers(this.#version, granted);
 		const names = memberOrder(data);
 		// The snapshot by member index, applied in the entry's order (values, then failures); a list and no map of
 		// names, which cost 0.5 KiB per binding with its iteration.
@@ -821,7 +839,7 @@ export class RemoteObject implements Target {
 		}
 		if (added !== names.state.length) {
 			// Only a followed member may be missing (ERNDL-1242: not followed, or no value yet: it starts fresh later).
-			const { followed } = currentVersion(this.contract);
+			const { followed } = this.#version;
 			for (let index = 0; index < names.state.length; index++) {
 				if (snapshots[index] !== undefined) continue;
 				if (!followed.has(names.state[index]!)) throw new Error(`hold ${entry.hold}: the snapshot misses a member`);
@@ -838,14 +856,12 @@ export class RemoteObject implements Target {
 	 * since that set or an earlier one. The consumer asks before it inflates a part.
 	 */
 	takesSnapshot(member: string | undefined, follows: number): boolean {
-		return (
-			member === undefined || !currentVersion(this.contract).followed.has(member) || this.#startsAt(member, follows)
-		);
+		return member === undefined || !this.#version.followed.has(member) || this.#startsAt(member, follows);
 	}
 
 	/** The state member names a `bound` entry's indexes point into: its grants' (the consumer's choice of parts to inflate). */
 	boundNames(entry: BoundEntry): readonly string[] {
-		return memberOrder(grantedMembers(currentVersion(this.contract), this.#grantedFrom(entry))).state;
+		return memberOrder(grantedMembers(this.#version, this.#grantedFrom(entry))).state;
 	}
 
 	/** Whether a state entry's part of member `index` is taken (`takes`) by a live binding; the consumer asks before it inflates. */
@@ -897,7 +913,7 @@ export class RemoteObject implements Target {
 		// The replicas set above are the snapshot's members: the others are no longer granted.
 		previous.forEach((replica, member) => {
 			if (replicas.has(member)) return;
-			replica.vanish(lacking(this.label, this.contract, member, "state member"));
+			replica.vanish(lacking(this.label, this.#version, member, "state member"));
 			replicas.set(member, replica);
 		});
 	}
@@ -909,7 +925,7 @@ export class RemoteObject implements Target {
 	#grantedFrom(entry: BoundEntry): ReadonlySet<string> {
 		const indexes = entry.granted;
 		if (indexes.length === 0) return NO_GRANTS;
-		const version = currentVersion(this.contract);
+		const version = this.#version;
 		const { grants } = version;
 		// The bit set of its indexes while they ascend, as providers send them, into at most 30 grants (a small
 		// integer): other input gets a set of its own in its order.

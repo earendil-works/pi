@@ -5658,3 +5658,24 @@ Refines "One file watcher: changed is what differs from what runs".
   not wait again after its watch ended (it ends with its source); a later routine (a restart, another object) starts
   with a wait of its own, which holds and lets go the same way.
 - (Design §14 "A source with no value yet"; tests: `routines.test.ts`, "on over a followed member (ERNDL-1851)".)
+
+## A shared remote object keeps no consumer's contract (2026-12-15; the owner: retired plugin generations must be collectable after a hot swap, Chord changes blessed for it)
+
+Refines "References share one wire hold".
+
+- **Problem:** a host's references with one sharing key share one remote object, which kept the contract of the
+  reference that made it. Each plugin generation bundles its own copy of a contract, and a copy's `hostAddress` is
+  that generation's code, so its closure keeps the generation's whole module scope. A page holding
+  `pi.preferences.mine(pi.chrome.theme)` across plugin applies kept the first generation of chrome alive for as long
+  as any later generation held the key: after four applies, generations 0 and 4 alive, 1 to 3 collected. A private
+  retry after `too_large/part` also placed with that kept contract, so one reference's retry ran another reference's
+  `hostAddress` (failing with its error when only that one threw).
+- **Rule:** the shared object keeps only the data its key names: its type's name and the contract's current version
+  as data (members, grants, fingerprint; equal across copies by the key's fingerprint), and its label; a lacking
+  member's error takes the version's data, not a contract. A private retry (`#retryAlone`) places with the retrying
+  reference's own contract, its path and the address its hold names from that one placement (another address than
+  the shared object's is used, not dropped); a placement that throws fails only that private object.
+- **Not claimed:** relays forward a downstream hold by address and keep no consumer contract; nothing changes there.
+- **Rejected:** keeping a representative consumer's contract and handing it to a remaining reference whenever one
+  leaves (both deletion paths, `unhold` and the private retry, would have to keep that invariant, and a contract
+  would still be kept that none of the object's uses needs).

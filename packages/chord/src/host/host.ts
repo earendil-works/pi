@@ -1034,10 +1034,10 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	/**
 	 * The commit (slice 7b §3), one batch: the served types become the staged ones (an unchanged plugin's stay as
 	 * they were), the removed plugins' registry providers go and the reloaded ones' are replaced, their facet
-	 * contributions replaced by plugin, every changed registry composed once; a removed type's presence list goes.
-	 * Then each object takes its fate (`#startFates`), host-lifetime objects of new types start, and the publication
-	 * wakes the requests waiting for the names the reload serves. Every step after the batch is contained per item
-	 * (`#containedStep`): the commit stands, so a reload never rejects halfway after it.
+	 * contributions replaced by plugin, every changed served registry composed once; a removed type's presence list
+	 * goes. Then each object takes its fate (`#startFates`), host-lifetime objects of new types start, and the
+	 * publication wakes the requests waiting for the names the reload serves. Every step after the batch is contained
+	 * per item (`#containedStep`): the commit stands, so a reload never rejects halfway after it.
 	 */
 	#commit(plan: ReloadPlan<P>, context: Context): readonly StartedFate[] {
 		const { staged, changed, removed } = plan;
@@ -1800,14 +1800,19 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	}
 
 	/**
-	 * The path a remote reference of `Type` with `params` acting as `principal` goes over now: `ref.retry()` places a
-	 * reference failed for a part past the limits anew (a route may have forgotten its old path). Throws as
-	 * `Destination.reference` does, and `unavailable` for a type placed here now.
+	 * Where a remote reference of `Type` with `params` acting as `principal` goes now, its path and the address its
+	 * holds name, both from one placement: `ref.retry()` places a reference failed for a part past the limits anew
+	 * with its own contract (a route may have forgotten its old path, its `hostAddress` may compute another address).
+	 * Throws as `Destination.reference` does, and `unavailable` for a type placed here now.
 	 */
-	pathOf(Type: Contract, params: ParamsOf<Contract>, principal: Principal | undefined): Path {
+	placementOf(
+		Type: Contract,
+		params: ParamsOf<Contract>,
+		principal: Principal | undefined,
+	): Extract<Placed, { readonly kind: "path" }> {
 		// A retry has no context of its own: its admission checks count on none.
 		const placed = this.#destination.reference(Type, params, principal, BACKGROUND_CONTEXT);
-		if (placed.kind === "path") return placed.path;
+		if (placed.kind === "path") return placed;
 		throw new ChordError({ code: "unavailable", message: `${Type.name} is placed here now` });
 	}
 

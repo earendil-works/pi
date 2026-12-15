@@ -58,6 +58,14 @@ const tracked = {
 	remotes: instancesOf(RemoteObject, "hold"),
 };
 
+/** The contract each remote object was first held for: the object keeps only its version's data, not a contract. */
+const heldFor = new WeakMap<RemoteObject, Contract>();
+const hold = RemoteObject.prototype.hold;
+RemoteObject.prototype.hold = function (this: RemoteObject, binding: Binding) {
+	if (!heldFor.has(this)) heldFor.set(this, binding.contract);
+	hold.call(this, binding);
+};
+
 const Rows = defineTable("ret.rows", {
 	version: 1,
 	columns: { id: int(), group: str(), touched: int() },
@@ -483,7 +491,7 @@ function roundRefs(members: WeakRef<object>[], held: readonly { readonly granted
 
 /** The replicas of a remote object's plain state members (a grantable one is there only when granted). */
 function replicasOf(object: RemoteObject): object[] {
-	const { members, grantable } = currentVersion(object.contract);
+	const { members, grantable } = currentVersion(heldFor.get(object)!);
 	return [...members.state.keys()].filter((name) => !grantable.has(name)).map((name) => object.member(name));
 }
 

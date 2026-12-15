@@ -1556,13 +1556,14 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			const refused = at?.grantable.has(method)
 				? !grantedAt(served.contract, version, this.granted).has(method)
 				: version === served.contract.version;
-			if (at !== undefined && refused) throw lacking(this.#object.label, served.contract, method, "method", at);
+			if (at !== undefined && refused) throw lacking(this.#object.label, at, method, "method");
 			checked = checkArgs(served.provider, method, args, version, context);
 			const call = checked.kind === "call" ? checked.call : undefined;
 			// The provider's own code over this attempt's members (kept since its provider replaces a method): calls
 			// through them run directly, with no admission, argument check or count.
 			handler = call !== undefined ? (callArgs, ctx) => call(callArgs as Value, ctx, this.#extras!.current) : own;
-			if (handler === undefined) throw lacking(this.#object.label, served.contract, method, "method");
+			if (handler === undefined)
+				throw lacking(this.#object.label, currentVersion(served.contract), method, "method");
 		} catch (error) {
 			return Promise.reject(error);
 		}
@@ -1764,7 +1765,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	/** The state member `member`, as Chord follows it; one it lacks fails (`forbidden` when not granted). */
 	member(member: string): DeriveSource {
 		const source = this.#members!.state.get(member);
-		if (source === undefined) throw lacking(this.#object.label, this.#served.contract, member, "state member");
+		if (source === undefined)
+			throw lacking(this.#object.label, currentVersion(this.#served.contract), member, "state member");
 		return source;
 	}
 
