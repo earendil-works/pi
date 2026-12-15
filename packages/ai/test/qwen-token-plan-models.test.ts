@@ -71,8 +71,10 @@ const INDIVIDUAL_TEXT_MODELS = [
 	"deepseek-v4-pro-0813",
 	"deepseek-v4.1-flash",
 	"deepseek-v4.1-flash-1017",
+	"deepseek-v4.1-flash-1214",
 	"glm-5.2",
 	"glm-5.3",
+	"glm-5.4",
 	"qwen3.6-flash",
 	"qwen3.7-max",
 	"qwen3.7-plus",
@@ -115,17 +117,39 @@ const QWEN_THINKING_MODEL_CASES: QwenTokenPlanModelCase[] = [
 const QWEN_REASONING_EFFORT_MODELS = ["deepseek-v4-pro", "glm-5.1", "glm-5.2"] as const;
 const QWEN38_MODELS = ["qwen3.8-flash", "qwen3.8-max"] as const;
 // Alibaba's DeepSeek API docs list low only for these (models.dev #14664); the undated deepseek-v4-pro stays without it.
-const LOW_EFFORT_MODEL_IDS = new Set(["deepseek-v4-flash-0731", "deepseek-v4-pro-0813", "glm-5.3"]);
+const LOW_EFFORT_MODEL_IDS = new Set([
+	"deepseek-v4-flash-0731",
+	"deepseek-v4-pro-0813",
+	"deepseek-v4.1-flash-1214",
+	"glm-5.3",
+	"glm-5.4",
+]);
 
 const QWEN_REASONING_EFFORT_MODEL_CASES: QwenTokenPlanModelCase[] = [
 	...(["qwen-token-plan", "qwen-token-plan-cn"] as const).flatMap((provider) =>
 		QWEN_REASONING_EFFORT_MODELS.map((modelId) => ({ provider, modelId })),
 	),
-	...["deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "glm-5.2", "glm-5.3"].map((modelId) => ({
+	...[
+		"deepseek-v4-flash-0731",
+		"deepseek-v4-pro",
+		"deepseek-v4-pro-0813",
+		"deepseek-v4.1-flash-1214",
+		"glm-5.2",
+		"glm-5.3",
+		"glm-5.4",
+	].map((modelId) => ({
 		provider: "qwen-token-plan-individual" as const,
 		modelId,
 	})),
-	...["deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "glm-5.2", "glm-5.3"].map((modelId) => ({
+	...[
+		"deepseek-v4-flash-0731",
+		"deepseek-v4-pro",
+		"deepseek-v4-pro-0813",
+		"deepseek-v4.1-flash-1214",
+		"glm-5.2",
+		"glm-5.3",
+		"glm-5.4",
+	].map((modelId) => ({
 		provider: "qwen-token-plan-individual-cn" as const,
 		modelId,
 	})),
@@ -364,7 +388,7 @@ describe("Qwen Token Plan models", () => {
 	});
 
 	// #12996: models.dev lists no thinking toggle for these, so off stays unavailable.
-	it.each(["glm-5.2", "glm-5.3"])("keeps thinking on for qwen-token-plan-individual/%s", (modelId) => {
+	it.each(["glm-5.2", "glm-5.3", "glm-5.4"])("keeps thinking on for qwen-token-plan-individual/%s", (modelId) => {
 		expect(getSupportedThinkingLevels(getQwenModel("qwen-token-plan-individual", modelId))).not.toContain("off");
 	});
 
