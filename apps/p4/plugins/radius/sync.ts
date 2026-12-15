@@ -45,6 +45,7 @@ import {
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { problemOf, radiusError } from "./problems.ts";
+import { Queue } from "./queue.ts";
 import { RadiusApi } from "./radius-api.ts";
 
 /**
@@ -207,7 +208,8 @@ class MachineSync {
 	#round = new AbortController();
 	/** Settled once the pass that starts next ran. */
 	#next = nextPass();
-	#line: Promise<unknown> = Promise.resolve();
+	// Passes and adds, one at a time.
+	readonly #line = new Queue();
 
 	constructor(parts: SyncParts) {
 		this.#parts = parts;
@@ -249,7 +251,7 @@ class MachineSync {
 
 	/** Makes machine `server`, listed now, in Pi unless a thing of it is there: one deleted by hand comes back. */
 	add(server: string, context: Ctx<P4Principal>): Promise<void> {
-		return this.#inLine(async () => {
+		return this.#line.run(async () => {
 			const now = this.#parts.access.value;
 			if (now === undefined) throw radiusError(messages.message("notSignedIn"), "");
 			const listed = await this.#parts.api.list(context);
@@ -295,7 +297,7 @@ class MachineSync {
 
 	/** One pass: the listing, then Pi following it while the sync is on. */
 	#pass(context: Ctx<P4Principal>): Promise<void> {
-		return this.#inLine(async () => {
+		return this.#line.run(async () => {
 			const now = this.#parts.access.value;
 			if (now === undefined) return this.#parts.listing.set(NOT_LISTED);
 			const machines = await this.#list(now, context);
@@ -396,13 +398,6 @@ class MachineSync {
 		const { machines } = this.#parts.synced.value;
 		// `server` may be Radius's or a caller's text: an inherited property is no entry.
 		return Object.hasOwn(machines, server) ? machines[server] : undefined;
-	}
-
-	/** Runs `fn` after every earlier pass and add settled. */
-	#inLine<T>(fn: () => Promise<T>): Promise<T> {
-		const run = this.#line.then(fn, fn);
-		this.#line = run.catch(() => undefined);
-		return run;
 	}
 }
 

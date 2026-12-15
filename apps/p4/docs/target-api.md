@@ -190,7 +190,7 @@ The contracts' names (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `setPromptCache`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `setPromptCache`, `settleStored`, `StoredCredential`, `usableModels` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRefreshedRow`, `ModelsRefreshedRowProps`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultRecovery`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `Sealed`, `secretError`, `Secrets`, `valueDamaged`, `valueUnavailable`, `VaultBackend`, `VaultBackends`, `withSecret` |  | `RecoveryKeyRow` |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -2059,8 +2059,9 @@ reloads. **Version 3 of the interface** (`ModelProviderV3`) adds `modelsRefreshe
 `{ kind: "none" }` for models without a live catalog, whose Settings part shows no row and no Refresh; `{ kind: "never"
 }`, shown "Not yet"; `{ kind: "refreshed", at }`), and `refreshModels({})` under Manage (a refresh now, whatever the last
 one's time; refused for models without a live catalog, and with its words when the refresh fails): version 2's holders
-get neither. The built-in kinds implement it (version 6), as `pi.radius.models` (version 3) and the test kind
-`pi.test-model-provider.faux` (version 2) do, both `none`. **Version 4 of the interface** (`ModelProviderV4`) adds the
+get neither. The built-in kinds implement it (version 6), as `pi.radius.models` (version 3: the gateway's list, `none`
+while the Pi has no usable Radius sign-in, section 15) and the test kind `pi.test-model-provider.faux` (version 2,
+`none`) do. **Version 4 of the interface** (`ModelProviderV4`) adds the
 prompt cache settings, `promptCache`, plain (`PromptCache { retention: "short" | "long", warm }`, pi's defaults
 `DEFAULT_PROMPT_CACHE` `{ retention: "short", warm: true }` until changed), and `setPromptCache({ retention?, warm? })`
 under Manage (the fields given, the others kept; answers the settings committed): version 3's holders get neither.
@@ -2151,7 +2152,11 @@ definitions; a kind gives its `models` list over an ordered member of its own, `
 Rows = acmePlugin.local("model-rows", { version: 1, params: {}, members: { rows: ModelRows } })`, served as `{ rows:
 modelRows(self, models) }`, and the kind's `models: self.list("models", self.get(Rows, {}).rows).value` (Chord reads an
 ordered member only through a reference). A kind's Settings part shows its models with `ModelsRow { models, providerName }` (`/v1/web/providers`,
-"Models 16 ›" opening the list in a sheet). The Radius plugin's credential and `RadiusModels` use them (section 15).
+"Models 16 ›" opening the list in a sheet), and when they were last refreshed with `ModelsRefreshedRow { refreshedAt,
+refresh? }` ("Models last refreshed" with Refresh for Manage, `refresh` its `run` and `pending`; nothing for `none`;
+the part runs the refresh in an action of its own and shows its failure where it says). `usableModels(models, source)`
+(`/v1/server/providers`) is the check a catalog's models pass (each one p4 can use, each id once). The Radius plugin's
+credential and `RadiusModels` use them (section 15).
 
 **External sign-ins** (`pi.auth`). MCP, Providers and Radius contribute flows and own their grants. Auth keeps pending
 attempts and unadopted credentials in memory; it does not make Things or grant access to Pi. A kind's sign-in is its
@@ -4655,18 +4660,46 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   or a loopback `http:`, else Radius's own). `P4_MODEL_CATALOG` names, by the same rule, where the server fetches live
   model catalogs (`ServerRuntime.modelCatalogOrigin`, pi.dev otherwise; a bad value is reported, naming the variable,
   and turns them off instead of stopping the server). A credential is bound to the gateway that issued it: pi-ai refuses a
-  different one before request auth, credential refresh or catalog refresh. A non-default gateway lists no models
-  until [ERNDL-1730 Live model catalogs](https://linear.app/earendil/issue/ERNDL-1730).
+  different one before request auth, credential refresh or catalog refresh. A non-default gateway lists Radius's models
+  once its `/v1/config` answered (below: pi-ai ships Radius's models for Radius's own gateway only).
   The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow by device code, held with
   `CredentialSignIns.hold`) and `radius-logout`. Signing in on the page or signing out ends a pending command sign-in.
 - **Add Radius models to Pi** (`models`, `setModels`, on by default) keeps one thing of Radius's models in Pi
-  (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV4`, version 4: version 1 implements `ModelProviderV1`, version 2 `ModelProviderV2`, version 3 `ModelProviderV3`; its models have no live catalog, `modelsRefreshedAt` `none` and `refreshModels` refused; its prompt cache settings a thing value; no make),
-  named "Radius", made by the plugin in Global at sign-in with the key `models`. It owns no secret: `models` lists pi-ai's
-  Radius models (`providerType` `radius`, OAuth) while the Pi is signed in, none otherwise (`info.catalog` failed while
-  pi-ai's Radius provider can't be read, tried again at the sign-in's next change); Use's `authorize` gives the
+  (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV4`, version 4: version 1
+  implements `ModelProviderV1`, version 2 `ModelProviderV2`, version 3 `ModelProviderV3`; its prompt cache settings a
+  thing value; no make),
+  named "Radius", made by the plugin in Global at sign-in with the key `models`. It owns no secret: `models` lists
+  Radius's models (`providerType` `radius`, OAuth) while the Pi is signed in, none otherwise (`info.catalog` failed while
+  pi-ai's Radius provider can't be read, tried again a quarter of an hour later); Use's `authorize` gives the
   global sign-in's fresh, verified bearer; `signInAgain` is refused (sign in under Global → Radius). Its worker request
-  code is pi-ai's Radius provider (`ModelProviderCode`), its models' definitions the plugin's `ModelDefinitions` entry.
-  Its Settings shows its models and "Open Global → Radius" instead of Sign in again. It can be moved and shared as
+  code is pi-ai's Radius provider (`ModelProviderCode`), its models' definitions the plugin's `ModelDefinitions` entry,
+  both from the list shown (the gateway's `baseUrl` in each definition).
+  **The list** is the gateway's for the sign-in's organization (`RadiusModelsOffered`, `radius-models.ts`, over
+  `GatewayModels`, `gateway-models.ts`): pi-ai's Radius provider's `refreshModels` (the gateway's `/v1/config`), run
+  through a private pi-ai `Models` whose `ModelsStore` is the sign-in's row and whose credential is the sign-in's fresh
+  bearer from `RadiusAccountSignIn.token`, handed to pi-ai as an API key (the bearer's rotation stays the plugin's); a
+  fresh pi-ai provider per run, as pi-ai's keeps its last list in memory. Until the sign-in has a list, pi-ai's shipped
+  Radius list (none off Radius's own gateway). The lists are a table of the plugin's own (`models-lists`,
+  `models-lists.ts`, owned by `RadiusModelsOffered`, keyed by the sign-in's `signIn`, holding pi-ai's
+  `ModelsStoreEntry`; a list is saved only when every model passes `usableModels`, else the check fails, nothing
+  saved), not a column of the credential's row: the Radius thing, the credential and the models are
+  three objects. Only the current sign-in's row is shown; the others are deleted when the sign-in changes and as the
+  object opens (also a start signed out), and a run's writes land only under the sign-in it started with (a sign-in
+  again, a sign-out or the object's end aborts it). The saved list is restored as the object opens (a restart shows
+  it, offline too); while the object is held the gateway is checked at sign-in, then every four hours (a saved list
+  older than four hours is checked as it activates, a newer one at its four-hour mark), only while the Pi's sign-in is
+  usable (the timer waits while it must sign in again, the list kept); a check has 30 s, its save included (one cut
+  off during its save can leave the saved list newer than the one shown until the next check, Refresh or restart); a
+  failed check is tried again after a quarter of an hour, the list kept and the failure reported (`radius: Radius's
+  models were not refreshed`, the gateway's answer with the bearer redacted). `modelsRefreshedAt` is when the
+  gateway's list was last fetched (`never` until then), `none` while the Pi has no usable sign-in (signed out, or
+  asked to sign in again for any reason); `refreshModels` (Manage)
+  fetches it now and runs to its end whether or not its caller still waits; it is refused without a usable sign-in
+  (`notSignedIn`), with the gateway's words when it fails (the providers plugin's `refreshFailed`), and when the
+  sign-in changed meanwhile (`signedInAgain`).
+  Its Settings shows its models, "Models last refreshed" with Refresh for Manage (`ModelsRefreshedRow`; neither without
+  a usable sign-in), its
+  prompt cache settings, and "Open Global → Radius" instead of Sign in again. It can be moved and shared as
   usual. While signed out it stays but offers no models or auth. Turning the switch off removes only this provider (a
   removal the things layer refuses, its place archived, leaves it and the switch on, the call failing with the reason;
   one that didn't finish is done by the next pass); deleting it by hand turns the switch off. Turning it back on

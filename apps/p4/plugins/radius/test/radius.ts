@@ -8,7 +8,8 @@
 // does: 401 for another bearer, 404 for a machine it doesn't list, 503 for one offline; every refusal's body echoes the
 // request's Authorization (as a careless gateway might), and the bearer is a sentinel, so a case finds it wherever it
 // leaks. A listing can be broken or down, the bearer refused, and open channels dropped. What the cases check is kept:
-// the heads it saw, the channels open, the enrollments and listings asked for.
+// the heads it saw, the channels open, the enrollments and listings asked for. Its `/v1/config` lists the organization's
+// models (`models`, `radius-chat` until a case changes them) at its own base URL; it can be down or held.
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -38,12 +39,46 @@ export type StandInMachine = {
 	agent?: ScriptedAgent;
 };
 
+/** A chat model as the gateway's `/v1/config` lists it. */
+export type GatewayModel = {
+	id: string;
+	name: string;
+	reasoning: boolean;
+	input: ("text" | "image")[];
+	cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+	contextWindow: number;
+	maxTokens: number;
+};
+
+/** A chat model of the organization named `id`. */
+export function gatewayModel(id: string): GatewayModel {
+	return {
+		id,
+		name: id,
+		reasoning: false,
+		input: ["text"],
+		cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+		contextWindow: 100_000,
+		maxTokens: 8_000,
+	};
+}
+
 /** The stand-in: its gateway, its machines (change them freely), what it saw, and its end. */
 export type StandInRadius = {
 	readonly gateway: string;
 	/** The sign-in side. */
 	readonly oauth: StandInOAuth;
 	readonly machines: StandInMachine[];
+	/** The models `/v1/config` lists now (change them freely). */
+	models: GatewayModel[];
+	/** The base URL `/v1/config` gives the models. */
+	readonly baseUrl: string;
+	/** Whether `/v1/config` fails (500, its body echoing the request's Authorization, as a careless gateway might). */
+	configDown: boolean;
+	/** How many `/v1/config` requests came. */
+	configs(): number;
+	/** Holds the next `/v1/config` answer (made when it is asked) until the function answered is called. */
+	holdConfig(): () => void;
 	/** The heads the channels sent, in order. */
 	readonly heads: unknown[];
 	/** The enrollments asked for (their bodies). */
@@ -78,6 +113,8 @@ export async function startRadius(): Promise<StandInRadius> {
 	const children = new Set<ChildProcessWithoutNullStreams>();
 	let broken: { body: unknown } | undefined;
 	let held: PromiseWithResolvers<void> | undefined;
+	let heldConfig: PromiseWithResolvers<void> | undefined;
+	let configs = 0;
 	let open = 0;
 	let listings = 0;
 	let gateway = "";
@@ -98,6 +135,16 @@ export async function startRadius(): Promise<StandInRadius> {
 			return answer(response, 401, { error: echo });
 		}
 		const url = new URL(request.url ?? "/", "http://radius");
+		if (request.method === "GET" && url.pathname === "/v1/config") {
+			configs++;
+			if (stand.configDown) return answer(response, 500, { error: echo });
+			const config = { baseUrl: stand.baseUrl, models: stand.models };
+			const hold = heldConfig;
+			heldConfig = undefined;
+			if (hold === undefined) return answer(response, 200, config);
+			void hold.promise.then(() => answer(response, 200, config));
+			return;
+		}
 		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "env") {
 			listings++;
 			if (stand.listingDown) return answer(response, 500, { error: echo });
@@ -203,6 +250,15 @@ export async function startRadius(): Promise<StandInRadius> {
 		gateway,
 		oauth,
 		machines,
+		models: [gatewayModel("radius-chat")],
+		baseUrl: `${gateway}/v1`,
+		configDown: false,
+		configs: () => configs,
+		holdConfig: () => {
+			const hold = Promise.withResolvers<void>();
+			heldConfig = hold;
+			return () => hold.resolve();
+		},
 		heads,
 		enrollments,
 		open: () => open,

@@ -4,13 +4,14 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4 } from "./contract.ts";
-import { ModelPicker, ModelsRow, PromptCacheSettings } from "./contract.web.ts";
+import { ModelPicker, ModelsRefreshedRow, ModelsRow, PromptCacheSettings } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { modelMentionPage } from "./model-mention-web.ts";
 import { ModelPickerView } from "./model-picker.tsx";
 import {
 	ModelProviderStatus,
+	ModelsRefreshedRowView,
 	ModelsRowView,
 	modelProviderSettings,
 	SETTINGS_READ,
@@ -45,6 +46,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(Components, [
 		componentOf(ModelPicker, ModelPickerView),
 		componentOf(ModelsRow, ModelsRowView),
+		componentOf(ModelsRefreshedRow, ModelsRefreshedRowView),
 		componentOf(PromptCacheSettings, PromptCacheSettingsView),
 	]);
 	modelMentionPage(self);

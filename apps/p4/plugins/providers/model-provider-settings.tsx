@@ -1,7 +1,8 @@
 // A built-in model provider kind's Settings part: its models, their last refresh, its status, Refresh, Sign in again,
 // and its prompt cache settings (shown where its models have prompt cache tiers). Refresh, Sign in again and the
 // prompt cache settings' changes only with Manage, never where the part is shown read-only. "Models 16 ›" with its sheet
-// (`ModelsRow`) is also any model provider kind's (`/v1/web/providers`).
+// (`ModelsRow`) and "Models last refreshed" with Refresh (`ModelsRefreshedRow`) are also any model provider kind's
+// (`/v1/web/providers`).
 
 import { Button, Search, Stack, Text } from "@earendil-works/elanor-react";
 import type { FlowName } from "@earendil-works/p4/v1/auth";
@@ -21,7 +22,7 @@ import {
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import { type ComponentType, useMemo, useState } from "react";
 import type { ModelInfo } from "./contract.ts";
-import type { ModelsRowProps } from "./contract.web.ts";
+import type { ModelsRefreshedRowProps, ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import type { BuiltInModelProvider } from "./own.ts";
@@ -106,38 +107,20 @@ function ModelProviderSettings({
 	const again = manage?.signInAgain;
 	// Its own action: a refresh out never makes Sign in again busy, nor the other way round.
 	const refreshing = useAction(manage);
-	// `none`: models without a live catalog (Radius's, say): nothing refreshed, nothing to refresh.
+	// `none`: models without a live catalog: nothing refreshed, nothing to refresh.
 	const refresh = refreshed.kind === "none" ? undefined : manage?.refreshModels;
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
 				<ModelsRowView models={models.rows} providerName={info.providerName} />
-				{refreshed.kind === "none" ? null : (
-					// The time and, for Manage, the Refresh beside it: one row.
-					<ValueRow
-						control={
-							<>
-								<span className={styles.refreshed}>
-									{refreshed.kind === "never" ? t("notRefreshedYet") : t("refreshedAt", refreshed.at)}
-								</span>
-								{refresh === undefined ? null : (
-									<Button
-										data-providers-refresh-models=""
-										disabled={refreshing.pending}
-										hierarchy="secondary"
-										onClick={() => void refreshing.run((ctx) => refresh({}, ctx))}
-									>
-										{t("refreshModels")}
-									</Button>
-								)}
-							</>
-						}
-						data={{
-							"data-providers-models-refreshed": refreshed.kind === "never" ? "never" : String(refreshed.at),
-						}}
-						label={t("modelsRefreshedLabel")}
-					/>
-				)}
+				<ModelsRefreshedRowView
+					refresh={
+						refresh === undefined
+							? undefined
+							: { run: () => void refreshing.run((ctx) => refresh({}, ctx)), pending: refreshing.pending }
+					}
+					refreshedAt={refreshed}
+				/>
 				{again === undefined ? null : (
 					<ActionRow
 						data={{ "data-providers-sign-in-again": "" }}
@@ -165,6 +148,38 @@ function ModelProviderSettings({
 			) : null}
 			<ErrorLine text={refreshing.error} />
 		</Stack>
+	);
+}
+
+/** "Models last refreshed" with Refresh beside it: see `ModelsRefreshedRow`. */
+export function ModelsRefreshedRowView({ refreshedAt, refresh }: ModelsRefreshedRowProps) {
+	const { t } = useMessages(messages);
+	if (refreshedAt.kind === "none") return null;
+	return (
+		// The time and, for Manage, the Refresh beside it: one row.
+		<ValueRow
+			control={
+				<>
+					<span className={styles.refreshed}>
+						{refreshedAt.kind === "never" ? t("notRefreshedYet") : t("refreshedAt", refreshedAt.at)}
+					</span>
+					{refresh === undefined ? null : (
+						<Button
+							data-providers-refresh-models=""
+							disabled={refresh.pending}
+							hierarchy="secondary"
+							onClick={refresh.run}
+						>
+							{t("refreshModels")}
+						</Button>
+					)}
+				</>
+			}
+			data={{
+				"data-providers-models-refreshed": refreshedAt.kind === "never" ? "never" : String(refreshedAt.at),
+			}}
+			label={t("modelsRefreshedLabel")}
+		/>
 	);
 }
 

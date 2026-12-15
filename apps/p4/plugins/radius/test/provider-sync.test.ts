@@ -4,7 +4,6 @@
 // and a store whose version 1 kept a `pi.providers.radius` provider over the sign-in (made, or its make interrupted).
 
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
@@ -41,7 +40,6 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { signInRadius, vaultSeeded } from "../../../test/radius-stand-in.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusModels } from "../contract.ts";
@@ -53,25 +51,6 @@ import { MODELS_KEY, ProviderSync } from "../provider-sync.ts";
 import { RadiusModelsOffered } from "../radius-models.ts";
 import { BEARER, startRadius } from "./radius.ts";
 import { accessUntil, type RadiusWorld, radiusWorld } from "./radius-world.ts";
-
-// pi-ai ships Radius's models for Radius's own gateway only: at the stand-in's, its Radius provider lists these.
-(globalThis as { radiusTestModels?: unknown }).radiusTestModels = fauxProvider({
-	provider: "radius",
-	models: [{ id: "radius-chat" }],
-}).provider.getModels();
-registerHooks({
-	resolve(specifier, hookContext, next) {
-		if (specifier !== "@earendil-works/pi-ai/providers/radius" || hookContext.parentURL?.startsWith("data:"))
-			return next(specifier, hookContext);
-		const real = JSON.stringify(next(specifier, hookContext).url);
-		const source = `import { radiusProvider as real } from ${real};
-export function radiusProvider(options) {
-	const provider = real(options);
-	return { ...provider, getModels: () => globalThis.radiusTestModels };
-}`;
-		return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
-	},
-});
 
 /** pi-ai's Radius model provider kind (the providers plugin's): a Radius login, with a sign-in of its own. */
 const RadiusLogin = builtInKindOf(RADIUS_PROVIDER)!;
@@ -128,10 +107,10 @@ describe("Radius's models in Pi", () => {
 			assert.equal(ref.info.value.status, "signedIn");
 			assert.equal(ref.info.value.method, "oauth");
 			const models = await ref.models.watch(ctx);
-			assert.deepEqual(
-				models.value.rows.map(({ model }) => model),
-				["radius-chat"],
-				"Radius's models offered",
+			await until(
+				ref.models,
+				(now) => now.rows.some(({ model }) => model === "radius-chat"),
+				within("the gateway's models offered", ctx),
 			);
 			const definitions = (await w.t.host.registry(ModelDefinitions, ctx)).value.get(RadiusModels.name)!.value;
 			assert.equal(

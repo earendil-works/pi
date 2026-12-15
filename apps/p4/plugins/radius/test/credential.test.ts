@@ -1,17 +1,19 @@
 // The Pi's own Radius credential (`credential.ts`) on the real server against the stand-in Radius: a start keeps only
 // the selected credential's secret (a replacement a stop interrupted left another), and pi-ai's Radius provider is made
-// once for the object, not for every bearer read. Sign-in, refresh, identity and sign-out: `server.test.ts`.
+// once for the object, not for every bearer read (Radius's models make their own per run of their list). Sign-in,
+// refresh, identity and sign-out: `server.test.ts`.
 
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type ThingId, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import type { TestServer } from "@earendil-works/p4/v1/testing";
+import { type TestServer, within } from "@earendil-works/p4/v1/testing";
 import { RadiusAccount } from "../contract.ts";
+import { RadiusModelsOffered } from "../radius-models.ts";
 import { accessUntil, type RadiusWorld, radiusWorld } from "./radius-world.ts";
 
 // Counts the Radius providers pi-ai's factory makes (the module itself, at the server's lazy import).
@@ -82,6 +84,9 @@ describe("the Pi's Radius credential", () => {
 		const access = await w.signIn();
 		// The machines' sync reads bearers too.
 		await w.managing((account, ctx) => account.setSync({ on: false }, ctx));
+		// Radius's models make one per run of their list (`gateway-models.ts`): their sign-in's check ends first.
+		const offered = await w.t.host.get(RadiusModelsOffered, {}, context);
+		await until(offered.refreshedAt, ({ kind }) => kind === "refreshed", within("the models' first check", context));
 		await access.token(context);
 		const before = made.radiusProvidersMade ?? 0;
 		for (let read = 0; read < 5; read++) await access.token(context);

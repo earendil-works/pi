@@ -1,18 +1,22 @@
 // Radius's models in Pi on their Settings face (`models-settings.tsx`, page stand-ins): signed in through Global →
 // Radius, their models, and "Open Global → Radius" instead of a sign-in of their own, even with Manage on the provider;
 // the row only for a reader let in on the Radius thing; why its models can't be listed while so; the status while
-// Global → Radius needs a sign-in; and its prompt cache settings, changed with Manage.
+// Global → Radius needs a sign-in; when the gateway's list was last fetched, live, with Refresh for Manage only, and a
+// refused Refresh saying why under the list; neither while the Pi has no usable sign-in; and its prompt cache settings,
+// changed with Manage.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, Pi, PluginError } from "@earendil-works/p4/v1";
 import {
 	DEFAULT_PROMPT_CACHE,
 	type ModelInfo,
 	type ModelProviderInfo,
 	ModelProviderPromptCache,
+	type ModelsRefreshedAt,
 	type PromptCacheTier,
 	type ProviderTypeId,
+	messages as providersMessages,
 } from "@earendil-works/p4/v1/providers";
 import { ModelRows } from "@earendil-works/p4/v1/server/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -70,55 +74,79 @@ function Provider() {
 	);
 }
 
-describe("Radius's models' Settings face", () => {
-	let page: PageStandIns;
-	let info: ReturnType<typeof standInValue<ModelProviderInfo>>;
-	const rows = standInRows("radius-models", ModelRows, MODELS);
+/** The gateway's list not fetched yet. */
+const NOT_YET: ModelsRefreshedAt = { kind: "never" };
 
-	beforeEach(async () => {
-		info = standInValue<ModelProviderInfo>(SIGNED_IN);
-		rows.set(MODELS);
-		page = await pageStandIns(
-			{
-				tree: {
-					workspace: pi,
-					kind: Pi.name,
-					name: "Root",
-					things: [
-						{ thing: account, kind: RadiusAccount.name, name: "Radius", ticks: ["manage"] },
-						{ thing: models, kind: RadiusModels.name, name: "Radius", ticks: ["manage", "read"] },
-					],
-				},
-				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
-				facets: [{ name: "radius", facet: radiusWeb }],
-				serve: [
-					rows,
-					{
-						// The tiers the server reads from Radius's models (Claude's): the prompt cache rows show.
-						serve: (host) =>
-							host.serve(ModelProviderPromptCache, () => ({ tiers: constant(TIERS) }), {
-								admit: () => constant(allow({})),
-							}),
-					},
-					standIn(RadiusModels, ({ self, answer }) => ({
-						info: info.watch(self),
-						models: rows.list(self, "models").value,
-						modelsRefreshedAt: constant({ kind: "none" as const }),
-						authorize: (args, ctx) => answer("authorize", args, ctx),
-						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
-						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
-						promptCache: constant(DEFAULT_PROMPT_CACHE),
-						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
-					})),
+let page: PageStandIns;
+let info: ReturnType<typeof standInValue<ModelProviderInfo>>;
+/** When the gateway's list was last fetched. */
+const refreshedAt = standInValue<ModelsRefreshedAt>(NOT_YET);
+/** What `refreshModels` answers: `null`, or refused as the server refuses a Refresh that failed. */
+let refreshes: "ok" | "refused" = "ok";
+const rows = standInRows("radius-models", ModelRows, MODELS);
+
+/** The page, its reader holding `ticks` on Radius's models (Manage on the Radius thing). */
+async function opened(ticks: readonly string[]): Promise<PageStandIns> {
+	return pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: Pi.name,
+				name: "Root",
+				things: [
+					{ thing: account, kind: RadiusAccount.name, name: "Radius", ticks: ["manage"] },
+					{ thing: models, kind: RadiusModels.name, name: "Radius", ticks },
 				],
-				answers: ({ method }) =>
-					method === "setPromptCache" ? { ...DEFAULT_PROMPT_CACHE, warm: false } : undefined,
 			},
-			context,
-		);
-	});
+			builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
+			facets: [{ name: "radius", facet: radiusWeb }],
+			serve: [
+				rows,
+				{
+					// The tiers the server reads from Radius's models (Claude's): the prompt cache rows show.
+					serve: (host) =>
+						host.serve(ModelProviderPromptCache, () => ({ tiers: constant(TIERS) }), {
+							admit: () => constant(allow({})),
+						}),
+				},
+				standIn(RadiusModels, ({ self, answer }) => ({
+					info: info.watch(self),
+					models: rows.list(self, "models").value,
+					modelsRefreshedAt: refreshedAt.watch(self),
+					authorize: (args, ctx) => answer("authorize", args, ctx),
+					signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
+					refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
+					promptCache: constant(DEFAULT_PROMPT_CACHE),
+					setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
+				})),
+			],
+			answers: ({ method }) => {
+				if (method === "setPromptCache") return { ...DEFAULT_PROMPT_CACHE, warm: false };
+				if (method !== "refreshModels") return undefined;
+				if (refreshes === "ok") return null;
+				throw new PluginError("pi.radius.problem", "radius: refreshFailed: 503", {
+					message: providersMessages.message("refreshFailed"),
+					details: "503",
+				});
+			},
+		},
+		context,
+	);
+}
 
-	afterEach(() => page.close(context));
+beforeEach(() => {
+	info = standInValue<ModelProviderInfo>(SIGNED_IN);
+	rows.set(MODELS);
+	refreshedAt.set(NOT_YET);
+	refreshes = "ok";
+});
+
+afterEach(() => page.close(context));
+
+describe("Radius's models' Settings face", () => {
+	beforeEach(async () => {
+		page = await opened(["manage", "read"]);
+	});
 
 	it("opens Global → Radius instead of offering a sign-in, even with Manage on the provider", async () => {
 		page.render(<Provider />);
@@ -174,6 +202,55 @@ describe("Radius's models' Settings face", () => {
 				[["setPromptCache", { warm: false }]],
 			),
 		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("when Radius's models were last refreshed", () => {
+	/** The refresh time's row's value now. */
+	const refreshed = () => document.querySelector("[data-providers-models-refreshed]")?.textContent ?? "";
+
+	it("says the gateway's list wasn't fetched yet, then when it was, live, with no Refresh without Manage", async () => {
+		page = await opened(["read"]);
+		page.render(<Provider />);
+		await waitFor(() => assert.match(refreshed(), /Models last refreshedNot yet/u));
+		refreshedAt.set({ kind: "refreshed", at: ids.epochMs(Date.parse("2026-12-14T13:03:00Z")) });
+		await waitFor(() => assert.match(refreshed(), /Models last refreshed.*2026/u));
+		assert.ok(page.screen.queryByText("Refresh") === null, "no Refresh without Manage");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("refreshes with Manage", async () => {
+		page = await opened(["manage", "read"]);
+		page.render(<Provider />);
+		await page.user.click(await page.screen.findByText("Refresh"));
+		await waitFor(() =>
+			assert.deepEqual(
+				page.log.calls.map(({ method }) => method),
+				["refreshModels"],
+			),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows neither the time nor Refresh while the Pi has no usable sign-in", async () => {
+		page = await opened(["manage", "read"]);
+		page.render(<Provider />);
+		await page.screen.findByText("Refresh");
+		info.set({ ...SIGNED_IN, status: "signInAgain" });
+		refreshedAt.set({ kind: "none" });
+		await page.screen.findByText("Global → Radius needs a sign-in");
+		await waitFor(() => assert.ok(page.screen.queryByText("Models last refreshed") === null, "no time"));
+		assert.ok(page.screen.queryByText("Refresh") === null, "no Refresh");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says why under the list when a Refresh is refused", async () => {
+		refreshes = "refused";
+		page = await opened(["manage", "read"]);
+		page.render(<Provider />);
+		await page.user.click(await page.screen.findByText("Refresh"));
+		await page.screen.findByText("Couldn't refresh the models. Try again later.");
 		assert.deepEqual(page.errors, []);
 	});
 });

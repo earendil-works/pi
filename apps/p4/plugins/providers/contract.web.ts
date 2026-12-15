@@ -10,6 +10,7 @@ import { type Ref as ReactRef, useMemo, useState } from "react";
 import {
 	type ListedProvider,
 	type ModelInfo,
+	type ModelsRefreshedAt,
 	type PromptCache,
 	type PromptCacheChange,
 	type ProviderId,
@@ -88,6 +89,23 @@ export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly p
  * list in a sheet (searched by name when it is long). A row: placed in a `RowList`; any model provider kind's.
  */
 export const ModelsRow = providersWeb.component<ModelsRowProps>("models-row");
+
+/**
+ * What `ModelsRefreshedRow` takes: when a model provider's models were last refreshed (its `modelsRefreshedAt`), and
+ * its Refresh for a reader with Manage (none: no button): `run` starts a refresh, `pending` while one is out. The
+ * caller runs the refresh in an action of its own and shows its failure where its part says.
+ */
+export type ModelsRefreshedRowProps = {
+	readonly refreshedAt: ModelsRefreshedAt;
+	readonly refresh?: { readonly run: () => void; readonly pending: boolean };
+};
+
+/**
+ * When a model provider's models were last refreshed, as the built-in kinds show it: one row, "Models last refreshed
+ * Dec 14, 2026, 2:03 PM" (or "Not yet") with Refresh beside it; nothing for models without a live catalog (`none`). A
+ * row: placed in a `RowList`; any model provider kind's.
+ */
+export const ModelsRefreshedRow = providersWeb.component<ModelsRefreshedRowProps>("models-refreshed-row");
 
 /**
  * What `PromptCacheSettings` takes: the model provider (its thing's id), its prompt cache settings, and its

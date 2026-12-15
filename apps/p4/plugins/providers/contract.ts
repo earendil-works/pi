@@ -194,8 +194,8 @@ export const ModelProviderV2 = evolveInterface(
 
 /**
  * When a model provider's models were last refreshed from their live catalog: `none` (its models have no live catalog
- * here: nothing to refresh), `never` (they have one, never refreshed yet), or `refreshed` at `at` (the last time the
- * catalog's source answered).
+ * here now: nothing to refresh; it may change, as Radius's models' while the Pi has no usable sign-in), `never` (they
+ * have one, never refreshed yet), or `refreshed` at `at` (the last time the catalog's source answered).
  */
 export const ModelsRefreshedAt = union([
 	obj({ kind: lit("none") }),

@@ -458,11 +458,13 @@ export const RadiusMachineId = str<RadiusMachineId>();
 /**
  * Radius's models in Pi (`pi.radius.models`, a model provider): the one thing of it is made by this plugin only, in
  * Global while the Pi is signed in to Radius and the Radius thing's `models` switch is on (no make). Its `models` list
- * Radius's models while the Pi is signed in, none otherwise; Use's `authorize` gives the Pi's sign-in's fresh bearer;
- * `signInAgain` is refused: the Pi signs in under Global → Radius. It can be moved and shared as any model provider.
- * Version 2 implements `ModelProviderV2` (the models a list of their own). Version 3 implements `ModelProviderV3`:
- * its models have no live catalog here (`modelsRefreshedAt` `none`), so `refreshModels` is refused. Version 4
- * implements `ModelProviderV4`: its prompt cache settings, kept as a thing value (Radius serves Anthropic's models).
+ * Radius's models while the Pi is signed in (the gateway's list for the sign-in's organization; pi-ai's shipped Radius
+ * list until it has one), none otherwise; Use's `authorize` gives the Pi's sign-in's fresh bearer; `signInAgain` is
+ * refused: the Pi signs in under Global → Radius. It can be moved and shared as any model provider. Version 2
+ * implements `ModelProviderV2` (the models a list of their own). Version 3 implements `ModelProviderV3`: when the
+ * gateway's list was last fetched (`modelsRefreshedAt`, never until it was; none while the Pi has no usable sign-in),
+ * and `refreshModels` fetching it now (refused without a usable sign-in). Version 4 implements `ModelProviderV4`: its
+ * prompt cache settings, kept as a thing value (Radius serves Anthropic's models).
  */
 export const RadiusModels = radiusPlugin
 	.thing("models", {

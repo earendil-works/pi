@@ -21,6 +21,7 @@ import type { ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contra
 import { providersPlugin } from "./plugin.ts";
 import type { CredentialChange } from "./stored-credential.ts";
 
+export { usableModels } from "./catalog-models.ts";
 export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
 export { modelDefinition, modelInfo } from "./model-definitions.ts";

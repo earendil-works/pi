@@ -22,7 +22,6 @@ import {
 	obj,
 	type P4Principal,
 	PersonId,
-	type Provider,
 	type Reference,
 	reportError,
 	type Static,
@@ -34,7 +33,7 @@ import {
 	uuidv7,
 } from "@earendil-works/p4/v1";
 import { AttemptId } from "@earendil-works/p4/v1/auth";
-import { loadProvider, OneThing, radiusGateway, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { OneThing, radiusGateway, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns, saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { piAiFlow } from "@earendil-works/p4/v1/server/providers";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
@@ -43,9 +42,11 @@ import { AccountState, RadiusAccount } from "./contract.ts";
 import { RadiusCredential } from "./credential.ts";
 import { identityOf } from "./identity.ts";
 import { messages } from "./messages.ts";
-import { LOGIN_FLOW, RADIUS_PROVIDER } from "./own.ts";
+import { LOGIN_FLOW } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { nameOf, radiusError } from "./problems.ts";
+import { Queue } from "./queue.ts";
+import { loadRadius } from "./radius-provider.ts";
 
 /** Each sign-in gets a fresh id. A consumer of an older sign-in never gets the new one's bearer. */
 const Access = obj({ signIn: str(), gateway: str(), principal: str(), organization: str() });
@@ -147,13 +148,6 @@ const OAUTH = "oauth";
  * run as providers runs a pi-ai login (`piAiFlow`).
  */
 export const RADIUS_SIGN_IN = piAiFlow(LOGIN_FLOW, { oauth: messages.message("signIn") }, loadRadius);
-
-/** pi-ai's Radius provider. */
-async function loadRadius(): Promise<Provider> {
-	const provider = await loadProvider(RADIUS_PROVIDER);
-	if (provider === undefined) throw new Error("radius: pi-ai has no Radius provider");
-	return provider;
-}
 
 /** A choice supersedes every sign-in still verifying its identity, including a command waiting on a device code. */
 export type Claim = { readonly generation: number };
@@ -276,7 +270,8 @@ class SignInFlow {
 	readonly #credentials: Reference<typeof RadiusCredential>;
 	readonly #gateway: string | undefined;
 	#generation = 0;
-	#line: Promise<unknown> = Promise.resolve();
+	// Commits, one at a time.
+	readonly #line = new Queue();
 	#verified: { readonly signIn: string; readonly hash: string } | undefined;
 	#asking: { readonly signIn: string; readonly done: Promise<string> } | undefined;
 
@@ -387,7 +382,7 @@ class SignInFlow {
 		claim: Claim,
 		ctx: Ctx<P4Principal>,
 	): Promise<string | undefined> {
-		return this.#inLine(async () => {
+		return this.#line.run(async () => {
 			if (!this.holds(claim)) {
 				await (await ctx.get(Secrets, {})).remove({ thing, token }, ctx);
 				return undefined;
@@ -417,7 +412,7 @@ class SignInFlow {
 
 	signOut(context: Context): Promise<void> {
 		this.choose();
-		return this.#inLine(async () => {
+		return this.#line.run(async () => {
 			await this.#credentials.signOut({}, context);
 			await this.#kept.change((draft) => {
 				draft.state = { kind: "signedOut" };
@@ -468,7 +463,7 @@ class SignInFlow {
 			this.#verified = { signIn, hash };
 			return bearer;
 		}
-		await this.#inLine(() =>
+		await this.#line.run(() =>
 			this.#kept.change((draft) => {
 				const now = draft.state;
 				if (now.kind === "signedIn" && now.identity.signIn === signIn) {
@@ -478,19 +473,13 @@ class SignInFlow {
 		);
 		throw radiusError(messages.message("otherAccount"), "");
 	}
-
-	#inLine<T>(fn: () => Promise<T>): Promise<T> {
-		const run = this.#line.then(fn, fn);
-		this.#line = run.catch(() => undefined);
-		return run;
-	}
 }
 
 /** pi-ai checks its own gateway, which may have changed since we pinned the destination of `/v1/context`. */
 async function initialBearer(credential: Credential, gateway: string): Promise<string> {
 	const checked = oauthOf(credential, gateway);
 	try {
-		const oauth = (await loadProvider(RADIUS_PROVIDER))?.auth.oauth;
+		const oauth = (await loadRadius()).auth.oauth;
 		const bearer = (await oauth?.toAuth(checked))?.apiKey;
 		if (bearer !== undefined) return bearer;
 	} catch (error) {
