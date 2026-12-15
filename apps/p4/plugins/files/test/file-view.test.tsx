@@ -92,9 +92,9 @@ describe("the file card", () => {
 	it("says the size in Pi's language", async () => {
 		const { files } = machine();
 		page.render(<FileView entry={ENTRY} files={files} place="pane" />);
-		await page.screen.findByText("1.5 KB · text/plain");
+		await page.screen.findByText("1.5 kB · text/plain");
 		page.behavior.setLanguage("de");
-		await page.screen.findByText("1,5 KB · text/plain");
+		await page.screen.findByText("1,5 kB · text/plain");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -110,7 +110,7 @@ describe("the file card", () => {
 				"Notes",
 			),
 		);
-		assert.equal(document.querySelector("[data-files-facts]")?.textContent, "21 B · text/markdown");
+		assert.equal(document.querySelector("[data-files-facts]")?.textContent, "21 byte · text/markdown");
 		assert.equal(
 			document.querySelector("[data-files-viewers]")?.textContent,
 			"Rendered",
@@ -136,7 +136,7 @@ describe("the file card", () => {
 	it("says the type another plugin names for a file's extension", async () => {
 		const { files } = machine();
 		page.render(<FileView entry={{ ...ENTRY, name: "main.rs", path: "/w/main.rs" }} files={files} place="pane" />);
-		await page.screen.findByText("1.5 KB · text/x-rust");
+		await page.screen.findByText("1.5 kB · text/x-rust");
 		assert.deepEqual(page.errors, []);
 	});
 });

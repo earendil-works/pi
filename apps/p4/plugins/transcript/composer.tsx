@@ -4,7 +4,8 @@
 // written since. A send holding uploads under way leaves the field at once and goes once they landed; one holding a
 // failed upload sends nothing. The draft is per person and draft key; a reload of the plugin or the page keeps it.
 // A press on a control above the field (a notice's, the placing view's header's) keeps the focus in the text (a phone's
-// keyboard stays up).
+// keyboard stays up). Outside a session (a new-session screen), files are held as pending chips until a send, which
+// uploads them where the session it makes writes (`FilesAtSend`); a send waiting on its files says so above the field.
 
 import {
 	Composer,
@@ -31,12 +32,13 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { Attachers } from "./attachers.tsx";
+import { Attachers, useAttachParts } from "./attachers.tsx";
 import { useChipScopes } from "./chip-scopes.ts";
 import {
 	ChipPlaceContext,
 	chipDeletion,
 	chipSelectable,
+	isUpload,
 	type Message,
 	type MessageChip,
 	pastedValue,
@@ -49,8 +51,15 @@ import {
 } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
-import { type Attach, type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
+import {
+	type Attach,
+	type AttachReport,
+	type ComposerPart,
+	ComposerParts,
+	type ComposerProps,
+} from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
+import { useFilesAtSend } from "./files-at-send.tsx";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
@@ -100,6 +109,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			if (result.kind === "failed") store.failed(result.error);
 		});
 	}, [store]);
+	// Where the sends holding files upload them: the `attach` parts rendered at each one's session until it settles.
+	const { filesAt, targets } = useFilesAtSend();
 	// The mention the text at the open trigger names: a send makes it a chip.
 	const named = useRef<TriggerNamed | undefined>(undefined);
 	// How a send goes while Send's menu submits it (`sendAs`); else the keys say.
@@ -110,9 +121,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			named.current = undefined;
 			const whenBusy = picked.current ?? whenBusyOf(details.event);
 			const message = (at === undefined ? undefined : withChipAt(value, at.at, at.chip)) ?? value;
-			// Enter submits even when the send button is disabled: drop an empty message here.
+			// Enter submits even when the send button is disabled: drop an empty message here. A file is something sent,
+			// whatever its name (its chip reads as its name until it lands).
 			const parts = toParts(message);
-			if (parts.every((part) => typeof part === "string" && part.trim() === "")) return;
+			if (!message.some(isUpload) && parts.every((part) => typeof part === "string" && part.trim() === "")) return;
 			// A failed upload sends nothing: its notice stays (spec, "Send with a failed file"); nor one the code before a
 			// reload started: its notice says to wait or remove it.
 			const sending = uploads.sending(message);
@@ -133,15 +145,40 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				});
 			};
 			latest.current.props.notice?.onClose();
-			if (sending.kind === "ready") send(message, parts);
-			// Sent once its files landed; one failing puts it back where it was sent, its failed chip saying so with its
-			// notice (no focus taken: the person may be writing elsewhere).
-			else
-				void sending.landed.then((landed) =>
-					landed === undefined ? store.returned(message, sendNumber) : send(landed, toParts(landed)),
-				);
+			switch (sending.kind) {
+				case "ready":
+					send(message, parts);
+					return;
+				case "waiting":
+					// Sent once its files landed; one failing puts it back where it was sent, its failed chip saying so
+					// with its notice (no focus taken: the person may be writing elsewhere).
+					void sending.landed.then((landed) =>
+						landed === undefined ? store.returned(message, sendNumber) : send(landed, toParts(landed)),
+					);
+					return;
+				case "deferred": {
+					// The send uploads its held files where it goes; any failure puts the message back, files held again.
+					const deferred = sending.files;
+					const { props, overlap } = latest.current;
+					const files = filesAt(deferred, t("filesNotUploaded"));
+					void overlap((ctx) => props.send(parts, whenBusy, ctx, files)).then((result) => {
+						files.end();
+						if (result.kind !== "failed") return deferred.settle("sent");
+						// The composer went away under the attempt (a reload of the plugin): back without the attempt's
+						// cancellation, the code after this one saying to attach the files again.
+						if (files.abandoned()) {
+							deferred.settle("abandoned");
+							return store.returned(message, sendNumber);
+						}
+						deferred.settle("back");
+						// Its files said why on their chips and notice; any other refusal is the send's.
+						if (files.failed()) store.returned(message, sendNumber);
+						else store.refused(message, result.error, sendNumber);
+					});
+				}
+			}
 		},
-		[store, uploads, touch],
+		[store, uploads, touch, t, filesAt],
 	);
 	// Elanor's `submit` calls `onSubmit` at once, or not at all.
 	const sendAs = useCallback((whenBusy: WhenBusy) => {
@@ -158,19 +195,30 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	}, [touch]);
 	const slots = props.slots ?? ALL_SLOTS;
 	const attaching = slots.includes("attach");
-	// How files attach here: the first `attach` part's report while the slot is taken (none: the composer takes no
-	// files; the slot dropped, its parts' last report goes with them).
+	// Outside a session, files are held until a send makes one, while any `attach` part could take them there.
+	const holding = attaching && props.where.session === undefined;
+	const attachParts = useAttachParts();
+	// How files attach here: the `attach` parts' report while the slot is taken in a session (none: the composer takes
+	// no files; the slot dropped, its parts' last report goes with them).
 	const [reported, setAttach] = useState<Attach>();
-	const attach = attaching ? reported : undefined;
-	const attachable = attach !== undefined;
+	const onReport = useCallback(
+		(report: AttachReport) => setAttach(report.kind === "attach" ? report.attach : undefined),
+		[],
+	);
+	const attach = attaching && !holding ? reported : undefined;
+	const attachable = holding ? attachParts.length > 0 : attach !== undefined;
 	const onAttach = useCallback(
 		(files: File[], details: ComposerAttachDetails<MessageChip>) => {
-			if (attach === undefined) return;
-			const chips = uploads.attach(files, attach);
+			const chips = holding ? uploads.hold(files) : attach === undefined ? [] : uploads.attach(files, attach);
 			if (chips.length > 0) details.insert(spaced(chips));
 		},
-		[attach, uploads],
+		[attach, holding, uploads],
 	);
+	// The failures' Retry: held files go again with a send of the draft; else every failed upload again.
+	const retry = useCallback(() => {
+		if (holding) actions.current?.submit();
+		else uploads.retry();
+	}, [holding, uploads]);
 	useImperativeHandle(
 		props.ref,
 		() => ({
@@ -270,7 +318,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 						{header}
 						{noticeText === undefined ? null : <EventNotice onClose={closeNotice} text={noticeText} />}
 						<DraftNotices onClose={onClose} store={store} />
-						<UploadNotices focus={focusText} uploads={uploads} />
+						<UploadNotices focus={focusText} retry={retry} uploads={uploads} />
 					</Composer.Header>
 					{field}
 					{footed ? (
@@ -281,7 +329,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					) : null}
 				</StoppingPanel>
 				{suggestions}
-				{attaching ? <Attachers onAttach={setAttach} scope={own} where={where} /> : null}
+				{attaching && !holding ? <Attachers onReport={onReport} scope={own} where={where} /> : null}
 			</>
 		),
 		[
@@ -303,22 +351,28 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			uploads,
 			attaching,
 			own,
+			holding,
+			onReport,
+			retry,
 		],
 	);
 	return (
-		<DraftRoot
-			actions={actions}
-			draft={props.draft}
-			marks={marks}
-			onAttach={attachable ? onAttach : undefined}
-			onSubmit={onSubmit}
-			store={store}
-			touch={touch}
-			uploads={uploads}
-			where={where}
-		>
-			{content}
-		</DraftRoot>
+		<>
+			<DraftRoot
+				actions={actions}
+				draft={props.draft}
+				marks={marks}
+				onAttach={attachable ? onAttach : undefined}
+				onSubmit={onSubmit}
+				store={store}
+				touch={touch}
+				uploads={uploads}
+				where={where}
+			>
+				{content}
+			</DraftRoot>
+			{targets}
+		</>
 	);
 }
 

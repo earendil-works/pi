@@ -27,7 +27,6 @@ import { typeIn } from "./file-type.ts";
 import styles from "./files.module.css";
 import type { FilesAccess } from "./machine-files.ts";
 import { messages } from "./messages.ts";
-import { useSizeText } from "./size.ts";
 
 /** File `entry` (resolved), read through `files`, shown at `place` (see the file's head). */
 export function FileView({
@@ -57,7 +56,6 @@ type LookProps = { readonly entry: FileEntry; readonly showing: FileShowing };
  */
 function FlatFile({ entry, showing }: LookProps) {
 	const { t } = useMessages(messages);
-	const formatSize = useSizeText();
 	const { viewer, opened, statusOf, keyOf, onStatusOf } = showing;
 	const ready = statusOf(viewer).kind !== "loading";
 	const [drawn, setDrawn] = useState(viewer);
@@ -67,7 +65,7 @@ function FlatFile({ entry, showing }: LookProps) {
 	// The viewer drawn: the one chosen once it is ready, else the one before it (gone with its file: the one chosen).
 	const shown = ready || !opened.includes(drawn) ? viewer : drawn;
 	const status = statusOf(shown);
-	const size = formatSize(entry.size);
+	const size = t("size", entry.size);
 	const type = useTypeNamed(entry.name);
 	return (
 		<div className={styles.sheet} data-files-file={entry.path} data-files-place="pane">
@@ -133,7 +131,6 @@ function useTypeNamed(name: string): string | undefined {
 /** The look in place (see the file's head). */
 function CardFile({ entry, showing }: LookProps) {
 	const { t } = useMessages(messages);
-	const formatSize = useSizeText();
 	const { viewer } = showing;
 	const { component: Viewer } = viewer;
 	const status = showing.statusOf(viewer);
@@ -147,7 +144,7 @@ function CardFile({ entry, showing }: LookProps) {
 					<DescriptionIcon />
 				</FileCard.Icon>
 				<FileCard.Title>{entry.name}</FileCard.Title>
-				<FileCard.Description>{formatSize(entry.size)}</FileCard.Description>
+				<FileCard.Description>{t("size", entry.size)}</FileCard.Description>
 				<FileCard.Actions>
 					<ViewerMenu showing={showing} />
 					<IconButton

@@ -133,7 +133,7 @@ describe("the Files pane's tree", () => {
 		page.rendered("Row");
 		page.rendered("UploadCard");
 		setUploads(uploadsOf(placed, sent(1)));
-		await waitFor(() => assert.match(document.querySelector("[data-files-upload-row]")?.textContent ?? "", /1 B/));
+		await waitFor(() => assert.match(document.querySelector("[data-files-upload-row]")?.textContent ?? "", /1 byte/));
 		assert.deepEqual(page.rendered("Row"), [], "no row of the tree");
 		assert.equal(page.rendered("UploadCard").length, 1, "the upload's card");
 		assert.deepEqual(page.errors, []);

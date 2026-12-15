@@ -1,6 +1,6 @@
 // German catalog for pi.transcript.
 
-import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatBytes, formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/transcript";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
@@ -23,7 +23,6 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
-
 /** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -155,6 +154,14 @@ export const catalog = {
 		attach: "Dateien anhängen",
 		uploading: (name: string) => `${name} wird hochgeladen`,
 		uploadFailedTip: (why: string) => `Upload fehlgeschlagen: ${why}`,
+		fileSize: (bytes: number) => formatBytes(bytes),
+		uploadsAtSend: "Wird beim Senden hochgeladen",
+		sendingOnce: (files: number) =>
+			files === 1
+				? "Wird gesendet, sobald die Datei hochgeladen ist"
+				: `Wird gesendet, sobald ${files} Dateien hochgeladen sind`,
+		attachNothing: "hier nimmt nichts Dateien an",
+		filesNotUploaded: "Die Dateien wurden nicht hochgeladen.",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} wurde nicht hochgeladen: ${sentence(failed[0]?.why ?? "")}`
@@ -164,6 +171,10 @@ export const catalog = {
 			names.length === 1
 				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende, sobald die Datei angekommen ist, oder entferne sie.`
 				: `Nicht gesendet: Das Hochladen von ${names.join(", ")} begann vor einem Update. Sende, sobald die Dateien angekommen sind, oder entferne sie.`,
+		uploadUnheld: (names: readonly string[]) =>
+			names.length === 1
+				? `Nicht gesendet: ${names[0]} wurde vor einem Update angehängt. Hänge die Datei erneut an, oder entferne sie.`
+				: `Nicht gesendet: ${names.join(", ")} wurden vor einem Update angehängt. Hänge sie erneut an, oder entferne sie.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 Datei wurde" : `${names.length} Dateien wurden`} nicht angehängt: ${names
 				.map((name) => `${name} ist größer als ${limit}`)

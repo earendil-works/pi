@@ -3243,7 +3243,8 @@ function CountIt({ insert, focus }: ComposerButtonProps) {
 
 - On a phone a row shows two buttons and puts the rest in More: keep a button one icon or a short word.
 - A new-session screen's composer takes every slot too, before any session exists (`where` has no `session`): a
-  button that needs one draws nothing there (`where.session === undefined ? null : …`).
+  button that needs one draws nothing there (`where.session === undefined ? null : …`). Files attached there are held
+  until the first send and uploaded then, through the `attach` parts rendered for the session it made (`FilesAtSend`).
 - `insert` takes text or words and mention chips (`ComposerSegment`); a completion at a typed character is the
   `suggestions` slot (`{ kind: "text", title, source }` inserts text, `{ kind: "mentions", types }` mention chips).
 

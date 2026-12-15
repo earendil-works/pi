@@ -20,6 +20,10 @@ export const messages = codingPlugin.messages({
 		cantStartHere: "A session can't be started here.",
 		chooseModelFirst: "Choose a model first.",
 		firstNotSent: "The session was made, but this message couldn't be sent to it.",
+		/** The start screen closed while a send waited for the place to load: nothing was made. */
+		startClosed: "The start screen closed before this message was sent.",
+		/** A failed first message's session takes the next send (its location shown read only). */
+		sendsIntoKept: "Sending again goes into the session already started, working where shown.",
 		notAvailable: "Not available",
 		name: "Name",
 		folder: "Folder",

@@ -1,8 +1,10 @@
-// A file attached on the start screen, before any session (`attach.tsx`), on page stand-ins (`composer-stand-ins.tsx`:
-// the start screen's composer in Team over This device's files): the composer shows Attach, and a picked file uploads
-// into Team's uploads on the machine the session made there would work on, the location its host chose or This
-// device's home for `null`. The upload's bytes, the chip landing and the first message reaching the model are the
-// browser's (`plugins/transcript/test/attach.test.ts`).
+// A file attached on the start screen, before any session (`attach.tsx` with the composer's held files), on page
+// stand-ins (`composer-stand-ins.tsx`: the start screen's composer in Team over This device's files): the composer
+// shows Attach, and a picked file uploads nothing before the send; at the send, the files go to the session it made
+// (the case plays the start screen: `files.upload` for the session Deploy fix), into that session's uploads on the
+// machine it works on: the location chosen, or This device's home for `null`. The upload's bytes, the chip landing
+// and the first message reaching the model are the browser's (`plugins/transcript/test/attach.test.ts`,
+// `plugins/coding/test/start-attach.test.ts`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -10,9 +12,9 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { TEAM } from "../../../test/mentions-stand-ins.ts";
+import { SESSION, SESSION_PLACE } from "../../../test/mentions-stand-ins.ts";
 import { Files } from "../contract.ts";
-import { filesComposer, MACHINE } from "./composer-stand-ins.tsx";
+import { type FilesComposer, filesComposer, MACHINE, MAIN } from "./composer-stand-ins.tsx";
 import { FakeFiles } from "./files-stand-in.ts";
 
 let page: PageStandIns | undefined;
@@ -28,13 +30,25 @@ afterEach(async () => {
 	}
 });
 
-/** The start screen's composer, its host's location at `folder` on This device (`null`: its home). */
-async function start(viewport: typeof DESKTOP, folder: string | null): Promise<PageStandIns> {
+/**
+ * The start screen's composer, its host's location at `folder` on This device (`null`: its home), the session the
+ * send makes (Deploy fix) working there.
+ */
+async function start(viewport: typeof DESKTOP, folder: string | null): Promise<FilesComposer> {
 	const files = new FakeFiles("/home/anna", { "/w/a.txt": { kind: "file", text: "a" } });
-	const opened = await filesComposer(viewport, files, { kind: "start", folder }, context, (each) => {
+	return filesComposer(viewport, files, { kind: "start", folder }, context, (each) => {
 		page = each;
 	});
-	return opened.page;
+}
+
+/** Presses Send, and plays the start screen: its files upload for the session it made (they fail to land here). */
+async function sendInto(opened: FilesComposer): Promise<void> {
+	await opened.page.user.click(document.querySelector<HTMLElement>("[data-composer-send]")!);
+	await waitFor(() => assert.ok(opened.sent[0]?.files !== undefined, "the send holds the files"));
+	await opened.sent[0]!.files!.upload(
+		{ workspace: SESSION_PLACE, session: SESSION, conversation: MAIN },
+		context,
+	).catch(() => {});
 }
 
 /** The `Files.attach` calls the page made: where each went and the name it asked for. */
@@ -53,23 +67,24 @@ async function picked(p: PageStandIns, file: File): Promise<void> {
 
 describe("a file attached before any session, on stand-ins", () => {
 	for (const viewport of [DESKTOP, PHONE])
-		it(`uploads into the place's uploads on the machine of the location its host chose (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const p = await start(viewport, "/w");
-			await picked(p, new File(["png"], "shot.png", { type: "image/png" }));
-			await waitFor(() =>
-				assert.deepEqual(attaches(p), [
-					{ params: { workspace: TEAM, machine: MACHINE }, args: { name: "shot.png" } },
-				]),
-			);
+		it(`uploads nothing before the send, then into the session's uploads on the machine of the location chosen (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const opened = await start(viewport, "/w");
+			await picked(opened.page, new File(["png"], "shot.png", { type: "image/png" }));
+			await waitFor(() => assert.ok(document.querySelector('[data-upload="pending"]') !== null, "held"));
+			assert.deepEqual(attaches(opened.page), [], "nothing uploaded before the send");
+			await sendInto(opened);
+			assert.deepEqual(attaches(opened.page), [
+				{ params: { workspace: SESSION, machine: MACHINE }, args: { name: "shot.png" } },
+			]);
 		});
 
-	it("uploads on This device where its host chose This device's home", async () => {
-		const p = await start(DESKTOP, null);
-		await picked(p, new File(["log"], "crash.log", { type: "text/plain" }));
-		await waitFor(() =>
-			assert.deepEqual(attaches(p), [
-				{ params: { workspace: TEAM, machine: MACHINE }, args: { name: "crash.log" } },
-			]),
-		);
+	it("uploads on This device where the location chosen is This device's home", async () => {
+		const opened = await start(DESKTOP, null);
+		await picked(opened.page, new File(["log"], "crash.log", { type: "text/plain" }));
+		await waitFor(() => assert.ok(document.querySelector('[data-upload="pending"]') !== null, "held"));
+		await sendInto(opened);
+		assert.deepEqual(attaches(opened.page), [
+			{ params: { workspace: SESSION, machine: MACHINE }, args: { name: "crash.log" } },
+		]);
 	});
 });

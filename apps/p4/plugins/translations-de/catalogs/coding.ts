@@ -22,6 +22,8 @@ export const catalog = {
 		cantStartHere: "Hier kann keine Sitzung gestartet werden.",
 		chooseModelFirst: "Wähle zuerst ein Modell.",
 		firstNotSent: "Die Sitzung wurde erstellt, aber diese Nachricht konnte nicht an sie gesendet werden.",
+		startClosed: "Der Startbildschirm wurde geschlossen, bevor diese Nachricht gesendet wurde.",
+		sendsIntoKept: "Erneutes Senden geht in die bereits gestartete Sitzung, die dort arbeitet, wo angezeigt.",
 		notAvailable: "Nicht verfügbar",
 		name: "Name",
 		folder: "Ordner",

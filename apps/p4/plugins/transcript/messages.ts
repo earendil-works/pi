@@ -1,6 +1,6 @@
 // The transcript plugin's texts people see, in the reader's language.
 
-import { formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { formatBytes, formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";
 
 // Module constants: `formatTime` caches its formatter per language and options object.
@@ -27,7 +27,6 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
-
 /** `why` ending as a sentence does: a reason given as words gets its full stop, one given as a sentence keeps its own. */
 function sentence(why: string): string {
 	return /[.!?]$/.test(why) ? why : `${why}.`;
@@ -176,6 +175,15 @@ export const messages = transcriptPlugin.messages({
 		attach: "Attach files",
 		uploading: (name: string) => `Uploading ${name}`,
 		uploadFailedTip: (why: string) => `Upload failed: ${why}`,
+		/** A file held until the send (a new session's composer): its size in its chip, and its tooltip. */
+		fileSize: (bytes: number) => formatBytes(bytes),
+		uploadsAtSend: "Uploads when you send",
+		/** A send waiting on its files, above the field, and how far they went. */
+		sendingOnce: (files: number) =>
+			files === 1 ? "Sending once the file has uploaded" : `Sending once ${files} files have uploaded`,
+		/** Why a send's files didn't upload where it went: nothing there takes files, or one failed. */
+		attachNothing: "nothing here takes files",
+		filesNotUploaded: "The files didn't upload.",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
@@ -186,6 +194,11 @@ export const messages = transcriptPlugin.messages({
 			names.length === 1
 				? `Not sent: ${names[0]} started uploading before an update. Send once it has landed, or remove it.`
 				: `Not sent: ${names.join(", ")} started uploading before an update. Send once they have landed, or remove them.`,
+		/** A send holding files the code before a reload of the plugin held: this code never had them. */
+		uploadUnheld: (names: readonly string[]) =>
+			names.length === 1
+				? `Not sent: ${names[0]} was attached before an update. Attach it again, or remove it.`
+				: `Not sent: ${names.join(", ")} were attached before an update. Attach them again, or remove them.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
 				.map((name) => `${name} is larger than ${limit}`)

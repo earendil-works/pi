@@ -116,7 +116,9 @@ export type ComposerProps = {
 	readonly location?: Location | null | undefined;
 	/**
 	 * The slots of `ComposerParts` it takes: by default all, in a session and on a new-session screen alike (each part
-	 * decides from `where` and its scope whether it works there); an app's own composer picks.
+	 * decides from `where` and its scope whether it works there); an app's own composer picks. Outside a session,
+	 * taking `attach` holds files as pending chips until the send, which uploads them into the session it makes
+	 * (`FilesAtSend`): a new-session screen's.
 	 */
 	readonly slots?: readonly ComposerPart["slot"][] | undefined;
 	/** The empty field's words: by default "Message Pi…" (a subagent's composer names it). */
@@ -128,9 +130,17 @@ export type ComposerProps = {
 	 * send comes back before what was written since (several in the order they were sent), with the reason above the
 	 * field. Until it settles the message lives only in the page (a page load before then loses it). A message holding
 	 * files still uploading leaves the field too, and is sent once they landed, as their mentions (one failing puts it
-	 * back); one holding a failed upload is not sent. Read at send time: a new function each render is fine.
+	 * back); one holding a failed upload is not sent. While it waits for its files, the composer says so above the
+	 * field with their progress. Outside a session, a message holding pending files (see `slots`) comes with `files`:
+	 * the send uploads them into the session it makes and sends what `files.upload` answers instead of `parts` (which
+	 * name each file by its name). Read at send time: a new function each render is fine.
 	 */
-	readonly send: (parts: readonly SendPart[], whenBusy: WhenBusy, context: Context) => Promise<unknown>;
+	readonly send: (
+		parts: readonly SendPart[],
+		whenBusy: WhenBusy,
+		context: Context,
+		files?: FilesAtSend,
+	) => Promise<unknown>;
 	/**
 	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
 	 * stops then (not while something is written). Read when pressed, as `send`.
@@ -169,6 +179,17 @@ export type ComposerProps = {
 	readonly ref?: Ref<ComposerHandle> | undefined;
 };
 
+/**
+ * A send's files still to upload (a composer outside a session that attaches: `ComposerProps.slots`): `upload` uploads
+ * them through the composer's `attach` parts where `where` writes (the session the send made, its conversation), their
+ * progress said above the field, and answers the message's parts with each file as its mention; it throws once one
+ * failed or nothing attaches there (the composer then puts the message back with its files pending again, the failure
+ * said on them), and `context`'s end ends it.
+ */
+export type FilesAtSend = {
+	readonly upload: (where: MentionWhere, context: Context) => Promise<readonly SendPart[]>;
+};
+
 /** What a placing view can do with the composer it placed. */
 export type ComposerHandle = {
 	/**
@@ -178,9 +199,10 @@ export type ComposerHandle = {
 	 */
 	readonly quote: (quote: Quote) => void;
 	/**
-	 * Attaches `files` at the caret (after any selected text), as a paste of them would: each uploaded at once, its
-	 * chip there meanwhile. `undefined` while the composer can't attach here (no `attach` part, or none that reports
-	 * one for its place): a drop zone around it (`AttachDrop`) then shows nothing.
+	 * Attaches `files` at the caret (after any selected text), as a paste of them would: in a session each uploaded at
+	 * once, its chip there meanwhile; outside one held as a pending chip until the send (`ComposerProps.slots`).
+	 * `undefined` while the composer can't attach here (no `attach` part, or in a session none that reports one for its
+	 * place): a drop zone around it (`AttachDrop`) then shows nothing.
 	 */
 	readonly attach?: ((files: readonly File[]) => void) | undefined;
 	/**
@@ -747,8 +769,8 @@ export type ComposerButtonProps = {
 };
 
 /**
- * How a file attached in the composer uploads where the composer's conversation works, or before a session exists where
- * the session made from it will (an `attach` part's report):
+ * How a file attached in the composer uploads where the composer's conversation works (an `attach` part's report; a
+ * composer outside a session holds its files and uploads them at its send, through the session it made: `FilesAtSend`):
  * `upload` sends `file`, calling `progress` with the bytes sent so far, and answers the mention the file's chip becomes
  * once it landed, or why it failed, in the reader's words, short ("connection lost"; the composer says "<name> didn't
  * upload: <why>."); it rejects only once `signal` aborts it (the chip removed), and an aborted upload never lands.
@@ -763,15 +785,25 @@ export type AttachResult =
 	| { readonly kind: "failed"; readonly why: string };
 
 /**
- * What an `attach` part's component is rendered with, inside the composer while it shows: where the composer writes,
- * the composer's own place (`scope`: on a start screen, where the new session will work), and where the part reports
- * how files attach there (`undefined` while they can't: no machine, no Use). `scope` is one object while its workspace
- * and location stay; `report` keeps its identity.
+ * How files attach where an `attach` part is rendered: not known yet, through `attach`, or not at all, with why in the
+ * reader's words, short ("no machine to upload to"): a send waiting to upload there fails with it.
+ */
+export type AttachReport =
+	| { readonly kind: "loading" }
+	| { readonly kind: "attach"; readonly attach: Attach }
+	| { readonly kind: "none"; readonly why: string };
+
+/**
+ * What an `attach` part's component is rendered with, inside the composer while it shows (and where a send outside a
+ * session uploads its files: `FilesAtSend`): where the composer writes, the composer's own place (`scope`: its
+ * workspace and the location its host chose), and where the part reports how files attach there (`none` outside a
+ * session, with no machine, without Use). `scope` is one object while its workspace and location stay; `report` keeps
+ * its identity.
  */
 export type AttacherProps = {
 	readonly where: MentionWhere;
 	readonly scope: MentionScope;
-	readonly report: (attach: Attach | undefined) => void;
+	readonly report: (report: AttachReport) => void;
 };
 
 /**
@@ -804,10 +836,11 @@ export type TextItem = {
  * One contribution to the composer, by the slot it prefers: a button beside Send (`controls`: voice), one in the row
  * below the field (`footer`), completions at a typed trigger (`suggestions`): mention chips of every mention type or
  * of the named ones, or plain text from a source of its own; or how files from the browser attach (`attach`: pasted,
- * dropped or picked with the composer's Attach button, uploaded at once, the first part in plugin order that reports
- * an `Attach` taking them). Every entry of a slot is used, in plugin order; a composer takes the slots it has room for.
- * The entries of one trigger character merge into one list (its groups in plugin order); one whose character an earlier
- * entry took with another `position` or `spaces` is reported and left out.
+ * dropped or picked with the composer's Attach button, uploaded at once in a session, at the send outside one, the
+ * first part in plugin order that reports an `Attach` taking them). Every entry of a slot is used, in plugin order; a
+ * composer takes the slots it has room for. The entries of one trigger character merge into one list (its groups in
+ * plugin order); one whose character an earlier entry took with another `position` or `spaces` is reported and left
+ * out.
  */
 export type ComposerPart =
 	| { readonly slot: "controls"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }

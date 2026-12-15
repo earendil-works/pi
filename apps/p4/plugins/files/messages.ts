@@ -1,10 +1,7 @@
 // The files plugin's texts people see, imported by the server's refusals and by every facet that renders.
 
-import { formatNumber } from "@earendil-works/p4/v1";
+import { formatBytes } from "@earendil-works/p4/v1";
 import { filesPlugin } from "./plugin.ts";
-
-/** A size's number: at most one decimal. */
-const ONE_DECIMAL: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
 
 /** The files plugin's texts, by key. */
 export const messages = filesPlugin.messages({
@@ -28,8 +25,8 @@ export const messages = filesPlugin.messages({
 		replaceYes: "Replace",
 		/** An upload under way: how much of it went. */
 		sentOf: (sent: string, size: string) => `${sent} of ${size}`,
-		/** A size: its number (at most one decimal) and its unit (`B`, `KB`, ...). */
-		size: (value: number, unit: string) => `${formatNumber(value, ONE_DECIMAL)} ${unit}`,
+		/** A size in bytes, in the language read (`formatBytes`: "21 byte", "1.5 kB"). */
+		size: (bytes: number) => formatBytes(bytes),
 		uploadProgress: (name: string) => `Uploading ${name}`,
 		cancelUpload: (name: string) => `Cancel the upload of ${name}`,
 		dismissUpload: (name: string) => `Dismiss the upload of ${name}`,
@@ -47,6 +44,7 @@ export const messages = filesPlugin.messages({
 		 * …").
 		 */
 		attachRefused: "you may not upload to this machine",
+		attachNowhere: "no machine to upload to",
 		attachLost: "connection lost",
 		attachAnswered: (status: number) => `the machine answered ${status}`,
 		tooLarge: "This file can't be shown here.",

@@ -135,13 +135,17 @@ export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly
 /** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
 export type StartComposerProps = {
 	readonly place: WorkspaceId;
-	/** Called with the session its first message made, once sent; left out, the session opens (`useLinks().open`). */
+	/**
+	 * Called with the session its first message made, once sent while the composer still shows; left out, the session
+	 * opens (`useLinks().open`).
+	 */
 	readonly onStarted?: ((session: SessionId) => void) | undefined;
 };
 
 /**
  * The coding app's start composer (`start-composer.tsx`): "What do you want to do?", where the session is made and
- * works, the first-login ask, and the composer whose first message makes the session there.
+ * works, the first-login ask, and the composer whose first message makes the session there (its files held until
+ * then, uploaded into that session).
  */
 export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
 

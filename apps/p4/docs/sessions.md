@@ -317,32 +317,41 @@ press and a release once there.
   subagents'), summed once per ledger. The context's split into system prompt and tools needs estimates only the worker
   can make (the prompt sections and tool definitions a request sends): not shown.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
-  triggers; target §18). `send(parts, whenBusy, ctx)` says how the message reaches an agent that works: Send and Enter
-  steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session (`where.session`) a
-  right click or a long press on Send opens its menu (`send-menu.tsx`, Max's Composer spec), Steer and Queue with their
-  keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
-  loads: its words are the transcript's stored page slot `draft` (`draft.ts`, `evict: "last"`: a full storage gives up
-  every layout and width before them), the failure, the sends put back and the send count a page slot beside it; a
-  stored draft the chips' schema refuses (an older shape) is dropped, and storage that can't keep the words (refused, or
-  full even then) shows "This draft can't be saved on this device". `header` is what the placing view shows above the
-  field, in Elanor's `Composer.Header` before the composer's own notices (its notices among it, Elanor's `Notice`s; the
-  placing view memoizes it); `notice` an event with a × after it. It fills its place; `--transcript-composer-hang: 1`
-  there hangs its field out by its text inset (Elanor's `--composer-hang`), so its text and the footer's line up with
-  the content around it (`composer.module.css`). With the field focused on a device worked by touch alone (the on-screen
-  keyboard up) the footer hides, but for the parts' buttons in it, which are pressed while writing. A press of a control
-  inside the composer (a part's button, a notice's ×, Retry or action, a control in `header`) keeps the focus in the
-  text, so the keyboard stays up and nothing moves under the tap (a notice's text still selects with the mouse); the
-  footer comes back at once when the field loses the focus. Files from the browser (pasted, dropped, picked with Attach)
-  go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into the composer's workspace's
-  uploads folder on the conversation's machine, and on a new-session screen, before any session, on the machine the new
-  session will work on): each an upload chip at the caret at once, uploading at once (`uploads.ts`: how each goes is
-  data in a page slot per draft beside the draft's, so an upload goes on while the composer is away and lands into the
-  draft), its mention in place once landed; files over 25 MB left out and failures said above the field
-  (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under way leaves the field
-  and goes once they landed (one failing puts it back where it was sent, without taking the focus); one holding an
-  upload the code before a plugin reload started sends nothing and says to wait or remove it. Upload chips are never
-  stored (`draft.ts`: while a draft holds one, the draft as the composer holds it is page state beside the stored
-  words), so a page load drops them.
+  triggers; target §18). `send(parts, whenBusy, ctx, files?)` says how the message reaches an agent that works: Send and
+  Enter steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session
+  (`where.session`) a right click or a long press on Send opens its menu (`send-menu.tsx`, Max's Composer spec), Steer
+  and Queue with their keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person
+  and device across page loads: its words are the transcript's stored page slot `draft` (`draft.ts`, `evict: "last"`: a
+  full storage gives up every layout and width before them), the failure, the sends put back and the send count a page
+  slot beside it; a stored draft the chips' schema refuses (an older shape) is dropped, and storage that can't keep the
+  words (refused, or full even then) shows "This draft can't be saved on this device". `header` is what the placing view
+  shows above the field, in Elanor's `Composer.Header` before the composer's own notices (its notices among it, Elanor's
+  `Notice`s; the placing view memoizes it); `notice` an event with a × after it. It fills its place;
+  `--transcript-composer-hang: 1` there hangs its field out by its text inset (Elanor's `--composer-hang`), so its text
+  and the footer's line up with the content around it (`composer.module.css`). With the field focused on a device worked
+  by touch alone (the on-screen keyboard up) the footer hides, but for the parts' buttons in it, which are pressed while
+  writing. A press of a control inside the composer (a part's button, a notice's ×, Retry or action, a control in
+  `header`) keeps the focus in the text, so the keyboard stays up and nothing moves under the tap (a notice's text still
+  selects with the mouse); the footer comes back at once when the field loses the focus. Files from the browser (pasted,
+  dropped, picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into
+  the session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at
+  once (`uploads.ts`: how each goes is data in a page slot per draft beside the draft's, so an upload goes on while the
+  composer is away and lands into the draft), its mention in place once landed; files over 25 MB left out and failures
+  said above the field (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under
+  way leaves the field and goes once they landed (one failing puts it back where it was sent, without taking the focus);
+  one holding an upload the code before a plugin reload started sends nothing and says to wait or remove it; while a
+  send waits on its files, an information notice above the field says so with how far they went. Outside a session (the
+  coding app's start screen; the composer takes every slot there too), files are held instead (`DraftUploads.hold`):
+  pending chips with their name and size, nothing uploaded while the place or location may change; a send holding them
+  gives the host's `send` its fourth argument, `files` (`FilesAtSend`), whose `upload(where, ctx)` the host calls once
+  it made the session: the composer renders the `attach` parts at that session (`files-at-send.tsx`), uploads the files
+  there (the first failure answers at once, a later attempt or the context's end cancels one) and answers the parts with
+  them as mentions; any failure of the send puts the message back with the files held again (a failed one negative), and
+  the failures' Retry sends again. A failed upload or held file the code before a plugin reload had says to attach it
+  again (no Retry: that code never had the file); a held-files send under way when the composer's code is replaced comes
+  back with those words, its upload aborted. The notices and the waiting line are read from the draft's data by the
+  running code, against its own jobs. Upload chips are never stored (`draft.ts`: while a draft holds one, the draft as
+  the composer holds it is page state beside the stored words), so a page load drops them.
 - `TranscriptDock`: the area below the transcript's list that holds what a conversation's view shows there (the
   subagents' bar, the composer; `dock.tsx`, `dock.module.css`, Max's Transcript spec, "Dock"). As wide as the list's
   column and padded as it is, 32px in a view wider than 42rem and 12px in a narrower one (each a named container, the
@@ -358,7 +367,7 @@ press and a release once there.
   list never scrolls sideways.
 - `AttachDrop { to, children }`: the conversation's view (transcript and composer) as a drop zone for files, its scrim
   shown while files are dragged over and the composer `to` names can attach; the session's own view and the coding
-  app's frame wrap their conversation in it (`attach-drop.tsx`).
+  app's frame wrap their conversation in it, the start screen its block (`attach-drop.tsx`).
 
 **The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
 folder are chosen, the start screen (`look="pill"`, picked for one session's make only: a pick never changes the

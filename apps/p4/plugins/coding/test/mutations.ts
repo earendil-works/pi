@@ -122,10 +122,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a start sent before the place's Defaults have loaded waits for them, never refused",
 		file: `${C}/start-composer.tsx`,
-		find: 'if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;',
-		replace: 'if (makes === undefined || offered.kind === "loading") return WAITING;',
+		find: 'nearest.kind === "loading" || offered.kind === "loading" || kept.kind === "loading")',
+		replace: 'offered.kind === "loading" || kept.kind === "loading")',
 		tests: [`${C}/test/start-composer.test.ts`],
-		fails: "a message sent before the place's Defaults have loaded waits for them",
+		fails: '[data-coding-session] [data-composer]") !== null',
 	},
 	// No rule for an app kept only at the address it drew (`page-view.ts`'s `drawsAt`): a target gone while shown takes
 	// the page up at once, so another app at that address is never seen kept (an archived focus goes up: the rule above).
@@ -731,6 +731,46 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (inner.length === 0) return { value: { kind: "conversation", conversation }, inner: [] };',
 		replace: "if (inner.length === 0) return undefined;",
 		tests: [`${C}/test/app-route.test.ts`],
+	},
+	{
+		rule: "ERNDL-1810: a first message already out is left to its answer when the start screen closes",
+		file: `${C}/start-composer.tsx`,
+		find: "if (out) return;",
+		replace: "",
+		tests: [`${C}/test/start-send.test.ts`],
+		fails: "the message not given back",
+	},
+	{
+		rule: "ERNDL-1810: a kept session's location is shown read only until the retry",
+		file: `${C}/start-composer.tsx`,
+		find: '{kept.kind === "ready" ? (',
+		replace: "{false ? (",
+		tests: [`${C}/test/start-retry.test.ts`],
+		fails: '[data-sessions-location-words]")?.textContent.includes("p3")',
+	},
+	{
+		rule: "ERNDL-1810: a session made in the kept one's stead works where the screen showed",
+		file: `${C}/start-composer.tsx`,
+		find: 'const at = kept.kind === "ready" ? { kept: kept.session, location: kept.location } : { kept: undefined };',
+		replace: 'const at = { kept: kept.kind === "ready" ? kept.session : undefined };',
+		tests: [`${C}/test/start-retry.test.ts`],
+		fails: "made at Home, as the screen showed",
+	},
+	{
+		rule: "ERNDL-1810: a kept session known gone is let go",
+		file: `${C}/start-composer.tsx`,
+		find: "if (gone !== undefined) setTried(",
+		replace: "if (false) setTried(",
+		tests: [`${C}/test/start-retry.test.ts`],
+		fails: '[data-composer-state]") === null',
+	},
+	{
+		rule: "ERNDL-1810: the composer going away abandons a held-files send under way",
+		file: "plugins/transcript/files-at-send.tsx",
+		find: "for (const send of sends) send.abandon();",
+		replace: "",
+		tests: [`${C}/test/start-apply.test.ts`],
+		fails: '[data-message]")?.textContent.includes("apply me") === true',
 	},
 ];
 

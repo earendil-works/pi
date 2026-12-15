@@ -8,6 +8,8 @@
 // Waiting whatever draws, pictures counting as output); a turn's results under their heading (none in place), the
 // cards' summaries joined, a settled script's calls' among them by their cards and tools' subjects; `PathChip` the
 // path's chip; a run's line marked only in its own area.
+// Held files: handed to a send, back held when it fails, its wait's progress, its files' failure no
+// refusal of its own, Retry sending again.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -888,6 +890,94 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/session-view.stand-ins.test.tsx`],
 		fails: "the session's presence held by the view",
+	},
+	{
+		rule: "ERNDL-1810: a send of held files hands them over to upload where it goes",
+		file: `${T}/uploads.ts`,
+		find: "if (sent.some((job) => job.attach === undefined)) {",
+		replace: "if (false) {",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "a send of held files hands them over to upload",
+	},
+	{
+		rule: "ERNDL-1810: a failed send puts its landed held files back held",
+		file: `${T}/uploads.ts`,
+		find: 'else states = { ...others, [job.chip.id]: { kind: "pending", size: job.file.size } };',
+		replace: "",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "the landed one held again",
+	},
+	{
+		rule: "ERNDL-1810: a send waiting on its files says how far they went",
+		file: `${T}/uploads.ts`,
+		find: 'if (state?.kind === "uploading") sent += state.sent;',
+		replace: 'if (state?.kind === "uploading") sent += 0;',
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "its progress said",
+	},
+	{
+		rule: "ERNDL-1810: a send whose held files failed comes back without a refusal of its own",
+		file: `${T}/composer.tsx`,
+		find: "if (files.failed()) store.returned(message, sendNumber);",
+		replace: "if (false) store.returned(message, sendNumber);",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "only the files' notice: no refusal of the send's own",
+	},
+	{
+		rule: "ERNDL-1810: Retry of held files sends again",
+		file: `${T}/composer.tsx`,
+		find: "if (holding) actions.current?.submit();",
+		replace: "if (false) actions.current?.submit();",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "Retry sent again",
+	},
+	{
+		rule: "ERNDL-1810: one failed held file answers the send at once",
+		file: `${T}/uploads.ts`,
+		find: 'if (state?.kind !== "landed") return resolve(undefined);',
+		replace: 'if (state?.kind !== "landed") return;',
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "the failure said while slow.txt still uploads",
+	},
+	{
+		rule: "ERNDL-1810: an upload of held files ends with its context",
+		file: `${T}/uploads.ts`,
+		find: "return awaitWithContext(outcomeOf(message, sent), context);",
+		replace: "return outcomeOf(message, sent);",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "the context's end ends the upload's wait",
+	},
+	{
+		rule: "ERNDL-1810: a failure whose file this code never had says to attach it again",
+		file: `${T}/uploads.ts`,
+		find: ', ...unrun("failed", true)]',
+		replace: "]",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "listed with the files this code never had",
+	},
+	{
+		rule: "ERNDL-1810: a file whose name is only spaces is something sent",
+		file: `${T}/composer.tsx`,
+		find: "if (!message.some(isUpload) && parts.every(",
+		replace: "if (parts.every(",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "a file is no empty message",
+	},
+	{
+		rule: "ERNDL-1810: a later attempt ends the one before at once, before its part reports",
+		file: `${T}/files-at-send.tsx`,
+		find: "upload: async (where, context) => {\n\t\t\tdrop();",
+		replace: "upload: async (where, context) => {",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "the first upload aborted before the second has where to go",
+	},
+	{
+		rule: "ERNDL-1810: an attempt's end aborts its uploads at once",
+		file: `${T}/uploads.ts`,
+		find: 'else signal?.addEventListener("abort", end, { once: true });',
+		replace: "",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "aborted with the context, the host still at work",
 	},
 ];
 
