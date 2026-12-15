@@ -6,6 +6,7 @@
  * application's own https callback route, or a redirect URL the user pastes.
  */
 
+import type { McpFetch } from "../auth-provider.ts";
 import { refreshStoredTokens } from "./auth-provider.ts";
 import type { OAuthCallback } from "./callback.ts";
 import {
@@ -35,6 +36,12 @@ export interface McpSignInOptions extends McpOAuthClientOptions {
 	 * for the store's refresh lock. A refresh already sent still completes and saves its tokens.
 	 */
 	signal?: AbortSignal;
+	/**
+	 * The fetch every request of the sign-in goes through: discovery on the MCP server, the authorization
+	 * server's metadata, client registration, the code exchange and a refresh. Default: `globalThis.fetch`.
+	 * An application whose requests must leave from another machine passes that machine's fetch.
+	 */
+	fetch?: McpFetch;
 }
 
 /** The browser step of a sign-in, from `startMcpSignIn`. Plain data, so an application can persist it. */
@@ -93,7 +100,7 @@ async function refreshBeforeSignIn(options: McpSignInOptions): Promise<"AUTHORIZ
 		const state = await store.load();
 		if (!state?.tokens?.refresh_token) return "REDIRECT";
 		if (settings.clientRegistration === "cimd" && state.clientInformation && !settings.clientId) return "REDIRECT";
-		return refreshStoredTokens(options, state, { challenge, redirectUrl });
+		return refreshStoredTokens(options, state, { fetch: options.fetch, challenge, redirectUrl });
 	});
 	try {
 		return await untilAborted(signal, refreshed);
@@ -214,7 +221,7 @@ export async function completeMcpSignIn(
 function flowOptions(options: McpSignInOptions): OAuthFlowOptions {
 	return {
 		serverUrl: options.serverUrl,
-		fetch: timedFetch(),
+		fetch: timedFetch(options.fetch),
 		signal: options.signal,
 		resourceMetadataUrl: options.challenge?.resourceMetadataUrl,
 		authorizationServerMetadataUrl: options.settings.authServerMetadataUrl,

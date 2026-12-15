@@ -52,13 +52,22 @@ export function createMcpAuthProvider(
 		 * refresh never redirects, so any listed one works. Default: the loopback redirect URI of `settings`.
 		 */
 		redirectUrl?: string;
+		/**
+		 * The fetch a refresh before the token expires goes through. Default: `globalThis.fetch`. A refresh after
+		 * a 401 uses the transport's fetch.
+		 */
+		fetch?: McpFetch;
 	},
 ): McpAuthProvider {
 	const { store, redirectUrl } = options;
 	let refreshing: Promise<void> | undefined;
 
 	/** Replace `staleToken`, the access token that expired or was rejected. */
-	const refresh = (staleToken: string | undefined, fetch: McpFetch = globalThis.fetch, challenge?: OAuthChallenge) => {
+	const refresh = (
+		staleToken: string | undefined,
+		fetch: McpFetch = options.fetch ?? globalThis.fetch,
+		challenge?: OAuthChallenge,
+	) => {
 		refreshing ??= store
 			.withRefreshLock(async () => {
 				const state = await store.load();

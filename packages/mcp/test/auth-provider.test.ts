@@ -55,6 +55,30 @@ describe("createMcpAuthProvider", () => {
 		expect(server.tokenRequests[1].get("client_id")).toBe("client-1");
 	});
 
+	it("refreshes a token about to expire through its fetch", async () => {
+		const server = await startAuthorizationServer();
+		const options = { serverUrl: server.serverUrl, store: memoryStore(), redirectUrl: ROUTE, clientName: "app" };
+		await signIn({ ...options, settings: {} });
+		const state = await options.store.load();
+		if (!state) throw new Error("Expected a stored sign-in");
+		await options.store.save({ ...state, tokensExpireAt: Date.now() });
+		const requested: string[] = [];
+		const ownFetch = (input: string | URL, init?: RequestInit) => {
+			requested.push(new URL(String(input)).pathname);
+			return fetch(input, init);
+		};
+		const provider = createMcpAuthProvider({
+			...options,
+			settings: () => ({}),
+			onChallenge: () => {},
+			fetch: ownFetch,
+		});
+
+		expect(await provider.token()).toBe("access-2");
+		expect(server.tokenRequests[1].get("grant_type")).toBe("refresh_token");
+		expect(requested.length).toBeGreaterThan(0);
+	});
+
 	it("leaves a pending sign-in usable when the refresh fails", async () => {
 		const server = await startAuthorizationServer();
 		const options = { serverUrl: server.serverUrl, store: memoryStore(), redirectUrl: ROUTE, clientName: "app" };
