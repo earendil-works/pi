@@ -1,13 +1,15 @@
 // The test runner's plan (`scripts/test-plan.ts`): the concurrency a machine gets, longest first, a long file split by
 // its cases' names so every case runs exactly once, the stand-ins packed into groups, and the parts read back from
-// Node's spec reporter.
+// Node's spec reporter; and the runner's facet build cache (`scripts/test.ts`): a folder made for the run and removed
+// at its end, one the caller names kept.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	concurrencyFor,
 	exactly,
@@ -159,6 +161,59 @@ describe("a split file under Node", () => {
 		}
 	});
 });
+
+describe("the run's facet build cache", () => {
+	/** Runs the runner on a fixture file that writes the `P4_FACET_CACHE` its job got, and whether it was a folder. */
+	function runWith(dir: string, cache: string | undefined): { readonly seen: string; readonly existed: boolean } {
+		const seen = join(dir, "seen.json");
+		const file = join(dir, "cache.test.mjs");
+		writeFileSync(
+			file,
+			[
+				'import { it } from "node:test";',
+				'import { existsSync, writeFileSync } from "node:fs";',
+				`it("sees the run's cache", () => writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ seen: process.env.P4_FACET_CACHE, existed: existsSync(process.env.P4_FACET_CACHE) })));`,
+			].join("\n"),
+		);
+		// The runner's own run, not a child of this one; with or without a cache the caller names.
+		const { NODE_TEST_CONTEXT: _, P4_FACET_CACHE: __, ...env } = process.env;
+		execFileSync(
+			process.execPath,
+			[
+				"--disable-warning=ExperimentalWarning",
+				RUNNER,
+				relative(P4, file),
+				"--no-page",
+				"--timings",
+				join(dir, "timings.json"),
+				"--logs",
+				join(dir, "logs"),
+			],
+			{ cwd: P4, encoding: "utf8", env: cache === undefined ? env : { ...env, P4_FACET_CACHE: cache } },
+		);
+		return JSON.parse(readFileSync(seen, "utf8"));
+	}
+
+	it("gives every job a folder of its own made for the run, removed when it ends; one the caller names is kept", () => {
+		const dir = mkdtempSync(join(tmpdir(), "p4-test-plan-"));
+		try {
+			const made = runWith(dir, undefined);
+			assert.equal(made.existed, true);
+			assert.equal(existsSync(made.seen), false, "removed at the run's end");
+			const named = join(dir, "named-cache");
+			mkdirSync(named);
+			const kept = runWith(dir, named);
+			assert.deepEqual(kept, { seen: named, existed: true });
+			assert.equal(existsSync(named), true, "the caller's folder kept");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+/** The runner, and the folder it runs files from. */
+const RUNNER = fileURLToPath(new URL("../scripts/test.ts", import.meta.url));
+const P4 = fileURLToPath(new URL("..", import.meta.url));
 
 /** Timings for the fixture file: its parts as an earlier run recorded them, before "added later" existed. */
 function timingsOf(file: string): Timings {

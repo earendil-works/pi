@@ -30,10 +30,12 @@
 // with everything it started at the limit or when this runner gets SIGINT or SIGTERM. Each job's output goes to
 // <logs>/<job>.log (default a new temporary folder); stdout gets one line per job as it ends, then the failed jobs'
 // logs (indented) and the totals as Node's spec reporter prints them (ℹ tests, pass, fail, cancelled, todo). Exit 1
-// if any job failed.
+// if any job failed. Every job shares the run's facet build cache (`P4_FACET_CACHE`: a new folder removed when the run
+// ends, also when it is stopped; one the caller named is used as it is and kept), so the checkout's plugin facets are
+// built once a run.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { globSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,9 +139,20 @@ console.log(
 		`${values.ungrouped || values.serial ? "none" : concurrency.groups}); logs in ${logs}`,
 );
 
+// The run's facet build cache (`P4_FACET_CACHE`, `src/api/v1/testing/facet-cache.ts`): a directory every job shares,
+// made for this run and removed at its end, so no kept facet outlives the run; one the caller named is used as it is
+// and left to the caller.
+const named = process.env.P4_FACET_CACHE;
+const facetCache = named ?? mkdtempSync(join(tmpdir(), "p4-facet-cache-"));
+process.env.P4_FACET_CACHE = facetCache;
+const dropFacetCache = (): void => {
+	if (named === undefined) rmSync(facetCache, { recursive: true, force: true });
+};
+
 const running = new Set<ChildProcess>();
 const stopAll = (): void => {
 	for (const child of running) signal(child, "SIGTERM");
+	dropFacetCache();
 	process.exit(124);
 };
 process.on("SIGINT", stopAll);
@@ -152,12 +165,16 @@ const shardResults = new Map<string, { seconds: number; parts: Parts }[]>();
 
 // The slow cases and the stand-ins' groups beside the files from the start; the browser files after the others, fewer
 // at once. The slow cases wait out real bounds, idle: all of them at once (no more than the files' count).
-const slowCases = runPool(slowPool, concurrency.files, []);
-const pages = runPool(pagePool, values.serial ? 1 : concurrency.groups, PAGE_REGISTER);
-await runPool(filePool, values.serial ? 1 : concurrency.files, []);
-await runPool(browserJobs, values.serial ? 1 : concurrency.browser, []);
-await pages;
-await slowCases;
+try {
+	const slowCases = runPool(slowPool, concurrency.files, []);
+	const pages = runPool(pagePool, values.serial ? 1 : concurrency.groups, PAGE_REGISTER);
+	await runPool(filePool, values.serial ? 1 : concurrency.files, []);
+	await runPool(browserJobs, values.serial ? 1 : concurrency.browser, []);
+	await pages;
+	await slowCases;
+} finally {
+	dropFacetCache();
+}
 
 if (values.record) writeTimings(values.timings);
 for (const job of failed) {

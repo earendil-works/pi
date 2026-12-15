@@ -24,7 +24,6 @@ server's start itself.
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
 | `npm run test:page`; one file: `node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below), grouped ("Running the suite"); `npm test` runs them beside the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a browser test of its name is `<name>.stand-ins.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`); `npm run check` type-checks them all |
 | `P4_LOCAL_PI_ENV=1 node … --test plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
-| `node scripts/facet-cache-run.ts <command…>` | runs a test run with a facet build cache of its own (`P4_FACET_CACHE`, a new directory removed when the run ends; one the caller set is used as it is): every test server and test process of the run takes a facet of the checkout's plugins (built-in and test plugins) another one built, while every file that build read holds the bytes it read (Chord's decision "A facet build cache for test harnesses"; its contract the build memo's: a test never edits the checkout, and a copy builds every time). `npm test` runs through it; a file run alone builds its own facets |
 | `node --conditions=source --disable-warning=ExperimentalWarning plugins/<p>/test/mutations.ts --rule=<rule>` | the mutation check |
 
 ## Running the suite
@@ -64,6 +63,12 @@ server's start itself.
 - **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process with
   `--test-isolation=none`, so jsdom, React and the register's compiles load once per group instead of once per file
   (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
+- **One build of each facet a run:** every job shares the run's facet build cache (`P4_FACET_CACHE`, read by
+  `src/api/v1/testing/facet-cache.ts`; Chord's decision "A facet build cache for test harnesses"), a new folder made
+  for the run and removed at its end, also when it is stopped (one the caller set is used as it is and kept). A facet
+  of the checkout's plugins (built-in and test plugins) one test server built serves every later one, in any process,
+  while every file it read holds the bytes it read; a copy of a plugin builds every time. Its contract is the build
+  memo's: a test never edits the checkout. A file run alone (`node --test <file>`) builds its own facets.
 - **Node's compile cache** for every process of the run (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
 - Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with

@@ -5509,7 +5509,7 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
 - **Rule:** `FacetCache` (`src/node/plugins/facet-cache.ts`), a test harness's, passed to `createPlugins` and
   `testPlugin` as `cache` (production passes none): the facets a test run's processes build for the run's checkout,
   kept on disk in the run's own directory (made for the run and removed after it by the run's runner: p4's
-  `scripts/facet-cache-run.ts`), so a facet one test server built serves every later one, in any process of the run.
+  `scripts/test.ts`), so a facet one test server built serves every later one, in any process of the run.
   - **The build memo's contract, not a validation of resolution:** the directories the harness names (`under`: p4's
     checkout) do not change while the run runs; tests edit copies, never the checkout. Only a plugin whose root,
     folder, repository, the repositories linked into its root and the API's files all lie there is kept and taken, by
