@@ -10,7 +10,7 @@ import XCTest
 /// with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every p4 the
 /// app runs gets its home folder as `HOME`, so its `p4 start` starts the default Pi of the root, never the person's,
 /// its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/Pis/default`,
-/// `<root>/.config/pi/pis/default`, `<root>/Library/Logs/Pi/Pis/default`, `<root>/Library/Caches/Pi/Pis/default`). Its
+/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/Pis/default`, `<root>/Library/Caches/Pi/Pis/default`). Its
 /// config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise, which
 /// the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a process's
 /// executable by its real path, which `server()` compares. The app names the root without `/private` (Foundation drops
@@ -169,7 +169,7 @@ final class PackagedApp {
 
 	/// Writes the default Pi's config in the root with a free port of 127.0.0.1: else it would keep p4's 8799.
 	private func keepFreePort() throws {
-		let config = root.appending(path: ".config/pi/pis/default", directoryHint: .isDirectory)
+		let config = root.appending(path: ".config/pi/server/default", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(
 			at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 		// Private, as p4 writes it.

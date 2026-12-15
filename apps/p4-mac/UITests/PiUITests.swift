@@ -244,7 +244,7 @@ final class PiUITests: XCTestCase {
 		// A Pi of the home that started once and is stopped: its data directory and its config, as p4 left them.
 		let files = FileManager.default
 		let data = root.appending(path: "Library/Application Support/Pi/Pis/idle", directoryHint: .isDirectory)
-		let config = root.appending(path: ".config/pi/pis/idle", directoryHint: .isDirectory)
+		let config = root.appending(path: ".config/pi/server/idle", directoryHint: .isDirectory)
 		defer { for folder in [data, config] { try? files.removeItem(at: folder) } }
 		for folder in [data, config] {
 			try files.createDirectory(

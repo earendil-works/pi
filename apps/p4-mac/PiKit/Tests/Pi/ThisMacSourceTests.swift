@@ -194,7 +194,7 @@ import Testing
 				at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 			return folder
 		}
-		let config = home.appending(path: ".config/pi/pis/dev", directoryHint: .isDirectory)
+		let config = home.appending(path: ".config/pi/server/dev", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
 		try Data(#"{"port":51234}"#.utf8).write(to: config.appending(path: "pi.json"))
 		let dev = try data("dev")
