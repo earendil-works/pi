@@ -19,7 +19,8 @@ import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/ses
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { agentRow, at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
+import { agentRow } from "../../../test/agent-stand-in.ts";
+import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CodingApp, Project } from "../contract.ts";

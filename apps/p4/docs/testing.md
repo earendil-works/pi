@@ -101,7 +101,7 @@ the store itself.
 | `pageWorld({ plugins, as, viewport, colorScheme })`: `store`, `thing`, `person`, `group`, `workspace`, `role`, `hide`, `rename`, `recordFrames`, `holds`, `probe` | `/v1/testing` | a page test's world: a test server with the plugins under test and Team, a `Place`, its person by role (owner, guest, a rung); real data written as server code; what the page holds. One plugin under test is the page's root, a probe (the chrome and home are left out): `probe(name, params)` opens `/w/<w>?probe=<name>&w=<w>&…` (Team unless `params.w`), and the probe reads `probe`, `w` and its own params from the query to draw the component under test. A probe page has no page decision, so it doesn't resolve an arrival address (`/at/…`): a move from it stays at the arrival address the open pushes, and a test that needs the canonical address after a move uses a chrome world (`paging(…, { chrome: true })`) |
 | `onEveryPage`, `LOOKS`, frame recorder and gate (`recordFrames`, `sentHolds`, `gateFrames`, ...), `recordAttribute`, `recordHistory`, `historyMoves`, `at(page, path)`, `pathTo`, `press`, `THINGS_PROBE` | `test/page-tools.ts` | the role-by-look matrix on the things probe; what the page sends; history calls; wait for an address; a click on what is drawn for good |
 | `paging(who, fn, { viewport, chrome, plugins })` | `test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome) |
-| `codingStandIns(options, ctx)`, `agentsStandIn(sessions, opens?)` | `test/coding-stand-ins.tsx`, `test/agent-stand-in.ts` | the coding app's world on page stand-ins (Pi > p3 > Deploy fix, the chrome's frame), for the coding plugin's tests and those of plugins drawn in its frame (the subagents'); a session's agent thing, its lists and choices written as the sessions plugin writes them ("The page, stand-ins") |
+| `codingStandIns(options, ctx)`, `agentsStandIn(sessions, opens?)`, `agentRow(session)` | `test/coding-stand-ins.tsx`, `test/agent-stand-in.ts` | the coding app's world on page stand-ins (Pi > p3 > Deploy fix, the chrome's frame), for the coding plugin's tests and those of plugins drawn in its frame (the subagents'); a session's agent thing, its lists and choices written as the sessions plugin writes them ("The page, stand-ins") |
 | `sessionsServer`, `asAgents(host, session, fn, ctx)`, `agentThingOf` | `test/sessions-server.ts` | the sessions plugin on a kind server (the sessions plugin's own tests: `plugins/sessions/test/sessions.ts`, on its module); what a session's agents do to their agent thing, through its contract |
 
 A things module's test imports `@earendil-works/p4/v1` first.
@@ -377,11 +377,13 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   browser. Close it after the page. The session's agent thing (A) beside them: `agentsStandIn(sessions, opens?)`
   (`test/agent-stand-in.ts`), each session's A with its `conversations`, `subagents`, archived subagents and choices
   as lists, in the order the sessions plugin serves them, its `main` a value, each conversation's `ConversationChoice`
-  made of them, and loading until `opens` settles when given. A case writes A as the sessions plugin does:
-  `register`, `report`, `archive` and `setMain` keep the lists and the choices together (`withSubagents` registers and
-  reports a number of them), the rows they make held against a real server's (`test/agent-stand-in.test.ts`). The
-  transcript's and the coding app's worlds serve it
-  (`plugins/transcript/test/transcript-stand-ins.tsx`, `test/coding-stand-ins.tsx`); the subagents' world sets it
+  made of them, and loading until `opens` settles when given; `agentRow(session)` is A in the session's tree. A case
+  writes A as the sessions plugin does: `register`, `report`, `archive` and `setMain` keep the lists and the choices
+  together (`withSubagents` registers and reports a number of them), and what A serves through them is held against
+  what a real server's serves after the same writes (`test/agent-stand-in.test.tsx`: each held before the changes,
+  every list in its order, main and the choices compared, the times the writes' own). The transcript's and the coding
+  app's worlds serve it (`plugins/transcript/test/transcript-stand-ins.tsx`, `test/coding-stand-ins.tsx`: give
+  `codingStandIns` an `agents` of every session of its tree and of `conversations`); the subagents' world writes it
   (`plugins/subagents/test/subagents-stand-ins.tsx`).
 
 **Which tier.** Page stand-ins for what the components decide: the rows drawn from a seed and how they change live,

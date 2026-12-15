@@ -43,11 +43,11 @@ describe("a subagent's states on the page, on stand-ins", () => {
 		it(`with every subagent archived there is no bar; its composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const host = HOSTS[0]!;
 			w = await subagentsStandIns({ address: host.address(""), viewport }, context);
-			const { page, subagent, archive } = w;
+			const { page, subagent, agent } = w;
 			await present(`${host.root} [data-composer]`);
 			const reviewer = await subagent("reviewer");
 			await present(`${host.root} [data-subagents-bar]`);
-			archive(reviewer);
+			agent.archive(reviewer);
 			// Only archived ones left: no bar (the agents restore one when a person asks).
 			await waitFor(() => assert.ok(document.querySelector(`${host.root} [data-subagents-bar]`) === null, "no bar"));
 			await page.user.click(await present(`${host.root} [data-transcript-sender-open="${reviewer}"]`));
@@ -69,6 +69,7 @@ describe("a subagent's states on the page, on stand-ins", () => {
 		const reviewer = await subagent("reviewer");
 		const branch = await conversations.writes.branch({}, context);
 		agent.setMain(branch);
+		await present(`${host.root} [data-transcript="${branch}"]`);
 		await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
 		await present(`${host.header} [data-subagent-title="${reviewer}"]`);
 		await waitFor(() =>

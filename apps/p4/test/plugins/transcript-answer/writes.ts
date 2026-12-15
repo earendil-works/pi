@@ -72,12 +72,12 @@ export function answerWrites(durable: (context: Context) => Promise<Harness>): A
 			);
 			return null;
 		},
-		input: async ({ text, author, conversation, mentions = [] }, ctx) => {
+		input: async ({ text, author, conversation, mentions = [], at }, ctx) => {
 			await (await durable(ctx)).commit(
 				(tx) =>
 					tx.appendEntry(
 						conversation === undefined ? ROOT : conversationId(conversation),
-						inputEntry(author, text, mentions),
+						inputEntry(author, text, mentions, at),
 					),
 				ctx,
 			);
@@ -286,11 +286,11 @@ const OPEN = "pi__things__workspace__open";
 
 /**
  * An input entry by `author` saying `text` with `mentions` (none by default), as the harness writes one (`inputDraft`: its sender block
- * first, the mentions' expansions after the said text).
+ * first, the mentions' expansions after the said text), written at `at` (now without).
  */
-function inputEntry(author: InputAuthor, text: string, mentions: readonly ExpandedMention[] = []) {
+function inputEntry(author: InputAuthor, text: string, mentions: readonly ExpandedMention[] = [], at = Date.now()) {
 	const draft = inputDraft(author, text, mentions);
-	return { ...draft.entry, model: [{ role: "user" as const, content: [...draft.content], timestamp: Date.now() }] };
+	return { ...draft.entry, model: [{ role: "user" as const, content: [...draft.content], timestamp: at }] };
 }
 
 /** A diagnostic of a tool's result (Durable's `ToolDiagnostic`). */

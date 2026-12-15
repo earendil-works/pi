@@ -44,7 +44,7 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 		/**
 		 * Appends an input saying `text` by `author` to `conversation` (Durable's root without), as the harness places
 		 * one: a subagent's report, an agent's message of the session, or a message with `mentions` (each with its
-		 * expansion, as the harness places a send's).
+		 * expansion, as the harness places a send's); written at `at` (now without).
 		 */
 		input: method(
 			obj({
@@ -52,6 +52,7 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 				author: InputAuthor,
 				conversation: opt(ConversationKey),
 				mentions: opt(arr(ExpandedMention)),
+				at: opt(int({ min: 0 })),
 			}),
 		),
 		/**

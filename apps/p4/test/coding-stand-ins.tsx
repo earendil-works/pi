@@ -31,7 +31,7 @@ import {
 	ProblemOrder,
 } from "@earendil-works/p4/v1/control";
 import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
-import { AgentKind, SessionPresence, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { SessionPresence, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -48,7 +48,7 @@ import { componentOf, useRegistry } from "@earendil-works/p4/v1/web";
 import { type ComponentEntry, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcript";
-import { type AgentsStandIn, agentOf, agentsStandIn } from "./agent-stand-in.ts";
+import { type AgentsStandIn, agentRow, agentsStandIn } from "./agent-stand-in.ts";
 import type { ConversationStandIn } from "./conversation-stand-in.ts";
 import { pathTo } from "./page-tools.ts";
 
@@ -64,14 +64,6 @@ const EDITOR: StandInPlace["ticks"] = ["move", "rename", "hide", "share"];
 export function sessionPlace(workspace: SessionId, name: string, things: readonly StandInThing[] = []): StandInPlace {
 	return { workspace, kind: SessionWorkspace.name, name, things: [agentRow(workspace), ...things] };
 }
-
-/** Session `session`'s agent thing, a fixed part of it, the reader with every tick on it. */
-export function agentRow(session: SessionId): StandInThing {
-	return { thing: agentOf(session), kind: AgentKind.name, name: "Agents", fixed: true, ticks: AGENT_TICKS };
-}
-
-/** Every tick of the agent thing. */
-const AGENT_TICKS = ["read", "send", "stop", "configure", "archive"];
 
 /**
  * The transcript and the composer (the transcript plugin's, loaded for its registry of session parts) and the subagents'
@@ -227,8 +219,8 @@ export async function codingStandIns(
 		 */
 		readonly conversations?: readonly ConversationStandIn[];
 		/**
-		 * The sessions' agent things (`test/agent-stand-in.ts`), for a case that sets their lists: by default those of the
-		 * tree's sessions and of the sessions `conversations` names, each with its main conversation alone.
+		 * The sessions' agent things (`test/agent-stand-in.ts`), for a case that writes them: of every session of the tree
+		 * and of those `conversations` names (by default each with its main conversation alone).
 		 */
 		readonly agents?: AgentsStandIn;
 		/** More built-in plugins' real page facets (a thing kind's views: `["notes"]`). */

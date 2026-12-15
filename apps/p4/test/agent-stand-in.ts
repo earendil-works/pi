@@ -1,16 +1,16 @@
 // A session's agent thing (A: the sessions plugin's `AgentKind`) on page stand-ins, for built-in plugins' tests: one
-// stand-in for the sessions a world names, each session's A with lists of its own a case sets live, each in the order
-// the sessions plugin serves it (`plugins/sessions/store.ts`: the reported conversations, the subagents and the archived
-// ones newest first, the choices by conversation), and its main conversation a value; its model and location none; its
-// methods recorded and answered by the case's `answers`; each conversation's choice (`ConversationChoice`) made of those
-// lists as the server makes it of its rows. A starts with its main conversation alone, idle; with `opens`, it loads
-// until that settles. A case writes A as the sessions plugin does, through `register`, `report`, `archive` and
-// `setMain` (a subagent's registration, the worker's reports, an archive or restore, a switch of main), which keep the
-// lists and the choices together (a plain member such as a choice may not read a list: the writes make the choices
-// too); the rows they make are held against a real server's in `agent-stand-in.test.ts`.
+// stand-in for the sessions a world names, each session's A with lists of its own, each in the order the sessions
+// plugin serves it (`plugins/sessions/store.ts`: the reported conversations, the subagents and the archived ones newest
+// first, the choices by conversation), and its main conversation a value; its model and location none; its methods
+// recorded and answered by the case's `answers`; each conversation's choice (`ConversationChoice`) made of those lists
+// as the server makes it of its rows. A starts with its main conversation alone, idle, not reported yet; with `opens`,
+// it loads until that settles. A case writes A as the sessions plugin does, through `register`, `report`, `archive`
+// and `setMain` (a subagent's registration, the worker's reports, an archive or restore, a switch of main), which keep
+// the lists and the choices together (a plain member such as a choice may not read a list: the writes make the choices
+// too); what they serve is held against what a real server's A serves in `agent-stand-in.test.tsx`.
 
-import { allow, constant, type EpochMs, ordered, type SessionId } from "@earendil-works/p4/v1";
-import type { ConversationKey, Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import { allow, constant, ordered, type SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import {
 	AgentKind,
 	ConversationChoice,
@@ -22,6 +22,7 @@ import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	type StandIn,
 	type StandInList,
+	type StandInThing,
 	type StandInValue,
 	standIn,
 	standInRows,
@@ -30,49 +31,47 @@ import {
 import type { EntryId } from "@earendil-works/pi-durable";
 
 /** A's reported conversations in the sessions plugin's order: newest first. */
-export const ConversationOrder = ordered(ConversationInfo, {
+const ConversationOrder = ordered(ConversationInfo, {
 	key: ["conversation"],
 	order: ["lastActivityAt"],
 	direction: "desc",
 });
 
 /** A's subagents (and its archived ones) in the sessions plugin's order: newest first. */
-export const SubagentOrder = ordered(SubagentRow, {
+const SubagentOrder = ordered(SubagentRow, {
 	key: ["conversation"],
 	order: ["lastActivityAt"],
 	direction: "desc",
 });
 
 /** A's conversations' own choices in the sessions plugin's order: by conversation. */
-export const SettingOrder = ordered(ConversationSetting, { key: ["conversation"] });
+const SettingOrder = ordered(ConversationSetting, { key: ["conversation"] });
+
+/** Every tick of the agent thing. */
+const AGENT_TICKS = ["read", "send", "stop", "configure", "archive"];
 
 /** Session `session`'s agent thing. */
 export function agentOf(session: SessionId) {
 	return ids.thing(`agent-${session}`, AgentKind);
 }
 
-/**
- * Conversation `conversation`'s row as A reports it, named `name`, idle, with no model of its own, working at
- * `location` (the session's: none on stand-ins), last active at `at`.
- */
-export function reportedRow(
-	conversation: ConversationKey,
-	name: string,
-	at: number,
-	location: Location | null = null,
-): ConversationInfo {
-	return { conversation, name, model: null, location, run: { kind: "idle" }, lastActivityAt: at as EpochMs };
+/** Session `session`'s agent thing in its tree: a fixed part of it, the reader with every tick on it. */
+export function agentRow(session: SessionId): StandInThing {
+	return { thing: agentOf(session), kind: AgentKind.name, name: "Agents", fixed: true, ticks: AGENT_TICKS };
 }
 
-/** A subagent's choice its registration writes: its name. */
-export function nameSetting(conversation: ConversationKey, name: string): ConversationSetting {
-	return { conversation, name };
+/**
+ * Conversation `conversation`'s row as A reports it, named `name`, idle, with no model of its own, working where the
+ * session does (none on stand-ins), last active at `at` (its newest entry's time; 0: not reported yet).
+ */
+export function reportedRow(conversation: ConversationKey, name: string, at: number): ConversationInfo {
+	return { conversation, name, model: null, location: null, run: { kind: "idle" }, lastActivityAt: ids.epochMs(at) };
 }
 
 /** One conversation's choice as `ConversationChoice` serves it. */
-export type Choice = { readonly model: ModelChoice | null; readonly name: string | null; readonly archived: boolean };
+type Choice = { readonly model: ModelChoice | null; readonly name: string | null; readonly archived: boolean };
 
-/** A session's A: its lists and its main conversation, each set live by the case, and the writes that set them. */
+/** A session's A: its lists and its main conversation, and the writes that set them as the sessions plugin does. */
 export type AgentLists = {
 	/** The reported conversations not archived (`conversations`). */
 	readonly conversations: StandInList<typeof ConversationInfo>;
@@ -82,7 +81,7 @@ export type AgentLists = {
 	readonly archived: StandInList<typeof SubagentRow>;
 	/** The conversations' own choices (`settings`). */
 	readonly settings: StandInList<typeof ConversationSetting>;
-	/** The main conversation (`main`; set by `setMain`). */
+	/** The main conversation (`main`). */
 	readonly main: StandInValue<ConversationKey | null>;
 	/** Each conversation's choice, by key, as `ConversationChoice` serves it (made by the writes). */
 	readonly choices: StandInValue<Readonly<Record<string, Choice>>>;
@@ -95,16 +94,17 @@ export type AgentLists = {
 	report(rows: readonly ConversationInfo[]): void;
 	/** Archives subagent `conversation` (`archived`), or restores it, as `archiveAgent` does: its row moves. */
 	archive(conversation: ConversationKey, archived?: boolean): void;
-	/** Makes `conversation` the main one, as `setMain` does. */
+	/**
+	 * Makes `conversation` the main one as `setMain` and the worker's next report leave A: its row listed (named main,
+	 * not reported yet) unless it is, the old main's gone (the worker follows only the main one and the subagents).
+	 */
 	setMain(conversation: ConversationKey): void;
-	/** Conversation `conversation`'s choice, as the server makes it of the rows. */
-	choice(conversation: ConversationKey): Choice;
 };
 
 /** A session's A, its lists' sources named after `name` (unique among the page's sources; see the file's head). */
-export function agentLists(name: string): AgentLists {
+function agentLists(name: string): AgentLists {
 	const conversations = standInRows(`${name}-conversations`, ConversationOrder, [
-		reportedRow(ROOT_CONVERSATION, "main", 1),
+		reportedRow(ROOT_CONVERSATION, "main", 0),
 	]);
 	const subagents = standInRows(`${name}-subagents`, SubagentOrder, []);
 	const archived = standInRows(`${name}-archived`, SubagentOrder, []);
@@ -140,10 +140,7 @@ export function agentLists(name: string): AgentLists {
 		choices,
 		register: (conversation, name, forkedAt) => {
 			forked.set(conversation, forkedAt !== undefined);
-			settings.set([
-				...settings.rows,
-				{ ...nameSetting(conversation, name), ...(forkedAt === undefined ? {} : { forkedAt }) },
-			]);
+			settings.set([...settings.rows, { conversation, name, ...(forkedAt === undefined ? {} : { forkedAt }) }]);
 			listed([...conversations.rows, reportedRow(conversation, name, 0)]);
 		},
 		report: (rows) => {
@@ -167,10 +164,14 @@ export function agentLists(name: string): AgentLists {
 			}
 		},
 		setMain: (conversation) => {
+			const kept = conversations.rows.filter((row) => row.conversation !== main.value);
 			main.set(conversation);
-			refresh();
+			listed(
+				kept.some((row) => row.conversation === conversation)
+					? kept
+					: [...kept, reportedRow(conversation, "main", 0)],
+			);
 		},
-		choice,
 	};
 }
 
@@ -226,17 +227,10 @@ const UNKNOWN: Choice = { model: null, name: null, archived: false };
 
 /** The agent things of `sessions` (see the file's head), each loading until `opens` settles when given. */
 export function agentsStandIn(sessions: readonly SessionId[], opens?: Promise<void>): AgentsStandIn {
-	const bySession = new Map<SessionId, AgentLists>();
-	const byThing = new Map<string, AgentLists>();
-	for (const [at, session] of sessions.entries()) {
-		const lists = agentLists(`agent-${at}`);
-		bySession.set(session, lists);
-		byThing.set(agentOf(session), lists);
-	}
-	const lists = [...bySession.values()];
+	const byThing = new Map(sessions.map((session, at) => [agentOf(session), agentLists(`agent-${at}`)]));
 	return {
 		standIns: [
-			...lists.flatMap(({ conversations, subagents, archived, settings }) => [
+			...[...byThing.values()].flatMap(({ conversations, subagents, archived, settings }) => [
 				conversations,
 				subagents,
 				archived,
@@ -275,7 +269,7 @@ export function agentsStandIn(sessions: readonly SessionId[], opens?: Promise<vo
 						ConversationChoice,
 						({ session, conversation }, _principal, _admitted, self) => {
 							const choice = self.derive(
-								[bySession.get(session)!.choices.watch(self)],
+								[byThing.get(agentOf(session))!.choices.watch(self)],
 								([all]) => all[conversation] ?? UNKNOWN,
 							);
 							return {
@@ -288,6 +282,6 @@ export function agentsStandIn(sessions: readonly SessionId[], opens?: Promise<vo
 					),
 			},
 		],
-		lists: (session) => bySession.get(session)!,
+		lists: (session) => byThing.get(agentOf(session))!,
 	};
 }

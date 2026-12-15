@@ -134,7 +134,7 @@ describe("subagents on the page, on stand-ins", () => {
 	for (const host of HOSTS)
 		for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
 			it(`a report's sender opens its subagent, archived too (${host.name}, ${viewport.phone ? "phone" : "desktop"})`, async () => {
-				const { page, subagent, archive } = await opened(host, viewport);
+				const { page, subagent, agent } = await opened(host, viewport);
 				const reviewer = await subagent("reviewer");
 				const sender = `${host.root} [data-transcript-sender-open="${reviewer}"]`;
 				const moves = page.log.moves.length;
@@ -147,7 +147,7 @@ describe("subagents on the page, on stand-ins", () => {
 				page.back();
 				await gone(`${host.header} [data-subagent-title]`);
 				// Archived: it opens all the same, its composer saying a send restores it.
-				archive(reviewer);
+				agent.archive(reviewer);
 				await gone(`${host.root} [data-subagents-bar]`);
 				await page.user.click(await present(sender));
 				await present(`${host.header} [data-subagent-title="${reviewer}"]`);
@@ -162,7 +162,7 @@ describe("subagents on the page, on stand-ins", () => {
 	// The session's own view stays in the browser, a run of the model making the calls.
 	it("a call's result opens the conversation it resolved, though a later subagent took its name: a spawn's, a send's (the coding app's frame)", async () => {
 		const host = HOSTS[1]!;
-		const { page, conversations, subagent, archive } = await opened(host, DESKTOP);
+		const { page, conversations, subagent, agent } = await opened(host, DESKTOP);
 		const first = await subagent("helper");
 		/** A call of the subagent tool, its result keeping the conversation it resolved, as the tool writes it. */
 		const call = (args: Record<string, unknown>, conversation: ConversationKey) =>
@@ -178,7 +178,7 @@ describe("subagents on the page, on stand-ins", () => {
 			);
 		await call({ action: "spawn", name: "helper", task: "Check the logs" }, first);
 		await call({ action: "send", to: "helper", message: "Check the config too" }, first);
-		archive(first);
+		agent.archive(first);
 		const second = await subagent("helper");
 		await call({ action: "spawn", name: "helper", task: "Check the logs again" }, second);
 		// Each call's result row names helper (a button where the result kept the conversation it resolved).

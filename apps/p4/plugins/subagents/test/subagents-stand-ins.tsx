@@ -1,10 +1,11 @@
 // The subagents' page tests' world on page stand-ins (the browser's `page-world.ts` over `test/coding-world.ts`): the
 // coding app's world (`test/coding-stand-ins.tsx`) with Deploy fix's conversations written through
-// Durable (`test/conversation-stand-in.ts`) and its agent thing's lists set live (`test/agent-stand-in.ts`), the
-// transcript's, the composer's and the subagents plugin's real page facets; the case's host one of the two the browser
-// cases run in, by address: the session's own view or the coding app's frame. `subagent` makes a subagent as the
-// browser's does: its conversation, the main agent's instructions, its answer and its report to main written, its rows
-// on A as the sessions plugin writes them; `archive` moves one to A's archived list.
+// Durable (`test/conversation-stand-in.ts`) and its agent thing written as the sessions plugin writes it
+// (`test/agent-stand-in.ts`), the transcript's, the composer's and the subagents plugin's real page facets; the case's
+// host one of the two the browser cases run in, by address: the session's own view or the coding app's frame.
+// `subagent` makes a subagent as the browser's does: registered on A, then its conversation's instructions from the
+// main agent, its answer and its report to main written, one clock stamping them, and the worker's report of the two
+// on A.
 
 import { BACKGROUND_CONTEXT, type Context, sessionOf } from "@earendil-works/p4/v1";
 import type { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
@@ -52,15 +53,13 @@ export type SubagentsWorld = {
 	readonly page: PageStandIns;
 	/** Deploy fix's conversations. */
 	readonly conversations: ConversationStandIn;
-	/** Deploy fix's agent thing's lists. */
+	/** Deploy fix's agent thing. */
 	readonly agent: AgentLists;
 	/**
 	 * Makes subagent `name` of Deploy fix (see the file's head); answers its conversation. Its answer is the newest
 	 * activity but main's: the report to main comes after it.
 	 */
 	subagent(name: string): Promise<ConversationKey>;
-	/** Archives subagent `conversation` on A: its row from the conversations and subagents into the archived ones. */
-	archive(conversation: ConversationKey): void;
 	/** Closes the page, then the conversations. */
 	close(context: Context): Promise<void>;
 };
@@ -108,18 +107,21 @@ export async function subagentsStandIns(
 					name: "main",
 					main: true,
 				};
-				await writes.input({ text: "Review the diff in auth.ts", author: main, conversation }, BACKGROUND_CONTEXT);
+				await writes.input(
+					{ text: "Review the diff in auth.ts", author: main, conversation, at: tick() },
+					BACKGROUND_CONTEXT,
+				);
 				const answered = tick();
 				await writes.answer({ text: "Found 3 issues in auth.ts.", conversation, at: answered }, BACKGROUND_CONTEXT);
 				const author: InputAuthor = { kind: "subagent", conversation, name, outcome: "answered" };
+				const reported = tick();
 				await writes.input(
-					{ text: "Found 3 issues in auth.ts.\nThe token refresh races.", author },
+					{ text: "Found 3 issues in auth.ts.\nThe token refresh races.", author, at: reported },
 					BACKGROUND_CONTEXT,
 				);
-				agent.report([reportedRow(ROOT_CONVERSATION, "main", tick()), reportedRow(conversation, name, answered)]);
+				agent.report([reportedRow(ROOT_CONVERSATION, "main", reported), reportedRow(conversation, name, answered)]);
 				return conversation;
 			},
-			archive: (conversation) => agent.archive(conversation),
 			close: async (ctx) => {
 				try {
 					await page.close(ctx);
