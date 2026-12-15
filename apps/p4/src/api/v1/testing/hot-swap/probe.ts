@@ -10,10 +10,11 @@
 // resolved, the page once it took the scripts or reported a failure; then the page is idle, every host's garbage is
 // collected and checked at once against the bar, at most the current and the previous generation: every expected
 // generation alive, every generation retired before this apply gone (the one this apply replaced or rejected may live
-// until the next apply checks it). A retained one is reported with its retaining path from that host's heap snapshot
-// (`heap-snapshot.ts`). A stopped rollout, a host outcome the probe can't place, or an expected generation a host
-// doesn't run ends the run at once: it rejects with an Error carrying the report's text. So that every run checks
-// something, it applies at least twice, and a removal is followed by one more apply of what is left.
+// until the next apply checks it; one still alive within 5 s of the apply that retired it, sessions' hand-over, is
+// collected again until it goes or that passed). A retained one is reported with its retaining path from that host's
+// heap snapshot (`heap-snapshot.ts`). A stopped rollout, a host outcome the probe can't place, or an expected
+// generation a host doesn't run ends the run at once: it rejects with an Error carrying the report's text. So that
+// every run checks something, it applies at least twice, and a removal is followed by one more apply of what is left.
 //
 // Lanes: `together` edits every marked facet per apply and tours the page between (`tour.ts`); `idle` the same with no
 // tour (readers that never render again); `alone` applies one plugin at a time, the others untouched (a kept plugin or
@@ -396,6 +397,13 @@ type Outcome = { readonly whole: string | undefined; readonly plugins: ReadonlyM
 /** No failure on a host. */
 const CLEAN: Outcome = { whole: undefined, plugins: new Map() };
 
+/**
+ * How long a generation may stay alive after the apply that retired it resolved: sessions' worker keeps a reloaded
+ * generation's references that long (`HAND_OVER_MS` in plugins/sessions/holding.ts), so calls under way through them
+ * finish. A retired generation alive past it is retained.
+ */
+const HAND_OVER_MS = 5000;
+
 /** One probe run's state: the generations each marked facet should run, what was found, the hosts. */
 class ProbeRun {
 	/** This run's id, in every token it writes. */
@@ -421,6 +429,8 @@ class ProbeRun {
 	 * or removed it): the bar lets it live until the next apply's check.
 	 */
 	readonly #retiredAt = new Map<string, number>();
+	/** When each apply resolved (`performance.now()`, by its number): a generation it retired may live the hand-over. */
+	readonly #appliedAt = new Map<number, number>();
 	/** The failures recorded, by step, host and plugin (`#failed`): each once. */
 	readonly #recorded = new Set<string>();
 	/** What a stopped run could not place, for its report. */
@@ -564,6 +574,7 @@ class ProbeRun {
 			this.#failed(step, host.name, client);
 		}
 		await idle(page);
+		this.#appliedAt.set(this.#step, performance.now());
 	}
 
 	/**
@@ -676,21 +687,30 @@ class ProbeRun {
 	/**
 	 * Checks every host at once (garbage collected) against the bar, at most the current and the previous generation:
 	 * each current generation alive, and every generation retired before this apply gone (the one this apply replaced
-	 * or rejected may live until the next). Every host's tokens are read first; then, for each host that retained
-	 * something, one snapshot and one walk for all of them.
+	 * or rejected may live until the next). One still alive within the hand-over bound of its retirement is read again
+	 * (collected) until it is gone or the bound passed, then once more after the page settled; only then it is
+	 * retained. Every host's tokens are read first; then, for each host that retained something, one snapshot and one
+	 * walk for all of them.
 	 */
 	async check(step: string, page: OpenedPage): Promise<void> {
 		await idle(page);
-		const readings = [];
-		for (const host of this.#hosts) readings.push({ host, states: await host.tokens() });
+		let readings = await this.#due(this.#hosts);
 		// Collection proves something only while what must live does: every expected generation alive after it.
 		for (const { host, states } of readings) await this.#alive(step, host, states);
+		readings = readings.filter(({ due }) => due.length > 0);
+		while (readings.some(({ due }) => due.some((state) => performance.now() < this.#handedOverUntil(state)))) {
+			await nextTurn();
+			readings = (await this.#due(readings.map(({ host }) => host))).filter(({ due }) => due.length > 0);
+		}
+		if (readings.length > 0) {
+			await idle(page);
+			readings = await this.#due(readings.map(({ host }) => host));
+		}
 		const found: string[] = [];
-		for (const { host, states } of readings) {
-			const retired = states.filter((state) => state.alive && !this.#isCurrent(state) && this.#retiredBefore(state));
-			if (retired.length === 0) continue;
-			const paths = await this.#paths(host, retired);
-			retired.forEach((state, index) => {
+		for (const { host, due } of readings) {
+			if (due.length === 0) continue;
+			const paths = await this.#paths(host, due);
+			due.forEach((state, index) => {
 				const path = paths[index] ?? ["(no strong path)"];
 				this.retained.push({ step, host: host.name, plugin: state.plugin, kind: state.kind, gen: state.gen, path });
 				found.push(`${host.name} ${state.plugin}/${state.kind}#${state.gen}`);
@@ -699,6 +719,25 @@ class ProbeRun {
 		this.steps.push(
 			`${step}: ${found.length === 0 ? "every generation retired before it collected" : found.join(", ")}`,
 		);
+	}
+
+	/** Each of `hosts`' tokens, garbage collected, with those alive that the bar wants gone (`due`). */
+	async #due(
+		hosts: readonly HostProbe[],
+	): Promise<{ readonly host: HostProbe; readonly states: TokenState[]; readonly due: TokenState[] }[]> {
+		const readings = [];
+		for (const host of hosts) {
+			const states = await host.tokens();
+			const due = states.filter((state) => state.alive && !this.#isCurrent(state) && this.#retiredBefore(state));
+			readings.push({ host, states, due });
+		}
+		return readings;
+	}
+
+	/** Until when `state`'s generation may still be handed over: the hand-over bound after the apply that retired it. */
+	#handedOverUntil(state: TokenState): number {
+		const retired = this.#retiredAt.get(`${state.plugin}/${state.kind}#${state.gen}`) ?? 0;
+		return (this.#appliedAt.get(retired) ?? 0) + HAND_OVER_MS;
 	}
 
 	/** Throws unless the page is the document the run started in (a load would start every generation over). */

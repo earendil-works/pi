@@ -729,9 +729,12 @@ plugin:
   the worker run what they will once the apply resolved, the page once it took the scripts or its client reported. Then
   the page is idle (two frames drawn, then an idle callback), every host's garbage is collected, and it checks at once:
   every expected generation alive (else the check proves nothing: the run ends; the first load's generations are
-  checked so too), and every generation retired before this apply gone. So that every run checks something, `applies`
-  is at least 2 (3 by default) and a removal is followed by one more apply of what is left (removing every marked
-  plugin is refused). A stopped rollout, a host outcome it can't place, an expected generation a host doesn't run, or
+  checked so too), and every generation retired before this apply gone. One still alive within 5 s of the apply that
+  retired it is collected and read again until it goes or that time passed, then once more after the page settled;
+  only then it counts as retained: sessions' worker keeps a reloaded generation's references for 5 s so that calls
+  under way through them finish (`HAND_OVER_MS`, `plugins/sessions/holding.ts`), and two applies can come sooner. So
+  that every run checks something, `applies` is at least 2 (3 by default) and a removal is followed by one more apply
+  of what is left (removing every marked plugin is refused). A stopped rollout, a host outcome it can't place, an expected generation a host doesn't run, or
   fewer than 2 `applies` ends the run: the probe rejects with an Error carrying the report's text;
 - `lane`: `together` (every marked plugin per apply, the page toured between), `idle` (no tour: readers that never
   render again), `alone` (one plugin at a time, the others untouched); `remove` takes plugins out at the end;

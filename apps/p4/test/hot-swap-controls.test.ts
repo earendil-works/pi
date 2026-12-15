@@ -3,7 +3,8 @@
 // first load), keeps a plugin whose new code fails on its old generation (a setup or an evaluation throwing) without
 // calling that retained, sees a removed plugin's every generation go, catches a generation a restarted object's late
 // contribution leaves in a reader that changed first, keeps a memoized child's handler of another plugin and a child's
-// self-read one both within the bar (at most the current and the previous generation), and leaves nothing behind.
+// self-read one both within the bar (at most the current and the previous generation), waits out a reload's hand-over
+// within its bound and reports one past it, and leaves nothing behind.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -26,6 +27,30 @@ const BUILDS = { timeout: 300_000 };
 
 /** The sample's web setup, its first statement thrown in by `throwing`. */
 const SETUP = "defineFacet(() => {";
+
+/** What `handingOver`'s facets share across generations: the newest one's closure and the timers under way. */
+type HandOver = { held: () => void; readonly timers: Set<ReturnType<typeof setTimeout>> };
+
+/**
+ * A server facet that hands its predecessor over as sessions' worker does at a reload: each generation keeps the one
+ * before it `ms` on a timer (a closure of that generation), then lets it go.
+ */
+function handingOver(ms: number): string {
+	return `import { defineFacet } from "@earendil-works/p4/v1";
+
+export default defineFacet(() => {
+	const kept = globalThis as { hotSwapHandOver?: { held: () => void; timers: Set<ReturnType<typeof setTimeout>> } };
+	const handOver = (kept.hotSwapHandOver ??= { held: () => {}, timers: new Set() });
+	const previous = handOver.held;
+	handOver.held = () => {};
+	const timer = setTimeout(() => {
+		handOver.timers.delete(timer);
+		void previous;
+	}, ${ms});
+	handOver.timers.add(timer);
+});
+`;
+}
 
 /** `source` whose web facet throws at its setup or its evaluation at generation `at` (`kind`), else as it is. */
 function throwing(kind: "setup" | "evaluation", at: number) {
@@ -78,6 +103,43 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 			}
 		},
 	);
+
+	for (const { ms, retained } of [
+		{ ms: 2000, retained: [] },
+		{ ms: 60_000, retained: ["apply 2: server#0", "apply 3: server#0", "apply 3: server#1"] },
+	]) {
+		it(
+			`${retained.length === 0 ? "waits out" : "reports past"} a reload's hand-over bound: a retired generation kept ${ms} ms`,
+			BUILDS,
+			async () => {
+				try {
+					const report = await hotSwapRun(
+						{
+							lane: "idle",
+							kinds: ["server"],
+							plugins: [testPlugin("hot-swap-sample")],
+							applies: 3,
+							edit: (file, _gen, source) => (file.kind === "server" ? handingOver(ms) : source),
+						},
+						context,
+					);
+					assert.deepEqual(
+						report.retained.map((each) => `${each.step}: ${each.host}#${each.gen}`).sort(),
+						retained,
+						report.text,
+					);
+					for (const each of report.retained) {
+						assert.ok(each.path.join("\n").includes("Timeout"), `the hand-over's timer holds it\n${report.text}`);
+					}
+					assert.deepEqual(report.applyFailures, [], report.text);
+				} finally {
+					const handOver = (globalThis as { hotSwapHandOver?: HandOver }).hotSwapHandOver;
+					for (const timer of handOver?.timers ?? []) clearTimeout(timer);
+					delete (globalThis as { hotSwapHandOver?: unknown }).hotSwapHandOver;
+				}
+			},
+		);
+	}
 
 	it("finds a plugin whose facet lies in src/ and reports its leak", BUILDS, async () => {
 		try {
