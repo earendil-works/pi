@@ -71,6 +71,12 @@ export class Scrollers {
 	/** The main area's changes, observed while a restore waits or a pending scroller has no element yet (`#watch`). */
 	readonly #changes = new MutationObserver((records) => this.#changed(records));
 	#watching = false;
+	/**
+	 * The elements whose restore mark comes off at the next frame (restores that reached their position at once), held
+	 * weakly, and that one frame, cancelled at `close`: a background tab draws no frame, and neither the elements nor
+	 * this code may stay for it.
+	 */
+	#unmark: { readonly frame: number; readonly elements: WeakRef<HTMLElement>[] } | undefined;
 	readonly #acted = () => this.#endSearch();
 	readonly #heard = (event: Event) => {
 		const target = event.target;
@@ -128,10 +134,13 @@ export class Scrollers {
 		this.#watch();
 	}
 
-	/** Stops listening, and every restore (the frame unmounts). */
+	/** Stops listening, and every restore (the frame unmounts); the restore marks still due come off now. */
 	close(): void {
 		this.stop();
 		this.#main.removeEventListener("scroll", this.#heard, { capture: true });
+		if (this.#unmark === undefined) return;
+		cancelAnimationFrame(this.#unmark.frame);
+		this.#unmarked();
 	}
 
 	/** Keeps `element` as scrolled, once; a new one first drops the slots of elements gone or out of the main area. */
@@ -204,9 +213,26 @@ export class Scrollers {
 				// says where it lies (page.md, "A list keeps its reader's row").
 				const first = kept[4][0];
 				if (first !== undefined && !aim().final) element.dataset.scrollWanted = first[0];
-			} else unmarkAtFrame(element, this.#waiting);
+			} else this.#unmarkAtFrame(element);
 			return false;
 		});
+	}
+
+	/** Takes `element`'s restore mark off at the next frame (`#unmark`). */
+	#unmarkAtFrame(element: HTMLElement): void {
+		this.#unmark ??= { frame: requestAnimationFrame(() => this.#unmarked()), elements: [] };
+		this.#unmark.elements.push(new WeakRef(element));
+	}
+
+	/** Takes the restore marks due off, but where a restore of the element waits by now (it keeps its mark). */
+	#unmarked(): void {
+		// Set from the frame's request until here (its frame runs, or `close` cancels it and calls this).
+		const due = this.#unmark!.elements;
+		this.#unmark = undefined;
+		for (const slot of due) {
+			const element = slot.deref();
+			if (element !== undefined && !this.#waiting.has(element)) delete element.dataset.restoring;
+		}
 	}
 
 	/** Stops looking for the pending scrollers' elements: they stay at their start. */
@@ -217,19 +243,6 @@ export class Scrollers {
 		this.#pending = [];
 		this.#watch();
 	}
-}
-
-/**
- * Takes `element`'s restore mark off at the next frame, unless a restore of it waits by then (`waiting`). The frame
- * holds the element weakly, and in a scope of its own: a background tab draws no frame, and an element the main area
- * lost meanwhile must not stay for it.
- */
-function unmarkAtFrame(element: HTMLElement, waiting: ReadonlyMap<HTMLElement, unknown>): void {
-	const marked = new WeakRef(element);
-	requestAnimationFrame(() => {
-		const still = marked.deref();
-		if (still !== undefined && !waiting.has(still)) delete still.dataset.restoring;
-	});
 }
 
 /** `element`'s place below `main` (`element` inside it). */
