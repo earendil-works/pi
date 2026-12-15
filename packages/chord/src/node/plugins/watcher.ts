@@ -13,8 +13,8 @@
 // discovery that read every root after it. `base` names the base files that differ from what runs (`base-records.ts`).
 // A root the app marks `installed` (shipped with it, changed only by an upgrade, which restarts) and a plugin it links
 // are never watched, nor is a plugin's `test/` folder once discovery found the plugin, unless a build read from it (no
-// build reads a plugin's tests; one that does has the folder watched from then on, and is built again with it listed). The marks are a JSON watchable, published at most once per microtask
-// turn when they changed.
+// build reads a plugin's tests; one that does has the folder watched from then on, and is built again with it
+// listed). The marks are a JSON watchable, published at most once per microtask turn when they changed.
 
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";

@@ -5587,9 +5587,12 @@ Refines "One file watcher: changed is what differs from what runs".
     through) keeps nothing: that folder is watched from then on (for the watcher's life) and listed, and the build is
     made again, so its view holds what resolution saw there (a preferred file added, a link retargeted mark it). Whether
     a build is made again is decided by what was skipped at its start, so two builds reading one test folder at once
-    both are; the folder itself a link counts. The skip is set at the discovery that finds the plugin, before any of
-    that discovery's builds takes its view; the first scan, which discovery must follow, still lists them. Only `test/`
-    folders: p4's, Herd's and gamelab's plugins keep every `*.test.*` file in one.
+    both are; the folder itself a link counts. A build that starts while another build is unskipping the folder (no
+    longer skipped, its listing not committed yet) is made again too when it read from that folder and the folder is
+    listed at its end but was not at its start (a folder that stays unlisted, a link, asks for nothing). The skip is
+    set at the discovery that finds the plugin, before any of that discovery's builds takes its view; the first scan,
+    which discovery must follow, still lists them. Only `test/` folders: p4's, Herd's and gamelab's plugins keep every
+    `*.test.*` file in one.
   - **A test folder is never part of a folder view:** a record compares its plugin folder's files but its `test/`
     folder's, watched or not, and its parent's listing names it either way, so one facet starting to read from it
     changes no other build's view (its folder, another plugin's listing of that folder). A build that read
