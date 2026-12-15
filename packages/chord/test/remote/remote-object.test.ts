@@ -1942,6 +1942,30 @@ describe('references sharing one wire hold (decision "References share one wire 
 				refs[1].release();
 			});
 		}
+
+		it("a reference retried again while its retry's placement runs holds once, by the inner retry", async () => {
+			const { peer, refs } = await sharedTooLarge();
+			let nested = true;
+			placing.set(0, () => {
+				if (nested) {
+					nested = false;
+					refs[0].retry();
+				}
+				return Session({ id: "s1" });
+			});
+			refs[0].retry();
+			const { hold } = await peer.next("hold");
+			bindGen(peer, hold, "zero");
+			await waitLive(refs[0]);
+			await delivered();
+			expect([placements, refs[0].text.value, refs[1].state.value.kind, taken(peer, "hold")]).toEqual([
+				[0, 0],
+				"zero",
+				"failed",
+				0,
+			]);
+			for (const ref of refs) ref.release();
+		});
 	});
 
 	describe("a kept failure keeps no live stack (hot swap)", () => {
