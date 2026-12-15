@@ -1023,9 +1023,9 @@ describe("a send's mentions", () => {
 		);
 	});
 
-	// Waits out `READY_MS` (10 s): the nightly run's.
+	// Waits out `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
 	it(
-		"with no holding in time: expanded at the deadline, with no session to read (nightly)",
+		"with no holding in time: expanded at the deadline, with no session to read (slow)",
 		{ timeout: 30_000 },
 		async () => {
 			const reported = mock.method(console, "error", () => {});
@@ -1912,9 +1912,9 @@ describe("deadlines at a restart", () => {
 });
 
 describe("the ready bound", () => {
-	// Waits out `READY_MS` (10 s): the nightly run's.
+	// Waits out `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
 	it(
-		"bounds the whole wait: past READY_MS work resumes and a submit goes on, reported (nightly)",
+		"bounds the whole wait: past READY_MS work resumes and a submit goes on, reported (slow)",
 		{ timeout: 30_000 },
 		async () => {
 			const reported: string[] = [];

@@ -296,8 +296,8 @@ describe("the session's uploads", () => {
 		});
 	});
 
-	// Waits out the ordinary flush (5 s, Chord's `FlushScheduler`) twice: the nightly run's.
-	it("upload a commit made while running, within the ordinary flush (nightly)", async () => {
+	// Waits out the ordinary flush (5 s, Chord's `FlushScheduler`) twice: a slow case, every gate runs it in a lane of its own.
+	it("upload a commit made while running, within the ordinary flush (slow)", async () => {
 		await withWorkerFacet(async (t) => {
 			const { dir, store } = (await t.host.registry(WorkerRuntime, context)).value;
 			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);

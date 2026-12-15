@@ -404,9 +404,9 @@ describe("a send's mentions", () => {
 		);
 	});
 
-	// Waits out the send's deadline, the harness's `READY_MS` (10 s): the nightly run's.
+	// Waits out the send's deadline, the harness's `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
 	it(
-		"a mention not read by the send's deadline fails, and the rest are sent (nightly)",
+		"a mention not read by the send's deadline fails, and the rest are sent (slow)",
 		{ timeout: 60_000 },
 		async () => {
 			const ann = await s.n.person("Ann");

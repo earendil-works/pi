@@ -139,12 +139,12 @@ plugin's contract.
      and to need over 120 s under the whole suite's load, runs as `it(name, BUILDS, fn)` with `const BUILDS = {
      timeout: 600_000 }` and a comment giving the measured times; its socket asks use `BUILDS.timeout`
      (`plugins/runner/test/runner-e2e.test.ts`, `BUILDS`).
-   - **Nightly cases.** A case that waits out a real product bound (the harness's ready bound, 10 s; the Radius
-     sync's minute between passes; the backup's ordinary flush) ends its title in ` (nightly)`, with a comment naming
-     the bound: the gates skip it (`--test-skip-pattern="\(nightly\)$"`), the nightly run and `npm test` run it. Each
-     bound keeps one such case at its real value; every other case reaches the effect without waiting it out: it wakes
-     what it waits for (`syncNow`), passes a bound where the code takes one (a deadline argument, an option), or
-     answers and ends the calls it holds, so no close drains them for its bound
+   - **Slow cases.** A case that waits out a real product bound (the harness's ready bound, 10 s; the Radius sync's
+     minute between passes; the backup's ordinary flush) ends its title in ` (slow)`, with a comment naming the bound:
+     every gate runs it, in a lane of its own beside the main pool, started first, so it never lengthens the gate.
+     Nothing is skipped. Each bound keeps one such case at its real value; every other case reaches the effect without
+     waiting it out: it wakes what it waits for (`syncNow`), passes a bound where the code takes one (a deadline
+     argument, an option), or answers and ends the calls it holds, so no close drains them for its bound
      (`plugins/tools/test/agent-tools.test.ts`, "say not yet for a make a quiet session hides").
 4. **Access.** Every object refuses whom it does not serve (`refused(p, "forbidden")`): each tick alone, the owner,
    the agent, an outsider, and a grant changed while held.

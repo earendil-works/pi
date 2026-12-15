@@ -256,8 +256,8 @@ describe("the coding tools' tools", () => {
 		assert.equal(overridden.applies, "overridden");
 	});
 
-	// Waits out the harness's bound on a give (10 s): the nightly run's.
-	it("say not yet for a make a quiet session hides: never given, past the harness's bound (nightly)", async () => {
+	// Waits out the harness's bound on a give (10 s): a slow case, every gate runs it in a lane of its own.
+	it("say not yet for a make a quiet session hides: never given, past the harness's bound (slow)", async () => {
 		const { q } = await ownBelowAncestors();
 		// A quiet session: nothing from above shows, Q's never given (the harness's bound passes).
 		await store.setDefaults({ workspace: h.workspace, showsThings: false }, context);

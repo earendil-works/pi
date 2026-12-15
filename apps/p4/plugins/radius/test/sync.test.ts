@@ -214,8 +214,8 @@ describe("the sync of the owner's machines into Pi", () => {
 		assert.deepEqual(await names(), [["Enrolled box", box]], "made by the enrollment's sync");
 	});
 
-	// Waits out the sync's minute between passes (`PASS_MS`): the nightly run's.
-	it("passes again a minute after the last, unwoken: a machine added at Radius meanwhile is made in Pi then (nightly)", async () => {
+	// Waits out the sync's minute between passes (`PASS_MS`): a slow case, every gate runs it in a lane of its own.
+	it("passes again a minute after the last, unwoken: a machine added at Radius meanwhile is made in Pi then (slow)", async () => {
 		await w.signIn();
 		await w.sync();
 		const synced = performance.now();
