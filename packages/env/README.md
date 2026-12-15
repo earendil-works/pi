@@ -58,8 +58,9 @@ as `process.platform` and `process.arch` spell them.
 
 `openTerminal(connection, options)` runs a program, by default the user's login shell, in a pseudo-terminal of the
 daemon: raw output, input, resizing and its exit code, for interactive terminals. `localDaemon()` is the daemon for this
-machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). Terminals are not supported on
-Windows yet.
+machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). On Windows the terminal is a
+pseudo-console of Microsoft's console host, which the daemon bundles (docs/protocol.md), and the default shell is
+PowerShell; a Windows daemon released before it fails the open with `not_supported` (`hello.features` lacks `pty`).
 
 With `keep: { scope, tag? }`, the program outlives the connection, as under `dtach`: a holder process on the machine
 keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` lists a scope's kept terminals,
@@ -139,3 +140,8 @@ the released daemons only in the published package, so `localDaemon()` falls bac
 the binary named by `PI_ENV_DAEMON` (CI tests the release builds this way). They run Durable's env conformance suite
 against `RemoteExecutionEnv` and compare random operation sequences and Durable's tools against `NodeExecutionEnv` on
 the same machine. `test/ssh-external.test.ts` runs the suite over a real SSH server when `PI_ENV_SSH_HOST` is set.
+
+A Windows build of the daemon downloads Microsoft's console host (the NuGet package
+`Microsoft.Windows.Console.ConPTY`, pinned by version and SHA-256 in `daemon/build.rs`) with `curl` and embeds it.
+Without network access, set `PI_ENV_CONPTY_PACKAGE` to a copy of the `.nupkg`; it is checked all the same. Its license
+is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

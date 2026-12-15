@@ -50,9 +50,9 @@ use windows_sys::Win32::System::Threading::{
     DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, GetProcessId,
     GetProcessTimes, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
     OpenProcess, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-    PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, ResumeThread,
-    STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute,
-    WaitForSingleObject,
+    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_TERMINATE, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
+    UpdateProcThreadAttribute, WaitForSingleObject,
 };
 use windows_sys::Win32::System::WindowsProgramming::PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE;
 use windows_sys::core::BOOL;
@@ -460,14 +460,8 @@ pub fn resolve_program(
             .into_iter()
             .find(|path| path.is_file())
     } else {
-        let path_variable = env
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
-            .and_then(|(_, value)| value.as_str().map(str::to_string))
-            .or_else(|| std::env::var("PATH").ok())
-            .unwrap_or_default();
         std::iter::once(std::path::PathBuf::from(cwd))
-            .chain(std::env::split_paths(&path_variable))
+            .chain(path_directories(env))
             .flat_map(|directory| candidates(&directory.join(program)))
             .find(|path| path.is_file())
     };
@@ -480,6 +474,17 @@ pub fn resolve_program(
         ));
     }
     Ok(found.to_string_lossy().into_owned())
+}
+
+/// The directories of `PATH`: the request's (its name in any case), else the daemon's.
+pub fn path_directories(env: &Map<String, Value>) -> Vec<std::path::PathBuf> {
+    let path_variable = env
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
+        .and_then(|(_, value)| value.as_str().map(str::to_string))
+        .or_else(|| std::env::var("PATH").ok())
+        .unwrap_or_default();
+    std::env::split_paths(&path_variable).collect()
 }
 
 /// Node's `isLegacyWslBashPath`: `^[a-z]:\\windows\\(system32|sysnative)\\bash\.exe$`, case-insensitive.
@@ -757,26 +762,74 @@ pub fn spawn(
     };
     let (our_stdout, their_stdout) = pipe(Flow::FromChild)?;
     let (our_stderr, their_stderr) = pipe(Flow::FromChild)?;
+    let handles =
+        [&their_stdin, &their_stdout, &their_stderr].map(|handle| handle.as_raw_handle() as HANDLE);
+    let (mut child, group) = start(program, args, launch, Streams::Handles(&handles))?;
+    child.stdin = our_stdin;
+    child.stdout = Some(our_stdout);
+    child.stderr = Some(our_stderr);
+    Ok((child, group))
+}
+
+/// Start `program` as `spawn` does, but attached to the pseudo-console `console` (`pty::windows`), which gives it its
+/// standard streams: it inherits no handle and has no pipes of the daemon's.
+pub fn spawn_in_console(
+    program: &str,
+    args: &[String],
+    launch: &Launch,
+    console: isize,
+) -> io::Result<(Child, Group)> {
+    start(program, args, launch, Streams::Console(console))
+}
+
+/// Where a started program's standard streams go.
+enum Streams<'a> {
+    /// Its three standard handles, which are all it inherits; its window is hidden.
+    Handles(&'a [HANDLE; 3]),
+    /// A pseudo-console. Its standard handles are set, but null: otherwise a program started from a process with
+    /// redirected stdio, as the daemon is, writes to the daemon's stdout instead of the console.
+    Console(isize),
+}
+
+/// Create the process suspended, put it in its group, and let it run.
+fn start(
+    program: &str,
+    args: &[String],
+    launch: &Launch,
+    streams: Streams,
+) -> io::Result<(Child, Group)> {
     let mut line = wide(&command_line(program, args))?;
     let environment = environment_block(launch.env, launch.inherit_env)?;
     let cwd = wide(launch.cwd)?;
-    let handles =
-        [&their_stdin, &their_stdout, &their_stderr].map(|handle| handle.as_raw_handle() as HANDLE);
     let policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE;
     let mut attributes = AttributeList::new(2)?;
-    attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &handles)?;
-    if keeps_children_in_package(program) {
-        attributes.set(PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, &policy)?;
-    }
     // SAFETY: zeroed structs are valid; the fields set are what the call reads.
     let mut startup: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
     startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    [
-        startup.StartupInfo.hStdInput,
-        startup.StartupInfo.hStdOutput,
-        startup.StartupInfo.hStdError,
-    ] = handles;
+    let (inherit, window) = match streams {
+        Streams::Handles(handles) => {
+            attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles)?;
+            [
+                startup.StartupInfo.hStdInput,
+                startup.StartupInfo.hStdOutput,
+                startup.StartupInfo.hStdError,
+            ] = *handles;
+            (TRUE, CREATE_NO_WINDOW)
+        }
+        Streams::Console(console) => {
+            // The value is the console's handle itself, not a pointer to it.
+            attributes.set_raw(
+                PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+                console as *const std::ffi::c_void,
+                std::mem::size_of::<isize>(),
+            )?;
+            (FALSE, 0)
+        }
+    };
+    if keeps_children_in_package(program) {
+        attributes.set(PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, &policy)?;
+    }
     startup.lpAttributeList = attributes.pointer();
     // SAFETY: as above.
     let mut information: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
@@ -787,11 +840,8 @@ pub fn spawn(
             line.as_mut_ptr(),
             std::ptr::null(),
             std::ptr::null(),
-            TRUE,
-            CREATE_SUSPENDED
-                | CREATE_NO_WINDOW
-                | CREATE_UNICODE_ENVIRONMENT
-                | EXTENDED_STARTUPINFO_PRESENT,
+            inherit,
+            CREATE_SUSPENDED | window | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
             environment.as_ptr().cast(),
             cwd.as_ptr(),
             &startup.StartupInfo,
@@ -811,9 +861,9 @@ pub fn spawn(
     let child = Child {
         process,
         pid: information.dwProcessId,
-        stdin: our_stdin,
-        stdout: Some(our_stdout),
-        stderr: Some(our_stderr),
+        stdin: None,
+        stdout: None,
+        stderr: None,
     };
     let fail = |child: Child, error: io::Error| {
         // SAFETY: a valid process handle; the process never ran.
@@ -922,14 +972,29 @@ impl<'a> AttributeList<'a> {
 
     /// Set `attribute` to `value`.
     fn set<T>(&mut self, attribute: u32, value: &'a T) -> io::Result<()> {
-        // SAFETY: an initialized list; `value` outlives it (`'a`).
+        self.set_raw(
+            attribute,
+            (value as *const T).cast(),
+            std::mem::size_of::<T>(),
+        )
+    }
+
+    /// Set `attribute` to `value` of `size` as the call takes it: a pointer to the value, except for attributes whose
+    /// value is a handle itself (`PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE`).
+    fn set_raw(
+        &mut self,
+        attribute: u32,
+        value: *const std::ffi::c_void,
+        size: usize,
+    ) -> io::Result<()> {
+        // SAFETY: an initialized list; a pointed-to value outlives it (`'a`, see `set`).
         let set = unsafe {
             UpdateProcThreadAttribute(
                 self.pointer(),
                 0,
                 attribute as usize,
-                (value as *const T).cast(),
-                std::mem::size_of::<T>(),
+                value,
+                size,
                 std::ptr::null_mut(),
                 std::ptr::null(),
             )
@@ -949,7 +1014,7 @@ impl Drop for AttributeList<'_> {
 }
 
 /// Which way a standard stream's pipe carries data.
-enum Flow {
+pub enum Flow {
     ToChild,
     FromChild,
 }
@@ -958,10 +1023,10 @@ enum Flow {
 const PIPE_BUFFER: u32 = 64 * 1024;
 
 /// A pipe for one standard stream: the daemon's end, opened for overlapped I/O, and the command's, inheritable. Its end
-/// is inheritable from its creation until `spawn` closes it, so a child the standard library starts meanwhile
-/// elsewhere in the daemon (`where bash.exe`) gets a copy too, until it exits; commands get only their own (the
-/// handle list).
-fn pipe(flow: Flow) -> io::Result<(File, OwnedHandle)> {
+/// is inheritable from its creation until `spawn` (or `pty::windows::spawn`, once the console has its copy) closes it,
+/// so a child the standard library starts meanwhile elsewhere in the daemon (`where bash.exe`) gets a copy too, until
+/// it exits; commands get only their own (the handle list).
+pub fn pipe(flow: Flow) -> io::Result<(File, OwnedHandle)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let name = wide(&format!(
         r"\\.\pipe\pi-env-{}-{}-{:x}",

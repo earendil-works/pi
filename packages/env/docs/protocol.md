@@ -90,8 +90,9 @@ places Pi's folders there ([paths.md](paths.md)); `tmpdir` follows the remote No
 `driveCwds` (Windows' `=C:` variables) are what Node's `path.resolve` falls back to for drive-relative paths. `exe` is
 the full path of the running binary, which a client runs to start its other modes (`pi-env http`); older daemons omit
 it, and so does a system that cannot tell. `features` lists operations added to protocol 1 after its first release
-(`listFiles`, `process`, `fsyncdir`, `search`, `keptPty`); older daemons omit the field and refuse those operations as
-unknown, so clients check it first. Sessions of `pi-env agent` also list `forwards`; `serve` never does.
+(`listFiles`, `process`, `fsyncdir`, `search`, `pty`, `keptPty`); older daemons omit the field and refuse those operations as
+unknown, so clients check it first. `pty` marks a daemon that runs terminals on every system: Unix daemons always did,
+Windows daemons before it answered `pty` with `ENOTSUP`. Sessions of `pi-env agent` also list `forwards`; `serve` never does.
 
 File operations take `{ path }` (and the listed fields) and return `{}` unless noted:
 
@@ -177,8 +178,21 @@ Failing to establish coverage is an error of the request.
 environment is built as for `exec`; set `TERM` in `env`. Once the program runs, an event `{ kind: "started", pid }`
 comes first; then `{ kind: "output" }` events carry the terminal's raw output bytes as payload (not decoded, unlike
 `exec`). Output waits while more than 4 MiB of output is unsent, like a full pipe. After the program exits, output is
-collected until the terminal closes or 100 ms pass without output. The result is `{ exitCode }`. Not supported on
-Windows yet (`ENOTSUP`).
+collected until the terminal closes or 100 ms pass without output; what is left in its session is killed. The result
+is `{ exitCode }`.
+
+On Windows (feature `pty`) the terminal is a pseudo-console of Microsoft's console host, bundled with the daemon
+(`OpenConsole.exe` and `conpty.dll` from the NuGet package `Microsoft.Windows.Console.ConPTY`, written on first use to
+`conpty-<hash>` in the Tools folder, docs/paths.md), not Windows' own `conhost.exe`, which re-renders the output: it
+clears the screen, rewrites links and breaks long lines. The program's escape sequences pass through as written, with
+`\n` sent as `\r\n` as a Unix terminal does; the console adds a few of its own: at the start `CSI 1 t`, a primary
+device attributes request (`CSI c`, which it does not wait for), focus reporting (`CSI ? 1004 h`) and win32-input-mode
+(`CSI ? 9001 h`), and it turns the two modes off at the end. Input is read as VT (keys, `\r` for Enter), not as raw
+bytes: a console's input is keyboard events. The program runs in a job object of its own, as an `exec` command does;
+when it exits, what is left in the job is killed. Without `argv`, it runs OpenSSH's `DefaultShell` (the registry
+value `HKLM\SOFTWARE\OpenSSH\DefaultShell`) if set, else `pwsh.exe` found on `PATH`, else Windows PowerShell, else
+`ComSpec`; without arguments, since Windows has no login shells. `argv` is found as an `exec` argv command is (batch
+files are refused: start them through `cmd.exe`). The console needs Windows 10 1809 or later.
 
 While a `pty` request runs, `ptyWrite { target }` writes its payload to the terminal's input, and
 `ptyResize { target, cols, rows }` changes its size (the program gets `SIGWINCH`); `target` is the id of the `pty`
@@ -188,7 +202,8 @@ Once the terminal has ended, they fail with `EBADF`.
 `ptyForeground { target }` reports the terminal's foreground process group when it is not the program's own:
 `{ foreground: { pid, name } }`, where `pid` is the group's id and `name` its leader's process name (`null` if unknown),
 or `{ foreground: null }` while the program itself is in front. For a shell this tells a running job (an editor, a
-build) from the prompt; background jobs are not reported. It fails with `EBADF` once the terminal has ended.
+build) from the prompt; background jobs are not reported. It fails with `EBADF` once the terminal has ended. Windows has
+no process groups: there it always answers `{ foreground: null }`.
 
 ## Kept terminals
 

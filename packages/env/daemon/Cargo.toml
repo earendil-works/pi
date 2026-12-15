@@ -18,6 +18,11 @@ serde_json = "=1.0.151"
 tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 webpki-roots = "=1.0.12"
 
+[build-dependencies]
+# Only for a Windows daemon's console host (build.rs): checking the pinned package's SHA-256 and unpacking it.
+miniz_oxide = "=0.9.1"
+sha2 = "=0.11.3"
+
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.190"
 
@@ -26,10 +31,13 @@ windows-sys = { version = "=0.61.2", features = [
 	"Win32_Foundation",
 	"Win32_Security",
 	"Win32_Storage_FileSystem",
+	"Win32_System_Console",
 	"Win32_System_Diagnostics_ToolHelp",
 	"Win32_System_IO",
 	"Win32_System_JobObjects",
+	"Win32_System_LibraryLoader",
 	"Win32_System_Pipes",
+	"Win32_System_Registry",
 	"Win32_System_Threading",
 	"Win32_System_WindowsProgramming",
 ] }

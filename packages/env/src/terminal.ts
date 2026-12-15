@@ -14,7 +14,10 @@ export interface TerminalKeep {
 export interface TerminalOptions {
 	/** Working directory of the program; it must exist. */
 	cwd: string;
-	/** Program and arguments. Default: the user's shell (`SHELL` in `env` or the daemon's environment) as a login shell. */
+	/**
+	 * Program and arguments. Default: the user's shell, on Unix `SHELL` (in `env` or the daemon's environment) as a login
+	 * shell; on Windows OpenSSH's `DefaultShell`, else PowerShell 7 on `PATH`, Windows PowerShell, then `ComSpec`.
+	 */
 	argv?: readonly string[];
 	/** Added to the daemon's environment, or the whole environment with `inheritEnv: false`. Set `TERM` here. */
 	env?: Record<string, string>;
@@ -161,6 +164,20 @@ export class RemoteTerminal {
 	}
 }
 
+/**
+ * Fails with `not_supported` when the daemon cannot run terminals: a Windows daemon released before them (feature
+ * `pty`; Unix daemons always could).
+ */
+async function requireTerminals(connection: Connection): Promise<void> {
+	const info = await connection.info();
+	if (info.os === "windows" && !info.features?.includes("pty")) {
+		throw new RemoteError({
+			code: "not_supported",
+			message: "The pi-env daemon cannot run terminals on Windows; update it",
+		});
+	}
+}
+
 /** Fails with `not_supported` when the daemon was released before kept terminals or runs on Windows. */
 async function requireKept(connection: Connection): Promise<void> {
 	if (!(await connection.info()).features?.includes("keptPty")) {
@@ -227,11 +244,12 @@ function follow(
 }
 
 /**
- * Start a program in a new pseudo-terminal of the daemon behind `connection`. With `keep`, it fails with
- * `not_supported` when the daemon cannot keep terminals.
+ * Start a program in a new pseudo-terminal of the daemon behind `connection`. Fails with `not_supported` when the
+ * daemon cannot run terminals (a Windows daemon released before them) or, with `keep`, cannot keep them.
  */
 export async function openTerminal(connection: Connection, options: TerminalOptions): Promise<RemoteTerminal> {
 	if (options.keep) await requireKept(connection);
+	else await requireTerminals(connection);
 	const json: Json = {
 		cwd: options.cwd,
 		...(options.argv === undefined ? {} : { argv: options.argv }),

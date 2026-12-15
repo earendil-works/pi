@@ -9,10 +9,9 @@ use super::place;
 use crate::errors::Failure;
 use crate::exec::{Ending, Groups, Message, Registered, register, start_waiter};
 use crate::frame::{self, ERROR, EVENT, Frame, RESULT};
-use crate::pty::{PtyRequest, unix as terminal};
+use crate::pty::{EXIT_GRACE, Pty, PtyRequest, Started, foreground_json};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::net::Shutdown;
 use std::os::fd::AsRawFd;
@@ -29,8 +28,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const RING_BYTES: usize = 4 * 1024 * 1024;
 /// A holder whose program ended exits this long after the end unless it was closed before.
 const ENDED_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
-/// After the program exits, output still arriving is collected until this much silence, as for `pty`.
-const EXIT_GRACE: Duration = Duration::from_millis(100);
 /// How often the holder checks that its socket is still in place, to recreate it after a cleaner removed it.
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 /// Largest output event an attachment sends.
@@ -80,7 +77,7 @@ impl Ring {
 /// Replay needs neither a PTY nor a thread waiting for input.
 enum Program {
     Running {
-        master: Arc<File>,
+        pty: Arc<Pty>,
         input: Sender<Vec<u8>>,
     },
     Ended(i64),
@@ -166,11 +163,11 @@ fn start(
         .as_str()
         .ok_or_else(|| Failure::new("EINVAL", "keep needs scope"))?
         .to_string();
-    let pty = PtyRequest::from_json(&json)?;
-    if !std::path::Path::new(&pty.cwd).exists() {
+    let request = PtyRequest::from_json(&json)?;
+    if !std::path::Path::new(&request.cwd).exists() {
         return Err(Failure::new(
             "spawn_error",
-            format!("Working directory does not exist: {}", pty.cwd),
+            format!("Working directory does not exist: {}", request.cwd),
         ));
     }
     let listener = listen(&folder, id, &scope)?;
@@ -178,12 +175,17 @@ fn start(
         place::remove(&folder, id);
         Failure::new("spawn_error", error.to_string())
     };
-    let (master, child) = terminal::spawn(&pty).map_err(fail)?;
-    let master = Arc::new(master);
+    let Started {
+        pty,
+        reader,
+        mut writer,
+        child,
+        group,
+    } = crate::pty::spawn(&request).inspect_err(|_| place::remove(&folder, id))?;
     let pid = child.id();
     let groups: Groups = Arc::new(Mutex::new(Default::default()));
     // As for `pty`: once the program exits, the rest of its session is killed before it is reaped.
-    let registered = register(&groups, crate::sys::group(&child));
+    let registered = register(&groups, group);
     let (input, inputs) = mpsc::channel::<Vec<u8>>();
     // The holder always reads, so a slow attachment never slows the program; it skips ahead instead.
     let stop = Arc::new(AtomicBool::new(false));
@@ -202,10 +204,10 @@ fn start(
         registered,
         state: Mutex::new(State {
             ring: Ring::default(),
-            cols: pty.cols,
-            rows: pty.rows,
+            cols: request.cols,
+            rows: request.rows,
             program: Program::Running {
-                master: master.clone(),
+                pty: Arc::new(pty),
                 input,
             },
             sending: 0,
@@ -221,10 +223,9 @@ fn start(
     };
     let (sender, messages) = mpsc::channel();
     let started = {
-        let master = master.clone();
         let sender = sender.clone();
         thread::Builder::new().spawn(move || {
-            terminal::read(&master, &stop, |bytes| {
+            reader.read(&stop, |bytes| {
                 sender.send(Message::Data(0, bytes.to_vec())).is_ok()
             });
             let _ = sender.send(Message::Eof(0));
@@ -236,7 +237,7 @@ fn start(
     let stop = holder.stop.clone();
     let started = thread::Builder::new().spawn(move || {
         for bytes in inputs {
-            if !terminal::write_all(&master, &bytes, &stop) {
+            if !writer.write_all(&bytes, &stop) {
                 return;
             }
         }
@@ -664,8 +665,8 @@ impl Holder {
             return;
         };
         let mut state = self.state.lock().unwrap();
-        if let Program::Running { master, .. } = &state.program
-            && terminal::set_size(master, cols, rows).is_ok()
+        if let Program::Running { pty, .. } = &state.program
+            && pty.resize(cols, rows).is_ok()
         {
             state.cols = cols;
             state.rows = rows;
@@ -675,17 +676,12 @@ impl Holder {
 
     fn foreground(&self) -> Result<Value, Failure> {
         let state = self.state.lock().unwrap();
-        let Program::Running { master, .. } = &state.program else {
+        let Program::Running { pty, .. } = &state.program else {
             return Err(Failure::new("EBADF", "the terminal has ended"));
         };
-        let group = terminal::foreground(master)
-            .map_err(|error| Failure::io(&error, "tcgetpgrp", "pty"))?;
+        let pty = pty.clone();
         drop(state);
-        if group <= 0 || group as u32 == self.pid {
-            return Ok(json!({ "foreground": null }));
-        }
-        let name = terminal::process_name(group);
-        Ok(json!({ "foreground": { "pid": group, "name": name } }))
+        Ok(foreground_json(pty.foreground()?))
     }
 
     /// Kill the program and its session, wait for its end and for attachments to send the output through it, and

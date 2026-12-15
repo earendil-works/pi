@@ -40,12 +40,19 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 const PROTOCOL: u64 = 1;
-/// Operations added after protocol 1's first release; clients check `hello.features` before using them. Kept
-/// terminals (`keptPty`) need Unix.
+/// Operations added after protocol 1's first release; clients check `hello.features` before using them. `pty` on
+/// every system (Windows' daemons before it answered `ENOTSUP`); kept terminals (`keptPty`) need Unix so far.
 #[cfg(unix)]
-const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search", "keptPty"];
+const FEATURES: &[&str] = &[
+    "listFiles",
+    "process",
+    "fsyncdir",
+    "search",
+    "pty",
+    "keptPty",
+];
 #[cfg(not(unix))]
-const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search"];
+const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search", "pty"];
 /// The npm package version this daemon ships with (build.rs).
 const VERSION: &str = env!("PI_ENV_VERSION");
 const SCAN_CHUNK: usize = 64 * 1024;
