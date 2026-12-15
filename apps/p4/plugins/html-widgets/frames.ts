@@ -5,19 +5,26 @@
 // report (`seen`: its size, whether it is in front) on. Nothing is stored: what frames said of themselves and the asks
 // waiting for an answer live in memory, kept only for frames still held.
 //
+// The view mints a frame's id, so an id is no identity by itself: the first report claims it for the widget and the
+// person whose hold made it (`Claim`), and every later report, answer, end and ask of that id is that hold's only. A
+// hold of the same id for another widget or person is refused, and gets no asks.
+//
 // `run` puts an ask on the frame's `asks`; the frame runs it and answers through `answer`, which settles the waiting
-// call; a frame that doesn't answer in time (a tab asleep) or closes settles it as an error.
+// call. A frame that doesn't answer in time (a tab asleep), closes or loses its hold settles it as an error, and so does
+// a Stop of the call; an ending hub settles what still waits.
 
 import {
 	type Admission,
 	type Admit,
 	allow,
 	arr,
+	type CallerKey,
 	constant,
 	deny,
 	type EpochMs,
 	epochNow,
 	type FacetHost,
+	forbidden,
 	int,
 	map,
 	method,
@@ -30,16 +37,23 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, callerOfPrincipal, Gives } from "@earendil-works/p4/v1/server";
 import {
+	type AskId,
 	FrameAnswer,
 	FrameAsk,
+	FrameId,
 	FrameRow,
 	FrameSeen,
 	RUN_WAIT_MS,
 	RunAnswer,
 	WidgetFrame,
+	WidgetId,
 	WidgetKind,
 } from "./contract.ts";
+import { sameSeen } from "./own.ts";
 import { htmlWidgetsPlugin } from "./plugin.ts";
+
+/** Who a frame's report, answer or end comes from: the widget and the person of the hold that calls (its factory's). */
+const FrameCaller = { widget: WidgetId, frame: FrameId, owner: str<CallerKey>() };
 
 /** Every widget's open frames and the asks waiting in them, by widget and by frame (see the file's head). */
 export const OpenFrames = htmlWidgetsPlugin.local("open-frames", {
@@ -48,116 +62,209 @@ export const OpenFrames = htmlWidgetsPlugin.local("open-frames", {
 	members: {
 		/** The open frames of each widget, by widget id, in the order their holds came. */
 		byWidget: map(arr(FrameRow)),
-		/** The asks waiting in each frame, by frame id. */
+		/** The asks waiting in each frame, by frame id: only the hold of the frame's claim gets them (`asksOf`). */
 		asks: map(arr(FrameAsk)),
-		/** Frame `frame`'s size and whether it is in front. */
-		seen: method(obj({ frame: str(), seen: FrameSeen })),
-		/** Frame `frame` closed: it is listed no more, and its asks are answered as errors. */
-		closed: method(obj({ frame: str() })),
+		/** Each claimed frame's widget and person, by frame id. */
+		claims: map(obj({ widget: WidgetId, owner: str<CallerKey>() })),
+		/** A frame's size and whether it is in front; its first report claims its id. */
+		seen: method(obj({ ...FrameCaller, seen: FrameSeen })),
+		/** A frame closed: it is listed no more, and its asks are answered as errors. */
+		closed: method(obj(FrameCaller)),
 		/** Runs `code` in frame `frame` of widget `widget`; answers what it returned or threw. */
-		run: method(obj({ widget: str(), frame: str(), code: str(), waitMs: opt(int()) }), RunAnswer),
-		/** Frame `frame`'s answer to one of its asks. */
-		answer: method(obj({ frame: str(), answer: FrameAnswer })),
+		run: method(obj({ widget: WidgetId, frame: FrameId, code: str(), waitMs: opt(int()) }), RunAnswer),
+		/** A frame's answer to one of its asks. */
+		answer: method(obj({ ...FrameCaller, answer: FrameAnswer })),
 	},
 });
+
+/** Whose a frame id is: the widget and the person of the hold that reported it first. */
+type Claim = { readonly widget: WidgetId; readonly owner: CallerKey };
 
 /** What a frame said of itself, and since when it is listed (its first report). */
 type Said = { readonly seen: FrameSeen; readonly since: EpochMs };
 
 /** An ask waiting for its frame's answer. */
-type Waiting = { readonly frame: string; readonly settle: (answer: RunAnswer) => void };
+type Waiting = { readonly frame: FrameId; readonly settle: (answer: RunAnswer) => void };
 
 /** The rows of each widget as last told, kept while unchanged (`byWidget`'s answer). */
 type ByWidget = Record<string, FrameRow[]>;
 
+/** The asks of each frame (`asks`'s value). */
+type AsksByFrame = Readonly<Record<string, readonly FrameAsk[]>>;
+
+/** No ask: a frame's `asks` while none waits. */
+const NO_ASKS: FrameAsk[] = [];
+
 /** Serves `OpenFrames` and `WidgetFrame` on `host`. */
 export function serveOpenFrames(host: FacetHost<P4Principal>): void {
 	host.serve(OpenFrames, (_params, self) => {
-		// Kept only for frames still held: each change of the holds drops the rest (`byWidget`).
-		const said = new Map<string, Said>();
-		const closed = new Set<string>();
-		// A change of what frames said: `byWidget` reads the maps again.
+		// Kept only for frames still held: each change of the holds drops the rest (`gone`).
+		const claims = new Map<FrameId, Claim>();
+		const said = new Map<FrameId, Said>();
+		const closed = new Set<FrameId>();
+		// A change of what frames said or who claimed them: `byWidget` and `claims` read the maps again.
 		const changed = self.writable(0);
-		const asks = self.writable<Readonly<Record<string, readonly FrameAsk[]>>>({});
-		const waiting = new Map<string, Waiting>();
+		const asks = self.writable<AsksByFrame>({});
+		const waiting = new Map<AskId, Waiting>();
 		const references = host.references(WidgetFrame);
+		// Set as the hub's attempt ends: its writables are sealed then, so settling publishes nothing more.
+		let ended = false;
 		let last: ByWidget = {};
-		const settle = (id: string, answer: RunAnswer) => {
+		const touch = () => changed.set(changed.value + 1);
+		const settle = (id: AskId, answer: RunAnswer) => {
 			const ask = waiting.get(id);
 			if (ask === undefined) return;
 			waiting.delete(id);
-			const left = (asks.value[ask.frame] ?? NO_ASKS).filter((row) => row.id !== id);
-			const { [ask.frame]: _settled, ...rest } = asks.value;
-			asks.set(left.length === 0 ? rest : { ...rest, [ask.frame]: left });
+			if (!ended) asks.set(withoutAsk(asks.value, ask.frame, id));
 			ask.settle(answer);
 		};
-		const listed = (widget: string, frame: string) =>
-			!closed.has(frame) &&
-			said.has(frame) &&
-			references.value.some(({ params }) => params.widget === widget && params.frame === frame);
+		const settleFrame = (frame: FrameId, error: string) => {
+			for (const [id, ask] of waiting) if (ask.frame === frame) settle(id, { ok: false, error });
+		};
+		/** Refuses a call from a hold that isn't the one its frame's claim names. */
+		const claimed = ({ widget, frame, owner }: { widget: WidgetId; frame: FrameId; owner: CallerKey }) => {
+			const claim = claims.get(frame);
+			if (claim !== undefined && (claim.widget !== widget || claim.owner !== owner)) {
+				throw forbidden("html-widgets: this frame id is another hold's");
+			}
+			return claim;
+		};
+		/** Whether frame `frame` of `widget` is open: claimed for it, reported, not closed, and its claim's hold held. */
+		const listed = (widget: WidgetId, frame: FrameId) => {
+			const claim = claims.get(frame);
+			return (
+				claim?.widget === widget &&
+				!closed.has(frame) &&
+				said.has(frame) &&
+				references.value.some((held) => heldBy(held, claim))
+			);
+		};
+		// A hold that went (a closed tab, a dropped link, Read withdrawn) settles its frame's asks at once and is
+		// forgotten: the listing alone would only drop it when next read.
+		self.on(references, ({ value: held }) => {
+			let dropped = false;
+			for (const [frame, claim] of claims) {
+				if (held.some((one) => heldBy(one, claim))) continue;
+				settleFrame(frame, "html-widgets: the frame closed");
+				claims.delete(frame);
+				said.delete(frame);
+				closed.delete(frame);
+				dropped = true;
+			}
+			if (dropped) touch();
+		});
+		self.open(
+			async () => null,
+			() => {
+				ended = true;
+				for (const id of [...waiting.keys()])
+					settle(id, { ok: false, error: "html-widgets: the server went away" });
+			},
+		);
 		return {
 			byWidget: self.derive([references, changed], ([held]) => {
-				last = byWidget(held, said, closed, last);
+				last = byWidget(held, claims, said, closed, last);
 				return last;
 			}),
 			// Cast: the map's rows are read-only here; Chord's map takes them as they are.
 			asks: self.derive([asks], ([by]) => by as Record<string, FrameAsk[]>),
-			seen: async ({ frame, seen }) => {
+			claims: self.derive([changed], () => Object.fromEntries(claims)),
+			seen: async ({ widget, frame, owner, seen }) => {
+				if (claimed({ widget, frame, owner }) === undefined) claims.set(frame, { widget, owner });
 				const before = said.get(frame);
 				if (before !== undefined && sameSeen(before.seen, seen)) return null;
 				said.set(frame, { seen, since: before?.since ?? epochNow() });
-				changed.set(changed.value + 1);
+				touch();
 				return null;
 			},
-			closed: async ({ frame }) => {
-				closed.add(frame);
-				for (const [id, ask] of waiting)
-					if (ask.frame === frame) settle(id, { ok: false, error: "html-widgets: the frame closed" });
-				changed.set(changed.value + 1);
+			closed: async (caller) => {
+				if (claimed(caller) === undefined) return null;
+				closed.add(caller.frame);
+				settleFrame(caller.frame, "html-widgets: the frame closed");
+				touch();
 				return null;
 			},
-			run: ({ widget, frame, code, waitMs }) => {
-				if (!listed(widget, frame))
-					return Promise.resolve({ ok: false, error: `html-widgets: no open frame ${frame} of this widget` });
-				const id = uuidv7();
+			run: ({ widget, frame, code, waitMs }, ctx) => {
+				if (!listed(widget, frame)) {
+					return Promise.resolve({
+						ok: false,
+						error: `html-widgets: no open frame ${frame} of this widget (frames lists the open ones)`,
+					});
+				}
+				const id = uuidv7() as AskId;
 				return new Promise<RunAnswer>((resolve) => {
 					const timer = setTimeout(
 						() => settle(id, { ok: false, error: "html-widgets: the frame did not answer in time" }),
 						waitMs ?? RUN_WAIT_MS,
 					);
+					// A Stop of the call takes its ask back: the code doesn't run once nobody waits for it.
+					const stopped = () => settle(id, { ok: false, error: "html-widgets: the run was stopped" });
+					ctx.abortSignal?.addEventListener("abort", stopped, { once: true });
 					waiting.set(id, {
 						frame,
 						settle: (answer) => {
 							clearTimeout(timer);
+							ctx.abortSignal?.removeEventListener("abort", stopped);
 							resolve(answer);
 						},
 					});
-					asks.set({ ...asks.value, [frame]: [...(asks.value[frame] ?? NO_ASKS), { id, code }] });
+					asks.set({ ...asks.value, [frame]: [...asksOf(asks.value, frame), { id, code }] });
+					if (ctx.abortSignal?.aborted === true) stopped();
 				});
 			},
-			answer: async ({ frame, answer }) => {
-				// Only the frame that was asked settles its ask.
-				if (waiting.get(answer.id)?.frame === frame) settle(answer.id, answerOf(answer));
+			answer: async ({ answer, ...caller }) => {
+				// Only the hold of the frame that was asked settles its ask.
+				if (claimed(caller) !== undefined && waiting.get(answer.id)?.frame === caller.frame) {
+					settle(answer.id, answerOf(answer));
+				}
 				return null;
 			},
 		};
 	});
 	host.serve(
 		WidgetFrame,
-		({ frame }, _principal, _admitted, self) => {
+		({ widget, frame }, principal, _admitted, self) => {
 			const hub = self.get(OpenFrames, {});
+			// Admitted for people only (`reader`): the hold's person, as the hub's claims name them.
+			const caller = { widget, frame, owner: callerKey(principal) };
 			return {
-				asks: self.derive([hub.asks], ([by]) => by[frame] ?? NO_ASKS),
-				seen: (seen, ctx) => hub.seen({ frame, seen }, ctx),
-				answer: (answer, ctx) => hub.answer({ frame, answer }, ctx),
-				closed: (ctx) => hub.closed({ frame }, ctx),
+				// The frame's asks reach the hold its claim names, and no other hold of the same id.
+				asks: self.derive([hub.asks, hub.claims], ([by, claims]) => {
+					const claim = Object.hasOwn(claims, frame) ? claims[frame] : undefined;
+					// Cast: the rows are read-only here; Chord's state takes them as they are.
+					return (
+						claim?.widget === widget && claim.owner === caller.owner ? asksOf(by, frame) : NO_ASKS
+					) as FrameAsk[];
+				}),
+				seen: (seen, ctx) => hub.seen({ ...caller, seen }, ctx),
+				answer: (answer, ctx) => hub.answer({ ...caller, answer }, ctx),
+				closed: (ctx) => hub.closed(caller, ctx),
 			};
 		},
 		{ admit: reader },
 	);
 }
 
-const NO_ASKS: FrameAsk[] = [];
+/** Frame `frame`'s asks in `by`: own keys only, as a frame id is the view's text. */
+function asksOf(by: AsksByFrame, frame: FrameId): readonly FrameAsk[] {
+	return Object.hasOwn(by, frame) ? by[frame]! : NO_ASKS;
+}
+
+/** `by` without ask `id` of frame `frame`: the frame's key gone with its last ask. */
+function withoutAsk(by: AsksByFrame, frame: FrameId, id: AskId): AsksByFrame {
+	const left = asksOf(by, frame).filter((row) => row.id !== id);
+	const { [frame]: _settled, ...rest } = by;
+	return left.length === 0 ? rest : { ...rest, [frame]: left };
+}
+
+/** Whether `held` is the hold `claim` names: its widget, its person. */
+function heldBy(held: Presence<typeof WidgetFrame, P4Principal>, claim: Claim): boolean {
+	return (
+		held.params.widget === claim.widget &&
+		held.principal?.kind === "person" &&
+		callerKey(held.principal) === claim.owner
+	);
+}
 
 /** A frame's answer as `run` answers it: the value its JSON text says, or its error. */
 function answerOf(answer: FrameAnswer): RunAnswer {
@@ -171,27 +278,24 @@ function answerOf(answer: FrameAnswer): RunAnswer {
 	}
 }
 
-/** Whether two reports say the same. */
-function sameSeen(a: FrameSeen, b: FrameSeen): boolean {
-	return a.width === b.width && a.height === b.height && a.visible === b.visible;
-}
-
 /**
- * The listed frames by widget (`held`: one per hold; a person's that reported and didn't close), each widget's rows from
- * `previous` while they are the same; drops what `said` and `closed` keep of frames no longer held.
+ * The listed frames by widget (`held`: one per hold; a person's whose frame reported under its claim and didn't close),
+ * each widget's rows from `previous` while they are the same.
  */
 function byWidget(
 	held: readonly Presence<typeof WidgetFrame, P4Principal>[],
-	said: Map<string, Said>,
-	closed: Set<string>,
+	claims: ReadonlyMap<FrameId, Claim>,
+	said: ReadonlyMap<FrameId, Said>,
+	closed: ReadonlySet<FrameId>,
 	previous: ByWidget,
 ): ByWidget {
-	const present = new Set<string>();
 	const grouped: ByWidget = {};
-	for (const { params, principal } of held) {
-		present.add(params.frame);
+	for (const one of held) {
+		const { params, principal } = one;
+		const claim = claims.get(params.frame);
 		const own = said.get(params.frame);
 		if (principal?.kind !== "person" || own === undefined || closed.has(params.frame)) continue;
+		if (claim === undefined || claim.widget !== params.widget || !heldBy(one, claim)) continue;
 		const row: FrameRow = {
 			frame: params.frame,
 			by: callerOfPrincipal(principal),
@@ -204,8 +308,6 @@ function byWidget(
 		if (rows === undefined) grouped[params.widget] = [row];
 		else rows.push(row);
 	}
-	for (const frame of said.keys()) if (!present.has(frame)) said.delete(frame);
-	for (const frame of closed) if (!present.has(frame)) closed.delete(frame);
 	const next: ByWidget = {};
 	for (const [widget, rows] of Object.entries(grouped)) {
 		const kept = previous[widget];
@@ -219,9 +321,17 @@ function sameRows(a: readonly FrameRow[], b: readonly FrameRow[]): boolean {
 	return a.length === b.length && a.every((row, i) => sameRow(row, b[i]!));
 }
 
-/** Whether two rows say the same. */
+/** Whether two rows say the same, the person who has the frame open included. */
 function sameRow(a: FrameRow, b: FrameRow): boolean {
-	return a.frame === b.frame && a.version === b.version && a.name === b.name && a.since === b.since && sameSeen(a, b);
+	return (
+		a.frame === b.frame &&
+		a.version === b.version &&
+		a.name === b.name &&
+		a.since === b.since &&
+		a.by.kind === b.by.kind &&
+		(a.by.kind !== "person" || b.by.kind !== "person" || a.by.person === b.by.person) &&
+		sameSeen(a, b)
+	);
 }
 
 const OPEN: Admission<Record<string, never>> = allow({});
@@ -230,7 +340,7 @@ const NO_READ: Admission<never> = deny("html-widgets: no access to this widget")
 
 /**
  * `WidgetFrame`'s admission: a person who may read the widget where they see it (live: a thing of the widget kind they
- * are let in on with Read, or Write which gives it); nobody else.
+ * are let in on with Read; Write gives it, and an answer's ticks hold the ticks they give); nobody else.
  */
 const reader: Admit<typeof WidgetFrame, P4Principal> = ({ workspace, widget }, principal, self) => {
 	if (principal.kind !== "person") return constant(NO_READ);
@@ -238,7 +348,6 @@ const reader: Admit<typeof WidgetFrame, P4Principal> = ({ workspace, widget }, p
 	// Own keys only: a widget id is no key of the object's prototype.
 	return self.derive([answers], ([given]) => {
 		const answer = Object.hasOwn(given, widget) ? given[widget] : undefined;
-		const reads = answer?.ticks.includes("read") === true || answer?.ticks.includes("write") === true;
-		return answer?.kind === WidgetKind.name && reads ? OPEN : NO_READ;
+		return answer?.kind === WidgetKind.name && answer.ticks.includes("read") ? OPEN : NO_READ;
 	});
 };

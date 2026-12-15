@@ -126,6 +126,10 @@ first apply; a release records none, its code changes by an upgrade).
   `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
   session's uploads folder; on a new-session screen held until the first send, then uploaded into the session it
   makes);
+  `html-widgets` (HTML widgets the agent writes, every version kept, each shown in a sandboxed frame of its own origin
+  through the widget route, the HTML itself the agents' only; the agents' `frames` (who has a widget open) and `run`
+  (code in an open frame); a widget's `pi.send` to the session's agent, drawn in the transcript; errors an open widget
+  hits reach the agents' next request, with who reported them);
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);

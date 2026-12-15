@@ -1,8 +1,8 @@
 /*
- * The HTML widgets plugin's widget parts: the view (a bar of versions over the widget's frame, which fills the area), and the
- * transcript's card (the widget's name, its version and Open over the widget at its content's height). Elanor's tokens
- * only. The frame has no background of its own: a widget that sets none is drawn on the browser's default for its colour
- * scheme, as it would be on its own.
+ * The HTML widgets plugin's parts: the view (a bar of versions over the widget's frame, which fills the area), the make
+ * form, and a send in the transcript (the widget's chip and version over its value). Elanor's tokens only. The frame
+ * has no background of its own: a widget that sets none is drawn on the browser's default for its colour scheme, as it
+ * would be on its own.
  */
 
 .view {
@@ -40,31 +40,12 @@
 	min-block-size: 0;
 }
 
-.card {
+.make {
 	display: flex;
 	flex-direction: column;
-	overflow: hidden;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
-}
-
-.cardBar {
-	display: flex;
-	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-gap-small);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
-.cardName {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* A widget's send in the transcript (send-row.tsx): the widget's chip and version, then the value as JSON. */
 .send {
 	display: flex;
 	flex-direction: column;

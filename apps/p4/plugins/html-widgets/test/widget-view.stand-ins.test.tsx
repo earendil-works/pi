@@ -1,4 +1,4 @@
-// The widget view (`widget-view.tsx`, `widget-frame.tsx`) on widget stand-ins: a version whose frame address is refused shows
+// The widget view (`widget-view.tsx`, `widget-frame.tsx`) and the make form (`widget-make.tsx`) on page stand-ins: a version whose frame address is refused shows
 // the refusal's words in the frame's place, at once and after a version that loaded (never the loading placeholder for
 // good, nor the version before under this version's label); a return to a version shown before waits for its own new
 // one-time address, never the one already used. The frame in a browser: `widget-view.test.ts`. Run with
@@ -10,8 +10,10 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { WidgetKind } from "../contract.ts";
+import { BRIDGE_CHANNEL } from "../own.ts";
+import { WidgetMake } from "../widget-make.tsx";
 import { WidgetScreen } from "../widget-view.tsx";
 
 let page: PageStandIns | undefined;
@@ -32,8 +34,14 @@ function readOf(refusal: Promise<void>) {
 	};
 }
 
+/** What a stand-in Read gives the view: a version's frame address, and a report it takes. */
+type ReadStandIn = {
+	readonly frame: (args: { readonly version: number }) => Promise<{ version: number; url: string }>;
+	readonly report: (args: { version: number; errors: { text: string }[] }) => Promise<null>;
+};
+
 /** The view at `version`, over a held widget whose Read is `read` (the view's props as a host gives them, cast once). */
-function View({ version, read }: { readonly version: "newest" | number; readonly read: ReturnType<typeof readOf> }) {
+function View({ version, read }: { readonly version: "newest" | number; readonly read: ReadStandIn }) {
 	const props = {
 		// Where the widget is seen from: its frame's hold names them.
 		workspace: ids.workspace("w1"),
@@ -116,6 +124,82 @@ describe("the widget view's frame", () => {
 		two.resolve({ version: 2, url: "about:blank#late" });
 		again.resolve({ version: 1, url: "about:blank#again" });
 		await waitFor(() => assert.equal(frameState().src, "about:blank#again", "version 1's new address"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("asks a new address when the frame loads a second time (its pane moved, the widget reloaded itself)", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		let asked = 0;
+		const read = {
+			frame: async ({ version }: { readonly version: number }) => {
+				asked++;
+				return { version, url: `about:blank#${asked}` };
+			},
+			report: async () => null,
+		};
+		page.render(<View read={read} version={1} />);
+		await waitFor(() => assert.ok(frameState().src !== null, "framed"));
+		const first = frameState().src;
+		const frame = () => document.querySelector("iframe[data-html-widgets-frame]")!;
+		frame().dispatchEvent(new window.Event("load"));
+		frame().dispatchEvent(new window.Event("load"));
+		await waitFor(() => assert.notEqual(frameState().src, first, "a new address for the load again"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("reports what a frame hit when the version shown changes before its batch went", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const reports: { version: number; texts: string[] }[] = [];
+		const read = {
+			frame: async ({ version }: { readonly version: number }) => ({ version, url: `about:blank#v${version}` }),
+			report: async ({ version, errors }: { version: number; errors: { text: string }[] }) => {
+				reports.push({ version, texts: errors.map(({ text }) => text) });
+				return null;
+			},
+		};
+		// The bridge's listener attaches in an effect after the frame shows: counted as it attaches.
+		let listening = 0;
+		const listen = window.addEventListener.bind(window);
+		window.addEventListener = ((type: string, ...rest: [EventListener, AddEventListenerOptions?]) => {
+			if (type === "message") listening++;
+			listen(type, ...rest);
+		}) as typeof window.addEventListener;
+		try {
+			page.render(<View read={read} version={1} />);
+			await waitFor(() => assert.ok(frameState().frame === "1" && listening > 0, "framed and listening"));
+		} finally {
+			window.addEventListener = listen;
+		}
+		const frame = document.querySelector<HTMLIFrameElement>("iframe[data-html-widgets-frame]")!;
+		const hit = new window.MessageEvent("message", {
+			data: { channel: BRIDGE_CHANNEL, kind: "error", source: "uncaught", text: "drawChart is not defined" },
+		});
+		Object.defineProperty(hit, "source", { value: frame.contentWindow });
+		window.dispatchEvent(hit);
+		// At once, well before the batch's second: the version before's errors still go.
+		page.render(<View read={read} version="newest" />);
+		await waitFor(() => assert.deepEqual(reports, [{ version: 1, texts: ["drawChart is not defined"] }]));
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the make form", () => {
+	it("is missing its HTML while the field is empty, and ready with it once it holds some", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const states: unknown[] = [];
+		page.render(
+			<WidgetMake
+				blocked={false}
+				onState={(state) => {
+					states.push(state);
+				}}
+				workspace={ids.workspace("w1")}
+			/>,
+		);
+		await waitFor(() => assert.equal((states.at(-1) as { kind?: string } | undefined)?.kind, "missing"));
+		const field = document.querySelector<HTMLTextAreaElement>("[data-html-widgets-make] textarea")!;
+		fireEvent.change(field, { target: { value: "<p>hi</p>" } });
+		await waitFor(() => assert.deepEqual(states.at(-1), { kind: "ready", input: { html: "<p>hi</p>" } }));
 		assert.deepEqual(page.errors, []);
 	});
 });

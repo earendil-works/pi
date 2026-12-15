@@ -63,14 +63,17 @@ export default defineFacet((_host, self) => {
 		tools: ({ here }) => [make(here), write(), edit(), read(), errors(), frames(), run()],
 	});
 	thingHarness(self, WidgetKind, (things) => ({ prompt: [errorsSection(things)] }));
-	thingMention(self, WidgetKind, { expand: pageText });
+	thingMention(self, WidgetKind, { expand: widgetText });
 });
+
+/** UTF-8: what a mention's budget counts in bytes. */
+const ENCODER = new TextEncoder();
 
 /**
  * A mentioned widget as the model reads it: its newest version's HTML from the start, within `budget` (whole lines);
  * what is left is said in `cut`, with the tool that reads it whole.
  */
-async function pageText(widget: Reference<typeof WidgetKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
+async function widgetText(widget: Reference<typeof WidgetKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
 	// Source, as it is now: without it the agents may not read the widget's HTML (no id, no content).
 	const read = withTicks(widget, "source");
 	if (read === undefined) return { kind: "unavailable" } as const;
@@ -88,8 +91,6 @@ async function pageText(widget: Reference<typeof WidgetKind.contract>, budget: B
 	const cut = `${lines.length - kept.length} more lines; ${agentTool(WidgetKind.name, "read")} gives the whole widget`;
 	return { kind: "expanded", content, cut } as const;
 }
-
-const ENCODER = new TextEncoder();
 
 /** The open tool's installed name, which the instructions name (a widget shows beside the transcript through it). */
 const OPEN = agentTool(Workspace.name, "open");
@@ -271,7 +272,7 @@ const SHOWN_ERRORS = 5;
 const SHOWN_ERROR_TEXT = 300;
 
 /**
- * The section `widgets`: the errors of the held widgets' newest versions, one block per widget with errors, read as they are
+ * The section `html-widgets`: the errors of the held widgets' newest versions, one block per widget with errors, read as they are
  * now at each request (a report since the last one changes it; nothing else does); none while no widget has any. Each
  * error is one line (`shownError`), the first `SHOWN_ERRORS` of a widget, so a report can't pose as the section's own
  * text and carries little.

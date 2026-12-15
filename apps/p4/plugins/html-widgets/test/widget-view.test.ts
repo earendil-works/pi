@@ -1,6 +1,6 @@
 // The widget view (`widget-view.tsx`, `widget-frame.tsx`) in a browser (skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`), at both widths, light and dark: the newest version runs in its frame, scripts on, its document out
-// of the Pi widget's reach (an origin of its own); what it hits (a console error, an uncaught error) reaches the widget's
+// of the Pi page's reach (an origin of its own); what it hits (a console error, an uncaught error) reaches the widget's
 // `errors` once each, with its kind, as the person viewing reported it; a new version shows in its place, and the older one is a step
 // back. Shots in `SHOTS` (`html-widgets-view-<look>`).
 
@@ -14,7 +14,7 @@ import { BROWSER_SKIP, SHOTS, within } from "@earendil-works/p4/v1/testing";
 import { closeChecked, type HooksWorld, hooksWorld } from "../../../test/hooks-world.ts";
 import { LOOKS, type Look } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { type WidgetId, WidgetKind, WidgetView } from "../contract.ts";
+import { WidgetKind, WidgetView } from "../contract.ts";
 
 /** A widget that draws with its script, logs an error and throws one. */
 const BROKEN = `<!doctype html><html><head><title>Q3</title></head><body style="font: 16px sans-serif">
@@ -61,7 +61,7 @@ async function view(w: HooksWorld, look: Look): Promise<void> {
 	// The frame's document is another origin's: the widget can't reach into it, nor it into the widget.
 	assert.equal(await w.value(`document.querySelector("iframe[data-html-widgets-frame]").contentDocument`), null);
 	const errors = await w.page.server.host.root(async (ctx) => {
-		const ref = await ctx.get(WidgetKind.contract, { workspace: w.team, thing: widget as WidgetId });
+		const ref = await ctx.get(WidgetKind.contract, { workspace: w.team, thing: widget });
 		const reported = await until(ref.errors!, ({ errors }) => errors.length === 2, within("two errors", ctx));
 		return reported.errors;
 	}, context);
@@ -79,7 +79,7 @@ async function view(w: HooksWorld, look: Look): Promise<void> {
 	const shot = `${look.viewport.phone ? "phone" : "desktop"}-${look.colorScheme}`;
 	await w.page.browser.screenshot(join(SHOTS, `html-widgets-view-${shot}.png`));
 	await w.page.server.host.root(async (ctx) => {
-		const ref = await ctx.get(WidgetKind.contract, { workspace: w.team, thing: widget as WidgetId });
+		const ref = await ctx.get(WidgetKind.contract, { workspace: w.team, thing: widget });
 		await ref.writeVersion!({ html: FIXED }, ctx);
 	}, context);
 	await w.shows('iframe[data-html-widgets-frame="2"]');

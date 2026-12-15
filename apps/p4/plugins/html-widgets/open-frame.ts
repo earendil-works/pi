@@ -1,13 +1,14 @@
 // A loaded frame's link to the server (`WidgetFrame`): its hold, with an id of its own per address loaded, is what the
-// agents' `frames` lists. It reports the frame's size and whether it is in front, each time either changes; posts the
-// code it is asked to run into the frame once the bridge listens, each ask once; passes the bridge's answers back; and
-// says `closed` as the frame goes, so it leaves the list before its hold's linger ends.
+// agents' `frames` lists. It reports the frame's size and whether it is in front, each time either changes, and again
+// when the page's connection comes back (the server may have forgotten it meanwhile); posts the code it is asked to run
+// into the frame once the bridge listens, each ask once; passes the bridge's answers back; and says `closed` as the
+// frame goes, so it leaves the list before its hold's linger ends.
 
 import { reportError, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useAction, useHeld } from "@earendil-works/p4/v1/web";
+import { PageConnection, useAction, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef } from "react";
-import { type FrameAnswer, type FrameSeen, WidgetFrame, type WidgetId } from "./contract.ts";
-import { BRIDGE_CHANNEL, type ViewMessage } from "./own.ts";
+import { type FrameAnswer, type FrameId, type FrameSeen, WidgetFrame, type WidgetId } from "./contract.ts";
+import { BRIDGE_CHANNEL, sameSeen, type ViewMessage } from "./own.ts";
 
 /** What a frame's hold reads: the asks waiting in it. */
 const FRAME_READ = ["asks"] as const;
@@ -52,10 +53,20 @@ export function useOpenFrame(open: OpenFrame): (answer: FrameAnswer) => void {
 			visible: document.visibilityState === "visible" && shown.checkVisibility(),
 		};
 		const before = told.current;
-		if (before?.width === seen.width && before.height === seen.height && before.visible === seen.visible) return;
-		told.current = seen;
-		void call((ctx) => plain.seen(seen, ctx));
+		if (before !== undefined && sameSeen(before, seen)) return;
+		// Marked told once the server took it: a report that failed goes again at the next change.
+		void call((ctx) => plain.seen(seen, ctx)).then((done) => {
+			if (done.kind === "done") told.current = seen;
+		});
 	});
+	// The connection back: the server may have lost the frame meanwhile (a restart, a reload of its plugin), and the
+	// same snapshot stays across a reconnect, so the frame says again what it is.
+	const connection = useRegistry(PageConnection);
+	useEffect(() => {
+		if (connection !== "connected") return;
+		told.current = undefined;
+		tell();
+	}, [connection]);
 	useEffect(() => {
 		const shown = element.current;
 		if (plain === undefined || shown === null) return;
@@ -70,16 +81,16 @@ export function useOpenFrame(open: OpenFrame): (answer: FrameAnswer) => void {
 			void call((ctx) => plain.closed(ctx));
 		};
 	}, [plain, element]);
+	// One function for as long as the frame's link: a call flips the action's `pending`, and an answer that changed with
+	// it would restart the bridge's listener in the view, dropping the errors it had queued.
 	return useCallback(
 		(answer: FrameAnswer) => {
 			if (plain === undefined) return;
-			void action
-				.overlap((ctx) => plain.answer(answer, ctx))
-				.then((done) => {
-					if (done.kind === "failed") reportError("html-widgets: an answer to run was not delivered", done.error);
-				});
+			void call((ctx) => plain.answer(answer, ctx)).then((done) => {
+				if (done.kind === "failed") reportError("html-widgets: an answer to run was not delivered", done.error);
+			});
 		},
-		[plain, action],
+		[plain],
 	);
 }
 
@@ -106,7 +117,8 @@ function usePostedAsks(
 }
 
 /** A new frame id: random, URL-safe. */
-function newFrameId(): string {
+function newFrameId(): FrameId {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
-	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+	// Made here: 32 hex digits, which `FrameId` takes.
+	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") as FrameId;
 }

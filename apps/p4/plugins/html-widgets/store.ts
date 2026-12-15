@@ -3,6 +3,7 @@
 // checks no caller: the things layer admits them.
 
 import {
+	and,
 	arr,
 	bool,
 	Caller,
@@ -47,8 +48,11 @@ export const WidgetsStore = htmlWidgetsPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
-		/** Widget `widget`'s versions, the newest first. */
-		versions: queries(VersionRow, { ofWidget: obj({ widget: WidgetId }) }),
+		/** Widget `widget`'s versions, the newest first; version `version` of it alone (`one`: none when it has none). */
+		versions: queries(VersionRow, {
+			ofWidget: obj({ widget: WidgetId }),
+			one: obj({ widget: WidgetId, version: WidgetVersion }),
+		}),
 		/** What widget `widget`'s newest version reported; no row while it reported nothing. */
 		errors: queries(WidgetErrors, { ofWidget: obj({ widget: WidgetId }) }),
 		/** Writes widget `widget`'s next version (its first for a new widget); answers its number. */
@@ -93,10 +97,10 @@ export const ErrorsV1 = htmlWidgetsPlugin.table("errors", {
 
 /**
  * One row per widget whose newest version reported something; a new version removes it. Version 2: each error says its
- * kind and who reported it (`WidgetError`). Version 1's errors are dropped when read: they name no reporter, and any
- * reader could send any text, so giving them one (the server's, trusted) would tell the agent untrusted text came
- * from trusted code; they are only the newest version's diagnostics, which the widget reports again, with its reporter,
- * the next time it is open.
+ * kind and who reported it (`WidgetError`). Version 1 is its history's base only: no store kept this table at version 1
+ * (its rows were the earlier plugin's, under another name), but stores record version 2 now, so both stay. Were version
+ * 1's errors ever read, they would read as none: they name no reporter, and giving them one (the server's, trusted)
+ * would tell the agent untrusted text came from trusted code.
  */
 const Errors = evolveTable(ErrorsV1, (t) =>
 	t.json("errors", json(arr(WidgetError), { version: 2, migrate: (): WidgetError[] => [] })),
@@ -124,8 +128,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					map: ({ version, writtenAt }) => ({ version, writtenAt }),
 					reads: ["version", "writtenAt"],
 				},
-				// The key: the widget fixed, its versions the newest first.
-				{ ofWidget: ({ widget }: { widget: WidgetId }) => newestFirst(widget) },
+				{
+					// The key: the widget fixed, its versions the newest first.
+					ofWidget: ({ widget }: { widget: WidgetId }) => newestFirst(widget),
+					// The key, whole: one row or none, its HTML unread.
+					one: ({ widget, version }: { widget: WidgetId; version: number }) =>
+						query(Versions).where((row) => and(eq(row.widget, widget), eq(row.version, version))),
+				},
 			),
 			errors: self.queries(
 				errors,
@@ -187,7 +196,10 @@ function checkSize(html: string): void {
 	});
 }
 
-/** `html` with `edits` applied in order, each `old` exactly once in the text it applies to; refused otherwise. */
+/**
+ * `html` with `edits` applied in order, each `old` exactly once in the text it applies to; refused otherwise, and when
+ * they leave nothing (no version is empty: a write and a make refuse one too).
+ */
 function edited(html: string, edits: readonly WidgetEdit[]): string {
 	let text = html;
 	for (const { old, new: replacement } of edits) {
@@ -201,6 +213,7 @@ function edited(html: string, edits: readonly WidgetEdit[]): string {
 		}
 		text = text.slice(0, at) + replacement + text.slice(at + old.length);
 	}
+	if (text === "") throw editRefused("the edits leave the widget empty; write it again instead", "editEmpty");
 	return text;
 }
 
@@ -232,7 +245,7 @@ function preview(text: string): string {
 }
 
 /** The refusal of an edit that doesn't apply (`detail` for agents and logs, `key` the message people read). */
-function editRefused(detail: string, key: "editNotFound" | "editNotUnique") {
+function editRefused(detail: string, key: "editNotFound" | "editNotUnique" | "editEmpty") {
 	return invalid("args", `html-widgets: ${detail}`, { message: messages.message(key) });
 }
 

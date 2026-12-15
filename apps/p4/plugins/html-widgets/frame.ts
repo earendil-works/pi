@@ -4,7 +4,7 @@
 // view and takes from it, from its parent window only, code to run (`run`) and the answers to the widget's sends
 // (`pi.send`).
 
-import { SEND_MAX } from "./contract.ts";
+import { ERROR_MAX, SEND_MAX } from "./contract.ts";
 import { BRIDGE_CHANNEL } from "./own.ts";
 
 /**
@@ -20,7 +20,7 @@ const BRIDGE_SCRIPT = `(() => {
 	const post = (message) => { try { parent.postMessage({ channel, ...message }, "*"); } catch {} };
 	const here = String(location.href);
 	const unaddressed = (text) => text.split(here).join("widget");
-	const text = (values) => unaddressed(values.map((value) => { try { return typeof value === "string" ? value : value instanceof Error ? String(value.stack || value) : JSON.stringify(value); } catch { return String(value); } }).join(" ")).slice(0, 2000);
+	const text = (values) => unaddressed(values.map((value) => { try { return typeof value === "string" ? value : value instanceof Error ? String(value.stack || value) : JSON.stringify(value); } catch { return String(value); } }).join(" ")).slice(0, ${ERROR_MAX});
 	const error = (source, values) => post({ kind: "error", source, text: text(values) });
 	const original = console.error;
 	console.error = (...values) => { error("console", values); original.apply(console, values); };
@@ -35,7 +35,7 @@ const BRIDGE_SCRIPT = `(() => {
 			try { json = value === undefined ? undefined : JSON.stringify(value); } catch (error) { throw new Error("The value is not JSON: " + (error && error.message)); }
 			post({ kind: "answer", id, ok: true, json });
 		} catch (error) {
-			post({ kind: "answer", id, ok: false, error: unaddressed(String((error && error.stack) || error)).slice(0, 2000) });
+			post({ kind: "answer", id, ok: false, error: unaddressed(String((error && error.stack) || error)).slice(0, ${ERROR_MAX}) });
 		}
 	};
 	const sending = new Map();
@@ -91,7 +91,7 @@ export const FRAME_CSP = [
  * What a framed version's answer adds: its CSP (the route's replaces the widget's), framed by the Pi's own page and by
  * the request's framer (the Radius shell around the Pi's page: `frame-ancestors` is checked against every ancestor).
  * With a framer, `frame-ancestors` alone speaks (`X-Frame-Options` names no origin); without one, `SAMEORIGIN`
- * replaces Chord's default `DENY`, as the Files widget route does.
+ * replaces Chord's default `DENY`, as Files' page route does.
  */
 export function frameHeaders(framer: string | undefined): Readonly<Record<string, string>> {
 	if (framer === undefined) {
@@ -101,13 +101,15 @@ export function frameHeaders(framer: string | undefined): Readonly<Record<string
 }
 
 /**
- * `html` with the bridge at the top of its head, else right after its doctype (a script before it would put the widget
- * in quirks mode), else at its start; the stored HTML unchanged.
+ * `html` with the bridge in front of everything but a leading doctype (a script before it would put the widget in quirks
+ * mode): the parser puts a script there into the head, before the widget's own scripts, whatever the widget's markup
+ * holds (a `<head>` in a comment or an attribute is no place to look for one). The stored HTML unchanged.
  */
 export function framedPage(html: string): string {
 	const script = `<script>${BRIDGE_SCRIPT}</script>`;
-	const before = /<head(?:\s[^>]*)?>/i.exec(html) ?? /^\s*<!doctype[^>]*>/i.exec(html);
-	if (before === null) return `${script}${html}`;
-	const at = before.index + before[0].length;
+	// Only what may come before a doctype: white space and comments, then `<!doctype …>`, whose name is a word.
+	const doctype = /^(?:\s|<!--[\s\S]*?-->)*<!doctype\s+html\b[^>]*>/i.exec(html);
+	if (doctype === null) return `${script}${html}`;
+	const at = doctype[0].length;
 	return `${html.slice(0, at)}${script}${html.slice(at)}`;
 }

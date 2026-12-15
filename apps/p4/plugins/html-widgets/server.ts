@@ -3,7 +3,9 @@
 // makes the widget (`making`); its versions go when the thing goes (`deleted`).
 //
 // The route holds the widget as the person its address signs in, so admission applies (403 without Read). It serves the
-// HTML under the widget's own CSP, framed by the Pi's page and the Radius shell around it (`request.framer`).
+// HTML under the widget's own CSP, framed by the Pi's page and the Radius shell around it (`request.framer`), and only
+// while the hold still has Read: a withdrawal while the version is read refuses the body.
+
 import {
 	type Ctx,
 	callerKeyOf,
@@ -12,6 +14,7 @@ import {
 	defineFacet,
 	type FacetHost,
 	forbidden,
+	invalid,
 	isChordError,
 	NO_TIME,
 	type P4Principal,
@@ -19,8 +22,10 @@ import {
 	type Self,
 	type Watchable,
 	WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import {
+	abortWhenLost,
 	Gives,
 	Http,
 	type HttpRequest,
@@ -39,8 +44,8 @@ import { htmlWidgetsPlugin } from "./plugin.ts";
 import { sent } from "./sends.ts";
 import { serveStore, WidgetsStore } from "./store.ts";
 
-/** What the Pi's page CSP needs: a frame of the widget route, which is the Pi's own origin (sandboxed by its own CSP). */
-const FRAME_SOURCES: Readonly<Record<string, readonly string[]>> = { "frame-src": ["'self'"] };
+/** No open frame: a widget's `frames` while none is listed. */
+const NO_FRAMES: FrameRow[] = [];
 
 export default defineFacet((host) => {
 	serveStore(host);
@@ -63,11 +68,17 @@ export default defineFacet((host) => {
 				readVersion: ({ version }, ctx) =>
 					store.read({ widget: thing, ...(version === undefined ? {} : { version }) }, ctx),
 				frame: async ({ version }, ctx) => {
-					const read = await store.read({ widget: thing, ...(version === undefined ? {} : { version }) }, ctx);
-					const path = framePath(workspace, thing, read.version);
+					// The newest is known without reading its HTML; another version is checked by its number alone.
+					const shown =
+						version === undefined
+							? newest.value.version
+							: (await store.versions.one.page({ widget: thing, version }, 1, ctx)).items.length === 1
+								? version
+								: missing(thing, version);
+					const path = framePath(workspace, thing, shown);
 					// Asked at the call: framing is a person's, and a kind's object starts without the sign-in plugin.
 					return {
-						version: read.version,
+						version: shown,
 						url: await signedUrl(await ctx.get(SignIns, {}), ctx.principal, path, ctx),
 					};
 				},
@@ -100,7 +111,12 @@ export default defineFacet((host) => {
 	serveFrames(host);
 });
 
-const NO_FRAMES: FrameRow[] = [];
+/** The refusal of a version the widget doesn't have, as the store words it. */
+function missing(widget: WidgetId, version: number): never {
+	throw invalid("args", `html-widgets: ${widget} has no version ${version}`, {
+		message: messages.message("noVersion"),
+	});
+}
 
 /**
  * No version: what `newest` shows for a widget whose versions are gone (its `deleted` ran); a make writes the first
@@ -155,6 +171,9 @@ async function signedUrl(
 	return (await signIns.urlToken({ signIn: principal.signIn, path }, ctx)).url;
 }
 
+/** What the Pi's page CSP needs: a frame of the widget route, which is the Pi's own origin (sandboxed by its own CSP). */
+const FRAME_SOURCES: Readonly<Record<string, readonly string[]>> = { "frame-src": ["'self'"] };
+
 /** Serves the widget route on `host`, and lets the Pi's page frame it. */
 function serveFrames(host: FacetHost<P4Principal>): void {
 	contribute(host, htmlWidgetsPlugin.id("frames"), (self) => {
@@ -179,24 +198,35 @@ async function framed(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
 		return { kind: "error", status: 400 };
 	}
 	if (!Number.isSafeInteger(version) || version < 1) return { kind: "error", status: 400 };
+	// Checked against their schemas just above.
+	const workspace = asked as WorkspaceId;
+	const id = named as WidgetId;
 	let widget: Reference<typeof WidgetKind.contract>;
 	try {
-		// Checked against their schemas just above.
-		widget = await ctx.get(WidgetKind.contract, { workspace: asked as WorkspaceId, thing: named as WidgetId });
+		widget = await ctx.get(WidgetKind.contract, { workspace, thing: id });
 	} catch (error) {
 		if (isChordError(error) && error.code === "forbidden") return { kind: "error", status: 403 };
 		throw error;
 	}
+	// Read withdrawn while the version is read cuts the read, and no body goes.
+	const lost = new AbortController();
 	try {
 		// Read lets a person in: its `frame` is the person's way to a version. The HTML comes from the store, as Read
 		// gives no person the HTML itself (Source is agents').
 		if (widget.frame === undefined) return { kind: "error", status: 403 };
-		const read = await (await ctx.get(WidgetsStore, {})).read({ widget: named as WidgetId, version }, ctx);
+		abortWhenLost(widget, "frame", lost, ctx);
+		const read = await (await ctx.get(WidgetsStore, {})).read(
+			{ widget: id, version },
+			withAbortSignal(lost.signal, ctx),
+		);
+		if (lost.signal.aborted) return { kind: "error", status: 403 };
 		return { kind: "html", body: framedPage(read.html), headers: frameHeaders(request.framer) };
 	} catch (error) {
+		if (lost.signal.aborted) return { kind: "error", status: 403 };
 		if (isChordError(error) && error.code === "invalid") return { kind: "error", status: 404 };
 		throw error;
 	} finally {
+		lost.abort();
 		widget.release();
 	}
 }
