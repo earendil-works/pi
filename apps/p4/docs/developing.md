@@ -171,6 +171,10 @@ set aside; another install's command reaches the same Pi meanwhile, over its soc
 dev`). Once the server runs, the session resumes where it was; give its agent the patch back (`git apply
 /tmp/base-edit.patch`) with the log's error, and restart again once its check and tests pass.
 
+When the plugin that fills the page's root (the chrome's web facet) fails to build or throws in the browser, the page
+shows a notice instead of a blank page: `p4dev status --pi dev` and the server's log say what failed; fix it, apply,
+then reload.
+
 ## What to commit when
 
 - **A plugin or page change:** once it applies clean, looks right on the page and its tests pass. Commit it then, small

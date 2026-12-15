@@ -68,7 +68,7 @@ async function page(
 				draw = options.render;
 			},
 		},
-		"@earendil-works/chord/react": { HostProvider: "HostProvider" },
+		"@earendil-works/chord/react": { HostProvider: "HostProvider", useHost: () => ({}) },
 		"../api/v1/web/route.ts": { startPageHistory: () => {} },
 		"@earendil-works/elanor-react": { CSPProvider: "CSPProvider" },
 		"@earendil-works/elanor-markdown/react": { MarkdownEnginesProvider: "MarkdownEnginesProvider" },
@@ -79,6 +79,7 @@ async function page(
 		"./web-modules.ts": { WEB_MODULES: {} },
 		"./signed-out.tsx": { SignedOut: "SignedOut" },
 		"./too-old.tsx": { TooOld: "TooOld" },
+		"./no-root.tsx": { NoRoot: "NoRoot" },
 		"react/jsx-runtime": { jsx: element, jsxs: element },
 		"react-dom/client": {
 			createRoot: () => {

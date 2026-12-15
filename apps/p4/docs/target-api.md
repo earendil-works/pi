@@ -7807,7 +7807,10 @@ what the page shows (`usePageView`), so it knows the view's
 area before the view renders, and `PageView` renders it; an unknown path is its own, and home without an app says there
 is nothing to show yet. Over whatever it shows it draws the modal route the address names (section 21, "Modal routes"),
 from the page's start, in every state of the frame (a whole-page view, an app hiding the chrome, the first load). The
-chrome knows nothing of apps beyond the routes and views above.
+chrome knows nothing of apps beyond the routes and views above. The chrome is the page's root (`PageRoot`, the base's
+one slot): when its web facet failed to build, threw in this browser or isn't installed, the base page shows a notice
+instead (no plugin named, the repair at the command line: `p4 status` and the server's log say what failed; fix it,
+`p4 apply`, reload).
 
 - **The title bar** is the window's top row, one per window, the chrome's at both widths; no app or view draws one. In
   the apps it lies in the titlebar area beside the window's controls ("In an app's window" below), in a browser and on a
