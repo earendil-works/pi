@@ -13,6 +13,7 @@ httparse = "=1.10.1"
 notify = "=8.2.0"
 aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "=0.8.5"
 serde_json = "=1.0.151"
 tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 webpki-roots = "=1.0.12"

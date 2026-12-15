@@ -6,7 +6,7 @@
 //! socket switched to nonblocking mode for that moment. Writers write in blocking mode, so a slow uplink blocks them:
 //! that is the backpressure toward the sources they relay.
 
-use super::net::Stream;
+use crate::net::Stream;
 use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

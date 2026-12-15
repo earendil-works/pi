@@ -47,7 +47,7 @@ fn invalid(message: &str) -> io::Error {
 }
 
 /// Read one frame; `None` at a clean end of input.
-pub fn read_frame(input: &mut impl Read) -> io::Result<Option<Frame>> {
+pub fn read_frame(input: &mut (impl Read + ?Sized)) -> io::Result<Option<Frame>> {
     let mut length = [0u8; 4];
     match input.read_exact(&mut length) {
         Ok(()) => {}

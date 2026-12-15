@@ -159,7 +159,8 @@ killed, as on the end of stdin. Stopping the agent (SIGTERM, SIGINT, SIGHUP) kil
 Sessions are independent; each runs on threads of its own, as `serve` does (no async runtime).
 
 Env channel sessions have the operations `forwards`, `forwardSet` and `forwardRemove` ([protocol.md](protocol.md),
-"Forwards"), and `hello.features` lists `forwards`.
+"Forwards"), and `hello.features` lists `forwards`. Their `hello.exe` names the agent's binary (the service runs
+`<data>/bin/pi-env`), which a client runs with `process` to start `pi-env http` ([http.md](http.md)).
 
 ### Forward proxy
 

@@ -1,6 +1,7 @@
 //! pi-env: a small daemon that gives a Pi Durable host an execution environment on this machine over stdin/stdout
 //! (docs/protocol.md). Started as `pi-env serve --token <hex>`, usually through `ssh`; `pi-env agent` serves the same
-//! sessions through a Radius relay instead (docs/agent.md).
+//! sessions through a Radius relay instead (docs/agent.md), and `pi-env http` makes HTTP requests from this machine
+//! (docs/http.md).
 
 mod agent;
 mod decode;
@@ -8,8 +9,12 @@ mod errors;
 mod exec;
 mod frame;
 mod fs;
+mod http;
+mod http1;
 mod kept;
+mod link;
 mod list;
+mod net;
 mod output;
 mod paths;
 mod process;
@@ -22,18 +27,17 @@ mod window;
 
 use errors::Failure;
 use exec::Control;
-use frame::{CANCEL, ERROR, Frame, PING, REQUEST, RESULT};
+use frame::{CANCEL, ERROR, Frame, REQUEST, RESULT};
 use output::Output;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::fs::{File, ReadDir};
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const PROTOCOL: u64 = 1;
 /// Operations added after protocol 1's first release; clients check `hello.features` before using them. Kept
@@ -44,8 +48,6 @@ const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search", "keptP
 const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search"];
 /// The npm package version this daemon ships with (build.rs).
 const VERSION: &str = env!("PI_ENV_VERSION");
-const PING_INTERVAL: Duration = Duration::from_secs(5);
-const SILENCE_LIMIT_MS: u64 = 30_000;
 const SCAN_CHUNK: usize = 64 * 1024;
 /// Threads for file operations; commands run on their own threads.
 const WORKERS: usize = 16;
@@ -95,11 +97,23 @@ struct Server {
     processes: process::Processes,
 }
 
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as u64)
-        .unwrap_or(0)
+/// The answer to `hello`, in every mode: the machine, this binary and the operations `features` names.
+fn hello(tmpdir: &str, features: &[&str]) -> Value {
+    json!({
+        "protocol": PROTOCOL,
+        "version": VERSION,
+        "os": env::consts::OS,
+        "arch": env::consts::ARCH,
+        "home": sys::home(),
+        "separator": sys::PATH_SEPARATOR,
+        "tmpdir": tmpdir,
+        "cwd": sys::cwd(),
+        "driveCwds": sys::drive_cwds(),
+        "pid": std::process::id(),
+        // How a client starts this binary's other modes (`pi-env http`); absent if the system cannot tell.
+        "exe": env::current_exe().ok().map(|path| path.to_string_lossy().into_owned()),
+        "features": features,
+    })
 }
 
 fn field<'a>(json: &'a Value, key: &str) -> Result<&'a str, Failure> {
@@ -159,22 +173,13 @@ impl Server {
         let op = json["op"].as_str().unwrap_or_default();
         let plain = |value: Result<Value, Failure>| value.map(|value| (value, Vec::new()));
         match op {
-            "hello" => plain(Ok(json!({
-                "protocol": PROTOCOL,
-                "version": VERSION,
-                "os": env::consts::OS,
-                "arch": env::consts::ARCH,
-                "home": sys::home(),
-                "separator": sys::PATH_SEPARATOR,
-                "tmpdir": self.tmpdir,
-                "cwd": sys::cwd(),
-                "driveCwds": sys::drive_cwds(),
-                "pid": std::process::id(),
-                "features": match self.forwards {
+            "hello" => plain(Ok(hello(
+                &self.tmpdir,
+                &match self.forwards {
                     Some(_) => [FEATURES, &["forwards"]].concat(),
                     None => FEATURES.to_vec(),
                 },
-            }))),
+            ))),
             "lstat" => plain(fs::lstat(field(json, "path")?)),
             "realpath" => plain(fs::realpath(field(json, "path")?)),
             "write" => {
@@ -378,22 +383,6 @@ fn scan_lines(file: &File, path: &str, json: &Value, control: &Control) -> Resul
     }
 }
 
-/// Stdin that records when bytes last arrived, so a large frame arriving slowly counts as a live client.
-struct Seen<R> {
-    inner: R,
-    last_seen: Arc<AtomicU64>,
-}
-
-impl<R: Read> Read for Seen<R> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let read = self.inner.read(buffer)?;
-        if read > 0 {
-            self.last_seen.store(now_ms(), Ordering::Relaxed);
-        }
-        Ok(read)
-    }
-}
-
 fn start_workers() -> Sender<Job> {
     let (jobs, queue) = mpsc::channel::<Job>();
     let queue = Arc::new(Mutex::new(queue));
@@ -457,7 +446,7 @@ fn run_in_order(jobs: &Sender<Job>, handle: Arc<FileHandle>, job: Job) {
     }));
 }
 
-fn serve_frames(server: &Arc<Server>, input: &mut impl Read) -> io::Result<()> {
+fn serve_frames(server: &Arc<Server>, input: &mut dyn Read) -> io::Result<()> {
     let jobs = start_workers();
     while let Some(request) = frame::read_frame(input)? {
         match request.kind {
@@ -560,11 +549,6 @@ fn serve(token: &str) -> io::Result<()> {
             std::process::exit(128 + signal);
         });
     }
-    {
-        let mut stdout = io::stdout().lock();
-        writeln!(stdout, "PI-ENV {token}")?;
-        stdout.flush()?;
-    }
     let silent = {
         let groups = groups.clone();
         // A client that went silent (a phone that lost its network) leaves nothing running.
@@ -573,15 +557,13 @@ fn serve(token: &str) -> io::Result<()> {
             std::process::exit(0);
         }
     };
-    run_session(
-        io::stdin().lock(),
-        || BufWriter::with_capacity(1 << 20, io::stdout().lock()),
-        Session {
-            groups,
-            forwards: None,
-        },
-        silent,
-    )
+    let session = Session {
+        groups,
+        forwards: None,
+    };
+    link::stdio(token, silent, |output, input| {
+        serve_session(output, input, session)
+    })
 }
 
 /// What a session of `run_session` shares with its caller: the commands it started, and the agent's forwards.
@@ -598,11 +580,13 @@ fn run_session<W: Write>(
     session: Session,
     silent: impl FnOnce() + Send + 'static,
 ) -> io::Result<()> {
-    let output = Arc::new(Output::default());
-    let writer = {
-        let output = output.clone();
-        thread::spawn(move || output.run(&mut writer()))
-    };
+    link::run(input, writer, silent, |output, input| {
+        serve_session(output, input, session)
+    })
+}
+
+/// Answer the frames of one session's link until input ends; then kill everything the session started.
+fn serve_session(output: &Arc<Output>, input: &mut dyn Read, session: Session) -> io::Result<()> {
     let server = Arc::new(Server {
         output: output.clone(),
         forwards: session.forwards,
@@ -614,63 +598,37 @@ fn run_session<W: Write>(
         terminals: Arc::new(Mutex::new(HashMap::new())),
         processes: Arc::new(Mutex::new(HashMap::new())),
     });
-    let last_seen = Arc::new(AtomicU64::new(now_ms()));
-    let ended = Arc::new(AtomicBool::new(false));
-    {
-        let output = output.clone();
-        let last_seen = last_seen.clone();
-        let ended = ended.clone();
-        thread::spawn(move || {
-            loop {
-                thread::sleep(PING_INTERVAL);
-                if ended.load(Ordering::SeqCst) {
-                    return;
-                }
-                output.control(Frame::new(PING, 0, json!({})));
-                if now_ms().saturating_sub(last_seen.load(Ordering::Relaxed)) > SILENCE_LIMIT_MS {
-                    silent();
-                    return;
-                }
-            }
-        });
-    }
-    let mut input = BufReader::with_capacity(
-        1 << 20,
-        Seen {
-            inner: input,
-            last_seen,
-        },
-    );
-    let result = serve_frames(&server, &mut input);
-    ended.store(true, Ordering::SeqCst);
+    let result = serve_frames(&server, input);
     // However input ended, the client is gone: stop everything it started. Cancelling every request also ends the
     // attachments to kept terminals, which only detach, in a process that lives on (`pi-env agent`).
     exec::kill_all(&server.groups);
     for control in server.controls.lock().unwrap().values() {
         control.cancel(false);
     }
-    output.close();
-    let _ = writer.join();
     result
 }
 
 fn main() {
     let args: Vec<String> = env::args().collect();
     match args.get(1).map(String::as_str) {
-        Some("serve") => {
+        Some(mode @ ("serve" | "http")) => {
             let token = args
                 .iter()
                 .position(|arg| arg == "--token")
                 .and_then(|index| args.get(index + 1));
             let Some(token) = token else {
-                eprintln!("usage: pi-env serve --token <hex>");
+                eprintln!("usage: pi-env {mode} --token <hex>");
                 std::process::exit(2);
             };
-            if let Err(error) = serve(token) {
+            let served = match mode {
+                "serve" => serve(token),
+                _ => http::serve(token),
+            };
+            if let Err(error) = served {
                 eprintln!("pi-env: {error}");
                 std::process::exit(1);
             }
-            // Request threads may still be blocked (a FIFO open); nothing is left to answer them.
+            // Request threads may still be blocked (a FIFO open, a connect); nothing is left to answer them.
             std::process::exit(0);
         }
         Some("--version") => println!("pi-env {VERSION}"),
@@ -681,6 +639,7 @@ fn main() {
         }
         _ => {
             eprintln!("usage: pi-env serve --token <hex>");
+            eprintln!("       pi-env http --token <hex> (docs/http.md)");
             eprintln!(
                 "       pi-env agent|install|enroll|status|uninstall|paths [options] (docs/agent.md)"
             );

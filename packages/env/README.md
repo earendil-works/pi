@@ -93,6 +93,19 @@ const server = await openProcess(connection, {
 server.write(`${JSON.stringify(initialize)}\n`);
 ```
 
+`connectionFetch(connection, options)` returns a standard `fetch` whose requests leave from the connection's machine,
+so servers only it reaches (its `localhost`, a VPN it is in) answer ([docs/http.md](docs/http.md)): the operating
+system's trust store, its proxy variables (loopback always direct), streamed response bodies that wait on the machine
+while unread, `signal` and `redirect` as `fetch` has them. It starts `pi-env http` there at the first request and
+again after the program ended or a request failed as lost; a failed request is never resent. `close()` ends it.
+`openHttp(connection, options)` is the level below: one program, whose requests fail as lost once it ended. A daemon
+released before them fails with `not_supported`.
+
+```ts
+const machine = connectionFetch(connection);
+const response = await machine.fetch("https://mcp.corp.internal/mcp", { method: "POST", headers, body });
+```
+
 A `Connection` starts its daemon with a command (`command`, which gets `serve --token <hex>` appended) or opens a byte
 stream to one some other way (`transport`): a function of the token that resolves to `{ write, close }` and reports the
 daemon's bytes, diagnostic text and the stream's end through the events it is given. The stream is what the daemon's
