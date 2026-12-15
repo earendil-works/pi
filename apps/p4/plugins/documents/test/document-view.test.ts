@@ -2,7 +2,7 @@
 // `CHROMIUM_BIN`): at both widths, light and dark, the newest version rendered (a heading, a table), Edit opening its
 // Markdown in a text area that is shown and takes the width, a save writing version 2, which shows in its place; at one
 // look, the reader's place kept when a version with text written above it arrives (the block at the top stays where it
-// was, not the pixel). Shots in `SHOTS` (`documents-view-<look>`, `documents-edit-<look>`).
+// was, not the pixel), and when that block itself changed, the heading above it stays. Shots in `SHOTS` (`documents-view-<look>`, `documents-edit-<look>`).
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -36,6 +36,15 @@ describe("the document view, in a browser", { skip: BROWSER_SKIP }, () => {
 		const w = await hooksWorld({ viewport: DESKTOP, colorScheme: "light" });
 		try {
 			await keptPlace(w);
+		} finally {
+			await closeChecked(w);
+		}
+	});
+
+	it("keeps the heading above in place when the block at the top changed too", async () => {
+		const w = await hooksWorld({ viewport: DESKTOP, colorScheme: "light" });
+		try {
+			await keptHeading(w);
 		} finally {
 			await closeChecked(w);
 		}
@@ -129,4 +138,40 @@ async function keptPlace(w: HooksWorld): Promise<void> {
 	await written(w, document, [...above, ...paragraphs].join("\n\n"));
 	await w.shows('[data-documents-text="2"]');
 	assert.ok(Math.abs(Number(await w.value(offset)) - before) <= 1, "Paragraph 30 stays where the reader had it");
+}
+
+/** Where `selector`'s first element whose text is `text` lies below the probe's scroller's top, in whole pixels. */
+function offsetOf(selector: string, text: string): string {
+	return `(() => {
+		const host = document.querySelector("[data-host]");
+		const block = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent === ${JSON.stringify(text)});
+		return block === undefined ? null : Math.round(block.getBoundingClientRect().top - host.getBoundingClientRect().top);
+	})()`;
+}
+
+/** The kept-heading case, on world `w`: three sections; the reader at a paragraph of the third, just below its heading. */
+async function keptHeading(w: HooksWorld): Promise<void> {
+	const section = (n: number, mark = "") => [
+		`## Part ${n}`,
+		...Array.from({ length: 12 }, (_, i) => `Part ${n}, paragraph ${i}.${i === 1 ? mark : ""}`),
+	];
+	const document = await documentIn(w, [1, 2, 3].flatMap((n) => section(n)).join("\n\n"));
+	await w.probe("view", { w: w.team, t: document, part: DocumentView });
+	await w.shows('[data-documents-text="1"] h2');
+	await w.page.browser.evaluate(`(() => {
+		const host = document.querySelector("[data-host]");
+		host.style.height = "300px";
+		host.style.overflowY = "auto";
+		const target = [...document.querySelectorAll("[data-documents-text] p")].find((p) => p.textContent === "Part 3, paragraph 1.");
+		host.scrollTop += target.getBoundingClientRect().top - host.getBoundingClientRect().top;
+	})()`);
+	const heading = offsetOf("[data-documents-text] h2", "Part 3");
+	const before = Number(await w.value(heading));
+	await w.page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+	// Text written above, and the paragraph at the top changed: it can't be found, its heading can.
+	const above = Array.from({ length: 10 }, (_, i) => `New ${i}.`);
+	const next = [...above, ...[1, 2].flatMap((n) => section(n)), ...section(3, " Changed.")];
+	await written(w, document, next.join("\n\n"));
+	await w.shows('[data-documents-text="2"]');
+	assert.ok(Math.abs(Number(await w.value(heading)) - before) <= 1, "Part 3's heading stays where it was");
 }
