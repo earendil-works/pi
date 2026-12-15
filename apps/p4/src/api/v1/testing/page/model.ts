@@ -482,15 +482,15 @@ export class StandInModel {
 	}
 
 	/**
-	 * Where a target sits as `Locate` answers it (see `LocateAnswer`), for a person present at `workspace` (and at `under`
+	 * Where a target sits as `Locate` answers it (see `LocateAnswer`), for a person present at `id` (and at `under`
 	 * when given): the path rows from Pi down to it and a thing's row, a person's or a group's row as the place's Share
 	 * lists it (`people`, as seeded; `through` none), a group at its home (its managing place, else Pi) with no such row
 	 * as itself (`group`), or the workspace's own row; denied else (no World rules: a person present only through a
-	 * group, a group's page for a reader not present at its home, are a browser's). `workspace` is taken as given, as the
-	 * things layer's `Locate` takes it: `PI_WORKSPACE` is no place, so nothing is located there.
+	 * group, a group's page for a reader not present at its home, are a browser's). Workspace `id` is taken as given, as
+	 * the things layer's `Locate` takes it: `PI_WORKSPACE` is no place, so nothing is located there.
 	 */
 	located(
-		workspace: WorkspaceId,
+		id: WorkspaceId,
 		target: {
 			readonly thing: ThingId;
 			readonly person: PersonId;
@@ -498,7 +498,6 @@ export class StandInModel {
 			readonly under: WorkspaceId;
 		},
 	): StandInValue<LocateAnswer> {
-		const id = workspace;
 		const { thing, person, group, under } = target;
 		return this.#value(`located:${id}:${thing}:${person}:${group}:${under}`, (): LocateAnswer => {
 			const path = this.#path(id);

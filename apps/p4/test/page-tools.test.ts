@@ -8,7 +8,7 @@ import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { DESKTOP_LIGHT, onPage } from "./page-tools.ts";
 
 describe("a component's browser run", { skip: BROWSER_SKIP }, () => {
-	// Astra, ERNDL-1768 base review 3 (must 2): the read tracker reports a reader still mounted when the page hides.
+	// The read tracker reports a reader still mounted only when the page hides: the run leaves it before its checks.
 	it("fails on a member its still mounted component reads and never uses", async () => {
 		await assert.rejects(
 			onPage("unused-read", { as: "owner", look: DESKTOP_LIGHT }, async (w) => {

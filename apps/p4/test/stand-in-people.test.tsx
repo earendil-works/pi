@@ -8,9 +8,9 @@
 // group's place and count, `useAllInviteLinks` with each link's place), unavailable to anyone else; a person
 // (`usePerson`: info and groups, Rename for themself) and a group (`Group`: info, members, the seed's ticks). The Pi's
 // people and groups change live (`setPiPeople`, `setGroups`) in every list showing them; `Locate` places a party by its
-// row of a place's Share list and a group at its home as itself (Pi's own id, never `PI_WORKSPACE`); a person the Pi's people don't have is no `Person`,
-// the signed-in one neither, and their own row is who `Me` says they are (a seed naming them otherwise than `as`
-// refused). Share's lists and the pickers take a place's id as given (`PI_WORKSPACE` refused, as the things layer's
+// row of a place's Share list and a group at its home as itself (Pi's own id, never `PI_WORKSPACE`); a person the
+// Pi's people don't have is no `Person`, the signed-in one neither, and their own row is who `Me` says they are (a
+// seed naming them otherwise than `as` refused). Share's lists and the pickers take a place's id as given (`PI_WORKSPACE` refused, as the things layer's
 // admissions look it up), the archive and `RolePlaces` resolve it; a thing's parties are seen from a place on its path
 // only (ERNDL-1738 review, Opus and Astra).
 
@@ -541,7 +541,7 @@ describe("page stand-ins: the Pi's people and groups, live", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	// Astra, ERNDL-1768 base review 3 (must 1): Locate takes its workspace as given, as the things layer does
+	// Locate takes its workspace as given, as the things layer does
 	// (`test/things/locate.test.ts`, "denies a group asked at the empty workspace marker"), so a page asking at the
 	// marker by mistake fails here as it would in production.
 	it("places a group no place manages at Pi's own id, never at the empty workspace marker", async () => {

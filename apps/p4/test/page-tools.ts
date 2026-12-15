@@ -52,6 +52,9 @@ export const LOOKS: readonly Look[] = [
 	{ viewport: PHONE, colorScheme: "dark" },
 ];
 
+/** A component's browser case's checks on its page world, for its reader `role`. */
+export type PageCheck = (w: PageWorld, role: PageWorldAs) => Promise<void>;
+
 /** One run of a component's browser case: who the page is for, and its look. */
 export type PageRun = { readonly as: PageWorldAs; readonly look: Look };
 
@@ -70,21 +73,13 @@ export const EVERY_ROLE: readonly PageRun[] = (["owner", "editor", "guest"] as c
  * screenshot (`SHOTS`), the page left (`browser.leave()`, so what its mounted components read and never used is
  * reported), and with nothing logged as an error by the page or reported by the server.
  */
-export function onPages(
-	component: string,
-	runs: readonly PageRun[],
-	check: (w: PageWorld, role: PageWorldAs) => Promise<void>,
-): void {
+export function onPages(component: string, runs: readonly PageRun[], check: PageCheck): void {
 	for (const run of runs)
 		it(`${component} as the ${run.as} (${lookName(run.look)})`, () => onPage(component, run, check));
 }
 
-/** One run of `onPages` (see there), thrown its failure. */
-export async function onPage(
-	component: string,
-	{ as: role, look }: PageRun,
-	check: (w: PageWorld, role: PageWorldAs) => Promise<void>,
-): Promise<void> {
+/** One run of `onPages` (see there): rejects with its failure. */
+export async function onPage(component: string, { as: role, look }: PageRun, check: PageCheck): Promise<void> {
 	const { viewport, colorScheme } = look;
 	const w = await pageWorld({ plugins: [THINGS_PROBE], as: role, viewport, colorScheme });
 	try {

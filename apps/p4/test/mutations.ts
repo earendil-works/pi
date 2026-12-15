@@ -1967,8 +1967,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "page stand-ins: Locate takes its workspace as given, PI_WORKSPACE locating nothing (ERNDL-1768 base review 3)",
 		file: "src/api/v1/testing/page/model.ts",
-		find: "\t\tconst id = workspace;\n\t\tconst { thing, person, group, under } = target;",
-		replace: "\t\tconst id = this.resolved(workspace);\n\t\tconst { thing, person, group, under } = target;",
+		find: "\t\tconst { thing, person, group, under } = target;\n\t\treturn this.#value(`located:",
+		replace:
+			"\t\tid = this.resolved(id);\n\t\tconst { thing, person, group, under } = target;\n\t\treturn this.#value(`located:",
 		tests: ["test/stand-in-people.test.tsx"],
 		fails: 'shows("group Admins | unavailable")',
 	},
