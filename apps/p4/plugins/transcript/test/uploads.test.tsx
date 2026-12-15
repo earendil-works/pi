@@ -5,8 +5,8 @@
 // waits on them (its progress said), lands them as their mentions and ends them once sent; one failure answers at once,
 // a sibling still under way aborted as the send gives them back held (a failed one failed, why said), and the next
 // send takes them again; nothing attaching there fails them all with why; an attempt replaced by another, or whose
-// context ended, ends its wait as cancelled; a held chip, or a failed one, the code before a reload had sends nothing
-// and says to attach it again.
+// context ended, ends its wait as cancelled; a held chip, or a failed one, the code before a reload had is said at once
+// by its name (never an internal id) as a file to attach again, and a send of it stops.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -171,7 +171,7 @@ describe("a draft's uploads", () => {
 		assert.deepEqual(uploads.notices().failed, [{ name: "a.txt", why: "no machine to upload to" }]);
 	});
 
-	it("sends nothing while a held chip is the code before a reload's, and says so", async () => {
+	it("says at once, by its name, that a held chip the code before a reload had is to attach again; a send of it stops", async () => {
 		page = await pageStandIns(
 			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
 			context,
@@ -184,10 +184,11 @@ describe("a draft's uploads", () => {
 		});
 		page.render(<Probe />);
 		await waitFor(() => assert.ok(uploads !== undefined));
+		assert.deepEqual(uploads!.notices().unheld, [], "never named by an internal id while the draft lacks its chip");
 		const message: Message = ["see ", CHIP as UploadChip];
 		store!.edit(message);
+		assert.deepEqual(uploads!.notices().unheld, ["crash.log"], "said at once, by the name the draft gives it");
 		assert.equal(uploads!.sending(message).kind, "stranded");
-		assert.deepEqual(uploads!.notices().unheld, ["crash.log"]);
 		assert.deepEqual(uploads!.notices().stranded, []);
 	});
 

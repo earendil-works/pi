@@ -1,10 +1,11 @@
 // Held files across a plugin apply of the transcript plugin (`transcript/uploads.ts`, `files-at-send.tsx`), in a
-// browser: a held or failed file from before says to attach it again, with no Retry; a send under way, its upload out
-// or waiting for its part's report, comes back with those words, its upload aborted, never with an internal error.
+// browser: a held or failed file from before says at once, by its name, to attach it again, with no Retry; a send under
+// way, its upload out, waiting for its part's report, or not yet asked for (the apply came between Send and the
+// upload), comes back with those words, its upload aborted, never waiting on and never with an internal error.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
@@ -31,8 +32,10 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 				await apply(w, dir);
 				await browser.wait(`${q(FIELD)}?.textContent.includes("lost.txt") === true`);
 				await browser.settled(FIELD);
-				if (!failed) await browser.click(SEND);
-				await browser.wait(`${q("[data-upload-unheld]")}?.textContent.includes("Attach it again") === true`);
+				// Said at once, before any send: the file can never go.
+				await browser.wait(
+					`${q("[data-upload-unheld]")}?.textContent.includes("lost.txt was attached before an update") === true`,
+				);
 				assert.equal(await browser.evaluate<boolean>(`${q("[data-upload-retry]")} === null`), true, "no Retry");
 				await shot(w, `07-reload-${failed ? "failed" : "held"}`, "phone");
 			} finally {
@@ -55,7 +58,9 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 			await browser.wait("window.heldUploads.length === 1");
 			await apply(w, dir);
 			await browser.wait(`${q(FIELD)}?.textContent.includes("apply me") === true`);
-			await browser.wait(`${q("[data-upload-unheld]")}?.textContent.includes("Attach it again") === true`);
+			await browser.wait(
+				`${q("[data-upload-unheld]")}?.textContent.includes("lost.txt was attached before an update") === true`,
+			);
 			await browser.wait("window.heldUploads[0].request.p4Aborted === true");
 			assert.equal(await browser.evaluate<boolean>(`${q("[data-upload-retry]")} === null`), true, "no Retry");
 			assert.equal(await browser.evaluate<boolean>(`${q("[data-upload-waiting]")} === null`), true, "no wait left");
@@ -84,9 +89,48 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 			await browser.wait("window.laterParts === 1");
 			await apply(w, dir);
 			await browser.wait(`${q(FIELD)}?.textContent.includes("apply me") === true`);
-			await browser.wait(`${q("[data-upload-unheld]")}?.textContent.includes("Attach it again") === true`);
+			await browser.wait(
+				`${q("[data-upload-unheld]")}?.textContent.includes("lost.txt was attached before an update") === true`,
+			);
 			assert.equal(await browser.evaluate<boolean>(`${q(BLOCK)}.textContent.includes("replaced")`), false);
 			assert.equal(await browser.evaluate<boolean>(`${q(BLOCK)}.textContent.includes("aborted")`), false);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it("gives a send back after a plugin apply that came between Send and its upload, never left waiting", async () => {
+		const root = await mkdtemp(join(tmpdir(), "p4-start-apply-"));
+		const dir = join(root, "transcript");
+		await cp("plugins/transcript", dir, { recursive: true });
+		// A copy of the coding plugin whose first send pauses right before it asks for the upload, until the page says.
+		const coding = join(root, "coding");
+		await cp("plugins/coding", coding, { recursive: true });
+		const start = join(coding, "start-composer.tsx");
+		const at = "const parts =\n\t\t\t\tfiles === undefined";
+		const source = await readFile(start, "utf8");
+		assert.ok(source.includes(at), "the pause's place in the copy");
+		await writeFile(start, source.replace(at, `await new Promise((go) => { window.goUpload = go; });\n${at}`));
+		const w = await startWorld(DESKTOP, { plugins: [dir, coding], leaveOut: ["transcript", "coding"] });
+		const { browser } = w.page;
+		try {
+			await uploadsIn(browser, "hold");
+			await browser.type(FIELD, "apply me ");
+			await pasteFiles(browser, FIELD, [plainFile("lost.txt", "sample")]);
+			await browser.wait(`${count(chip("pending"))} === 1`);
+			await browser.click(SEND);
+			await browser.wait("window.goUpload !== undefined");
+			await apply(w, dir);
+			await browser.wait(`${q(FIELD)} !== null`);
+			await browser.evaluate("window.goUpload()");
+			await browser.wait(`${q(FIELD)}?.textContent.includes("apply me") === true`);
+			await browser.wait(
+				`${q("[data-upload-unheld]")}?.textContent.includes("lost.txt was attached before an update") === true`,
+			);
+			await browser.wait(`${q("[data-upload-waiting]")} === null`);
+			assert.equal(await browser.evaluate<number>("window.uploadCount"), 0, "nothing uploaded");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

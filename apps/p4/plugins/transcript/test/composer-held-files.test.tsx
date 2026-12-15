@@ -1,10 +1,11 @@
 // Files held by a composer outside a session (the new-session screen's: `composer.tsx` with `uploads.ts` and
 // `attachers.tsx`) on page stand-ins, with an `attach` part of the case's own: Attach shows; an attached file is a
-// pending chip with its name and size, uploading nothing; one over the limit is left out, said; a send hands its host
-// the files, which upload where the host's session writes once it asks (the wait said above the field with its
+// pending chip with its name and size, uploading nothing; one over the limit is left out, said; a send hands its
+// host the files, which upload where the host's session writes once it asks (the wait said above the field with its
 // progress) and go as their mentions; a failed upload puts the message back with its chips, the failure said with
 // Retry, which sends again; nothing attaching there fails the files with why, the message back without a refusal of
-// its own. A removed chip's file goes: `uploads.test.tsx`. The real start screen: `coding/test/start-attach.test.ts`.
+// its own; an upload asked for after its composer went away is refused, the message back. A removed chip's file
+// goes: `uploads.test.tsx`. The real start screen: `coding/test/start-attach.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -151,7 +152,7 @@ describe("a composer outside a session holding files", () => {
 		await attach([new File(["0123456789"], "notes.txt"), { name: "big.zip", size: ATTACH_MAX + 1 } as File]);
 		const chip = await present('[data-message] [data-chip-kind="upload"][data-upload="pending"]');
 		assert.ok(chip.textContent?.includes("notes.txt"), "its name");
-		assert.equal(chip.querySelector("[data-upload-size]")?.textContent, "10 byte", "its size");
+		assert.equal(chip.querySelector("[data-upload-size]")?.textContent, "10 bytes", "its size");
 		assert.equal(chip.querySelector('[role="progressbar"]'), null, "no bar: nothing uploads");
 		const leftOut = await present("[data-upload-left-out]");
 		assert.match(leftOut.textContent ?? "", /big\.zip is larger than 25 MB/);
@@ -341,5 +342,35 @@ describe("a composer outside a session holding files", () => {
 		assert.deepEqual(probe.aborted, ["file.txt"], "aborted with the context, the host still at work");
 		proceed.resolve();
 		await present('[data-message] [data-upload="pending"]');
+	});
+
+	it("refuses an upload asked for after its composer went away, before the host's make answered: the message back", async () => {
+		const made = Promise.withResolvers<void>();
+		let outcome = "waiting on the make";
+		host = async (files, ctx) => {
+			await made.promise;
+			try {
+				const parts = await files.upload({ workspace: MADE, session: MADE, conversation: MAIN }, ctx);
+				outcome = "landed";
+				return parts;
+			} catch (error) {
+				outcome = "refused";
+				throw error;
+			}
+		};
+		await type("save this ");
+		await attach([new File(["a"], "file.txt")]);
+		await present('[data-message] [data-upload="pending"]');
+		await pressSend();
+		await waitFor(() => assert.ok(sent[0]?.files !== undefined, "the host has the files"));
+		// The composer replaced (as a reload of its plugin does), the host's make still out.
+		page.render(<MessageComposer draft="start/pi" key="after" send={async () => null} where={{ workspace: pi }} />);
+		await waitFor(() => assert.equal(handle.current, null, "the first composer gone"));
+		made.resolve();
+		await waitFor(() => assert.equal(outcome, "refused", "an upload asked for after the composer's end is refused"));
+		await waitFor(() => assert.match(field().textContent ?? "", /save this/, "the message back in the field"));
+		assert.equal(document.querySelector("[data-upload-waiting]"), null, "no wait left");
+		assert.deepEqual(probe.uploaded, [], "nothing uploaded");
+		assert.deepEqual(page.errors, []);
 	});
 });

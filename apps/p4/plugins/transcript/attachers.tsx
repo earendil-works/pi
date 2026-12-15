@@ -3,7 +3,7 @@
 // They are rendered too where a send outside a session uploads its files (`FilesAtSend`); a part reports `none` with
 // why where nothing attaches, so such a send fails rather than waits.
 
-import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { type AttacherProps, type AttachReport, type ComposerPart, ComposerParts } from "./contract.web.ts";
@@ -22,13 +22,9 @@ export function useAttachParts(): readonly AttachPart[] {
 	}, [parts]);
 }
 
-/**
- * Renders every `attach` part at `where`, for the composer's own place (`scope`); `onReport` gets what they report
- * together (see the file's head).
- */
+/** Renders every `attach` part at `where`; `onReport` gets what they report together (see the file's head). */
 export const Attachers = memo(function Attachers(props: {
 	readonly where: MentionWhere;
-	readonly scope: MentionScope;
 	readonly onReport: (report: AttachReport) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -60,7 +56,7 @@ export const Attachers = memo(function Attachers(props: {
 	const { onReport } = props;
 	useEffect(() => onReport(together), [together, onReport]);
 	return attachers.map(({ part, attacher: Attacher }) => (
-		<Reporting Attacher={Attacher} key={part} part={part} report={report} scope={props.scope} where={props.where} />
+		<Reporting Attacher={Attacher} key={part} part={part} report={report} where={props.where} />
 	));
 });
 
@@ -72,7 +68,6 @@ const LOADING: AttachReport = { kind: "loading" };
 function Reporting(props: {
 	readonly part: string;
 	readonly where: MentionWhere;
-	readonly scope: MentionScope;
 	readonly Attacher: AttachPart["attacher"];
 	readonly report: (part: string, report: AttachReport | undefined) => void;
 }) {
@@ -80,5 +75,5 @@ function Reporting(props: {
 	const bound = useCallback<AttacherProps["report"]>((each) => report(part, each), [part, report]);
 	// A part gone (a reload without it) takes its report with it.
 	useEffect(() => () => report(part, undefined), [part, report]);
-	return <Attacher report={bound} scope={props.scope} where={props.where} />;
+	return <Attacher report={bound} where={props.where} />;
 }

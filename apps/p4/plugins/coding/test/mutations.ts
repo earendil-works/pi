@@ -735,7 +735,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a first message already out is left to its answer when the start screen closes",
 		file: `${C}/start-composer.tsx`,
-		find: "if (out) return;",
+		find: 'if (stage === "out") return;',
 		replace: "",
 		tests: [`${C}/test/start-send.test.ts`],
 		fails: "the message not given back",
@@ -765,9 +765,9 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: '[data-composer-state]") === null',
 	},
 	{
-		rule: "ERNDL-1810: the composer going away abandons a held-files send under way",
+		rule: "ERNDL-1810: the composer's end ends every held-files send it started",
 		file: "plugins/transcript/files-at-send.tsx",
-		find: "for (const send of sends) send.abandon();",
+		find: "for (const send of sends) send.composerEnded();",
 		replace: "",
 		tests: [`${C}/test/start-apply.test.ts`],
 		fails: '[data-message]")?.textContent.includes("apply me") === true',

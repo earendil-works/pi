@@ -15,7 +15,7 @@ import {
 	Notice,
 } from "@earendil-works/elanor-react";
 import { checkValue, type PersonId } from "@earendil-works/p4/v1";
-import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { useAction, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
@@ -164,12 +164,6 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					void overlap((ctx) => props.send(parts, whenBusy, ctx, files)).then((result) => {
 						files.end();
 						if (result.kind !== "failed") return deferred.settle("sent");
-						// The composer went away under the attempt (a reload of the plugin): back without the attempt's
-						// cancellation, the code after this one saying to attach the files again.
-						if (files.abandoned()) {
-							deferred.settle("abandoned");
-							return store.returned(message, sendNumber);
-						}
 						deferred.settle("back");
 						// Its files said why on their chips and notice; any other refusal is the send's.
 						if (files.failed()) store.returned(message, sendNumber);
@@ -287,9 +281,6 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// The completions look in the composer's place and in the places the draft's chips add.
 	const { location } = props;
 	const scopes = useChipScopes(store, where, location);
-	// Where files attach: the composer's own place alone (a chip's place is where a completion looks, not where a file
-	// goes), one object while it stays, so the attach parts render only when it moves.
-	const own = useMemo<MentionScope>(() => ({ workspace: where.workspace, location }), [where.workspace, location]);
 	const suggestions = useMemo(
 		() => (suggesting ? <MessageSuggestions named={named} scopes={scopes} where={where} /> : null),
 		[where, scopes, suggesting],
@@ -329,7 +320,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					) : null}
 				</StoppingPanel>
 				{suggestions}
-				{attaching && !holding ? <Attachers onReport={onReport} scope={own} where={where} /> : null}
+				{attaching && !holding ? <Attachers onReport={onReport} where={where} /> : null}
 			</>
 		),
 		[
@@ -350,7 +341,6 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			marks,
 			uploads,
 			attaching,
-			own,
 			holding,
 			onReport,
 			retry,

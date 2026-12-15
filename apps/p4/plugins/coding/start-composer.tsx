@@ -13,9 +13,8 @@
 //
 // It is a drop zone (`AttachDrop`) from its mark to its field, as a session's conversation is. Files attach before the
 // first send as pending chips, nothing uploaded while the place or the location may still change; once the session is
-// made and its conversation held with Send, they upload into the new session's uploads
-// folder (`FilesAtSend`) and the message goes with them. Their failing fails the first message as any failure after
-// the make.
+// made and its conversation held with Send, they upload into the new session's uploads folder (`FilesAtSend`) and the
+// message goes with them. Their failing fails the first message as any failure after the make.
 
 import { Heading } from "@earendil-works/elanor-react";
 import {
@@ -38,10 +37,8 @@ import {
 	type Hold,
 	PiMark,
 	plugin,
-	slotOf,
 	useAction,
 	useHeld,
-	useHost,
 	useLinks,
 	useMessages,
 	usePageSlot,
@@ -101,16 +98,22 @@ type FirstMessage = {
 	readonly requestId: string;
 	/** Settles the send once (a later call does nothing). */
 	readonly done: (outcome: FirstOutcome) => void;
-	/** Whether it settled: a send settled while its files uploaded (the screen closed) never goes. */
-	readonly settled: () => boolean;
-	/** Whether its sending began, marking it begun: a remount of its sender never begins it again. */
+	/** Where it is in its life (`FirstStage`). */
+	readonly stage: () => FirstStage;
+	/** Moves it from queued to begun, answering whether it did: a remount of its sender never begins it again. */
 	readonly begin: () => boolean;
-	/** Marks its submit as out, and whether it is: from then only the submit's outcome settles it. */
+	/** Marks its submit as out: from then only the submit's outcome settles it. */
 	readonly markOut: () => void;
-	readonly out: () => boolean;
 	/** Whether the screen it was sent from still shows: only then does the session open. */
 	readonly shown: () => boolean;
 };
+
+/**
+ * A first message's life, only forward: queued (its sender not mounted yet), begun (its files uploading or its
+ * conversation awaited), out (its submit sent: only its outcome settles it), settled (a send settled while its files
+ * uploaded, the screen closed, never goes).
+ */
+type FirstStage = "queued" | "begun" | "out" | "settled";
 
 /**
  * The session the last first message that failed made, and the place it was made at, per start screen's place (see
@@ -137,7 +140,10 @@ type StartState =
 			readonly location: Location | null | undefined;
 			/** The Defaults the person reads keep sessions Private. */
 			readonly private: boolean;
-			/** The session a failed first message made here, which the send goes into (D1121): its location the one above. */
+			/**
+			 * The session a failed first message made here, which the send goes into (one session per start): its
+			 * location the one above.
+			 */
 			readonly kept: SessionId | undefined;
 	  };
 
@@ -206,7 +212,6 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const location = picked?.at === where ? picked.location : undefined;
 	// The first messages on their way, each into the session its send made or tried again (several sends may overlap).
 	const [firsts, setFirsts] = useState<readonly FirstMessage[]>([]);
-	const retry = slotOf(useHost(), Retry, place);
 	// The session a failed first message made here, which the next send goes into (its location shown, read only).
 	const [tried, setTried] = usePageSlot(Retry, place);
 	const keptSession = tried?.at === where ? tried.session : undefined;
@@ -276,18 +281,16 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	) => {
 		const notSent = () => new Error(t("firstNotSent"));
 		if (closing.aborted) {
-			retry.set({ session, at });
+			setTried({ session, at });
 			throw notSent();
 		}
 		// Ends its upload and its wait for the conversation when the screen closes first, or once it ended unsent (its
 		// session gone: no upload goes on into it while another is made).
 		const waits = new AbortController();
-		let out = false;
-		let begun = false;
+		let stage: FirstStage = "queued";
 		const outcome = await new Promise<FirstOutcome>((settle) => {
-			let settled = false;
 			const close = () => {
-				if (out) return;
+				if (stage === "out") return;
 				waits.abort();
 				first.done({ kind: "failed", error: notSent() });
 			};
@@ -298,29 +301,28 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 				context: withAbortSignal(waits.signal, context),
 				requestId: crypto.randomUUID(),
 				done: (result) => {
-					if (settled) return;
-					settled = true;
+					if (stage === "settled") return;
+					stage = "settled";
 					if (result.kind !== "sent") waits.abort();
 					closing.removeEventListener("abort", close);
 					setFirsts((now) => now.filter((each) => each !== first));
 					settle(result);
 				},
-				settled: () => settled,
+				stage: () => stage,
 				begin: () => {
-					if (begun) return false;
-					begun = true;
+					if (stage !== "queued") return false;
+					stage = "begun";
 					return true;
 				},
 				markOut: () => {
-					out = true;
+					stage = "out";
 				},
-				out: () => out,
 				shown: () => !closing.aborted,
 			};
 			closing.addEventListener("abort", close, { once: true });
 			setFirsts((now) => [...now, first]);
 		});
-		retry.set(outcome.kind === "failed" ? { session, at } : undefined);
+		setTried(outcome.kind === "failed" ? { session, at } : undefined);
 		if (outcome.kind === "failed") throw outcome.error;
 		return outcome.kind === "sent";
 	};
@@ -422,15 +424,17 @@ function KeptRead({
 	const location = agent.kind === "ready" ? agent.held.data.location : undefined;
 	const error = agent.kind === "failed" ? agent.error : undefined;
 	useEffect(() => {
-		const read: KeptReport["read"] =
-			kind === "unavailable"
-				? { kind: "gone" }
-				: error !== undefined
-					? { kind: "failed", error }
-					: location === undefined
-						? { kind: "loading" }
-						: { kind: "ready", location };
-		onReport({ session, read });
+		switch (kind) {
+			case "unavailable":
+				return onReport({ session, read: { kind: "gone" } });
+			case "loading":
+				return onReport({ session, read: { kind: "loading" } });
+			// `error` and `location` are read for these kinds just above: the effect takes them as plain values.
+			case "failed":
+				return onReport({ session, read: { kind: "failed", error: error as string } });
+			case "ready":
+				return onReport({ session, read: { kind: "ready", location: location as Location | null } });
+		}
 	}, [session, kind, location, error, onReport]);
 	return null;
 }
@@ -551,7 +555,7 @@ function FirstSend({
 	});
 	useEffect(() => {
 		// A submit out is settled by its own outcome alone.
-		if (first.out()) return;
+		if (first.stage() === "out") return;
 		if (gone) first.done({ kind: "gone" });
 		else if (failed !== undefined) first.done({ kind: "failed", error: new Error(failed) });
 	}, [gone, failed, first]);
@@ -566,7 +570,7 @@ function FirstSend({
 					? first.parts
 					: await files.upload({ workspace: session, session, conversation }, context);
 			// Settled meanwhile (the screen closed while the files uploaded): its message is back in the draft.
-			if (first.settled()) return;
+			if (first.stage() === "settled") return;
 			first.markOut();
 			// The first input of a new conversation starts its run, steering or not; out, nothing of the send's ends it.
 			const result = await overlap((ctx) =>

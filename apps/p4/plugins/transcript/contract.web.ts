@@ -116,7 +116,7 @@ export type ComposerProps = {
 	readonly location?: Location | null | undefined;
 	/**
 	 * The slots of `ComposerParts` it takes: by default all, in a session and on a new-session screen alike (each part
-	 * decides from `where` and its scope whether it works there); an app's own composer picks. Outside a session,
+	 * decides from `where` whether it works there); an app's own composer picks. Outside a session,
 	 * taking `attach` holds files as pending chips until the send, which uploads them into the session it makes
 	 * (`FilesAtSend`): a new-session screen's.
 	 */
@@ -795,14 +795,11 @@ export type AttachReport =
 
 /**
  * What an `attach` part's component is rendered with, inside the composer while it shows (and where a send outside a
- * session uploads its files: `FilesAtSend`): where the composer writes, the composer's own place (`scope`: its
- * workspace and the location its host chose), and where the part reports how files attach there (`none` outside a
- * session, with no machine, without Use). `scope` is one object while its workspace and location stay; `report` keeps
- * its identity.
+ * session uploads its files: `FilesAtSend`): where the composer writes, and where the part reports how files attach
+ * there (`none` outside a session, with no machine, without Use). `report` keeps its identity.
  */
 export type AttacherProps = {
 	readonly where: MentionWhere;
-	readonly scope: MentionScope;
 	readonly report: (report: AttachReport) => void;
 };
 

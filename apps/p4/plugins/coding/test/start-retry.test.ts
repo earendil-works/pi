@@ -1,8 +1,8 @@
-// The session a failed first message made, kept for the next send (`start-composer.tsx`, D1121 and D1147's rule), in
-// a browser: its location shown read only with a state saying the next send goes there, files added since going there
-// too; gone during the retry, the session made in its stead works where the screen showed (Home, not the picker's own
-// p3); gone before the retry, the picker comes back and the promise goes. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// The session a failed first message made, kept for the next send (`start-composer.tsx`: one session per start, and
+// what the screen shows is where the files go), in a browser: its location shown read only with a state saying the
+// next send goes there, files added since going there too; gone during the retry, the session made in its stead
+// works where the screen showed (Home, not the picker's own p3); gone before the retry, the picker comes back and
+// the promise goes. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { realpath } from "node:fs/promises";

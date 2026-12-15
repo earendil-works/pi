@@ -27,6 +27,7 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+
 /** `why` ending as a sentence does: a reason given as words gets its full stop, one given as a sentence keeps its own. */
 function sentence(why: string): string {
 	return /[.!?]$/.test(why) ? why : `${why}.`;

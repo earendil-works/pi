@@ -1,4 +1,4 @@
-// A size in bytes as people read it ("21 byte", "412 kB", "1.3 MB"), in the reader's language: `Intl`'s units, bytes
+// A size in bytes as people read it ("21 bytes", "412 kB", "1.3 MB"), in the reader's language: `Intl`'s units, bytes
 // below a kilobyte, then the largest unit that keeps the number at least 1 (1000 to a step), at most one decimal. Its
 // locale is the caller's (`useMessages(...).locale`: a page shows sizes outside a message too); as Chord's
 // `formatNumber` does, each locale keeps one formatter per unit, made at its first use (a formatter costs far more than
@@ -34,7 +34,8 @@ function formatterOf(locale: string | undefined, unit: number): Intl.NumberForma
 		format = new Intl.NumberFormat(locale, {
 			style: "unit",
 			unit: UNITS[unit],
-			unitDisplay: "short",
+			// Bytes in words ("1 byte", "21 bytes": the short form is the singular), the larger units short.
+			unitDisplay: unit === 0 ? "long" : "short",
 			maximumFractionDigits: 1,
 		});
 		formatters[unit] = format;

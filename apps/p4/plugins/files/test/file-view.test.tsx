@@ -110,7 +110,7 @@ describe("the file card", () => {
 				"Notes",
 			),
 		);
-		assert.equal(document.querySelector("[data-files-facts]")?.textContent, "21 byte · text/markdown");
+		assert.equal(document.querySelector("[data-files-facts]")?.textContent, "21 bytes · text/markdown");
 		assert.equal(
 			document.querySelector("[data-files-viewers]")?.textContent,
 			"Rendered",

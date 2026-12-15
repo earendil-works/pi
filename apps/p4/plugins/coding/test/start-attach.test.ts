@@ -49,7 +49,7 @@ describe("files attached on the start screen", { skip: BROWSER_SKIP }, () => {
 				await pasteFiles(browser, FIELD, [pngFile("screen.png"), plainFile("notes.txt", "0123456789")]);
 				await browser.wait(`${count(chip("pending"))} === 2`);
 				await browser.wait(
-					`[...document.querySelectorAll(${JSON.stringify(chip("pending"))})].some((each) => each.textContent.includes("notes.txt") && each.querySelector("[data-upload-size]")?.textContent === "10 byte")`,
+					`[...document.querySelectorAll(${JSON.stringify(chip("pending"))})].some((each) => each.textContent.includes("notes.txt") && each.querySelector("[data-upload-size]")?.textContent === "10 bytes")`,
 				);
 				await shot(w, "01-pending", form);
 				// The location changes after the files are attached: p3's folder to Home.
