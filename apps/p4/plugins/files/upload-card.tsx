@@ -1,7 +1,7 @@
 // One upload as a file card (`FileCard`, Max's spec) under the folder it goes to.
 
 import { Button, FileCard, IconButton, Meter } from "@earendil-works/elanor-react";
-import { CloseIcon, RefreshIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { CloseIcon, formatBytes, RefreshIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import styles from "./upload-card.module.css";
 import type { Upload, UploadState } from "./uploads.ts";
@@ -21,7 +21,7 @@ export function UploadCard({
 	onRetry,
 	onCancel,
 }: { readonly upload: Upload; readonly state: UploadState } & UploadActions) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const { id, name, size } = upload;
 	const sent = state.kind === "sending" ? Math.min(state.sent, size) : 0;
 	return (
@@ -39,8 +39,8 @@ export function UploadCard({
 					: state.kind === "asking"
 						? t("replaceShort")
 						: state.kind === "sending"
-							? t("sentOf", t("size", sent), t("size", size))
-							: t("size", size)}
+							? t("sentOf", formatBytes(sent, locale), formatBytes(size, locale))
+							: formatBytes(size, locale)}
 			</FileCard.Description>
 			<FileCard.Actions>
 				{state.kind === "asking" ? (

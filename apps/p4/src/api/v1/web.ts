@@ -214,6 +214,8 @@ export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } fr
 export { codeLanguage } from "./web/code-language.ts";
 export { CodeLines, CodeText } from "./web/code-lines.ts";
 export { Components, componentOf, useComponent } from "./web/component-tokens.ts";
+/** A size in bytes as people read it, in the current language ("1.3 MB"). */
+export { formatBytes } from "./web/format-bytes.ts";
 export { type Hold, useHeld, useHeldEach } from "./web/held.ts";
 export { LinkBase, useLinkHref } from "./web/links.ts";
 export { namedContext } from "./web/named.ts";

@@ -569,6 +569,7 @@ describe("the entry points", () => {
 				"codeLanguage",
 				"componentOf",
 				"createPortal",
+				"formatBytes",
 				"groupRows",
 				"groupView",
 				"homePath",

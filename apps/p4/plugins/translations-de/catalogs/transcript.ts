@@ -1,6 +1,6 @@
 // German catalog for pi.transcript.
 
-import { formatBytes, formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/transcript";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
@@ -154,7 +154,6 @@ export const catalog = {
 		attach: "Dateien anhängen",
 		uploading: (name: string) => `${name} wird hochgeladen`,
 		uploadFailedTip: (why: string) => `Upload fehlgeschlagen: ${why}`,
-		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "Wird beim Senden hochgeladen",
 		sendingOnce: (files: number) =>
 			files === 1

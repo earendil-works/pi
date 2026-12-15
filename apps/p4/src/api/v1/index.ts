@@ -654,8 +654,6 @@ export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/worksp
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
 export { checkValue } from "./shared/check-value.ts";
 export { described } from "./shared/described.ts";
-/** A size in bytes as people read it, in the current language ("1.3 MB"). */
-export { formatBytes } from "./shared/format-bytes.ts";
 // Full paths on a machine by its system's rules (POSIX, Windows): taken apart, joined, shortened alike everywhere.
 export {
 	appendedPath,

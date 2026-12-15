@@ -1,6 +1,6 @@
 // The transcript plugin's texts people see, in the reader's language.
 
-import { formatBytes, formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";
 
 // Module constants: `formatTime` caches its formatter per language and options object.
@@ -175,8 +175,7 @@ export const messages = transcriptPlugin.messages({
 		attach: "Attach files",
 		uploading: (name: string) => `Uploading ${name}`,
 		uploadFailedTip: (why: string) => `Upload failed: ${why}`,
-		/** A file held until the send (a new session's composer): its size in its chip, and its tooltip. */
-		fileSize: (bytes: number) => formatBytes(bytes),
+		/** A file held until the send (a new-session composer's): its chip's tooltip. */
 		uploadsAtSend: "Uploads when you send",
 		/** A send waiting on its files, above the field, and how far they went. */
 		sendingOnce: (files: number) =>
