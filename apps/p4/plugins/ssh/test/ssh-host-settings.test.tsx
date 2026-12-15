@@ -28,11 +28,11 @@ import { type DraftStandIn, draftStandIn } from "./draft-stand-in.ts";
 const pi = ids.workspace("pi");
 const box = ids.thing("box", SshHost);
 
-/** The host's Settings part, held as its host holds it. */
-function Settings() {
+/** The host's Settings part, held as its host holds it (`readOnly`: shown from a place below). */
+function Settings({ readOnly = false }: { readonly readOnly?: boolean }) {
 	const hold = useThing(SshHost, pi, box, []);
 	return hold.kind === "ready" ? (
-		<SshHostSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={box} workspace={pi} />
+		<SshHostSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={box} workspace={pi} />
 	) : null;
 }
 
@@ -44,7 +44,7 @@ afterEach(() => page?.close(context));
 
 /** What a test sets of the host and its page. */
 type Opened = {
-	readonly saved?: () => Promise<null>;
+	readonly saved?: (args: unknown) => Promise<null>;
 	readonly signIn?: SignInView;
 	readonly address?: StandInValue<SshAddress>;
 	readonly draft?: DraftStandIn;
@@ -86,7 +86,7 @@ async function opened({
 					signIn: () => constant(signIn),
 					hostKey: () => keys.list(self, "hostKey").value,
 					problem: () => constant(null),
-					setAddress: () => saved(),
+					setAddress: (args) => saved(args),
 					setSignIn: (args, ctx) => answer("setSignIn", args, ctx),
 				})),
 				draft.serve,
@@ -112,6 +112,74 @@ async function saveUser(on: PageStandIns, user: string): Promise<void> {
 	await waitFor(() => assert.equal(save.disabled, false));
 	await on.user.click(save);
 }
+
+/** Pi's key, as a host signing in by it shows it. */
+const PI_KEY: SignInView = {
+	kind: "managed",
+	publicKey: "ssh-ed25519 KEY pi",
+	type: "ssh-ed25519",
+	fingerprint: "SHA256:k",
+};
+
+/** The sections every Settings face shows. */
+const SECTIONS = ["[data-ssh-status]", "[data-ssh-connection]", "[data-ssh-sign-in-section]", "[data-ssh-host-key]"];
+
+/** Which of `SECTIONS` are drawn. */
+const sections = () => SECTIONS.filter((section) => document.querySelector(section) !== null);
+
+// At a desktop's width (the browser's `web.test.ts` keeps one run at a phone's, on the real store).
+describe("an SSH host's Settings, its sections", () => {
+	it("shows Anna, an Editor, its sections, and saves the user she adds", async () => {
+		const addresses: unknown[] = [];
+		const on = await opened({
+			signIn: PI_KEY,
+			saved: async (args) => {
+				addresses.push(args);
+				return null;
+			},
+		});
+		on.render(<Settings />);
+		await waitFor(async () => assert.equal((await control("[data-ssh-host]")).value, "build.example"));
+		assert.deepEqual(sections(), SECTIONS, "every section");
+		assert.equal(
+			document.querySelector("[data-ssh-sign-in-section] [data-ssh-public-key]")?.textContent,
+			"ssh-ed25519 KEY pi",
+			"Pi's public key",
+		);
+		assert.equal((await control("[data-ssh-save-address]")).disabled, true, "Save waits for a change");
+		await saveUser(on, "root");
+		await waitFor(() => assert.equal(addresses.length, 1, "saved once"));
+		assert.deepEqual(
+			addresses.map((args) => (args as { readonly address: SshAddress }).address),
+			[{ host: "build.example", user: "root" }],
+			"the user she added saved",
+		);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("shows Anna, an Editor, its state read only, nothing to press", async () => {
+		const on = await opened({ signIn: PI_KEY });
+		on.render(<Settings readOnly />);
+		await control('[data-ssh-settings="read"] [data-ssh-trusted="SHA256:host"]');
+		assert.deepEqual(sections(), SECTIONS, "every section");
+		assert.equal(document.querySelector("[data-ssh-address-host]")?.textContent, "Host: build.example");
+		assert.equal(
+			document.querySelector("[data-ssh-public-key]")?.textContent,
+			"ssh-ed25519 KEY pi",
+			"Pi's public key",
+		);
+		for (const absent of [
+			"[data-ssh-host]",
+			"[data-ssh-test-run]",
+			"[data-ssh-save-address]",
+			"[data-ssh-sign-in-replace]",
+			"[data-ssh-check-again]",
+		])
+			assert.ok(document.querySelector(absent) === null, `no ${absent}`);
+		assert.deepEqual(on.log.calls, [], "nothing asked");
+		assert.deepEqual(on.errors, []);
+	});
+});
 
 describe("an SSH host's Settings, each act its own", () => {
 	it("doesn't say Testing while the Connection saves", async () => {
