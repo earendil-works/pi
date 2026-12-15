@@ -5,7 +5,8 @@
 // claimed; the whole address, its query, `code#state` or a bare code goes to the flow as that address. On a loopback
 // page the return finishes it: one step, "Waiting for you to sign in…", the paste under "Doesn't work?". A flow waiting
 // on the page's own origin (Pi's callback) is the same. The attempt's texts as the server said them: Auth's messages
-// with the provider's name, a flow's own words as they are. Cancel goes while a paste is still out. Over the redirect
+// with the provider's name, a flow's own words as they are. Cancel goes while a paste is still out. A sign-in for a
+// thing resumes only in the form of its target, not in one for another target in the same thing. Over the redirect
 // probe's login flow: nothing starts before the press, a press starts by the default way and shows no choice of way
 // (the server answered it), and a choice without a default is asked, the pick answering it and the attempt done. The
 // real flows behind it, the methods offered and the browser's return: `sign-in-form.test.ts`,
@@ -14,6 +15,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
@@ -45,6 +47,7 @@ function waitingOn(back: string): Attempt {
 		flow: FLOW,
 		method: "oauth",
 		thing: null,
+		target: "",
 		chose: null,
 		prompt: {
 			prompt: PASTE,
@@ -370,6 +373,55 @@ describe("the form's own calls and hold", () => {
 	});
 });
 
+describe("a sign-in for a thing", () => {
+	it("resumes only in the form of its target: another target in the same thing shows its own Sign in", async () => {
+		const thing = ids.thing("files");
+		const running: Attempt = { ...waitingOn(RETURN), thing, target: "server-a" };
+		const opened = await pageStandIns(
+			{
+				builtIns: ["things"],
+				serve: [
+					{
+						serve: (host) =>
+							host.serve(
+								CredentialSignIn,
+								(_params, _principal, _admitted, self) => ({
+									flows: constant(FLOWS),
+									attempt: standInValue<Attempt | null>(running).watch(self),
+									start: async () => ATTEMPT,
+									answer: async () => null,
+									cancel: async () => null,
+								}),
+								{ admit: () => constant(allow({})) },
+							),
+					},
+				],
+			},
+			context,
+		);
+		page = opened;
+		const start = async () => ATTEMPT;
+		opened.render(
+			<>
+				<div data-form="a">
+					<SignInFormView flow={FLOW} forThing={{ thing, target: "server-a", start }} name="A" onDone={() => {}} />
+				</div>
+				<div data-form="b">
+					<SignInFormView flow={FLOW} forThing={{ thing, target: "server-b", start }} name="B" onDone={() => {}} />
+				</div>
+			</>,
+		);
+		await opened.screen.findByText("Open A to sign in");
+		assert.ok(opened.screen.queryByText("Open B to sign in") === null, "B's form shows no attempt of A's");
+		assert.equal(
+			document.querySelector('[data-form="b"] button')?.textContent,
+			"Sign in",
+			"B's form offers its own sign-in",
+		);
+		assert.deepEqual(opened.errors, []);
+	});
+});
+
 // Page audit round 2 (auth-small-1 M3): the page classified pi-ai's English itself; the server says each text now.
 describe("a sign-in's texts as the server said them", () => {
 	it("says Auth's messages with the provider's name, a flow's own words as they are, pi-ai's kept text under a failure", async () => {
@@ -379,6 +431,7 @@ describe("a sign-in's texts as the server said them", () => {
 			flow: FLOW,
 			method: "oauth",
 			thing: null,
+			target: "",
 			chose: null,
 			failure: {
 				said: { kind: "known", key: "notCompleted" },
@@ -429,6 +482,7 @@ describe("a flow's choice of way", () => {
 					flow: LOGIN,
 					method,
 					thing: null,
+					target: "",
 					chose: {
 						option: "browser",
 						default: "browser",
@@ -443,6 +497,7 @@ describe("a flow's choice of way", () => {
 					flow: LOGIN,
 					method,
 					thing: null,
+					target: "",
 					chose: null,
 					prompt: {
 						prompt: CHOICE,
@@ -465,6 +520,7 @@ describe("a flow's choice of way", () => {
 				flow: LOGIN,
 				method,
 				thing: null,
+				target: "",
 				chose: { option: value, others: [] },
 				notices: [],
 			});

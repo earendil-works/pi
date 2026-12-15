@@ -1,7 +1,8 @@
 // The people's sign-ins (`CredentialSignIns`, one object per person): a flow's sign-in runs here on the server.
 // A finished one's credential waits in the person's object, in memory, for the `adopt` that takes it: bound to the
 // person who started it, usable once. One runs at a time per person; a finished one is dropped by the next start, a
-// cancel, its time running out, or the object's end (a reload, the person's last page gone a while).
+// cancel, its time running out, or the object's end (a reload, the person's last page gone a while). A sign-in for a
+// thing may name what inside it it is for (`target`: its key on the attempt, its value for the flow).
 //
 // `CredentialSignIn` passes the origin Chord admitted the page's link from (`ctx.admittedOrigin`): the flow's
 // interaction catches the browser's redirect there. A flow its plugin replaced or removed interrupts the attempt
@@ -166,7 +167,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 			};
 			return {
 				attempt: self.derive([attempt], ([value]) => value),
-				start: ({ flow: name, method, way = BY_DEFAULT, thing, browserOrigin }, ctx) =>
+				start: ({ flow: name, method, way = BY_DEFAULT, thing, browserOrigin, target }, ctx) =>
 					move(async () => {
 						const checkStart = () => {
 							ctx.abortSignal?.throwIfAborted();
@@ -180,7 +181,13 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 						// A new attempt's id, made here.
 						const running = new Running(uuidv7() as AttemptId, flow, way, lifetime.signal);
 						current = running;
-						const base = { attempt: running.attempt, flow: name, method, thing: thing ?? null };
+						const base = {
+							attempt: running.attempt,
+							flow: name,
+							method,
+							thing: thing ?? null,
+							target: target?.key ?? "",
+						};
 						let state: Attempt = { status: "working", ...base, chose: null, prompt: null, notices: [] };
 						const update = (next: Attempt) => {
 							state = next;
@@ -199,6 +206,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 									method,
 									thing: base.thing,
 									...(browserOrigin === undefined ? {} : { browserOrigin }),
+									...(target === undefined ? {} : { target: target.value }),
 								};
 								const credential = await signIn(flow, options, running, returns, ctx, {
 									prompt: ask,

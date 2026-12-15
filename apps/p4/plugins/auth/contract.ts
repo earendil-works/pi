@@ -206,8 +206,9 @@ export type Failure = Static<typeof Failure>;
  * A person's sign-in (one per person at a time), tagged by `status`: `working` (perhaps waiting for an answer to
  * `prompt`), `done` (its credential waits on the server for the make or sign-in again that hands over `attempt`, for a
  * while), or `ended` (failed, expired, interrupted), with why (`failure`). `thing` is the thing it signs in for, when its
- * kind started it for one (an MCP server's), else `null`; `chose`, the flow's choice of way as it was answered (`null`:
- * none asked yet).
+ * kind started it for one (an MCP server's), else `null`; `target`, what inside the thing, by the key its kind gave it
+ * (an MCP files thing's server: its key; `""`: the thing itself), so a form resumes only an attempt of its own;
+ * `chose`, the flow's choice of way as it was answered (`null`: none asked yet).
  */
 export const Attempt = union([
 	obj({
@@ -216,6 +217,7 @@ export const Attempt = union([
 		flow: FlowName,
 		method: str(),
 		thing: union([ThingId, nul()]),
+		target: str(),
 		chose: union([Chose, nul()]),
 		prompt: union([Prompt, nul()]),
 		notices: arr(Notice),
@@ -226,6 +228,7 @@ export const Attempt = union([
 		flow: FlowName,
 		method: str(),
 		thing: union([ThingId, nul()]),
+		target: str(),
 		chose: union([Chose, nul()]),
 		notices: arr(Notice),
 	}),
@@ -235,6 +238,7 @@ export const Attempt = union([
 		flow: FlowName,
 		method: str(),
 		thing: union([ThingId, nul()]),
+		target: str(),
 		chose: union([Chose, nul()]),
 		failure: Failure,
 		notices: arr(Notice),
@@ -257,7 +261,7 @@ const FlowChoice = obj({
  */
 export const CredentialSignIn = authPlugin.remote("credential-sign-in", {
 	// A page of an older version reloads.
-	version: 4,
+	version: 5,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -101,6 +101,13 @@ export type CredentialFlow = {
 			 * attempt; none for a start no page made.
 			 */
 			readonly browserOrigin?: string;
+			/**
+			 * What inside `thing` the sign-in is for, as the kind's server code that started it chose it (`start`'s
+			 * `target.value`, JSON Auth never reads: an MCP files thing's server, by its name, address and machine);
+			 * none: the thing itself. A flow that takes one carries it back in its credential, so whoever adopts it checks
+			 * it.
+			 */
+			readonly target?: unknown;
 		},
 		ctx: Ctx<P4Principal>,
 	): Promise<JsonValue>;
@@ -111,7 +118,7 @@ export const CredentialFlows = authPlugin.registry<
 	readonly CredentialFlow[],
 	ReadonlyMap<FlowName, TableItem<CredentialFlow>>
 >("credential-flows", {
-	version: 3,
+	version: 4,
 });
 
 /**
@@ -132,7 +139,7 @@ export const Adopted = obj({
  * and adopts a sign-in for its thing behind the thing's tick.
  */
 export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
-	version: 6,
+	version: 7,
 	params: { person: PersonId },
 	members: {
 		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */
@@ -140,10 +147,19 @@ export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 		/**
 		 * Starts a sign-in of `flow` by `method` (for `thing`, when the flow signs in for one: its kind's server code,
 		 * after its tick), ending the unfinished one, the flow's choice of way answered by `way` (left out: by its
-		 * default); answers its id. `browserOrigin`: the starting page's admitted origin.
+		 * default); answers its id. `browserOrigin`: the starting page's admitted origin; `target`: what inside `thing`
+		 * the sign-in is for, by its `key` (the attempt's `target`: what the thing's form resumes by) and its `value`
+		 * (`CredentialFlow.run`'s `target`).
 		 */
 		start: method(
-			obj({ flow: FlowName, method: str(), way: opt(SignInWay), thing: opt(ThingId), browserOrigin: opt(str()) }),
+			obj({
+				flow: FlowName,
+				method: str(),
+				way: opt(SignInWay),
+				thing: opt(ThingId),
+				browserOrigin: opt(str()),
+				target: opt(obj({ key: str({ min: 1, max: 4096 }), value: unknown() })),
+			}),
 			AttemptId,
 		),
 		/** Answers the running sign-in's question `prompt`. */

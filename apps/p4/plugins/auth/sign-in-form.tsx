@@ -1,8 +1,8 @@
 // The sign-in form (`SignInForm` from `/v1/web/auth`): one flow's sign-in on the person's own page, as rows.
 // It starts nothing until the person presses Sign in. The server reads the page's origin from Chord's admission of the
 // link, so a browser sign-in comes back to Pi itself. The flow's choice of way is answered on the server by the start's
-// way (`SignInWay`), so no page answers it however many show the attempt. Leaving the form while the attempt runs
-// cancels it. The credential is never in the page.
+// way (`SignInWay`), so no page answers it however many show the attempt. It resumes only the person's attempt of its
+// flow, thing and target. Leaving the form while the attempt runs cancels it. The credential is never in the page.
 
 import { Button, Separator, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
@@ -60,13 +60,15 @@ export function SignInFormView({
 	const methods = flows
 		?.find((offered) => offered.flow === flow)
 		?.methods.filter(({ method }) => only?.includes(method) ?? true);
-	// The person's attempt of this flow for this thing by a method this form offers, if any (a running one is resumed,
-	// whichever of those methods it runs). One by another method is not this form's: its press replaces it.
+	// The person's attempt of this flow for this thing and target by a method this form offers, if any (a running one is
+	// resumed, whichever of those methods it runs). One by another method is not this form's: its press replaces it; nor
+	// one for another target in the same thing (another server of one MCP files thing).
 	const mine =
 		attempt !== null &&
 		attempt !== undefined &&
 		attempt.flow === flow &&
 		attempt.thing === (forThing?.thing ?? null) &&
+		attempt.target === (forThing?.target ?? "") &&
 		methods?.some(({ method }) => method === attempt.method) === true
 			? attempt
 			: undefined;
