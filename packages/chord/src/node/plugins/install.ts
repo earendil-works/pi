@@ -6,13 +6,14 @@
 // names), then renamed into place. The fetch alone (`fetchPlugin`) writes a repository into a folder of the caller's
 // and nothing else, for an app that checks it before anything reads it. Nothing a source supplies reaches git or npm as
 // an option: refs, URLs and names starting with `-` are refused, and positional arguments follow `--`. Every command
-// runs in a process group of its own, killed with everything it started and awaited when the context aborts.
+// runs in a process group of its own, killed with everything it started and awaited when the context aborts
+// (`command.ts`).
 
-import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
+import { runCommand } from "./command.ts";
 import {
 	discoverPlugins,
 	discoverRepository,
@@ -21,6 +22,7 @@ import {
 	pluginListing,
 	type RootContext,
 } from "./discover.ts";
+import { unpackedSize } from "./tarball.ts";
 
 /** What installs take: the npm command (`["npm"]` by default, e.g. `["pnpm"]`); git and tar are run as `git`, `tar`. */
 export type InstallOptions = { readonly npmCommand?: readonly string[] };
@@ -34,8 +36,8 @@ export type InstallPluginOptions = InstallOptions & {
 /** What `fetchPlugin` takes besides the source: the npm command, and the most bytes an npm package may unpack to. */
 export type FetchOptions = InstallOptions & {
 	/**
-	 * The most bytes an npm package's entries may hold extracted (its `unpackedSize`, as `npm pack` reports it): a larger
-	 * one is refused before it is extracted. None: no bound.
+	 * The most bytes an npm package's entries may hold extracted (its unpacked size, summed from the packed tarball's
+	 * headers as npm sums its `unpackedSize`): a larger one is refused before it is extracted. None: no bound.
 	 */
 	readonly maxUnpackedBytes?: number;
 };
@@ -63,7 +65,7 @@ export async function installDependencies(
 	if (plugin.package === undefined) throw new Error(`plugin "${plugin.name}" has no package.json`);
 	const [command, ...prefix] = npmCommandOf(options);
 	const what = `plugin "${plugin.name}": ${command} install`;
-	await run(command, [...prefix, ...INSTALL_ARGS], plugin.package.top, context, what);
+	await runCommand(command, [...prefix, ...INSTALL_ARGS], plugin.package.top, what, context);
 }
 
 /**
@@ -115,12 +117,13 @@ export async function installPlugin(
 }
 
 /**
- * Fetches `source`'s repository into `dir` (made here: its parent must exist, it must not) and does nothing else: no
- * discovery, no naming, no dependencies, nothing of the repository read or run. From git a shallow fetch of the ref,
- * checked out; from npm the packed package (`npm pack --ignore-scripts`), refused when its `unpackedSize` exceeds
- * `options.maxUnpackedBytes`, then extracted (the tarball in a hidden folder beside `dir`, removed after). Refused: a
- * source option (`-…`), an invalid package name. On failure or abort `dir` is removed, every command's process group
- * killed and awaited first.
+ * Fetches `source`'s repository into `dir` (made here: its parent must exist, it must not; a relative one from the
+ * working directory) and does nothing else: no discovery, no naming, no dependencies, nothing of the repository read or
+ * run. From git a shallow fetch of the ref, checked out; from npm the packed package (`npm pack --ignore-scripts`, in a
+ * hidden folder beside `dir`, removed after), refused when its entries hold more than `options.maxUnpackedBytes`
+ * extracted, then extracted. Refused: a source option (`-…`), an invalid package name, an existing `dir` (left as it
+ * is). On a failure or an abort (rejecting with the context's reason) the folder it made is removed, every command's
+ * process group killed and awaited first.
  */
 export async function fetchPlugin(
 	source: PluginSource,
@@ -128,12 +131,18 @@ export async function fetchPlugin(
 	context: Context,
 	options: FetchOptions = {},
 ): Promise<void> {
-	refuseOptions(source, "fetchPlugin");
+	refuseSource(source, "fetchPlugin");
+	context.abortSignal?.throwIfAborted();
+	const target = resolve(dir);
+	// Claimed first: an existing folder refuses the fetch (and of two fetches into one folder one wins) before anything
+	// could remove it.
+	await mkdir(target);
 	try {
-		if (source.kind === "git") await clone(source.git, source.ref, dir, context);
-		else await unpack(source.npm, source.version, dir, context, options);
+		if (source.kind === "git") await clone(source.git, source.ref, target, context);
+		else await unpack(source.npm, source.version, target, context, options);
+		context.abortSignal?.throwIfAborted();
 	} catch (error) {
-		await rm(dir, { recursive: true, force: true });
+		await rm(target, { recursive: true, force: true });
 		throw error;
 	}
 }
@@ -171,7 +180,7 @@ async function removeStaleStaging(root: string): Promise<void> {
  * name.
  */
 function targetName(source: PluginSource): string {
-	refuseOptions(source, "installPlugin");
+	refuseSource(source, "installPlugin");
 	if (source.kind === "git") {
 		const name = basename(source.git.replace(/\/+$/, "")).replace(/\.git$/, "");
 		if (name === "" || name.startsWith(".") || name.startsWith("-") || !isPluginName(name)) {
@@ -187,7 +196,7 @@ function targetName(source: PluginSource): string {
  * Throws (its message starting `<caller>: `) when a value of `source` could reach git or npm as an option (empty, or
  * starting with `-`), or its npm package name is none.
  */
-function refuseOptions(source: PluginSource, caller: string): void {
+function refuseSource(source: PluginSource, caller: string): void {
 	const option = (value: string, what: string) => {
 		if (value === "" || value.startsWith("-")) throw new Error(`${caller}: ${what} "${value}" is refused`);
 	};
@@ -263,100 +272,24 @@ function npmCommandOf(options: InstallOptions): readonly [string, ...string[]] {
 	return [command, ...prefix];
 }
 
-/**
- * Runs `command` in `cwd`, in a process group of its own; answers its standard output. Rejects naming `what` with the
- * end of its output (at most `OUTPUT_TAIL` characters) when it fails, and when `context` aborts: then the group (the
- * command and everything it started that stayed in it) is killed and its end awaited first.
- */
-async function run(
-	command: string,
-	args: readonly string[],
-	cwd: string,
-	context: Context,
-	what: string,
-): Promise<string> {
-	const signal = context.abortSignal;
-	signal?.throwIfAborted();
-	const child = spawn(command, args, {
-		cwd,
-		stdio: ["ignore", "pipe", "pipe"],
-		// A group of its own (POSIX), so an abort reaches what the command started (npm's git, node-gyp, tar).
-		detached: process.platform !== "win32",
-		// Never a prompt for credentials: an install runs unattended. GIT_TERMINAL_PROMPT stops only git's own prompt; ssh,
-		// which git runs for ssh URLs, asks for a passphrase on the terminal itself unless in batch mode. A GIT_SSH_COMMAND
-		// of the user's is kept: it may be needed to reach the host at all.
-		env: {
-			...process.env,
-			GIT_TERMINAL_PROMPT: "0",
-			GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
-		},
-	});
-	let output = "";
-	let stdout = "";
-	const keep = (chunk: Buffer) => {
-		output = (output + chunk.toString()).slice(-OUTPUT_TAIL);
-	};
-	child.stdout.on("data", (chunk: Buffer) => {
-		keep(chunk);
-		stdout += chunk.toString();
-	});
-	child.stderr.on("data", keep);
-	const kill = () => killGroup(child);
-	signal?.addEventListener("abort", kill, { once: true });
-	try {
-		const code = await new Promise<number | null>((resolve, reject) => {
-			child.on("error", reject);
-			child.on("close", resolve);
-		});
-		if (signal?.aborted === true) {
-			throw Object.assign(new Error("The operation was aborted", { cause: signal.reason }), { name: "AbortError" });
-		}
-		if (code !== 0) throw new Error(`${what} failed (exit ${code}): ${output.trim()}`);
-		return stdout;
-	} finally {
-		signal?.removeEventListener("abort", kill);
-	}
-}
-
-/** The most characters of a command's output a failure names (its end: where a tool says what went wrong). */
-const OUTPUT_TAIL = 64 * 1024;
-
-/**
- * Kills `child`'s process group (its process tree on Windows, through `taskkill`); its `close` follows once every
- * process holding its output is gone.
- */
-function killGroup(child: ChildProcess): void {
-	if (child.pid === undefined) return;
-	if (process.platform === "win32") {
-		spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" }).on("error", () => child.kill());
-		return;
-	}
-	try {
-		// A negative pid names the group.
-		process.kill(-child.pid, "SIGKILL");
-	} catch {
-		// The group is gone already.
-	}
-}
-
-/** A shallow clone of `ref` (a branch, tag or commit) of `url` into `dir` (made), detached at it. */
+/** A shallow clone of `ref` (a branch, tag or commit) of `url` into `dir` (empty), detached at it. */
 async function clone(url: string, ref: string, dir: string, context: Context): Promise<void> {
-	await mkdir(dir);
 	const what = `git clone of ${url} at ${ref}`;
-	await run("git", ["init", "--quiet"], dir, context, what);
-	await run("git", ["fetch", "--quiet", "--depth", "1", "--", url, ref], dir, context, what);
-	await run("git", ["-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD", "--"], dir, context, what);
+	await runCommand("git", ["init", "--quiet"], dir, what, context);
+	await runCommand("git", ["fetch", "--quiet", "--depth", "1", "--", url, ref], dir, what, context);
+	await runCommand(
+		"git",
+		["-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD", "--"],
+		dir,
+		what,
+		context,
+	);
 }
 
-/** One packed tarball as `npm pack --json` describes it: its file and the bytes its entries hold extracted. */
-type Packed = { readonly filename: string; readonly unpackedSize?: number };
-
-/** What `npm pack --json` prints: a list of the packed tarballs (npm 11 and earlier), or them by package name. */
-type PackOutput = Packed[] | Readonly<Record<string, Packed | undefined>>;
-
 /**
- * npm package `name` at `version` packed (`npm pack`, its scripts not run) into a folder beside `dir`, refused when it
- * unpacks to more than `options.maxUnpackedBytes`, and extracted into `dir` (made); the packed folder removed.
+ * npm package `name` at `version` packed (`npm pack`, its scripts not run) into a hidden folder beside `dir`, refused
+ * when its entries hold more than `options.maxUnpackedBytes` extracted, and extracted into `dir` (empty); the packed
+ * folder removed. npm's output is not read: the folder holds the one tarball it packed.
  */
 async function unpack(
 	name: string,
@@ -369,30 +302,19 @@ async function unpack(
 	const packed = await mkdtemp(join(dirname(dir), ".chord-pack-"));
 	try {
 		const what = `${command} pack ${name}@${version}`;
-		const args = [
-			...prefix,
-			"pack",
-			"--json",
-			"--ignore-scripts",
-			"--pack-destination",
-			packed,
-			"--",
-			`${name}@${version}`,
-		];
-		// npm's own output (a trust boundary: its shape is npm's): the packed tarballs, a list up to npm 11, an object keyed
-		// by package name from npm 12.
-		const output = JSON.parse(await run(command, args, packed, context, what)) as PackOutput;
-		const tarball = Array.isArray(output) ? output[0] : output[name];
-		if (tarball === undefined) throw new Error(`${what}: packed nothing`);
+		const args = [...prefix, "pack", "--ignore-scripts", "--pack-destination", packed, "--", `${name}@${version}`];
+		await runCommand(command, args, packed, what, context);
+		const tarballs = (await readdir(packed)).filter((each) => each.endsWith(".tgz"));
+		const [tarball] = tarballs;
+		if (tarball === undefined || tarballs.length > 1)
+			throw new Error(`${what}: packed ${tarballs.length} tarballs, not one`);
+		const file = join(packed, tarball);
 		const max = options.maxUnpackedBytes;
 		if (max !== undefined) {
-			const size = tarball.unpackedSize;
-			if (typeof size !== "number") throw new Error(`${what}: npm gave no unpacked size`);
-			if (size > max) throw new Error(`${what}: unpacks to ${size} bytes, more than ${max}`);
+			const size = await unpackedSize(file, max, context);
+			if (size > max) throw new Error(`${what}: unpacks to more than ${max} bytes`);
 		}
-		await mkdir(dir);
-		const file = join(packed, basename(tarball.filename));
-		await run("tar", ["-xzf", file, "--strip-components=1", "-C", dir], packed, context, `extracting ${name}`);
+		await runCommand("tar", ["-xzf", file, "--strip-components=1", "-C", dir], packed, `extracting ${name}`, context);
 	} finally {
 		await rm(packed, { recursive: true, force: true });
 	}

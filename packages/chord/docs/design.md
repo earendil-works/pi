@@ -4020,10 +4020,12 @@ Order: the server, then every running worker by the same rules, then the clients
   extracted): `installPlugin` stages it in a hidden folder of the root, checks it as discovery sees it, renames it into
   place and installs its dependencies; `fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` is its fetch
   alone, for an app that checks a repository before anything reads it (an inert preview): it writes the repository
-  into `dir` and nothing else (no discovery, no naming, no dependencies), refusing an npm package whose `unpackedSize`
-  exceeds the bound before extracting it. Every command of an install (git, npm, tar) runs in a process group of its
-  own, killed with whatever it started and awaited when the context aborts, its output bounded to its last 64 KiB in a
-  failure's message.
+  into `dir` (made: an existing one is refused) and nothing else (no discovery, no naming, no dependencies), refusing
+  an npm package whose entries hold more than the bound extracted (summed from the tarball's tar headers, as npm sums
+  `unpackedSize`) before extracting it. Every command of an install (git, npm, tar) runs in a process group of its
+  own (`command.ts`; a process tree through `taskkill` on Windows), killed with whatever it started and awaited, its
+  killer too, when the context aborts (rejecting with its reason), its output bounded to its last 64 KiB in a failure's
+  message.
 - **The reload loop:** the marks say what an apply would change, computed by comparing disk with what runs (decision
   "One file watcher: changed is what differs from what runs"), never latched from file events: a read (Windows reports
   one as an event), a `touch`, a `chmod`, a checkout or a save of the same bytes mark nothing, and a change and its

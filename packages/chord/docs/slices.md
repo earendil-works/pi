@@ -365,9 +365,11 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   repository".
 - **The fetch alone** (built 2026-12-15, no slice of its own; ERNDL-1737): `fetchPlugin(source, dir, ctx, {
   npmCommand, maxUnpackedBytes })` in `node/plugins/install.ts`, `installPlugin`'s fetch half (git's shallow fetch of a
-  ref, npm's pack with `--ignore-scripts` refused over `unpackedSize`, then extracted), writing the repository into a
-  folder of the caller's and nothing else; every install command in a process group killed and awaited on abort, its
-  output bounded. Tests in `test/node/plugins/install.test.ts` ("fetchPlugin").
+  ref, npm's pack with `--ignore-scripts` refused over its unpacked size from the tarball's headers, `tarball.ts`, then
+  extracted), writing the repository into a folder it makes and nothing else; every install command in a process group
+  (`command.ts`; a tree through `taskkill` on Windows) killed and awaited, its killer too, on abort, its output bounded
+  to a 64 KiB tail. Tests in `test/node/plugins/install.test.ts` ("fetchPlugin"), `command.test.ts`,
+  `command-win32.test.ts`, `tarball.test.ts`.
 - **A facet is bound to its plugin's directory** (built 2026-12-07, no slice of its own; ERNDL-1548): a loaded facet is
   kept at a reload only when its script has the same digest and comes from the same plugin directory (`pluginFile`'s):
   `SetEntry.dir`, `LoadedScript` (`surfaces/loaded.ts`; a client's scripts bind none), the runtime's entries and
