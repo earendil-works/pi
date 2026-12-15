@@ -587,8 +587,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a side entry's component reading a route value needs the shape that parses it",
 		file: `${T}/contract.web.ts`,
-		find: "export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;",
-		replace: "export function sidePart(entry: SideEntry<never> & { readonly route?: undefined }): SessionPart;",
+		find: '\tentry: Omit<SideEntry<undefined>, "tabName"> & { readonly route?: undefined; readonly tabName?: undefined },',
+		replace:
+			'\tentry: Omit<SideEntry<never>, "tabName"> & { readonly route?: undefined; readonly tabName?: undefined },',
 		tests: [`${T}/test/session-parts.test.ts`],
 		types: true,
 	},

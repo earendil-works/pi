@@ -176,7 +176,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a subagent its worker never reported is starting",
 		file: `${S}/agent-list.tsx`,
-		find: 'return row.lastActivityAt === NO_TIME ? t("starting") : t("answered");',
+		find: 'return groupOf(row) === "running" ? t("starting") : t("answered");',
 		replace: 'return t("answered");',
 		tests: STATES,
 		fails: "starting, before its worker reported it",
