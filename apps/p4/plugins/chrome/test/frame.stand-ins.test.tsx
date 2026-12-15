@@ -2,7 +2,8 @@
 // around the page's view; `/me` and an unknown path drawn by the chrome itself; the install's default app held once
 // from the page's start, whatever the address; with no app registered, home says there is nothing yet, the address as
 // it is; the main area is the main command scope, on its own element, whatever it shows; an app keeping the reader in
-// (`frame: "app"`, the chrome not said shown) switches the page-level commands off, one showing the chrome doesn't.
+// (`frame: "app"`, the chrome not said shown) switches the page-level commands off, one showing the chrome doesn't; a
+// page hold's title-bar item shows in the bar on every page, after the screen's items (the browser's fold: `frame.test.ts`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -10,6 +11,7 @@ import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/p4/v
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { type Command, pageHold, plugin, useCommand } from "@earendil-works/p4/v1/web";
+import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { commandsAt } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { A, C, chromeStandIns, PI, Root } from "./chrome-stand-ins.tsx";
@@ -34,6 +36,31 @@ function PageLevelHold() {
 
 /** A facet with that page hold. */
 const pageLevelFacet = defineFacet((_host, self) => pageHold(self, PageLevelHold));
+
+/** A page hold with a control in the title bar, as a plugin's control on every page is. */
+function ControlHold() {
+	return (
+		<TitleBarItem>
+			<button data-bar-hold="" type="button">
+				Aa
+			</button>
+		</TitleBarItem>
+	);
+}
+
+/** A facet with that page hold. */
+const controlFacet = defineFacet((_host, self) => pageHold(self, ControlHold));
+
+/** The title bar's items in its row, in order: the test app's by their names, the hold's `hold`. */
+const rowItems = () =>
+	[...document.querySelectorAll<HTMLElement>('[data-title-bar-slot="items"] [data-title-bar-item]')].map(
+		(item) =>
+			item.querySelector<HTMLElement>("[data-bar-item]")?.dataset.barItem ??
+			(item.querySelector("[data-bar-hold]") === null ? "?" : "hold"),
+	);
+
+/** Moves the page to `path` in this document, as the browser cases push an entry. */
+const push = (path: string) => history.pushState({ p4entry: crypto.randomUUID() }, "", path);
 
 let page: PageStandIns | undefined;
 afterEach(async () => {
@@ -84,6 +111,19 @@ describe("the frame on stand-ins", () => {
 		);
 		await drawn('[data-app="p4-test-app.kiosk"]', "the app");
 		await waitFor(() => assert.ok(!pageLevel(), "off while the app keeps the reader in"));
+	});
+
+	it("shows a page hold's title-bar item on every page, after the screen's items", async () => {
+		page = await chromeStandIns(
+			{ address: "/-/bar?app=p4-test-app.global", facets: [{ name: "p4-test-control", facet: controlFacet }] },
+			context,
+		);
+		await drawn("[data-title-bar] [data-bar-item='f']", "the screen's items");
+		await drawn("[data-title-bar] [data-bar-hold]", "the hold's control");
+		assert.deepEqual(rowItems(), ["a", "b", "c", "d", "e", "?", "f", "hold"], "after the screen's, in tree order");
+		push("/me");
+		await drawn("[data-me]", "the person's own page");
+		await waitFor(() => assert.deepEqual(rowItems(), ["hold"], "the hold's alone, still there"));
 	});
 
 	it("draws /me and an unknown path itself", async () => {

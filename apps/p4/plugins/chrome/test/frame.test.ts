@@ -10,7 +10,9 @@
 // app (ERNDL-1209) the bar, the desktop's and the phone's, keeps to the titlebar area: at its top, its height but at
 // least a touch target's, its content inside it and centred in it, marked for dragging; a whole-page view's area starts
 // at the area's top; in a browser the bar is full width at its own height. The main area's scrolling (ERNDL-1186):
-// `frame-scroll*.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `frame-scroll*.test.ts`. A page hold's title-bar item (`test/plugins/bar-hold`) shows in the bar's row on a page with
+// room for it and, the last item, folds into ⋯ first on a crowded bar, shown there when ⋯ opens, at both widths.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -35,6 +37,28 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
+		it(`shows a page hold's title-bar item on every page, folding it into ⋯ first on a crowded bar (${width})`, async () => {
+			await chromePage(
+				"anna",
+				async (page) => {
+					const { browser } = page;
+					const visible = (selector: string) =>
+						`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
+					await page.open("/me");
+					await browser.wait(visible('[data-title-bar-slot="items"] [data-bar-hold]'));
+					// The global app's piece whose items crowd the bar: the hold's, the last in tree order, folds first.
+					await page.open("/-/bar?app=p4-test-app.global");
+					await browser.wait(visible("[data-title-bar-more]"));
+					await browser.wait(`document.querySelector("[data-bar-hold]") !== null`);
+					assert.equal(await browser.evaluate(visible("[data-bar-hold]")), false, "folded");
+					await browser.click("[data-title-bar-more]");
+					await browser.wait(visible("[data-title-bar-panel] [data-bar-hold]"));
+					assert.deepEqual(browser.errors, []);
+				},
+				{ viewport, plugins: ["test/plugins/bar-hold"] },
+			);
+		});
+
 		it(`starts the edit of a thing's name in the title bar from its Settings face's Rename row (${width})`, async () => {
 			await chromePage(
 				"anna",

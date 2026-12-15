@@ -6,7 +6,8 @@
 // leave the title only its least room, it is the frame's first item in the bar, folding into ⋯ after every screen's.
 // A page no app draws gets its title (`TargetTitle`, shown in the bar) and view in one `ThingTitleScope`, so a thing's
 // Settings face's Rename row starts the title's edit. The page's holds (`pageHold`) render here, outside every view,
-// for the page's life.
+// for the page's life, inside the title bar's state and after the chrome: a hold's `TitleBarItem` shows in the bar on
+// every page, after the app's and the screen's items in tree order, so it folds into ⋯ before them.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
@@ -56,14 +57,12 @@ export function Frame() {
 	// sheet.
 	useLayoutEffect(() => document.documentElement.classList.add(styles.document), []);
 	return (
-		<>
+		<TitleBarProvider>
+			<Chrome />
 			{holds.map(({ key, plugin, component }) => (
 				<HoldBoundary Hold={component} key={key} plugin={plugin} />
 			))}
-			<TitleBarProvider>
-				<Chrome />
-			</TitleBarProvider>
-		</>
+		</TitleBarProvider>
 	);
 }
 

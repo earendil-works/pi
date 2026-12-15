@@ -2895,6 +2895,8 @@ import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
   `useLinks()`), a control. A Settings screen's title is `SettingsPath` (`/v1/web`): its places are links to their
   Settings.
 - In a hosted view (a pane's view) both render nothing: only the page's top view fills the bar.
+- A control on every page, not one screen's, is a `TitleBarItem` your page hold renders ([`page.md`](page.md) "Phone
+  and desktop"): it shows after the app's and the screen's items and folds first.
 - The chrome adds its own items (π and the switcher, the statuses, the account) unless your app places them itself
   (`frame: "own"`, [`apps.md`](apps.md) "The chrome around an app").
 
