@@ -5,10 +5,11 @@
 //
 // A change runs the widget's function on a Delta draft of what the frame shows, posts the ops it recorded and shows them
 // at once. It stays on top of every value the server pushes until the server said which revision holds it and a pushed
-// value is at least that revision; refused, it is dropped and the promise rejects. A widget only draws from `watch` and
-// changes through `change`: the optimism is this module's.
+// value is at least that revision; refused, it is dropped and the promise rejects. Each change is replayed on its own
+// over a pushed value: one that no longer applies (another person removed what it changes) is dropped and rejects, the
+// others stay. A widget only draws from `watch` and changes through `change`: the optimism is this module's.
 
-import { applyImmutableBatches, type Draft, type Op, track } from "@earendil-works/chord/delta";
+import { applyImmutable, type Draft, type Op, track } from "@earendil-works/chord/delta";
 
 /** A widget's state: one JSON object. */
 type State = Record<string, unknown>;
@@ -73,13 +74,16 @@ export function stateBridge(channel: StateChannel): WidgetStateApi {
 			const held = batches[at]!.revision;
 			if (held !== undefined && held <= revision) batches.splice(at, 1);
 		}
-		shown =
-			batches.length === 0
-				? server
-				: applyImmutableBatches(
-						server,
-						batches.map((batch) => batch.ops),
-					);
+		let value = server;
+		for (const batch of [...batches]) {
+			try {
+				value = applyImmutable(value, batch.ops);
+			} catch (error) {
+				batches.splice(batches.indexOf(batch), 1);
+				batch.reject(new Error(`pi.state: the change no longer applies to the state: ${String(error)}`));
+			}
+		}
+		shown = value;
 		tell(shown);
 	};
 	channel.listen((message) => {

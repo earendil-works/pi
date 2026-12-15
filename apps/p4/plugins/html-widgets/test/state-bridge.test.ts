@@ -3,7 +3,8 @@
 // pending; confirmed by `changed`, it stays on top of older values and goes once a pushed value is at its revision;
 // another person's value keeps an unconfirmed change on top; a refusal takes it back and rejects; a change asked before
 // the state loaded waits for it; a change that changes nothing posts nothing, and one whose function throws shows
-// nothing.
+// nothing; a pushed value that one change no longer applies to drops that change alone (it rejects), the frame going
+// on.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -142,5 +143,26 @@ describe("a change", () => {
 			/widget bug/,
 		);
 		assert.deepEqual([lastChange(b), b.api.value, b.seen.length], [undefined, { n: 1 }, 1]);
+	});
+
+	// Astra, review round 3: a push that made a pending change unreplayable threw in the showing, and that change and every
+	// later one were never posted.
+	it("that a pushed value no longer applies to is dropped alone and rejects; later changes post and show", async () => {
+		const b = bridged();
+		b.push(state({ done: {} }, 1));
+		const ticked = b.api.change((draft) => {
+			(draft.done as Record<string, boolean>).a = true;
+		});
+		// Another person removed `done` meanwhile.
+		b.push(state({}, 2));
+		await assert.rejects(ticked, /no longer applies/);
+		assert.deepEqual([b.api.value, b.api.pending], [{}, 0]);
+		const next = b.api.change((draft) => {
+			draft.b = 1;
+		});
+		assert.deepEqual(lastChange(b)?.ops, [["s", ["b"], 1]], "posted");
+		assert.deepEqual(b.seen.at(-1), { state: { b: 1 }, info: { pending: 1 } });
+		b.push({ kind: "changed", id: lastChange(b)?.id, ok: true, revision: 3 });
+		await next;
 	});
 });
