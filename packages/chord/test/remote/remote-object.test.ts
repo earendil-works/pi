@@ -1733,8 +1733,8 @@ describe('references sharing one wire hold (decision "References share one wire 
 	});
 
 	describe("a shared object keeps no consumer's contract (hot swap)", () => {
-		/** What each generation's `hostAddress` does now: the session id it places on, or the error it throws. */
-		const placing = new Map<number, string | Error>();
+		/** What each generation's `hostAddress` does now: the session id it places on, or a function that throws. */
+		const placing = new Map<number, string | (() => never)>();
 		/** The generations whose `hostAddress` ran, in order. */
 		const placements: number[] = [];
 
@@ -1751,8 +1751,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 				hostAddress: () => {
 					placements.push(token.gen);
 					const now = placing.get(token.gen) ?? "s1";
-					if (now instanceof Error) throw now;
-					return Session({ id: now });
+					return Session({ id: typeof now === "string" ? now : now() });
 				},
 				state: { text: str() },
 				methods: {},
@@ -1873,7 +1872,9 @@ describe('references sharing one wire hold (decision "References share one wire 
 
 		it("a placement that throws fails only its own generation's retry; the other's retry is placed by its own", async () => {
 			const { peer, refs, first } = await sharedTooLarge();
-			placing.set(0, new Error("wrong placement"));
+			placing.set(0, () => {
+				throw new Error("wrong placement");
+			});
 			await retryAlone(peer, refs[1], "one");
 			expect(placements).toEqual([1]);
 			refs[0].retry();
@@ -1893,6 +1894,25 @@ describe('references sharing one wire hold (decision "References share one wire 
 			await expectCollected(first);
 			expect(refs[1].text.value).toBe("one");
 			refs[1].release();
+		});
+		it("a kept failure keeps nothing of the code that threw it: its stack is text before it is kept", async () => {
+			const { peer, refs } = await sharedTooLarge();
+			// The placement's error is made by a closure over `scope`: its unformatted stack keeps that frame's function.
+			const scope = (() => {
+				const scope = { thrown: 0 };
+				placing.set(0, () => {
+					scope.thrown++;
+					throw new ChordError({ code: "unavailable", message: "no address now" });
+				});
+				return new WeakRef(scope);
+			})();
+			refs[0].retry();
+			placing.delete(0);
+			expect(refs[0].state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } });
+			await expectCollected(scope);
+			expect(refs[0].state.value).toMatchObject({ cause: { error: { message: "no address now" } } });
+			for (const ref of refs) ref.release();
+			expect(peer).toBeDefined();
 		});
 	});
 

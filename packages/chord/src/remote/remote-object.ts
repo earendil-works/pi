@@ -53,7 +53,7 @@ import {
 	type WireAddress,
 } from "../link/internal.ts";
 import { NO_ITEMS } from "../lists.ts";
-import { type DeriveSource, FirstOutcomes } from "../state/internal.ts";
+import { type DeriveSource, FirstOutcomes, handedOut } from "../state/internal.ts";
 import { capped, carrierOf, chordSpans, ended, OpenSpan, parentOf, spanFailed, untraced } from "../telemetry.ts";
 import { Bindings } from "./bindings.ts";
 import type { ConsumerSide } from "./consumer.ts";
@@ -553,8 +553,7 @@ export class RemoteObject implements Target {
 	 * `error`, still on the path, bound by its next link.
 	 */
 	unreachable(error: ChordError): void {
-		this.#lastFailure = error;
-		this.#held("failed", error);
+		this.#failedWith(error);
 		if (this.#state.kind !== "ended")
 			this.#move({ kind: "failed", cause: { kind: "waiting", error }, retryAt: undefined });
 	}
@@ -569,8 +568,7 @@ export class RemoteObject implements Target {
 		this.#side = undefined;
 		const { error } = cause;
 		side?.release(this.#holdId, cause.kind === "denied" ? revoked(this.label, error) : error);
-		this.#lastFailure = error;
-		this.#held("failed", error);
+		this.#failedWith(error);
 		if (this.#state.kind !== "ended") this.#move({ kind: "failed", cause, retryAt: undefined });
 	}
 
@@ -788,10 +786,19 @@ export class RemoteObject implements Target {
 		this.#fail(error);
 	}
 
+	/**
+	 * Keeps `error` as its last failure (its state's cause keeps the same error), its stack made text first: kept
+	 * unformatted, V8 keeps the frames' functions and receivers (a throwing `hostAddress`, a route's `resolve`, and what
+	 * they close over) for as long as the failure stands. Its hold's span ends failed with it.
+	 */
+	#failedWith(error: ChordError): void {
+		this.#lastFailure = handedOut(error);
+		this.#held("failed", error);
+	}
+
 	/** Fails broken with `error`: no automatic retry. */
 	#fail(error: ChordError): void {
-		this.#lastFailure = error;
-		this.#held("failed", error);
+		this.#failedWith(error);
 		this.#move({ kind: "failed", cause: { kind: "broken", error }, retryAt: undefined });
 	}
 
@@ -961,8 +968,7 @@ export class RemoteObject implements Target {
 	failed(message: Extract<Message, { readonly kind: "failed" }>): void {
 		// A plugin's error a provider failed with is this object's failure, as a ChordError.
 		const error = asChordError(errorFromWire(message.cause.error), this.label);
-		this.#lastFailure = error;
-		this.#held("failed", error);
+		this.#failedWith(error);
 		const retryAt = message.retryIn === undefined ? undefined : Date.now() + message.retryIn;
 		this.#move({ kind: "failed", cause: { kind: message.cause.kind, error }, retryAt });
 	}
