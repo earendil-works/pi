@@ -1,7 +1,7 @@
 // p4's own page tests' tools (built-in plugins' tests and the base's; not public): the frame recorder and its gate
 // (`/v1/testing`'s `pageWorld` records with it too), every value an attribute takes, the history calls a page makes, a
-// target's address and the wait for it, a click on what is drawn for good, the looks every component case is drawn at,
-// and the matrix of a component on the things probe (`onEveryPage`).
+// target's address and the wait for it, a click on what is drawn for good, the looks a page can be drawn in, and a
+// component's browser runs on the things probe (`onPages`).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -41,9 +41,12 @@ export const THINGS_PROBE = "test/plugins/things-probe";
 /** How a page is drawn: its viewport and the system's colour scheme. */
 export type Look = { readonly viewport: Viewport; readonly colorScheme: "light" | "dark" };
 
-/** The looks a page is drawn in: the desktop's and the phone's widths, each light and dark. */
+/** The desktop's width, light: the look of a run whose assertions need no other. */
+export const DESKTOP_LIGHT: Look = { viewport: DESKTOP, colorScheme: "light" };
+
+/** The looks a page can be drawn in: the desktop's and the phone's widths, each light and dark. */
 export const LOOKS: readonly Look[] = [
-	{ viewport: DESKTOP, colorScheme: "light" },
+	DESKTOP_LIGHT,
 	{ viewport: DESKTOP, colorScheme: "dark" },
 	{ viewport: PHONE, colorScheme: "light" },
 	{ viewport: PHONE, colorScheme: "dark" },
@@ -58,34 +61,46 @@ export type PageRun = { readonly as: PageWorldAs; readonly look: Look };
  */
 export const EVERY_ROLE: readonly PageRun[] = (["owner", "editor", "guest"] as const).map((as) => ({
 	as,
-	look: { viewport: DESKTOP, colorScheme: "light" },
+	look: DESKTOP_LIGHT,
 }));
 
 /**
  * A component's browser case (testing.md, "UI tests"): `check` on a page world of its own on the things probe, one
  * `it` per run of `runs` (those whose assertions differ: who reads, or the width a step needs); every run ends with a
- * screenshot (`SHOTS`) and with nothing logged as an error by the page or reported by the server.
+ * screenshot (`SHOTS`), the page left (`browser.leave()`, so what its mounted components read and never used is
+ * reported), and with nothing logged as an error by the page or reported by the server.
  */
 export function onPages(
 	component: string,
 	runs: readonly PageRun[],
 	check: (w: PageWorld, role: PageWorldAs) => Promise<void>,
 ): void {
-	for (const { as: role, look } of runs) {
-		const { viewport, colorScheme } = look;
-		const named = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`${component} as the ${role} (${named})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], as: role, viewport, colorScheme });
-			try {
-				await check(w, role);
-				await w.page.browser.screenshot(join(SHOTS, `${component}-${role}-${named.replace(", ", "-")}.png`));
-				assert.deepEqual(w.page.browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
+	for (const run of runs)
+		it(`${component} as the ${run.as} (${lookName(run.look)})`, () => onPage(component, run, check));
+}
+
+/** One run of `onPages` (see there), thrown its failure. */
+export async function onPage(
+	component: string,
+	{ as: role, look }: PageRun,
+	check: (w: PageWorld, role: PageWorldAs) => Promise<void>,
+): Promise<void> {
+	const { viewport, colorScheme } = look;
+	const w = await pageWorld({ plugins: [THINGS_PROBE], as: role, viewport, colorScheme });
+	try {
+		await check(w, role);
+		await w.page.browser.screenshot(join(SHOTS, `${component}-${role}-${lookName(look).replace(", ", "-")}.png`));
+		await w.page.browser.leave();
+		assert.deepEqual(w.page.browser.errors, []);
+		assert.deepEqual(w.page.server.errors, []);
+	} finally {
+		await w.close();
 	}
+}
+
+/** A look in words: its width's name and its scheme ("desktop, light"). */
+function lookName({ viewport, colorScheme }: Look): string {
+	return `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 }
 
 /**

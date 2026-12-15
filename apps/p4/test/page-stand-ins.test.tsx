@@ -816,8 +816,10 @@ describe("page stand-ins: seeds and setters", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("tells a place's line and what may be made there, live: `make` while `makes` offers anything", async () => {
+	it("tells a place's line and what may be made there, live, sorted as the server sorts it: `make` while `makes` offers anything", async () => {
 		const [shop] = TREE.children!;
+		// Given in no order; `Makes` is sorted.
+		const place = ids.kind("a-test.place");
 		page = await pageStandIns(
 			{
 				tree: {
@@ -828,7 +830,7 @@ describe("page stand-ins: seeds and setters", () => {
 							opensWith: { kind: "app", app: ids.view("pi.coding.app") },
 							private: true,
 							showsThings: false,
-							makes: [BellKind.name],
+							makes: [BellKind.name, place],
 						},
 					],
 				},
@@ -848,7 +850,11 @@ describe("page stand-ins: seeds and setters", () => {
 			);
 		}
 		page.render(<Line />);
+		await page.screen.findByText(`app true false ${place},${BellKind.name} make`);
+		page.behavior.setMakes(webshop, [BellKind.name]);
 		await page.screen.findByText(`app true false ${BellKind.name} make`);
+		page.behavior.setMakes(webshop, [BellKind.name, place]);
+		await page.screen.findByText(`app true false ${place},${BellKind.name} make`);
 		page.behavior.setMakes(webshop, []);
 		await page.screen.findByText("app true false no make");
 		assert.deepEqual(page.errors, []);

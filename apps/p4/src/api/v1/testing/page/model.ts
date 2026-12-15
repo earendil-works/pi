@@ -140,6 +140,7 @@ export type StandInPlace = {
 	readonly showsThings?: boolean;
 	readonly facts?: StandInFacts;
 	readonly marks?: RowMarks;
+	/** What the person may make here, in any order (sorted as `Makes` is). */
 	readonly makes?: Makes;
 	/** The plugin roles offered there (`Workspace.roles`, given with Share; by default none). */
 	readonly roles?: OfferedRoles;
@@ -483,9 +484,10 @@ export class StandInModel {
 	/**
 	 * Where a target sits as `Locate` answers it (see `LocateAnswer`), for a person present at `workspace` (and at `under`
 	 * when given): the path rows from Pi down to it and a thing's row, a person's or a group's row as the place's Share
-	 * lists it (`people`, as seeded; `through` none), a group at its home (managing place, Pi for the owners') with no
-	 * such row as itself (`group`), or the workspace's own row; denied else (no World rules: a person present only
-	 * through a group, a group's page for a reader not present at its home, are a browser's).
+	 * lists it (`people`, as seeded; `through` none), a group at its home (its managing place, else Pi) with no such row
+	 * as itself (`group`), or the workspace's own row; denied else (no World rules: a person present only through a
+	 * group, a group's page for a reader not present at its home, are a browser's). `workspace` is taken as given, as the
+	 * things layer's `Locate` takes it: `PI_WORKSPACE` is no place, so nothing is located there.
 	 */
 	located(
 		workspace: WorkspaceId,
@@ -496,13 +498,13 @@ export class StandInModel {
 			readonly under: WorkspaceId;
 		},
 	): StandInValue<LocateAnswer> {
-		const id = this.resolved(workspace);
+		const id = workspace;
 		const { thing, person, group, under } = target;
 		return this.#value(`located:${id}:${thing}:${person}:${group}:${under}`, (): LocateAnswer => {
 			const path = this.#path(id);
 			const present = (at: WorkspaceId) => path?.some((row) => row.workspace === at && row.present) === true;
 			if (path === undefined || !present(id)) return DENIED;
-			if (under !== "" && !present(this.resolved(under))) return DENIED;
+			if (under !== "" && !present(under)) return DENIED;
 			if (person !== "" || group !== "") {
 				const key = person !== "" ? `person/${person}` : `group/${group}`;
 				const found = this.#sharingRows(id, "").find((each) => each.partyKey === key);
@@ -510,9 +512,8 @@ export class StandInModel {
 					const { inherited: _, whenPrivate: __, ...row } = found;
 					return { kind: "ready", placement: "people", path, row, through: null };
 				}
-				const seed = group === "" ? undefined : this.group(group);
-				const home = seed?.info.managedBy.kind === "workspace" ? seed.info.managedBy.workspace : this.#pi;
-				return seed !== undefined && home === id
+				const seed = this.group(group);
+				return seed !== undefined && this.#homeOf(seed.info) === id
 					? { kind: "ready", placement: "group", path, row: seed.info }
 					: DENIED;
 			}
@@ -777,10 +778,14 @@ export class StandInModel {
 			this.#groups.flatMap(({ info, members }): PersonGroup[] => {
 				const member = members.find((each) => each.person === person);
 				if (member === undefined) return [];
-				const home = info.managedBy.kind === "workspace" ? info.managedBy.workspace : this.#pi;
-				return [{ ...info, home, source: member.source }];
+				return [{ ...info, home: this.#homeOf(info), source: member.source }];
 			}),
 		);
+	}
+
+	/** A group's home: its managing place, else Pi. */
+	#homeOf(info: GroupInfoRow): WorkspaceId {
+		return info.managedBy.kind === "workspace" ? info.managedBy.workspace : this.#pi;
 	}
 
 	/** Group `group`'s seed (`undefined`: none such). */
@@ -847,9 +852,9 @@ export class StandInModel {
 		this.#changed();
 	}
 
-	/** What the person may make at place `workspace` (`make` granted while it offers anything). */
+	/** What the person may make at place `workspace` (`make` granted while it offers anything), sorted as `Makes` is. */
 	setMakes(workspace: WorkspaceId, makes: Makes): void {
-		this.#places.get(this.resolved(workspace))!.makes = makes;
+		this.#places.get(this.resolved(workspace))!.makes = makes.toSorted();
 		this.#changed();
 	}
 
@@ -949,7 +954,7 @@ export class StandInModel {
 			private: seed.private ?? false,
 			showsThings: seed.showsThings ?? true,
 			facts: { ...NO_FACTS, ...seed.facts },
-			makes: seed.makes ?? [],
+			makes: seed.makes?.toSorted() ?? [],
 			roles: seed.roles ?? NO_ROLES,
 			role: seed.role,
 			people: seed.people ?? [],

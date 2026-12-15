@@ -15,7 +15,7 @@ import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInAnswers, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { placesWeb } from "../../../test/places-page.ts";
+import { PLACES_PAGE } from "../../../test/places-page.ts";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 /** What Team offers to make: places, notes and session defaults. */
@@ -70,7 +70,7 @@ async function opened(probe: string, params: Readonly<Record<string, string>>, v
 		kinds: [NotesKind, SessionDefaultsKind],
 		// A place's title, make form and Recommended (the places test plugin's), the session defaults' title and form
 		// (the sessions plugin's, with the registries it contributes to).
-		facets: [{ name: "test-places", facet: placesWeb }],
+		facets: [PLACES_PAGE],
 		builtIns: ["sessions", "transcript", "mentions", "preferences"],
 		answers: MAKING,
 		viewport,

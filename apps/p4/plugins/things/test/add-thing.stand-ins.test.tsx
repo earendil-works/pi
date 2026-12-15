@@ -16,7 +16,7 @@ import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/ses
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { placesWeb } from "../../../test/places-page.ts";
+import { PLACES_PAGE } from "../../../test/places-page.ts";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 /** What Team offers to make: notes, sessions, places, projects and session defaults. */
@@ -51,7 +51,7 @@ async function opened(probe: string, params: Readonly<Record<string, string>> = 
 		workspaceKinds: [SessionWorkspace, Project],
 		// A place's title, make form and Recommended (the places test plugin's); a session made where the coding app
 		// starts one (its `MakeElsewhere`); the session defaults' title and form; the registries they contribute to.
-		facets: [{ name: "test-places", facet: placesWeb }],
+		facets: [PLACES_PAGE],
 		builtIns: ["coding", "sessions", "transcript", "mentions", "preferences"],
 		answers: ({ method }) =>
 			method === "makeThing" || method === "makeWorkspace"

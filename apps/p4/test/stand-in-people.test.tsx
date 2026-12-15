@@ -8,7 +8,7 @@
 // group's place and count, `useAllInviteLinks` with each link's place), unavailable to anyone else; a person
 // (`usePerson`: info and groups, Rename for themself) and a group (`Group`: info, members, the seed's ticks). The Pi's
 // people and groups change live (`setPiPeople`, `setGroups`) in every list showing them; `Locate` places a party by its
-// row of a place's Share list and a group at its home as itself; a person the Pi's people don't have is no `Person`,
+// row of a place's Share list and a group at its home as itself (Pi's own id, never `PI_WORKSPACE`); a person the Pi's people don't have is no `Person`,
 // the signed-in one neither, and their own row is who `Me` says they are (a seed naming them otherwise than `as`
 // refused). Share's lists and the pickers take a place's id as given (`PI_WORKSPACE` refused, as the things layer's
 // admissions look it up), the archive and `RolePlaces` resolve it; a thing's parties are seen from a place on its path
@@ -63,6 +63,7 @@ const leo = ids.person("leo");
 const PLACE = ids.kind("pi.test-places.place");
 const PROJECT = ids.kind("pi.coding.project");
 const crew = ids.group("crew");
+const admins = ids.group("admins");
 
 /** A person with a role as a Share row lists them. */
 function shared(person: PersonId, name: string): ShareRow {
@@ -122,6 +123,13 @@ const LEO_IN_CREW: GroupMember = { person: leo, name: "Leo", source: { kind: "ma
 const CREW: StandInGroup = {
 	info: { group: crew, name: "Crew", managedBy: { kind: "workspace", workspace: team } },
 	members: [LEO_IN_CREW],
+	ticks: ["change"],
+};
+
+/** Admins, a group no place manages (the owners'), with no one in it. */
+const ADMINS: StandInGroup = {
+	info: { group: admins, name: "Admins", managedBy: { kind: "people" } },
+	members: [],
 	ticks: ["change"],
 };
 
@@ -530,6 +538,26 @@ describe("page stand-ins: the Pi's people and groups, live", () => {
 		await shows("people Leo | unavailable | group Crew | unavailable");
 		page.behavior.setPeople(team, [shared(leo, "Leo"), shared(anna, "Anna")]);
 		await shows("people Leo | people Anna | group Crew | unavailable");
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, ERNDL-1768 base review 3 (must 1): Locate takes its workspace as given, as the things layer does
+	// (`test/things/locate.test.ts`, "denies a group asked at the empty workspace marker"), so a page asking at the
+	// marker by mistake fails here as it would in production.
+	it("places a group no place manages at Pi's own id, never at the empty workspace marker", async () => {
+		page = await pageStandIns(
+			{ as: { person: anna, name: "Anna", owner: true }, tree: TREE, groups: [CREW, ADMINS] },
+			context,
+		);
+		const answer = (located: ReturnType<typeof useLocate>) =>
+			located.kind === "ready" && located.placement === "group" ? `group ${located.row.name}` : located.kind;
+		function Located() {
+			const atPi = useLocate({ kind: "group", workspace: pi, group: admins });
+			const atMarker = useLocate({ kind: "group", workspace: PI_WORKSPACE, group: admins });
+			return <p data-shown="">{`${answer(atPi)} | ${answer(atMarker)}`}</p>;
+		}
+		page.render(<Located />);
+		await shows("group Admins | unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -172,7 +172,7 @@ export type StandInBehavior = {
 	 * not let in: out of the things list, bare in the management listing).
 	 */
 	setTicks(row: ThingOrWorkspaceId, ticks: Standing | readonly string[]): void;
-	/** What the person may make at a place (`make` granted while it offers anything). */
+	/** What the person may make at a place (`make` granted while it offers anything), sorted as the server sorts it. */
 	setMakes(workspace: WorkspaceId, makes: Makes): void;
 	rename(row: ThingOrWorkspaceId, name: string): void;
 	addChild(parent: WorkspaceId, place: StandInPlace): void;
