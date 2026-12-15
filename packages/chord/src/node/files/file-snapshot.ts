@@ -252,10 +252,16 @@ export class FileSnapshot {
 		reread: ReadonlySet<string> = NO_PATHS,
 	): Promise<Scan> {
 		const unique = new Map(targets.map((target) => [targetKey(target), target]));
+		// A part, and a held directory target a held tree covers, scan where the snapshot can join them (`#placed`).
+		const placed = new Map<string, ScanTarget>();
+		for (const target of unique.values()) {
+			const alone = target.kind === "tree" || (this.holds(target) && !this.#treeHolding(target.path, () => true));
+			const at = alone ? target : this.#placed(target);
+			placed.set(targetKey(at), at);
+		}
 		const trees = new Map<string, ScanTarget>();
-		for (const target of unique.values()) if (target.kind === "tree") trees.set(target.path, target);
-		const placed = [...unique.values()].map((target) => (this.holds(target) ? target : this.#placed(target)));
-		const visited = placed.filter((target) => this.#treeAmong(trees, target) === undefined);
+		for (const target of placed.values()) if (target.kind === "tree") trees.set(target.path, target);
+		const visited = [...placed.values()].filter((target) => this.#treeAmong(trees, target) === undefined);
 		const served = [...unique.values()].filter((target) => this.holds(target));
 		const around = { skipped: this.#skipped, listing };
 		return scanTargets(visited, served, this.#entries, this.#wanted, this.#reads, mode, reread, around, context);
@@ -427,9 +433,10 @@ export class FileSnapshot {
 	}
 
 	/**
-	 * A rescan's part where the snapshot can join it: itself when its directory is listed (the scan keeps that listing
-	 * true to it), else the subtree of the first directory on its way that no listing names yet (new since its parent was
-	 * listed), so the entries a part finds are always named by their directory's listing.
+	 * A rescan's part (or a held directory target a held tree covers, scanned alone) where the snapshot can join it:
+	 * itself when its directory is listed (the scan keeps that listing true to it), else the subtree of the first
+	 * directory on its way that no listing names yet (new since its parent was listed), so the entries a part finds are
+	 * always named by their directory's listing.
 	 */
 	#placed(part: ScanTarget): ScanTarget {
 		for (let at = part.path; ; ) {

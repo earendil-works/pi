@@ -668,6 +668,50 @@ describe("rescans of parts keep a directory's listing true to its entries", () =
 		}
 	});
 
+	it("joins a held directory a tree covers, its parents new, to the listings: removed, a verify finds it gone", async () => {
+		const root = await tempRoot();
+		const file = join(root, "new", "dir", "x.ts");
+		watches.deaf = true;
+		const { watcher } = watcherOf();
+		try {
+			watcher.watchTree(root);
+			await watcher.verify(context);
+			await mkdir(join(root, "new", "dir"), { recursive: true });
+			await writeFile(file, "one");
+			watcher.want(file);
+			watcher.watchDirectory(join(root, "new", "dir"));
+			await watcher.rescan([{ kind: "directory", path: join(root, "new", "dir") }], context);
+			expect(watcher.state(file)?.kind).toBe("file");
+			await rm(join(root, "new"), { recursive: true });
+			await watcher.verify(context);
+			expect(watcher.state(file)).toEqual({ kind: "gone" });
+		} finally {
+			watches.deaf = false;
+			watcher.close();
+		}
+	});
+
+	it("never joins a skipped directory to its parent's listing, held alone and scanned", async () => {
+		const root = await tempRoot();
+		const tests = join(root, "p", "test");
+		await mkdir(tests, { recursive: true });
+		await writeFile(join(tests, "fixture.ts"), "one");
+		watches.deaf = true;
+		const { watcher } = watcherOf();
+		try {
+			watcher.watchTree(root);
+			await watcher.verify(context);
+			watcher.skip(new Set([tests]));
+			watcher.watchDirectory(tests);
+			await watcher.rescan([{ kind: "directory", path: tests }], context);
+			expect(watcher.layout().names.get(join(root, "p"))?.has("test")).toBe(false);
+			expect([...filesIn(watcher.layout(), root)]).toEqual([]);
+		} finally {
+			watches.deaf = false;
+			watcher.close();
+		}
+	});
+
 	it("rescans the new directories on the way to a part as a whole, each named by its parent's listing", async () => {
 		const root = await tempRoot();
 		watches.deaf = true;

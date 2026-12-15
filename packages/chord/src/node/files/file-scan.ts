@@ -336,8 +336,10 @@ class ScanRun {
 			if (parent === path || this.#listed.has(parent)) continue;
 			const entry = this.updates.has(parent) ? this.updates.get(parent) : this.#entries.get(parent);
 			if (entry?.kind !== "directory" || entry.names === undefined) continue;
-			const outcome = await this.outcome(path);
 			const name = basename(path);
+			// Named as a listing names entries: never `node_modules`, `.git` or a skipped directory.
+			if (IGNORED.has(name) || this.#around.skipped.has(path)) continue;
+			const outcome = await this.outcome(path);
 			if ((outcome === "there") === entry.names.has(name) || outcome === "unknown") continue;
 			const names = new Set(entry.names);
 			if (outcome === "there") names.add(name);
