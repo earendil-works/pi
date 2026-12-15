@@ -1,8 +1,8 @@
 // The rail's foot (`rail-foot.tsx`) in the coding app in a browser: on a desktop the person opens their own modal route
 // over the page shown, the account a rail's row in proportion (its initial an icon's 20 px in the icon column of the
 // rail's "+ New", its name where that row's label starts); on a phone ⚙ in the rail's drawer opens Pi's Settings face
-// in the app taking the drawer's entry (one replace); the gear from session settings to Global and back to the session
-// through the real drawer twice (phone). Its rules on page stand-ins, in milliseconds (the account's link, ⚙ in one
+// in the app taking the drawer's entry (one replace); the gear from session settings (opened from the session's rail
+// row's ⋯) to Global and back to the session through the real drawer twice (phone). Its rules on page stand-ins, in milliseconds (the account's link, ⚙ in one
 // push and pressed there, none for a reader inert at Pi; the desktop's gear back to the session):
 // `rail-foot.stand-ins.test.tsx`.
 
@@ -62,7 +62,11 @@ describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const session = w.at([w.pi, w.p3, w.deployFix]);
 			await w.page.open(session);
-			await browser.click("[data-coding-settings-gear]");
+			// The session's Settings from its rail row's ⋯ in the drawer (its header has no gear).
+			await browser.click("[data-coding-rail-open]");
+			await browser.settled("[data-coding-drawer]");
+			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
+			await browser.click("[data-coding-action='pi.coding.settings']");
 			await browser.wait(`document.querySelector('[data-coding-place-settings="${w.deployFix}"]') !== null`);
 			for (const pressed of [false, true]) {
 				await browser.click("[data-coding-rail-open]");
