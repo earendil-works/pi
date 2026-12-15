@@ -444,13 +444,16 @@ const placeOf = ({ frame, prompt, footer }: ComposerAt) => ({ frame, prompt, foo
 const NARROW_DESKTOP = { ...DESKTOP, width: 900 };
 const MID_DESKTOP = { ...DESKTOP, width: 1000 };
 
+/** A desktop window as narrow as a phone's form (below 48rem), worked with a pointer. */
+const PHONE_WIDE_DESKTOP = { ...DESKTOP, width: 606 };
+
 describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
 	it("stands where a session's composer does, its first-login card on the field's edges, the question still as the block grows", async () => {
 		// No model provider: a send shows the first-login card above the field.
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
-			for (const viewport of [DESKTOP, MID_DESKTOP, NARROW_DESKTOP, PHONE]) {
+			for (const viewport of [DESKTOP, MID_DESKTOP, NARROW_DESKTOP, PHONE_WIDE_DESKTOP, PHONE]) {
 				const width = `${viewport.width}px`;
 				await browser.size(viewport);
 				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
@@ -469,7 +472,7 @@ describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
 				const asked = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
 				assert.deepEqual(asked.card, asked.frame, `${width}: the card on the field's edges`);
 				assert.equal(asked.question, start.question, `${width}: the question stays as the card comes`);
-				// On a desktop the field's middle about 40% down the screen; on a phone the block at the top.
+				// With a pointer the field's middle about 40% down the screen, a narrow window too; on a phone at the top.
 				const middle = start.middle ?? 0;
 				if (viewport.phone) assert.ok(middle < 0.4, `${width}: the field at the top, ${middle}`);
 				else assert.ok(Math.abs(middle - 0.4) < 0.03, `${width}: the field's middle 40% down, ${middle}`);

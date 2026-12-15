@@ -405,14 +405,11 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 						<div className={styles.startHead}>
 							<PiMark size={52} />
 							<Heading level={2}>{t("whatToDo")}</Heading>
-							{/* One sentence: "Start a session in <place>, working in <folder on machine>", wrapping between its halves. */}
+							{/* One sentence: "Start a session in <place> that works in <folder on machine>", wrapping between its halves. */}
 							<span className={styles.startPlaces} data-coding-start-places="">
 								<span className={styles.startPart}>
 									<span className={styles.startWords}>{t("startIn")}</span>
 									<PlacePicker onChange={setWhere} root={root} value={where} />
-									{locationPicker === null ? null : (
-										<span className={styles.startEnd}>{t("startPlaceEnd")}</span>
-									)}
 								</span>
 								{keptSession === undefined ? null : <KeptRead onReport={setKeptReport} session={keptSession} />}
 								{locationPicker === null ? null : (

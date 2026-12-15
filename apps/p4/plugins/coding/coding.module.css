@@ -277,10 +277,11 @@
  * rather than under the title bar: 40% of the screen's height less the block's height down to that middle (13.5rem:
  * the mark, the question, the sentence and half an empty field), never above the screen's top. Placed from the screen's
  * height, not centred: what grows inside the block (a long prompt, the first-login card, a refusal) grows it
- * downwards, and the mark, the question and the field never move under a pointer. On a phone at the top, where the
- * on-screen keyboard takes the lower half.
+ * downwards, and the mark, the question and the field never move under a pointer. On a device worked by touch alone at
+ * the top, where the on-screen keyboard takes the lower half (the condition of the composer's keyboard-up rules); a
+ * narrow window with a pointer places it as a wide one.
  */
-@media (width >= 48rem) {
+@media not ((pointer: coarse) and (not (any-pointer: fine))) {
 	.startPlace {
 		padding-block-start: max(0px, 40cqb - 13.5rem);
 	}
@@ -599,9 +600,9 @@
 }
 
 /*
- * The start screen's sentence under the question, "Start a session in <place>, working in <folder on machine>": centred,
- * in the secondary type, its words quiet and its pickers in the text colour. Too narrow for one line, it wraps between its
- * halves (each a no-wrap group), the place's name truncating past 16rem, the machine › folder past the row.
+ * The start screen's sentence under the question, "Start a session in <place> that works in <folder on machine>":
+ * centred, in the secondary type, its words quiet and its pickers in the text colour. Too narrow for one line, it wraps
+ * between its halves (each a no-wrap group), the place's name truncating past 16rem, the machine › folder past the row.
  */
 .startPlaces {
 	display: flex;
@@ -631,13 +632,7 @@
 	white-space: nowrap;
 }
 
-/* The comma closing the first half sits right after the place's ⌄. */
-.startEnd {
-	flex: none;
-	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-xx-small));
-}
-
-.startPart > :not(.startWords, .startEnd) {
+.startPart > :not(.startWords) {
 	min-inline-size: 0;
 }
 
@@ -652,6 +647,22 @@
 /* Their ⌄ quiet, as the sentence's words. */
 .startPart :is(.whereTrigger, [data-sessions-location]) > :last-child {
 	color: var(--semantic-color-icon-secondary);
+}
+
+/*
+ * Their icons (the place's folder, the ⌄s: Elanor's icon slots, the button's `aria-hidden` children) at the sentence's
+ * type, as the folder pill's computer icon in its words (1.2em, `location-picker.module.css`): Elanor's 20px icons are
+ * taller than the sentence's line, so they stood larger than the computer icon and below the words' middle.
+ */
+.startPart :is(.whereTrigger, [data-sessions-location]) > [aria-hidden="true"] {
+	inline-size: 1.2em;
+	block-size: 1.2em;
+}
+
+/* The folder pill's "on" between the folder and the machine: a joining word, quiet as the sentence's own. */
+.startPart [data-sessions-location-joiner] {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 /* The Where trigger in the model picker's text colour (a picker, not a link), its name truncating. */

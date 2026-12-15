@@ -1,8 +1,9 @@
-// A location in plain words: the machine and the folder, as `~/…` below the machine's home once that home is known.
-// The home is `Files`' followed `home` (it reaches the machine as the person holds it; one reference per page); a home
-// that can't be had leaves full paths, and says so where a choice depends on it.
+// A location in plain words: the machine and the folder, as `~/…` below the machine's home once that home is known
+// (in a sentence the folder's name alone, the home as "Home", its full path in the pill's tooltip). The home is
+// `Files`' followed `home` (it reaches the machine as the person holds it; one reference per page); a home that can't be
+// had leaves full paths, and says so where a choice depends on it.
 
-import { type FolderPath, fromHome, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type FolderPath, fromHome, lastName, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import { ComputerIcon, useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
@@ -14,7 +15,8 @@ import { messages } from "./messages.ts";
 
 /**
  * A location in plain words: the machine and the folder (a pill and an icon's tooltip: machine first; a phrase:
- * "~/webshop on 🖥 build-box"; a row: folder first; a header's line: machine first, on This device the folder alone, as
+ * "webshop on 🖥 build-box", the folder's name alone, the home "Home", "on" marked `data-sessions-location-joiner` for
+ * the sentence's quiet words; a row: folder first; a header's line: machine first, on This device the folder alone, as
  * the session's read-only line), the folder as `~/…` below the machine's home once known; `null` This device's home
  * (`~`), or `empty`'s words.
  */
@@ -45,17 +47,34 @@ function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace"
 				(machines === undefined ? "" : t("machineGone")));
 	const folder = value === null ? HOME : shortened(value.folder, home);
 	if (look === "row") return <>{t("machineFolder", folder, machine)}</>;
-	// The computer icon marks the machine: "~/webshop on 🖥 build-box".
+	// The folder by its name, the home in words (a `~` reads on no Windows machine), the computer icon marking the
+	// machine: "webshop on 🖥 build-box". A root has no name: it reads as it is.
 	if (look === "phrase")
 		return (
 			<>
-				{t("folderOn", folder)} <ComputerIcon className={styles.machineIcon} />
+				{value === null || folder === HOME ? t("home") : lastName(value.folder) || value.folder}{" "}
+				<span data-sessions-location-joiner="">{t("on")}</span> <ComputerIcon className={styles.machineIcon} />
 				{machine}
 			</>
 		);
 	// This device is where p4 runs: on a header's line its folder alone says where.
 	const here = value === null || (devices.kind === "ready" && devices.rows.some((row) => row.thing === value.machine));
 	return <>{look === "line" && here ? folder : t("machineFolder", machine, folder)}</>;
+}
+
+/**
+ * A location's folder as a full path, where its words name it alone (the phrase's tooltip): `null` as This device's
+ * home once known, else the home in words.
+ */
+export function LocationPath({ workspace, value }: Pick<LocationPickerProps, "workspace" | "value">) {
+	const { t } = useMessages(messages);
+	const devices = useThings(workspace, { kind: ThisDevice });
+	// A `null` location is This device's home: its path is that machine's home. The rows are machines (`ThisDevice`
+	// implements the machine interface), typed as their kind.
+	const device = devices.kind === "ready" ? (devices.rows[0]?.thing as MachineId | undefined) : undefined;
+	const home = useHome(workspace, value === null ? device : undefined);
+	if (value !== null) return <>{value.folder}</>;
+	return <>{home.kind === "known" ? home.home : t("home")}</>;
 }
 
 /** How a home folder reads. */

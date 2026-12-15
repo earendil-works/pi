@@ -39,7 +39,7 @@ describe("the project's own view", { skip: BROWSER_SKIP }, () => {
 			);
 			// Its start composer: a new session there works in the project's folder; Where offers it and below.
 			await browser.wait(
-				`document.querySelector('[data-coding-project="${web}"] [data-sessions-location]')?.textContent.includes("/srv/web") === true`,
+				`document.querySelector('[data-coding-project="${web}"] [data-sessions-location]')?.textContent.startsWith("web on ") === true`,
 			);
 			// In the coding app (named by the address): hosted under its header.
 			await w.page.open(w.at([w.pi, w.p3]));

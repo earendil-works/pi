@@ -50,9 +50,8 @@ export const messages = sessionsPlugin.messages({
 		whereItWorks: "Where it works",
 		thisDevice: "This device",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
-		/** A location in a sentence: "~/webshop on build-box". */
-		// The phrase look's words before the machine, the computer icon and the machine's name following.
-		folderOn: (folder: string) => `${folder} on`,
+		/** A location in a sentence: "webshop on build-box", the word between the folder and the machine. */
+		on: "on",
 		machineHeading: "Machine",
 		folderOnMachine: (machine: string) => `Folder on ${machine}`,
 		machineOffline: "offline",

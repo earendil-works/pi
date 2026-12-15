@@ -35,7 +35,7 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(w.at([w.pi, w.p3]));
 			// The project's start: a new session there starts in the project's folder.
 			await browser.wait(
-				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "~/p3 on This device"`,
+				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "p3 on This device"`,
 			);
 			await browser.screenshot(join(SHOTS, "coding-project-phone.png"));
 			await w.page.open(w.at([w.pi]));
@@ -262,7 +262,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-things-make-go]:not([disabled])") !== null`);
 			await browser.click("[data-things-make-go]");
 			await browser.wait(
-				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "~ on This device"`,
+				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "Home on This device"`,
 			);
 			assert.ok((await browser.evaluate<string>("location.search")) === "?app=pi.coding.app");
 			await browser.back();
