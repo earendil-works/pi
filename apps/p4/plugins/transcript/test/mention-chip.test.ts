@@ -81,14 +81,28 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 			// Astra, ERNDL-1496 review round 1 (must 11): Copy of a generic chip gave `Card`, not `@Card`.
 			it("copies as the said text", async () => {
 				await sendBoth(w);
-				const copied = await w.world.page.browser.evaluate<string>(`(() => {
-					const said = document.querySelector("[data-transcript-user] p");
+				const b = w.world.page.browser;
+				// Browser-wide: it names the page's context, else the grant goes to Chromium's default one.
+				await b.call("Browser.grantPermissions", {
+					browserContextId: b.context,
+					origin: new URL(await b.evaluate<string>("location.href")).origin,
+					permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+				});
+				// The clipboard is Chromium's, shared by every page of the test process: emptied first, so another look's
+				// copy left there can't pass for this one's.
+				await b.evaluate(`navigator.clipboard.writeText("")`);
+				await b.evaluate(`(() => {
 					const range = document.createRange();
-					range.selectNodeContents(said);
+					range.selectNodeContents(document.querySelector("[data-transcript-user] p"));
 					getSelection().removeAllRanges();
 					getSelection().addRange(range);
-					return getSelection().toString();
 				})()`);
+				// Copied as a person copies (the editing command a Ctrl+C sends): what the copy leaves out, Selection's
+				// text keeps (the words said after a chip for screen readers, not selectable).
+				const key = { key: "c", code: "KeyC", windowsVirtualKeyCode: 67, modifiers: 2, commands: ["copy"] };
+				await b.call("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+				await b.call("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+				const copied = await b.evaluate<string>("navigator.clipboard.readText()");
 				// Elanor's chips are flex boxes, which a copy sets apart with line breaks: the words are the said text's.
 				assert.equal(copied.replace(/\s+/g, " ").trim(), "@Leo and @Card", "the said text's words");
 				// Chips stay selectable: a copy leaves out what can't be selected.
