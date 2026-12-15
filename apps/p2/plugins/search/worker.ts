@@ -1,6 +1,6 @@
 // Feeds the top-level conversations' (the main conversation and its `/tree` branches) and subagents' messages into the
-// server index with per-conversation acknowledged catch-up: after the worker's start every conversation, then only
-// those a commit wrote entries to (feeder.ts).
+// server index with per-conversation acknowledged catch-up: after the worker's start every conversation with entries
+// past its cursor, then only those a commit wrote entries to (feeder.ts).
 import { setTimeout as sleep } from "node:timers/promises";
 import { type ConversationRecord, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { bool } from "@earendil-works/pi-schema";
@@ -31,16 +31,21 @@ export default defineFacet((host) => {
 						...(await topLevelConversations(durable, ctx)),
 						...Object.values(registry?.agents ?? {}).map((agent) => agent.conversationId),
 					];
-					// Records are table reads, in a commit.
-					const records = await durable.commit(async (tx) => {
-						const found: ConversationRecord[] = [];
+					// Records and newest entry IDs are local reads, in one commit (the Session keeps the newest entry IDs it
+					// knows): a full pass then catches up only the conversations past their cursors.
+					return durable.commit(async (tx) => {
+						const found: { id: number; forkedAt: number; newest: number }[] = [];
 						for (const id of ids) {
 							const record = await tx.conversation(id);
-							if (record) found.push(record);
+							if (record)
+								found.push({
+									id: record.id,
+									forkedAt: record.parent?.at ?? 0,
+									newest: (await tx.latestEntryId(record.id)) ?? 0,
+								});
 						}
 						return found;
 					}, ctx);
-					return records.map((record) => ({ id: record.id, forkedAt: record.parent?.at ?? 0 }));
 				},
 				conversation: (id, ctx) => harness().durable.conversation(id as ConversationRecord["id"], ctx),
 			},

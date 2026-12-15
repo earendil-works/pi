@@ -1,6 +1,7 @@
 // What the subagents worker (plugins/subagents/worker.ts) reads to report a subagent's run failure: `failureSource`
 // decides, and the real worker facet, on a Durable double that counts reads, reads a subagent's live document only when
-// it can have changed (first report, new entries, its work ended), so an idle subagent costs one entries read.
+// it can have changed (first report, new entries, its work ended), so an idle subagent costs one entries read; an
+// archived one costs nothing until it writes entries.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type {
@@ -17,6 +18,7 @@ import { LiveDoc } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
 import { Subagents } from "../../plugins/subagents/contract.ts";
 import { Subagents as Registry, type SubagentState } from "../../plugins/subagents/contract.worker.ts";
+import { withStoredDetails } from "../../plugins/subagents/server.ts";
 import subagentsWorker, { failureSource } from "../../plugins/subagents/worker.ts";
 import type { Ctx } from "../../src/runtime/chord.ts";
 import { Server } from "../../src/runtime/chord.ts";
@@ -58,16 +60,18 @@ describe("failureSource", () => {
 });
 
 /**
- * `count` subagents (conversations 2, 3, …) on a Durable double: every entries and live document read is counted by
- * conversation, with the page size each entries read asked for.
+ * `count` subagents (conversations 2, 3, …; the first `archived` of them archived) on a Durable double: every
+ * conversation, entries and live document read is counted by conversation, with the page size each entries read asked
+ * for.
  */
-function durableDouble(count = 3) {
+function durableDouble(count = 3, archived = 0) {
 	const agent = (conversationId: number) => ({
 		conversationId: conversationId as ConversationId,
 		model: "faux/faux-1",
 		thinkingLevel: "off",
 		tools: ["read"],
 		reported: [],
+		...(conversationId < archived + 2 ? { archived: true as const } : {}),
 	});
 	const conversations = Array.from({ length: count }, (_, index) => index + 2);
 	const registry: SubagentState = {
@@ -76,7 +80,12 @@ function durableDouble(count = 3) {
 	};
 	const entries = new Map<number, EntryRecord[]>(conversations.map((conversation) => [conversation, []]));
 	const lives = new Map<number, LiveState>();
-	const reads = { entries: [] as number[], live: [] as number[], limits: [] as number[] };
+	const reads = {
+		conversations: [] as number[],
+		entries: [] as number[],
+		live: [] as number[],
+		limits: [] as number[],
+	};
 	let nextEntry = 1;
 	let commits: CommitObserver | undefined;
 	let graph: Observer<TaskGraph> | undefined;
@@ -88,6 +97,20 @@ function durableDouble(count = 3) {
 			model: [{ role: "user", content: text, timestamp: nextEntry }],
 		});
 	};
+	const conversationOf = (conversation: number) => ({
+		id: conversation,
+		entries: async (query: { minEntryId?: number }, limit: number) => {
+			reads.entries.push(conversation);
+			reads.limits.push(limit);
+			const all = entries.get(conversation) ?? [];
+			return {
+				items: all
+					.filter((entry) => entry.id >= (query.minEntryId ?? 0))
+					.toReversed()
+					.slice(0, limit),
+			};
+		},
+	});
 	const durable = {
 		snapshot: async (token: unknown, conversation: number) => {
 			if (token === Registry) return registry;
@@ -97,20 +120,10 @@ function durableDouble(count = 3) {
 			}
 			return undefined;
 		},
-		conversation: async (conversation: number) => ({
-			id: conversation,
-			entries: async (query: { minEntryId?: number }, limit: number) => {
-				reads.entries.push(conversation);
-				reads.limits.push(limit);
-				const all = entries.get(conversation) ?? [];
-				return {
-					items: all
-						.filter((entry) => entry.id >= (query.minEntryId ?? 0))
-						.toReversed()
-						.slice(0, limit),
-				};
-			},
-		}),
+		conversation: async (conversation: number) => {
+			reads.conversations.push(conversation);
+			return conversationOf(conversation);
+		},
 		observeCommits: (observer: CommitObserver) => {
 			commits = observer;
 			return { detach: () => {} };
@@ -140,12 +153,37 @@ function durableDouble(count = 3) {
 			graph?.advance({ kind: "value", value: { tasks } as unknown as TaskGraph, ops: [], retired: false }, ctx);
 		},
 		reset(): void {
+			reads.conversations.length = 0;
 			reads.entries.length = 0;
 			reads.live.length = 0;
 			reads.limits.length = 0;
 		},
 	};
 }
+
+describe("withStoredDetails (the server's children)", () => {
+	const base = { name: "a", conversationId: 2, model: "faux/faux-1", thinkingLevel: "off", tools: [] };
+	const stored = new Map([[2, { ...base, lastEntryId: 40, updatedAt: 5, failure: { reason: "aborted" } }]]);
+
+	it("keeps the stored details of an archived child reported without them", () => {
+		assert.deepEqual(withStoredDetails({ ...base, archived: true, lastEntryId: 0 }, stored), {
+			...base,
+			archived: true,
+			lastEntryId: 40,
+			updatedAt: 5,
+			failure: { reason: "aborted" },
+		});
+	});
+
+	it("takes what a report read, and an active child as reported", () => {
+		const read = { ...base, archived: true, lastEntryId: 41, updatedAt: 6 };
+		assert.equal(withStoredDetails(read, stored), read);
+		const active = { ...base, lastEntryId: 0 };
+		assert.equal(withStoredDetails(active, stored), active);
+		const unknown = { ...base, conversationId: 3, archived: true, lastEntryId: 0 };
+		assert.equal(withStoredDetails(unknown, stored), unknown);
+	});
+});
 
 describe("the subagents worker's reads", () => {
 	it("reads a live document only for a subagent with new entries or whose work ended", async (t) => {
@@ -251,5 +289,72 @@ describe("the subagents worker at scale", () => {
 		// One entries read per subagent, of its newest entry alone: its message ends the search.
 		assert.equal(double.reads.entries.length, 500);
 		assert.deepEqual([...new Set(double.reads.limits)], [1]);
+	});
+
+	it("reads the 5 active subagents of 1,005 for the first report, an archived one only once it writes", async (t) => {
+		const double = durableDouble(1005, 1000);
+		for (let conversation = 2; conversation < 1007; conversation++) double.append(conversation, "done");
+		const reports: { conversationId: number; archived?: boolean; lastEntryId: number; updatedAt?: number }[][] = [];
+		const fixture = await testHost({
+			address: Server(),
+			kind: "worker",
+			facets: [workerFacet({ harness: { durable: double.durable } as unknown as HarnessParts }), subagentsWorker],
+			stubs: [
+				[
+					Subagents,
+					() => ({
+						report: ({ children }: { children: (typeof reports)[number] }) => {
+							reports.push(children);
+							return null;
+						},
+					}),
+					["worker"],
+				],
+			],
+		});
+		t.after(() => fixture.close());
+		await fixture.host.registry(Extensions, BACKGROUND_CONTEXT);
+		await poll(() => reports.length >= 1, "the first report");
+		const sorted = (values: readonly number[]) => values.toSorted((a, b) => a - b);
+		const active = [1002, 1003, 1004, 1005, 1006];
+		// Every subagent is listed; only the active ones are read (one conversation, one newest entry, one live document).
+		assert.equal(reports[0]!.length, 1005);
+		assert.equal(reports[0]!.filter((child) => child.archived).length, 1000);
+		assert.deepEqual(sorted(double.reads.conversations), active);
+		assert.deepEqual(sorted(double.reads.entries), active);
+		assert.deepEqual(sorted(double.reads.live), active);
+		// An archived one is reported without details: the server keeps the ones it has.
+		assert.deepEqual(
+			reports[0]!.find((child) => child.conversationId === 2),
+			{
+				name: "agent-2",
+				conversationId: 2,
+				model: "faux/faux-1",
+				thinkingLevel: "off",
+				tools: ["read"],
+				lastEntryId: 0,
+				archived: true,
+			},
+		);
+		// An archived subagent writes (a team message): it is read once, then its details stay.
+		await fixture.root(async (ctx) => {
+			double.reset();
+			double.write(500, "late", ctx);
+		});
+		await poll(() => reports.length >= 2, "the report after the archived one wrote");
+		assert.deepEqual(sorted(double.reads.entries), [500, ...active]);
+		assert.deepEqual(double.reads.live, [500]);
+		const written = reports[1]!.find((child) => child.conversationId === 500)!;
+		assert.ok(written.lastEntryId > 0 && written.updatedAt !== undefined);
+		await fixture.root(async (ctx) => {
+			double.reset();
+			double.write(1002, "active", ctx);
+		});
+		await poll(() => reports.length >= 3, "the report after an active one wrote");
+		assert.deepEqual(sorted(double.reads.entries), active);
+		assert.deepEqual(
+			reports[2]!.find((child) => child.conversationId === 500),
+			written,
+		);
 	});
 });

@@ -1,5 +1,16 @@
 import { arr, bool, int, nul, num, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
-import { literal, local, method, param, propertiesOf, record, remote, serverHost, sessionHost } from "@p2/app/v1";
+import {
+	evolve,
+	literal,
+	local,
+	method,
+	param,
+	propertiesOf,
+	record,
+	remote,
+	serverHost,
+	sessionHost,
+} from "@p2/app/v1";
 
 /** One committed user or assistant message of a session conversation, as indexed. */
 export const IndexedMessageSchema = obj({
@@ -81,12 +92,14 @@ const EntryIdsSchema = record(num());
  * rebuildable: a schema change drops it, and workers catch up from their cursors (0) at their next start.
  */
 export const SearchIndex = local("p2.search-index", {
-	/** 2: `mentions`. Only the server's plugins hold it, and they reload with it: no `accepts`. */
-	version: 2,
+	/** 2: `mentions`. 3: `cursors`. Only the server's plugins hold it, and they reload with it: no `accepts`. */
+	version: 3,
 	params: {},
 	members: {
 		/** The entry ID up to which the chosen conversation is indexed (0: nothing). */
 		cursor: method(obj({ session: str(), conversation: opt(num({ default: 1 })) }), num()),
+		/** Every indexed conversation's cursor of a session, by conversation ID (absent: nothing indexed). */
+		cursors: method(obj({ session: str() }), record(num())),
 		/** Commits a batch (idempotent by entry ID) and advances the cursor; returns once committed. */
 		index: method(obj({ session: str(), ...propertiesOf(BatchSchema) })),
 		/** Drops a session's messages and cursor (its worker re-indexes from the start). */
@@ -117,7 +130,7 @@ export const SearchIndex = local("p2.search-index", {
  * the worker scans its immutable history from the cursor and sends pages; each call returns after the server
  * committed it, and the cursor moves only after a whole range committed, so an interrupted scan is retried.
  */
-export const SearchFeed = remote("p2.search-feed", {
+const SearchFeedV2 = remote("p2.search-feed", {
 	version: 2,
 	params: {},
 	hostAddress: serverHost,
@@ -128,6 +141,15 @@ export const SearchFeed = remote("p2.search-feed", {
 		history: method(HistoryQuerySchema, HistoryHitsSchema),
 	},
 });
+
+/**
+ * 3: `cursors`, every indexed conversation's cursor of the worker's session in one call (a worker's start asked for each
+ * conversation's, archived subagents included). The provider still serves 2 (workers started before the deploy).
+ */
+export const SearchFeed = evolve(SearchFeedV2, (e) =>
+	// Chord's `null` schema, typed as such: its method's functions take no argument (pi-schema's `nul()` is not typed so).
+	e.addMethod("cursors", method().args, record(num())),
+);
 
 /**
  * Search over session titles, working directories and message text (owner only). 2: `rebuildIndex` answers once the

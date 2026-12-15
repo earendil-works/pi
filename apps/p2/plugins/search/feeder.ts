@@ -1,9 +1,12 @@
 // What the session worker feeds into the server's search index, and when (worker.ts drives it). Each indexable
 // conversation (the top-level ones and the subagents') has a cursor: the newest entry the server acknowledged. The
-// cursors are the server's, read once (at the worker's start, and again after a failure or a lost connection), then kept
-// here as batches are acknowledged. A commit names the conversations it wrote entries to: only those catch up, each from
-// its cursor, so a commit costs a read of its conversations' newest entries, not one round trip to the server and one
-// read per conversation of the session (a session with a thousand subagents made every entry cost a thousand of each).
+// cursors are the server's, read in one call (at the worker's start, and again after a failure or a lost connection),
+// then kept here as batches are acknowledged. A commit names the conversations it wrote entries to: only those catch up,
+// each from its cursor, so a commit costs a read of its conversations' newest entries, not one round trip to the server
+// and one read per conversation of the session (a session with a thousand subagents made every entry cost a thousand of
+// each). A full pass reads every conversation's newest entry ID with the list of them (one commit of local reads) and
+// catches up only those past their cursor: a session of a thousand archived subagents and five active ones costs one
+// server call and five catch-ups at a worker's start, not a thousand of each.
 //
 // Nothing is missed:
 // - entries committed while a pass runs mark their conversations for the next pass (the pass takes the marks it
@@ -42,15 +45,23 @@ export type EntrySource<C extends Context = Context> = {
 	): Promise<Page<EntryRecord, Cursor>>;
 };
 
-/** The server's side: its cursor of a conversation, and a batch of messages (the server's `SearchFeed`). */
+/**
+ * The server's side: its cursors of the session's conversations (by conversation ID; absent: nothing indexed), and a
+ * batch of messages (the server's `SearchFeed`).
+ */
 export type FeedTarget<C extends Context = Context> = {
-	cursor(args: { conversation: number }, ctx: C): Promise<number>;
+	cursors(ctx: C): Promise<Readonly<Record<string, number>>>;
 	index(batch: { conversation: number; messages: IndexedMessage[]; through: number }, ctx: C): Promise<unknown>;
 };
 
-/** The session's side: its indexable conversations now (with their fork points), and one conversation's entries. */
+/**
+ * The session's side: its indexable conversations now, with their fork points and their newest visible entry IDs (0:
+ * none), and one conversation's entries.
+ */
 export type FeedSource<C extends Context = Context> = {
-	conversations(ctx: C): Promise<readonly { readonly id: number; readonly forkedAt: number }[]>;
+	conversations(
+		ctx: C,
+	): Promise<readonly { readonly id: number; readonly forkedAt: number; readonly newest: number }[]>;
 	conversation(id: number, ctx: C): Promise<EntrySource<C> | undefined>;
 };
 
@@ -181,12 +192,16 @@ export class Feeder<C extends Context = Context> {
 				const now = await this.#source.conversations(ctx);
 				const ids = new Set(now.map(({ id }) => id));
 				for (const id of [...this.#cursors.keys()]) if (!ids.has(id)) this.#cursors.delete(id);
-				for (const { id, forkedAt } of now) {
-					if (!full && this.#cursors.has(id)) continue;
+				const fresh = full ? now : now.filter(({ id }) => !this.#cursors.has(id));
+				const cursors = fresh.length === 0 ? {} : await this.#target.cursors(ctx);
+				for (const { id, forkedAt, newest } of fresh) {
 					// A fork's history starts after its fork point: what it inherits is indexed with the conversation that
 					// stores it, and the server refuses it in the fork's batches.
-					this.#cursors.set(id, Math.max(await this.#target.cursor({ conversation: id }, ctx), forkedAt));
-					due.add(id);
+					const through = Math.max(cursors[id] ?? 0, forkedAt);
+					this.#cursors.set(id, through);
+					// Only a conversation with entries past its cursor catches up (an archived subagent rarely has any).
+					// Entries committed after `newest` was read are marked by their commit and caught up then.
+					if (newest > through) due.add(id);
 				}
 			}
 			for (const id of marked) if (this.#cursors.has(id)) due.add(id);
