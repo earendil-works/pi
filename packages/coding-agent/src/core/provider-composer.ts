@@ -10,10 +10,12 @@ import {
 	type ClassifierModel,
 	type Credential,
 	type ImageApi,
+	type ImageModel,
 	isModelType,
 	lazyStream,
 	type Model,
 	type ModelAuth,
+	type ModelType,
 	type OAuthAuth,
 	type OAuthCredentials,
 	type OAuthLoginCallbacks,
@@ -28,7 +30,14 @@ import {
 } from "@earendil-works/pi-ai";
 import { getApiProvider } from "@earendil-works/pi-ai/compat";
 import { classifierErrorResult, imageErrorResult } from "@earendil-works/pi-ai/utils/model-operations";
-import type { ModelConfig, ModelsJsonModel, ModelsJsonModelOverride, ModelsJsonProvider } from "./model-config.ts";
+import { BUILTIN_CLASSIFIER_APIS, BUILTIN_IMAGE_APIS } from "./builtin-model-apis.ts";
+import type {
+	ModelConfig,
+	ModelsJsonChatModelOverride,
+	ModelsJsonModel,
+	ModelsJsonModelOverride,
+	ModelsJsonProvider,
+} from "./model-config.ts";
 import {
 	clearConfigValueCache,
 	getConfigValueEnvVarNames,
@@ -149,7 +158,7 @@ function getAllProviderModels(provider: Provider | undefined): readonly AnyModel
 
 function mergeCompat(
 	base: Model<Api>["compat"],
-	override: Model<Api>["compat"] | ModelsJsonModelOverride["compat"],
+	override: Model<Api>["compat"] | ModelsJsonProvider["compat"],
 ): Model<Api>["compat"] {
 	if (!override) return base;
 	const merged = { ...base, ...override } as NonNullable<Model<Api>["compat"]>;
@@ -202,14 +211,32 @@ function mergeSamplingParamsByThinkingLevel(
 	return merged;
 }
 
-function applyModelOverride(model: Model<Api>, override: ModelsJsonModelOverride): Model<Api> {
+/** Applies a modelOverrides entry to `model` if the entry's type (omitted: chat) is the model's type. */
+function applyModelOverride(model: AnyModel, override: ModelsJsonModelOverride): AnyModel {
+	if (override.type === "image") {
+		return isModelType(model, "image")
+			? { ...model, ...sharedOverride(model, override), output: override.output ?? model.output }
+			: model;
+	}
+	if (override.type === "classifier") {
+		if (!isModelType(model, "classifier")) return model;
+		return {
+			...model,
+			...sharedOverride(model, override),
+			contextWindow: override.contextWindow ?? model.contextWindow,
+			compat: override.compat ? { ...model.compat, ...override.compat } : model.compat,
+		};
+	}
+	return isModelType(model, "chat") ? applyChatModelOverride(model, override) : model;
+}
+
+/** The override fields every model type has. Object fields merge with the model's value field by field. */
+function sharedOverride(
+	model: AnyModel,
+	override: ModelsJsonModelOverride,
+): Pick<AnyModel, "name" | "input" | "inputLimits" | "cost"> {
 	return {
-		...model,
 		name: override.name ?? model.name,
-		reasoning: override.reasoning ?? model.reasoning,
-		thinkingLevelMap: override.thinkingLevelMap
-			? { ...model.thinkingLevelMap, ...override.thinkingLevelMap }
-			: model.thinkingLevelMap,
 		input: (override.input as ("text" | "image")[] | undefined) ?? model.input,
 		inputLimits: mergeInputLimits(model.inputLimits, override.inputLimits),
 		cost: override.cost
@@ -222,6 +249,17 @@ function applyModelOverride(model: Model<Api>, override: ModelsJsonModelOverride
 					tiers: override.cost.tiers ?? model.cost.tiers,
 				}
 			: model.cost,
+	};
+}
+
+function applyChatModelOverride(model: Model<Api>, override: ModelsJsonChatModelOverride): Model<Api> {
+	return {
+		...model,
+		...sharedOverride(model, override),
+		reasoning: override.reasoning ?? model.reasoning,
+		thinkingLevelMap: override.thinkingLevelMap
+			? { ...model.thinkingLevelMap, ...override.thinkingLevelMap }
+			: model.thinkingLevelMap,
 		promptCache: override.promptCache ? { ...model.promptCache, ...override.promptCache } : model.promptCache,
 		contextWindow: override.contextWindow ?? model.contextWindow,
 		maxTokens: override.maxTokens ?? model.maxTokens,
@@ -236,20 +274,64 @@ function applyModelOverride(model: Model<Api>, override: ModelsJsonModelOverride
 	};
 }
 
+/** Builds the model a models entry declares. `models` are the provider's models so far, for defaults. */
 function modelFromJson(
 	providerId: string,
 	definition: ModelsJsonModel,
 	providerConfig: ModelsJsonProvider,
-	defaults: Model<Api> | undefined,
-): Model<Api> {
-	const api = definition.api ?? providerConfig.api ?? defaults?.api;
+	models: readonly AnyModel[],
+): AnyModel {
+	const type = definition.type ?? "chat";
+	// The provider api describes its chat models; image and classifier entries name their own.
+	const configuredApi = definition.api ?? (type === "chat" ? providerConfig.api : undefined);
+	const defaults = findModelDefaults(models, type, definition.id, configuredApi);
+	const api = configuredApi ?? defaults?.api;
 	if (!api) {
 		throw new Error(
-			`Provider ${providerId}, model ${definition.id}: no "api" specified. Set at provider or model level.`,
+			`Provider ${providerId}, model ${definition.id}: no "api" specified. Set it at model level${type === "chat" ? " or provider level" : ""}.`,
 		);
 	}
 	const baseUrl = definition.baseUrl ?? providerConfig.baseUrl ?? defaults?.baseUrl;
 	if (!baseUrl) throw new Error(`Provider ${providerId}: "baseUrl" is required when defining custom models.`);
+	const shared = {
+		id: definition.id,
+		name: definition.name ?? definition.id,
+		provider: providerId,
+		baseUrl,
+		input: (definition.input ?? ["text"]) as ("text" | "image")[],
+		inputLimits: definition.inputLimits,
+		cost: definition.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		headers: undefined,
+	};
+	if (definition.type === "image") {
+		return {
+			...shared,
+			type: "image",
+			api: api as ImageApi,
+			output: definition.output ?? ["image"],
+		} satisfies ImageModel<ImageApi>;
+	}
+	if (definition.type === "classifier") {
+		return {
+			...shared,
+			type: "classifier",
+			api: api as ClassifierApi,
+			contextWindow: definition.contextWindow,
+			compat:
+				providerConfig.compat || definition.compat ? { ...providerConfig.compat, ...definition.compat } : undefined,
+		} satisfies ClassifierModel<ClassifierApi>;
+	}
+	// Without the type an entry is a chat model; on a classifier or image API it could never answer.
+	const otherType = BUILTIN_CLASSIFIER_APIS.has(api)
+		? "classifier"
+		: BUILTIN_IMAGE_APIS.has(api)
+			? "image"
+			: undefined;
+	if (otherType) {
+		throw new Error(
+			`Provider ${providerId}, model ${definition.id}: "${api}" is a ${otherType} API. Set "type": "${otherType}".`,
+		);
+	}
 	if (definition.contextWindow !== undefined && definition.contextWindow <= 0) {
 		throw new Error(`Provider ${providerId}, model ${definition.id}: invalid contextWindow`);
 	}
@@ -257,45 +339,30 @@ function modelFromJson(
 		throw new Error(`Provider ${providerId}, model ${definition.id}: invalid maxTokens`);
 	}
 	return {
-		id: definition.id,
-		name: definition.name ?? definition.id,
+		...shared,
 		api: api as Api,
-		provider: providerId,
-		baseUrl,
 		reasoning: definition.reasoning ?? false,
 		thinkingLevelMap: definition.thinkingLevelMap,
-		input: (definition.input ?? ["text"]) as ("text" | "image")[],
-		inputLimits: definition.inputLimits,
-		cost: definition.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		promptCache: definition.promptCache,
 		contextWindow: definition.contextWindow ?? 128000,
 		maxTokens: definition.maxTokens ?? 16384,
 		samplingParams: definition.samplingParams,
 		samplingParamsByThinkingLevel: definition.samplingParamsByThinkingLevel,
-		headers: undefined,
 		compat: mergeCompat(providerConfig.compat, definition.compat),
 	};
 }
 
-function findModelDefaults(models: readonly AnyModel[], modelId: string, api?: Api): Model<Api> | undefined {
-	const chatModels = models.filter((model) => isModelType(model, "chat"));
-	return (
-		chatModels.find((model) => model.id === modelId) ??
-		(api ? chatModels.find((model) => model.api === api) : undefined) ??
-		chatModels.find((model) => model.api === "openai-completions") ??
-		chatModels[0]
-	);
-}
-
-function findExtensionModelDefaults(
+/** The provider model a new definition takes missing fields from: same type and ID, else same api, else any. */
+function findModelDefaults(
 	models: readonly AnyModel[],
-	definition: ProviderModelConfig,
+	type: ModelType,
+	modelId: string,
+	api: string | undefined,
 ): AnyModel | undefined {
-	const type = definition.type ?? "chat";
 	const candidates = models.filter((model) => isModelType(model, type));
 	return (
-		candidates.find((model) => model.id === definition.id) ??
-		(definition.api ? candidates.find((model) => model.api === definition.api) : undefined) ??
+		candidates.find((model) => model.id === modelId) ??
+		(api ? candidates.find((model) => model.api === api) : undefined) ??
 		(type === "chat" ? candidates.find((model) => model.api === "openai-completions") : undefined) ??
 		candidates[0]
 	);
@@ -308,7 +375,7 @@ function extensionModelFromDefinition(
 	definition: ProviderModelConfig,
 ): AnyModel {
 	const type = definition.type ?? "chat";
-	const defaults = findExtensionModelDefaults(models, definition);
+	const defaults = findModelDefaults(models, type, definition.id, definition.api);
 	const api = definition.api ?? (type === "chat" ? config.api : undefined) ?? defaults?.api;
 	if (!api) {
 		throw new Error(
@@ -361,9 +428,9 @@ function applyModelsJson(
 		return { ...model, baseUrl };
 	});
 	for (const definition of config.models ?? []) {
-		const existingIndex = models.findIndex((model) => isModelType(model, "chat") && model.id === definition.id);
-		const defaults = findModelDefaults(models, definition.id, definition.api ?? config.api);
-		const model = modelFromJson(providerId, definition, config, defaults);
+		const type = definition.type ?? "chat";
+		const existingIndex = models.findIndex((model) => isModelType(model, type) && model.id === definition.id);
+		const model = modelFromJson(providerId, definition, config, models);
 		if (existingIndex >= 0) models[existingIndex] = model;
 		else models.push(model);
 	}
@@ -542,17 +609,15 @@ function rawModelHeaders(
 	config: ModelsJsonProvider | undefined,
 	extension: ProviderConfigInput | undefined,
 ): Record<string, string> | undefined {
-	// models.json definitions and overrides are chat-only. Extension definitions
-	// are matched by operation and id so colliding models cannot share headers.
-	const chatDefinition = isModelType(model, "chat")
-		? config?.models?.find((entry) => entry.id === model.id)
-		: undefined;
-	const extensionModel = extension?.models?.find(
-		(entry) => (entry.type ?? "chat") === (model.type ?? "chat") && entry.id === model.id,
-	);
+	// Definitions and overrides are matched by type and id, so a chat and a classifier
+	// model with the same id do not share headers. An entry without a type is chat.
+	const type = model.type ?? "chat";
+	const definition = config?.models?.find((entry) => (entry.type ?? "chat") === type && entry.id === model.id);
+	const override = config?.modelOverrides?.[model.id];
+	const extensionModel = extension?.models?.find((entry) => (entry.type ?? "chat") === type && entry.id === model.id);
 	const headers = {
-		...(isModelType(model, "chat") ? config?.modelOverrides?.[model.id]?.headers : undefined),
-		...chatDefinition?.headers,
+		...((override?.type ?? "chat") === type ? override?.headers : undefined),
+		...definition?.headers,
 		...extensionModel?.headers,
 	};
 	return Object.keys(headers).length > 0 ? headers : undefined;
@@ -602,7 +667,7 @@ export function composeModelProvider(
 		}
 		return models.map((model) => {
 			const override = config?.modelOverrides?.[model.id];
-			return override && isModelType(model, "chat") ? applyModelOverride(model, override) : model;
+			return override ? applyModelOverride(model, override) : model;
 		});
 	};
 	// Validate eagerly so registration/reload reports structural errors immediately.
@@ -691,11 +756,18 @@ export function composeModelProvider(
 	if (cancelDeferred) {
 		provider.cancelDeferred = (model, handle, options) => cancelDeferred(model, handle, options);
 	}
+	// Order: the extension's implementation of the model's api, the built-in provider's if it serves
+	// that api (it may adapt requests, such as Cloudflare's account placeholder), pi-ai's built-in one.
+	const baseServes = (model: AnyModel) =>
+		getAllProviderModels(base).some((entry) => entry.type === model.type && entry.api === model.api);
+	const declares = (type: ModelType) => config?.models?.some((entry) => (entry.type ?? "chat") === type) ?? false;
 	const extensionImages = extension?.images;
 	const generateImages = base?.generateImages;
-	if (generateImages || Object.keys(extensionImages ?? {}).length > 0) {
+	if (generateImages || Object.keys(extensionImages ?? {}).length > 0 || declares("image")) {
 		provider.generateImages = (model, context, options) => {
-			const implementation = extensionImages?.[model.api];
+			const implementation =
+				extensionImages?.[model.api] ??
+				(generateImages && baseServes(model) ? { generateImages } : BUILTIN_IMAGE_APIS.get(model.api));
 			if (implementation) return implementation.generateImages(model, context, options);
 			if (generateImages) return generateImages(model, context, options);
 			return Promise.resolve(
@@ -705,9 +777,11 @@ export function composeModelProvider(
 	}
 	const extensionClassifiers = extension?.classifiers;
 	const classify = base?.classify;
-	if (classify || Object.keys(extensionClassifiers ?? {}).length > 0) {
+	if (classify || Object.keys(extensionClassifiers ?? {}).length > 0 || declares("classifier")) {
 		provider.classify = (model, context, options) => {
-			const implementation = extensionClassifiers?.[model.api];
+			const implementation =
+				extensionClassifiers?.[model.api] ??
+				(classify && baseServes(model) ? { classify } : BUILTIN_CLASSIFIER_APIS.get(model.api));
 			if (implementation) return implementation.classify(model, context, options);
 			if (classify) return classify(model, context, options);
 			return Promise.resolve(

@@ -34,7 +34,7 @@
             "api": {
               "type": "string",
               "minLength": 1,
-              "description": "API for the provider's models, such as \"openai-completions\", \"openai-responses\", \"anthropic-messages\", or \"google-generative-ai\"."
+              "description": "API for the provider's chat models, such as \"openai-completions\", \"openai-responses\", \"anthropic-messages\", or \"google-generative-ai\"."
             },
             "oauth": {
               "type": "string",
@@ -62,320 +62,723 @@
             "models": {
               "type": "array",
               "items": {
-                "type": "object",
-                "required": [
-                  "id"
-                ],
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Model ID sent to the API."
-                  },
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Display name, also matched by --model patterns."
-                  },
-                  "api": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Overrides the provider api."
-                  },
-                  "baseUrl": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Overrides the provider baseUrl."
-                  },
-                  "reasoning": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Whether the model supports thinking."
-                  },
-                  "thinkingLevelMap": {
-                    "$ref": "#/$defs/ThinkingLevelMap",
-                    "description": "Provider value sent for each thinking level. A string is sent to the provider; null hides the level. Levels left out use the provider's default value for off through high; xhigh and max are opt-in and only offered when mapped to a string."
-                  },
-                  "input": {
-                    "type": "array",
-                    "items": {
-                      "enum": [
-                        "text",
-                        "image"
-                      ]
-                    },
-                    "default": [
-                      "text"
-                    ]
-                  },
-                  "inputLimits": {
-                    "$ref": "#/$defs/ModelInputLimits"
-                  },
-                  "cost": {
-                    "$ref": "#/$defs/ModelCost"
-                  },
-                  "promptCache": {
-                    "$ref": "#/$defs/ModelPromptCache",
-                    "description": "Best-effort prompt cache lifetime in seconds for the short and long retention tiers. Pi warms only tiers with a known lifetime."
-                  },
-                  "contextWindow": {
-                    "type": "number",
-                    "exclusiveMinimum": 0,
-                    "default": 128000,
-                    "description": "Context window in tokens."
-                  },
-                  "maxTokens": {
-                    "type": "number",
-                    "exclusiveMinimum": 0,
-                    "default": 16384,
-                    "description": "Maximum output tokens."
-                  },
-                  "samplingParams": {
+                "anyOf": [
+                  {
                     "type": "object",
-                    "patternProperties": {
-                      "^.*$": {}
-                    },
-                    "description": "Fields merged into every request body. Applies only to OpenAI-compatible APIs."
-                  },
-                  "samplingParamsByThinkingLevel": {
-                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
                     "properties": {
-                      "off": {
-                        "type": "object",
-                        "patternProperties": {
-                          "^.*$": {}
-                        }
+                      "type": {
+                        "type": "string",
+                        "const": "chat",
+                        "description": "Model type. Omitted means \"chat\"."
                       },
-                      "minimal": {
-                        "type": "object",
-                        "patternProperties": {
-                          "^.*$": {}
-                        }
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Model ID sent to the API."
                       },
-                      "low": {
-                        "type": "object",
-                        "patternProperties": {
-                          "^.*$": {}
-                        }
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Display name, also matched by --model patterns."
                       },
-                      "medium": {
-                        "type": "object",
-                        "patternProperties": {
-                          "^.*$": {}
-                        }
+                      "api": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Overrides the provider api."
                       },
-                      "high": {
-                        "type": "object",
-                        "patternProperties": {
-                          "^.*$": {}
-                        }
+                      "baseUrl": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Overrides the provider baseUrl."
                       },
-                      "xhigh": {
-                        "type": "object",
-                        "patternProperties": {
-                          "^.*$": {}
-                        }
+                      "input": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "text",
+                            "image"
+                          ]
+                        },
+                        "default": [
+                          "text"
+                        ]
                       },
-                      "max": {
+                      "inputLimits": {
+                        "$ref": "#/$defs/ModelInputLimits"
+                      },
+                      "cost": {
+                        "$ref": "#/$defs/ModelCost"
+                      },
+                      "headers": {
+                        "type": "object",
+                        "patternProperties": {
+                          "^.*$": {
+                            "type": "string"
+                          }
+                        },
+                        "description": "Request headers. Values resolve like apiKey."
+                      },
+                      "reasoning": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Whether the model supports thinking."
+                      },
+                      "thinkingLevelMap": {
+                        "$ref": "#/$defs/ThinkingLevelMap",
+                        "description": "Provider value sent for each thinking level. A string is sent to the provider; null hides the level. Levels left out use the provider's default value for off through high; xhigh and max are opt-in and only offered when mapped to a string."
+                      },
+                      "promptCache": {
+                        "$ref": "#/$defs/ModelPromptCache",
+                        "description": "Best-effort prompt cache lifetime in seconds for the short and long retention tiers. Pi warms only tiers with a known lifetime."
+                      },
+                      "contextWindow": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "default": 128000,
+                        "description": "Context window in tokens."
+                      },
+                      "maxTokens": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "default": 16384,
+                        "description": "Maximum output tokens."
+                      },
+                      "samplingParams": {
                         "type": "object",
                         "patternProperties": {
                           "^.*$": {}
-                        }
+                        },
+                        "description": "Fields merged into every request body. Applies only to OpenAI-compatible APIs."
+                      },
+                      "samplingParamsByThinkingLevel": {
+                        "type": "object",
+                        "properties": {
+                          "off": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          },
+                          "minimal": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          },
+                          "low": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          },
+                          "medium": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          },
+                          "high": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          },
+                          "xhigh": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          },
+                          "max": {
+                            "type": "object",
+                            "patternProperties": {
+                              "^.*$": {}
+                            }
+                          }
+                        },
+                        "description": "samplingParams per thinking level, merged over samplingParams."
+                      },
+                      "compat": {
+                        "$ref": "#/$defs/ProviderCompat",
+                        "description": "Provider and model compatibility overrides."
                       }
-                    },
-                    "description": "samplingParams per thinking level, merged over samplingParams."
+                    }
                   },
-                  "headers": {
+                  {
                     "type": "object",
-                    "patternProperties": {
-                      "^.*$": {
-                        "type": "string"
+                    "required": [
+                      "type",
+                      "id"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "image",
+                        "description": "An image generation model."
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Model ID sent to the API."
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Display name, also matched by --model patterns."
+                      },
+                      "api": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "API for this model. The provider api applies to chat models only; without this field the model takes the api of the provider's model of the same type and ID, or of another model of that type."
+                      },
+                      "baseUrl": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Overrides the provider baseUrl."
+                      },
+                      "input": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "text",
+                            "image"
+                          ]
+                        },
+                        "default": [
+                          "text"
+                        ]
+                      },
+                      "inputLimits": {
+                        "$ref": "#/$defs/ModelInputLimits"
+                      },
+                      "cost": {
+                        "$ref": "#/$defs/ModelCost"
+                      },
+                      "headers": {
+                        "type": "object",
+                        "patternProperties": {
+                          "^.*$": {
+                            "type": "string"
+                          }
+                        },
+                        "description": "Request headers. Values resolve like apiKey."
+                      },
+                      "output": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "const": "text"
+                            },
+                            {
+                              "type": "string",
+                              "const": "image"
+                            }
+                          ]
+                        },
+                        "contains": {
+                          "type": "string",
+                          "const": "image"
+                        },
+                        "description": "Output modalities. Must include \"image\"; \"text\" means the model can also return text.",
+                        "default": [
+                          "image"
+                        ],
+                        "~optional": true
                       }
-                    },
-                    "description": "Request headers. Values resolve like apiKey."
+                    }
                   },
-                  "compat": {
-                    "$ref": "#/$defs/ProviderCompat",
-                    "description": "Provider and model compatibility overrides."
+                  {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "id",
+                      "contextWindow"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "classifier",
+                        "description": "A decision model."
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Model ID sent to the API."
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Display name, also matched by --model patterns."
+                      },
+                      "api": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "API for this model. The provider api applies to chat models only; without this field the model takes the api of the provider's model of the same type and ID, or of another model of that type."
+                      },
+                      "baseUrl": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Overrides the provider baseUrl."
+                      },
+                      "input": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "text",
+                            "image"
+                          ]
+                        },
+                        "default": [
+                          "text"
+                        ]
+                      },
+                      "inputLimits": {
+                        "$ref": "#/$defs/ModelInputLimits"
+                      },
+                      "cost": {
+                        "$ref": "#/$defs/ModelCost"
+                      },
+                      "headers": {
+                        "type": "object",
+                        "patternProperties": {
+                          "^.*$": {
+                            "type": "string"
+                          }
+                        },
+                        "description": "Request headers. Values resolve like apiKey."
+                      },
+                      "contextWindow": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Context window in tokens."
+                      },
+                      "compat": {
+                        "$ref": "#/$defs/ProviderCompat",
+                        "description": "Provider and model compatibility overrides."
+                      }
+                    }
                   }
-                }
+                ]
               }
             },
             "modelOverrides": {
               "type": "object",
               "patternProperties": {
                 "^.*$": {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Display name, also matched by --model patterns."
-                    },
-                    "reasoning": {
-                      "type": "boolean",
-                      "description": "Whether the model supports thinking."
-                    },
-                    "thinkingLevelMap": {
-                      "$ref": "#/$defs/ThinkingLevelMap",
-                      "description": "Provider value sent for each thinking level. A string is sent to the provider; null hides the level. Levels left out use the provider's default value for off through high; xhigh and max are opt-in and only offered when mapped to a string."
-                    },
-                    "input": {
-                      "type": "array",
-                      "items": {
-                        "enum": [
-                          "text",
-                          "image"
-                        ]
-                      }
-                    },
-                    "inputLimits": {
-                      "$ref": "#/$defs/ModelInputLimits"
-                    },
-                    "cost": {
+                  "anyOf": [
+                    {
                       "type": "object",
                       "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "chat",
+                          "description": "Type of the model to change. Omitted means \"chat\"."
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Display name, also matched by --model patterns."
+                        },
                         "input": {
-                          "type": "number",
-                          "description": "Input cost in USD per million tokens."
-                        },
-                        "output": {
-                          "type": "number",
-                          "description": "Output cost in USD per million tokens."
-                        },
-                        "cacheRead": {
-                          "type": "number",
-                          "description": "Cache-read cost in USD per million tokens."
-                        },
-                        "cacheWrite": {
-                          "type": "number",
-                          "description": "Cache-write cost in USD per million tokens."
-                        },
-                        "imageOutput": {
-                          "type": "number",
-                          "description": "Image output cost in USD per million tokens, for models that generate images. Image output tokens use this rate and the rest of output (text and reasoning) uses `output`. Unset means image tokens cost `output`."
-                        },
-                        "tiers": {
                           "type": "array",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "inputTokensAbove": {
-                                "type": "number",
-                                "description": "Use this tier when total request input exceeds this token count."
+                            "enum": [
+                              "text",
+                              "image"
+                            ]
+                          }
+                        },
+                        "inputLimits": {
+                          "$ref": "#/$defs/ModelInputLimits"
+                        },
+                        "cost": {
+                          "type": "object",
+                          "properties": {
+                            "input": {
+                              "type": "number",
+                              "description": "Input cost in USD per million tokens."
+                            },
+                            "output": {
+                              "type": "number",
+                              "description": "Output cost in USD per million tokens."
+                            },
+                            "cacheRead": {
+                              "type": "number",
+                              "description": "Cache-read cost in USD per million tokens."
+                            },
+                            "cacheWrite": {
+                              "type": "number",
+                              "description": "Cache-write cost in USD per million tokens."
+                            },
+                            "imageOutput": {
+                              "type": "number",
+                              "description": "Image output cost in USD per million tokens, for models that generate images. Image output tokens use this rate and the rest of output (text and reasoning) uses `output`. Unset means image tokens cost `output`."
+                            },
+                            "tiers": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "inputTokensAbove": {
+                                    "type": "number",
+                                    "description": "Use this tier when total request input exceeds this token count."
+                                  },
+                                  "input": {
+                                    "type": "number",
+                                    "description": "Input cost in USD per million tokens."
+                                  },
+                                  "output": {
+                                    "type": "number",
+                                    "description": "Output cost in USD per million tokens."
+                                  },
+                                  "cacheRead": {
+                                    "type": "number",
+                                    "description": "Cache-read cost in USD per million tokens."
+                                  },
+                                  "cacheWrite": {
+                                    "type": "number",
+                                    "description": "Cache-write cost in USD per million tokens."
+                                  }
+                                },
+                                "required": [
+                                  "inputTokensAbove",
+                                  "input",
+                                  "output",
+                                  "cacheRead",
+                                  "cacheWrite"
+                                ]
                               },
-                              "input": {
-                                "type": "number",
-                                "description": "Input cost in USD per million tokens."
-                              },
-                              "output": {
-                                "type": "number",
-                                "description": "Output cost in USD per million tokens."
-                              },
-                              "cacheRead": {
-                                "type": "number",
-                                "description": "Cache-read cost in USD per million tokens."
-                              },
-                              "cacheWrite": {
-                                "type": "number",
-                                "description": "Cache-write cost in USD per million tokens."
+                              "description": "Request-wide pricing tiers. The highest matching input threshold applies to the full request."
+                            }
+                          }
+                        },
+                        "headers": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^.*$": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "Request headers. Values resolve like apiKey."
+                        },
+                        "reasoning": {
+                          "type": "boolean",
+                          "description": "Whether the model supports thinking."
+                        },
+                        "thinkingLevelMap": {
+                          "$ref": "#/$defs/ThinkingLevelMap",
+                          "description": "Provider value sent for each thinking level. A string is sent to the provider; null hides the level. Levels left out use the provider's default value for off through high; xhigh and max are opt-in and only offered when mapped to a string."
+                        },
+                        "promptCache": {
+                          "$ref": "#/$defs/ModelPromptCache",
+                          "description": "Best-effort prompt cache lifetime in seconds for the short and long retention tiers. Pi warms only tiers with a known lifetime."
+                        },
+                        "contextWindow": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "Context window in tokens."
+                        },
+                        "maxTokens": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "Maximum output tokens."
+                        },
+                        "samplingParams": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^.*$": {}
+                          },
+                          "description": "Fields merged into every request body. Applies only to OpenAI-compatible APIs."
+                        },
+                        "samplingParamsByThinkingLevel": {
+                          "type": "object",
+                          "properties": {
+                            "off": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {}
                               }
                             },
-                            "required": [
-                              "inputTokensAbove",
-                              "input",
-                              "output",
-                              "cacheRead",
-                              "cacheWrite"
-                            ]
+                            "minimal": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {}
+                              }
+                            },
+                            "low": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {}
+                              }
+                            },
+                            "medium": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {}
+                              }
+                            },
+                            "high": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {}
+                              }
+                            },
+                            "xhigh": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {}
+                              }
+                            },
+                            "max": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {}
+                              }
+                            }
                           },
-                          "description": "Request-wide pricing tiers. The highest matching input threshold applies to the full request."
+                          "description": "samplingParams per thinking level, merged over samplingParams."
+                        },
+                        "compat": {
+                          "$ref": "#/$defs/ProviderCompat",
+                          "description": "Provider and model compatibility overrides."
                         }
                       }
                     },
-                    "promptCache": {
-                      "$ref": "#/$defs/ModelPromptCache",
-                      "description": "Best-effort prompt cache lifetime in seconds for the short and long retention tiers. Pi warms only tiers with a known lifetime."
-                    },
-                    "contextWindow": {
-                      "type": "number",
-                      "exclusiveMinimum": 0,
-                      "description": "Context window in tokens."
-                    },
-                    "maxTokens": {
-                      "type": "number",
-                      "exclusiveMinimum": 0,
-                      "description": "Maximum output tokens."
-                    },
-                    "samplingParams": {
+                    {
                       "type": "object",
-                      "patternProperties": {
-                        "^.*$": {}
-                      },
-                      "description": "Fields merged into every request body. Applies only to OpenAI-compatible APIs."
-                    },
-                    "samplingParamsByThinkingLevel": {
-                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
                       "properties": {
-                        "off": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^.*$": {}
+                        "type": {
+                          "type": "string",
+                          "const": "image",
+                          "description": "Changes the image generation model with this ID."
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Display name, also matched by --model patterns."
+                        },
+                        "input": {
+                          "type": "array",
+                          "items": {
+                            "enum": [
+                              "text",
+                              "image"
+                            ]
                           }
                         },
-                        "minimal": {
+                        "inputLimits": {
+                          "$ref": "#/$defs/ModelInputLimits"
+                        },
+                        "cost": {
                           "type": "object",
-                          "patternProperties": {
-                            "^.*$": {}
+                          "properties": {
+                            "input": {
+                              "type": "number",
+                              "description": "Input cost in USD per million tokens."
+                            },
+                            "output": {
+                              "type": "number",
+                              "description": "Output cost in USD per million tokens."
+                            },
+                            "cacheRead": {
+                              "type": "number",
+                              "description": "Cache-read cost in USD per million tokens."
+                            },
+                            "cacheWrite": {
+                              "type": "number",
+                              "description": "Cache-write cost in USD per million tokens."
+                            },
+                            "imageOutput": {
+                              "type": "number",
+                              "description": "Image output cost in USD per million tokens, for models that generate images. Image output tokens use this rate and the rest of output (text and reasoning) uses `output`. Unset means image tokens cost `output`."
+                            },
+                            "tiers": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "inputTokensAbove": {
+                                    "type": "number",
+                                    "description": "Use this tier when total request input exceeds this token count."
+                                  },
+                                  "input": {
+                                    "type": "number",
+                                    "description": "Input cost in USD per million tokens."
+                                  },
+                                  "output": {
+                                    "type": "number",
+                                    "description": "Output cost in USD per million tokens."
+                                  },
+                                  "cacheRead": {
+                                    "type": "number",
+                                    "description": "Cache-read cost in USD per million tokens."
+                                  },
+                                  "cacheWrite": {
+                                    "type": "number",
+                                    "description": "Cache-write cost in USD per million tokens."
+                                  }
+                                },
+                                "required": [
+                                  "inputTokensAbove",
+                                  "input",
+                                  "output",
+                                  "cacheRead",
+                                  "cacheWrite"
+                                ]
+                              },
+                              "description": "Request-wide pricing tiers. The highest matching input threshold applies to the full request."
+                            }
                           }
                         },
-                        "low": {
+                        "headers": {
                           "type": "object",
                           "patternProperties": {
-                            "^.*$": {}
-                          }
+                            "^.*$": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "Request headers. Values resolve like apiKey."
                         },
-                        "medium": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^.*$": {}
-                          }
-                        },
-                        "high": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^.*$": {}
-                          }
-                        },
-                        "xhigh": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^.*$": {}
-                          }
-                        },
-                        "max": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^.*$": {}
-                          }
+                        "output": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "text"
+                              },
+                              {
+                                "type": "string",
+                                "const": "image"
+                              }
+                            ]
+                          },
+                          "contains": {
+                            "type": "string",
+                            "const": "image"
+                          },
+                          "description": "Output modalities. Must include \"image\"; \"text\" means the model can also return text."
                         }
-                      },
-                      "description": "samplingParams per thinking level, merged over samplingParams."
+                      }
                     },
-                    "headers": {
+                    {
                       "type": "object",
-                      "patternProperties": {
-                        "^.*$": {
-                          "type": "string"
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "classifier",
+                          "description": "Changes the decision model with this ID."
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Display name, also matched by --model patterns."
+                        },
+                        "input": {
+                          "type": "array",
+                          "items": {
+                            "enum": [
+                              "text",
+                              "image"
+                            ]
+                          }
+                        },
+                        "inputLimits": {
+                          "$ref": "#/$defs/ModelInputLimits"
+                        },
+                        "cost": {
+                          "type": "object",
+                          "properties": {
+                            "input": {
+                              "type": "number",
+                              "description": "Input cost in USD per million tokens."
+                            },
+                            "output": {
+                              "type": "number",
+                              "description": "Output cost in USD per million tokens."
+                            },
+                            "cacheRead": {
+                              "type": "number",
+                              "description": "Cache-read cost in USD per million tokens."
+                            },
+                            "cacheWrite": {
+                              "type": "number",
+                              "description": "Cache-write cost in USD per million tokens."
+                            },
+                            "imageOutput": {
+                              "type": "number",
+                              "description": "Image output cost in USD per million tokens, for models that generate images. Image output tokens use this rate and the rest of output (text and reasoning) uses `output`. Unset means image tokens cost `output`."
+                            },
+                            "tiers": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "inputTokensAbove": {
+                                    "type": "number",
+                                    "description": "Use this tier when total request input exceeds this token count."
+                                  },
+                                  "input": {
+                                    "type": "number",
+                                    "description": "Input cost in USD per million tokens."
+                                  },
+                                  "output": {
+                                    "type": "number",
+                                    "description": "Output cost in USD per million tokens."
+                                  },
+                                  "cacheRead": {
+                                    "type": "number",
+                                    "description": "Cache-read cost in USD per million tokens."
+                                  },
+                                  "cacheWrite": {
+                                    "type": "number",
+                                    "description": "Cache-write cost in USD per million tokens."
+                                  }
+                                },
+                                "required": [
+                                  "inputTokensAbove",
+                                  "input",
+                                  "output",
+                                  "cacheRead",
+                                  "cacheWrite"
+                                ]
+                              },
+                              "description": "Request-wide pricing tiers. The highest matching input threshold applies to the full request."
+                            }
+                          }
+                        },
+                        "headers": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^.*$": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "Request headers. Values resolve like apiKey."
+                        },
+                        "contextWindow": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "Context window in tokens."
+                        },
+                        "compat": {
+                          "$ref": "#/$defs/ProviderCompat",
+                          "description": "Provider and model compatibility overrides."
                         }
-                      },
-                      "description": "Request headers. Values resolve like apiKey."
-                    },
-                    "compat": {
-                      "$ref": "#/$defs/ProviderCompat",
-                      "description": "Provider and model compatibility overrides."
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -1165,7 +1568,7 @@
               "const": "state-image-urls"
             }
           ],
-          "description": "How the service takes classifier images. \"assets\" sends TypeSafe's assets map (PNG and JPEG) and references the images from the state, as TypeSafe and Jev on Workers AI expect. \"images\" sends Clef's images list of data URLs (PNG, JPEG, and WebP, at most four), as Clef on Workers AI expects. \"state-image-urls\" places image_url parts before the state, as OpenRouter expects; OpenRouter drops assets without an error. Auto-detected from the provider, baseUrl, and model ID. Classifier models read it from the provider-level compat; models and modelOverrides entries apply to chat models only."
+          "description": "How the service takes classifier images. \"assets\" sends TypeSafe's assets map (PNG and JPEG) and references the images from the state, as TypeSafe and Jev on Workers AI expect. \"images\" sends Clef's images list of data URLs (PNG, JPEG, and WebP, at most four), as Clef on Workers AI expects. \"state-image-urls\" places image_url parts before the state, as OpenRouter expects; OpenRouter drops assets without an error. Auto-detected from the provider, baseUrl, and model ID. Classifier models read it from the provider-level compat, their models entry, and a modelOverrides entry with type \"classifier\"."
         },
         "sendImageOptInHeader": {
           "type": "boolean",

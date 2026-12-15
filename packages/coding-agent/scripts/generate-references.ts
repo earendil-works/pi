@@ -69,14 +69,43 @@ const referenceArtifacts: readonly ReferenceArtifact[] = [
 			},
 			{
 				heading: "Models",
-				intro: "Each `models` entry adds a model to the provider. An entry whose `id` matches an existing model replaces it.",
-				schema: ModelsJsonSchemas.model,
+				intro: [
+					'Each `models` entry adds a model to the provider. `type` says what the model is for: `"chat"` (the default) for conversations, `"image"` for image generation, `"classifier"` for decision models. An entry whose `type` and `id` match an existing model replaces it; a chat model and a decision model may share an `id`.',
+					"The provider `api` applies to chat models. Image and decision models set `api` themselves, or take it from the provider's model of the same type and `id`.",
+				].join("\n\n"),
+			},
+			{
+				heading: "### Chat models",
+				schema: ModelsJsonSchemas.models.chat,
+				links: { inputLimits: "#input-limits", compat: "#compatibility" },
+			},
+			{
+				heading: "### Image models",
+				schema: ModelsJsonSchemas.models.image,
+				links: { inputLimits: "#input-limits" },
+			},
+			{
+				heading: "### Classifier models",
+				schema: ModelsJsonSchemas.models.classifier,
 				links: { inputLimits: "#input-limits", compat: "#compatibility" },
 			},
 			{
 				heading: "Model overrides",
-				intro: "Each `modelOverrides` key is the ID of a built-in or extension model. Unknown IDs are ignored. Object fields, such as `cost`, merge with the model's value field by field; other fields replace it.",
-				schema: ModelsJsonSchemas.modelOverride,
+				intro: 'Each `modelOverrides` key is the ID of a built-in or extension model. The entry\'s `type` (omitted: `"chat"`) selects which model with that ID it changes; unknown IDs are ignored. Object fields, such as `cost`, merge with the model\'s value field by field; other fields replace it.',
+			},
+			{
+				heading: "### Chat model overrides",
+				schema: ModelsJsonSchemas.modelOverrides.chat,
+				links: { inputLimits: "#input-limits", compat: "#compatibility" },
+			},
+			{
+				heading: "### Image model overrides",
+				schema: ModelsJsonSchemas.modelOverrides.image,
+				links: { inputLimits: "#input-limits" },
+			},
+			{
+				heading: "### Classifier model overrides",
+				schema: ModelsJsonSchemas.modelOverrides.classifier,
 				links: { inputLimits: "#input-limits", compat: "#compatibility" },
 			},
 			{

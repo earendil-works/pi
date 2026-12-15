@@ -297,6 +297,33 @@ describe("generated configuration schemas", () => {
 		).toBe(true);
 	});
 
+	it("reports models and modelOverrides errors against the schema of the entry's type", async () => {
+		const directory = createTemporaryDirectory();
+		const path = join(directory, "models.json");
+		writeFileSync(
+			path,
+			JSON.stringify({
+				providers: {
+					local: {
+						models: [
+							{ type: "classifier", id: "jev", api: "typesafe-system-one" },
+							{ type: "video", id: "clip" },
+						],
+						modelOverrides: { "jev-latest": { type: "classifier", contextWindow: 0 } },
+					},
+				},
+			}),
+		);
+
+		const error = (await ModelConfig.load(path)).getError() ?? "";
+		expect(error).toContain("providers.local.models.0.contextWindow");
+		expect(error).toContain('providers.local.models.1.type: must be "chat", "image" or "classifier"');
+		expect(error).toContain("providers.local.modelOverrides.jev-latest.contextWindow");
+		// Errors of the other types' schemas would only confuse.
+		expect(error).not.toContain("anyOf");
+		expect(error).not.toContain("constant");
+	});
+
 	it("validates keybinding syntax", () => {
 		const schema = JSON.parse(renderConfigSchemas().get("schemas/keybindings.schema.json") ?? "");
 		const validator = Compile(schema);
