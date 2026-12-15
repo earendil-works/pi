@@ -39,9 +39,11 @@ export async function thingsProbe(
 		readonly facets?: PageStandInsOptions["facets"];
 		/** What the case draws beside the probe's page (a reader of what the component reads, to wait on its answer). */
 		readonly beside?: ReactNode;
+		/** The text whose first frame the gate holds back, with every frame after it, from the page's first render. */
+		readonly gate?: string;
 	},
 ): Promise<PageStandIns> {
-	const { w = TEAM, viewport, facets = [], beside, ...rest } = options;
+	const { w = TEAM, viewport, facets = [], beside, gate, ...rest } = options;
 	const query = new URLSearchParams({ probe, w, ...params });
 	const page = await pageStandIns(
 		{
@@ -56,6 +58,7 @@ export async function thingsProbe(
 		},
 		BACKGROUND_CONTEXT,
 	);
+	if (gate !== undefined) page.frames.gate(gate);
 	page.render(
 		<>
 			<Root />
