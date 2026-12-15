@@ -202,8 +202,9 @@ export class BaseRecords implements Bases {
 			const deadline = AbortSignal.timeout(BASE_RECORD_MS);
 			try {
 				const inputs = await nodeBaseInputs(entry, conditions, withAbortSignal(deadline, this.#own));
-				this.#scans.set(base, { kind: "recorded" });
+				// Recorded once Chord has the record: until then a comparison waits for this scan (an edit it would name).
 				await plugins.watchBase(await chordNamed(editedSince(inputs, loadedAt)));
+				this.#scans.set(base, { kind: "recorded" });
 			} catch (error) {
 				// The server's close ended the scan: nothing to report or keep.
 				if (this.#own.abortSignal?.aborted === true) return;
