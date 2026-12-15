@@ -8,7 +8,8 @@
 // state is written where its worker's uploads look for it, so its uploads go on with the same history. The server
 // store's is not: the restored Pi gets a device of its own, and its server store uploads anew under that name. The
 // layout is the server's and the local runner's. Secrets' keys stay in the old machine's vault, so logins ask to sign
-// in again.
+// in again, unless the restore is given the recovery key (the onboarding's, checked and written by the secrets plugin
+// before the mark, `onboarding.ts`).
 
 import { chmod, mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

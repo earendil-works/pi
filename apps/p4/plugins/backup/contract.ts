@@ -230,7 +230,7 @@ export type RestoreProgress = Static<typeof RestoreProgress>;
  * changes again; refused once staged, the restart under way). Version 3's holders are refused (such a page
  * reloads).
  */
-export const BackupKind = BackupKindV3.evolve((e) =>
+const BackupKindV4 = BackupKindV3.evolve((e) =>
 	e
 		.addState("restoring", whileFollowed(RestoreProgress))
 		.addMethod("cancelRestore", obj({}), nul())
@@ -249,6 +249,16 @@ export const BackupKind = BackupKindV3.evolve((e) =>
 				"cancelRestore",
 			],
 		}),
+);
+
+/**
+ * The backup thing (see versions 1 to 4 above), version 5: `restore` takes the old Pi's recovery key (`key`, optional),
+ * which the restore checks against the backup's values and writes beside the data directory before the restart (the
+ * secrets plugin's `stageRecoveryKey`): the restored Pi keeps its logins; a key that opens none refuses the restore,
+ * nothing staged. Version 4's holders are refused (a page from before reloads).
+ */
+export const BackupKind = BackupKindV4.evolve((e) =>
+	e.args("restore", obj({ target: TargetChoice, device: str(), key: opt(str({ max: 200 })) })),
 );
 
 /** The backup's id: the one thing of `BackupKind` in Pi. */

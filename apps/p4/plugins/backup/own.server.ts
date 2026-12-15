@@ -3,7 +3,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { arr, checkValue, obj, oneOf, type Static, str } from "@earendil-works/p4/v1";
+import { arr, bool, checkValue, obj, oneOf, opt, type Static, str, unknown } from "@earendil-works/p4/v1";
 import { Sealed } from "@earendil-works/p4/v1/server/secrets";
 
 /** The carry-over file's name, in the staging folder and then in the data directory (the contract re-exports it). */
@@ -18,13 +18,22 @@ const FILING = { name: str({ min: 1 }), stage: oneOf(...CARRY_OVER_STAGES) };
 /** A carried record's filing: whose (its carry-over's name) and when it applies. */
 export const CarriedFiling = obj(FILING);
 
-/** One carried record: its filing and the record's JSON sealed, chunk by chunk. */
-const CarriedRecord = obj({ ...FILING, sealed: arr(Sealed, { min: 1 }) });
+/**
+ * One carried record: its filing, the record's JSON sealed, chunk by chunk, and whether it applied (kept until its
+ * carry-over finishes, `finish`; absent in a file a restore without cleanups wrote: not applied).
+ */
+const CarriedRecord = obj({ ...FILING, sealed: arr(Sealed, { min: 1 }), applied: opt(bool()) });
 
-/** The carry-over file: its format's version and the records still to apply. */
-export const CarryOverFile = obj({ version: oneOf(1), records: arr(CarriedRecord) });
+/** A cleanup still to run: whose (its carry-over's name), and its checkpoint (no secret: `CarryOverFinish`). */
+const Cleanup = obj({ name: str({ min: 1 }), checkpoint: unknown() });
 
-/** The carry-over file: its format's version and the records still to apply. */
+/**
+ * The carry-over file: its format's version, the records still to apply or finish, and the cleanups still to run
+ * (absent before every record applied).
+ */
+export const CarryOverFile = obj({ version: oneOf(1), records: arr(CarriedRecord), cleanups: opt(arr(Cleanup)) });
+
+/** The carry-over file: its format's version, the records still to apply or finish, and the cleanups still to run. */
 export type CarryOverFile = Static<typeof CarryOverFile>;
 
 /**

@@ -3,7 +3,9 @@
 // device id shown; one of today or yesterday says so with the time of day; a backup the target kept no time for says
 // so; the backup thing's hold failing says why on the card instead of drawing nothing; a restore under way shows how far
 // it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says so above the steps; a stuck one
-// says the Pi stays held, with no steps; a folder picked while the last look is out looks too. The browser twin
+// says the Pi stays held, with no steps; a folder picked while the last look is out looks too; the old Pi's recovery
+// key's field is hidden until Show, Restore sends the key when typed (trimmed) and none when the field is empty, and
+// leaving the step forgets it. The browser twin
 // (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
@@ -47,6 +49,11 @@ const shown = (at: number) => formatTime(at, { dateStyle: "medium", timeStyle: "
 
 /** The card's backup buttons once the owner chose Radius, with `backups` there. */
 async function choices(t: TestContext, backups: readonly PiBackup[]) {
+	return (await choicesOn(t, backups, [])).buttons;
+}
+
+/** The card's page and its backup buttons once the owner chose Radius, with `backups` there; each restore's arguments in `restores`. */
+async function choicesOn(t: TestContext, backups: readonly PiBackup[], restores: unknown[]) {
 	const page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
@@ -67,7 +74,10 @@ async function choices(t: TestContext, backups: readonly PiBackup[]) {
 					counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
 					setEnabled: async () => null,
 					setTarget: async () => null,
-					restore: async () => null,
+					restore: async (args) => {
+						restores.push(args);
+						return null;
+					},
 					isNew: async () => true,
 					backupsIn: async () => [...backups],
 					restoring: () => constant({ kind: "idle" }),
@@ -86,11 +96,12 @@ async function choices(t: TestContext, backups: readonly PiBackup[]) {
 			return radius;
 		}),
 	);
-	return waitFor(() => {
-		const buttons = [...document.querySelectorAll("[data-backup-restore-device]")];
-		assert.equal(buttons.length, backups.length);
-		return buttons;
+	const buttons = await waitFor(() => {
+		const found = [...document.querySelectorAll<HTMLElement>("[data-backup-restore-device]")];
+		assert.equal(found.length, backups.length);
+		return found;
 	});
+	return { page, buttons };
 }
 
 it("tells two backups under one machine's name apart by when each last backed up, in the order listed", async (t) => {
@@ -124,6 +135,36 @@ it("says today or yesterday with the time of day for a backup of those days", as
 			`laptop · last backed up yesterday ${clock(yesterday)} · 2 sessions`,
 		],
 	);
+});
+
+it("restores with the old Pi's recovery key when typed, and without one when the field is left empty", async (t) => {
+	const restores: unknown[] = [];
+	const backups = [{ device: LATER, name: "laptop", backedUpAt: NEWER, sessions: 1 }];
+	const { page, buttons } = await choicesOn(t, backups, restores);
+	const button = buttons[0]!;
+	const field = document.querySelector<HTMLInputElement>("[data-backup-restore-key]");
+	assert.ok(field !== null, "the recovery key's field shows before Restore");
+	assert.equal(field.type, "password", "hidden as a credential's field is");
+	await page.user.click(document.querySelector<HTMLElement>("[data-backup-restore-key-show]")!);
+	assert.equal(field.type, "text", "shown on Show");
+	await page.user.type(field, " 7K2M-Q9XD ");
+	await page.user.click(button);
+	await waitFor(() => assert.equal(restores.length, 1));
+	assert.deepEqual(restores[0], { target: { type: "radius", settings: {} }, device: LATER, key: "7K2M-Q9XD" });
+	await page.user.clear(field);
+	await page.user.click(button);
+	await waitFor(() => assert.equal(restores.length, 2));
+	assert.deepEqual(restores[1], { target: { type: "radius", settings: {} }, device: LATER }, "no key: none sent");
+	await page.user.type(field, "7K2M");
+	await page.user.click(page.screen.getByRole("button", { name: "Back" }));
+	await page.user.click(document.querySelector<HTMLElement>("[data-backup-restore-radius]")!);
+	const again = await waitFor(() => {
+		const found = document.querySelector<HTMLInputElement>("[data-backup-restore-key]");
+		assert.ok(found !== null);
+		return found;
+	});
+	assert.equal(again.value, "", "leaving the step forgot the key");
+	assert.equal(again.type, "password", "and hides it again");
 });
 
 it("says a backup's last time is not known where the target kept none", async (t) => {

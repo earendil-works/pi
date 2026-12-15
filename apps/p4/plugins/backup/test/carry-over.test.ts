@@ -7,7 +7,11 @@
 //   is dropped, nothing applied; a record past one secret's size is sealed in chunks and comes back whole; a record
 //   whose seal is damaged, or not of its carry-over's schema, is dropped and the ones after it apply; one whose key
 //   isn't here stays for the next pass; the opened plaintext, joined, is cleared, and one not JSON or with an unexpected
-//   key is reported without any of it; a failed rewrite of the file leaves no temporary file, the file as it was;
+//   key is reported without any of it; a failed rewrite of the file leaves no temporary file, the file as it was; a
+//   file written before records were marked applied applies;
+// - finishing, once every record applied: every finishing record's checkpoint written in one write, in reverse stage
+//   order, before any cleanup runs, each cleanup leaving the file once it ran; a cleanup that threw runs again at the
+//   next pass from its checkpoint; a file holding only checkpoints (a crash after they were written) runs them;
 // - exporting: a record JSON can't carry (bytes, `undefined`) or not of its schema refuses the restore at the export,
 //   nothing staged, even beside a valid one, reported by a fixed reason, never where in the record; so does a
 //   carry-over with an empty name or no stage, before any export runs (a valid one before it too);
@@ -95,6 +99,12 @@ async function fileIn(dir: string): Promise<CarryOverFile> {
 	return JSON.parse(await readFile(join(dir, CARRY_OVER_FILE), "utf8")) as CarryOverFile;
 }
 
+/** The names of the cleanups left in `dir`'s carry-over file, in its order; `undefined` without one. */
+async function cleanupsLeft(dir: string): Promise<string[] | undefined> {
+	if (!existsSync(join(dir, CARRY_OVER_FILE))) return undefined;
+	return (await fileIn(dir)).cleanups?.map((cleanup) => cleanup.name);
+}
+
 /** The names of the records left in `dir`'s carry-over file, in its order; `undefined` without one. */
 async function left(dir: string): Promise<string[] | undefined> {
 	if (!existsSync(join(dir, CARRY_OVER_FILE))) return undefined;
@@ -123,6 +133,34 @@ describe("a restore's carry-over", () => {
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
+	}
+
+	/**
+	 * A carry-over named `name` at `stage` that finishes: its checkpoint the record's `n`, each step logged in `log` (a
+	 * run with what the file holds then), `run` called first in each run.
+	 */
+	function finishing(name: string, stage: CarryOverStage, log: Log, run?: () => Promise<void>): RestoreCarryOver {
+		return restoreCarryOver(unknown(), {
+			name,
+			stage,
+			exported: async () => ({ n: name }),
+			apply: async (value) => {
+				log.push(`${name} ${JSON.stringify(value)}`);
+			},
+			finish: {
+				checkpoint: async (value) => {
+					log.push(`checkpoint ${name} ${JSON.stringify(value)}`);
+					return (value as { n: string }).n;
+				},
+				run: async (checkpoint) => {
+					const file = existsSync(join(dir, CARRY_OVER_FILE)) ? await fileIn(dir) : undefined;
+					const records = JSON.stringify(file?.records.map((each) => each.name));
+					const cleanups = JSON.stringify(file?.cleanups?.map((each) => each.name));
+					log.push(`run ${name} ${JSON.stringify(checkpoint)} records ${records} cleanups ${cleanups}`);
+					await run?.();
+				},
+			},
+		});
 	}
 
 	it("stages nothing when no carry-over has anything to carry", async () => {
@@ -514,6 +552,78 @@ describe("a restore's carry-over", () => {
 				refreshCarryOver(wrong, await exportCarryOver(wrong, ctx), ctx),
 				/^Error: backup: carry-over wrong exported a record not of its schema$/,
 			);
+		});
+	});
+
+	it("finishes once every record applied: every checkpoint written first, in reverse stage order, then each cleanup run", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const keys = finishing("keys", "vault", log);
+			const signs = carryOver("signs", "sign-ins", 2, log);
+			const machines = finishing("machines", "machines", log);
+			await stageCarryOver(dir, await exportCarryOver(registry(keys, signs, machines), ctx));
+			await applyCarryOver(dir, registry(keys, machines), ctx);
+			assert.deepEqual(log, ['keys {"n":"keys"}'], "nothing finishes while a record waits");
+			assert.deepEqual(await left(dir), ["keys", "signs", "machines"], "the applied record stays, marked applied");
+			await applyCarryOver(dir, registry(keys, signs, machines), ctx);
+			assert.deepEqual(log, [
+				'keys {"n":"keys"}',
+				"signs 2",
+				'machines {"n":"machines"}',
+				'checkpoint machines {"n":"machines"}',
+				'checkpoint keys {"n":"keys"}',
+				'run machines "machines" records [] cleanups ["machines","keys"]',
+				'run keys "keys" records [] cleanups ["keys"]',
+			]);
+			assert.equal(await left(dir), undefined, "the file went with the last cleanup");
+		});
+	});
+
+	it("runs a cleanup whose run threw again at the next pass, from its checkpoint, the record not opened again", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			let fail = true;
+			const keys = finishing("keys", "vault", log, async () => {
+				if (fail) throw new Error("not removed");
+			});
+			await stageCarryOver(dir, await exportCarryOver(registry(keys), ctx));
+			await assert.rejects(applyCarryOver(dir, registry(keys), ctx), /not removed/);
+			assert.deepEqual(await cleanupsLeft(dir), ["keys"], "the checkpoint stays");
+			fail = false;
+			await applyCarryOver(dir, registry(keys), ctx);
+			assert.deepEqual(log, [
+				'keys {"n":"keys"}',
+				'checkpoint keys {"n":"keys"}',
+				'run keys "keys" records [] cleanups ["keys"]',
+				'run keys "keys" records [] cleanups ["keys"]',
+			]);
+			assert.equal(await left(dir), undefined);
+		});
+	});
+
+	it("runs the cleanups of a file holding only checkpoints, as a crash after they were written leaves it", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const file = { version: 1, records: [], cleanups: [{ name: "keys", checkpoint: "keys" }] };
+			await writeFile(join(dir, CARRY_OVER_FILE), JSON.stringify(file));
+			await applyCarryOver(dir, registry(finishing("keys", "vault", log)), ctx);
+			assert.deepEqual(log, ['run keys "keys" records [] cleanups ["keys"]']);
+			assert.equal(await left(dir), undefined);
+		});
+	});
+
+	it("applies the records of a file written before records were marked applied, read as not applied", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const keys = carryOver("keys", "vault", 1, log);
+			await stageCarryOver(dir, await exportCarryOver(registry(keys), ctx));
+			const path = join(dir, CARRY_OVER_FILE);
+			const file = JSON.parse(await readFile(path, "utf8")) as { records: { applied?: boolean }[] };
+			for (const record of file.records) delete record.applied;
+			await writeFile(path, JSON.stringify(file));
+			await applyCarryOver(dir, registry(keys), ctx);
+			assert.deepEqual(log, ["keys 1"]);
+			assert.equal(await left(dir), undefined);
 		});
 	});
 

@@ -103,6 +103,11 @@ const ERRORS = {
 	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
 	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
+	"recovery-key-wrong": {
+		text: "The recovery key opens none of the backup's values",
+		message: messages.message("recoveryKeyWrong"),
+	},
+	"no-recovery-key": { text: "The vault keeps its own key", message: messages.message("noRecoveryKey") },
 } as const;
 
 type SecretErrorCode = keyof typeof ERRORS;

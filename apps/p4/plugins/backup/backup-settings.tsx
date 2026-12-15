@@ -2,6 +2,8 @@
 // Pi's backup, embeddable in any app's settings screen. One column on a phone and a desktop alike.
 // Nothing without Manage: the part's reads are Manage's (its registration's `read`), so the page host draws a failed
 // hold and leaves out a refused one.
+// While backups are on, for Pi's owner, a note to keep the recovery key, with the secrets plugin's row showing it
+// (`RecoveryKeyRow`).
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";
@@ -17,7 +19,9 @@ import {
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
+	useComponent,
 	useHeld,
+	useMe,
 	useMessages,
 	useMessageText,
 	useScreenId,
@@ -25,6 +29,7 @@ import {
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { RecoveryKeyRow } from "@earendil-works/p4/v1/web/secrets";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { memo, useRef, useState } from "react";
 import styles from "./backup.module.css";
@@ -122,10 +127,35 @@ export function BackupSettings({
 			</RowList>
 			{readOnly ? null : <RowNote>{t("newPlace")}</RowNote>}
 			<ErrorLine text={action.error} />
+			{enabled && !readOnly ? <SaveRecoveryKey /> : null}
 			{target === null ? null : (
 				<Sessions backup={thing} counts={counts} target={target.target} workspace={workspace} />
 			)}
 		</div>
+	);
+}
+
+/**
+ * While backups are on, for Pi's owner: keep the recovery key (a backup never holds it, and restoring this Pi needs it
+ * to bring the logins back), with the secrets plugin's row showing it. Nothing for anyone else: only the owner can read
+ * the key.
+ */
+function SaveRecoveryKey() {
+	const { t } = useMessages(messages);
+	const Row = useComponent(RecoveryKeyRow);
+	const me = useMe();
+	if (me?.kind !== "person" || !me.owner) return null;
+	return (
+		<>
+			<RowNote>
+				<span data-backup-save-recovery-key="">{t("saveRecoveryKey")}</span>
+			</RowNote>
+			{Row === undefined ? null : (
+				<RowList>
+					<Row />
+				</RowList>
+			)}
+		</>
 	);
 }
 

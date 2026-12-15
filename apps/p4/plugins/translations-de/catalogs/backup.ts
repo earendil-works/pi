@@ -18,6 +18,8 @@ export const catalog = {
 		tickManage: "Verwalten",
 		enabled: "Dieses Pi sichern",
 		where: "Speicherort der Sicherungen",
+		saveRecoveryKey:
+			"Bewahre deinen Wiederherstellungsschlüssel sicher auf; du brauchst ihn, um deine Anmeldungen wiederherzustellen.",
 		newPlace:
 			"Ein anderer Ordner oder Rechner ist eine neue Sicherung: Jede Sitzung wird vollständig dorthin hochgeladen.",
 		chooseTarget: "Auswählen",
@@ -66,6 +68,13 @@ export const catalog = {
 							: `zuletzt gesichert ${formatTime(at, WHEN)}`
 			} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
 		restoreUnnamed: "Ein Pi",
+		restoreKey: "Wiederherstellungsschlüssel",
+		restoreKeyNote:
+			"Optional: Mit dem Wiederherstellungsschlüssel des alten Pi bleiben seine Anmeldungen. Ohne ihn meldest du dich bei jeder erneut an.",
+		restoreKeyShow: "Anzeigen",
+		restoreKeyHide: "Ausblenden",
+		restoreKeyWrong:
+			"Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht. Nichts wurde geändert: Dieses Pi ist noch neu.",
 		restoreBack: "Zurück",
 		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",
 		radiusSignedOut: "Dieses Pi ist derzeit nicht bei Radius angemeldet.",

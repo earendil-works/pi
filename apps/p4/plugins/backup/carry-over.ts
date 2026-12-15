@@ -5,20 +5,25 @@
 // into the staging folder, the records go into one file there (`stageCarryOver`); the base's start moves it into the
 // data directory with the restored stores. Once live, the restored Pi applies each record in stage order
 // (`applyCarryOver`), opened with that same key, which lives outside the data directory and so survived the restore
-// (`Secrets.unseal`), checked against its carry-over's schema, and drops it from the file once applied; the file goes
-// with the last one. A record that can't be opened for good (damaged) or fails its schema is reported and dropped; one
-// whose key isn't here yet stays for the next pass. A restore cut off leaves the file unmarked in the staging folder,
-// dropped with the rest. The file is never uploaded: a server's backup sends its stores only.
+// (`Secrets.unseal`), checked against its carry-over's schema, and drops it from the file once applied; a record whose
+// carry-over cleans up after the rest (`finish`) stays marked applied until every record applied, then is replaced by
+// its cleanup's checkpoint, which leaves the file once its cleanup ran. The file goes with the last entry; each write
+// of it is durable (the folder synced too), so a cleanup's checkpoint is on disk before its cleanup runs. A record that
+// can't be opened for good (damaged) or fails its schema is reported and dropped; one whose key isn't here yet stays
+// for the next pass. A restore cut off leaves the file unmarked in the staging folder, dropped with the rest. The file
+// is never uploaded: a server's backup sends its stores only.
 
 import { randomBytes } from "node:crypto";
+import { constants } from "node:fs";
 import { open, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
 	type ComposeContext,
 	type Ctx,
 	checkValue,
 	contribute,
 	type FacetHost,
+	type JsonValue,
 	keyedEntries,
 	type P4Principal,
 	type Reference,
@@ -32,8 +37,11 @@ import { CARRY_OVER_FILE, type RestoreCarryOver, RestoreCarryOvers } from "./con
 import { CARRY_OVER_STAGES, CarriedFiling, CarryOverFile, readCarryOverFile } from "./own.server.ts";
 import { backupPlugin } from "./plugin.ts";
 
-/** One carried record: whose, when it applies, and its JSON sealed (`CarryOverFile`'s). */
+/** One carried record: whose, when it applies, its JSON sealed, and whether it applied (`CarryOverFile`'s). */
 type CarriedRecord = CarryOverFile["records"][number];
+
+/** A cleanup still to run: whose, and its checkpoint (`CarryOverFile`'s). */
+type Cleanup = NonNullable<CarryOverFile["cleanups"]>[number];
 
 /** Serves `RestoreCarryOvers` on `host`, and applies a carried file once the restored Pi is live. */
 export function serveCarryOvers(host: FacetHost<P4Principal>): void {
@@ -214,34 +222,138 @@ export async function stageCarryOver(staged: string, file: CarryOverFile | undef
 }
 
 /**
- * Applies the carried records in data directory `dataDir`, stage by stage, each dropped from the file once applied (the
- * file with the last one). A record whose carry-over is not contributed (yet) stops the pass, kept with the ones after
- * it until the carry-overs change: a later stage never applies before an earlier one. One whose apply throws stops it
- * too, for the next; so does one whose key isn't here (`key-missing`: a key may still be copied over). One damaged
- * (`item-unreadable`, not JSON) or not of its carry-over's schema is reported and dropped: no pass would apply it.
+ * Applies the carried records in data directory `dataDir`, stage by stage, then finishes them (`finish`). A record whose
+ * carry-over is not contributed (yet) stops the pass, kept with the ones after it until the carry-overs change: a later
+ * stage never applies before an earlier one. One whose apply throws stops it too, for the next; so does one whose key
+ * isn't here (`key-missing`: a key may still be copied over). One damaged (`item-unreadable`, not JSON) or not of its
+ * carry-over's schema is reported and dropped: no pass would apply it.
  */
 export async function applyCarryOver(
 	dataDir: string,
 	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
-	const path = join(dataDir, CARRY_OVER_FILE);
 	const file = await readCarried(dataDir, ctx);
 	if (file === undefined) return;
-	let left = [...file.records].sort((a, b) => CARRY_OVER_STAGES.indexOf(a.stage) - CARRY_OVER_STAGES.indexOf(b.stage));
+	const sorted = [...file.records].sort(
+		(a, b) => CARRY_OVER_STAGES.indexOf(a.stage) - CARRY_OVER_STAGES.indexOf(b.stage),
+	);
 	// Held once the first record can apply: a pass waiting for its carry-over opens nothing.
 	let secrets: Reference<typeof Secrets> | undefined;
-	while (left[0] !== undefined) {
-		const record = left[0];
+	const pass: Pass = {
+		path: join(dataDir, CARRY_OVER_FILE),
+		left: sorted,
+		cleanups: file.cleanups ?? [],
+		open: async (record, carryOver) => {
+			secrets ??= await ctx.get(Secrets, {});
+			return opened(record, carryOver, secrets, ctx);
+		},
+	};
+	if (!(await applyRecords(pass, carryOvers, ctx))) return;
+	if (await checkpointRecords(pass, carryOvers, ctx)) await runCleanups(pass, carryOvers, ctx);
+}
+
+/**
+ * One pass over the carry-over file: where it is, the records still in it in stage order, the cleanups still to run,
+ * and how a record is opened (`undefined`: damaged or not of its carry-over's schema, reported).
+ */
+type Pass = {
+	readonly path: string;
+	left: readonly CarriedRecord[];
+	cleanups: readonly Cleanup[];
+	readonly open: (
+		record: CarriedRecord,
+		carryOver: RestoreCarryOver,
+	) => Promise<{ readonly record: unknown } | undefined>;
+};
+
+/**
+ * Applies `pass`'s records not applied yet, in order; each leaves the file once applied (the file with the last), or
+ * stays marked applied when its carry-over finishes later; a damaged one leaves it unapplied. Whether every record is
+ * applied now.
+ */
+async function applyRecords(
+	pass: Pass,
+	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
+	ctx: Ctx<P4Principal>,
+): Promise<boolean> {
+	for (const record of pass.left) {
+		if (record.applied === true) continue;
 		const carryOver = carryOvers.get(record.name)?.value;
-		if (carryOver === undefined) return;
-		secrets ??= await ctx.get(Secrets, {});
-		const value = await opened(record, carryOver, secrets, ctx);
+		if (carryOver === undefined) return false;
+		const value = await pass.open(record, carryOver);
 		if (value !== undefined) await carryOver.apply(value.record, ctx);
-		left = left.slice(1);
-		if (left.length > 0) await writeCarried(path, { version: 1, records: left });
-		else await rm(path, { force: true });
+		await keep(
+			pass,
+			value === undefined || carryOver.finish === undefined
+				? pass.left.filter((each) => each.name !== record.name)
+				: pass.left.map((each) => (each.name === record.name ? { ...each, applied: true } : each)),
+			pass.cleanups,
+		);
 	}
+	return true;
+}
+
+/**
+ * Replaces `pass`'s records, all applied, by their cleanups' checkpoints, in reverse stage order (the vault's last: it
+ * removes the key the others are sealed with), in one write: every record is opened before any cleanup runs. Whether
+ * every record's carry-over is contributed (else they wait for the carry-overs to change).
+ */
+async function checkpointRecords(
+	pass: Pass,
+	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
+	ctx: Ctx<P4Principal>,
+): Promise<boolean> {
+	if (pass.left.length === 0) return true;
+	const cleanups: Cleanup[] = [];
+	for (const record of [...pass.left].reverse()) {
+		const carryOver = carryOvers.get(record.name)?.value;
+		// Not contributed (yet): wait.
+		if (carryOver === undefined) return false;
+		// Contributed without `finish`: a reload of its plugin since it applied dropped its cleanup, so there is none to
+		// run. One damaged since is reported and dropped.
+		const value = carryOver.finish === undefined ? undefined : await pass.open(record, carryOver);
+		if (carryOver.finish === undefined || value === undefined) continue;
+		cleanups.push({ name: record.name, checkpoint: await carryOver.finish.checkpoint(value.record, ctx) });
+	}
+	await keep(pass, [], [...pass.cleanups, ...cleanups]);
+	return true;
+}
+
+/** Runs `pass`'s cleanups in order, each leaving the file once it ran (the file with the last). */
+async function runCleanups(
+	pass: Pass,
+	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
+	ctx: Ctx<P4Principal>,
+): Promise<void> {
+	for (const cleanup of pass.cleanups) {
+		const carryOver = carryOvers.get(cleanup.name)?.value;
+		if (carryOver === undefined) return;
+		// Contributed without `finish`: a reload of its plugin dropped its cleanup. The checkpoint was read from the file's
+		// JSON, so it is JSON.
+		await carryOver.finish?.run(cleanup.checkpoint as JsonValue, ctx);
+		await keep(
+			pass,
+			[],
+			pass.cleanups.filter((each) => each !== cleanup),
+		);
+	}
+}
+
+/** Keeps `records` and `cleanups` as `pass`'s file: written, or the file removed once nothing is left; durably. */
+async function keep(pass: Pass, records: readonly CarriedRecord[], cleanups: readonly Cleanup[]): Promise<void> {
+	pass.left = records;
+	pass.cleanups = cleanups;
+	if (records.length === 0 && cleanups.length === 0) {
+		await rm(pass.path, { force: true });
+		await syncFolder(dirname(pass.path));
+		return;
+	}
+	await writeCarried(pass.path, {
+		version: 1,
+		records: [...records],
+		...(cleanups.length === 0 ? {} : { cleanups: [...cleanups] }),
+	});
 }
 
 /**
@@ -300,8 +412,8 @@ async function readCarried(dataDir: string, ctx: Ctx<P4Principal>): Promise<Carr
 }
 
 /**
- * Writes `file` to `path` private (0600) in one step: a temporary file of the same folder, flushed, then renamed. Any
- * failure removes the temporary file and leaves what `path` held.
+ * Writes `file` to `path` private (0600) in one durable step: a temporary file of the same folder, flushed, then
+ * renamed, the folder synced. Any failure removes the temporary file and leaves what `path` held.
  */
 async function writeCarried(path: string, file: CarryOverFile): Promise<void> {
 	const temporary = `${path}.${randomBytes(6).toString("hex")}.tmp`;
@@ -317,5 +429,18 @@ async function writeCarried(path: string, file: CarryOverFile): Promise<void> {
 	} catch (error) {
 		await rm(temporary, { force: true });
 		throw error;
+	}
+	await syncFolder(dirname(path));
+}
+
+/** Makes folder `path`'s entries durable: a rename or a removal in it survives a power loss. */
+async function syncFolder(path: string): Promise<void> {
+	// Windows has no fsync of a folder (Node's fails there); its file system's journal keeps the entry.
+	if (process.platform === "win32") return;
+	const folder = await open(path, constants.O_RDONLY | constants.O_DIRECTORY);
+	try {
+		await folder.sync();
+	} finally {
+		await folder.close();
 	}
 }

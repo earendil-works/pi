@@ -4,7 +4,7 @@
 // sign-in) would be gone after the restart. Each plugin with such a step exports what it set up before the restore is
 // staged, and applies it on top of the restored Pi after the restart (`carry-over.ts`).
 
-import type { Ctx, P4Principal, Schema, Static, TableItem } from "@earendil-works/p4/v1";
+import type { Ctx, JsonValue, P4Principal, Schema, Static, TableItem } from "@earendil-works/p4/v1";
 import { type CARRY_OVER_STAGES, readCarryOverFile } from "./own.server.ts";
 import { backupPlugin } from "./plugin.ts";
 
@@ -14,8 +14,8 @@ export { CARRY_OVER_FILE } from "./own.server.ts";
 /**
  * When a carried record applies after the restart, in this order: `browser` (the owner's browser sign-ins, first so the
  * owner's browser is signed in again as soon as the restored Pi is live), `vault` (the secrets plugin's key custody,
- * so the rest can keep secrets), `sign-ins` (accounts and logins: Radius, model providers), then `machines` (what may
- * need a sign-in to reach).
+ * decided at the restore, so the rest can keep secrets), `sign-ins` (accounts and logins: Radius, model providers),
+ * then `machines` (what may need a sign-in to reach). Nothing waits for anyone after the restart.
  */
 export type CarryOverStage = (typeof CARRY_OVER_STAGES)[number];
 
@@ -35,7 +35,8 @@ export type CarryOverStage = (typeof CARRY_OVER_STAGES)[number];
  * (optional) is for a record the restore's own pull can make stale (a refreshing token): it runs on the new Pi once the
  * pull is done, for a carry-over that exported a record, and its record, checked as the export's, replaces the exported
  * one (`null`: the exported one stays); the export still runs first, before the pull. A throw refuses the restore,
- * nothing marked.
+ * nothing marked. `finish` (optional) is cleanup that must wait for every other record (the vault's: the new Pi's key,
+ * which opens every record, removed once unused), once every carried record applied (`CarryOverFinish`).
  */
 export type RestoreCarryOver<S extends Schema = Schema> = {
 	readonly name: string;
@@ -44,6 +45,19 @@ export type RestoreCarryOver<S extends Schema = Schema> = {
 	exported(ctx: Ctx<P4Principal>): Promise<Static<S> | null>;
 	refreshed?(ctx: Ctx<P4Principal>): Promise<Static<S> | null>;
 	apply(record: Static<S>, ctx: Ctx<P4Principal>): Promise<void>;
+	readonly finish?: CarryOverFinish<S>;
+};
+
+/**
+ * A carry-over's cleanup, in two steps so that it survives a crash and a throw. Once every carried record applied, each
+ * finishing record is opened and `checkpoint` answers what its cleanup needs, with no secret in it: the checkpoints
+ * replace the records in the carry-over file in one durable write, so none needs the key that opened them again. Then
+ * `run` runs each, in reverse stage order, each checkpoint leaving the file once it ran: a throw or a crash runs it
+ * again at the next pass, so `run` gives the same result run again.
+ */
+export type CarryOverFinish<S extends Schema = Schema> = {
+	checkpoint(record: Static<S>, ctx: Ctx<P4Principal>): Promise<JsonValue>;
+	run(checkpoint: JsonValue, ctx: Ctx<P4Principal>): Promise<void>;
 };
 
 /** A carry-over whose record has `schema`'s shape, as the registry takes it (see `RestoreCarryOver`). */
@@ -66,10 +80,11 @@ export const RestoreCarryOvers = backupPlugin.registry<
 /**
  * Whether carry-over `name`'s record still waits in data directory `dataDir`'s carry-over file (read without opening
  * any record): what a plugin's own first requests after a restore's restart wait on, until its record applied (the
- * sign-in plugin's: the owner's browser reconnecting with its token from before the restore). `false` without a file,
- * or for one this plugin did not write (a trust boundary: a file on disk), which the carry-over drops.
+ * sign-in plugin's: the owner's browser reconnecting with its token from before the restore; one applied and waiting
+ * only for its `finish` waits no more). `false` without a file, or for one this plugin did not write (a trust
+ * boundary: a file on disk), which the carry-over drops.
  */
 export async function carryOverPending(dataDir: string, name: string): Promise<boolean> {
 	const file = await readCarryOverFile(dataDir);
-	return file?.records.some((record) => record.name === name) ?? false;
+	return file?.records.some((record) => record.name === name && record.applied !== true) ?? false;
 }
