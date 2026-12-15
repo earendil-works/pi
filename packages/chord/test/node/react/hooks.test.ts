@@ -10,7 +10,7 @@
 // After a client reload (hot swap; React DOM on jsdom, run with NODE_ENV=production too): a reader that committed a new
 // value during the apply, or first after it, renders twice more in commits of its own, so a retired generation's
 // component, removed child or language is collected (old and new children, deletion only, a hidden pane, back-to-back
-// applies, StrictMode, a render that never committed); nothing more outside an apply; `t` kept from a first render
+// applies, StrictMode, a render that never committed); nothing more outside an apply, nor for a stable `NaN`; `t` kept from a first render
 // renders the current language and keeps none.
 
 import { writeFile } from "node:fs/promises";
@@ -550,6 +550,27 @@ describe("readers after a client reload (hot swap)", () => {
 		state.set({ revision: state.read().revision + 1, applying: true });
 		expect(await committed("d")).toBe(3);
 		expect(await committed("e")).toBe(3);
+	});
+
+	it("takes a stable NaN as unchanged: no settle loop while an apply is under way", async () => {
+		/** Reads a page state of `NaN`, legal page data. */
+		function Reader(props: { readonly commits: Map<string, number> }) {
+			usePageState("number", Number.NaN);
+			useCommits(props.commits, "reader");
+			// A guard for the test itself: a loop would end the apply here instead of running forever.
+			useLayoutEffect(() => {
+				if (readerCommits(page!) === 20) reloadState(page!.host).set({ revision: 2, applying: false });
+			});
+			return null;
+		}
+		const shown = await mount([], (commits) => h(Reader, { commits }));
+		const state = reloadState(shown.host);
+		state.set({ revision: 1, applying: true });
+		// The reader renders again during the apply, its value the same.
+		shown.root.render(h(HostProvider, { host: shown.host }, h(Reader, { commits: shown.commits })));
+		await until(() => readerCommits(shown) >= 2);
+		await drain();
+		expect(readerCommits(shown)).toBe(2);
 	});
 
 	it("renders the current language with a t kept from the first render, and keeps no earlier language", async () => {

@@ -193,7 +193,9 @@ const step = (count: number): number => count + 1;
  * rendered twice more, and a retired plugin's code in it would keep that generation. Driven by the component's own
  * commits (no timers); refs move only in effects, so an aborted render or StrictMode's second run changes nothing.
  * Chord's readers (`useWatch`, `useRegistry`, `useMessages`, `usePageState`) call it; an app's own reader of a host
- * value that may carry plugin code (a language, a composed registry value) calls it with the value it rendered.
+ * value that may carry plugin code (a language, a composed registry value) calls it with the value it rendered: the
+ * stable snapshot itself (what `useSyncExternalStore` returned), never a wrapper made per render, which (compared with
+ * `Object.is`) would count as a new value at every render and settle again and again while an apply is under way.
  */
 export function useSettled(value: unknown): void {
 	// No host above (a reader used outside a `HostProvider`): no reloads to settle.
@@ -211,7 +213,8 @@ export function useSettled(value: unknown): void {
 			seen.current = { host, value, revision: rendered, owed: 0 };
 			return;
 		}
-		if (last.value !== value) {
+		// React's own snapshot identity: a stable `NaN` is no change.
+		if (!Object.is(last.value, value)) {
 			last.value = value;
 			if (reloads.applying || last.revision !== reloads.revision) {
 				last.revision = reloads.revision;

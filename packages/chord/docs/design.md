@@ -3914,7 +3914,8 @@ type ReloadReport = {
   moves it. React keeps a component's previous render (its alternate fiber: hook state, effects, the children it
   removed) until the component rendered twice more, so a reader holding a replaced registry value or language keeps
   the old code: each Chord reader (`useWatch`, `useRegistry`, `useMessages`, `usePageState`; an app's own through
-  `useSettled(value)`) that commits a new value while an apply is under way, or first after one ended, renders itself
+  `useSettled(value)`, given the stable snapshot, never a wrapper made per render) that commits a new value (by
+  `Object.is`, as React compares snapshots) while an apply is under way, or first after one ended, renders itself
   twice more, each time in a commit of its own, driven by its own passive effect (no timers, nothing global; a render
   that never committed and StrictMode's second run change nothing; a reader moved to another host starts over). A
   value change outside applies costs nothing more. `t` and `t.render` read the host's language at each call
