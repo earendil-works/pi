@@ -8,9 +8,9 @@
 // plugin as discovery found it, Node's and esbuild's versions) and every file its build read is still that regular file,
 // through no link, holding the bytes it read: an edit the contract rules out then misses rather than answers stale.
 // A failed build, and one that went through a link or bundled a package, are never kept (everything else a build reads
-// lies in its root, its linked repositories or the API's files, all in `under`).
+// lies in its root, its linked repositories or the API's files, all in `under`). The cache's own file system failures
+// are misses (a read, a listing, a hash) or keep nothing (a write): a lookup answers what the build answers.
 
-import type { Stats } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { version as esbuildVersion } from "esbuild";
@@ -120,8 +120,8 @@ export class FacetCache {
 	}
 
 	/**
-	 * Writes `built` under `key` (a whole file or none: written aside, then renamed) and keeps it in memory. A run's
-	 * directory gone (removed at the run's end while a process still builds) keeps nothing.
+	 * Writes `built` under `key` (a whole file or none: written aside, then renamed) and keeps it in memory. A write that
+	 * fails (the run's directory gone at the run's end, or not writable) keeps nothing: the build is answered all the same.
 	 */
 	async #write(key: string, built: Script): Promise<void> {
 		const kept: Kept = { ...built, assets: built.assets.map(({ name, bytes }) => ({ name, bytes: base64(bytes) })) };
@@ -136,9 +136,8 @@ export class FacetCache {
 			const aside = join(dir, `${name}.${process.pid}.${crypto.randomUUID()}.tmp`);
 			await writeFile(aside, text);
 			await rename(aside, join(dir, name));
-		} catch (error) {
-			if (isGone(error)) return;
-			throw error;
+		} catch {
+			return;
 		}
 		this.#kept.get(key)?.set(name, kept);
 	}
@@ -188,56 +187,37 @@ function builtOf(kept: Kept): BuiltFacet {
 
 /**
  * The hash of the bytes of file `path` (`contentHash`) when it is a regular file reached through no link (its real path
- * is itself); `undefined` when it is gone, another kind, or reached through a link.
+ * is itself); `undefined` when it is gone, another kind, reached through a link, or can't be read (the build then reports
+ * its own failure).
  */
 async function hashOf(path: string): Promise<string | undefined> {
-	let stats: Stats;
 	try {
-		if ((await realpath(path)) !== path) return undefined;
-		stats = await lstat(path);
-	} catch (error) {
-		if (isGone(error)) return undefined;
-		throw error;
-	}
-	if (!stats.isFile()) return undefined;
-	try {
+		if ((await realpath(path)) !== path || !(await lstat(path)).isFile()) return undefined;
 		return contentHash(await readFile(path));
-	} catch (error) {
-		if (isGone(error)) return undefined;
-		throw error;
-	}
-}
-
-/** The kept facet in file `path`; `undefined` when it is gone or holds no JSON (the run's own file, never another's). */
-async function readKept(path: string): Promise<Kept | undefined> {
-	let text: string;
-	try {
-		text = await readFile(path, "utf8");
-	} catch (error) {
-		if (isGone(error)) return undefined;
-		throw error;
-	}
-	try {
-		return JSON.parse(text) as Kept;
 	} catch {
 		return undefined;
 	}
 }
 
-/** The names in directory `dir`; none when it is gone. */
-async function namesOf(dir: string): Promise<string[]> {
+/**
+ * The kept facet in file `path`; `undefined` when it can't be read or holds no JSON (the run's own file, never another's:
+ * a miss, never an error).
+ */
+async function readKept(path: string): Promise<Kept | undefined> {
 	try {
-		return await readdir(dir);
-	} catch (error) {
-		if (isGone(error)) return [];
-		throw error;
+		return JSON.parse(await readFile(path, "utf8")) as Kept;
+	} catch {
+		return undefined;
 	}
 }
 
-/** Whether a file system call failed because its path is gone (or a file stands where a directory was). */
-function isGone(error: unknown): boolean {
-	const code = (error as NodeJS.ErrnoException).code;
-	return code === "ENOENT" || code === "ENOTDIR";
+/** The names in directory `dir`; none when it can't be listed (gone, or not readable): a miss, never an error. */
+async function namesOf(dir: string): Promise<string[]> {
+	try {
+		return await readdir(dir);
+	} catch {
+		return [];
+	}
 }
 
 /** `bytes` in base64. */

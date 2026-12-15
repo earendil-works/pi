@@ -8,12 +8,13 @@
 //   bytes), the plugin's record (its package.json), each build option (platform, host packages, public path, the API's
 //   versions and files, a repository linked into the root), Node's and esbuild's versions;
 // - failures: a plugin folder gone answers its failed build, a kept file without JSON is a miss, the run's directory
-//   gone keeps nothing, throws nothing and is not made again (a stopped run's jobs write nothing);
+//   gone keeps nothing, throws nothing and is not made again (a stopped run's jobs write nothing); a run's directory
+//   not writable, a kept file or an input not readable answer the build;
 // - builds under way: one build for concurrent lookups, a waiting lookup ended by its own context;
 // - retention: a dropped cache is collected.
 
 import { existsSync } from "node:fs";
-import { readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type * as Esbuild from "esbuild";
 import { describe, expect, it, vi } from "vitest";
@@ -273,6 +274,39 @@ describe("failures", () => {
 		expect((await gone.facet(plugin, "worker", NODE, context)).kind).toBe("script");
 		// Never made again: a job a stopped run's runner left behind writes nothing.
 		expect(existsSync(dir)).toBe(false);
+	});
+});
+
+describe("failures of the cache's own files", () => {
+	/** Runs `act` with `path`'s mode set to `mode`, then puts it back. */
+	async function withMode(path: string, mode: number, act: () => Promise<void>): Promise<void> {
+		await chmod(path, mode);
+		try {
+			await act();
+		} finally {
+			await chmod(path, 0o755);
+		}
+	}
+
+	it("answers the build when the run's directory can't be written, a kept file can't be read, or an input can't", async () => {
+		const { root, plugin, cache, dir } = await notes();
+		const fresh = await buildFacet(plugin, "worker", NODE, context);
+		await withMode(dir, 0o555, async () => {
+			expect(await new FacetCache({ dir, under: [root] }).facet(plugin, "worker", NODE, context)).toEqual(fresh);
+		});
+		await cache.facet(plugin, "worker", NODE, context);
+		const [key] = await readdir(dir);
+		const [name] = await readdir(join(dir, key!));
+		await withMode(join(dir, key!, name!), 0o000, async () => {
+			const other = new FacetCache({ dir, under: [root] });
+			expect(await other.facet(plugin, "worker", NODE, context)).toEqual(fresh);
+		});
+		const label = join(root, "notes", "label.ts");
+		await withMode(label, 0o000, async () => {
+			const failed = await buildFacet(plugin, "worker", NODE, context);
+			expect(failed.kind).toBe("failed");
+			expect(await cache.facet(plugin, "worker", NODE, context)).toEqual(failed);
+		});
 	});
 });
 
