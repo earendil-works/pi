@@ -7508,7 +7508,8 @@ failed with `changedSince`, changed, loaded).
 process when none runs, saying to install it after a start; `--p4` takes a local release's tarballs as the dependency,
 before p4 is on npm); `p4 plugin check [<folder>] [--json]` reads a repository's files only and lists what breaks the
 rules (each plugin's manifest and its maker's name, the package's `type`, `exports`, peer range and dependencies, the
-README's title), exit 1 on an error. The example `examples/hello` is the scaffold's output, kept equal and tested.
+README's title), exit 1 on an error (its rules are built: `checkPluginRepository`, `src/plugin-kit/check.ts`). The
+example `examples/hello` is the scaffold's output, kept equal and tested.
 
 **A restart never starts a checkout that would not start.** A checkout's server restarts on the files on disk now: an
 agent that checks out a newer commit without `npm ci` and `npm run build`, then restarts, would start a base importing
