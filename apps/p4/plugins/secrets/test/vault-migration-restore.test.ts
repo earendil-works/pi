@@ -147,7 +147,10 @@ it("restores source, mixed and completed backups only with their exact file keys
 					const applier = await carryOver(restored);
 					await restored.host.root((ctx) => applier.apply(carried, ctx), context);
 					const values = await restored.host.get(EncryptedValueStore, {}, context);
-					const adopted = { primaryVault: carried, activeMigration: { source: before.primaryVault } };
+					// The selection keeps the carried vault, not the restore attempt its record names.
+					const { vault, fingerprint } = carried as { vault: string; fingerprint: string };
+					const adoptedVault = { vault, fingerprint };
+					const adopted = { primaryVault: adoptedVault, activeMigration: { source: before.primaryVault } };
 					assert.deepEqual(await values.vaultSelection({}, context), adopted, "the readable source stays");
 					await checkSaved(restored, original);
 					const restoredSecrets = await restored.host.get(Secrets, {}, context);
@@ -163,7 +166,7 @@ it("restores source, mixed and completed backups only with their exact file keys
 					const restoredHandover = await restored.host.get(VaultMigration, {}, context);
 					await restoredHandover.finish({}, context);
 					assert.deepEqual(await restoredHandover.status({}, context), {
-						primaryVault: carried,
+						primaryVault: adoptedVault,
 						activeMigration: null,
 					});
 					await rm(dirname(fileVaultKeyPath(dataDir, source)), { recursive: true });
