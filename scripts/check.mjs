@@ -5,7 +5,6 @@
 // file.
 // Usage: node scripts/check.mjs [--all]
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -37,15 +36,10 @@ const STEPS = [
 		[TSC, "--noEmit", "-p", "packages/coding-agent/examples/tsconfig.json", ...incremental("examples")],
 	],
 	["browser smoke", ROOT, ["scripts/check-browser-smoke.mjs"]],
+	["p4 biome", P4, ["../../scripts/biome-check.mjs", ...BIOME_SCOPE]],
+	["p4 tsc", P4, [TSC, "--noEmit", ...incremental("p4")]],
+	["p4 machine paths", P4, ["--disable-warning=ExperimentalWarning", "scripts/check-machine-paths.ts"]],
 ];
-// apps/ exists only in the private repository; the public one checks its packages alone.
-if (existsSync(P4)) {
-	STEPS.push(
-		["p4 biome", P4, ["../../scripts/biome-check.mjs", ...BIOME_SCOPE]],
-		["p4 tsc", P4, [TSC, "--noEmit", ...incremental("p4")]],
-		["p4 machine paths", P4, ["--disable-warning=ExperimentalWarning", "scripts/check-machine-paths.ts"]],
-	);
-}
 
 const results = await Promise.all(STEPS.map(([name, cwd, args]) => run(name, cwd, args)));
 const failed = results.filter((result) => result.code !== 0);
