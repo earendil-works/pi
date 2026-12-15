@@ -25,5 +25,7 @@ export const catalog = {
 		editNotUnique: "Der zu ersetzende Text kommt im Widget mehrmals vor.",
 		editEmpty: "Die Änderungen würden das Widget leeren.",
 		tooLarge: "Das Widget wäre größer als 2 MiB.",
+		stateRefused: "Die Änderung des Widgets an seinem Zustand ist ungültig.",
+		stateTooLarge: "Der Zustand des Widgets wäre größer als 1 MiB.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

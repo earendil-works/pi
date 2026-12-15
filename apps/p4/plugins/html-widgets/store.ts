@@ -1,6 +1,8 @@
-// The HTML widgets store on the server (`WidgetsStore`): each widget's versions and newest errors, keyed by its thing id.
-// Versions are written once, never changed. They live as long as the thing (the kind's `deleted` clears them). It
-// checks no caller: the things layer admits them.
+// The HTML widgets store on the server (`WidgetsStore`): each widget's versions and newest errors, keyed by its thing id,
+// and its state, one keyed document per widget (`pi.state`). Versions are written once, never changed. The state changes
+// by Chord Delta's ops, stored as deltas with a base now and then, and every holder of the widget gets them as deltas.
+// All of it lives as long as the thing (the kind's `deleted` clears it). It checks no caller: the things layer admits
+// them.
 
 import {
 	and,
@@ -15,6 +17,7 @@ import {
 	int,
 	invalid,
 	json,
+	keyed,
 	method,
 	obj,
 	opt,
@@ -24,11 +27,14 @@ import {
 	str,
 	type Tx,
 } from "@earendil-works/p4/v1";
+import { applyDeltaImmutable, assertDeltaOp, type DeltaOp } from "@earendil-works/p4/v1/server";
 import {
 	ERROR_MAX,
 	ERRORS_MAX,
 	type ErrorReport,
 	ErrorReports,
+	STATE_BYTES_MAX,
+	StateOps,
 	VersionRead,
 	VersionRow,
 	WIDGET_BYTES_MAX,
@@ -38,6 +44,7 @@ import {
 	WidgetErrors,
 	WidgetHtml,
 	WidgetId,
+	WidgetState,
 	WidgetVersion,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -45,7 +52,8 @@ import { htmlWidgetsPlugin } from "./plugin.ts";
 
 /** Every widget's versions and errors, keyed by the widget's thing id; its named queries and every write. */
 export const WidgetsStore = htmlWidgetsPlugin.local("store", {
-	version: 1,
+	// 2: `states` and `changeState`.
+	version: 2,
 	params: {},
 	members: {
 		/** Widget `widget`'s versions, the newest first; version `version` of it alone (`one`: none when it has none). */
@@ -72,9 +80,24 @@ export const WidgetsStore = htmlWidgetsPlugin.local("store", {
 				writes: bool(),
 			}),
 		),
-		/** Removes a widget's versions and errors. Safe to repeat. */
+		/** Widget `key`'s state: `at` gives `{}` at revision 0 until first changed (`state` is a reference's own). */
+		states: keyed(WidgetState),
+		/** Applies `ops` to widget `widget`'s state (`WidgetKind.changeState`); answers the revision that holds them. */
+		changeState: method(obj({ widget: WidgetId, ops: StateOps }), obj({ revision: int({ min: 1 }) })),
+		/** Removes a widget's versions, errors and state. Safe to repeat. */
 		clear: method(obj({ widget: WidgetId })),
 	},
+});
+
+/** Every widget's state, by the widget's id; absent until first changed (`at`: `{}` at revision 0). */
+const States = htmlWidgetsPlugin.document("state", {
+	schema: WidgetState,
+	version: 1,
+	keyed: true,
+	persist: true,
+	initial: (): WidgetState => ({ value: {}, revision: 0 }),
+	// A tick is a delta of a few bytes: a new base every 64, so a load replays at most that many.
+	checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 64,
 });
 
 /** One row per version, never changed once written. The key orders a widget's versions. */
@@ -111,6 +134,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 	host.serve(WidgetsStore, (_params, self) => {
 		const versions = self.table(Versions);
 		const errors = self.table(Errors);
+		const states = self.document(States);
 		/** Widget `widget`'s newest version as stored, read in `tx` (the key's last row). */
 		const newestIn = async (tx: Tx, widget: WidgetId) => (await tx.page(versions, newestFirst(widget), 1)).items[0];
 		/** Writes `html` as widget `widget`'s next version after `newest`, its errors dropped; answers its number. */
@@ -168,15 +192,124 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					tx.put(errors, { widget, version, errors: merged });
 					return null;
 				}, ctx),
-			clear: ({ widget }, ctx) =>
-				self.tx(async (tx) => {
+			states,
+			changeState: async ({ widget, ops }, ctx) => {
+				const checked = checkedOps(ops);
+				// The bound, on what the change makes of the state as it is now: a change landing in between can pass it by
+				// one change's worth at most.
+				checkStateSize(applyDeltaImmutable((await states.get(widget, ctx))?.value ?? {}, checked));
+				const revision = await states.change(
+					widget,
+					(draft) => {
+						for (const op of checked) applied(draft.value, op);
+						draft.revision += 1;
+						return draft.revision;
+					},
+					ctx,
+				);
+				return { revision };
+			},
+			clear: async ({ widget }, ctx) => {
+				await self.tx(async (tx) => {
 					// The key's prefix: one statement.
 					tx.deleteWhere(versions, (row) => eq(row.widget, widget));
 					tx.delete(errors, { widget });
+					await tx.retire(states, widget);
 					return null;
-				}, ctx),
+				}, ctx);
+				return null;
+			},
 		};
 	});
+}
+
+/**
+ * `ops` as Chord Delta's ops, each checked by Delta's validator (verbs, shapes, no `__proto__`, `constructor` or
+ * `prototype` in a path): a frame's and a model's, a trust boundary. A replacement of the whole state (`r`) is refused:
+ * a change names what it changes.
+ */
+function checkedOps(ops: readonly unknown[]): readonly DeltaOp[] {
+	try {
+		return ops.map((op) => {
+			assertDeltaOp(op);
+			if (op[0] === "r") throw new TypeError("a change can't replace the whole state");
+			return op;
+		});
+	} catch (error) {
+		throw stateRefused(error instanceof Error ? error.message : String(error));
+	}
+}
+
+/** Refuses `value` past `STATE_BYTES_MAX` of UTF-8 JSON, saying its size. */
+function checkStateSize(value: unknown): void {
+	const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
+	if (bytes <= STATE_BYTES_MAX) return;
+	const kib = Math.ceil(bytes / 1024);
+	throw invalid("args", `html-widgets: the state would be ${kib} KiB of JSON; at most 1024 KiB`, {
+		message: messages.message("stateTooLarge"),
+	});
+}
+
+/** A JSON object or array a draft hands out: what an op's path walks through. */
+type Container = Record<string | number, unknown>;
+
+/**
+ * Applies checked op `op` to `state`, a document draft's value, by plain assignments, deletions and array calls (a
+ * draft refuses `defineProperty`, which Delta's own `apply` uses), so Chord records its own ops for them: the deltas
+ * stored and sent. A path that doesn't lead anywhere (a missing key, an array where an object is due) refuses the
+ * whole change.
+ */
+function applied(state: Container, op: DeltaOp): void {
+	if (op[0] === "r") return;
+	const path = op[1];
+	if (op[0] === "p" || op[0] === "m") {
+		const list = at(state, path);
+		if (!Array.isArray(list)) throw stateRefused(`no array at ${JSON.stringify(path)}`);
+		if (op[0] === "p") list.splice(op[2], op[3], ...op[4]);
+		else {
+			const before = [...list];
+			if (op[2].length !== before.length) throw stateRefused(`the permutation doesn't fit ${JSON.stringify(path)}`);
+			op[2].forEach((from, to) => {
+				list[to] = before[from];
+			});
+		}
+		return;
+	}
+	const parent = at(state, path.slice(0, -1));
+	const key = path[path.length - 1]!;
+	switch (op[0]) {
+		case "s":
+			parent[key] = op[2];
+			return;
+		case "d":
+			if (Array.isArray(parent)) parent.splice(Number(key), 1);
+			else delete parent[key];
+			return;
+		case "a":
+		case "t": {
+			const text = parent[key];
+			if (typeof text !== "string") throw stateRefused(`no text at ${JSON.stringify(path)}`);
+			parent[key] = op[0] === "a" ? text + op[2] : text.slice(op[2]);
+		}
+	}
+}
+
+/** The container at `path` from `root`; refused where the path leads to none. */
+function at(root: Container, path: readonly (string | number)[]): Container {
+	let here: unknown = root;
+	for (const segment of path) {
+		if (typeof here !== "object" || here === null || !Object.hasOwn(here, segment)) {
+			throw stateRefused(`nothing at ${JSON.stringify(path)}`);
+		}
+		here = (here as Container)[segment];
+	}
+	if (typeof here !== "object" || here === null) throw stateRefused(`nothing to change at ${JSON.stringify(path)}`);
+	return here as Container;
+}
+
+/** The refusal of a change whose op doesn't apply (`detail` for agents and logs). */
+function stateRefused(detail: string) {
+	return invalid("args", `html-widgets: ${detail}`, { message: messages.message("stateRefused") });
 }
 
 /** Widget `widget`'s versions, the newest first: the key, the widget fixed. */

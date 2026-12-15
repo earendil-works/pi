@@ -1,8 +1,9 @@
 // The widget kind (`pi.html-widgets.widget`, `@earendil-works/p4/v1/html-widgets`): an HTML document the agents make for a
-// person (a chart, a form, a small tool), run in a sandboxed frame, every version kept. A widget has no state shared
-// between the people who open it: what several people use at once is a plugin's kind with a view of its own. Whoever
-// may write a widget sees its open frames and runs code in one of them; a frame sends a value to the main agent of the
-// session the widget lives in (`pi.send`), by the person who has it open. Data only: every facet imports it.
+// person (a chart, a form, a small tool), run in a sandboxed frame, every version kept. Its state (`pi.state`: one JSON
+// object per widget, across its versions) is kept on the server and shared live between everyone who has it open and
+// the agents. Whoever may write a widget sees its open frames and runs code in one of them; a frame sends a value to the
+// main agent of the session the widget lives in (`pi.send`), by the person who has it open. Data only: every facet
+// imports it.
 
 import {
 	arr,
@@ -14,13 +15,16 @@ import {
 	editor,
 	type IdOf,
 	int,
+	type JsonValue,
 	lit,
+	map,
 	method,
 	nul,
 	obj,
 	oneOf,
 	opt,
 	participant,
+	type Schema,
 	Server,
 	type Static,
 	str,
@@ -238,19 +242,52 @@ export type WidgetSendData = {
 /** A widget's send in a session's transcript (see `WidgetSendData`). */
 export const WidgetSend = htmlWidgetsPlugin.entry<WidgetSendData>("send");
 
+/**
+ * The largest state a widget keeps, as UTF-8 JSON (1 MiB): room for what a small tool collects (a checklist, a form's
+ * answers, a board of a few hundred cards), a stop for a runaway loop before it fills the store and every viewer's
+ * link. The store checks it on every change.
+ */
+export const STATE_BYTES_MAX = 1024 * 1024;
+
+/** The most ops one change carries: Chord Delta's own cap on one transaction's ops. */
+export const STATE_OPS_MAX = 4_096;
+
+/**
+ * A widget's state: one JSON object, `{}` until first changed. Cast: a JSON value's schema takes any value, and what
+ * reaches it is JSON only (the wire and Delta's ops carry nothing else).
+ */
+export const WidgetStateValue = map(unknown() as Schema<JsonValue>);
+
+/**
+ * A widget's state and its revision: one more for each change, so a frame knows which of its own changes the value
+ * already holds (`pi.state`'s confirmed changes).
+ */
+export const WidgetState = obj({ value: WidgetStateValue, revision: int({ min: 0 }) });
+
+/** A widget's state and its revision (see `WidgetState`). */
+export type WidgetState = Static<typeof WidgetState>;
+
+/**
+ * One change of a widget's state: Chord Delta's ops (`["s", path, value]` sets, `["d", path]` deletes, `["p", path,
+ * at, remove, items]` splices an array, …), paths relative to the state's value. Checked by the store (Delta's
+ * validator: the verbs, their shapes, no `__proto__` or `constructor` in a path).
+ */
+export const StateOps = arr(unknown(), { min: 1, max: STATE_OPS_MAX });
+
 /** The widget kind's one view (`pi.html-widgets.widget`): the token other plugins name it by ("Opens with", `Recommended`). */
 export const WidgetView = htmlWidgetsPlugin.view("widget");
 
 /**
  * A widget: Read sees its newest version and its errors, frames any version (`frame`: a one-time address of the widget
  * route, sandboxed), reports what an open widget hit and sends a value to the agent of the session it lives in
- * (`send`); Source, agents' only, reads a version's HTML (`readVersion`); Write includes Read, writes the next version,
+ * (`send`), and reads and changes its state (`widgetState`, `changeState`: whoever opens a widget uses it); Source, agents' only, reads a version's HTML (`readVersion`); Write includes Read, writes the next version,
  * sees the open frames (`frames`) and runs code in one (`run`: whoever may write a widget runs code in every frame of
  * it anyway). People get a widget's HTML only as the sandboxed frame runs it: HTML the Pi's page put into itself would
  * run on the Pi's origin, with the person's sign-in, which is what the sandbox keeps a widget from.
  */
 export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
-	version: 1,
+	// 2: `widgetState` and `changeState`.
+	version: 2,
 	make: { atLeast: editor },
 	state: {
 		/** The newest version (its number, when it was written); live for every reader, watched or not. */
@@ -259,6 +296,8 @@ export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
 		errors: WidgetErrors,
 		/** The widget's open frames, each from its first report until it closes. */
 		frames: arr(FrameRow),
+		/** The widget's state and its revision, live: `{}` at 0 until first changed (`state` is a reference's own). */
+		widgetState: WidgetState,
 	},
 	methods: {
 		/** Version `version` whole (the newest when left out); refused for a version the widget doesn't have. */
@@ -276,6 +315,11 @@ export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
 		report: method(obj({ version: WidgetVersion, errors: ErrorReports })),
 		/** Delivers a frame's value to the main agent of the session the widget lives in, by the calling person. */
 		send: method(SendArgs, nul()),
+		/**
+		 * Applies `ops` to the widget's state in one step (all or none); answers the revision that holds them. Refused for
+		 * an op Delta's validator refuses and for a state past `STATE_BYTES_MAX`.
+		 */
+		changeState: method(obj({ ops: StateOps }), obj({ revision: int({ min: 1 }) })),
 		/** Writes the next version whole; answers its number. */
 		writeVersion: method(obj({ html: WidgetHtml }), WidgetVersion),
 		/**
@@ -287,11 +331,11 @@ export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
 		run: method(RunArgs, RunAnswer),
 	},
 	ticks: {
-		// Reporting and sending come with reading: whoever opens a widget runs it, so whoever opens it says what it hit
-		// (bounded per version by `ERRORS_MAX`) and sends what it collects.
+		// Reporting, sending and the state come with reading: whoever opens a widget runs it, so whoever opens it says
+		// what it hit (bounded per version by `ERRORS_MAX`), sends what it collects and changes its state.
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["newest", "errors", "frame", "report", "send"],
+			gives: ["newest", "errors", "frame", "report", "send", "widgetState", "changeState"],
 			atLeast: viewer,
 		},
 		// The HTML as text, for agents only (their read tool, a mention): a person's widget has it only through the frame.

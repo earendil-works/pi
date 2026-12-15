@@ -59,8 +59,12 @@ export default defineFacet((host) => {
 			const given = self.get(Gives, { workspace, callerKey: callerKeyOf(caller) }).answers;
 			const place = self.get(WorkspaceKindOf, { workspace }).kind;
 			const runtime = self.registry(ServerRuntime);
+			// Pinned while the widget's object lives: every holder gets its changes as Chord's deltas.
+			const state = store.states.at(thing);
 			return {
 				newest: () => newest,
+				widgetState: () => state,
+				changeState: ({ ops }, ctx) => store.changeState({ widget: thing, ops }, ctx),
 				frames: () => self.derive([hub.byWidget], ([by]) => by[thing] ?? NO_FRAMES),
 				run: (args, ctx) => hub.run({ widget: thing, ...args }, ctx),
 				send: (args, ctx) => sent({ host: runtime.value.host, workspace, widget: thing, given, place }, args, ctx),
@@ -103,7 +107,7 @@ export default defineFacet((host) => {
 		making: async ({ thing, input }, ctx) => {
 			await (await ctx.get(WidgetsStore, {})).write({ widget: thing, html: input.html }, ctx);
 		},
-		/** Its versions and errors go with it. The things layer may run this again; `clear` is safe to repeat. */
+		/** Its versions, errors and state go with it. The things layer may run this again; `clear` is safe to repeat. */
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(WidgetsStore, {})).clear({ widget: thing }, ctx);
 		},

@@ -23,5 +23,7 @@ export const messages = htmlWidgetsPlugin.messages({
 		editNotUnique: "A replacement's text is in the widget more than once.",
 		editEmpty: "The changes would leave the widget empty.",
 		tooLarge: "The widget would be larger than 2 MiB.",
+		stateRefused: "The widget's change of its state is not valid.",
+		stateTooLarge: "The widget's state would be larger than 1 MiB.",
 	},
 });

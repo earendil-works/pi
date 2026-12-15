@@ -1,7 +1,7 @@
 // What a framed widget's bridge posts, as the view takes it (`frame.ts` writes it): a trust boundary, every field
 // checked. Values past their bounds are no message, or an answer that says so, so that no call waits on them.
 
-import { type AskId, ERROR_MAX, RUN_VALUE_MAX, SEND_MAX } from "./contract.ts";
+import { type AskId, ERROR_MAX, RUN_VALUE_MAX, SEND_MAX, STATE_OPS_MAX } from "./contract.ts";
 import { BRIDGE_CHANNEL, type BridgeMessage } from "./own.ts";
 
 /** A message from a framed widget as the bridge sends it, or `undefined` for anything else. */
@@ -25,6 +25,11 @@ export function bridgeMessage(data: unknown): BridgeMessage | undefined {
 		case "send":
 			if (!isId(message.id) || typeof message.json !== "string" || message.json === "") return undefined;
 			return { kind: "send", id: message.id, json: message.json };
+		case "change":
+			// The ops themselves are the store's to check (Delta's validator, the state's bound): here their count.
+			if (!isId(message.id) || !Array.isArray(message.ops)) return undefined;
+			if (message.ops.length === 0 || message.ops.length > STATE_OPS_MAX) return undefined;
+			return { kind: "change", id: message.id, ops: message.ops };
 		default:
 			return undefined;
 	}

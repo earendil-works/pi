@@ -1,7 +1,7 @@
 // The HTML widgets plugin's own names, which its facets share: not its public API, so no other plugin imports them.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import type { ErrorReport, FrameAnswer, FrameSeen, WidgetId } from "./contract.ts";
+import type { ErrorReport, FrameAnswer, FrameSeen, WidgetId, WidgetState } from "./contract.ts";
 import { htmlWidgetsPlugin } from "./plugin.ts";
 
 /** The widget route's path: below it, the widget's workspace, its id and the version's number. */
@@ -15,23 +15,51 @@ export function framePath(workspace: WorkspaceId, widget: WidgetId, version: num
 	return `${FRAME_PATH}/${encodeURIComponent(workspace)}/${encodeURIComponent(widget)}/${version}`;
 }
 
+/**
+ * The global `pi.state`'s module (`state-bridge.ts`, its code posted by the view) leaves its factory under, for the
+ * inline bridge (`frame.ts`) to take and remove.
+ */
+export const STATE_GLOBAL = "__piWidgetState";
+
 /** The `channel` field of every message a framed widget posts to the view showing it. */
 export const BRIDGE_CHANNEL = "pi.html-widgets";
 
 /**
  * What a framed widget posts (`frame.ts`'s script): an error it hit (`source`: its console's errors, an uncaught error
  * or rejection, a CSP violation), that it listens (`ready`), its answer to code it ran (what it returned as JSON text,
- * or what it threw), or a value it sends to the agent. Untrusted: the view checks each field.
+ * or what it threw), a value it sends to the agent, or a change of its state (Chord Delta's ops, checked by the
+ * store). Untrusted: the view checks each field.
  */
 export type BridgeMessage =
 	| { readonly kind: "error"; readonly report: ErrorReport }
 	| { readonly kind: "ready" }
 	| { readonly kind: "answer"; readonly answer: FrameAnswer }
-	| { readonly kind: "send"; readonly id: string; readonly json: string };
+	| { readonly kind: "send"; readonly id: string; readonly json: string }
+	| { readonly kind: "change"; readonly id: string; readonly ops: readonly unknown[] };
 
-/** What the view posts to its framed widget: code to run, and whether one of its sends was delivered. */
+/**
+ * What the view posts to its framed widget: code to run, whether one of its sends was delivered, `pi.state`'s module
+ * (once the bridge listens, before the state), the widget's state (each time it changes, and once the bridge listens), and whether one of its changes was applied (the revision that
+ * holds it) or refused.
+ */
 export type ViewMessage =
 	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "run"; readonly id: string; readonly code: string }
+	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "state-module"; readonly code: string }
+	| ({ readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "state" } & WidgetState)
+	| {
+			readonly channel: typeof BRIDGE_CHANNEL;
+			readonly kind: "changed";
+			readonly id: string;
+			readonly ok: true;
+			readonly revision: number;
+	  }
+	| {
+			readonly channel: typeof BRIDGE_CHANNEL;
+			readonly kind: "changed";
+			readonly id: string;
+			readonly ok: false;
+			readonly error: string;
+	  }
 	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "sent"; readonly id: string; readonly ok: true }
 	| {
 			readonly channel: typeof BRIDGE_CHANNEL;

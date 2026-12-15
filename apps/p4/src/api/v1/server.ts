@@ -35,6 +35,13 @@ import "./index.ts";
 // Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
 // gives the same function, one generator for the ids p4 and its plugins mint (pi-ai and Durable keep their own).
 export { uuidv7 } from "@earendil-works/chord";
+// Chord Delta's ops, for a store that takes changes as ops from a page or a model (the HTML widgets' state): checked at
+// the boundary (`assertDeltaOp`) and applied to a value (`applyDeltaImmutable`).
+export {
+	applyImmutable as applyDeltaImmutable,
+	assertValidOp as assertDeltaOp,
+	type Op as DeltaOp,
+} from "@earendil-works/chord/delta";
 export * from "@earendil-works/chord/http";
 // Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
 export { isJsonValue } from "@earendil-works/chord/json";
