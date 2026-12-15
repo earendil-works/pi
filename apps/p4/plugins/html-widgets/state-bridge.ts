@@ -7,8 +7,10 @@
 // them: posted before any watcher runs, so a watcher that changes the state again posts after it, in order. It stays on
 // top of every value the server pushes until the server said which revision holds it and a pushed value is at least
 // that revision; refused, it is dropped and the promise rejects. Each change is replayed on its own over a pushed value:
-// one that no longer applies (another person removed what it changes) is dropped and rejects, the others stay. A widget
-// only draws from `watch` and changes through `change`: the optimism is this module's.
+// one that doesn't apply there (another person removed what it changes, or a change of the frame's it built on was
+// refused) is not drawn, the others are. A posted change is settled only by its own answer, never by a replay: the
+// server applies it to its own state, which may well take it. A widget only draws from `watch` and changes through
+// `change`: the optimism is this module's.
 
 import { applyImmutable, type Draft, type Op, track } from "@earendil-works/chord/delta";
 import type { Static } from "@earendil-works/p4/v1";
@@ -83,12 +85,11 @@ export function stateBridge(channel: StateChannel): WidgetStateApi {
 			if (held !== undefined && held <= revision) batches.splice(at, 1);
 		}
 		let value = server;
-		for (const batch of [...batches]) {
+		for (const batch of batches) {
 			try {
 				value = applyImmutable(value, batch.ops);
-			} catch (error) {
-				batches.splice(batches.indexOf(batch), 1);
-				batch.reject(new Error(`pi.state: the change no longer applies to the state: ${String(error)}`));
+			} catch {
+				// Not drawn over this value; its answer still settles it.
 			}
 		}
 		shown = value;

@@ -5275,7 +5275,8 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
 
   The frame keeps the server's value with its own unconfirmed changes on top: a change shows at once, stays on top of
   the values the server pushes until one is at least the revision the server answered for it, and is taken back when
-  refused (the promise rejects); a pushed value one of them no longer applies to drops that one alone (it rejects).
+  refused (the promise rejects); one that doesn't apply over a pushed value is not drawn there, and only its own answer
+  settles it (the server applies it to its own state, which may take it).
   Chord sends the value holding a change before the change's answer, so while one of a frame's changes is out the view
   holds new values, and posts `changed` first, then the latest value. `pi.state`'s module (`state-bridge.ts`: Chord Delta's `track`, 40 KB) comes with the
   plugin's web bundle: the view posts its code into the frame once the bridge listens (the frame's opaque origin makes a

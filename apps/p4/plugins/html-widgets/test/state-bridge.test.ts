@@ -3,8 +3,8 @@
 // pending; confirmed by `changed`, it stays on top of older values and goes once a pushed value is at its revision;
 // another person's value keeps an unconfirmed change on top; a refusal takes it back and rejects; a change asked before
 // the state loaded waits for it; a change that changes nothing posts nothing, and one whose function throws shows
-// nothing; a pushed value that one change no longer applies to drops that change alone (it rejects), the frame going
-// on; a watcher that changes the state again posts after the change it saw. The committed module the view posts
+// nothing; a change that doesn't apply over a pushed value is not drawn, the frame going on, and is settled by its own
+// answer alone (a refusal before it rejects nothing else); a watcher that changes the state again posts after the change it saw. The committed module the view posts
 // (`state-bridge.generated.ts`) is a fresh build of it.
 
 import assert from "node:assert/strict";
@@ -161,23 +161,52 @@ describe("a change", () => {
 
 	// Astra, review round 3: a push that made a pending change unreplayable threw in the showing, and that change and every
 	// later one were never posted.
-	it("that a pushed value no longer applies to is dropped alone and rejects; later changes post and show", async () => {
+	it("that a pushed value no longer applies to is not drawn; later changes post and show; its answer settles it", async () => {
 		const b = bridged();
 		b.push(state({ done: {} }, 1));
 		const ticked = b.api.change((draft) => {
 			(draft.done as Record<string, boolean>).a = true;
 		});
+		const tick = lastChange(b)?.id;
 		// Another person removed `done` meanwhile.
 		b.push(state({}, 2));
-		await assert.rejects(ticked, /no longer applies/);
-		assert.deepEqual([b.api.value, b.api.pending], [{}, 0]);
+		assert.deepEqual([b.api.value, b.api.pending], [{}, 1], "not drawn, still out");
 		const next = b.api.change((draft) => {
 			draft.b = 1;
 		});
 		assert.deepEqual(lastChange(b)?.ops, [["s", ["b"], 1]], "posted");
-		assert.deepEqual(b.seen.at(-1), { state: { b: 1 }, info: { pending: 1 } });
+		assert.deepEqual(b.seen.at(-1), { state: { b: 1 }, info: { pending: 2 } });
+		b.push({ kind: "changed", id: tick, ok: false, error: 'html-widgets: nothing at ["done"]' });
+		await assert.rejects(ticked, /nothing at/);
 		b.push({ kind: "changed", id: lastChange(b)?.id, ok: true, revision: 3 });
 		await next;
+	});
+
+	// Astra, review round 3 recheck: a refusal's replay rejected a later change built on it, which the server then took.
+	it("is never rejected by another change's refusal: only its own answer settles it", async () => {
+		const b = bridged();
+		b.push(state({}, 1));
+		const a = b.api.change((draft) => {
+			draft.text = "a";
+			draft.big = "x";
+		});
+		const aId = lastChange(b)?.id;
+		const appended = b.api.change((draft) => {
+			draft.text = `${draft.text as string}b`;
+		});
+		const bId = lastChange(b)?.id;
+		assert.deepEqual(lastChange(b)?.ops, [["a", ["text"], "b"]]);
+		// A is refused (too large); B, built on A's text, doesn't apply over {} and is not drawn, but stays out.
+		b.push({ kind: "changed", id: aId, ok: false, error: "html-widgets: the state would be too large" });
+		await assert.rejects(a, /too large/);
+		assert.deepEqual([b.api.value, b.api.pending], [{}, 1]);
+		// Another writer set text "c"; the server appends B's "b" to it.
+		b.push(state({ text: "c" }, 2));
+		assert.deepEqual(b.api.value, { text: "cb" }, "drawn over the value it applies to");
+		b.push({ kind: "changed", id: bId, ok: true, revision: 3 });
+		await appended;
+		b.push(state({ text: "cb" }, 3));
+		assert.deepEqual([b.api.value, b.api.pending], [{ text: "cb" }, 0]);
 	});
 
 	// Astra, review round 3: the change was posted after its showing, so a watcher's change posted first.
