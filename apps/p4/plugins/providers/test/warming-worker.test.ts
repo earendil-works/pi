@@ -36,7 +36,9 @@ const PROBES = ["cached-provider", "worker-sleep"].map((name) =>
 type Rig = { t: TestServer; session: SessionId; cached: ProviderId; old: ProviderId };
 
 async function rig(): Promise<Rig> {
-	const t = await testServer({ plugins: PROBES }, context);
+	// Without search: its indexing of the new transcript entries counts in `WorkerBusy` too while a pass runs, so the
+	// worker's busy count would be warming's only once that pass ended, which nothing here shows.
+	const t = await testServer({ plugins: PROBES, leaveOut: ["search"] }, context);
 	const by = await owner(t, context);
 	const store = await thingsStore(t.host, context);
 	const made = await store.makeWorkspace(
