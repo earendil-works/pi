@@ -319,10 +319,13 @@ function supervisorCases() {
 		const server = standIn(home, [`process.exit(${RESTART_EXIT});`, `process.send("listening");`]);
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
 		t.after(() => supervisor.kill("SIGKILL"));
-		const exited = await new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
-		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
-		assert.equal([...log.matchAll(/the server starts/g)].length, 1, "one start, not started again at once");
-		assert.equal(exited, RESTART_EXIT, "it ends with the start's exit");
+		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
+		const read = () => readFile(join(dataDir, "logs", "server.log"), "utf8").catch(() => "");
+		const starts = (text: string) => [...text.matchAll(/the server starts/g)].length;
+		// The supervisor ended, or started the server again (its second start serves and runs on).
+		await Promise.race([exited, eventually(read, (text) => starts(text) > 1)]);
+		assert.equal(starts(await read()), 1, "one start, not started again at once");
+		assert.equal(await exited, RESTART_EXIT, "it ends with the start's exit");
 	});
 
 	it("starts a server that died before it served again, bounded, once a start served, and hands it the failed starts (slow)", async (t) => {
