@@ -65,7 +65,8 @@ const FrameCaller = { widget: WidgetId, frame: FrameId, owner: str<CallerKey>() 
 
 /** Every widget's open frames and the asks waiting in them, by widget and by frame (see the file's head). */
 export const OpenFrames = htmlWidgetsPlugin.local("open-frames", {
-	version: 1,
+	// 2: `claims`, `values` and `present`.
+	version: 2,
 	params: {},
 	members: {
 		/** The open frames of each widget, by widget id, in the order their holds came. */

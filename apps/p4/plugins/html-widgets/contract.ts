@@ -309,8 +309,8 @@ export const WidgetView = htmlWidgetsPlugin.view("widget");
  * run on the Pi's origin, with the person's sign-in, which is what the sandbox keeps a widget from.
  */
 export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
-	// 2: `widgetState` and `changeState`; 3: `present`.
-	version: 3,
+	// 2: `widgetState` and `changeState`; 3: `present`; 4: `present`'s rows say whether each frame is in front (`visible`).
+	version: 4,
 	make: { atLeast: editor },
 	state: {
 		/** The newest version (its number, when it was written); live for every reader, watched or not. */
