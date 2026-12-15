@@ -1,7 +1,7 @@
 // The page's heap and its client's failures as the hot-swap probe reads them (`hosts.ts`, `probe.ts`): garbage
 // collection, an evaluation, a heap snapshot streamed to a file, and each failure the page's Chord client reports
-// (`chord page:` on its console: the plugins a load or reload kept on their old code, by name, or a whole update that
-// failed), through a DevTools session of its own beside the test driver's (`pageSession`). Its Runtime is enabled to
+// (`console.error("chord page:", error)`, Chord's page default, `packages/chord/src/web/page.ts`: the plugins a load or
+// reload kept on their old code, by name, or a whole update that failed), through a DevTools session of its own beside the test driver's (`pageSession`). Its Runtime is enabled to
 // hear those reports; what it keeps of the console is dropped before every collection.
 
 import { createWriteStream } from "node:fs";

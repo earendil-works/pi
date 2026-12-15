@@ -719,11 +719,13 @@ retained closure keeps its whole generation: a facet's files are one script with
   session's worker and one page document; a run that marks nothing, or names a removal no copied folder is, is refused;
 - the first load must run every generation 0. Each apply edits the marked facets; each host's outcome is its own (the
   server's and the worker's reload reports, the page's publication, the plugins the page's client reports it kept on
-  their old code). A plugin a host kept is expected on its old generation there, listed in `applyFailures`, and its
-  rejected generation must be gone like any replaced one; every other edited facet on its new one. The server and the
+  their old code). Every failure they report is listed in `applyFailures`, by host and plugin, edited or not (a
+  removal can break a plugin importing the removed one's files). A plugin a host kept is expected on its old generation
+  there, its rejected generation gone like any replaced one; every other edited facet on its new one. The server and the
   worker run what they will once the apply resolved, the page once it took the scripts or its client reported. Then the
   page is idle (two frames drawn, then an idle callback), every host's garbage is collected, and it checks at once:
-  every expected generation alive, every other one gone. A stopped rollout, a host outcome it can't place, an expected
+  every expected generation alive (else the check proves nothing: the run ends), every other one gone; the first load's
+  generations are checked so too. A stopped rollout, a host outcome it can't place, an expected
   generation a host doesn't run, or `applies` that isn't a positive whole number ends the run: the probe rejects with
   an Error carrying the report's text;
 - `lane`: `together` (every marked plugin per apply, the page toured between), `idle` (no tour: readers that never

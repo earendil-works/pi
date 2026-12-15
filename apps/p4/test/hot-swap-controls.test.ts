@@ -215,6 +215,49 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
+	it("reports the failure a removal causes in a plugin nobody edited", BUILDS, async () => {
+		const report = await hotSwapRun(
+			{
+				lane: "idle",
+				kinds: ["server"],
+				plugins: [testPlugin("hot-swap-donor"), testPlugin("hot-swap-consumer")],
+				applies: 1,
+				remove: ["hot-swap-donor"],
+			},
+			context,
+		);
+		assert.deepEqual(report.retained, [], report.text);
+		assert.ok(
+			report.applyFailures.some((line) => line.startsWith("removal: server: hot-swap-consumer:")),
+			`the consumer's failed rebuild, reported:\n${report.text}`,
+		);
+	});
+
+	it("ends the run when an expected generation is gone after collecting", BUILDS, async () => {
+		await assert.rejects(
+			hotSwapRun(
+				{
+					lane: "idle",
+					kinds: ["web"],
+					plugins: [testPlugin("hot-swap-sample")],
+					applies: 1,
+					// Generation 1's facet keeps nothing of its script: its token can't be kept, the check can't prove anything.
+					edit: (_file, gen, source) =>
+						gen === 1 ? source.replace("defineFacet(() => {})", "defineFacet(Boolean)") : source,
+				},
+				context,
+			),
+			/page hot-swap-sample\/web#1, gone after collecting/,
+		);
+	});
+
+	it("rejects an alone lane naming no plugin", BUILDS, async () => {
+		await assert.rejects(
+			hotSwapRun({ lane: "alone", alone: [], plugins: [testPlugin("hot-swap-sample")], applies: 1 }, context),
+			/names no plugin to apply/,
+		);
+	});
+
 	it("sees a removed plugin's every generation go", BUILDS, async () => {
 		const report = await hotSwapRun(
 			{ lane: "idle", plugins: [testPlugin("hot-swap-sample")], applies: 1, remove: ["hot-swap-sample"] },
@@ -256,6 +299,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 				const plainOnly = pairs.findIndex(
 					(pair, i) => i > 0 && pair[0] !== pairs[i - 1]![0] && pair[1] === pairs[i - 1]![1],
 				);
+				assert.ok(plainOnly > 0, `${step}: a commit with the plain change alone: ${log}`);
 				const lateAfter = pairs.findIndex((pair, i) => i > plainOnly && pair[1] !== pairs[i - 1]![1]);
 				assert.ok(
 					plainOnly > 0 && lateAfter > plainOnly,

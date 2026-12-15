@@ -205,6 +205,10 @@ async function prepare(
 		options.lane === "alone"
 			? (options.alone ?? [...new Set(files.map((file) => file.plugin))]).map((plugin) => [plugin])
 			: [undefined];
+	if (groups.length === 0)
+		throw new Error(
+			"hotSwapProbe: the alone lane names no plugin to apply: a run that applies nothing proves nothing",
+		);
 	for (const group of groups) {
 		if (group !== undefined && !files.some((file) => group.includes(file.plugin))) {
 			throw new Error(`hotSwapProbe: no marked facet of ${group.join(", ")} to apply`);
@@ -255,8 +259,7 @@ async function openWorld(
 	if (kinds.includes("server")) hosts.push(serverHost(state.run));
 	if (kinds.includes("worker"))
 		hosts.push(await workerHost(page.server.host, sessionOf(world.session), state.run, context));
-	state.hosts = hosts;
-	state.session = sessionOf(world.session);
+	state.connect(hosts, sessionOf(world.session));
 	await state.firstLoad(page, heap);
 	await page.browser.evaluate("void (window.__hotSwapDocument = true)");
 	const tourWorld: TourWorld = {
@@ -400,9 +403,10 @@ class ProbeRun {
 	/** What a stopped run could not place, for its report. */
 	readonly #notAdopted: string[] = [];
 	#snapshots = 0;
-	hosts: readonly HostProbe[] = [];
+	/** The hosts read, once the world is open (`connect`). */
+	#hosts: readonly HostProbe[] = [];
 	/** The session whose worker is read: the workers step's host of that name is the worker's. */
-	session: string | undefined;
+	#session: string | undefined;
 	turns = 0;
 	readonly toured: string[] = [];
 	readonly retained: HotSwapRetained[] = [];
@@ -421,6 +425,12 @@ class ProbeRun {
 		this.#edit = edit;
 		this.#out = out;
 		this.#keep = keep;
+	}
+
+	/** Takes the opened world's hosts and the session whose worker is read. */
+	connect(hosts: readonly HostProbe[], session: string): void {
+		this.#hosts = hosts;
+		this.#session = session;
 	}
 
 	/** Writes generation `gen` into `files`, through the control's `edit` when given. */
@@ -451,7 +461,7 @@ class ProbeRun {
 	 */
 	async firstLoad(page: OpenedPage, heap: DevToolsHeap): Promise<void> {
 		const expected = new Map(this.#files.map((file) => [keyOf(file), 0]));
-		for (const host of this.hosts) {
+		for (const host of this.#hosts) {
 			const wanted = this.#wanted(host);
 			let states = await host.peek();
 			while (host.kind === "web" && heap.heard === 0 && !wanted.every((file) => runs(states, file, 0))) {
@@ -462,15 +472,17 @@ class ProbeRun {
 			const lost = wanted.filter((file) => !runs(states, file, 0)).map((file) => `${host.name} ${keyOf(file)}#0`);
 			if (failures.length > 0 || lost.length > 0) {
 				this.applyFailures.push(...failures.map((failure) => `first load: page: ${failure.text}`));
-				await this.#stop("first load", lost);
+				return this.#stop("first load", lost);
 			}
 		}
 		if (page.server.errors.length > 0) {
 			this.applyFailures.push(...page.server.errors.map((error) => `first load: server: ${String(error)}`));
-			await this.#stop("first load", []);
+			return this.#stop("first load", []);
 		}
 		for (const [key, gen] of expected) this.#current.set(key, gen);
 		await idle(page);
+		// The baseline proven too: every generation 0 still alive once garbage was collected.
+		for (const host of this.#hosts) await this.#alive("first load", host, await host.tokens());
 	}
 
 	/**
@@ -498,7 +510,7 @@ class ProbeRun {
 					this.applyFailures.push(
 						`${step}: ${name} ${host.host}: an outcome the probe can't place (${host.kind})`,
 					);
-					await this.#stop(step, []);
+					return this.#stop(step, []);
 				}
 				const outcome: Outcome =
 					host.kind === "reloaded"
@@ -507,24 +519,34 @@ class ProbeRun {
 								plugins: new Map(host.report.failed.map(({ plugin, error }) => [plugin, String(error)])),
 							}
 						: { whole: host.kind === "failed" ? String(host.error) : host.kind, plugins: new Map() };
-				outcomes.set(probe!, outcome);
+				this.#failed(step, probe, outcome);
+				outcomes.set(probe, outcome);
 			}
 		}
 		if (result.stopped !== undefined) {
 			this.applyFailures.push(
 				`${step}: the rollout stopped at ${result.stopped.step}: ${String(result.stopped.error)}`,
 			);
-			await this.#stop(step, []);
+			return this.#stop(step, []);
 		}
-		for (const host of this.hosts)
-			await this.#adopt(step, host, files, next, outcomes.get(host.name) ?? CLEAN, heap, heard);
+		for (const host of this.#hosts) {
+			const client = await this.#adopt(step, host, files, next, outcomes.get(host.name) ?? CLEAN, heap, heard);
+			this.#failed(step, host.name, client);
+		}
 		await idle(page);
+	}
+
+	/** Records every failure of `outcome` on `host`: its whole host once, else each plugin it kept, whatever was edited. */
+	#failed(step: string, host: HostProbe["name"], outcome: Outcome): void {
+		if (outcome.whole !== undefined) this.applyFailures.push(`${step}: ${host}: the whole host: ${outcome.whole}`);
+		for (const [plugin, why] of outcome.plugins) this.applyFailures.push(`${step}: ${host}: ${plugin}: ${why}`);
 	}
 
 	/**
 	 * Takes `host`'s expected generations of `edited` (`next`, or the current one where `outcome` or the page client's
-	 * reports since `heard` say the host kept the plugin) and checks the host runs every marked facet's expected one. The
-	 * page is waited for until it runs them or its client reported a failure; any other host already runs what it will.
+	 * reports since `heard` say the host kept the plugin) and checks the host runs every marked facet's expected one,
+	 * reading its tokens without collecting. The page is waited for until it runs them or its client reported a failure;
+	 * any other host already runs what it will. Answers what the page's client reported (none on another host).
 	 */
 	async #adopt(
 		step: string,
@@ -534,7 +556,7 @@ class ProbeRun {
 		outcome: Outcome,
 		heap: DevToolsHeap,
 		heard: number,
-	): Promise<void> {
+	): Promise<Outcome> {
 		const wanted = this.#wanted(host);
 		const ofHost = edited.filter((file) => file.kind === host.kind && !this.#removed.has(file.plugin));
 		const expected = (kept: (plugin: string) => string | undefined) =>
@@ -554,7 +576,7 @@ class ProbeRun {
 				client = outcomeOf(await heap.failures(heard));
 				const want = expected(keptBy(client));
 				if (wanted.every((file) => runs(states, file, want.get(keyOf(file))))) break;
-				if (client !== CLEAN && heap.heard > heard) {
+				if (heap.heard > heard) {
 					// The client reported: what it reports is all it will; read once more after its reload settled.
 					states = await host.peek();
 					break;
@@ -563,17 +585,21 @@ class ProbeRun {
 				states = await host.peek();
 			}
 		}
-		const kept = keptBy(client);
-		for (const file of ofHost) {
-			const why = kept(file.plugin);
-			if (why !== undefined) this.applyFailures.push(`${step}: ${host.name}: ${file.plugin}: ${why}`);
-		}
-		const want = expected(kept);
+		const want = expected(keptBy(client));
 		const lost = wanted
 			.filter((file) => !runs(states, file, want.get(keyOf(file))))
 			.map((file) => `${host.name} ${keyOf(file)}#${want.get(keyOf(file))}`);
-		if (lost.length > 0) await this.#stop(step, lost);
+		if (lost.length > 0) return this.#stop(step, lost);
 		for (const [key, gen] of want) this.#current.set(key, gen);
+		return client;
+	}
+
+	/** Ends the run unless `host` runs, in `states` (read after collecting), every marked facet's current generation. */
+	async #alive(step: string, host: HostProbe, states: readonly TokenState[]): Promise<void> {
+		const lost = this.#wanted(host)
+			.filter((file) => !runs(states, file, this.#current.get(keyOf(file))))
+			.map((file) => `${host.name} ${keyOf(file)}#${this.#current.get(keyOf(file))}, gone after collecting`);
+		if (lost.length > 0) return this.#stop(step, lost);
 	}
 
 	/** The marked facets `host` evaluates, its removed plugins' left out. */
@@ -587,7 +613,7 @@ class ProbeRun {
 	 */
 	#hostOf(step: string, host: string): HostProbe["name"] | undefined {
 		if (step === "server" && host === "server") return "server";
-		if (step === "workers" && host === this.session) return "worker";
+		if (step === "workers" && host === this.#session) return "worker";
 		if (step === "web" && host === "web") return "page";
 		return undefined;
 	}
@@ -605,7 +631,9 @@ class ProbeRun {
 	async check(step: string, page: OpenedPage): Promise<void> {
 		await idle(page);
 		const readings = [];
-		for (const host of this.hosts) readings.push({ host, states: await host.tokens() });
+		for (const host of this.#hosts) readings.push({ host, states: await host.tokens() });
+		// Collection proves something only while what must live does: every expected generation alive after it.
+		for (const { host, states } of readings) await this.#alive(step, host, states);
 		const found: string[] = [];
 		for (const { host, states } of readings) {
 			const retired = states.filter((state) => state.alive && !this.#isCurrent(state));
