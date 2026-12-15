@@ -2,9 +2,10 @@
  * the rail beside the main area on a desktop (Elanor's `Sidebar`, its look p4's own: these rules sit outside Elanor's
  * layer, so they win), the main area alone on a phone (the rail behind ☰, or the main area itself at the app's start).
  * The app fills the page's main area, which the chrome leaves at the window's edges below the title bar, so the app
- * insets what it draws: the sidebar, each screen (`.inset`), a session's frame on a phone; on a desktop a session's
- * area's tabs run to the edges. A session's transcript scrolls inside the app. The
- * rail's and the settings sheet's own looks are rail.module.css and settings.module.css. Elanor's tokens only. */
+ * insets what it draws: the sidebar, each screen (`.inset`), a session's frame and the start screen on a phone; on a
+ * desktop a session's area's tabs run to the edges, and the start's composer stands in its own column, as a session's.
+ * A session's transcript scrolls inside the app. The rail's and the settings sheet's own looks are rail.module.css and
+ * settings.module.css. Elanor's tokens only. */
 
 .app {
 	display: flex;
@@ -260,13 +261,26 @@
 }
 
 /*
+ * The start screen (start.tsx): in the main area as a session's frame, its sides inset by the frame's rule below (its
+ * composer's column pads itself); above and below it the screens' room (`.inset`'s).
+ */
+.startScreen {
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
+
+/*
  * On a phone the frame is inset as every screen is, but at its foot while the transcript's dock shows (not in a strip's
  * hidden view): the dock keeps the room below the composer itself (`data-main-foot`, the transcript's
- * `TranscriptDock`), so the two never add up.
+ * `TranscriptDock`), so the two never add up. The start screen is inset as the frame, so its composer stands where a
+ * session's does.
  */
 @media (width < 48rem) {
 	.frame {
 		gap: var(--semantic-dimension-space-gap-small);
+	}
+
+	.frame,
+	.startScreen {
 		padding: var(--semantic-dimension-space-padding-x-large);
 	}
 
@@ -524,18 +538,46 @@
 	background: var(--semantic-color-icon-information);
 }
 
-/* The start at a place: what to do, the composer of a session not made yet, what it starts with under it. */
+/*
+ * The start at a place: what to do, the composer of a session not made yet, what it starts with under it. The block is
+ * the column's container: as wide as its place, named, so the column follows that place.
+ */
 .startComposer {
+	container: start / inline-size;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-block-size: 100%;
+}
+
+/*
+ * The column, a session's conversation's (the transcript's `dock.module.css`, `.dock`), so the composer stands where a
+ * session's does: at most 832px with its padding, centred, padded 12px at each side; wide, padded 32px with the field
+ * hung out by its text inset (`--transcript-composer-hang`), its text and the footer's on the column's keylines. The
+ * dock's widths and its 42rem written out: a change there needs one here too.
+ */
+.startColumn {
+	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
 	inline-size: 100%;
-	max-inline-size: 38.75rem;
-	min-block-size: 100%;
-	justify-content: center;
+	max-inline-size: calc(
+		var(--semantic-dimension-size-max-width-content-medium) +
+		2 *
+		var(--semantic-dimension-space-padding-xxx-large)
+	);
 	margin-inline: auto;
-	padding: var(--semantic-dimension-space-padding-medium);
-	box-sizing: border-box;
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-large);
+}
+
+@container start (inline-size > 42rem) {
+	.startColumn {
+		--transcript-composer-hang: 1;
+
+		padding-inline: var(--semantic-dimension-space-padding-xxx-large);
+	}
 }
 
 /* The mark, the question and the pickers' row, centred over the composer. */
@@ -551,8 +593,16 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* The first-login ask once a send found no model: a card, as Home's boxes; gone while it draws nothing. */
+/*
+ * The first-login ask once a send found no model: a card, as Home's boxes; gone while it draws nothing. Its edges are
+ * the field's: it hangs out of the column with the field (`--transcript-composer-hang`) by the field's text inset,
+ * written out as the subagents' bar does (`subagents.module.css`, `.bar`, says why): a change of Elanor's inset needs
+ * one here too.
+ */
 .startLogin {
+	--hang: calc(2 * var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-icon) / 5);
+
+	margin-inline: calc(-1 * var(--transcript-composer-hang, 0) * var(--hang));
 	padding: var(--semantic-dimension-space-padding-large);
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);

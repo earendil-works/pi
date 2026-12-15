@@ -1,7 +1,9 @@
 /*
  * The conversation's dock (Max's Transcript spec, "Dock"; `dock.tsx`): the area below the list that holds the
  * subagents' bar and the composer, 8px apart. As wide as the column and padded as it is (`column.module.css`), so the
- * composer and the rows share their keylines. Elanor's tokens only.
+ * composer and the rows share their keylines. The coding app's start composer writes this column out, so its composer
+ * stands where a session's does (`coding.module.css`, `.startColumn`): a change here needs one there too. Elanor's
+ * tokens only.
  */
 
 /*

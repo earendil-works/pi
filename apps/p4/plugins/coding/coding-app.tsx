@@ -168,12 +168,7 @@ function OrdinaryArea({
 	// A message destination that no longer names a session must say so at the requested address.
 	if (route.value.kind === "message" && session === undefined) return <NotAvailable />;
 	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
-	if (route.value.kind === "start")
-		return (
-			<Inset>
-				<Start key={route.value.place} place={route.value.place} />
-			</Inset>
-		);
+	if (route.value.kind === "start") return <Start key={route.value.place} place={route.value.place} />;
 	if (route.value.kind === "plugins")
 		return (
 			<Inset>
@@ -182,12 +177,7 @@ function OrdinaryArea({
 		);
 	// A session draws in the app's own frame.
 	if (session !== undefined) return <RoutedSessionFrame key={session} route={route} session={session} />;
-	if (focus === null)
-		return (
-			<Inset>
-				<Start place={root} />
-			</Inset>
-		);
+	if (focus === null) return <Start place={root} />;
 	return (
 		<Inset>
 			<HostedFocus pick={pick} route={route} target={focus} />

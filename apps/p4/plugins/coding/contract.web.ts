@@ -145,7 +145,9 @@ export type StartComposerProps = {
 /**
  * The coding app's start composer (`start-composer.tsx`): "What do you want to do?", where the session is made and
  * works, the first-login ask, and the composer whose first message makes the session there (its files held until
- * then, uploaded into that session).
+ * then, uploaded into that session). Layout for the placing view: it fills its place's width (a place sized to its
+ * content gives it none) and stands in a conversation's column, padded as a session's dock, so its composer stands
+ * where a session's does when its place is as wide as a session's view; the place adds no side inset of its own.
  */
 export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
 

@@ -17,10 +17,13 @@ export function useNewSession(): ReadonlyMap<KindName, (place: WorkspaceId) => v
 	return useMemo(() => new Map([[SessionWorkspace.name, open]]), [open]);
 }
 
-/** The start screen, its Where preset to `place`. */
+/**
+ * The start screen, its Where preset to `place`: on a session frame's insets, not a screen's, so its composer stands
+ * where a session's does.
+ */
 export function Start({ place }: { readonly place: WorkspaceId }) {
 	return (
-		<div className={styles.screen} data-coding-start="">
+		<div className={`${styles.screen} ${styles.startScreen}`} data-coding-start="">
 			<div className={styles.hosted}>
 				<StartComposer place={place} />
 			</div>

@@ -8,6 +8,8 @@
 // (whose `makes` offers no session kind though its Make is there), say at once that no session starts there; a message
 // whose start screen closes before it went comes back to the field with why; a host moving the token to another place
 // starts it afresh. Sent again, such a message goes into the session its failed first try made, never another one.
+// Its composer stands where a session's does, on a wide and a narrow desktop and a phone (the field's frame, its text
+// and the footer's), the first-login card on the field's edges.
 // Placed by another app through its token, the session handed to its `onStarted`: page stand-ins
 // (`start-composer.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -388,6 +390,87 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				"made Private as Mid's defaults say, not shared as the unreadable ones would",
 			);
 			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+/**
+ * A page expression: where the composer under `root` stands, in px to a 100th: its field's frame, its prompt's text,
+ * the footer's first text and, while it shows, the first-login card's edges.
+ */
+const composerAt = (root: string) => `(() => {
+	const at = document.querySelector(${JSON.stringify(root)});
+	const px = (value) => Math.round(value * 100) / 100;
+	const field = at.querySelector("[data-composer-field]").getBoundingClientRect();
+	const prompt = at.querySelector("[data-message]");
+	const footer = document.createTreeWalker(at.querySelector("[data-composer-footer]"), NodeFilter.SHOW_TEXT);
+	let first = footer.nextNode();
+	while (first !== null && first.textContent.trim() === "") first = footer.nextNode();
+	const range = document.createRange();
+	range.selectNodeContents(first);
+	const card = at.querySelector("[data-coding-start-login]")?.getBoundingClientRect();
+	return {
+		frame: [px(field.left), px(field.right)],
+		prompt: px(prompt.getBoundingClientRect().left + parseFloat(getComputedStyle(prompt).paddingLeft)),
+		footer: px(range.getBoundingClientRect().left),
+		card: card === undefined ? undefined : [px(card.left), px(card.right)],
+	};
+})()`;
+
+/** A composer's place as `composerAt` measures it. */
+type ComposerAt = {
+	readonly frame: readonly [number, number];
+	readonly prompt: number;
+	readonly footer: number;
+	readonly card: readonly [number, number] | undefined;
+};
+
+/** Where the composer stands, without the card. */
+const placeOf = ({ frame, prompt, footer }: ComposerAt) => ({ frame, prompt, footer });
+
+/**
+ * Desktop windows beside the sidebar: too narrow for the conversation's wide column (900px), and wide with the column
+ * narrower than its cap (1000px), where the column's padding and the field's hang both count.
+ */
+const NARROW_DESKTOP = { ...DESKTOP, width: 900 };
+const MID_DESKTOP = { ...DESKTOP, width: 1000 };
+
+describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
+	it("stands where a session's composer does, its first-login card on the field's edges", async () => {
+		// No model provider: a send shows the first-login card above the field.
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			for (const viewport of [DESKTOP, MID_DESKTOP, NARROW_DESKTOP, PHONE]) {
+				const width = `${viewport.width}px`;
+				await browser.size(viewport);
+				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-coding-session] [data-composer-footer]") !== null`);
+				await browser.settled("[data-coding-session] [data-composer-field]");
+				const session = placeOf(await browser.evaluate<ComposerAt>(composerAt("[data-coding-session]")));
+				await w.page.open("/?app=pi.coding.app");
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await stillScreen(browser);
+				const start = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
+				assert.deepEqual(placeOf(start), session, width);
+				await browser.type(FIELD, "Tidy the build");
+				await browser.click(SEND);
+				await browser.wait(`document.querySelector("[data-coding-start-login]") !== null`);
+				await browser.settled("[data-coding-start-login]");
+				const asked = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
+				assert.deepEqual(asked.card, asked.frame, `${width}: the card on the field's edges`);
+				// A project's own view places the token in the app's inset under its header: the same column once the
+				// column is at its cap and centred.
+				if (viewport === DESKTOP) {
+					await w.page.open(w.at([w.pi, w.p3]));
+					await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+					await stillScreen(browser);
+					const project = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
+					assert.deepEqual(placeOf(project), session, `${width}: a project's view`);
+				}
+			}
 		} finally {
 			await w.close();
 		}
