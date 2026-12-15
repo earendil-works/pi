@@ -3,7 +3,8 @@
 // way, its upload out, waiting for its part's report, or not yet asked for (the apply came between Send and the
 // upload), comes back with those words, its upload aborted, never waiting on and never with an internal error; a
 // closed notice hides only the files it named. In a session, an upload whose chip was removed after the apply stays
-// gone when the old code's try answers late (a progress, a failure), a send of words between or not.
+// gone when the old code's try answers late (a progress, a failure), a send of words between or not, and its file is
+// let go once that try lands.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -12,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import type { CodingWorld } from "../../../test/coding-world.ts";
 import { pasteFiles, plainFile, uploadsIn } from "../../../test/page-uploads.ts";
 import { apply, BLOCK, chip, count, FIELD, LATER_PART, q, SEND, shot, startWorld } from "./start-attach-world.ts";
 
@@ -185,34 +187,45 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("an upload in a session across a plugin apply", { skip: BROWSER_SKIP }, () => {
+	const field = "[data-coding-session] [data-message]";
+	const upload = `${field} [data-chip-kind="upload"]`;
+
+	/**
+	 * A session's composer with `old.txt` (watched in `window.watched`) uploading, its PUT held, the transcript plugin
+	 * applied (the code before keeps its try, which the code after can't abort), then its chip removed.
+	 */
+	async function removedAfterApply(): Promise<{ readonly w: CodingWorld; readonly dir: string }> {
+		const dir = join(await mkdtemp(join(tmpdir(), "p4-session-apply-")), "transcript");
+		await cp("plugins/transcript", dir, { recursive: true });
+		const w = await startWorld(DESKTOP, { plugins: [dir], leaveOut: ["transcript"] });
+		const { browser } = w.page;
+		await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+		await browser.wait(`${q("[data-coding-session] [data-composer-attach]")} !== null`);
+		await browser.settled(field);
+		await uploadsIn(browser, "hold");
+		const file = plainFile("old.txt", "old");
+		await pasteFiles(browser, field, [`(() => { const f = ${file}; window.watched = new WeakRef(f); return f; })()`]);
+		await browser.wait("window.heldUploads.length === 1");
+		await apply(w, dir);
+		await browser.wait(`${count(upload)} === 1`);
+		await browser.settled(field);
+		for (let press = 0; press < 3; press++)
+			for (const type of ["rawKeyDown", "keyUp"] as const)
+				await browser.call("Input.dispatchKeyEvent", {
+					type,
+					key: "Backspace",
+					code: "Backspace",
+					windowsVirtualKeyCode: 8,
+				});
+		await browser.wait(`${count(upload)} === 0`);
+		return { w, dir };
+	}
+
 	for (const sent of [false, true])
 		it(`never brings back an upload removed after the apply when its old try answers late${sent ? ", after a send of words" : ""}`, async () => {
-			const dir = join(await mkdtemp(join(tmpdir(), "p4-session-apply-")), "transcript");
-			await cp("plugins/transcript", dir, { recursive: true });
-			const w = await startWorld(DESKTOP, { plugins: [dir], leaveOut: ["transcript"] });
+			const { w, dir } = await removedAfterApply();
 			const { browser } = w.page;
-			const field = "[data-coding-session] [data-message]";
-			const upload = `${field} [data-chip-kind="upload"]`;
 			try {
-				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-				await browser.wait(`${q("[data-coding-session] [data-composer-attach]")} !== null`);
-				await browser.settled(field);
-				// Its PUT held: the code before the apply keeps its try, which the code after can't abort.
-				await uploadsIn(browser, "hold");
-				await pasteFiles(browser, field, [plainFile("old.txt", "old")]);
-				await browser.wait("window.heldUploads.length === 1");
-				await apply(w, dir);
-				await browser.wait(`${count(upload)} === 1`);
-				await browser.settled(field);
-				for (let press = 0; press < 3; press++)
-					for (const type of ["rawKeyDown", "keyUp"] as const)
-						await browser.call("Input.dispatchKeyEvent", {
-							type,
-							key: "Backspace",
-							code: "Backspace",
-							windowsVirtualKeyCode: 8,
-						});
-				await browser.wait(`${count(upload)} === 0`);
 				if (sent) {
 					await browser.type(field, "Only words");
 					await browser.click("[data-coding-session] [data-composer-send]");
@@ -238,4 +251,27 @@ describe("an upload in a session across a plugin apply", { skip: BROWSER_SKIP },
 				await rm(dirname(dir), { recursive: true, force: true });
 			}
 		});
+
+	it("lets go of the file of an upload removed after the apply once its old try lands", async () => {
+		const { w, dir } = await removedAfterApply();
+		const { browser } = w.page;
+		try {
+			await browser.evaluate(
+				`window.heldUploads[0].request.addEventListener("loadend", (event) => { window.finished = event.target.status; }); window.releaseUploads()`,
+			);
+			await browser.wait("window.finished === 200");
+			await browser.type(field, "another draft");
+			await browser.settled(field);
+			for (let round = 0; round < 3; round++) await browser.call("HeapProfiler.collectGarbage");
+			assert.equal(
+				await browser.evaluate<boolean>("window.watched.deref() === undefined"),
+				true,
+				"its file collected",
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+			await rm(dirname(dir), { recursive: true, force: true });
+		}
+	});
 });

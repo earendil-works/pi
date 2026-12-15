@@ -775,10 +775,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a late answer of an upload whose state is gone never brings it back",
 		file: "plugins/transcript/uploads.ts",
-		find: "if (gone()) return settled();",
+		find: "if (gone()) {\n\t\t\t\t\tjobs.delete(id);\n\t\t\t\t\treturn settled();\n\t\t\t\t}",
 		replace: "",
 		tests: [`${C}/test/start-apply.test.ts`],
 		fails: "nothing said",
+	},
+	{
+		rule: "ERNDL-1810: a late answer of an upload whose state is gone lets go of its file",
+		file: "plugins/transcript/uploads.ts",
+		find: "if (gone()) {\n\t\t\t\t\tjobs.delete(id);\n\t\t\t\t\treturn settled();",
+		replace: "if (gone()) {\n\t\t\t\t\treturn settled();",
+		tests: [`${C}/test/start-apply.test.ts`],
+		fails: "its file collected",
 	},
 	{
 		rule: "ERNDL-1810: a late progress of an upload whose state is gone never brings it back",

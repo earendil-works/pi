@@ -336,7 +336,8 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 		// A try aborted (its chip gone, a send's attempt ended) settles too: no wait watches it forever.
 		abort.signal.addEventListener("abort", () => settled(), { once: true });
 		// Its state gone from the data: the code after a reload of the plugin dropped it (its chip left the draft), which
-		// can't abort this code's try. A late answer writes nothing, never bringing the upload back; the try still ends.
+		// can't abort this code's try. A late answer writes nothing, never bringing the upload back; the try still ends,
+		// and its job (its `File`) is let go.
 		const gone = () => data().states[id] === undefined;
 		const progress = (sent: number) => {
 			if (abort.signal.aborted || gone()) return;
@@ -345,7 +346,10 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 		attach.upload(job.file, progress, abort.signal).then(
 			(result) => {
 				if (abort.signal.aborted) return;
-				if (gone()) return settled();
+				if (gone()) {
+					jobs.delete(id);
+					return settled();
+				}
 				if (result.kind === "failed") {
 					write({ states: withState(id, { kind: "failed", name, why: result.why }), failedDismissed: false });
 				} else {
