@@ -1,23 +1,20 @@
 // The pane layout in a browser (`pane-layout.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-chips.tsx`), nested: the
 // test app's tabs host (`test/plugins/test-app/`) shows a tab whose view is itself a layout of two panes. A tab dragged
 // to a group's edge splits that group, in its own layout only; a group of one pane shows its one tab, which drags it
-// and takes a tab dropped on its band; a tab dragged out over the outer layout changes neither;
-// a drag from outside a layout is taken where the host accepts outside drops; the close menu's "Close others" and a
-// middle click close through the host ("Close to the right" offered only with a tab to the right); an overflowing tab
-// bar's "+n" menu lists the hidden tabs and shows one picked, the pick one push in its click ("Close others" keeping
-// the focused tab moves nothing). The band: a tab draws its pane's icon where the pane has one; its ⋯ holds the close
-// menu of the tab in use, closing through the host; only the band of the group holding the focused pane reads its tab
-// in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses it (a
-// push), a press in its body too, in place (a replace, or back to the entry below where that one shows it; one in the
-// focused pane's moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
+// and takes a tab dropped on its band; a tab dragged out over the outer layout changes neither; a drag from outside a
+// layout is taken where the host accepts outside drops; an overflowing tab bar's "+n" menu lists the hidden tabs and
+// shows one picked, the pick one push in its click. The band: only the band of the group holding the focused pane reads
+// its tab in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses
+// it (a push), a press in its body too, in place (a replace, or back to the entry below where that one shows it; one in
+// the focused pane's moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
 // group's edge adds no history entry and keeps the focus (the address). A bar reads each pane a bounded number of
 // times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop, from
-// the first render (every form recorded; light and dark), following the viewport across 48rem; a pane's body is the
-// query container of the view in it (a view's `@container` rule follows its pane, in both forms). Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the first render (every form recorded), following the viewport across 48rem; a pane's body is the
+// query container of the view in it (a view's `@container` rule follows its pane, in both forms). A tab's icon, its
+// close menu and a middle press, and the band's ⋯ closing through the host: `pane-layout.stand-ins.test.tsx`
+// (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId, type Source, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -27,7 +24,6 @@ import {
 	type OpenedPage,
 	openPage,
 	PHONE,
-	SHOTS,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
@@ -36,7 +32,6 @@ import {
 	attributeValues,
 	type HistoryMove,
 	historyMoves,
-	LOOKS,
 	recordAttribute,
 	recordHistory,
 } from "../../../test/page-tools.ts";
@@ -191,47 +186,6 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState"]);
 		});
 	});
-
-	it("close through the host: the close menu's Close others, and a middle click", async () => {
-		await nested(async (page) => {
-			await page.browser.evaluate(
-				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,
-			);
-			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") !== null`);
-			// p2, closable, is to p1's right: Close to the right is offered.
-			assert.equal(
-				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close to the right").hasAttribute("data-disabled")`,
-				),
-				false,
-			);
-			const before = (await historyMoves(page)).length;
-			await page.browser.evaluate(
-				`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close others").click()`,
-			);
-			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
-			assert.deepEqual((await historyMoves(page)).slice(before), [], "the focused tab stays: no move");
-			// The pane left alone has its one tab, whose menu closes it only.
-			await page.browser.wait(`document.querySelector("[data-items] [data-pane-solo='p1']") !== null`);
-			await page.browser.evaluate(
-				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,
-			);
-			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") !== null`);
-			assert.deepEqual(
-				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].map((item) => item.textContent)`,
-				),
-				["Close"],
-				"a lone pane's menu",
-			);
-			await page.browser.escape();
-			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") === null`);
-			await page.browser.evaluate(
-				`document.querySelector("[data-items] [data-pane-tab='p1'] button").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))`,
-			);
-			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p1']") === null`);
-		});
-	});
 });
 
 /** Splits the inner layout: p2 dragged to its group's right edge, a group of its own. */
@@ -246,34 +200,6 @@ async function splitOff(page: OpenedPage): Promise<void> {
 }
 
 describe("a group's band", { skip: BROWSER_SKIP }, () => {
-	it("draws a pane's icon before its title, nothing for a pane without one", async () => {
-		await nested(async (page) => {
-			assert.deepEqual(
-				await page.browser.evaluate(
-					`["p1", "p2"].map((pane) => document.querySelector("[data-items] [data-pane-tab='" + pane + "'] [role='tab'] svg") !== null)`,
-				),
-				[true, false],
-			);
-		});
-	});
-
-	it("holds the close menu of the tab in use under its ⋯, closing through the host", async () => {
-		await nested(async (page) => {
-			await page.browser.click("[data-items] [data-pane-group-menu]");
-			await page.browser.wait(`document.querySelector("[data-pane-menu='p1'] [role='menuitem']") !== null`);
-			assert.deepEqual(
-				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].map((item) => item.textContent)`,
-				),
-				["Close", "Close others", "Close to the right", "Close all"],
-			);
-			await page.browser.evaluate(
-				`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close others").click()`,
-			);
-			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
-		});
-	});
-
 	it("reads the tab in use at full strength only in the group holding the focus, and a press on another group's focuses it", async () => {
 		await nested(async (page) => {
 			await splitOff(page);
@@ -350,10 +276,9 @@ describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the layout's form by the viewport", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
+	for (const viewport of [PHONE, DESKTOP]) {
 		const form = viewport.phone ? "chips" : "split";
-		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`is only ever ${form} on a ${look}, from its first render`, async () => {
+		it(`is only ever ${form} on a ${viewport.phone ? "phone" : "desktop"}, from its first render`, async () => {
 			await paging(
 				"anna",
 				async (page, { pi, A, C }) => {
@@ -362,9 +287,8 @@ describe("the layout's form by the viewport", { skip: BROWSER_SKIP }, () => {
 					const shown = viewport.phone ? `[data-pane-chip="p1"]` : `[data-pane-tab="p1"]`;
 					await page.browser.wait(`document.querySelector('[data-items] ${shown}') !== null`);
 					assert.deepEqual(await attributeValues(page, "data-form"), [form], "every form the layout took");
-					await page.browser.screenshot(join(SHOTS, `pane-layout-form-${look.replace(", ", "-")}.png`));
 				},
-				{ viewport, colorScheme },
+				{ viewport },
 			);
 		});
 	}
