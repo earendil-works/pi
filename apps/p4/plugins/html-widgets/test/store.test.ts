@@ -1,6 +1,10 @@
 // The HTML widgets store (`store.ts`): the errors table's version 2 migrates version 1, its history's base (no store kept
 // this table at version 1): a store version 1 wrote (each error `{ text, at }`, no reporter) opens with version 2, its
-// errors read as none.
+// errors read as none. A widget's state (`changeState`, `states`): absent until first changed; a change's ops applied
+// in one step, all or none, each change one revision more; a whole replacement (`r`), an unsafe path and an unknown verb
+// refused (Delta's validator), and an op whose path leads to nothing, with nothing written; at most 1 MiB of JSON, by
+// its UTF-8 bytes; array splices and permutations, text appended and cut; `clear` retires it; it outlives a new version
+// and a reopened store.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -20,13 +24,14 @@ import {
 	obj,
 	openStore,
 	type P4Principal,
+	type Reference,
 	Server,
 	sqliteBackend,
 	str,
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { WidgetId, WidgetKind } from "../contract.ts";
+import { ids, refused } from "@earendil-works/p4/v1/testing";
+import { STATE_BYTES_MAX, STATE_OPS_MAX, WidgetId, WidgetKind } from "../contract.ts";
 import { htmlWidgetsPlugin } from "../plugin.ts";
 import { ErrorsV1, serveStore, WidgetsStore } from "../store.ts";
 
@@ -83,6 +88,161 @@ describe("an old store", () => {
 				assert.deepEqual(read.items, [{ version: 3, errors: [] }]);
 			},
 		);
+	});
+});
+
+/** The store's own facet: `WidgetsStore` served alone. */
+const STORE = defineFacet((host) => serveStore(host));
+
+/** A widget of the test's. */
+const WIDGET = ids.thing("board", WidgetKind);
+
+/** Runs `work` with the store served on the store file at `path`. */
+const withStore = (work: (store: Reference<typeof WidgetsStore>) => Promise<void>) =>
+	on(STORE, async (host) => work(await host.get(WidgetsStore, {}, context)));
+
+/** Widget `WIDGET`'s state as stored, `undefined` while absent. */
+const stateOf = (store: Reference<typeof WidgetsStore>) => store.states.get(WIDGET, context);
+
+describe("a widget's state", () => {
+	it("is absent until first changed; a change's ops apply in one step and answer the revision that holds them", async () => {
+		await withStore(async (store) => {
+			assert.equal(await stateOf(store), undefined);
+			const ops = [
+				["s", ["done"], {}],
+				["s", ["done", "a1"], true],
+				["s", ["title"], "Groceries"],
+			];
+			assert.deepEqual(await store.changeState({ widget: WIDGET, ops }, context), { revision: 1 });
+			assert.deepEqual(await stateOf(store), { value: { done: { a1: true }, title: "Groceries" }, revision: 1 });
+			const next = await store.changeState({ widget: WIDGET, ops: [["d", ["done", "a1"]]] }, context);
+			assert.deepEqual(next, { revision: 2 });
+			assert.deepEqual(await stateOf(store), { value: { done: {}, title: "Groceries" }, revision: 2 });
+		});
+	});
+
+	it("is all or none: an op that doesn't apply refuses the whole change, the ops before it unwritten", async () => {
+		await withStore(async (store) => {
+			await store.changeState({ widget: WIDGET, ops: [["s", ["n"], 1]] }, context);
+			const refusals = [
+				// A key on the way missing.
+				[
+					["s", ["x"], 1],
+					["s", ["missing", "y"], 2],
+				],
+				// A number where an object is due.
+				[
+					["s", ["x"], 1],
+					["s", ["n", "y"], 2],
+				],
+				// Text appended to a number; a splice of no array.
+				[
+					["s", ["x"], 1],
+					["a", ["n"], "!"],
+				],
+				[
+					["s", ["x"], 1],
+					["p", ["n"], 0, 0, [1]],
+				],
+			];
+			for (const ops of refusals) {
+				await refused(store.changeState({ widget: WIDGET, ops }, context), "invalid", "stateRefused");
+			}
+			assert.deepEqual(await stateOf(store), { value: { n: 1 }, revision: 1 }, "nothing written, no revision");
+		});
+	});
+
+	it("refuses a whole replacement, an unsafe path, an unknown verb and a malformed op: Delta's validator", async () => {
+		await withStore(async (store) => {
+			const refusals = [
+				[["r", { all: "new" }]],
+				[["s", ["__proto__", "polluted"], true]],
+				[["s", ["constructor"], 1]],
+				[["s", ["a", "prototype"], 1]],
+				[["x", ["a"], 1]],
+				[["s", [], 1]],
+				[["s", ["a"]]],
+				["not an op"],
+				[["m", [], [0, 0]]],
+			];
+			for (const ops of refusals) {
+				await refused(store.changeState({ widget: WIDGET, ops }, context), "invalid", "stateRefused");
+			}
+			assert.equal(await stateOf(store), undefined, "nothing written");
+			// A change carries 1 to Delta's cap of ops: the schema refuses past it.
+			const many = Array.from({ length: STATE_OPS_MAX + 1 }, (_, i) => ["s", [`k${i}`], i]);
+			await refused(store.changeState({ widget: WIDGET, ops: many }, context), "invalid");
+			await refused(store.changeState({ widget: WIDGET, ops: [] }, context), "invalid");
+		});
+	});
+
+	it("holds at most 1 MiB of JSON, counted in UTF-8 bytes; a change past it writes nothing", async () => {
+		await withStore(async (store) => {
+			// `{"t":"…"}` is 8 bytes around the text: exactly the bound.
+			const fits = "a".repeat(STATE_BYTES_MAX - 8);
+			await store.changeState({ widget: WIDGET, ops: [["s", ["t"], fits]] }, context);
+			assert.equal((await stateOf(store))?.value.t, fits);
+			await refused(
+				store.changeState({ widget: WIDGET, ops: [["a", ["t"], "a"]] }, context),
+				"invalid",
+				"stateTooLarge",
+			);
+			// 400,000 characters, 1.2 MB of UTF-8: refused by its bytes.
+			await refused(
+				store.changeState({ widget: WIDGET, ops: [["s", ["t"], "€".repeat(400_000)]] }, context),
+				"invalid",
+				"stateTooLarge",
+			);
+			assert.deepEqual([(await stateOf(store))?.value.t, (await stateOf(store))?.revision], [fits, 1]);
+		});
+	});
+
+	it("splices and reorders an array, appends to a text and cuts its start", async () => {
+		await withStore(async (store) => {
+			const change = (ops: unknown[][]) => store.changeState({ widget: WIDGET, ops }, context);
+			await change([
+				["s", ["cards"], ["a", "b", "c", "d"]],
+				["s", ["note"], "hello"],
+			]);
+			await change([["p", ["cards"], 1, 2, ["x"]]]);
+			assert.deepEqual((await stateOf(store))?.value.cards, ["a", "x", "d"]);
+			// `new[i] = old[permutation[i]]`.
+			await change([["m", ["cards"], [2, 0, 1]]]);
+			assert.deepEqual((await stateOf(store))?.value.cards, ["d", "a", "x"]);
+			await refused(change([["m", ["cards"], [1, 0]]]), "invalid", "stateRefused");
+			await change([
+				["a", ["note"], " world"],
+				["t", ["note"], 6],
+			]);
+			await change([["d", ["cards", 0]]]);
+			assert.deepEqual(await stateOf(store), { value: { cards: ["a", "x"], note: "world" }, revision: 5 });
+		});
+	});
+
+	it("is retired by `clear`: back to absent, and a change after it starts again at revision 1", async () => {
+		await withStore(async (store) => {
+			await store.changeState({ widget: WIDGET, ops: [["s", ["n"], 1]] }, context);
+			await store.changeState({ widget: WIDGET, ops: [["s", ["n"], 2]] }, context);
+			await store.clear({ widget: WIDGET }, context);
+			assert.equal(await stateOf(store), undefined);
+			await store.clear({ widget: WIDGET }, context);
+			assert.deepEqual(await store.changeState({ widget: WIDGET, ops: [["s", ["m"], 1]] }, context), {
+				revision: 1,
+			});
+			assert.deepEqual(await stateOf(store), { value: { m: 1 }, revision: 1 });
+		});
+	});
+
+	it("outlives a new version of the widget, and the store's close", async () => {
+		await withStore(async (store) => {
+			await store.write({ widget: WIDGET, html: "<p>one</p>" }, context);
+			await store.changeState({ widget: WIDGET, ops: [["s", ["done"], { a1: true }]] }, context);
+			assert.equal(await store.write({ widget: WIDGET, html: "<p>two</p>" }, context), 2);
+			assert.deepEqual(await stateOf(store), { value: { done: { a1: true } }, revision: 1 });
+		});
+		await withStore(async (store) => {
+			assert.deepEqual(await stateOf(store), { value: { done: { a1: true } }, revision: 1 });
+		});
 	});
 });
 

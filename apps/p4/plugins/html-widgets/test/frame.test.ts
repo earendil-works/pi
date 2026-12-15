@@ -5,7 +5,10 @@
 // doesn't have); the route answers the framed HTML under the widget's own CSP (sandboxed with scripts, no same origin,
 // framed only by the Pi's page, and by the Radius shell around it when a relay names one), once per address, 403 for a
 // person without Read and 400 for a malformed address. The bridge says when it listens, runs the code its parent
-// sends (from its parent only) and posts the answer as JSON; `pi.send` posts a value and settles as its parent says.
+// sends (from its parent only) and posts the answer as JSON; `pi.send` posts a value and settles as its parent says;
+// `pi.presence` hands its watchers who has the widget open and sends this frame's value at most every 100 ms, the latest
+// winning, refusing one past 4 KiB of JSON; `pi.state` queues what the widget asks until its module comes, then hands
+// it over.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -25,9 +28,11 @@ import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { RELAY_HEADER, SECRET, SHELL } from "../../../test/plugins/relay-probe/server.ts";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
-import { SEND_MAX, type WidgetId, WidgetKind } from "../contract.ts";
+import { eventually } from "../../../test/until.ts";
+import { PRESENCE_MAX, SEND_MAX, type WidgetId, WidgetKind } from "../contract.ts";
 import { framedPage } from "../frame.ts";
-import { framePath } from "../own.ts";
+import { framePath, STATE_GLOBAL } from "../own.ts";
+import { STATE_SCRIPT } from "../state-bridge.generated.ts";
 
 /** The bridge's script tag's start, as `framedPage` writes it. */
 const BRIDGE = "<script>(() => {";
@@ -91,12 +96,17 @@ describe("the bridge", () => {
 	});
 });
 
-/** The bridge running as a framed widget runs it, in a context of its own, its parent stubbed: what it posts, and a way to post to it. */
+/**
+ * The bridge running as a framed widget runs it, in a context of its own, its parent stubbed and its clock the test's:
+ * what it posts, a way to post to it, and the clock's `advance`, which runs the timers due by then in order.
+ */
 function bridgeIn() {
 	const posted: Record<string, unknown>[] = [];
 	const listeners = new Map<string, (event: object) => void>();
 	const parent = { postMessage: (message: Record<string, unknown>) => posted.push(message) };
 	const script = /<script>([\s\S]*?)<\/script>/.exec(framedPage("<head></head>"))?.[1] ?? "";
+	let now = 1_000_000;
+	const timers: { at: number; run: () => void }[] = [];
 	const widget = createContext({
 		location: { href: "http://127.0.0.1/x/pi.html-widgets/frame/w/p/1?token=t" },
 		parent,
@@ -104,6 +114,8 @@ function bridgeIn() {
 		addEventListener: (type: string, listener: (event: object) => void) => listeners.set(type, listener),
 		document: { readyState: "complete", documentElement: null, body: null },
 		ResizeObserver: class {},
+		Date: { now: () => now },
+		setTimeout: (run: () => void, ms: number) => timers.push({ at: now + ms, run }),
 	});
 	runInContext(script, widget);
 	return {
@@ -111,6 +123,16 @@ function bridgeIn() {
 		widget,
 		/** Posts `data` to the bridge from `source` (its parent unless given). */
 		post: (data: object, source: object = parent) => listeners.get("message")?.({ source, data }),
+		/** Moves the clock on by `ms`, running each timer due by then, the earliest first. */
+		advance: (ms: number) => {
+			now += ms;
+			for (;;) {
+				const due = timers.filter(({ at }) => at <= now).sort((a, b) => a.at - b.at)[0];
+				if (due === undefined) return;
+				timers.splice(timers.indexOf(due), 1);
+				due.run();
+			}
+		},
 	};
 }
 
@@ -153,6 +175,82 @@ describe("the bridge's calls", () => {
 		const long = runInContext(`pi.send("x".repeat(${SEND_MAX}))`, bridge.widget) as Promise<void>;
 		await assert.rejects(long, /at most/);
 		assert.equal(bridge.posted.filter(({ kind }) => kind === "send").length, sends);
+	});
+});
+
+/** The live values the bridge sent (`presence-set`), as JSON text. */
+const presenceSent = (bridge: ReturnType<typeof bridgeIn>) =>
+	bridge.posted.filter(({ kind }) => kind === "presence-set").map(({ json }) => json);
+
+describe("pi.presence", () => {
+	it("sends this frame's value at most every 100 ms, the latest winning; `undefined` as `null`", () => {
+		const bridge = bridgeIn();
+		runInContext("pi.presence.set({ x: 1 })", bridge.widget);
+		assert.deepEqual(presenceSent(bridge), [], "sent by its timer, not in the call");
+		bridge.advance(0);
+		assert.deepEqual(presenceSent(bridge), ['{"x":1}'], "the first at once: none sent before");
+		bridge.advance(20);
+		runInContext("pi.presence.set(2); pi.presence.set(3)", bridge.widget);
+		bridge.advance(79);
+		assert.deepEqual(presenceSent(bridge), ['{"x":1}'], "within 100 ms of the last: held");
+		bridge.advance(1);
+		assert.deepEqual(presenceSent(bridge), ['{"x":1}', "3"], "the latest, once");
+		runInContext("pi.presence.set(undefined)", bridge.widget);
+		bridge.advance(100);
+		assert.deepEqual(presenceSent(bridge), ['{"x":1}', "3", "null"]);
+	});
+
+	it("refuses a value past 4 KiB of JSON at once, sending nothing", () => {
+		const bridge = bridgeIn();
+		assert.throws(() => runInContext(`pi.presence.set("x".repeat(${PRESENCE_MAX}))`, bridge.widget), /at most 4096/);
+		bridge.advance(1_000);
+		assert.deepEqual(presenceSent(bridge), []);
+		runInContext(`pi.presence.set("x".repeat(${PRESENCE_MAX - 2}))`, bridge.widget);
+		bridge.advance(0);
+		assert.equal(presenceSent(bridge).length, 1, "exactly 4096 characters: sent");
+	});
+
+	it("hands its watchers who has the widget open, at once and at each change from its parent; `me` is this frame", () => {
+		const bridge = bridgeIn();
+		const people = [
+			{ frame: "f1", name: "Ann", person: "ann", me: true, since: 1, visible: true, value: null },
+			{ frame: "f2", name: "Bo", person: "bo", me: false, since: 2, visible: false, value: { cursor: [1, 2] } },
+		];
+		runInContext(
+			"globalThis.seen = []; pi.presence.watch((people) => seen.push(people.map((one) => one.frame)))",
+			bridge.widget,
+		);
+		bridge.post({ channel: "pi.html-widgets", kind: "presence", people });
+		// Another window's list changes nothing.
+		bridge.post({ channel: "pi.html-widgets", kind: "presence", people: [] }, {});
+		assert.deepEqual(JSON.parse(runInContext("JSON.stringify(seen)", bridge.widget)), [[], ["f1", "f2"]]);
+		assert.equal(runInContext("pi.presence.me.name", bridge.widget), "Ann");
+		assert.equal(runInContext("pi.presence.people.length", bridge.widget), 2);
+	});
+});
+
+describe("pi.state in the bridge", () => {
+	it("queues the widget's watches and changes until its module comes, then hands them over", async () => {
+		const bridge = bridgeIn();
+		runInContext(
+			"globalThis.seen = []; pi.state.watch((state) => seen.push(JSON.stringify(state))); globalThis.changed = pi.state.change((draft) => { draft.n = 1; });",
+			bridge.widget,
+		);
+		assert.equal(runInContext("pi.state.value", bridge.widget), undefined);
+		bridge.post({ channel: "pi.html-widgets", kind: "state-module", code: STATE_SCRIPT });
+		assert.equal(runInContext(`typeof globalThis.${STATE_GLOBAL}`, bridge.widget), "undefined", "its factory taken");
+		bridge.post({ channel: "pi.html-widgets", kind: "state", value: { m: 0 }, revision: 3 });
+		// The queued change runs once the state loaded: drawn, then posted.
+		await eventually(
+			async () => bridge.posted.find(({ kind }) => kind === "change"),
+			(change) => change !== undefined,
+		);
+		const change = bridge.posted.find(({ kind }) => kind === "change");
+		assert.deepEqual(JSON.parse(JSON.stringify(change?.ops)), [["s", ["n"], 1]]);
+		assert.deepEqual(JSON.parse(runInContext("JSON.stringify(seen)", bridge.widget)), ['{"m":0}', '{"m":0,"n":1}']);
+		bridge.post({ channel: "pi.html-widgets", kind: "changed", id: change?.id, ok: true, revision: 4 });
+		await (runInContext("changed", bridge.widget) as Promise<void>);
+		assert.equal(runInContext("pi.state.pending", bridge.widget), 0);
 	});
 });
 

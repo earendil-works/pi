@@ -197,7 +197,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const checked = checkedOps(ops);
 				// The bound, on what the change makes of the state as it is now: a change landing in between can pass it by
 				// one change's worth at most.
-				checkStateSize(applyDeltaImmutable((await states.get(widget, ctx))?.value ?? {}, checked));
+				checkStateSize(changedValue((await states.get(widget, ctx))?.value ?? {}, checked));
 				const revision = await states.change(
 					widget,
 					(draft) => {
@@ -235,6 +235,18 @@ function checkedOps(ops: readonly unknown[]): readonly DeltaOp[] {
 			if (op[0] === "r") throw new TypeError("a change can't replace the whole state");
 			return op;
 		});
+	} catch (error) {
+		throw stateRefused(error instanceof Error ? error.message : String(error));
+	}
+}
+
+/**
+ * `value` with checked `ops` applied, for the size check; refused, as `applied` refuses, where an op doesn't apply to it
+ * (a path to nothing, a text op on no text, a splice of no array, an index past the end): Delta throws its own errors.
+ */
+function changedValue(value: Record<string, unknown>, ops: readonly DeltaOp[]): unknown {
+	try {
+		return applyDeltaImmutable(value, ops);
 	} catch (error) {
 		throw stateRefused(error instanceof Error ? error.message : String(error));
 	}
