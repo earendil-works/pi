@@ -177,6 +177,17 @@ row and starts each session whose row reports work or a wake (`SessionStart`). O
 through a Selection of `SessionWorkspace` held as the server (the backup's `LiveSessions`, target §9); nothing there
 starts a worker.
 
+### Searching transcripts
+
+`SessionSearch` (proposed `/v1/search`) finds committed message text, not titles. It returns the exact session,
+conversation and entry ids, with a snippet and the session's current name and path. Search checks the Read tick
+from `SessionAccess` before ranking and limiting the matches. It never opens a worker or restores a session.
+
+Access and metadata are read anew on each search and rechecked for the sessions in the final results. The index
+and access store are separate, so the response is not a single snapshot over concurrent writes to both.
+The `/v1/search` contract is proposed under [ERNDL-1634 Session search](https://linear.app/earendil/issue/ERNDL-1634/session-search)
+and pending Mario's decision.
+
 ### The transcript
 
 **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,

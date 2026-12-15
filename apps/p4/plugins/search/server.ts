@@ -7,8 +7,10 @@ import { SessionRemoved } from "@earendil-works/p4/v1/server/sessions";
 import { SearchDatabase } from "./database.ts";
 import { SearchIndex } from "./own.server.ts";
 import { SearchFeed } from "./own.ts";
+import { serveSessionSearch } from "./session-search.ts";
 
 export default defineFacet((host, self) => {
+	serveSessionSearch(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(SearchIndex, {})).remove({ session }, ctx);
 	});
@@ -56,6 +58,8 @@ export default defineFacet((host, self) => {
 					return null;
 				},
 				matches: async (query) => database.value.matches(query),
+				matchingSessions: async ({ query }) => database.value.matchingSessions(query),
+				visibleMatches: async (query) => database.value.visibleMatches(query),
 			};
 		},
 		// Feed calls already have spans; don't add a second method span for each indexed batch.

@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { invalid, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import type { Batch, Candidate, MatchQuery, Trim } from "./own.server.ts";
+import type { Batch, Candidate, MatchQuery, Trim, VisibleMatchQuery } from "./own.server.ts";
 import type { Bookmark } from "./own.ts";
 
 type OpenPhase = "startup" | "running";
@@ -96,6 +96,26 @@ export class SearchDatabase {
 		if (match === undefined) return [];
 		const rows = this.#database.prepare(`${MATCH_FIELDS} ${MATCH_ORDER} LIMIT ? OFFSET ?`).all(match, limit, offset);
 		// The private, versioned schema only accepts the strict message columns written by index(); SQLite adds the snippet.
+		return rows as unknown as Candidate[];
+	}
+
+	/** Finds each matching session once. No ranks or message text cross back into the server here. */
+	matchingSessions(query: string): SessionId[] {
+		const match = matchExpression(query);
+		if (match === undefined) return [];
+		const rows = this.#database.prepare(`SELECT DISTINCT m.session ${MATCH_FILTER}`).all(match);
+		// The private schema accepts only session ids from schema-checked message batches.
+		return rows.map(({ session }) => session as SessionId);
+	}
+
+	/** Ranks the current matches in authorized sessions, so a denied hit never takes a spot in the result. */
+	visibleMatches({ query, sessions, limit }: VisibleMatchQuery): Candidate[] {
+		const match = matchExpression(query);
+		if (match === undefined || sessions.length === 0) return [];
+		const rows = this.#database
+			.prepare(`${MATCH_FIELDS} AND m.session IN (SELECT value FROM json_each(?)) ${MATCH_ORDER} LIMIT ?`)
+			.all(match, JSON.stringify(sessions), limit);
+		// As in matches(), all columns come from the strict schema plus SQLite's snippet.
 		return rows as unknown as Candidate[];
 	}
 
