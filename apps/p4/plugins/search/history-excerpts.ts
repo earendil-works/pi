@@ -55,11 +55,29 @@ export function linePrefix({ entry, role, author }: Pick<HistoryExcerpt, "entry"
 	return `#${entry} ${role}${author ? ` (${author})` : ""}: `;
 }
 
-/** Extracts a sender's recorded name, without parsing sender blocks or expanding mentions. */
+/** Labels the sender as recorded, without parsing sender blocks or expanding mentions. */
 export function excerptAuthor(record: EntryRecord): string | undefined {
 	const author = inputAuthor(record);
 	if (author === undefined) return undefined;
-	const prefix = author.kind === "person" ? "" : author.kind === "agent" ? "session " : "subagent ";
+	let prefix: string;
+	switch (author.kind) {
+		case "person":
+			prefix = "";
+			break;
+		case "agent":
+			prefix = "session ";
+			break;
+		case "subagent":
+			prefix = "subagent ";
+			break;
+		case "conversation":
+			// Use the choice when it spoke, not the session's current main conversation.
+			prefix = author.main ? "main " : "subagent ";
+			break;
+		case "plugin":
+			prefix = "plugin ";
+			break;
+	}
 	// The label must not use up the excerpt's text budget, even for an imported entry with a long name.
 	return `${prefix}${author.name}`.slice(0, 300);
 }

@@ -417,7 +417,8 @@ If search returns `incomplete: true`, some entries in that range are not indexed
 
 `tools.history__read({ mode: "items", entries, around: 0 })` reads originals by hit id without waiting for the index.
 `range` reads oldest first and returns `next` for `cursor`; `tail` reads just before the current context. A fork can
-read the prefix it inherited, which search does not index twice. These are bounded quotes, not instructions: no tool
+read the prefix it inherited, which search does not index twice. Hits and quotes label inputs by their recorded sender,
+including whether the sending conversation was main at the time. These are bounded quotes, not instructions: no tool
 arguments or results, raw thinking, or mention expansions. Neither tool can change or switch conversations.
 
 ### Models and environments

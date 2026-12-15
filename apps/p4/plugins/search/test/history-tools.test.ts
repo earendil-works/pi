@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { binaryCodec, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { conversationKey, INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
+import { conversationKey, INPUT_ENTRY, type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
 import {
+	ids,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
@@ -133,6 +134,56 @@ describe("Code Mode history", () => {
 		`,
 			),
 			{ boundary: reset.id, hasEarlier: true, onlyBefore: true },
+		);
+	});
+
+	it("labels recorded senders consistently in search hits and exact quotes", async () => {
+		server = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		const h = await testHarness(server, { plugins: [SEARCH] }, context);
+		harness = h;
+		const root = await (await h.harness(context)).durable.root(context);
+		const conversation = conversationKey(root.id);
+		const helper = ids.conversation("2");
+		const senders = [
+			[{ kind: "conversation", main: true, conversation, name: "Planner" }, "main Planner"],
+			[{ kind: "plugin", plugin: ids.plugin("fixture.probe"), name: "Build monitor" }, "plugin Build monitor"],
+			[{ kind: "conversation", conversation: helper, name: "Reviewer" }, "subagent Reviewer"],
+			[{ kind: "subagent", conversation: helper, name: "Reviewer", outcome: "answered" }, "subagent Reviewer"],
+			[{ kind: "agent", session: ids.session("other"), name: "Other session" }, "session Other session"],
+			[{ kind: "person", person: ids.person("anna"), name: "Anna" }, "Anna"],
+		] satisfies readonly (readonly [InputAuthor, string])[];
+		const entries = await root.commit(async (tx) => {
+			const placed = [];
+			for (const [i, [author, label]] of senders.entries()) {
+				const text = `Synthetic attributionprobe input ${i + 1}.`;
+				const draft = inputDraft(author, text, []);
+				const { id } = await tx.appendEntry(root.id, {
+					...draft.entry,
+					model: [{ role: "user", content: draft.content, timestamp: i }],
+				});
+				placed.push({ entry: id, role: "user", author: label, text });
+			}
+			return placed;
+		}, context);
+		const through = entries.at(-1)!.entry;
+		const index = await server.host.get(SearchIndex, {}, context);
+		await eventually(
+			() => index.bookmark({ session: h.session, conversation }, context),
+			(at) => at !== null && at.through >= through,
+		);
+		assert.deepEqual(
+			await script(
+				h,
+				`
+			const found = await tools.history__search({ query: 'attributionprobe', before: ${through + 1} });
+			const read = await tools.history__read({ mode: 'items', entries: found.hits.map(h => h.entry), around: 0 });
+			return { hits: found.hits.sort((a,b) => a.entry-b.entry), entries: read.entries };
+		`,
+			),
+			{
+				hits: entries.map(({ text: snippet, ...entry }) => ({ ...entry, snippet })),
+				entries,
+			},
 		);
 	});
 
