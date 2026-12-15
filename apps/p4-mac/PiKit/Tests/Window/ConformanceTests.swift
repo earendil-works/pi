@@ -142,8 +142,8 @@ import Testing
 	// MARK: - The window
 
 	/// The window's table with the app's bridge, as the window model runs them, without a window or a page: each
-	/// transition has the outbox speak as the state says, and each effect goes through the outbox, the event it returns
-	/// taken at once.
+	/// transition has the outbox speak as the state says, and each `hello` goes through the outbox, its `said` or
+	/// `delivered` taken at once.
 	@MainActor private final class Window {
 		/// The window's table.
 		private(set) var machine: WindowMachine
@@ -157,7 +157,7 @@ import Testing
 		/// The window in `machine`, not measured yet.
 		init(_ machine: WindowMachine) {
 			self.machine = machine
-			outbox.speak(as: machine.state)
+			if !machine.state.speaksBridge { _ = outbox.fallSilent() }
 		}
 
 		/// Gives the outbox the window's values, if it had none: the first carry no number.
@@ -170,11 +170,16 @@ import Testing
 		/// Takes `event` as the window model does; the effects the table asked for it, not those of the events after it.
 		@discardableResult func take(_ event: WindowState.Event) -> [WindowState.Effect] {
 			let effects = machine.take(event)
-			outbox.speak(as: machine.state)
+			if machine.state.speaksBridge {
+				outbox.speak()
+			} else if outbox.fallSilent() {
+				_ = machine.take(.delivered)
+			}
 			for effect in effects {
-				guard let next = outbox.execute(effect) else { continue }
-				if case .said(let hello) = next { hellos.append(hello) }
-				take(next)
+				guard case .hello = effect else { continue }
+				let hello = outbox.sendHello()
+				if let hello { hellos.append(hello) }
+				take(hello.map { .said(hello: $0) } ?? .delivered)
 			}
 			return effects
 		}

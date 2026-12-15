@@ -411,6 +411,9 @@ final class PiWindowModel: SignInGroup.Member {
 		let before = state
 		var next = machine
 		let effects = next.take(event)
+		// Within this transition: a `hello` on its way as the bridge falls silent can no longer fail, and is delivered
+		// (which leads to no effect), before anything follows the state.
+		if followBridge(next.state) { _ = next.take(.delivered) }
 		// Each new state in the system log (Logger+Pi.swift), its debug line public: what AppTests' LaunchTests times,
 		// and what whoever develops the app reads
 		// (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
@@ -452,8 +455,10 @@ final class PiWindowModel: SignInGroup.Member {
 				// With no run going on (the window gone, its model still held) a load waits for the next run (Astra,
 				// review round 53); a sign-in's starts over then anyway.
 				if pending == nil { deferredLoad = effect } else { start(effect) }
-			// `said`, or `delivered` for one the app did not say: it leaves no retry asking.
-			case .hello: if let next = bridge.outbox.execute(effect) { apply(next) }
+			// `said` with its number, or `delivered` for one the app did not say (silent, or not measured yet: the
+			// route loads only then, and a `hello` owed meanwhile goes then): nothing said can fail, and a retry
+			// waiting for it would otherwise keep asking.
+			case .hello: apply(bridge.outbox.sendHello().map { .said(hello: $0) } ?? .delivered)
 			case .giveAgain: drag?.giveAgain()
 			case .wait:
 				waits += 1
@@ -623,12 +628,22 @@ final class PiWindowModel: SignInGroup.Member {
 		_ = page.load(item)
 	}
 
-	/// Has the bridge, the dialogs and the navigation decider trust what the state names, and nothing else.
+	/// Has the bridge trust what `state` names, and nothing else, and speak while `state` does (silent while shown
+	/// anyway and while signed out): whether a `hello` was on its way as it fell silent.
+	///
+	/// The bridge's origin is set here only (HostBridge.swift reads it), and only when it changes: each setting is a
+	/// sign-in anew, which drops the bridge's messages on their way.
+	private func followBridge(_ state: WindowState) -> Bool {
+		let trusted = state.trustedOrigin.flatMap(Origin.init)
+		if bridge.outbox.origin != trusted { bridge.outbox.origin = trusted }
+		guard state.speaksBridge else { return bridge.outbox.fallSilent() }
+		bridge.outbox.speak()
+		return false
+	}
+
+	/// Has the dialogs and the navigation decider trust what the state names, and nothing else.
 	private func trust() {
 		let trusted = state.trustedOrigin
-		// Set only when it changes: each setting drops the bridge's messages on their way (a sign-in anew).
-		if bridge.origin != trusted { bridge.origin = trusted }
-		bridge.outbox.speak(as: state)
 		if dialogs.origin != trusted { dialogs.origin = trusted }
 		navigation.allowed = state.navigations
 	}

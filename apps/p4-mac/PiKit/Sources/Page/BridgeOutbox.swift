@@ -1,14 +1,14 @@
 // The app's messages to the page (ERNDL-1474; the wire format: HostBridgeWire.swift), numbered and in order, over the
 // page that runs their scripts (HostBridge.swift gives WebKit's). A message carrying values reads the window's latest
 // as it runs, so values that change faster than the page runs scripts (each frame of a live resize) go out once, not
-// as a queue of stale ones the page would work through after the window stopped. The page says `hello` as its bridge starts and the
-// app answers with its own (`sendHello()`), also after each commit; when to uncover is the window's state's
-// (WindowState.swift). Each message is a script run in the page, one after the other in the order sent: a pointer given
+// as a queue of stale ones the page would work through after the window stopped. The page says `hello` as its bridge
+// starts and the app answers with its own (`sendHello()`), also after each commit; when to uncover is the window's
+// state's (WindowState.swift). Each message is a script run in the page, one after the other in the order sent: a pointer given
 // again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello` (ERNDL-1474,
 // section 4, the host's rule 4).
 //
-// The window's table drives the outbox through two members: after each transition the app speaks as the state says
-// (`speak(as:)`), then each effect goes out through `execute(_:)`, which gives the table the event that follows it.
+// The window's model (PiWindowModel.swift) drives the outbox as its table says: the Pi's origin it trusts, whether it speaks,
+// and the app's `hello`, whose number it gives the table.
 
 import CoreGraphics
 
@@ -29,7 +29,7 @@ final class BridgeOutbox {
 
 	/// How a script the app sent the page ended.
 	enum ScriptOutcome: Equatable {
-		/// The app's latest `hello` ran in the page, or can no longer fail: the app fell silent with it on its way.
+		/// The app's latest `hello` ran in the page.
 		case delivered
 		/// The script failed: its document went away under it, its process ended, or the page broke what it uses.
 		case failed
@@ -52,27 +52,11 @@ final class BridgeOutbox {
 	}
 	/// How each script the app sent ended (D1): the run of the latest `hello`, and the failure of one sent since it.
 	///
-	/// None of a sign-in before.
+	/// None of a sign-in before, nor of a `hello` on its way as the app fell silent (`fallSilent()` tells that one).
 	var onScript: ((ScriptOutcome) -> Void)?
 	/// Whether the app speaks the bridge: messages sent while it does not are dropped, and so are those still waiting
-	/// to go out as it falls silent.
-	///
-	/// The latest `hello` on its way then can no longer fail: it is reported `delivered` at once, its own outcome
-	/// dropped: a retry waiting for it would otherwise keep asking.
-	var isSpeaking = true {
-		didSet {
-			// Falling silent, not every assignment (the window sets it at each event).
-			guard oldValue, !isSpeaking else { return }
-			connectionGeneration += 1
-			nextPointer = nil
-			nextOver = nil
-			waitingValues = nil
-			if isHelloInFlight {
-				isHelloInFlight = false
-				onScript?(.delivered)
-			}
-		}
-	}
+	/// to go out as it falls silent (`fallSilent()`).
+	private(set) var isSpeaking = true
 	/// The number of the values sent last: it grows with each, never starting again, also not at a sign-in, so a number
 	/// of the document before never counts for the next.
 	private(set) var sequence = 0
@@ -123,6 +107,28 @@ final class BridgeOutbox {
 			case .plain(let message): message
 			}
 		}
+	}
+
+	/// Speaks the bridge again: messages go out from now on.
+	func speak() {
+		isSpeaking = true
+	}
+
+	/// Falls silent: messages sent from now on, and those still waiting to go out, are dropped.
+	///
+	/// The latest `hello` on its way then can no longer fail: its outcome is dropped, and the caller takes it as
+	/// delivered (a retry waiting for it would otherwise keep asking).
+	///
+	/// - Returns: Whether the latest `hello` was still on its way; false when the app was silent already.
+	func fallSilent() -> Bool {
+		guard isSpeaking else { return false }
+		isSpeaking = false
+		connectionGeneration += 1
+		nextPointer = nil
+		nextOver = nil
+		waitingValues = nil
+		defer { isHelloInFlight = false }
+		return isHelloInFlight
 	}
 
 	/// Takes the window's values: the first are kept for the next `hello`, which carries them (no document has heard
@@ -283,36 +289,5 @@ final class BridgeOutbox {
 			}
 			done?()
 		}
-	}
-}
-
-// MARK: - The window's table
-
-extension BridgeOutbox {
-	/// Speaks the bridge while the window's state does: silent while shown anyway and while signed out.
-	///
-	/// Call it after each transition of the table, before running its effects (`execute(_:)`): they go out, or not, as
-	/// the state they lead to says.
-	///
-	/// - Parameter state: The state the table moved to.
-	func speak(as state: WindowState) {
-		isSpeaking = state.speaksBridge
-	}
-
-	/// Does the bridge's part of an effect of the window's table: the app's `hello` for `hello`.
-	///
-	/// Apply the event it returns to the table before the next effect: `said` gives the table the number the page's
-	/// `ready` answers.
-	///
-	/// - Parameters:
-	///   - effect: The effect the table asked for.
-	///   - isolation: The caller's actor, on which the script's run comes back.
-	/// - Returns: The table's event that follows: `said` with the `hello`'s number, or `delivered` for one the app did
-	///   not say (silent, or not measured yet: the route loads only then, and a `hello` owed meanwhile goes then), as
-	///   nothing said can fail and a retry waiting for it would otherwise keep asking; none for an effect that is not
-	///   the bridge's.
-	func execute(_ effect: WindowState.Effect, isolation: isolated any Actor = #isolation) -> WindowState.Event? {
-		guard case .hello = effect else { return nil }
-		return sendHello(isolation: isolation).map { .said(hello: $0) } ?? .delivered
 	}
 }

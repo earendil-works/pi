@@ -14,15 +14,11 @@ final class HostBridge {
 	static let handler = "piHost"
 
 	/// The app's messages to the page: give it the page (`outbox.page`) once it exists.
+	///
+	/// Its origin, which the window's model sets, is the Pi's page: messages from any other origin are dropped, and none
+	/// go to a document on another.
 	let outbox = BridgeOutbox()
 	private let receiver = Receiver()
-	/// The Pi's page: messages from any other origin are dropped, and none go to a document on another.
-	///
-	/// None before the app connected. Each setting is a sign-in anew for the outbox: its messages waiting to go out
-	/// go nowhere.
-	var origin: URL? {
-		didSet { outbox.origin = origin.flatMap(Origin.init) }
-	}
 	/// The page's messages, from the main frame on the Pi's origin only.
 	var onMessage: ((PageMessage) -> Void)?
 
