@@ -4,7 +4,7 @@
 
 import type { Address } from "../../contracts/index.ts";
 import { ChordError, type FailureCause, isChordError } from "../../data/index.ts";
-import { chordErrorFromJson } from "../../data/internal.ts";
+import { chordErrorFromJson, thrownMessage } from "../../data/internal.ts";
 import type { ReloadReport } from "../../host/index.ts";
 import type { JsonValue } from "../../json.ts";
 import type { LoadedScript } from "../../surfaces/loaded.ts";
@@ -77,7 +77,7 @@ export function crossed(error: unknown): CrossedError {
 			...(error.reason === undefined ? {} : { reason: error.reason }),
 		};
 	}
-	return { message: error instanceof Error ? error.message : String(error) };
+	return { message: thrownMessage(error) };
 }
 
 /** A crossed error as an error again: a ChordError when its code is one, an `Error` otherwise. */

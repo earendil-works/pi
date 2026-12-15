@@ -18,6 +18,8 @@ describe("errors", () => {
 		expect(crossed(chord)).toEqual({ message: "gone", code: "unavailable" });
 		expect(crossed(new Error("plain"))).toEqual({ message: "plain" });
 		expect(crossed("text")).toEqual({ message: "text" });
+		// What plugin code may throw: a value that can't be shown crosses by its type, never throwing here.
+		expect(crossed(Object.create(null))).toEqual({ message: "[an unprintable object]" });
 		const back = uncrossed({ message: "gone", code: "released", reason: "closed" });
 		expect(isChordError(back, "released") && back.reason).toBe("closed");
 		expect(uncrossed({ message: "odd", code: "no-such-code" })).toMatchObject({ message: "odd" });

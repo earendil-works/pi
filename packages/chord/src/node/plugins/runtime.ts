@@ -9,6 +9,7 @@
 import { setFlagsFromString } from "node:v8";
 import type { Context } from "../../context/index.ts";
 import type { Principal } from "../../data/index.ts";
+import { thrownMessage } from "../../data/internal.ts";
 import type { Host, LoadReport, PluginFacet, PluginFailure, ReloadReport } from "../../host/index.ts";
 import { LoadedFacets, type LoadedScript, type Prepared, type SetEntry } from "../../surfaces/loaded.ts";
 import type { BuiltFacet } from "./build.ts";
@@ -38,9 +39,7 @@ export class PluginError extends Error {
 		problems: readonly DiscoveryProblem[] = [],
 	) {
 		const named = [
-			...required.map(
-				({ plugin, error }) => `"${plugin}": ${error instanceof Error ? error.message : String(error)}`,
-			),
+			...required.map(({ plugin, error }) => `"${plugin}": ${thrownMessage(error)}`),
 			...problems.map(({ path, error }) => `${path}: ${error}`),
 		];
 		super(`required plugin failed at load: ${named.join("; ")}`);
