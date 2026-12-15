@@ -2,9 +2,10 @@
 // (`test/plugins/hooks-probe/identity.tsx`): every hook `/v1/web` and the built-in page contracts export
 // (`test/web-hooks.ts`) has a fixture there or an exemption here naming why; each fixture's answer is the same object
 // over five re-renders that change nothing, on a target page, an app page, with a list's rows ready (a Selection's and
-// a thing held as an interface too), with holds denied, and for the machine's owner with the pickers, the "all" lists
-// and a session's hooks ready; and the pattern that loops on an unstable answer (a value memoized on it, reflected into a parent's state by
-// an effect) reflects nothing on a re-render. A real change giving the next answer: `hook-fresh.test.ts`.
+// a thing held as an interface too), with holds denied, and for the machine's owner with the pickers, the "all" lists,
+// a person's roles, Private's preview and a session's hooks ready; and the pattern that loops on an unstable answer (a
+// value memoized on it, reflected into a parent's state by an effect) reflects nothing on a re-render. A real change
+// giving the next answer: `hook-fresh.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -212,6 +213,8 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 				useSessionAgent: "ready",
 				useMainConversation: "ready",
 				useConversationLocation: "ready",
+				usePersonRoles: "ready",
+				usePrivatePreview: "ready",
 				useMe: "person",
 			},
 		);

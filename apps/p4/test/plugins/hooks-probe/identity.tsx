@@ -13,6 +13,8 @@
 import {
 	BACKGROUND_CONTEXT,
 	type IdOf,
+	type LinkRow,
+	type PersonId,
 	type SessionId,
 	type ThingId,
 	Workspace,
@@ -72,13 +74,17 @@ import {
 	useDrawingApp,
 	useDrawnPage,
 	useHostedView,
+	useInviteLink,
 	useInviteLinks,
 	useMove,
+	useMoveRead,
 	useOpensWith,
 	useOpenThing,
 	usePageStep,
+	usePersonRoles,
 	usePicker,
 	usePlaceAt,
+	usePrivatePreview,
 	useRoute,
 	useThingFaces,
 	useViewChoices,
@@ -181,6 +187,12 @@ const FIRST = 0;
 const CODE = "export const a = 1;";
 const SHOWN = { from: 0, to: 64 } as const;
 
+/** A made-up invite link's id: the link's hold answers as for any link the reader may not see, the same each render. */
+const NO_LINK = "none" as LinkRow["invite"];
+
+/** A made-up person, for `usePersonRoles` before the reader is known. */
+const NO_PERSON = "none" as PersonId;
+
 /** What the workspace fixtures read. */
 const INFO = ["info"] as const;
 
@@ -210,6 +222,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useHost: () => useHost(),
 	useHostedRoute: () => useHostedRoute(undefined, NO_PIECE, onPiece),
 	useHostedView: () => useHostedView(),
+	useInviteLink: ({ w }) => useInviteLink(w, NO_LINK),
 	useInviteLinks: ({ w }) => useInviteLinks(w),
 	useKindGrouping: () => useKindGrouping(),
 	useKindIcon: () => useKindIcon(),
@@ -225,6 +238,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMessages: () => useMessages(messages),
 	useModelNotice: () => useModelNotice(undefined, undefined),
 	useMove: ({ moved }) => useMove(moved),
+	useMoveRead: ({ moved, w }) => useMoveRead(moved, w),
 	useNames: () => useNames(),
 	useNarrowViewport: () => useNarrowViewport(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),
@@ -244,10 +258,16 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 		const me = useMe();
 		return usePerson(me?.kind === "person" ? me.person : undefined, NO_READ);
 	},
+	usePersonRoles: () => {
+		const me = useMe();
+		// Before the reader is known, a made-up person's (the hold changes once, before the rounds count).
+		return usePersonRoles(me?.kind === "person" ? me.person : NO_PERSON);
+	},
 	usePicker: ({ w }) => usePicker(w, { purpose: "people" }),
 	usePlaceAt: () => usePlaceAt(),
 	usePopup: () => usePopup(),
 	usePreference: () => usePreference(Flag),
+	usePrivatePreview: ({ w }) => usePrivatePreview(w),
 	useRegistry: () => useRegistry(PageConnection),
 	useRolePlaces: ({ w }) => useRolePlaces(w, {}),
 	useRoute: () => useRoute(),
