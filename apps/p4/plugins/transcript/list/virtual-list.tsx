@@ -7,9 +7,13 @@
 //
 // While the turn goes on, the end holds its measured room below the rows, so a row replaced by a shorter one moves
 // nothing below; an estimate never holds room (the rows above the band, never drawn, are estimated anew as the
-// estimator learns), and rows removed with none arriving give their room back. Once the turn is over the room closes as
-// a disclosure does (Max's Ticker spec). The room's height has one writer, outside React: the commit, and the observer
-// between commits (a render React made from a newer state could otherwise leave the observer's height in the DOM).
+// estimator learns), and rows removed with none arriving give their room back. A row measured anew at another width
+// than its last measurement (a pane resized, a side view opened or closed beside the list, a conversation shown again
+// in another pane) wrapped anew, which replaces no row by a shorter one: the held room moves with its height, so the
+// room as drawn stays, whatever order the rows are measured in (a drawn row at once, one scrolled into view later).
+// Once the turn is over the room closes as a disclosure does (Max's Ticker spec). The room's height has one writer,
+// outside React: the commit, and the observer between commits (a render React made from a newer state could otherwise
+// leave the observer's height in the DOM).
 //
 // Content changing above the reader keeps the first visible row in place: the browser's `overflow-anchor` (the spacers
 // are never anchors), else by hand (Safari): a transform of the rows while a finger is down or a fling runs, written to
@@ -25,6 +29,7 @@ import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import column from "../column.module.css";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
+import type { Measured } from "./heights.ts";
 import { Layout } from "./layout.ts";
 import styles from "./virtual-list.module.css";
 
@@ -43,8 +48,8 @@ type Reveal = {
 
 export type VirtualListProps<R extends { readonly key: string }> = {
 	readonly rows: readonly R[];
-	/** The conversation's kept heights (measured rows, by key), written as rows are measured. */
-	readonly heights: Map<string, number>;
+	/** The conversation's kept heights (measured rows, by key, with their width), written as rows are measured. */
+	readonly heights: Map<string, Measured>;
 	/** A row's height before it is measured. */
 	readonly estimate: (row: R) => number;
 	/** A row was measured. */
@@ -212,15 +217,18 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		}
 	}, []);
 
-	/** Row `row` is `height` high: kept, and in the layout; whether its height there changed. */
-	const take = useCallback((row: HTMLElement, height: number) => {
+	/** Row `row` is `height` high at `width` wide: kept, and in the layout; whether its height there changed. */
+	const take = useCallback((row: HTMLElement, height: number, width: number) => {
 		const current = layoutRef.current;
-		const { rows: shown, heights: kept, measured } = latest.current;
+		const { rows: shown, heights: kept, measured, holding } = latest.current;
 		const key = row.dataset.scrollAnchor!;
 		const index = current.indexOf(key);
 		if (index === undefined) return false;
-		kept.set(key, height);
-		if (!current.setHeight(index, height)) return false;
+		kept.set(key, { height, width });
+		// Wrapped anew at another width: the held room moves with the row (see the file's head).
+		const was = current.widthAt(index);
+		if (holding && was !== undefined && was !== width) state.current.held += height - current.height(index);
+		if (!current.setHeight(index, height, width)) return false;
 		measured(shown[index]!, height);
 		return true;
 	}, []);
@@ -361,7 +369,10 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (content.current !== null) s.origin = Number.parseFloat(getComputedStyle(content.current).paddingBlockStart);
 		let changed = false;
 		if (element.clientHeight > 0) {
-			for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;
+			for (const row of s.entered) {
+				const box = row.getBoundingClientRect();
+				if (take(row, box.height, box.width)) changed = true;
+			}
 		}
 		s.entered.clear();
 		if (changed) redraw((n) => n + 1);
@@ -403,11 +414,14 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 					changed = true;
 					continue;
 				}
-				if (take(row, entry.borderBoxSize[0]?.blockSize ?? row.offsetHeight)) changed = true;
+				// One box: a row is never fragmented. Its sizes are the layout's, as the commit's `getBoundingClientRect`
+				// reads them, so a width compares equal across the two.
+				const box = entry.borderBoxSize[0]!;
+				if (take(row, box.blockSize, box.inlineSize)) changed = true;
 			}
 			// While the agent writes, the end keeps the most room the rows had, as measured: an estimate never counts (a
 			// new row's estimate held would stay as empty room below it once it measured shorter, and the rows above the
-			// band are estimated anew as the estimator learns).
+			// band are estimated anew as the estimator learns). A row wrapped anew at another width moved it (`take`).
 			if (latest.current.holding) s.held = Math.max(s.held, layoutRef.current.measuredTotal);
 			if (!changed) return;
 			// Follow the end (or keep the anchor) and place the rows now, before this frame paints: a redraw renders in a

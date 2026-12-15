@@ -1,7 +1,11 @@
 // The list's layout (pure, no DOM): each row's height and offset from the top, in a `Float64Array`.
 // Built again when the rows change (one pass), kept when only heights change (the offsets after the row update in
 // place); the rows overlapping a band of pixels are found by binary search. It tells measured heights from estimates:
-// the measured ones' sum is kept as heights change, for the end's held room, which an estimate never holds.
+// the measured ones' sum is kept as heights change, for the end's held room, which an estimate never holds. A measured
+// height keeps the rows' width it was measured at: a row measured anew at another width wrapped anew, which the held
+// room follows (`virtual-list.tsx`).
+
+import type { Measured } from "./heights.ts";
 
 /** Where each row sits: its key, height and offset; the total height. */
 export class Layout {
@@ -11,6 +15,8 @@ export class Layout {
 	readonly #offsets: Float64Array;
 	/** 1 where a row's height was measured, 0 where it is an estimate. */
 	readonly #measured: Uint8Array;
+	/** The rows' width each measured height was measured at. */
+	readonly #widths: Float64Array;
 	readonly #index = new Map<string, number>();
 	readonly #aliases = new Map<string, number | undefined>();
 	/** The first row whose offset is stale (heights changed before it); `length + 1` when none is. */
@@ -21,7 +27,7 @@ export class Layout {
 	/** The layout of rows `keys`, with measured heights kept by primary key or a unique alias. */
 	constructor(
 		keys: readonly string[],
-		measured: ReadonlyMap<string, number>,
+		measured: ReadonlyMap<string, Measured>,
 		estimate: (index: number) => number,
 		aliasAt?: (index: number) => string | undefined,
 	) {
@@ -29,6 +35,7 @@ export class Layout {
 		this.#heights = new Float64Array(keys.length);
 		this.#offsets = new Float64Array(keys.length + 1);
 		this.#measured = new Uint8Array(keys.length);
+		this.#widths = new Float64Array(keys.length);
 		for (let i = 0; i < keys.length; i++) {
 			this.#index.set(keys[i]!, i);
 			const alias = aliasAt?.(i);
@@ -41,9 +48,10 @@ export class Layout {
 				(alias !== undefined && this.indexOf(alias) === i ? measured.get(alias) : undefined);
 			if (kept === undefined) this.#heights[i] = estimate(i);
 			else {
-				this.#heights[i] = kept;
+				this.#heights[i] = kept.height;
+				this.#widths[i] = kept.width;
 				this.#measured[i] = 1;
-				this.#measuredTotal += kept;
+				this.#measuredTotal += kept.height;
 			}
 			this.#offsets[i + 1] = this.#offsets[i]! + this.#heights[i]!;
 		}
@@ -81,12 +89,21 @@ export class Layout {
 		return this.#heights[index]!;
 	}
 
-	/** Row `index` measured `height` high; whether that changed the layout (its height, or an estimate measured). */
-	setHeight(index: number, height: number): boolean {
+	/** The rows' width row `index`'s height was measured at; undefined while it is an estimate. */
+	widthAt(index: number): number | undefined {
+		return this.#measured[index] === 1 ? this.#widths[index] : undefined;
+	}
+
+	/**
+	 * Row `index` measured `height` high at rows `width` wide; whether that changed the layout (its height, or an
+	 * estimate measured).
+	 */
+	setHeight(index: number, height: number, width: number): boolean {
 		const before = this.#heights[index]!;
 		const estimated = this.#measured[index] === 0;
 		this.#measuredTotal += estimated ? height : height - before;
 		this.#measured[index] = 1;
+		this.#widths[index] = width;
 		if (before === height) return estimated;
 		this.#heights[index] = height;
 		this.#stale = Math.min(this.#stale, index + 1);

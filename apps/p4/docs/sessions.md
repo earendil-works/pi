@@ -332,12 +332,14 @@ on where it was; texts there as the transcript opened (`openedTexts`) start from
 handle: it shows at once. Reduced motion is Elanor's: nothing while it streams, then whole. An answer's foot waits for
 its last letter. Until the agent is done and the last letter on screen shows (`Reveals.anyWriting`), the turn goes on:
 the list's `holding` keeps its end's measured room (`[data-transcript-room]`, below the rows), so a shorter thought
-after a longer one, or the thought going as the answer comes, moves nothing below; once over, the room closes in
-`movement.disclosure`'s time, the end coming down with it. A turn's answer with nothing before it (`alone`, the key of
-the line it replaces: `tailRows`, `inPlaceOf` in `committedRows`) stands where its "Working…" line waited, at least
-its 40 px with its first line in their middle; arriving while that line was on screen it fades in over a copy of the
-line fading out (`in-place.ts`, `WaitingLines`: the line shows itself there, the answer copies its element as it
-mounts).
+after a longer one, or the thought going as the answer comes, moves nothing below; a width change (a pane resized, a
+side view opened or closed beside the list) wraps the rows anew, which holds no room: each kept height carries the
+width it was measured at, and a row measured anew at another width moves the held room with its height, so the room as
+drawn stays (`list/virtual-list.tsx`, `list/heights.ts`); once over, the room closes in `movement.disclosure`'s time,
+the end coming down with it. A turn's answer with nothing before it (`alone`, the key of the line it replaces:
+`tailRows`, `inPlaceOf` in `committedRows`) stands where its "Working…" line waited, at least its 40 px with its first
+line in their middle; arriving while that line was on screen it fades in over a copy of the line fading out
+(`in-place.ts`, `WaitingLines`: the line shows itself there, the answer copies its element as it mounts).
 
 **The list** (`list/virtual-list.tsx`, Max's [Transcript](https://radius.earendil.com/artifact/01m987bf1afxj88zqbbexn6k25)
 spec): a fade at its top (rows scrolling up fade out under it; the column starts its height lower), its rows 16px

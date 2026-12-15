@@ -79,10 +79,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row is measured in the commit that draws it, before the rows are placed again",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;",
+		find: "if (take(row, box.height, box.width)) changed = true;",
 		replace: "",
 		tests: PAGE,
 		fails: "the top reached",
+	},
+	{
+		rule: "a row measured anew at another width moves the end's held room with its height",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "if (holding && was !== undefined && was !== width) state.current.held += height - current.height(index);",
+		replace: "",
+		tests: PAGE,
+		fails: "no room once wide again",
 	},
 	{
 		rule: "only the reader's own input stops following the end",
