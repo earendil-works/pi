@@ -51,7 +51,7 @@ function watcherOf(roots: readonly PluginRoot[], base: readonly string[] = []) {
 	};
 	/**
 	 * A build of `name`'s `kind` facet that reads `files` (now, or as `read` gives their bytes) and copies `copied`:
-	 * `building` before, `built` after, as `#buildOne` does.
+	 * `building` before, `built` after, as `#buildOne` does (again when `built` asks for it).
 	 */
 	const build = async (
 		name: string,
@@ -60,23 +60,26 @@ function watcherOf(roots: readonly PluginRoot[], base: readonly string[] = []) {
 		options: { copied?: readonly string[]; links?: readonly string[]; read?: () => Promise<void> } = {},
 	): Promise<BuiltFacet> => {
 		const at = await plugin(name);
-		const start = await watcher.building(at, context);
-		await options.read?.();
-		const inputs = await Promise.all(files.map(async (file) => ({ file, hash: contentHash(await readFile(file)) })));
-		const built: BuiltFacet = {
-			kind: "script",
-			plugin: name,
-			facet: kind,
-			source: "",
-			digest: "",
-			inputs,
-			copied: options.copied ?? [],
-			tops: [],
-			links: options.links ?? [],
-			assets: [],
-		};
-		await watcher.built(at, built, start, context);
-		return built;
+		for (;;) {
+			const start = await watcher.building(at, context);
+			await options.read?.();
+			const inputs = await Promise.all(
+				files.map(async (file) => ({ file, hash: contentHash(await readFile(file)) })),
+			);
+			const built: BuiltFacet = {
+				kind: "script",
+				plugin: name,
+				facet: kind,
+				source: "",
+				digest: "",
+				inputs,
+				copied: options.copied ?? [],
+				tops: [],
+				links: options.links ?? [],
+				assets: [],
+			};
+			if ((await watcher.built(at, built, start, context)) === "kept") return built;
+		}
 	};
 	/** `facets` run everywhere (`kinds`: their first sets made). */
 	const run = async (facets: readonly BuiltFacet[], kinds: readonly string[] = []) => {

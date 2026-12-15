@@ -194,9 +194,13 @@ export class FileSnapshot {
 		return [...before].some((dir) => !dirs.has(dir));
 	}
 
-	/** Whether `path` is or lies beneath a skipped directory (`skip`). */
+	/** Whether `path` is or lies beneath a skipped directory (`skip`): looked up by its ancestors. */
 	skips(path: string): boolean {
-		return this.#inSkipped(path);
+		if (this.#skipped.size === 0) return false;
+		for (let at = path; ; at = dirname(at)) {
+			if (this.#skipped.has(at)) return true;
+			if (at === dirname(at)) return false;
+		}
 	}
 
 	/**
@@ -250,7 +254,8 @@ export class FileSnapshot {
 		const unique = new Map(targets.map((target) => [targetKey(target), target]));
 		const trees = new Map<string, ScanTarget>();
 		for (const target of unique.values()) if (target.kind === "tree") trees.set(target.path, target);
-		const visited = [...unique.values()].filter((target) => this.#treeAmong(trees, target) === undefined);
+		const placed = [...unique.values()].map((target) => (this.holds(target) ? target : this.#placed(target)));
+		const visited = placed.filter((target) => this.#treeAmong(trees, target) === undefined);
 		const served = [...unique.values()].filter((target) => this.holds(target));
 		const around = { skipped: this.#skipped, listing };
 		return scanTargets(visited, served, this.#entries, this.#wanted, this.#reads, mode, reread, around, context);
@@ -409,16 +414,7 @@ export class FileSnapshot {
 
 	/** Whether `target` covers `path`: a tree not where it is skipped (`skip`). */
 	#covers(target: ScanTarget, path: string): boolean {
-		return covers(target, path) && (target.kind !== "tree" || !this.#inSkipped(path));
-	}
-
-	/** Whether `path` is or lies beneath a skipped directory: looked up by its ancestors. */
-	#inSkipped(path: string): boolean {
-		if (this.#skipped.size === 0) return false;
-		for (let at = path; ; at = dirname(at)) {
-			if (this.#skipped.has(at)) return true;
-			if (at === dirname(at)) return false;
-		}
+		return covers(target, path) && (target.kind !== "tree" || !this.skips(path));
 	}
 
 	/** The tree among `trees` (by path) covering `target`, other than itself; found by its path's ancestors. */
@@ -427,6 +423,22 @@ export class FileSnapshot {
 			const tree = trees.get(at);
 			if (tree !== undefined && tree !== target && this.#covers(tree, target.path)) return tree;
 			if (at === dirname(at)) return undefined;
+		}
+	}
+
+	/**
+	 * A rescan's part where the snapshot can join it: itself when its directory is listed (the scan keeps that listing
+	 * true to it), else the subtree of the first directory on its way that no listing names yet (new since its parent was
+	 * listed), so the entries a part finds are always named by their directory's listing.
+	 */
+	#placed(part: ScanTarget): ScanTarget {
+		for (let at = part.path; ; ) {
+			const up = dirname(at);
+			if (up === at) return part;
+			const entry = this.#entries.get(up);
+			if (entry?.kind === "directory" && entry.names !== undefined)
+				return at === part.path ? part : { kind: "tree", path: at };
+			at = up;
 		}
 	}
 

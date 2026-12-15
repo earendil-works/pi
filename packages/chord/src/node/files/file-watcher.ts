@@ -433,11 +433,7 @@ export class FileWatcher {
 	/** Watches made before what they serve was scanned: their ways are known, and macOS settles them. */
 	#madeEarly(made: readonly string[]): void {
 		if (made.length === 0) return;
-		for (const dir of made)
-			for (let at = dir; !this.#watchedWays.has(at); at = dirname(at)) {
-				this.#watchedWays.add(at);
-				if (at === dirname(at)) break;
-			}
+		for (const way of waysOf(made)) this.#watchedWays.add(way);
 		this.#settleLater(made);
 	}
 

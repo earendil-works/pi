@@ -89,6 +89,7 @@ export async function scanTargets(
 	const run = new ScanRun(targets, entries, wanted, reads, mode, reread, around, context);
 	await Promise.all(targets.map(({ path }) => run.visit(path, "none")));
 	context.abortSignal?.throwIfAborted();
+	await run.joinParents(targets);
 	run.dropRemoved();
 	run.noteAbsences();
 	// A target scanned through a tree whose listing on its way had no answer was not seen at all.
@@ -243,11 +244,10 @@ class ScanRun {
 			return "there";
 		}
 		if (listing.kind === "gone") return this.#gone(path);
-		// A skipped directory is no name of any listing, so every target lists a directory alike.
+		// Neither `node_modules`, `.git` nor a skipped directory is a name of any listing: every target lists a directory
+		// alike, whatever the depth it lists it to.
 		const { skipped } = this.#around;
-		const listed = listing.names.filter(
-			(name) => !(depth === "tree" && IGNORED.has(name)) && !skipped.has(joinPath(path, name)),
-		);
+		const listed = listing.names.filter((name) => !IGNORED.has(name) && !skipped.has(joinPath(path, name)));
 		const present = new Set(listed);
 		this.#listed.set(path, present);
 		for (const name of previous ?? []) if (!present.has(name)) this.#gone(joinPath(path, name));
@@ -323,6 +323,27 @@ class ScanRun {
 		this.#noteRead(path);
 		this.#drop(path);
 		return "gone";
+	}
+
+	/**
+	 * Keeps the listing of each target's directory true to what the target's visit found where this scan did not list
+	 * that directory (a target scanned alone: a rescan's part): a target there is one of its names, one gone is not. A
+	 * later listing then reports nothing the visit did not, and a directory's names never disagree with its entries.
+	 */
+	async joinParents(targets: readonly ScanTarget[]): Promise<void> {
+		for (const { path } of targets) {
+			const parent = dirname(path);
+			if (parent === path || this.#listed.has(parent)) continue;
+			const entry = this.updates.has(parent) ? this.updates.get(parent) : this.#entries.get(parent);
+			if (entry?.kind !== "directory" || entry.names === undefined) continue;
+			const outcome = await this.outcome(path);
+			const name = basename(path);
+			if ((outcome === "there") === entry.names.has(name) || outcome === "unknown") continue;
+			const names = new Set(entry.names);
+			if (outcome === "there") names.add(name);
+			else names.delete(name);
+			this.updates.set(parent, { ...entry, names });
+		}
 	}
 
 	/**

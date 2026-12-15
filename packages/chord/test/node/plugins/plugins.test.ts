@@ -2610,8 +2610,9 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			start,
 			context,
 		) {
-			await real.call(this, plugin, built, start, context);
+			const outcome = await real.call(this, plugin, built, start, context);
 			if (built.kind === "script" && built.copied.includes(newContract)) registered.resolve();
+			return outcome;
 		});
 		holdRead(join(await realpath(old), "contract.ts"));
 		try {
@@ -4243,6 +4244,86 @@ describe("links esbuild selected, and failed builds that never ran (ERNDL-1781 r
 			await plugins.apply([failing, step("server")], context);
 			expect((await marks()).dirty).toEqual([]);
 			expect((await plugins.build([], context)).removed).toEqual([]);
+			plugins.close();
+		}
+	});
+});
+
+describe("one scan for a start: rescans of parts, ignored names and test folders, compared with disk", () => {
+	/** A component over `root` with its worker set made (every plugin built and running), and its marks after a verify. */
+	async function started(root: string) {
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		await plugins.scripts("worker", context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		return { plugins, dirty };
+	}
+
+	/** A worker facet reading `v` from `path`. */
+	const reading = (path: string) => `import { v } from "${path}";\nexport default { setup: () => v };`;
+
+	it("marks a plugin whose folder gained a directory another plugin's build listed alone first", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", { "worker.ts": "export default {};" });
+		await writePlugin(root, "b", { "worker.ts": "export default {};" });
+		io.deaf = true;
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await writeFiles(p, { "lib/new.ts": 'export const v = "one";' });
+			await writeFile(join(root, "b", "worker.ts"), reading("../p/lib/new.ts"));
+			await plugins.build(["b"], context);
+			expect(await dirty()).toContain("p");
+		} finally {
+			io.deaf = false;
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a node_modules folder in a plugin: no scan names it", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", { "worker.ts": "export default {};", "node_modules/lib/index.js": "1" });
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("watches a test folder a facet reads from: a file resolution now prefers there marks it", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a facet reading through a link in its test folder, and marks the link retargeted", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture.ts"),
+			"test/a.ts": 'export const v = "one";',
+			"test/b.ts": 'export const v = "two";',
+		});
+		symlinkSync("a.ts", join(p, "test", "fixture.ts"));
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(join(p, "test", "fixture.ts"));
+			symlinkSync("b.ts", join(p, "test", "fixture.ts"));
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
 			plugins.close();
 		}
 	});

@@ -626,6 +626,68 @@ describe("one scan for a start: watches before listings, rescans of parts, skipp
 	});
 });
 
+describe("rescans of parts keep a directory's listing true to its entries", () => {
+	it("names a file a reread found new in its directory's listing: removed before a verify, it is gone", async () => {
+		const root = await tempRoot();
+		const file = join(root, "new.ts");
+		watches.deaf = true;
+		const { watcher } = watcherOf();
+		try {
+			watcher.watchTree(root);
+			watcher.want(file);
+			await watcher.verify(context);
+			await writeFile(file, "hi");
+			await watcher.reread([file], context);
+			expect(watcher.state(file)?.kind).toBe("file");
+			expect([...filesIn(watcher.layout(), root)]).toEqual([file]);
+			await rm(file);
+			await watcher.verify(context);
+			expect(watcher.state(file)).toEqual({ kind: "gone" });
+		} finally {
+			watches.deaf = false;
+			watcher.close();
+		}
+	});
+
+	it("drops from its directory's listing a file a reread found gone", async () => {
+		const root = await tempRoot();
+		const file = join(root, "new.ts");
+		await writeFile(file, "hi");
+		watches.deaf = true;
+		const { watcher } = watcherOf();
+		try {
+			watcher.watchTree(root);
+			watcher.want(file);
+			await watcher.verify(context);
+			await rm(file);
+			await watcher.reread([file], context);
+			expect([...filesIn(watcher.layout(), root)]).toEqual([]);
+		} finally {
+			watches.deaf = false;
+			watcher.close();
+		}
+	});
+
+	it("rescans the new directories on the way to a part as a whole, each named by its parent's listing", async () => {
+		const root = await tempRoot();
+		watches.deaf = true;
+		const seen = watcherOf();
+		try {
+			seen.watcher.watchTree(root);
+			await seen.watcher.sweep(context);
+			const file = join(root, "a", "b", "c.ts");
+			await mkdir(join(root, "a", "b"), { recursive: true });
+			await writeFile(file, "");
+			await seen.watcher.rescan([{ kind: "directory", path: join(root, "a", "b") }], context);
+			expect([...filesIn(seen.watcher.layout(), root)]).toEqual([file]);
+			expect(seen.entries()).toContain(file);
+		} finally {
+			watches.deaf = false;
+			seen.watcher.close();
+		}
+	});
+});
+
 describe("a reread (round 3)", () => {
 	it("reads the asked paths whatever their stamps and answers those it read; one whose read finds no descriptor is none", async () => {
 		const root = await tempRoot();

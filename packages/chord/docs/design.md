@@ -4003,9 +4003,11 @@ Order: the server, then every running worker by the same rules, then the clients
   scans those paths, not the trees covering them: a build's view its folder's subtree, the entries of the directories
   its copied files lie in and its links; a reread and a newly wanted file their own entries (decision "One scan for a
   server's start"). Nothing under `node_modules` or `.git` is watched, listed or read; a dependency changes by an
-  install. Nor is a discovered directory plugin's `test/` folder, once discovery found the plugin (no build reads a
-  plugin's tests): no listing names it, an event there concerns no tree, and a test file a facet imports is compared
-  through its record (the file wanted, its directory watched alone). A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the
+  install; neither name is in any listing. Nor is a discovered directory plugin's `test/` folder watched once
+  discovery found the plugin (no build reads a plugin's tests): no listing names it and an event there concerns no tree;
+  a build that reads from one has it watched from then on and is made again with it listed. A rescan's part keeps its
+  directory's listing true to what it found (a new directory on its way is scanned whole), so names never disagree with
+  entries. A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the
   app, changed only by an upgrade, which restarts); Chord infers nothing from a path, and every other root is source.
   An installed root's plugins, and a plugin it links, are discovered once and built, never watched or compared.
   - **What runs** of a facet is its running record: the kind's first set (made at first use: what a host loads), then
@@ -4108,16 +4110,13 @@ Order: the server, then every running worker by the same rules, then the clients
     11. The costs (a rescan of 1,663 files about 10 ms, an apply's verify about 20 µs per file read besides):
     `benchmarks.md`.
 - **A test harness's facet build cache** (decision "A facet build cache for test harnesses"): `FacetCache`, passed to
-  `createPlugins` and `testPlugin` as `cache` by a test harness only, keeps the facets a test run's processes build in
-  the run's own directory. A kept facet is taken when the record the watcher compares to call a running build current
-  holds at the plugin's place now (every file it read holds those bytes, every directory outside the plugin's folder a
-  copied file lies in lists the same names, the folder holds the same files) and its key matches (the kind, the build
-  options, the plugin relative to its root, the repositories linked into the root, Node's and esbuild's versions); a
-  facet whose build went through a link or bundled a package, or saw such a listing change while it ran, is never
-  kept. A test's copy of a root takes a facet built in another root, its paths moved, when every path its source maps
-  name relative to the plugin's folder stays the same, and never from a root sharing a directory with the API's files.
-  What neither covers (Chord's own code, a manifest or tsconfig above the root) is the run's contract, as for the build
-  memo: unchanged while the run runs. Production builds every facet.
+  `createPlugins` and `testPlugin` as `cache` by a test harness only, keeps the facets a test run's processes build for
+  the run's checkout (`under`) in the run's own directory, under the build memo's contract that the checkout does not
+  change during the run. Only a plugin whose root, folder, repository, linked repositories and API files lie there is
+  kept and taken, by its absolute paths and a key of the build options, the plugin's record and Node's and esbuild's
+  versions; a test's copy builds every time. A hit needs every file the build read to be that regular file, through no
+  link, with the bytes it read (a tripwire, not a validation of resolution); a failed build, one through a link and one
+  bundling a package are never kept. Production builds every facet.
 - Project plugins, trust, snapshots, scopes and npm/git package installs: `apps/p2/docs/plugin-loading.md` (still the
   reference for those; not in 7c).
 

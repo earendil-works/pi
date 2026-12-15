@@ -4,7 +4,10 @@
 
 import { sep } from "node:path";
 
-/** What a scan covers: a tree (a directory and everything under it), or a directory's own entries. */
+/**
+ * What a scan covers: a tree (a directory and everything under it), or a directory's own entries; a directory target
+ * naming a file is that entry alone (a rescan's part).
+ */
 export type ScanTarget = { readonly kind: "tree" | "directory"; readonly path: string };
 
 /** The directories never listed in a tree: dependencies change by an install, a repository's metadata is no code. */

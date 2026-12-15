@@ -71,7 +71,7 @@ function snapshotOf(...targets: ScanTarget[]) {
 const OLD = new Date(Date.now() - 60_000);
 
 describe("a scan of a tree", () => {
-	it("sees every file but under node_modules and .git; a directory alone sees its own entries", async () => {
+	it("sees every file but under node_modules and .git; a directory alone sees its own entries, those two aside too", async () => {
 		const root = await tempRoot();
 		for (const path of ["a.ts", "src/b.ts", "node_modules/x/index.js", ".git/HEAD", "src/node_modules/y.js"]) {
 			await mkdir(join(root, path, ".."), { recursive: true });
@@ -85,10 +85,7 @@ describe("a scan of a tree", () => {
 		]);
 		const alone = snapshotOf({ kind: "directory", path: join(root, "src") });
 		await alone.scan();
-		expect([...(alone.snapshot.layout().names.get(join(root, "src")) ?? [])].sort()).toEqual([
-			"b.ts",
-			"node_modules",
-		]);
+		expect([...(alone.snapshot.layout().names.get(join(root, "src")) ?? [])]).toEqual(["b.ts"]);
 		expect(alone.snapshot.state(join(root, "a.ts"))).toBeUndefined();
 	});
 
