@@ -1,6 +1,7 @@
 // Radius's models in Pi (`RadiusModels`) and the switch that keeps them: made at sign-in by default, a stable id even
 // after deletion by hand, a sign-in that belongs to Global Radius (never the provider's own, nor a Radius login's), a
-// deletion refused in an archived place leaving the switch on, no models and no load with a gateway this Pi can't use,
+// deletion refused in an archived place leaving the switch on (the switch's store-only write, `writeSwitch`, answering
+// before that pass and its refusal, `setOn` with it), no models and no load with a gateway this Pi can't use,
 // and a store whose version 1 kept a `pi.providers.radius` provider over the sign-in (made, or its make interrupted).
 
 import assert from "node:assert/strict";
@@ -235,6 +236,24 @@ describe("Radius's models in Pi", () => {
 		assert.equal(
 			(await store.placesIn(workspace, context)).some((row) => row.thing === thing),
 			false,
+		);
+	});
+
+	it("answer a store-only switch write (writeSwitch) before its pass: a refused deletion fails setOn, not it", async () => {
+		await w.signIn();
+		await waitForModels();
+		const store = await thingsStore(w.t.host, context);
+		const workspace = await w.workspace(ids.session("s"));
+		await store.move({ workspace, from: w.pi, thing }, context);
+		await store.setArchived({ parent: w.pi, workspace, archived: true }, context);
+		const sync = await w.t.host.get(ProviderSync, {}, context);
+		await assert.rejects(sync.setOn({ on: false }, context), "setOn answers with its pass's refusal");
+		assert.equal(await sync.writeSwitch({ on: false }, context), null, "answered once written");
+		// Its pass, refused the same way, leaves the switch on.
+		await until(sync.on, (on) => on, within("the switch on", context));
+		assert.ok(
+			(await store.placesIn(workspace, context)).some((row) => row.thing === thing),
+			"still there",
 		);
 	});
 });

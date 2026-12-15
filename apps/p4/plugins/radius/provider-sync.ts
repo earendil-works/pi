@@ -10,13 +10,17 @@ import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
 import { RADIUS_PROVIDER } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 
-/** The switch and the deletion of Radius's models in Pi. */
+/**
+ * The switch of Radius's models in Pi (`setOn` answered once Pi follows it, `writeSwitch` once written), and their
+ * deletion.
+ */
 export const ProviderSync = radiusPlugin.local("provider-sync", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
 		on: bool(),
 		setOn: method(obj({ on: bool() })),
+		writeSwitch: method(obj({ on: bool() })),
 		gone: method(obj({ thing: ProviderId })),
 	},
 });
@@ -75,6 +79,7 @@ export function serveProviderSync(host: FacetHost<P4Principal>): void {
 		return {
 			on: keeping.on,
 			setOn: ({ on }, ctx) => keeping.setOn(on, ctx),
+			writeSwitch: ({ on }, ctx) => keeping.writeSwitch(on, ctx),
 			gone: ({ thing }, ctx) => keeping.gone(thing, ctx),
 		};
 	});

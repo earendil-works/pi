@@ -5,7 +5,8 @@
 // with the sync off, nothing in Pi changes (the things made stay); a machine deleted by hand isn't made again until an
 // owner adds it back, under the same id; an enrollment syncs at once; a sign-in to another organization deletes none of
 // the first one's; the switch and adding back are an owner's, the machines Manage's only; and what the sync knows
-// survives a reload of the plugin. Unwoken, the next pass comes a minute after the last.
+// survives a reload of the plugin. Unwoken, the next pass comes a minute after the last. The switch's store-only write
+// (`writeSwitch`, a `pi.json` push's) answers before the pass it wakes; `setOn` still waits for it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -24,6 +25,7 @@ import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import { type Listing, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
+import { RadiusSync } from "../sync.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
 
@@ -203,6 +205,39 @@ describe("the sync of the owner's machines into Pi", () => {
 			w.managing((account, ctx) => account.addMachine({ server: "00000000-0000-4000-8000-000000000000" }, ctx)),
 			(error: { details?: { message?: { key?: string } } }) => error.details?.message?.key === "notListed",
 			"only a machine Radius lists now is added",
+		);
+	});
+
+	it("writes its switch without waiting for the pass it wakes (writeSwitch); setOn waits for it", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		await w.machineOf(box);
+		const sync = await w.t.host.get(RadiusSync, {}, context);
+		await sync.writeSwitch({ on: false }, context);
+		assert.equal(sync.on.value, false);
+		const next = w.radius.add("New box");
+		// The pass the switch wakes hangs on its listing: the write answers all the same.
+		const release = w.radius.holdListing();
+		const asked = w.radius.listings();
+		await sync.writeSwitch({ on: true }, context);
+		assert.equal(sync.on.value, true, "written");
+		await eventually(async () => assert.equal(w.radius.listings(), asked + 1, "the woken pass asked"));
+		let answered = false;
+		const waited = sync.setOn({ on: true }, context).then(() => {
+			answered = true;
+		});
+		// Another store-only write answers while setOn still waits behind the held pass.
+		await sync.writeSwitch({ on: true }, context);
+		assert.equal(answered, false, "setOn waits for a pass");
+		release();
+		await waited;
+		assert.deepEqual(
+			await names(),
+			[
+				["Build box", box],
+				["New box", next],
+			],
+			"both passes ran",
 		);
 	});
 

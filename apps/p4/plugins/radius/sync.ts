@@ -57,18 +57,19 @@ const MachineRows = ordered(RadiusMachineRow, { key: ["server"], order: ["name",
 /**
  * The sync: whether it is `on`, how Radius's listing stands (`listing`), the owner's machines as the Radius thing lists
  * them (`rows`, for its lists: each listing and each change of where a machine is in Pi told as splices, so an
- * unchanged row keeps its object), `setOn` (on: a pass at once),
- * `add` (machine `server`, listed now, made in Pi: one deleted by hand comes back), `wake` (a pass now, answered once
+ * unchanged row keeps its object), `setOn` (on: a pass at once, answered once it ran), `writeSwitch` (the switch
+ * written and, on, a pass woken, answered without waiting for it: a `pi.json` push, which must not wait on effects), `add` (machine `server`, listed now, made in Pi: one deleted by hand comes back), `wake` (a pass now, answered once
  * it ran), and what the machine kind's hooks tell it: `made` (after a make's commit) and `gone` (after a delete).
  */
 export const RadiusSync = radiusPlugin.local("sync", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		on: bool(),
 		listing: Listing,
 		rows: MachineRows,
 		setOn: method(obj({ on: bool() })),
+		writeSwitch: method(obj({ on: bool() })),
 		add: method(obj({ server: RadiusServerId })),
 		wake: method(obj({})),
 		made: method(obj({ thing: RadiusMachineId, input: RadiusMachineInput })),
@@ -130,6 +131,11 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 		// The listing's rows, each with where its machine is in Pi, in the list's order.
 		const shown = self.derive([listing, synced], ([last, { machines }]) => rowsOf(last, machines));
 		self.onLive((ctx) => sync.run(ctx));
+		/** Writes the sync's switch. */
+		const writeOn = (on: boolean, ctx: Ctx<P4Principal>) =>
+			synced.change((draft) => {
+				draft.on = on;
+			}, ctx);
 		// A sign-in, a sign-out or a sign-in to another account: the listing of the access before goes at once (its rows
 		// are another account's), and a pass now. The first value is the one the first pass reads.
 		let seen: { readonly access: RadiusAccessValue | undefined } | undefined;
@@ -157,10 +163,14 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 				return { value: before, detach: () => void watch.stop() };
 			}),
 			setOn: async ({ on }, ctx) => {
-				await synced.change((draft) => {
-					draft.on = on;
-				}, ctx);
+				await writeOn(on, ctx);
 				if (on) await sync.wake();
+				return null;
+			},
+			writeSwitch: async ({ on }, ctx) => {
+				await writeOn(on, ctx);
+				// The pass's own failures are reported by `run`; a wake the object's end refused needs no word.
+				if (on) void sync.wake().catch(() => {});
 				return null;
 			},
 			add: async ({ server }, ctx) => {

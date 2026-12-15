@@ -12,13 +12,17 @@ import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 
-/** The MCP sync: whether it is `on`, `setOn` (answered once Pi follows it), and `gone` (the server was deleted). */
+/**
+ * The MCP sync: whether it is `on`, `setOn` (answered once Pi follows it), `writeSwitch` (answered once written, Pi
+ * following after), and `gone` (the server was deleted).
+ */
 export const McpSync = radiusPlugin.local("mcp-sync", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		on: bool(),
 		setOn: method(obj({ on: bool() })),
+		writeSwitch: method(obj({ on: bool() })),
 		gone: method(obj({ thing: McpServerId })),
 	},
 });
@@ -67,6 +71,7 @@ export function serveMcpSync(host: FacetHost<P4Principal>): void {
 		return {
 			on: keeping.on,
 			setOn: ({ on }, ctx) => keeping.setOn(on, ctx),
+			writeSwitch: ({ on }, ctx) => keeping.writeSwitch(on, ctx),
 			gone: ({ thing }, ctx) => keeping.gone(thing, ctx),
 		};
 	});

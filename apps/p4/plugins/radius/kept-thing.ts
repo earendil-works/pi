@@ -53,10 +53,15 @@ const NONE: Place = { kind: "none" };
 /** The plugin's thing being made. */
 const MAKING: Place = { kind: "making" };
 
-/** What keeping one thing gives its object: the switch, turning it, and what the thing's deletion tells. */
+/**
+ * What keeping one thing gives its object: the switch; turning it, answered once Pi follows it (`setOn`) or once it is
+ * written, its pass started and not waited for (`writeSwitch`: a `pi.json` push, which must not wait on effects); and
+ * what the thing's deletion tells.
+ */
 export type Keeping = {
 	readonly on: Watchable<boolean>;
 	setOn(on: boolean, ctx: Ctx<P4Principal>): Promise<null>;
+	writeSwitch(on: boolean, ctx: Ctx<P4Principal>): Promise<null>;
 	gone(thing: ThingId, ctx: Ctx<P4Principal>): Promise<null>;
 };
 
@@ -163,6 +168,11 @@ export function keepOne(
 		setOn: async (on, ctx) => {
 			await write({ on }, ctx);
 			await pass(ctx);
+			return null;
+		},
+		writeSwitch: async (on, ctx) => {
+			await write({ on }, ctx);
+			void pass(ctx).catch((error: unknown) => reportError(`radius: a ${what} pass failed`, error, ctx));
 			return null;
 		},
 		gone: async (thing, ctx) => {
