@@ -1285,8 +1285,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: only a replace hands anything on",
 		file: `${C}/entry-scroll.ts`,
-		find: 'const replace = event.navigationType === "replace" && sameDrawing(from, to);',
-		replace: "const replace = sameDrawing(from, to);",
+		find: 'if (now === null || event.navigationType !== "replace") return;',
+		replace: "if (now === null) return;",
 		tests: [`${C}/test/entry-scroll.test.ts`],
 		fails: "scrollTop === 500",
 	},
