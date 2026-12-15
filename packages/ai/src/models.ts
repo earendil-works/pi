@@ -220,6 +220,12 @@ export interface Provider<TApi extends Api = Api> {
 		credential: Credential | undefined,
 	): readonly ProviderModel<TApi>[];
 
+	/**
+	 * Chat APIs `stream` and `streamSimple` implement, also before the provider lists a model on them.
+	 * Callers also treat an api as implemented when the provider lists a chat model on it, so unset changes nothing.
+	 */
+	readonly chatApis?: readonly Api[];
+
 	/** Stream a normalized transcript. `Models` normalizes the caller's `Context` before dispatching here. */
 	stream<T extends TApi>(
 		model: Model<T>,
@@ -240,8 +246,8 @@ export interface Provider<TApi extends Api = Api> {
 	cancelDeferred?(model: Model<TApi>, handle: DeferredHandle, options?: DeferredCancelOptions): Promise<void>;
 
 	/**
-	 * The image APIs `generateImages` implements. Unset means unknown: callers treat the provider as
-	 * implementing every image API it is asked for.
+	 * Image APIs `generateImages` implements, also before the provider lists a model on them. Callers
+	 * also treat an api as implemented when the provider lists an image model on it, so unset changes nothing.
 	 */
 	readonly imageApis?: readonly ImageApi[];
 
@@ -253,8 +259,8 @@ export interface Provider<TApi extends Api = Api> {
 	): Promise<AssistantImages>;
 
 	/**
-	 * The classifier APIs `classify` implements. Unset means unknown: callers treat the provider as
-	 * implementing every classifier API it is asked for.
+	 * Classifier APIs `classify` implements, also before the provider lists a model on them. Callers
+	 * also treat an api as implemented when the provider lists a classifier model on it, so unset changes nothing.
 	 */
 	readonly classifierApis?: readonly ClassifierApi[];
 
@@ -1146,6 +1152,10 @@ export function createProvider<TApi extends Api = Api>(input: CreateProviderOpti
 	const fetchModels = input.fetchModels;
 	const chatModelsOf = (models: readonly ProviderModel<TApi>[]): readonly Model<TApi>[] =>
 		models.filter((model): model is Model<TApi> => isModelType(model, "chat"));
+	// A single implementation carries no api name: it serves the apis of the models it was created with.
+	const chatApis = single
+		? [...new Set(chatModelsOf(input.models).map((model) => model.api))]
+		: Object.keys(byApi ?? {}).filter((api) => byApi?.[api] !== undefined);
 	// Merged once per publish, not per read: getModels() is on hot paths such as Models.getModel() (#12311).
 	let allModels: readonly ProviderModel<TApi>[] = baselineModels;
 	let chatModels = chatModelsOf(allModels);
@@ -1225,6 +1235,7 @@ export function createProvider<TApi extends Api = Api>(input: CreateProviderOpti
 			: undefined,
 		filterModels: input.filterModels,
 		filterAllModels: input.filterAllModels,
+		...(chatApis.length > 0 && { chatApis }),
 		...(imageApis.length > 0 && { imageApis }),
 		...(classifierApis.length > 0 && { classifierApis }),
 		stream: (model, context, options) =>

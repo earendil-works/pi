@@ -765,7 +765,15 @@ export function composeModelProvider(
 	const oauth = composeOAuthAuth(providerId, base, config, extension);
 	if (!apiKey && !oauth) throw new Error(`Provider ${providerId}: no authentication method configured.`);
 
-	const supportsBaseApi = (model: Model<Api>) => base?.getModels().some((entry) => entry.api === model.api) ?? false;
+	// The base implements an api it lists for the model's type, or one it has a model of that type on: the
+	// only signal before providers listed their apis, kept so a provider that lists none routes as before.
+	const baseImplements = (model: AnyModel): boolean => {
+		if (!base) return false;
+		const type = model.type ?? "chat";
+		const listed = type === "image" ? base.imageApis : type === "classifier" ? base.classifierApis : base.chatApis;
+		if (listed?.includes(model.api)) return true;
+		return getAllProviderModels(base).some((entry) => (entry.type ?? "chat") === type && entry.api === model.api);
+	};
 	const streamWith = (
 		model: Model<Api>,
 		context: TranscriptContext,
@@ -778,7 +786,7 @@ export function composeModelProvider(
 				if (extension?.streamSimple && model.api === extension.api) {
 					return extension.streamSimple(model, context, options as SimpleStreamOptions);
 				}
-				if (base && supportsBaseApi(model)) {
+				if (base && baseImplements(model)) {
 					return simple
 						? base.streamSimple(model, context, options as SimpleStreamOptions)
 						: base.stream(model, context, options);
@@ -849,24 +857,20 @@ export function composeModelProvider(
 	if (cancelDeferred) {
 		provider.cancelDeferred = (model, handle, options) => cancelDeferred(model, handle, options);
 	}
-	// Order: the extension's implementation of the model's api, the base provider's if it implements that
-	// api (it may adapt requests, such as Cloudflare's account placeholder), pi-ai's built-in one. A base
-	// that does not list its apis is taken to implement every api, as before the lists existed.
-	// The methods exist only when a layer can hold models of that type, so a chat-only provider has none.
+	// Order, as for chat: the extension's implementation of the model's api, the base provider's if it
+	// implements that api (it may adapt requests, such as Cloudflare's account placeholder), pi-ai's built-in
+	// one. The methods exist only when a layer can hold models of that type, so a chat-only provider has none.
 	const holds = (type: ModelType) =>
 		config?.models?.some((entry) => (entry.type ?? "chat") === type) ||
 		extension?.models?.some((entry) => entry.type === type) ||
 		extension?.refreshModels !== undefined;
 	const extensionImages = extension?.images;
 	const generateImages = base?.generateImages;
-	const baseImageApis = base?.imageApis;
 	if (generateImages || Object.keys(extensionImages ?? {}).length > 0 || holds("image")) {
 		provider.generateImages = (model, context, options) => {
 			const implementation =
 				extensionImages?.[model.api] ??
-				(generateImages && (baseImageApis?.includes(model.api) ?? true)
-					? { generateImages }
-					: getImagesApiProvider(model.api));
+				(generateImages && baseImplements(model) ? { generateImages } : getImagesApiProvider(model.api));
 			if (implementation) return implementation.generateImages(model, context, options);
 			return Promise.resolve(
 				imageErrorResult(model, new Error(`Provider ${providerId} has no image implementation for "${model.api}"`)),
@@ -875,14 +879,11 @@ export function composeModelProvider(
 	}
 	const extensionClassifiers = extension?.classifiers;
 	const classify = base?.classify;
-	const baseClassifierApis = base?.classifierApis;
 	if (classify || Object.keys(extensionClassifiers ?? {}).length > 0 || holds("classifier")) {
 		provider.classify = (model, context, options) => {
 			const implementation =
 				extensionClassifiers?.[model.api] ??
-				(classify && (baseClassifierApis?.includes(model.api) ?? true)
-					? { classify }
-					: getClassifierApiProvider(model.api));
+				(classify && baseImplements(model) ? { classify } : getClassifierApiProvider(model.api));
 			if (implementation) return implementation.classify(model, context, options);
 			return Promise.resolve(
 				classifierErrorResult(

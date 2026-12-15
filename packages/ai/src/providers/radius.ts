@@ -96,6 +96,7 @@ export function radiusProvider(options: RadiusProviderOptions = {}): Provider<"p
 				},
 			});
 		},
+		chatApis: ["pi-messages"],
 		stream: (model, context, streamOptions) => streams.stream(model, context, streamOptions),
 		streamSimple: (model, context, streamOptions) => streams.streamSimple(model, context, streamOptions),
 		classifierApis: ["pi-decision"],

@@ -89,6 +89,36 @@ describe("Models with classifier models", () => {
 		});
 		expect(painter.imageApis).toEqual(["test-images"]);
 		expect(painter.classifierApis).toBeUndefined();
+		expect(painter.chatApis).toBeUndefined();
+	});
+
+	it("lists the chat APIs of a created provider: map keys, or a single implementation's creation-time models", async () => {
+		const streams = {
+			stream: () => new AssistantMessageEventStream(),
+			streamSimple: () => new AssistantMessageEventStream(),
+		};
+		const mapped = createProvider({ id: "mapped", auth: {}, models: [], api: { "test-chat": streams } });
+		expect(mapped.chatApis).toEqual(["test-chat"]);
+
+		const single = createProvider({
+			id: "single",
+			auth: {},
+			models: [chatModel("single", "a"), chatModel("single", "b"), classifierModel("single", "c")],
+			api: streams,
+			fetchModels: async () => [{ ...chatModel("single", "d"), api: "other-chat" }],
+		});
+		expect(single.chatApis).toEqual(["test-chat"]);
+		// A catalog refresh adds models but not apis: the list says what the code was built for.
+		await single.refreshModels?.({
+			allowNetwork: true,
+			signal: new AbortController().signal,
+			publish: async (publication) => {
+				publication.update?.();
+				return true;
+			},
+		});
+		expect(single.getModels().map((model) => model.id)).toContain("d");
+		expect(single.chatApis).toEqual(["test-chat"]);
 	});
 
 	it("registers every built-in classifier and image API in the compat registries", () => {
