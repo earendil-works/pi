@@ -18,7 +18,12 @@ import {
 import { ids, ROOT_CONVERSATION, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { KnownSettings, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
-import { type HeldThing, interfaceSlot, thingHarness } from "@earendil-works/p4/v1/worker/harness";
+import {
+	type HeldThing,
+	InterfaceHarnessParts,
+	interfaceSlot,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
 import { FAUX_MODELS, FauxModelProvider, fauxServer, scripted } from "../../../test/faux-model-provider.ts";
 import { SENDER } from "../../../test/harness-world.ts";
 import { ModelDefinitions } from "../contract.server.ts";
@@ -125,6 +130,39 @@ describe("the providers on the real harness", () => {
 		assert.equal(await submitted(harness, "second", "r2"), "done");
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		assert.deepEqual((await root.agent(context)).model, { provider: two, modelId: "faux-thinking" });
+	});
+
+	// Two definitions arriving together give the part twice: the first give's settings watch, replaced while it
+	// attached, must not be started (an unhandled `Watch is stopped` ended the worker).
+	it("starts with two models in use at once (the session's and the main conversation's) without a failure", async () => {
+		const ann = await s.person("Ann");
+		const session = await s.session("s1");
+		const thing = await testModelProvider(s, { workspace: session, by: ann }, context);
+		worker = await workerWorld(s.host, session, context);
+		const { context: holds } = withCancel(context);
+		worker.hold({ things: listed([await held(worker, session, thing, holds)]) });
+		worker.settle({
+			...choosing(thing, own.model("faux-1")),
+			conversations: new Map([
+				[ROOT_CONVERSATION, { model: { provider: thing, model: own.model("faux-thinking"), thinking: "low" } }],
+			]),
+		});
+		assert.equal(await submitted(await worker.harness(context), "hi", "r1"), "done");
+	});
+
+	it("lets a give replaced at once go without starting its settings watch", async () => {
+		const ann = await s.person("Ann");
+		const session = await s.session("s1");
+		const thing = await testModelProvider(s, { workspace: session, by: ann }, context);
+		worker = await workerWorld(s.host, session, context);
+		const { context: holds } = withCancel(context);
+		const one = await held(worker, session, thing, holds);
+		const part = (await worker.host.registry(InterfaceHarnessParts, context)).value.get(ModelProviderV2.name)![0]!
+			.value.part;
+		// The part's own call, as the harness makes it; its objects are only read by its effect.
+		const stop = part([one] as never, {} as never).again!(() => {});
+		stop();
+		await new Promise<void>((resolve) => setImmediate(resolve));
 	});
 
 	it("makes a submit wait for a changed model whose definition is delayed (Astra)", async () => {

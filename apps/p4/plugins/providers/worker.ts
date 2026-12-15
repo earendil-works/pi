@@ -4,7 +4,14 @@
 // Prompt cache warming (`cache-warming.ts`) is the part's Durable hook; a conversation being warmed keeps the worker
 // alive, and its run ends at once when its provider stops warming or loses Use, or the harness closes.
 
-import { BACKGROUND_CONTEXT, contribute, defineFacet, type Provider, withCancel } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	contribute,
+	defineFacet,
+	type Provider,
+	reportError,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import { loadProvider, WorkerBusy } from "@earendil-works/p4/v1/worker";
 import {
 	type InterfaceHeld,
@@ -75,12 +82,22 @@ export default defineFacet((host, self) => {
 					const stop = inUse.listen(refresh);
 					// "Keep cache warm" turned off ends the provider's runs at once, not at their next refresh.
 					const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-					for (const { ref } of usable) {
-						void ref.promptCache.watch(context).then(
-							(watch) => watch.start(async () => warming.reconcile()),
-							// Cancelled with this give: nothing to follow.
-							() => {},
-						);
+					const follow = async ({ ref }: InterfaceHeld<typeof ModelProviderV4>) => {
+						const watch = await ref.promptCache.watch(context);
+						// A watch made as this give was replaced is stopped already: nothing to follow.
+						if (context.abortSignal?.aborted === true) return;
+						watch.start(async () => warming.reconcile());
+					};
+					for (const held of usable) {
+						follow(held).catch((error: unknown) => {
+							// Cancelled with this give, or its thing's hold ended meanwhile: nothing to follow.
+							if (context.abortSignal?.aborted !== true && held.ref.state.value.kind === "live")
+								reportError(
+									"providers: following a model provider's prompt cache settings",
+									error,
+									BACKGROUND_CONTEXT,
+								);
+						});
 					}
 					return () => {
 						stop();
