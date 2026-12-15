@@ -130,6 +130,9 @@ export type DocumentCommentsData = {
 /** A person's comments in a session's transcript (see `DocumentCommentsData`). */
 export const DocumentComments = documentsPlugin.entry<DocumentCommentsData>("comments");
 
+/** The document kind's one view (`pi.documents.document`): the token other plugins name it by ("Opens with", `Recommended`). */
+export const DocumentView = documentsPlugin.view("document");
+
 /**
  * A document: Read sees its newest version, reads any version whole and sends comments to the agent of the session it
  * lives in (`send`, by the calling person); Write includes Read and writes the next version, whole (`writeVersion`, its
