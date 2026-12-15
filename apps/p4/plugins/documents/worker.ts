@@ -32,11 +32,16 @@ import {
 import { type Budget, thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { DocumentEdits, DocumentId, DocumentKind, DocumentMarkdown, DocumentVersion, VersionRead } from "./contract.ts";
 
+/** The open tool's installed name, which the namespace's line, make and the instructions name (a document shows beside the transcript through it). */
+const OPEN = agentTool(Workspace.name, "open");
+
 export default defineFacet((_host, self) => {
 	thingTools(self, DocumentKind, {
+		// The namespace's line, in every request: a person sees a document only once it is shown to them, so the line names
+		// the tool that shows it, not only the instructions an agent may not read.
 		description:
-			"Documents: Markdown you and people write and keep (a plan, a report, notes), rendered for them, every version " +
-			"kept; people edit them too and send you comments on them.",
+			`Documents: Markdown you write for a person (a plan, a report, notes) and show them beside the conversation ` +
+			`with ${OPEN}; they read it rendered, edit it and send you comments on it; every version kept.`,
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [make(here), write(), edit(), read()],
 	});
@@ -72,9 +77,6 @@ async function documentText(document: Reference<typeof DocumentKind.contract>, b
 	return { kind: "expanded", content, cut } as const;
 }
 
-/** The open tool's installed name, which the instructions name (a document shows beside the transcript through it). */
-const OPEN = agentTool(Workspace.name, "open");
-
 /** How to use the tools, on demand (`api("pi__documents__document")`). */
 const INSTRUCTIONS = [
 	"A document is Markdown (headings, lists, tables, links, code blocks, TeX formulas, diagrams) that people read " +
@@ -102,7 +104,8 @@ function make(here: SessionObjects["here"]) {
 		name: "make",
 		description:
 			`Makes a document in your session, or in a place (${WORKSPACE_FROM}), its first version \`markdown\` (empty ` +
-			`when left out). Answers \`{ document, version }\`. ${MAKER_NOTE}`,
+			`when left out). Answers \`{ document, version }\`. The person sees nothing until you show it: next, call ` +
+			`${OPEN}({ thing: document }). ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: opt(WorkspaceId),
 			name: str({ min: 1, max: 200 }),
