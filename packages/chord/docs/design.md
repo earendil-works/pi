@@ -3994,10 +3994,18 @@ Order: the server, then every running worker by the same rules, then the clients
   concerns, which lists and stats and reads a compared file only when its stamp changed or while it is racy (modified
   within 5 s of the moment its hash was taken: a quick rewrite of the same size can keep the stamp). Windows and macOS
   watch a tree with one recursive watch (on Windows a watch on a directory keeps its ancestors from being renamed:
-  one at the tree's top leaves plugin folders renamable); Linux and Android one watch per directory, made as scans find
-  them (Node's recursive watch there walks `node_modules`); every target's ancestors are watched alone, so a target
-  removed or made again is seen. Nothing under `node_modules` or `.git` is watched, listed or read; a dependency
-  changes by an install. A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the
+  one at the tree's top leaves plugin folders renamable); Linux and Android one watch per directory, made right before
+  a scan lists it (Node's recursive watch there walks `node_modules`); every target's ancestors are watched alone, so
+  a target removed or made again is seen. Every watch a target's first scan needs is made before that scan lists what
+  it serves (its ancestors and a recursive watch first, each directory before its listing elsewhere): a change before
+  the watch is in the listing, one after it is an event, so a server's start scans each tree once (a watch made later,
+  after an event or a replaced directory, still asks for a rescan of what it serves). A rescan asked for some paths
+  scans those paths, not the trees covering them: a build's view its folder's subtree, the entries of the directories
+  its copied files lie in and its links; a reread and a newly wanted file their own entries (decision "One scan for a
+  server's start"). Nothing under `node_modules` or `.git` is watched, listed or read; a dependency changes by an
+  install. Nor is a discovered directory plugin's `test/` folder, once discovery found the plugin (no build reads a
+  plugin's tests): no listing names it, an event there concerns no tree, and a test file a facet imports is compared
+  through its record (the file wanted, its directory watched alone). A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the
   app, changed only by an upgrade, which restarts); Chord infers nothing from a path, and every other root is source.
   An installed root's plugins, and a plugin it links, are discovered once and built, never watched or compared.
   - **What runs** of a facet is its running record: the kind's first set (made at first use: what a host loads), then

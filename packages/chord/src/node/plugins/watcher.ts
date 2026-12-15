@@ -12,7 +12,9 @@
 // latched: raised by an entry that came or went where discovery looks and by a changed `package.json`, cleared by a
 // discovery that read every root after it. `base` names the base files that differ from what runs (`base-records.ts`).
 // A root the app marks `installed` (shipped with it, changed only by an upgrade, which restarts) and a plugin it links
-// are never watched. The marks are a JSON watchable, published at most once per microtask turn when they changed.
+// are never watched, nor is a plugin's `test/` folder once discovery found the plugin (no build reads it; a test file a
+// facet imports is compared through its record). The marks are a JSON watchable, published at most once per microtask
+// turn when they changed.
 
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -21,7 +23,7 @@ import type { JsonValue } from "../../json.ts";
 import { type Batch, Source } from "../../state/internal.ts";
 import type { ContentReads } from "../files/content-reads.ts";
 import type { FileChanges, Layout } from "../files/file-snapshot.ts";
-import { ignored } from "../files/file-targets.ts";
+import { ignored, sameSet } from "../files/file-targets.ts";
 import { FileWatcher } from "../files/file-watcher.ts";
 import type { BaseInputs } from "./base-inputs.ts";
 import { BaseRecords } from "./base-records.ts";
@@ -38,7 +40,7 @@ import {
 	samePlugin,
 } from "./discover.ts";
 import { PackageRecords } from "./package-records.ts";
-import { type BuildView, type RunningRecord, RunningRecords, viewedPaths, viewOf } from "./running-records.ts";
+import { type BuildView, type RunningRecord, RunningRecords, viewedParts, viewOf } from "./running-records.ts";
 import type { PluginScript } from "./runtime.ts";
 
 /**
@@ -123,6 +125,8 @@ export class PluginWatcher extends Source {
 	#byFile = new Map<string, Plugin>();
 	/** The plugin repositories linked from outside the roots, watched as trees. */
 	#linked = new Set<string>();
+	/** The directory plugins' test folders, skipped (`#skipTests`). */
+	#tests: ReadonlySet<string> = new Set();
 	#value: PluginsState | undefined;
 	#stale = true;
 	/** The value last delivered (or seen by the first follower): a publication with the same is none. */
@@ -209,6 +213,7 @@ export class PluginWatcher extends Source {
 		if (seen !== undefined && this.#set === seen.set) this.#set = 0;
 		// Linked repositories first: their manifests' reread needs their trees held.
 		this.#watchLinked(discovery.plugins);
+		this.#skipTests(discovery.plugins);
 		this.#packages.know(discovery.plugins);
 		this.#changed();
 	}
@@ -238,7 +243,7 @@ export class PluginWatcher extends Source {
 			this.#latch([built.plugin]);
 			return;
 		}
-		await this.#files.rescan(viewedPaths(plugin, built), context);
+		await this.#files.rescan(viewedParts(plugin, built), context);
 		if (this.#closed) return;
 		const view = viewOf(plugin, built, start.layout, this.#files.layout());
 		this.#kept.set(built, { since: start.since, owners: this.#ownersOf(built.copied, start.discovery), view });
@@ -587,6 +592,20 @@ export class PluginWatcher extends Source {
 		return false;
 	}
 
+	/**
+	 * Skips the test folders of the directory plugins of `plugins` (`TEST_FOLDER`): no build reads a plugin's tests, so
+	 * a change there marks nothing; a test file a facet imports stays compared through its record (its file wanted, its
+	 * directory watched alone). Set when the set of folders changes: before any build of the discovery takes its view.
+	 */
+	#skipTests(plugins: readonly Plugin[]): void {
+		const tests = new Set(
+			plugins.flatMap((plugin) => (plugin.layout === "directory" ? [join(plugin.dir, TEST_FOLDER)] : [])),
+		);
+		if (sameSet(tests, this.#tests)) return;
+		this.#tests = tests;
+		this.#files.skip(tests);
+	}
+
 	/** Watches the repositories of `plugins` linked from outside the roots as trees (a link is not followed). */
 	#watchLinked(plugins: readonly Plugin[]): void {
 		const linked = new Set(
@@ -653,6 +672,9 @@ export class PluginWatcher extends Source {
 		});
 	}
 }
+
+/** A plugin's tests' folder (the plugin layout of the plugin authoring guide): skipped by the watcher. */
+const TEST_FOLDER = "test";
 
 /** The plugin directories `before` had and `now` has not (a single-file plugin has no directory of its own). */
 function goneDirectories(before: Iterable<Plugin>, now: readonly Plugin[]): string[] {

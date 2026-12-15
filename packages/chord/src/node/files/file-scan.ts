@@ -7,7 +7,9 @@
 // left out; one whose stat had no answer stays, so a later listing without it removes it), and a directory gone takes
 // with it what the snapshot had beneath it and what this scan saw there. A stat, listing or read that finds no
 // descriptor is no answer: what was seen there stays, and a path never seen is recorded as not known yet, never as
-// absent. It tells which targets' own entries had an answer.
+// absent. It tells which targets' own entries had an answer. Its listings leave out the directories the watcher skips
+// (a plugin's tests), and each directory is announced before it is listed (the watcher watches it first: a change
+// after the listing is an event, one before it is in the listing).
 
 import type { BigIntStats } from "node:fs";
 import { basename, dirname } from "node:path";
@@ -58,6 +60,17 @@ export type Scan = {
 };
 
 /**
+ * How a scan treats the watcher's directories: those a tree's listing leaves out, and what is told of each directory
+ * before it is listed.
+ */
+export type ScanAround = {
+	/** Directories no listing names and no tree covers (a directory target there still lists its own entries). */
+	readonly skipped: ReadonlySet<string>;
+	/** Told of each directory, with its identity, right before it is listed. */
+	readonly listing: (dir: string, identity: string) => void;
+};
+
+/**
  * Scans `targets` (each covered by no tree among them) over `entries`, the snapshot, reading what the stamps of `wanted`
  * paths ask for (`sweep`; `reread` whatever their stamps) or every wanted path (`verify`), for `served`, the targets
  * asked for (some scanned through a tree among `targets`). Rejects once `context` ended.
@@ -70,9 +83,10 @@ export async function scanTargets(
 	reads: ContentReads,
 	mode: ScanMode,
 	reread: ReadonlySet<string>,
+	around: ScanAround,
 	context: Context,
 ): Promise<Scan> {
-	const run = new ScanRun(targets, entries, wanted, reads, mode, reread, context);
+	const run = new ScanRun(targets, entries, wanted, reads, mode, reread, around, context);
 	await Promise.all(targets.map(({ path }) => run.visit(path, "none")));
 	context.abortSignal?.throwIfAborted();
 	run.dropRemoved();
@@ -131,6 +145,7 @@ class ScanRun {
 	readonly #mode: ScanMode;
 	/** Wanted paths read whatever their stamps. */
 	readonly #reread: ReadonlySet<string>;
+	readonly #around: ScanAround;
 	readonly #context: Context;
 	/** The paths found gone: what this scan saw beneath them is dropped again once every visit ended. */
 	readonly #removed = new Set<string>();
@@ -146,6 +161,7 @@ class ScanRun {
 		reads: ContentReads,
 		mode: ScanMode,
 		reread: ReadonlySet<string>,
+		around: ScanAround,
 		context: Context,
 	) {
 		for (const { kind, path } of targets)
@@ -155,6 +171,7 @@ class ScanRun {
 		this.#reads = reads;
 		this.#mode = mode;
 		this.#reread = reread;
+		this.#around = around;
 		this.#context = context;
 	}
 
@@ -216,6 +233,7 @@ class ScanRun {
 	 */
 	async #directory(path: string, identity: string, depth: Depth, before: Entry | undefined): Promise<Outcome> {
 		const previous = before?.kind === "directory" ? before.names : undefined;
+		this.#around.listing(path, identity);
 		const listing = await this.#reads.list(path, this.#context);
 		if (listing === undefined) return "unknown";
 		if (listing.kind === "unknown") {
@@ -225,7 +243,11 @@ class ScanRun {
 			return "there";
 		}
 		if (listing.kind === "gone") return this.#gone(path);
-		const listed = depth === "tree" ? listing.names.filter((name) => !IGNORED.has(name)) : listing.names;
+		// A skipped directory is no name of any listing, so every target lists a directory alike.
+		const { skipped } = this.#around;
+		const listed = listing.names.filter(
+			(name) => !(depth === "tree" && IGNORED.has(name)) && !skipped.has(joinPath(path, name)),
+		);
 		const present = new Set(listed);
 		this.#listed.set(path, present);
 		for (const name of previous ?? []) if (!present.has(name)) this.#gone(joinPath(path, name));

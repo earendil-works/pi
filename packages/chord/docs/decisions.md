@@ -5553,3 +5553,40 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
     copy's bytes would no longer be esbuild's);
   - keying copies by content only (paths stay in the record: a copy's own build names its own files);
   - a module-level cache in `buildFacet` (production would pay the validation; a harness's object owns what it keeps).
+
+## One scan for a server's start (2026-12-15; the owner: "i want all the improvements t-speed outlined. i'm ok with the chord changes", and on the tests: "seems unnecessary")
+
+Refines "One file watcher: changed is what differs from what runs".
+
+- **Problem:** one p4 test server's start scanned the built-in plugins' tree (1,847 files, 783 of them tests) six times
+  over: its first scan; again once Linux's per-directory watches were made after it (a watch made asks for a scan of
+  what it serves); again for the reread of the plugins' `package.json` files; twice for the builds' views (each
+  `built` rescanned the paths its view looks at, and any path in a tree was scanned as the whole tree); again for the
+  records' newly wanted inputs. About 10,200 `lstat` and 500 `readdir` calls a start, 14 % of the main thread's CPU in
+  p4's heaviest test files.
+- **Rule:**
+  - **Watched before listed:** every watch a target's first scan needs is made before that scan lists what it serves: a
+    target's ancestors, and on Windows and macOS its recursive watch (a directory target's alone), before the scan;
+    on Linux and Android each directory right before its listing (`ScanAround.listing`). A change before the watch is
+    in the listing; one after it is an event. So a watch a scan made needs no rescan; one the reconciliation makes later
+    (a directory replaced, a watch an event named) still asks for one. macOS's settling rescan (500 ms after a watch)
+    applies to watches made either way.
+  - **Rescans of parts:** `rescan` takes the parts it needs (a subtree, a directory's entries, an entry alone) and
+    scans them, not the trees covering them; `reread` reads its paths' own entries, a newly wanted file its directory's
+    entries; a held directory target is scanned alone, not through the tree that covers it. A build's view rescans its
+    folder's subtree, the entries of the directories its copied files lie in and its links. The first scan, a sweep, a
+    verify and an event's rescan still scan whole targets.
+  - **Tests are not watched:** once discovery found a directory plugin, its `test/` folder is skipped
+    (`FileWatcher.skip`): no listing names it, nothing beneath it is kept but what a directory target covers, an event
+    there concerns no tree, and its watches go. No build reads a plugin's tests; a test file a facet imports is still
+    compared through its record (the file wanted, its directory watched alone). The skip is set at the discovery that
+    finds the plugin, before any of that discovery's builds takes its view; the first scan, which discovery must follow,
+    still lists them.
+- **Measured** (one process starting and closing six p4 test servers, Linux): 61,273 `lstat` and 3,022 `readdir`
+  calls before, 25,678 and 1,433 after (per start about 10,200 and 500 before, 4,300 and 240 after; with the facet
+  build cache on, 8,600 and 3,600 `lstat`). A start now scans the tree once, then each built plugin's folder without
+  its tests and the directories its copied files lie in.
+- **Rejected:** a partial scan in a mode that lists without statting (a view compares listings, but the snapshot's
+  entries keep stamps: two kinds of freshness); skipping test folders by name before discovery (a repository of a
+  root may itself be named `test`); narrowing an event's rescan to its directory (an event's rescan stays the safety
+  net for what the watches cannot tell).

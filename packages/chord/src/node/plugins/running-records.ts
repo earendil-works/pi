@@ -12,7 +12,7 @@
 
 import { basename, dirname } from "node:path";
 import { type FileChanges, filesIn, type Layout } from "../files/file-snapshot.ts";
-import { ignored, joinPath, sameSet } from "../files/file-targets.ts";
+import { ignored, joinPath, type ScanTarget, sameSet } from "../files/file-targets.ts";
 import type { FileWatcher } from "../files/file-watcher.ts";
 import type { BuiltFacet } from "./build.ts";
 import type { Plugin } from "./discover.ts";
@@ -77,10 +77,14 @@ export function viewOf(
 	return { folder: folderOf(plugin, start, end), listings, targets };
 }
 
-/** The paths `viewOf` looks at for `built` of `plugin`: its folder, the directories its copied files lie in, its links. */
-export function viewedPaths(plugin: Plugin, built: Extract<BuiltFacet, { kind: "script" }>): string[] {
-	const folder = hasFolder(plugin) ? [plugin.dir] : [];
-	return [...folder, ...directoriesOf(built.copied), ...watchedLinks(built)];
+/**
+ * What `viewOf` looks at for `built` of `plugin`, as a rescan takes it: its folder's subtree, the entries of each
+ * directory its copied files lie in, each link it went through.
+ */
+export function viewedParts(plugin: Plugin, built: Extract<BuiltFacet, { kind: "script" }>): ScanTarget[] {
+	const folder: ScanTarget[] = hasFolder(plugin) ? [{ kind: "tree", path: plugin.dir }] : [];
+	const entries = [...directoriesOf(built.copied), ...watchedLinks(built)];
+	return [...folder, ...entries.map((path): ScanTarget => ({ kind: "directory", path }))];
 }
 
 /** A record held, with what differs now. */

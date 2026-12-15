@@ -1,12 +1,12 @@
 // Tests of the plugins' marks (`watcher.ts`; the file watcher's decision): a plugin dirty while what runs of it differs
 // from disk, both ways (a read, a touch, a chmod and a same-bytes save mark nothing; an edit marks; its revert clears;
 // an edit during a build of what the build read is dirty after its rollout; a file added anywhere in its folder; a
-// quick same-size rewrite); a repository of two plugins sharing a lib; a file added in a shared directory a facet reads
-// from; never built only once its kind's set exists; another plugin record than it was built as; the latched marks (a
-// failed build, a superseded facet, readers of a removed plugin directory, an install's rebuild) and their count; `set`
-// raised where discovery looks (a changed `package.json` too) and cleared by a discovery after it; base code through
-// the marks and `changedBase`; an installed root never watched; the marks published once per change; the close; and
-// what a build keeps until it runs.
+// quick same-size rewrite); nothing for a plugin's test folder, but a test file its facet imports; a repository of two
+// plugins sharing a lib; a file added in a shared directory a facet reads from; never built only once its kind's set
+// exists; another plugin record than it was built as; the latched marks (a failed build, a superseded facet, readers of
+// a removed plugin directory, an install's rebuild) and their count; `set` raised where discovery looks (a changed
+// `package.json` too) and cleared by a discovery after it; base code through the marks and `changedBase`; an installed
+// root never watched; the marks published once per change; the close; and what a build keeps until it runs.
 
 import { chmod, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -145,6 +145,36 @@ describe("a plugin compared with what runs of it", () => {
 		expect((await marks()).dirty).toEqual([]);
 		await rm(join(root, "notes", "assets", "logo.svg"));
 		expect((await marks()).dirty).toEqual(["notes"]);
+		watcher.close();
+	});
+
+	it("marks nothing for a test file of its test folder added, edited or removed; a test file its facet imports marks it", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "notes", { "worker.ts": "", "test/notes.test.ts": "A", "test/fixture.ts": "A" });
+		await writePlugin(root, "probe", { "worker.ts": 'import "./test/fixture.ts";', "test/fixture.ts": "A" });
+		const { watcher, discover, build, run, marks } = watcherOf([root]);
+		await discover();
+		const fixture = join(root, "probe", "test", "fixture.ts");
+		await run(
+			[
+				await build("notes", "worker", [join(root, "notes", "worker.ts")]),
+				await build("probe", "worker", [join(root, "probe", "worker.ts"), fixture]),
+			],
+			["worker"],
+		);
+		expect((await marks()).dirty).toEqual([]);
+		const tests = join(root, "notes", "test");
+		await writeFile(join(tests, "notes.test.ts"), "B");
+		await writeFiles(tests, { "more.test.ts": "", "deeper/case.ts": "" });
+		await rm(join(tests, "fixture.ts"));
+		expect((await marks()).dirty).toEqual([]);
+		await rm(tests, { recursive: true });
+		expect((await marks()).dirty).toEqual([]);
+		await writeFile(fixture, "B");
+		expect((await marks()).dirty).toEqual(["probe"]);
+		// Live too: its directory is watched alone.
+		await writeFile(fixture, "A");
+		await waitFor(() => expect(marksOf(watcher).dirty).toEqual([]));
 		watcher.close();
 	});
 

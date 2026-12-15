@@ -54,13 +54,16 @@ function hashOf(text: string): string {
 	return contentHash(new TextEncoder().encode(text));
 }
 
+/** No watcher: nothing is watched before a listing. */
+const UNWATCHED = () => {};
+
 /** A snapshot over `targets`, and a scan-and-commit of them. */
 function snapshotOf(...targets: ScanTarget[]) {
 	const reads = new ContentReads();
 	const snapshot = new FileSnapshot(reads);
 	for (const target of targets) snapshot.hold(target);
 	const scan = async (mode: ScanMode = "sweep") =>
-		snapshot.commit(await snapshot.scan(snapshot.targets(), mode, context)).changes;
+		snapshot.commit(await snapshot.scan(snapshot.targets(), mode, UNWATCHED, context)).changes;
 	return { snapshot, scan, reads };
 }
 
@@ -239,20 +242,20 @@ describe("a scan of a tree", () => {
 		await writeFile(file, "one");
 		const { snapshot } = snapshotOf({ kind: "tree", path: root });
 		snapshot.want(file);
-		snapshot.commit(await snapshot.scan(snapshot.targets(), "sweep", context));
+		snapshot.commit(await snapshot.scan(snapshot.targets(), "sweep", UNWATCHED, context));
 		await writeFile(file, "two");
 		await mkdir(join(root, "dir"));
 		io.unavailable.add(file);
 		io.unavailable.add(join(root, "dir"));
 		try {
-			const scan = await snapshot.scan(snapshot.targets(), "sweep", context);
+			const scan = await snapshot.scan(snapshot.targets(), "sweep", UNWATCHED, context);
 			expect([...scan.unread].sort()).toEqual([file, join(root, "dir")].sort());
 			snapshot.commit(scan);
 			expect(snapshot.state(file)).toEqual({ kind: "file", hash: hashOf("one") });
 		} finally {
 			io.unavailable.clear();
 		}
-		const changes = snapshot.commit(await snapshot.scan(snapshot.targets(), "sweep", context)).changes;
+		const changes = snapshot.commit(await snapshot.scan(snapshot.targets(), "sweep", UNWATCHED, context)).changes;
 		expect(changes).toEqual({ content: [file], entries: [join(root, "dir")] });
 	});
 
@@ -262,7 +265,7 @@ describe("a scan of a tree", () => {
 		const target: ScanTarget = { kind: "tree", path: root };
 		const { snapshot, scan } = snapshotOf(target);
 		await scan();
-		const under = await snapshot.scan([target], "sweep", context);
+		const under = await snapshot.scan([target], "sweep", UNWATCHED, context);
 		expect(snapshot.unhold(target)).toBe(true);
 		snapshot.commit(under);
 		expect(filesIn(snapshot.layout(), root).size).toBe(0);
@@ -345,7 +348,7 @@ describe("one observation per path, no answer never taken for absence (round 1)"
 		const { snapshot, reads } = snapshotOf({ kind: "tree", path: root });
 		snapshot.want(file);
 		reads.read = async () => ({ kind: "unknown", error: Object.assign(new Error("test"), { code: "EMFILE" }) });
-		const scan = await snapshot.scan(snapshot.targets(), "sweep", context);
+		const scan = await snapshot.scan(snapshot.targets(), "sweep", UNWATCHED, context);
 		const { due } = snapshot.commit(scan);
 		expect([scan.unread, due, snapshot.state(file)]).toEqual([[file], [], undefined]);
 	});
@@ -375,7 +378,7 @@ describe("one observation per path, no answer never taken for absence (round 1)"
 		await writeFile(file, "one");
 		const { snapshot } = snapshotOf({ kind: "tree", path: root });
 		snapshot.want(file);
-		const scan = await snapshot.scan(snapshot.targets(), "sweep", context);
+		const scan = await snapshot.scan(snapshot.targets(), "sweep", UNWATCHED, context);
 		snapshot.release(file);
 		snapshot.commit(scan);
 		snapshot.want(file);
@@ -388,7 +391,7 @@ describe("one observation per path, no answer never taken for absence (round 1)"
 		await first();
 		const file = join(root, "new.ts");
 		await writeFile(file, "x");
-		const scan = await snapshot.scan(snapshot.targets(), "sweep", context);
+		const scan = await snapshot.scan(snapshot.targets(), "sweep", UNWATCHED, context);
 		// Not committed yet, so not known to need a read.
 		expect(snapshot.want(file)).toBe(false);
 		expect(snapshot.commit(scan).due).toEqual([file]);
@@ -434,11 +437,11 @@ describe("what a listing, a target's own entry and a let-go say, in linear work 
 		const file = join(root, "x.ts");
 		await writeFile(file, "A");
 		const { snapshot, reads } = snapshotOf({ kind: "tree", path: root });
-		snapshot.commit(await snapshot.scan(snapshot.targets(), "sweep", context));
+		snapshot.commit(await snapshot.scan(snapshot.targets(), "sweep", UNWATCHED, context));
 		// Wanted now, its entry unread: `want` answers that a scan must read it.
 		expect(snapshot.want(file)).toBe(true);
 		reads.list = async () => unknown;
-		const { due } = snapshot.commit(await snapshot.scan(snapshot.targets(), "verify", context));
+		const { due } = snapshot.commit(await snapshot.scan(snapshot.targets(), "verify", UNWATCHED, context));
 		expect(due).toEqual([]);
 	});
 
