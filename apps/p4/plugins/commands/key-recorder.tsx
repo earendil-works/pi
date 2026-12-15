@@ -9,6 +9,7 @@ import { parseKey } from "@earendil-works/p4/v1";
 import { InputRow, RowList, useMessages } from "@earendil-works/p4/v1/web";
 import type { KeyboardEvent } from "react";
 import { KeyCaps } from "./key-caps.tsx";
+import styles from "./keys-editor.module.css";
 import { messages } from "./messages.ts";
 import { type Recording, recordPress } from "./recording.ts";
 
@@ -52,7 +53,11 @@ export function KeyField(props: RecordingHandlers) {
 					autoFocus
 					data={{ "data-key-input": "" }}
 					description={t("editorRecordHint")}
-					end={parsed?.kind === "key" ? <KeyCaps apple={apple} steps={parsed.steps} /> : undefined}
+					end={
+						parsed?.kind === "key" ? (
+							<KeyCaps apple={apple} className={styles.keyCaps} steps={parsed.steps} />
+						) : undefined
+					}
 					label={t("editorNewKey")}
 					onChange={(text) => onRecording({ text, first: undefined })}
 					placeholder={t("editorPressKeys")}

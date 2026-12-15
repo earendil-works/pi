@@ -179,6 +179,14 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/*
+ * The section's key caps: a row's content beside its source (ui-secondary, 14 px), so Elanor's code type at that size,
+ * not its smaller one for keys in running text, menus and tooltips. On the caps and each key (key-caps.tsx).
+ */
+.keyCaps {
+	font: var(--semantic-typography-code-primary);
+}
+
 /* A phone row's keys: every key's caps side by side, wrapping where the row is short of room. */
 .caps {
 	display: inline-flex;

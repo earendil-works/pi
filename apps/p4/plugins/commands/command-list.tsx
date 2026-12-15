@@ -174,7 +174,7 @@ const ListRow = memo(function ListRow({
 				) : (
 					<span className={styles.caps}>
 						{row.keys.map(({ bound }) => (
-							<KeyCaps apple={apple} key={bound.text} steps={bound.steps} />
+							<KeyCaps apple={apple} className={styles.keyCaps} key={bound.text} steps={bound.steps} />
 						))}
 					</span>
 				)

@@ -90,7 +90,7 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 			) : null}
 			{row.keys.map(({ bound, also }, at) => (
 				<div className={styles.key} data-key={bound.text} data-key-layer={bound.layer} key={bound.text}>
-					<KeyCaps apple={apple} steps={bound.steps} />
+					<KeyCaps apple={apple} className={styles.keyCaps} steps={bound.steps} />
 					<span className={styles.source}>{sourceOf(bound.layer)}</span>
 					<IconButton
 						aria-label={t("editorRemoveKey", keyLabel(bound.steps, apple))}
