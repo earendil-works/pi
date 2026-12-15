@@ -646,12 +646,13 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the field keeps the focus",
 	},
 	{
-		rule: "ERNDL-1496: a composer where no session is takes no buttons beside Send",
+		rule: "a composer where no session is takes every slot, the buttons beside Send among them",
 		file: `${T}/composer.tsx`,
-		find: "const slots = props.slots ?? (props.where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);",
-		replace: "const slots = props.slots ?? ALL_SLOTS;",
+		find: "const slots = props.slots ?? ALL_SLOTS;",
+		replace:
+			'const slots = props.slots ?? (props.where.session === undefined ? ["footer", "suggestions"] : ALL_SLOTS);',
 		tests: [`${T}/test/composer-buttons.stand-ins.test.tsx`],
-		fails: "no button beside Send",
+		fails: '[data-composer-field] [data-probe-button="voice"]',
 	},
 	{
 		rule: "a Markdown link to the page's own origin goes under the host's link base",

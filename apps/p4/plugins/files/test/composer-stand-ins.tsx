@@ -41,10 +41,13 @@ const ROWS: readonly ConversationInfo[] = [
 /** A send the case answers: its parts, and how to settle it. */
 export type Sent = { readonly parts: readonly SendPart[]; readonly answer: (refused: boolean) => void };
 
-/** Where the composer is: the session's (its agent thing working at `folder`), or the start screen's in Team. */
+/**
+ * Where the composer is: the session's (its agent thing working at `folder`), or the start screen's in Team, at
+ * `folder` on This device (`null`: the location its host chose is This device's home).
+ */
 export type ComposerAt =
 	| { readonly kind: "session"; readonly folder: string }
-	| { readonly kind: "start"; readonly folder: string };
+	| { readonly kind: "start"; readonly folder: string | null };
 
 /** A case's page: its composer, every send it made, in order. */
 export type FilesComposer = { readonly page: PageStandIns; readonly sent: Sent[] };
@@ -59,7 +62,7 @@ export async function filesComposer(
 ): Promise<FilesComposer> {
 	const conversations = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), ROWS);
 	const settings = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
-	const location = { machine: MACHINE, folder: at.folder } as never;
+	const location = at.folder === null ? null : ({ machine: MACHINE, folder: at.folder } as never);
 	const page = await mentionsStandIns(
 		viewport,
 		context,

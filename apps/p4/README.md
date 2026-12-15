@@ -124,7 +124,7 @@ first apply; a release records none, its code changes by an upgrade).
   model kind); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
   `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
-  session's uploads folder);
+  session's uploads folder, or before a session exists to its place's on the machine it will work on);
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);

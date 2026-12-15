@@ -311,7 +311,8 @@ press and a release once there.
   the words (refused, or full even then) shows "This draft can't be saved on this device". `state` (`{ text, live }`) is a warning
   without a × above the field while it is given; `notice` an event with a ×. Files from the browser (pasted, dropped,
   picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into the
-  session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at once
+  composer's workspace's uploads folder on the conversation's machine, and on a new-session screen, before any session,
+  on the machine the new session will work on): each an upload chip at the caret at once, uploading at once
   (`uploads.ts`: how each goes is data in a page slot per draft beside the draft's, so an upload goes on while the
   composer is away and lands into the draft), its mention in place once landed; files over 25 MB left out and failures said above the field
   (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under way leaves the field

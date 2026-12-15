@@ -108,9 +108,8 @@ export type ComposerProps = {
 	 */
 	readonly location?: Location | null | undefined;
 	/**
-	 * The slots of `ComposerParts` it takes: by default all in a session (`where.session`), and `footer` and
-	 * `suggestions` without one (a new-session screen: nothing beside Send works before the session is there, nor does
-	 * an upload, which goes to the session's uploads); an app's own composer picks.
+	 * The slots of `ComposerParts` it takes: by default all, in a session and on a new-session screen alike (each part
+	 * decides from `where` and its scope whether it works there); an app's own composer picks.
 	 */
 	readonly slots?: readonly ComposerPart["slot"][] | undefined;
 	/** The empty field's words: by default "Message the agent…" (a subagent's composer names it). */
@@ -719,7 +718,8 @@ export type ComposerButtonProps = {
 };
 
 /**
- * How a file attached in the composer uploads where the composer's conversation works (an `attach` part's report):
+ * How a file attached in the composer uploads where the composer's conversation works, or before a session exists where
+ * the session made from it will (an `attach` part's report):
  * `upload` sends `file`, calling `progress` with the bytes sent so far, and answers the mention the file's chip becomes
  * once it landed, or why it failed, in the reader's words, short ("connection lost"; the composer says "<name> didn't
  * upload: <why>."); it rejects only once `signal` aborts it (the chip removed), and an aborted upload never lands.
@@ -735,11 +735,13 @@ export type AttachResult =
 
 /**
  * What an `attach` part's component is rendered with, inside the composer while it shows: where the composer writes,
- * and where the part reports how files attach there (`undefined` while they can't: no session, no machine, no Use).
- * `report` keeps its identity.
+ * the composer's own place (`scope`: on a start screen, where the new session will work), and where the part reports
+ * how files attach there (`undefined` while they can't: no machine, no Use). `scope` is one object while its workspace
+ * and location stay; `report` keeps its identity.
  */
 export type AttacherProps = {
 	readonly where: MentionWhere;
+	readonly scope: MentionScope;
 	readonly report: (attach: Attach | undefined) => void;
 };
 

@@ -12,7 +12,7 @@ import {
 	Notice,
 } from "@earendil-works/elanor-react";
 import { checkValue, type PersonId } from "@earendil-works/p4/v1";
-import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { useAction, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
@@ -59,9 +59,8 @@ import { useTouch } from "./touch.ts";
 import { UploadNotices } from "./upload-notices.tsx";
 import { type DraftUploads, useDraftUploads } from "./uploads.ts";
 
-/** The slots a composer takes in a session, and without one (`ComposerProps.slots`). */
+/** The slots a composer takes unless its placing view picks (`ComposerProps.slots`): all of them. */
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "suggestions", "attach"];
-const NO_SESSION_SLOTS: readonly ComposerPart["slot"][] = ["footer", "suggestions"];
 
 /** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
@@ -155,7 +154,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const focusText = useCallback(() => {
 		if (!touch) actions.current?.focus({ at: "caret" });
 	}, [touch]);
-	const slots = props.slots ?? (props.where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
+	const slots = props.slots ?? ALL_SLOTS;
 	const attaching = slots.includes("attach");
 	// How files attach here: the first `attach` part's report while the slot is taken (none: the composer takes no
 	// files; the slot dropped, its parts' last report goes with them).
@@ -238,7 +237,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		[t, stoppable, stop, where, controls, placeholder, attachable, menu],
 	);
 	// The completions look in the composer's place and in the places the draft's chips add.
-	const scopes = useChipScopes(store, where, props.location);
+	const { location } = props;
+	const scopes = useChipScopes(store, where, location);
+	// Where files attach: the composer's own place alone (a chip's place is where a completion looks, not where a file
+	// goes), one object while it stays, so the attach parts render only when it moves.
+	const own = useMemo<MentionScope>(() => ({ workspace: where.workspace, location }), [where.workspace, location]);
 	const suggestions = useMemo(
 		() => (suggesting ? <MessageSuggestions named={named} scopes={scopes} where={where} /> : null),
 		[where, scopes, suggesting],
@@ -281,7 +284,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					) : null}
 				</StoppingPanel>
 				{suggestions}
-				{attaching ? <Attachers onAttach={setAttach} where={where} /> : null}
+				{attaching ? <Attachers onAttach={setAttach} scope={own} where={where} /> : null}
 			</>
 		),
 		[
@@ -303,6 +306,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			marks,
 			uploads,
 			attaching,
+			own,
 		],
 	);
 	return (

@@ -1,7 +1,7 @@
 // The composer's buttons (`composer-buttons.tsx`, `composer.tsx`) on page stand-ins (`test/mentions-stand-ins.ts`: the
 // session's composer with the mention probes, two probe repositories): the buttons of a slot come in plugin order
 // across plugins, a desktop showing every one, a phone two and the rest in More, in order; a composer where no session
-// is takes the row below and the suggestions, not the buttons beside Send. In a browser (`composer-buttons.test.ts`): a
+// is (a new-session screen) takes every slot, the buttons beside Send among them. In a browser (`composer-buttons.test.ts`): a
 // press on a button, and a pick in More, leaving the focus and the caret in the field.
 
 import assert from "node:assert/strict";
@@ -73,10 +73,10 @@ describe("the composer's buttons on stand-ins", () => {
 	});
 
 	for (const viewport of [PHONE, DESKTOP])
-		it(`a composer where no session is takes the row below and the suggestions, not the buttons beside Send (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`a composer where no session is takes every slot: the buttons beside Send, the row below and the suggestions (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const opened = await composer(viewport, true);
 			await present('[data-probe-button="footer-a"]');
-			assert.ok(document.querySelector('[data-probe-button="voice"]') === null, "no button beside Send");
+			await present('[data-composer-field] [data-probe-button="voice"]');
 			const field = await present("[data-message]");
 			await opened.user.click(field);
 			insertText(field, "@open");
