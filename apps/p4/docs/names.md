@@ -76,6 +76,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | chrome | the page's frame: title bar, app switcher, account | shell |
 | title bar | the window's one top row, the chrome's: beside an app window's controls, filled by the page's items (`TitleBarItem`, `TitleBarTitle`) | top bar, header, toolbar |
 | ⋯ (the bar's) | where the title bar folds the items that don't fit: a popover on a desktop, a sheet on a phone | overflow menu, more, drawer |
+| plugin source | where plugins come from besides the Pi's plugin folders: an npm package, a git repository or a folder, added on the Plugins page ("Add plugin"), by `p4 plugin install`, an agent's tool, or listed in `pi.json`'s `plugins.sources` (target §21, "Plugin sources") | package, extension, repository (for the source itself) |
 
 ## The root on the page
 

@@ -217,7 +217,15 @@ function selectFiles(): { files: string[]; browserFiles: string[]; pageFiles: st
 			: [
 					...(values.page
 						? []
-						: globSync(["test/*.test.ts", "test/things/*.test.ts", "plugins/*/test/*.test.ts"], { cwd: P4 })),
+						: globSync(
+								[
+									"test/*.test.ts",
+									"test/things/*.test.ts",
+									"test/plugin-sources/*.test.ts",
+									"plugins/*/test/*.test.ts",
+								],
+								{ cwd: P4 },
+							)),
 					...(values["no-page"]
 						? []
 						: globSync(["test/*.test.tsx", "test/things/*.test.tsx", "plugins/*/test/*.test.tsx"], {

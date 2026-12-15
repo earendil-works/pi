@@ -1,14 +1,14 @@
 // Another plugin loaded as a plugin in a test (`pluginFacet`, `builtInPlugin`), its facet built as a Pi builds it,
 // never by importing that plugin's files: a test reaches another plugin only through its contracts, as production does.
 
-import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
-import { buildFacet, discoverPlugins, evaluateFacet, type Plugin } from "@earendil-works/chord/plugins";
+import { buildFacet, type Discovery, discoverPlugins, evaluateFacet, type Plugin } from "@earendil-works/chord/plugins";
 import type { P4Principal, PluginFacet } from "@earendil-works/p4/v1";
 import { KINDS } from "../../../app.ts";
 import { PLUGIN_API, PLUGINS } from "../../../install.ts";
+import { discoverOneRepository } from "../../../repository-discovery.ts";
 import { SERVER_MODULES } from "../../../server.ts";
 import { WORKER_MODULES } from "../../../worker.ts";
 import { FACET_CACHE } from "./facet-cache.ts";
@@ -96,8 +96,8 @@ async function build(
 
 /**
  * Runs `withPlugin` with the plugin in `real` as its root discovers it and the plugins of that discovery: `root`, the
- * built-in plugins' root for a built-in, else a root of its own linking the plugin's folder (removed after), as
- * `testServer` links a plugin under test.
+ * built-in plugins' root for a built-in, else the plugin's folder as a repository of its own (`discoverOneRepository`),
+ * as `testServer` links a plugin under test.
  */
 async function discovered<T>(
 	real: string,
@@ -105,26 +105,22 @@ async function discovered<T>(
 	context: Context,
 	withPlugin: (plugin: Plugin, plugins: readonly Plugin[]) => Promise<T>,
 ): Promise<T> {
-	if (root !== undefined) return foundIn(real, root, context, withPlugin);
+	const kinds = Object.keys(KINDS);
+	if (root !== undefined) return foundIn(real, root, await discoverPlugins([root], { kinds }, context), withPlugin);
 	const builtIn = await realpath(PLUGINS);
-	if (dirname(real) === builtIn) return foundIn(real, builtIn, context, withPlugin);
-	const own = await mkdtemp(join(tmpdir(), "p4-plugin-facet-"));
-	try {
-		await symlink(real, join(own, basename(real)), "dir");
-		return await foundIn(real, own, context, withPlugin);
-	} finally {
-		await rm(own, { recursive: true, force: true });
+	if (dirname(real) === builtIn) {
+		return foundIn(real, builtIn, await discoverPlugins([builtIn], { kinds }, context), withPlugin);
 	}
+	return foundIn(real, "a root of its own", await discoverOneRepository(real, kinds, context), withPlugin);
 }
 
-/** Discovers `root` and runs `withPlugin` with the plugin in `real` there; rejects naming the problem when none is. */
+/** Runs `withPlugin` with the plugin in `real` of `discovery` (of `root`); rejects naming the problem when none is. */
 async function foundIn<T>(
 	real: string,
 	root: string,
-	context: Context,
+	{ plugins, problems }: Discovery,
 	withPlugin: (plugin: Plugin, plugins: readonly Plugin[]) => Promise<T>,
 ): Promise<T> {
-	const { plugins, problems } = await discoverPlugins([root], { kinds: Object.keys(KINDS) }, context);
 	const plugin = plugins.find((each) => each.dir === real);
 	if (plugin !== undefined) return withPlugin(plugin, plugins);
 	const problem = problems.find(({ path }) => path === real)?.error;

@@ -139,3 +139,72 @@ export const Artifact = union([
 
 /** What a plugin source resolved to (see `Artifact`). */
 export type Artifact = Static<typeof Artifact>;
+
+/** Where a plugin source is listed: the admin's file, the Pi's `pi.json`, or the app's own list. */
+export const SourceLayer = oneOf("admin", "file", "app");
+
+/** Where a plugin source is listed (see `SourceLayer`). */
+export type SourceLayer = Static<typeof SourceLayer>;
+
+/** How many characters of a commit are shown. */
+const SHORT_COMMIT = 7;
+
+/**
+ * An artifact's version as every surface shows it: an npm package's version, a git tag's name, else the commit's first
+ * seven characters; a folder has none (empty).
+ */
+export function shownVersion(artifact: Artifact): string {
+	switch (artifact.kind) {
+		case "npm":
+			return artifact.version;
+		case "git":
+			return artifact.ref.kind === "tag" ? artifact.ref.name : artifact.commit.slice(0, SHORT_COMMIT);
+		case "dir":
+			return "";
+	}
+}
+
+/**
+ * What a plugin source's last update check found: nothing newer, an update (and a newer version beside it that this
+ * p4 can't run), only a newer version this p4 can't run (`needs`: the p4 version range it asks for), or a failed check.
+ */
+export const UpdateCheck = union([
+	obj({ kind: lit("current") }),
+	obj({ kind: lit("available"), to: Artifact, blocked: union([nul(), obj({ to: Artifact, needs: str() })]) }),
+	obj({ kind: lit("blocked"), to: Artifact, needs: str() }),
+	obj({ kind: lit("failed"), why: str() }),
+]);
+
+/** What a plugin source's last update check found (see `UpdateCheck`). */
+export type UpdateCheck = Static<typeof UpdateCheck>;
+
+/**
+ * What a change did to one plugin source: installed, updated, removed, retried (what it fetched, if anything),
+ * committed but not on disk yet (`pending`: a link that failed to change, or a change Windows makes at the next start),
+ * refused, or failed before anything was committed.
+ */
+export const SourceOutcome = union([
+	obj({ kind: lit("installed"), artifact: Artifact }),
+	obj({ kind: lit("updated"), from: Artifact, to: Artifact }),
+	obj({ kind: lit("removed") }),
+	obj({ kind: lit("retried"), artifact: union([nul(), Artifact]) }),
+	obj({ kind: lit("pending"), why: str() }),
+	obj({ kind: lit("refused"), why: str() }),
+	obj({ kind: lit("failed"), why: str() }),
+]);
+
+/** What a change did to one plugin source (see `SourceOutcome`). */
+export type SourceOutcome = Static<typeof SourceOutcome>;
+
+/**
+ * How a batch of source changes rolled out: applied (its record; null when there was nothing to roll out), owed (the
+ * plugins wait for an Apply or a later change: why, with the record when an apply ran), or none (nothing committed).
+ */
+export const Rollout = union([
+	obj({ kind: lit("applied"), record: union([nul(), ApplyRecord]) }),
+	obj({ kind: lit("owed"), record: union([nul(), ApplyRecord]), why: str() }),
+	obj({ kind: lit("none") }),
+]);
+
+/** How a batch of source changes rolled out (see `Rollout`). */
+export type Rollout = Static<typeof Rollout>;

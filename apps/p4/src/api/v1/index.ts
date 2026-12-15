@@ -665,6 +665,8 @@ export { ThingPlace } from "../../things/thing-place.ts";
 export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
 export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
+// What's new in a plugin: its CHANGELOG's entries above a version's heading.
+export { changelogSince } from "./shared/changelog.ts";
 export { checkValue } from "./shared/check-value.ts";
 export { described } from "./shared/described.ts";
 /** A size in bytes as people read it, in the current language ("1.3 MB"). */
@@ -742,18 +744,26 @@ export {
 	PluginText,
 	UnshownWhy,
 } from "./shared/plugin-manifest.ts";
-// The base's plugin state as data: its apply records, failures, discovery rows and marks (target §21).
+// The base's plugin state as data: its apply records, failures, discovery rows and marks, and its plugin sources' data
+// (target §21).
 export {
 	AppliedHost,
 	ApplyRecord,
+	Artifact,
 	BaseComparison,
 	FailedPlugin,
 	HostFailures,
 	PluginMarks,
 	PluginRow,
+	PluginSourceKey,
 	ProblemRow,
+	Rollout,
 	RunningHost,
 	ServerBase,
+	SourceLayer,
+	SourceOutcome,
+	shownVersion,
+	UpdateCheck,
 } from "./shared/plugin-state.ts";
 // What went wrong, as plugins show it to the person.
 export { Problem } from "./shared/problem.ts";
