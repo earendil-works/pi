@@ -2118,10 +2118,10 @@ was written (the request's send, then each answered refresh's), never past the e
 pi-ai leaves before its end, for a late timer), while no request or compaction of the conversation is under way, its
 model is the request's and its context starts with the request's messages (compared whole), its run is under way or it
 is a top-level conversation's, at most an hour after the request (half an hour once its run settled), and it pays off;
-these are checked after the reads, right before the send, and once more by the held provider after the request's auth,
-right before its request code sends it, with the model as its provider defines it then (its lifetime the entry's, still
-replayable, and the refresh still wanted by its prices in the run's phase; a refresh that isn't ends its run). A run
-ends at the earlier of its entry's end and its
+these are checked after the reads, right before the send. After the request's auth, right before its request code
+sends it, the held provider also rechecks the run, the deadlines and the current model definition (its lifetime the
+entry's, still replayable, and the refresh still wanted by its prices in the run's phase); a refresh that fails that is
+not sent and ends its run. A run ends at the earlier of its entry's end and its
 phase's limit whatever is under way then (a refresh in flight aborted, the worker let go); a refresh that fails ends it
 (no retry after the entry may have expired). What a refresh answered is added to the conversation's usage (Durable's
 `recordUsage`), errors, aborts and late answers too, in the harness it started in while that is the session's. The

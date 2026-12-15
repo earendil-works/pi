@@ -7,12 +7,13 @@
 // Every time is counted from the entry: a request's entry is written when it is sent, and a refresh's when the refresh
 // is sent, only once it answered. A refresh is sent before the entry's safe deadline (pi-ai's delay plus half the margin
 // left to the entry's end, for a timer that fires late) or not at all, since a refresh past the entry's end writes the
-// whole prompt again: checked right before the send, and once more by the held provider after the request's auth, with
-// the model as its provider defines it then (`dispatchable`: a tier changed or dropped, the hour passed, or the prices
-// in the run's phase no longer paying off end the run). A run ends at the earlier of its entry's end and its phase's limit (the hour after its request, the
-// half hour once idle), whatever is under way then; a failed refresh ends it too. A warmed conversation's live doc is
-// followed until the run that answered ends there (told by its first entry: the next run may start in the same
-// commit): a subagent's conversation (not top-level) stops warming then, nobody answers it; a top-level one goes idle.
+// whole prompt again: checked right before the send. After the request's auth the held provider also rechecks the run,
+// the deadlines and the current model definition (`dispatchable`: a tier changed or dropped, the hour passed, or prices
+// no longer paying off in the run's phase refuse the refresh, whose error ends the run). A run ends at the earlier of
+// its entry's end and its phase's limit (the hour after its request, the half hour once idle), whatever is under way
+// then; a failed refresh ends it too. A warmed conversation's live doc is followed until the run that answered ends
+// there (told by its first entry: the next run may start in the same commit): a subagent's conversation (not
+// top-level) stops warming then, nobody answers it; a top-level one goes idle.
 // A request of the conversation, and its compaction (whose summary is a request of the same model), end its run before
 // they are sent (Durable's `beforeRequest`, `beforeCompact`), so a refresh never overlaps them.
 
@@ -152,23 +153,21 @@ export class CacheWarming {
 	/**
 	 * Whether a request with `signal`, of `model` as its provider defines it now, may still be dispatched: told by the
 	 * held provider after its auth, right before it calls the provider's code. Any request but a refresh always; a
-	 * refresh only while its run is current and not cancelled, its model still gives the entry's lifetime and can be
-	 * replayed, and the refresh is still wanted now, by that model's prices, in the run's phase (its auth, or a model
-	 * refreshed meanwhile, may have changed any of that). A refresh that may not ends its run: what it was armed for no
-	 * longer holds.
+	 * refresh only while its run is current (an ended run's refreshes are cancelled), its model still gives the entry's
+	 * lifetime and can be replayed, and the refresh is still wanted now, by that model's prices, in the run's phase (its
+	 * auth, or a model refreshed meanwhile, may have changed any of that). A query only: the refused refresh answers an
+	 * error, which ends its run (`#refresh`).
 	 */
 	dispatchable(signal: AbortSignal | undefined, model: Model<Api>): boolean {
 		const run = signal === undefined ? undefined : this.#refreshing.get(signal);
 		if (run === undefined) return true;
 		const { options } = run.request;
-		const wanted =
+		return (
 			this.#current(run) &&
-			!run.controller.signal.aborted &&
 			getPromptCacheTtlMs(model, options) === run.ttlMs &&
 			isCacheWarmingReplayable(model, options) &&
-			this.#wanted(run, run.phase, model);
-		if (!wanted) this.#stop(run);
-		return wanted;
+			this.#wanted(run, run.phase, model)
+		);
 	}
 
 	/**
