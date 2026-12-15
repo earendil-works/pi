@@ -126,7 +126,14 @@ export async function conversationStandIn(
 						view: () => view,
 						returned: () =>
 							self.derive(
-								[self.follow((observer, ctx) => observeReturns(harness, id, observer, ctx))],
+								// `null` for a key of no conversation, as the worker's.
+								[
+									self.follow(async (observer, ctx) => {
+										if ((await harness.conversation(id, ctx)) === undefined)
+											return { value: null, detach: () => {} };
+										return observeReturns(harness, id, observer, ctx);
+									}),
+								],
 								([value]) =>
 									(value?.items ?? [])
 										.filter((row) => row.person === person)
