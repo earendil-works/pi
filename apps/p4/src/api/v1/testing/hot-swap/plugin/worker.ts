@@ -6,7 +6,13 @@ import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
 import { WorkerHeap } from "./contract.ts";
 
 /** A token as the facets of a generation leave it (`test/hot-swap/generations.ts`). */
-type Token = { readonly plugin: string; readonly kind: string; readonly gen: number; readonly ref: WeakRef<object> };
+type Token = {
+	readonly run: string;
+	readonly plugin: string;
+	readonly kind: string;
+	readonly gen: number;
+	readonly ref: WeakRef<object>;
+};
 
 /** Collects garbage four times, a turn apart (a `WeakRef` read in a turn keeps its target to the turn's end). */
 async function collect(): Promise<void> {
@@ -25,6 +31,7 @@ export default defineFacet((host) => {
 			tokens: async () => {
 				await collect();
 				const tokens = ((globalThis as { __hsTokens?: Token[] }).__hsTokens ?? []).map((token) => ({
+					run: token.run,
 					plugin: token.plugin,
 					kind: token.kind,
 					gen: token.gen,

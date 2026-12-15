@@ -10,6 +10,7 @@
 // tour (readers that never render again, the strictest case for React); `alone` applies one plugin at a time, the
 // others untouched (a kept plugin or the base holding a reloaded one's values).
 
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -260,6 +261,11 @@ class ProbeRun {
 	readonly applyFailures: string[] = [];
 	readonly steps: string[] = [];
 	#snapshots = 0;
+	/** This run's id, in every token it writes: letters only, as a token's name takes it. */
+	readonly #run =
+		randomUUID()
+			.replace(/[^a-f]/g, "")
+			.slice(0, 8) || "run";
 	/** Whether the snapshots stay in `out` once read. */
 	readonly #keep: boolean;
 
@@ -268,6 +274,11 @@ class ProbeRun {
 		this.#edit = edit;
 		this.#out = out;
 		this.#keep = keep;
+	}
+
+	/** `host`'s tokens of this run (an earlier run in the same process may have left tokens there). */
+	async #tokensOf(host: HostProbe): Promise<TokenState[]> {
+		return (await host.tokens()).filter((state) => state.run === this.#run);
 	}
 
 	/** Writes generation `gen` into `files`. */
@@ -280,6 +291,7 @@ class ProbeRun {
 		await markGeneration(
 			files,
 			gen,
+			this.#run,
 			edit === undefined ? undefined : (file) => edit(file, gen, this.#originals.get(file.path)!),
 		);
 	}
@@ -320,7 +332,7 @@ class ProbeRun {
 		for (const host of this.hosts) {
 			const wanted = this.#files.filter((file) => file.kind === host.kind && !this.#removed.has(file.plugin));
 			await eventually(
-				() => host.tokens(),
+				() => this.#tokensOf(host),
 				(states) => wanted.every((file) => states.some((state) => matches(state, file, this.#genOf(file)))),
 			);
 		}
@@ -339,7 +351,7 @@ class ProbeRun {
 		await idle(page);
 		const found: string[] = [];
 		for (const host of this.hosts) {
-			const states = await host.tokens();
+			const states = await this.#tokensOf(host);
 			const retired = states.filter((state) => state.alive && !this.#isCurrent(state));
 			for (const file of this.#files.filter((each) => each.kind === host.kind && !this.#removed.has(each.plugin))) {
 				const gen = this.#genOf(file);
@@ -353,7 +365,7 @@ class ProbeRun {
 			const graph = await readHeapSnapshot(snapshot);
 			const tokens = nodesByStringProperty(graph, "hsTokenName");
 			for (const state of retired) {
-				const node = tokens.get(tokenClass(state.plugin, state.kind, state.gen));
+				const node = tokens.get(tokenClass(this.#run, state.plugin, state.kind, state.gen));
 				const [hops] = retainingPaths(graph, node === undefined ? [] : [node]);
 				const path = hops === undefined ? ["(no strong path)"] : hops.map((hop) => `--${hop.edge}--> ${hop.node}`);
 				this.retained.push({ step, host: host.name, plugin: state.plugin, kind: state.kind, gen: state.gen, path });

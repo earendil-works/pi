@@ -19,6 +19,8 @@ export type FacetFile = { readonly plugin: string; readonly kind: FacetKind; rea
 
 /** A token as a host keeps it (`globalThis.__hsTokens`). */
 export type TokenState = {
+	/** The probe run that marked it: a test process may run several, one after another. */
+	readonly run: string;
 	readonly plugin: string;
 	readonly kind: FacetKind;
 	readonly gen: number;
@@ -88,6 +90,7 @@ const END = "// hot-swap probe: end\n";
 export async function markGeneration(
 	files: readonly FacetFile[],
 	gen: number,
+	run: string,
 	sourceOf?: (file: FacetFile) => string,
 ): Promise<void> {
 	await Promise.all(
@@ -95,14 +98,17 @@ export async function markGeneration(
 			const text = await readFile(file.path, "utf8");
 			const begin = text.indexOf(BEGIN);
 			const source = begin < 0 ? text : text.slice(0, begin);
-			await writeFile(file.path, `${sourceOf === undefined ? source : sourceOf(file)}${tokenSource(file, gen)}`);
+			await writeFile(
+				file.path,
+				`${sourceOf === undefined ? source : sourceOf(file)}${tokenSource(run, file, gen)}`,
+			);
 		}),
 	);
 }
 
 /** The name of a generation's token, its `hsTokenName` (a heap snapshot finds it by that edge). */
-export function tokenClass(plugin: string, kind: FacetKind, gen: number): string {
-	return `HsToken_${plugin.replace(/\W/g, "_")}_${kind}_${gen}`;
+export function tokenClass(run: string, plugin: string, kind: FacetKind, gen: number): string {
+	return `HsToken_${run}_${plugin.replace(/\W/g, "_")}_${kind}_${gen}`;
 }
 
 /**
@@ -110,20 +116,23 @@ export function tokenClass(plugin: string, kind: FacetKind, gen: number): string
  * property names); `__hsKeep` is never set, so its closure is never made, but its mention puts the token in the
  * script's context.
  */
-function tokenSource(file: FacetFile, gen: number): string {
-	const name = tokenClass(file.plugin, file.kind, gen);
+function tokenSource(run: string, file: FacetFile, gen: number): string {
+	const name = tokenClass(run, file.plugin, file.kind, gen);
 	return `${BEGIN}const __hsToken = { hsTokenName: ${JSON.stringify(name)} };
 (globalThis as any).__hsKeep?.(() => __hsToken);
-((globalThis as any).__hsTokens ??= []).push({ plugin: ${JSON.stringify(file.plugin)}, kind: ${JSON.stringify(file.kind)}, gen: ${gen}, ref: new WeakRef(__hsToken) });
+((globalThis as any).__hsTokens ??= []).push({ run: ${JSON.stringify(run)}, plugin: ${JSON.stringify(file.plugin)}, kind: ${JSON.stringify(file.kind)}, gen: ${gen}, ref: new WeakRef(__hsToken) });
 ${END}`;
 }
 
 /** This process's tokens (a host in the test's process: the server). */
 export function tokenStates(): TokenState[] {
 	const tokens = (
-		globalThis as { __hsTokens?: { plugin: string; kind: FacetKind; gen: number; ref: WeakRef<object> }[] }
+		globalThis as {
+			__hsTokens?: { run: string; plugin: string; kind: FacetKind; gen: number; ref: WeakRef<object> }[];
+		}
 	).__hsTokens;
 	return (tokens ?? []).map((t) => ({
+		run: t.run,
 		plugin: t.plugin,
 		kind: t.kind,
 		gen: t.gen,
@@ -132,20 +141,4 @@ export function tokenStates(): TokenState[] {
 }
 
 /** An expression a host evaluates to its tokens' states (`TokenState[]`). */
-export const TOKENS = `(globalThis.__hsTokens ?? []).map((t) => ({ plugin: t.plugin, kind: t.kind, gen: t.gen, alive: t.ref.deref() !== undefined }))`;
-
-/** An expression: whether the host evaluated generation `gen` of every one of `files` (of its kind). */
-export function evaluated(files: readonly FacetFile[], gen: number): string {
-	const wanted = JSON.stringify(files.map((file) => `${file.plugin}/${file.kind}`));
-	return `(() => { const have = new Set((globalThis.__hsTokens ?? []).filter((t) => t.gen === ${gen}).map((t) => t.plugin + "/" + t.kind)); return ${wanted}.every((k) => have.has(k)); })()`;
-}
-
-/** The retained generations among `states`: older than the newest generation of their plugin and kind, yet alive. */
-export function retained(states: readonly TokenState[]): TokenState[] {
-	const newest = new Map<string, number>();
-	for (const state of states) {
-		const key = `${state.plugin}/${state.kind}`;
-		newest.set(key, Math.max(newest.get(key) ?? -1, state.gen));
-	}
-	return states.filter((state) => state.alive && state.gen < newest.get(`${state.plugin}/${state.kind}`)!);
-}
+export const TOKENS = `(globalThis.__hsTokens ?? []).map((t) => ({ run: t.run, plugin: t.plugin, kind: t.kind, gen: t.gen, alive: t.ref.deref() !== undefined }))`;
