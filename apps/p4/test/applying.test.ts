@@ -2,13 +2,13 @@
 // order and stops at an aborted context, as Chord's does: each apply is recorded with the next number, its hosts'
 // outcomes as lines, the server's and the page's steps' reports taken as those hosts' complete failures (a worker's
 // never edited here; the same lists again publish nothing), the page's step's record listing the load failures the
-// owner's pages reported but those of the plugins it published anew; a requester aborted before the rollout's first step builds
-// nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its end under
-// the server's own context and is recorded; the server's close ends it; an apply in flight says what it waits on (a
-// rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the scan's
-// deadline with that base not compared, and the next apply compares it; on Chord's real apply and web surface, applies
-// roll out while the page's build runs past its deadline, the page's host failed without waiting for that build and
-// its plugins dirty, and the first apply after the build ended publishes them. The deadlines pass when a case says.
+// owner's pages reported but those of the plugins it published anew; a requester aborted before the rollout's first
+// step builds nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its
+// end under the server's own context and is recorded; the server's close ends it; an apply in flight says what it waits
+// on (a rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the
+// scan's deadline with that base not compared, and the next apply compares it; on Chord's real apply and web surface,
+// applies roll out while the page's build runs past its deadline, the page's host failed without waiting for that build
+// and its plugins dirty, and the first apply after the build ended publishes them. The deadlines pass when a case says.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -200,7 +200,7 @@ describe("the one apply path", () => {
 
 	it("takes each base step's report as its host's complete failures, and edits no worker's", async () => {
 		failures.serverStarted({ failed: [{ plugin: "b", error: new Error("b: broken") }] });
-		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: broken"] }]);
+		failures.webStarted([], [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: broken"] }]);
 		failures.worker(ids.session("s9"), {
 			kind: "ready",
 			incarnation: 1,
@@ -267,7 +267,7 @@ describe("the one apply path", () => {
 	});
 
 	it("takes the page's step's report into the page's entry", async () => {
-		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: broken"] }]);
+		failures.webStarted([], [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: broken"] }]);
 		const path = new Applying(
 			{
 				plugins: chordApply(Promise.resolve()),
@@ -291,7 +291,7 @@ describe("the one apply path", () => {
 	});
 
 	it("lists the load failures the owner's pages reported in the page's step, dropping those of the plugins it published", async () => {
-		failures.webStarted([]);
+		failures.webStarted(["d", "e"], []);
 		failures.pageFailed([
 			{ plugin: ids.pluginPath("d"), lines: ["failed to load in a page: d is broken"] },
 			{ plugin: ids.pluginPath("e"), lines: ["failed to load in a page: e is broken"] },

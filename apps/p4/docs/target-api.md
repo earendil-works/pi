@@ -1200,14 +1200,13 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   "applied", plugins, record }`: the plugins it added, changed or removed on some host (sorted; none when nothing
   changed) and the apply's record (`ApplyRecord`: each step's hosts with what failed there and Chord's
   `file:line:column: text` lines, the step that stopped it, `restartNeeded` with the changed base files, whether every
-  base was compared; the page's step publishes the new web scripts and runs none, so it lists the web facets that
-  failed to load in the owner's pages since and that it didn't publish anew). Its text is "Applied: 1 plugin
-  (notes)", then the record's lines as `p4 apply` prints them (one formatter, `applyAnswer(record, restartBy)`), a
-  restart needed naming `pi__control__plugins__restart`; a plugin
-  failing, a host failing or the apply stopped makes it an error result, its value still the record (a script's call
-  resolves with it). The apply reloads every running worker, the calling one too: its call goes on (the call runs in
-  the harness's objects, which a worker plugin's reload leaves alone). Not replay safe: an apply cut off by a crash is
-  not run again (its record is in the Plugins page).
+  base was compared; the page's step publishes the new web scripts and runs none, so it lists the web facets that failed
+  to load in the owner's pages, reported by them and not published anew since). Its text is "Applied: 1 plugin (notes)",
+  then the record's lines as `p4 apply` prints them (one formatter, `applyAnswer(record, restartBy)`), a restart needed
+  naming `pi__control__plugins__restart`; a plugin failing, a host failing or the apply stopped makes it an error
+  result, its value still the record (a script's call resolves with it). The apply reloads every running worker, the
+  calling one too: its call goes on (the call runs in the harness's objects, which a worker plugin's reload leaves
+  alone). Not replay safe: an apply cut off by a crash is not run again (its record is in the Plugins page).
 - **Known limit: an apply that reloads the control plugin's own server code** replaces the object the call waits on;
   if its rollout takes longer than the old object's drain (Chord's reload drain bound, 5 s), the call's answer is lost
   (the owner's `apply()` has the same limit). A rollout that already started goes on to its end under the base's own
@@ -7187,25 +7186,27 @@ shows it to the owner. The data is the owner's remote object `pi.control.plugins
 (followed only while followed: the page's hold names both, the chip neither, so it never gets them), `marks` (`dirty`,
 `install`, `set`, and `base`, the changed base files; the base starts recording its bases when the owner first holds it,
 so a base edit is named before any apply), `failures` (each running host's current failures: an entry for every host
-that runs, by a tagged identity (`RunningHost`: the server, the page once its first set is published, or a session's
-worker, so a session named `server` is a session), holding exactly what that host last reported. Each report is the
-host's complete list of plugins failing there against the set it was told to run: its start's, and each apply step's
-(the server's reload, the page's publication, a worker's reload, or a worker's skip because it already runs the set,
-with nothing failing), so the latest one replaces the entry. The page's entry also holds what the owner's pages report
-failing to load there (a web facet that built but throws in the browser; `pi.page-plugins`, the base's, owners only, a
-report of anyone else refused): kept per plugin, a page's latest lines winning, until an apply's page step publishes
-another script of that plugin, which the pages then load and report again if it fails; the server's log tells each such
-failure once, and the next apply's record lists those it kept in its page step. A plugin taken out of the set is in no
-later report; a host started after a step keeps its own start's report; a worker's exit removes its entry. Each worker
-report names its worker's number: the server's monotonic clock when the runner (or a wrap, in its `start` on the server)
-started it; a session runs one worker at a time, so its next worker's number is higher. Reports of two workers of a
-session may arrive in any order (a wrap's channels): a report of a lower number than the entry's (a late one of a worker
-that crashed or was replaced, its start's included) is dropped, and only the current number's exit removes the entry,
-the number with it; a dead worker's late start report after its successor exited shows it again only until its own exit,
-which follows it. The list is published only when it changed: a host came or went, an entry moved, or an entry's list
-changed (compared plugin by plugin and line by line); a session's next worker with its predecessor's list, its entry
-last
-already, only raises the kept number), `lastApply` (history: each host's outcome with its failures' lines, the step that
+that runs, by a tagged identity (`RunningHost`: the server, the page once its first set is published or an owner's page
+reported a plugin failing to load, or a session's worker, so a session named `server` is a session), holding what that
+host last reported. Each report is the host's complete list of plugins failing there against the set it was told to run:
+its start's, and each apply step's (the server's reload, the page's publication, a worker's reload, or a worker's skip
+because it already runs the set, with nothing failing), so the latest one replaces the entry. The page's entry also
+holds what the owner's pages report failing to load there (a web facet that built but throws in the browser, its first
+line `failed to load in a page: …`; `pi.page-plugins`, the base's, owners only, a report of anyone else refused), for
+the plugins the pages are served (a report of a plugin removed meanwhile is dropped): kept per plugin, a page's latest
+lines winning, until an apply's page step publishes another script of that plugin, which the pages then load and report
+again if it fails; while the plugin's rebuild fails (the pages keep its last script) its build's failure shows alone and
+the load failure is kept for when a build stands. The server's log tells each such failure once, and the next apply's
+record lists those it kept in its page step. A plugin taken out of the set is in no later report; a host started after a
+step keeps its own start's report; a worker's exit removes its entry. Each worker report names its worker's number: the
+server's monotonic clock when the runner (or a wrap, in its `start` on the server) started it; a session runs one worker
+at a time, so its next worker's number is higher. Reports of two workers of a session may arrive in any order (a wrap's
+channels): a report of a lower number than the entry's (a late one of a worker that crashed or was replaced, its start's
+included) is dropped, and only the current number's exit removes the entry, the number with it; a dead worker's late
+start report after its successor exited shows it again only until its own exit, which follows it. The list is published
+only when it changed: a host came or went, an entry moved, or an entry's list changed (compared plugin by plugin and
+line by line); a session's next worker with its predecessor's list, its entry last already, only raises the kept
+number), `lastApply` (history: each host's outcome with its failures' lines, the step that
 stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply path, which `apply()`, `p4 apply` and an
 agent's shell share, in the data directory, so it outlives its requester and a restart; a requester gone after the
 rollout's first step leaves the rollout to run to its end, recorded), `apply()` (answering the record's `seq`) and, from

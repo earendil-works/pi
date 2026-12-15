@@ -128,7 +128,7 @@ export class ObservedPlugins implements Plugins {
 	async scripts(kind: string, context: Context): Promise<readonly PluginScript[]> {
 		const scripts = await this.#seenAfter(this.#inner.scripts(kind, context));
 		// The page's first set: later web sets are a rollout's web step, whose report the apply's record has.
-		if (kind === WEB_KIND) this.#failures.webStarted(failedBuilds(scripts));
+		if (kind === WEB_KIND) this.#failures.webStarted(servedPlugins(scripts), failedBuilds(scripts));
 		return scripts;
 	}
 
@@ -245,6 +245,11 @@ function samePlugin(a: PluginRow, b: PluginRow): boolean {
 /** Whether two problem rows are the same, field by field. */
 function sameProblem(a: ProblemRow, b: ProblemRow): boolean {
 	return a.path === b.path && a.root === b.root && a.error === b.error;
+}
+
+/** The plugins of `scripts` whose build succeeded: those the pages are served. */
+function servedPlugins(scripts: readonly PluginScript[]): string[] {
+	return scripts.flatMap(({ plugin, built }) => (built.kind === "script" ? [plugin.name] : []));
 }
 
 /** The plugins of `scripts` whose build failed, with its errors as the web step reports them. */

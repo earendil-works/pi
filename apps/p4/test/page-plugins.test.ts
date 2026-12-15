@@ -1,17 +1,18 @@
-// The page's reports of its plugins (`src/web/plugin-reports.ts`) in a browser: a web facet that builds and fails to
+// The page's reports of its plugins (`src/web/page-plugins.ts`) in a browser: a web facet that builds and fails to
 // load in the owner's page (`test/plugins/web-load-failure`) reaches the server, in the page's entry of the running
 // hosts' failures and the server's log, its first line saying it failed to load in a page; the page's console keeps
 // Chord's report. A script throwing a value that can't be shown (no prototype) still lets the page start, and is
-// reported by its type. The server's side (owners only, logged once, the next apply's record) is
+// reported by its type. An open page whose plugin's new script throws after an apply reports it at once. The server's
+// side (owners only, logged once, the next apply's record) is
 // `test/page-plugins-server.test.ts`'s. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type HostFailures } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type HostFailures, until } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, within } from "@earendil-works/p4/v1/testing";
 import { recording } from "./observer.ts";
 import { eventually } from "./until.ts";
 
@@ -74,6 +75,42 @@ describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
 				},
 			]);
 			assert.equal(page.browser.errors.length, 1, "Chord's report in the console, nothing else");
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("reports a plugin whose new script throws in an open page after an apply", async () => {
+		const page = await openPage({ plugins: [], as: owner, viewport: DESKTOP }, context);
+		try {
+			const file = join(page.server.userRoot, "later.web.ts");
+			await writeFile(
+				file,
+				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
+			);
+			await page.server.apply(context);
+			const runtime = (await page.server.host.registry(ServerRuntime, context)).value;
+			const observer = recording<readonly HostFailures[]>();
+			const attached = await runtime.plugins.failures(observer, context);
+			const web = () =>
+				(observer.values.at(-1) ?? (attached?.value as readonly HostFailures[])).find(
+					({ host }) => host.kind === "web",
+				)?.failed ?? [];
+			await page.open("/");
+			await page.browser.wait(`document.querySelector("[data-title-bar]") !== null`);
+			assert.deepEqual(web(), []);
+			await writeFile(file, 'throw new Error("later: broken after the apply");\nexport default {};\n');
+			const later = ids.pluginPath("later");
+			await until(page.server.plugins, (state) => state.dirty.includes(later), within("the edit marked", context));
+			await page.server.apply(context);
+			await eventually(web, (failed) => failed.length > 0);
+			assert.deepEqual(web(), [
+				{ plugin: later, lines: ["failed to load in a page: later: broken after the apply"] },
+			]);
+			assert.deepEqual(
+				page.server.errors.map((error) => error.kind),
+				["web_plugin_failed"],
+			);
 		} finally {
 			await page.close(context);
 		}

@@ -77,10 +77,10 @@ function applyTool(session: SessionId) {
 			'the Plugins page and in the server log). Answers `{ kind: "applied", plugins, record }`: the plugins it ' +
 			"added, changed or removed, and the apply's record (each step's hosts, what failed there with Chord's " +
 			"`file:line:column: text` lines or a page's `failed to load in a page: …`, the step that stopped it, and " +
-			"`restartNeeded`: the files " +
-			`of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}). An apply that reloads the ` +
-			'control plugin\'s own server code may answer only `{ kind: "replaced" }`: the object answering it was ' +
-			"replaced; check the Plugins page for the latest record and pending changes. Needs Work on This device.",
+			`\`restartNeeded\`: the files of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}). ` +
+			'An apply that reloads the control plugin\'s own server code may answer only `{ kind: "replaced" }`: the ' +
+			"object answering it was replaced; check the Plugins page for the latest record and pending changes. Needs " +
+			"Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: ApplyToolAnswer,
 		execute: async (_args, _api, context) => {

@@ -1,6 +1,6 @@
 // `pi.page-plugins` (target §21, "Plugins"): where a page tells the server which plugins' web facets failed to
 // load there. The base declares and serves it (`page-plugins-server.ts`) and its page entry calls it
-// (`web/plugin-reports.ts`); no plugin uses it. Data only: the page bundle imports it.
+// (`web/page-plugins.ts`); no plugin uses it. Data only: the page bundle imports it.
 
 import { arr, method, nul, obj, remote } from "@earendil-works/chord";
 import { FailedPlugin, Server } from "@earendil-works/p4/v1";

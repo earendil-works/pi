@@ -158,8 +158,7 @@ export class Applying {
 		const reloaded = await step.reload(built, context);
 		for (const each of reloaded.hosts) {
 			if (each.kind !== "reloaded") continue;
-			const { added, changed, removed } = each.report.plugins;
-			this.#options.failures.webReported(failedPlugins(each.report.failed), [...added, ...changed, ...removed]);
+			this.#options.failures.webReported(failedPlugins(each.report.failed), each.report.plugins);
 		}
 		return reloaded;
 	}

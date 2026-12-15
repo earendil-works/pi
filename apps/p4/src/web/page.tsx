@@ -13,7 +13,7 @@
 // The service worker (`public/sw.js`) keeps the page and its code so the app starts without the network.
 //
 // Every report of Chord's page goes to the console; a plugin's web facet that failed to load also goes to the server
-// (`plugin-reports.ts`), so the owner and the agents see it beside the build failures.
+// (`page-plugins.ts`), so the owner and the agents see it beside the build failures.
 
 import "./page.css";
 import { HostProvider } from "@earendil-works/chord/react";
@@ -40,7 +40,7 @@ import {
 import { thingsPageFacet } from "../things/page-registries.ts";
 import { pageEngines } from "./engines.ts";
 import { type ConnectionFeed, pageFacet } from "./page-facet.ts";
-import { PluginReports } from "./plugin-reports.ts";
+import { pagePluginReports } from "./page-plugins.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
 import { WEB_MODULES } from "./web-modules.ts";
@@ -138,7 +138,7 @@ if (!("navigation" in window)) {
 
 /** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */
 function start(token: string): void {
-	const reports = new PluginReports();
+	const reports = pagePluginReports();
 	void startPage<P4Principal>({
 		connect: () =>
 			new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]),

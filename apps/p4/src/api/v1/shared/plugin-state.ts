@@ -6,14 +6,19 @@ import { EpochMs, PluginPath, SessionId } from "./ids.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
- * line each.
+ * line each; a failure to load in an owner's page is what the plugin threw there, its first line starting
+ * `failed to load in a page: `.
  */
 export const FailedPlugin = obj({ plugin: PluginPath, lines: arr(str()) });
 
 /** One plugin's failure on one host (see `FailedPlugin`). */
 export type FailedPlugin = Static<typeof FailedPlugin>;
 
-/** What one host of an apply did: reloaded (the plugins whose new code failed there), stopped during it, or failed. */
+/**
+ * What one host of an apply did: reloaded (the plugins whose new code failed there; the page's step also lists the
+ * plugins that failed to load in the owner's pages, reported since and not published anew by it), stopped during it,
+ * or failed.
+ */
 export const AppliedHost = union([
 	obj({ kind: lit("reloaded"), host: str(), failed: arr(FailedPlugin) }),
 	obj({ kind: lit("stopped"), host: str() }),
@@ -73,9 +78,12 @@ export const RunningHost = union([
 export type RunningHost = Static<typeof RunningHost>;
 
 /**
- * A host that runs (the server; the page once its first set is published; each running worker by its session),
- * with the plugins failing there now (empty when none): exactly what that host last reported, each report its complete
- * list against the set it was told to run (its start's, then each apply step's), the latest replacing the one before.
+ * A host that runs (the server; the page once its first set is published or an owner's page reported a plugin failing
+ * to load; each running worker by its session), with the plugins failing there now (empty when none): what that host
+ * last reported, each report its complete list against the set it was told to run (its start's, then each apply
+ * step's), the latest replacing the one before. The page's entry also holds the plugins that failed to load in the
+ * owner's pages, each kept until an apply's page step publishes that plugin anew (a plugin whose build fails shows
+ * that failure alone meanwhile).
  */
 export const HostFailures = obj({ host: RunningHost, failed: arr(FailedPlugin) });
 

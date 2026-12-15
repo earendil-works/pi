@@ -1,6 +1,7 @@
-// What `ControlPlugins` shows as `failures`: one entry per host that runs, holding exactly what it last reported.
-// Hosts are told apart by a tagged identity, so a session named `server` is a session. Every report is the host's
-// complete list against the set it was told to run, so the latest replaces the entry and nothing else edits it.
+// What `ControlPlugins` shows as `failures`: one entry per host that runs, holding what it last reported. Hosts are
+// told apart by a tagged identity, so a session named `server` is a session. Every report of the server and the
+// workers is the host's complete list against the set it was told to run, so the latest replaces the entry; the page's
+// entry has a second source (below).
 //
 // Reports of two workers of a session may arrive in any order (a wrap's channels): each carries its worker's number
 // (the server's clock at its start), the entry keeps the highest seen and drops a lower one, and the exit of the
@@ -12,15 +13,18 @@
 // step's complete list), and those the owner's pages report failing to load (`pi.page-plugins`), a page's script that
 // threw where it ran. A load failure is kept per plugin, the latest lines winning, until an apply's web step publishes
 // another script of that plugin (added, changed or removed): the pages then load the new one and report it again if it
-// fails too. A plugin whose build failed shows its build's failure alone. Two limits, both from Chord's page reporting
-// only failures, and naming no script digest: a page still loading the old script when an apply published a new one
-// reports its old failure after the step cleared it, and it shows until an apply changes that plugin again; and a
-// restart of the server with the same base forgets the load failures until a page loads the scripts again (a page
-// can't say what loads now, only what failed).
+// fails too. Only a plugin the pages are served is kept: the first set's built plugins, then each step's added ones,
+// less its removed ones (a report arriving before the first set is checked against it then); a plugin whose rebuild
+// failed keeps its last script, served, and its load failure. While its build fails a plugin shows its build's failure
+// alone; the load failure is kept (and logged) and shows again once a build of the same script stands. Two limits,
+// both from Chord's page reporting only failures and naming no script digest: a page still loading the old script when
+// an apply published a new one reports its old failure after the step cleared it, and it shows until an apply changes
+// that plugin again; and a restart of the server forgets the load failures until a page loads the scripts again, which
+// an open page does when it reconnects to the restarted server (Chord applies again a set it doesn't wholly run).
 //
 // The list is published only when it changed. The last apply's record is history and is never read here.
 
-import type { FailedPlugin, HostFailures, LoadReport, RunningHost } from "@earendil-works/p4/v1";
+import type { FailedPlugin, HostFailures, LoadReport, ReloadReport, RunningHost } from "@earendil-works/p4/v1";
 import type { WorkerIncarnation, WorkerPluginsReport } from "@earendil-works/p4/v1/server";
 import type { SessionId } from "./api/v1/shared/ids.ts";
 import { failedPlugins } from "./failure-lines.ts";
@@ -47,6 +51,8 @@ export class PluginFailures {
 
 	/** The page's build failures: `undefined` until its first set of web scripts. */
 	#webBuilds: readonly FailedPlugin[] | undefined;
+	/** The web plugins the pages are served: `undefined` until the first set (see the file's head). */
+	#served: Set<string> | undefined;
 	/** The plugins the owner's pages reported failing to load, by plugin, in the order first reported. */
 	readonly #webLoads = new Map<string, FailedPlugin>();
 
@@ -60,44 +66,55 @@ export class PluginFailures {
 		this.#baseReported("server", failed);
 	}
 
-	/** The page's first set of web scripts: the plugins whose web facet failed to build. Later sets are its steps'. */
-	webStarted(failed: FailedPlugin[]): void {
+	/**
+	 * The page's first set of web scripts: `served`, the plugins it built and the pages run, and `failed`, those whose
+	 * web facet failed to build. A load failure reported before it of a plugin not served goes. Later sets are steps'.
+	 */
+	webStarted(served: readonly string[], failed: FailedPlugin[]): void {
 		if (this.#webBuilds !== undefined) return;
 		this.#webBuilds = failed;
+		this.#served = new Set(served);
+		for (const plugin of this.#webLoads.keys()) if (!this.#served.has(plugin)) this.#webLoads.delete(plugin);
 		this.#showWeb();
 	}
 
 	/**
 	 * An apply's web step: `failed`, the set's complete list of failed builds; `published`, the plugins whose script it
-	 * added, changed or removed, whose load failures it drops (see the file's head).
+	 * added, changed or removed (Chord's report), whose load failures it drops (see the file's head).
 	 */
-	webReported(failed: FailedPlugin[], published: readonly string[]): void {
+	webReported(failed: FailedPlugin[], published: ReloadReport["plugins"]): void {
 		this.#webBuilds = failed;
-		for (const plugin of published) this.#webLoads.delete(plugin);
+		for (const plugin of published.added) this.#served?.add(plugin);
+		for (const plugin of published.removed) this.#served?.delete(plugin);
+		for (const plugin of [...published.added, ...published.changed, ...published.removed])
+			this.#webLoads.delete(plugin);
 		this.#showWeb();
 	}
 
 	/**
 	 * An owner's page's report of plugins that failed to load there: each kept with its lines (see the file's head).
-	 * Answers those new or with other lines than before, for the server's log; a plugin whose build failed is skipped.
+	 * Answers those new or with other lines than before, for the server's log; a plugin the pages aren't served goes.
 	 */
 	pageFailed(failed: readonly FailedPlugin[]): FailedPlugin[] {
-		const builds = this.#webBuilds ?? [];
-		const news = failed.filter((failure) => {
-			if (builds.some(({ plugin }) => plugin === failure.plugin)) return false;
+		const news: FailedPlugin[] = [];
+		for (const failure of failed) {
+			if (this.#served !== undefined && !this.#served.has(failure.plugin)) continue;
 			const kept = this.#webLoads.get(failure.plugin);
-			if (kept !== undefined && sameLines(kept.lines, failure.lines)) return false;
+			if (kept !== undefined && sameLines(kept.lines, failure.lines)) continue;
 			this.#webLoads.set(failure.plugin, failure);
-			return true;
-		});
+			news.push(failure);
+		}
 		if (news.length > 0) this.#showWeb();
 		return news;
 	}
 
-	/** The load failures the owner's pages reported and no apply cleared since: an apply's record adds them. */
+	/**
+	 * The load failures the owner's pages reported and no apply cleared since, but of the plugins whose build fails now:
+	 * an apply's record adds them.
+	 */
 	webLoads(): FailedPlugin[] {
-		const builds = this.#webBuilds ?? [];
-		return [...this.#webLoads.values()].filter(({ plugin }) => !builds.some((build) => build.plugin === plugin));
+		const builds = new Set((this.#webBuilds ?? []).map(({ plugin }) => plugin));
+		return [...this.#webLoads.values()].filter(({ plugin }) => !builds.has(plugin));
 	}
 
 	/** The page's entry: its build failures, then the load failures of the plugins that built. */
