@@ -5,7 +5,8 @@
 // Base files count as changed only when their code changed: each base record is hashed as code beside Chord's record
 // and never waited for (a file still being hashed counts as changed). The marks are one value fed by one watch of
 // Chord's `state` (started by the first follower, stopped at the close); a file Chord names already is not published
-// again when its bytes change once more, so a code edit after an edit that changed no code shows at the next apply.
+// again when its bytes change once more, so a code edit after an edit that changed no code shows at the next apply:
+// every apply compares afresh (`changedBaseNow`, its answer's `restartNeeded`), and the marks take that comparison.
 
 import type { Context } from "@earendil-works/chord/context";
 import type {
@@ -64,6 +65,8 @@ export class ObservedPlugins implements Plugins {
 	};
 	/** The marks' last comparison started: only its outcome is set. */
 	#marksSeq = 0;
+	/** The base files' last comparison started: only its outcome is kept as the marks'. */
+	#compareSeq = 0;
 
 	/** Over `inner`; `code` compares the base files' code (a test's own while it holds a record open). */
 	constructor(inner: Plugins, failures: PluginFailures, code = new BaseCodeChanges()) {
@@ -114,11 +117,34 @@ export class ObservedPlugins implements Plugins {
 	/** `marks` with their base files those whose code changed, compared again when the list or the records changed. */
 	async #withCodeChanges(marks: PluginMarks): Promise<PluginMarks> {
 		const last = this.#marksBase;
-		if (marks.base !== last.named || this.#code.records !== last.records) {
-			const records = this.#code.records;
-			this.#marksBase = { named: marks.base, records, changed: await this.#code.changed(marks.base) };
-		}
-		return { ...marks, base: this.#marksBase.changed };
+		const changed =
+			marks.base !== last.named || this.#code.records !== last.records
+				? await this.#compare(marks.base)
+				: last.changed;
+		return { ...marks, base: changed };
+	}
+
+	/**
+	 * Compares the code of `named` (Chord's changed base files) now, kept as the marks' comparison unless a later one
+	 * started meanwhile (a slower earlier one never replaces it).
+	 */
+	async #compare(named: readonly string[]): Promise<string[]> {
+		const seq = ++this.#compareSeq;
+		const records = this.#code.records;
+		const changed = await this.#code.changed(named);
+		if (seq === this.#compareSeq) this.#marksBase = { named, records, changed };
+		return changed;
+	}
+
+	/**
+	 * Compares `named` afresh for an apply and shows the result in the marks: Chord publishes no new list when a file it
+	 * names already changes again (a code edit after a comment-only one), so the marks would keep the older comparison
+	 * while the apply answers this one.
+	 */
+	async #compareForApply(named: readonly string[]): Promise<string[]> {
+		const changed = await this.#compare(named);
+		void this.#marks?.then(({ value, watch }) => this.#setMarks(value, watch.value));
+		return changed;
 	}
 
 	build(names: readonly string[], context: Context): Promise<Built> {
@@ -158,7 +184,7 @@ export class ObservedPlugins implements Plugins {
 
 	async apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
 		const applied = await this.#seenAfter(this.#inner.apply(steps, context));
-		return { ...applied, restartNeeded: await this.#code.changed(applied.restartNeeded) };
+		return { ...applied, restartNeeded: await this.#compareForApply(applied.restartNeeded) };
 	}
 
 	installDependencies(name: string, context: Context): Promise<void> {
@@ -174,6 +200,14 @@ export class ObservedPlugins implements Plugins {
 			void this.#marks?.then(({ value, watch }) => this.#setMarks(value, watch.value));
 		});
 		return this.#inner.watchBase(inputs);
+	}
+
+	/**
+	 * The base files whose code a restart would load, as Chord's last scan left its list (an apply's verify), without a
+	 * scan of its own; the marks show this comparison.
+	 */
+	changedBaseNow(): Promise<string[]> {
+		return this.#compareForApply(this.#inner.state.value.base);
 	}
 
 	async changedBase(context: Context): Promise<readonly string[]> {
