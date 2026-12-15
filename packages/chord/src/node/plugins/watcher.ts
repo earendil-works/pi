@@ -37,6 +37,7 @@ import {
 	installedRoot,
 	type Plugin,
 	type PluginRoot,
+	pathOwners,
 	SOURCE_FOLDER,
 	samePlugin,
 } from "./discover.ts";
@@ -224,15 +225,16 @@ export class PluginWatcher extends Source {
 	 * The plugins discovery found: marks are for them, and for the ones still running (a removal to ship; their records
 	 * go when it ships); a removed plugin, or one that is a single file now, loses what is installed for it; `set` clears
 	 * when the discovery read every root (`seen`; `undefined`: a root kept its last listing) and no raise came after it
-	 * started. `owners` (`pathOwners`: the shadowed plugins too) own their paths: an edit inside one asks for nothing
+	 * started. Its `owners` (`pathOwners`: the shadowed plugins too) own their paths: an edit inside one asks for nothing
 	 * but its folder's entries, their repositories linked from outside the roots are watched as trees, their install
 	 * tops kept. The discovered plugins' packages are wanted (through links), their discovered bytes the latest until a
 	 * scan started after it read them (asked for now).
 	 */
-	know(discovery: Discovery, owners: readonly Plugin[], seen: DiscoverySnapshot | undefined): void {
+	know(discovery: Discovery, seen: DiscoverySnapshot | undefined): void {
 		// A discovery ending after the close (its apply abandoned) leaves nothing.
 		if (this.#closed) return;
 		this.#discovery = discovery;
+		const owners = pathOwners(discovery);
 		this.#owners = owners;
 		this.#plugins = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
 		this.#byDirectory = new Map();
@@ -248,6 +250,14 @@ export class PluginWatcher extends Source {
 		this.#skipTests(owners);
 		this.#packages.know(discovery.plugins);
 		this.#changed();
+	}
+
+	/**
+	 * The plugins of the last discovery that own paths (`pathOwners`), one array per discovery: what builds' copy rules
+	 * and the marks read.
+	 */
+	get owners(): readonly Plugin[] {
+		return this.#owners;
 	}
 
 	/**
@@ -412,9 +422,9 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * After a discovery, latches the plugins whose running facets copied a file of a plugin directory `before` had and
-	 * `now` has not (the plugins owning paths: a contract copied by relative path, its plugin gone): their code is no longer the app's, and a build
-	 * builds them though no one names them (`readers`) until their mark clears. A single-file plugin has no directory of
-	 * its own.
+	 * `now` has not (the plugins owning paths: a contract copied by relative path, its plugin gone): their code is no
+	 * longer the app's, and a build builds them though no one names them (`readers`) until their mark clears. A
+	 * single-file plugin has no directory of its own.
 	 */
 	markReaders(before: Iterable<Plugin>, now: readonly Plugin[]): void {
 		const gone = goneDirectories(before, now);
@@ -440,15 +450,17 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * The dependencies at install top `top` were installed, reading the `package.json` files of `plugins` (those sharing
-	 * that top, as the discovery the install started from found them): each counts as installed as found, and each is
-	 * latched, as is every plugin whose running facets bundled a package from that top, and every build of one started
-	 * before it that runs later. Committed at once: a caller going away after the install loses none of it.
+	 * that top, as the discovery the install started from found them): each counts as installed as found (unless found
+	 * at another directory since). Latched: each plugin of the last discovery installing at that top (not one another
+	 * copy won meanwhile), every plugin whose running facets bundled a package from that top, and every build of one
+	 * started before it that runs later. Committed at once: a caller going away after the install loses none of it.
 	 */
 	installed(top: string, plugins: readonly Plugin[]): void {
 		if (this.#closed) return;
 		this.#installs.set(top, this.#count);
 		this.#packages.installed(plugins);
-		const names = new Set(plugins.map(({ name }) => name));
+		const names = new Set<string>();
+		for (const plugin of this.#plugins.values()) if (plugin.package?.top === top) names.add(plugin.name);
 		for (const [, { plugin, tops }] of this.#records.records()) if (tops.includes(top)) names.add(plugin.name);
 		this.#latch([...names]);
 	}

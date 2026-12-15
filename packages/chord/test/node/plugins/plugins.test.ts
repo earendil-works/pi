@@ -36,6 +36,7 @@ import {
 	type PluginRoot,
 	type Plugins,
 	type PluginsError,
+	type PluginsOptions,
 	type RolloutHost,
 	type RolloutStep,
 } from "../../../src/node/plugins/index.ts";
@@ -4549,8 +4550,11 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		reload: async () => ({ hosts: [] }),
 	});
 
-	/** The component over two roots of the stack "owner" (the Pi's own first), what it reported. */
-	const stacked = async () => {
+	/** An npm that installs nothing. */
+	const NO_NPM = { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] };
+
+	/** The component over two roots of the stack "owner" (the Pi's own first), what it reported; `install`: its npm. */
+	const stacked = async (install?: PluginsOptions["install"]) => {
 		const own = await realpath(await tempRoot());
 		const shared = await realpath(await tempRoot());
 		await settleFileEvents();
@@ -4559,7 +4563,15 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 			{ path: own, stack: "owner" },
 			{ path: shared, stack: "owner" },
 		];
-		const plugins = createPlugins({ roots, kinds: KINDS, onError: (error) => reported.push(error) }, context);
+		const plugins = createPlugins(
+			{
+				roots,
+				kinds: KINDS,
+				...(install === undefined ? {} : { install }),
+				onError: (error) => reported.push(error),
+			},
+			context,
+		);
 		return { own, shared, plugins, reported };
 	};
 
@@ -4675,6 +4687,59 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 			} finally {
 				plugins.close();
 			}
+		}
+	});
+
+	it("builds a plugin whose winner a concurrent discovery published after the apply read its marks (Opus S1, Astra M1)", async () => {
+		const { own, shared, plugins } = await stacked(NO_NPM);
+		try {
+			await writeFiles(join(shared, "x"), { "server.ts": facet("shared") });
+			const y = await writePlugin(shared, "y", { "server.ts": facet("y") }, { dependencies: {} });
+			await plugins.scripts("server", context);
+			await writeFiles(join(own, "x"), { "server.ts": facet("own") });
+			await settleFileEvents();
+			// The apply reads its marks and starts its build; its discovery is held at a read of `y`'s package.json.
+			holdRead(join(y, "package.json"));
+			const applied = plugins.apply([quiet(["server"])], context);
+			await reads.reached.promise;
+			// Meanwhile an install's discovery publishes own `x`.
+			await plugins.installDependencies("y", context);
+			reads.resume.resolve();
+			await applied;
+			const shipped = plugins.current("server")!.find(({ plugin }) => plugin.name === "x")!;
+			expect(inputsOf(shipped)).toEqual([join(own, "x", "server.ts")]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("latches no copy that won a name while an install of the other copy ran (Astra)", async () => {
+		const tools = await tempRoot();
+		const [started, go] = [join(tools, "started"), join(tools, "go")];
+		// npm, held until `go` exists (polled by the child: the test itself never sleeps).
+		await writeFiles(tools, {
+			"npm.mjs": [
+				'import { existsSync, writeFileSync } from "node:fs";',
+				`writeFileSync(${JSON.stringify(started)}, "");`,
+				`const wait = () => (existsSync(${JSON.stringify(go)}) ? process.exit(0) : setTimeout(wait, 5));`,
+				"wait();",
+			].join("\n"),
+		});
+		const { own, shared, plugins } = await stacked({ npmCommand: [process.execPath, join(tools, "npm.mjs")] });
+		try {
+			await writePlugin(shared, "x", { "server.ts": facet("shared") }, { dependencies: {} });
+			await plugins.scripts("server", context);
+			const installing = plugins.installDependencies("x", context);
+			await waitFor(() => expect(readFileSync(started, "utf8")).toBe(""));
+			// Own `x` wins and is applied while the shared copy's install runs.
+			await writePlugin(own, "x", { "server.ts": facet("own") }, { dependencies: {} });
+			await plugins.apply([quiet(["server"])], context);
+			expect(plugins.state.value).toMatchObject({ dirty: [], install: [] });
+			writeFileSync(go, "");
+			await installing;
+			expect(plugins.state.value).toMatchObject({ dirty: [], install: [] });
+		} finally {
+			plugins.close();
 		}
 	});
 

@@ -73,7 +73,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   is another `package.json`).
 - `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
-  repository's `shared/`, another repository's, also one linked into the root, which `plugins`, the discovery's, tells:
+  repository's `shared/`, another repository's, also one linked into the root, which `plugins` tells: the discovery's
+  plugins that own paths, the shadowed ones too, `[...found.plugins, ...found.shadowed.map(({ plugin }) => plugin)]`:
   copies, listed in `copied` and `inputs`, and the links a relative import went through in `links`, so an edit or a link
   pointing elsewhere (its directory's listing names another target) rebuilds the importer; decision
   "Contracts come from where the plugin's code came from"), and npm packages: a bare import from any source file
@@ -135,8 +136,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   refused: a root that is one repository (its `package.json` lists plugins: a folder put in it would be no plugin) or
   whose `package.json` can't be read, a ref, URL, name or version starting with `-` (git and npm get positional
   arguments after `--`), an invalid npm name or one naming no plugin folder, an existing directory (no updating in
-  place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has. On failure only what
-  it created is removed; staging directories older than an hour (a crashed install's) are removed at the next one.
+  place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has (kept or shadowed:
+  its own claim of the directory may shadow it). On failure only what it created is removed; staging directories older
+  than an hour (a crashed install's) are removed at the next one.
 - `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache? }, ctx)` (`testing.ts`): the
   plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
   listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the
@@ -178,8 +180,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   ships it; it changes only by an upgrade, which restarts) is listed once, never watched and never read at an apply;
   Chord infers this from no path, and every other root is source; roots of one `stack` shadow by specificity (as
   `discoverPlugins`). A record that changed under a name (another copy wins it) drops the name's builds at that
-  discovery, so no kind's first set pairs it with another copy's build. It starts the watcher and uses a plugin runtime.
-  A test harness passes `cache` (`FacetCache`): every facet build goes through it.
+  discovery, so no kind's first set pairs it with another copy's build. It starts the watcher and uses a plugin
+  runtime. A test harness passes `cache` (`FacetCache`): every facet build goes through it.
   - `scripts(kind, ctx)`: the kind's complete current set, every discovered plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
@@ -260,15 +262,17 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   `packageHash`) are not the ones installed (as first found, or as its last install read them: a revert clears),
   kept per physical plugin: one found at another directory under its name (a link flipped to a fresh copy, another
   root's copy winning) counts its package as installed as found, a first `package.json` added in place asks, and an
-  install that ends credits only a plugin still at the directory it ran in; the bytes are the last discovery's (through links as a read follows them, component by component, every file and link on
-  the way wanted; `package-records.ts`) until a scan asked for at that discovery read them whatever their stamps
+  install that ends credits only a plugin still at the directory it ran in; the bytes are the last discovery's
+  (through links as a read follows them, component by component, every file and link on the way wanted;
+  `package-records.ts`) until a scan asked for at that discovery read them whatever their stamps
   (`FileWatcher.reread`); an install top no plugin has any more is forgotten. An install counts what its discovery read
   at once (whatever its caller does next), then verifies: an edit while it ran still asks. **`set`** (discover again) is
   latched: raised when an entry comes or goes where discovery looks (anything under a root or a repository linked into
-  one from outside it, outside every plugin, a shadowed one included; a plugin's folder or its `src/`, a facet file at its top or in its `src/`,
-  a single-file plugin's file) or a `package.json` a plugin installs from, or its repository's, holds other bytes
-  through its links (each of a group edited together; an edit of the file it links to, or a link switched); cleared by a
-  discovery that read every root and started after it (every discovery starts after the watched trees' first scans).
+  one from outside it, outside every plugin, a shadowed one included; a plugin's folder or its `src/`, a facet file at
+  its top or in its `src/`, a single-file plugin's file) or a `package.json` a plugin installs from, or its
+  repository's, holds other bytes through its links (each of a group edited together; an edit of the file it links to,
+  or a link switched); cleared by a discovery that read every root and started after it (every discovery starts after
+  the watched trees' first scans).
   **`base`** names the base files that differ from what a running base artifact read (the server's own files and
   directories hashed when the component is created; each `watchBase(inputs)`, a base bundle's record of the bytes its
   loader read) or are gone, and the source files new in a base directory (ones the start's inventory lacks, whatever a

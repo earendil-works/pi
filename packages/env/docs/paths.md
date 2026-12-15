@@ -60,9 +60,8 @@ lower case on Linux and in the config family folder everywhere (it follows the X
   combine, an entry of one name taken from the most specific folder that has it, as a whole file is: every Pi loads
   the plugins of both plugin roots, of two with one name its own (the other is shadowed: listed apart, no problem;
   Chord's roots in a stack). `pi.json` is read from the Pi's own folder only (and the device policy's, above); a key at
-  several levels would take the most specific `pi.json`, whole (planned,
-  with the first such key). `--dir` reads no shared
-  folder. The config holds no data and no secret: it is the part a person may keep in a dotfiles repository.
+  several levels would take the most specific `pi.json`, whole (planned, with the first such key). `--dir` reads no
+  shared folder. The config holds no data and no secret: it is the part a person may keep in a dotfiles repository.
 - **The agents' files** are read through the environment of the machine the agents work on (on another machine,
   pi-env's daemon there), always in `~/.config/pi` in its home (`%USERPROFILE%\.config\pi` on Windows): the home is
   what every login shell, `ssh` command and service manager agrees on, as for pi-env's own folders. Where

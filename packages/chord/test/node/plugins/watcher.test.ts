@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { type BuiltFacet, buildFacet } from "../../../src/node/plugins/build.ts";
-import { discoverPlugins, type Plugin, type PluginRoot, pathOwners } from "../../../src/node/plugins/discover.ts";
+import { discoverPlugins, type Plugin, type PluginRoot } from "../../../src/node/plugins/discover.ts";
 import { type PluginsState, PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered, expectCollected } from "../../support.ts";
@@ -38,7 +38,7 @@ function watcherOf(roots: readonly PluginRoot[], base: readonly string[] = []) {
 		await watcher.treesScanned(context);
 		const seen = watcher.discoverySnapshot();
 		const discovery = await discoverPlugins(roots, { kinds: KINDS }, context);
-		watcher.know(discovery, pathOwners(discovery), seen);
+		watcher.know(discovery, seen);
 		return discovery;
 	};
 	/** Plugin `name` as the last discovery found it. */
@@ -431,7 +431,7 @@ describe("the plugin set", () => {
 		await writeFiles(root, { "other/worker.ts": "" });
 		await watcher.verify(context);
 		// A discovery that started before the latest raise leaves it.
-		watcher.know(discovery, pathOwners(discovery), seen);
+		watcher.know(discovery, seen);
 		expect((await marks()).set).toBe(true);
 		await discover();
 		expect((await marks()).set).toBe(false);

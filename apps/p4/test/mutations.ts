@@ -1551,6 +1551,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "family.where unserved",
 	},
 	{
+		rule: "a Pi's own plugin of a name shadows the family folder's (one stack, no problem)",
+		file: "src/bin.ts",
+		find: '\t\t\t\t\tstack: "owner",\n',
+		replace: "",
+		tests: ["test/command.test.ts"],
+		fails: "the family's copy of both is shadowed",
+	},
+	{
 		rule: "every plugin root and the folder holding it are checked",
 		file: "src/files.ts",
 		find: "\t\tawait checkPluginRoots(dirs.plugins);\n\t\treturn {",

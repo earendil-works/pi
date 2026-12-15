@@ -77,9 +77,9 @@ export async function installDependencies(
  * `<root>/<name>` (`<root>/@scope/name` for a scoped one). Its plugins are its `chord.plugins` folders, else itself
  * (discovery's rules). Returns their names. Refused: a source option (`-…`), an invalid name, an existing directory (no
  * updating in place: install another ref, or delete and install), a repository discovery reports a problem in or finds
- * no plugin in, a plugin name another plugin of `options.roots` has. `kinds` are the app's facet kinds: the facet
- * files discovery finds, so a repository's plugins are found as the app's discovery finds them. Only what this install
- * created is removed on failure.
+ * no plugin in, a plugin name another plugin of `options.roots` has (kept or shadowed). `kinds` are the app's facet
+ * kinds: the facet files discovery finds, so a repository's plugins are found as the app's discovery finds them. Only
+ * what this install created is removed on failure.
  */
 export async function installPlugin(
 	source: PluginSource,
@@ -246,7 +246,7 @@ async function claim(root: string, name: string): Promise<{ readonly target: str
 
 /**
  * Checks the repository staged at `staged` (going to `target`, named `name` in the root): discovery reports no problem
- * in it, finds a plugin, and none of its plugins' names is taken in the app's roots.
+ * in it, finds a plugin, and none of its plugins' names is taken in the app's roots (by a plugin kept or shadowed).
  */
 async function checkRepository(
 	staged: string,
@@ -262,8 +262,11 @@ async function checkRepository(
 		throw new Error(`installPlugin: ${problem.path.replace(staged, target)}: ${problem.error}`);
 	if (plugins.length === 0) throw new Error(`installPlugin: ${target} holds no plugin`);
 	const installed = await discoverPlugins(roots, { kinds: at.kinds }, context);
+	// Shadowed plugins too: the install's own empty claim of its directory may shadow a plugin of a later root of its
+	// stack, which it would displace.
+	const taken = [...installed.plugins, ...installed.shadowed.map(({ plugin }) => plugin)];
 	for (const plugin of plugins) {
-		const other = installed.plugins.find((each) => each.name === plugin.name);
+		const other = taken.find((each) => each.name === plugin.name);
 		if (other !== undefined) throw new Error(`installPlugin: plugin "${plugin.name}" is in ${other.dir} already`);
 	}
 }

@@ -531,6 +531,45 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		]);
 	});
 
+	it("gives one file reached through a root and a link to it one owner: the later is a problem, never a shadow (Astra M3)", async () => {
+		const root = await realpath(await tempRoot());
+		const elsewhere = await tempRoot();
+		await writeFiles(root, { "p.server.ts": "", "q.server.ts": "" });
+		const alias = join(elsewhere, "alias");
+		await symlink(root, alias);
+		const found = await discoverPlugins(
+			[root, alias].map((path) => ({ path, stack: "owner" })),
+			{ kinds: KINDS },
+			context,
+		);
+		expect(found.plugins.map(({ name, root: at }) => [name, at])).toEqual([
+			["p", root],
+			["q", root],
+		]);
+		expect(found.shadowed).toEqual([]);
+		expect(found.problems.map(({ path, error }) => [path, error])).toEqual([
+			[join(root, "p.server.ts"), expect.stringMatching(/^plugin "p" overlaps plugin "p"/)],
+			[join(root, "q.server.ts"), expect.stringMatching(/^plugin "q" overlaps plugin "q"/)],
+		]);
+	});
+
+	it("names the earliest claim covering a name as what shadows it, of three roots (Astra)", async () => {
+		const [a, b, c] = [await tempRoot(), await tempRoot(), await tempRoot()];
+		await writeFiles(join(a, "suite"), { "package.json": "{" });
+		await writeFiles(join(b, "suite"), { "package.json": JSON.stringify({ chord: { plugins: ["p"] } }) });
+		await writeFiles(join(c, "suite"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["p"] } }),
+			"p/server.ts": "",
+		});
+		const found = await discoverPlugins(
+			[a, b, c].map((path) => ({ path, stack: "owner" })),
+			{ kinds: KINDS },
+			context,
+		);
+		expect(found.plugins).toEqual([]);
+		expect(shadowsOf(found)).toEqual([["suite/p", "suite/p", join(await realpath(a), "suite")]]);
+	});
+
 	it("names a problem's entry by its listing: a link's name, merge problems too; none in a root that is one repository", async () => {
 		const links = await tempRoot();
 		const copies = await tempRoot();
@@ -549,6 +588,41 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 			[await realpath(broken), "npm-broken-abc"],
 			[join(await realpath(repository), "missing"), undefined],
 			[join(await realpath(repository), "npm-polls-abc"), undefined],
+		]);
+	});
+
+	it("names a merge problem's entry by the losing plugin's listing: a scope's two segments, a single file's name, a link to a root of one repository's itself", async () => {
+		const first = await tempRoot();
+		const second = await tempRoot();
+		await writePlugin(join(first, "@acme"), "x", { "server.ts": "" });
+		await writeFiles(first, { "solo.server.ts": "" });
+		await writePlugin(join(second, "@acme"), "x", { "server.ts": "" });
+		await writeFiles(second, { "solo.server.ts": "" });
+		// `p`, a link to its own root: a repository folder, though its plugin's repository is the root.
+		await writePlugin(first, "p", { "server.ts": "" });
+		const mixed = await tempRoot();
+		await writeFiles(mixed, { "server.ts": "" });
+		await symlink(".", join(mixed, "p"));
+		const found = await discoverPlugins([first, second, mixed], { kinds: KINDS }, context);
+		expect(found.problems.map(({ root, entry }) => [root, entry])).toEqual([
+			[await realpath(second), "@acme/x"],
+			[await realpath(second), "solo"],
+			[await realpath(mixed), "p"],
+		]);
+	});
+
+	it("names a missing listed folder's entry by the link to its repository in a root of links (Opus)", async () => {
+		const links = await tempRoot();
+		const copy = await tempRoot();
+		await writeFiles(copy, {
+			"package.json": JSON.stringify({ chord: { plugins: ["polls", "missing"] } }),
+			"polls/server.ts": "",
+		});
+		await symlink(copy, join(links, "npm-suite-abc"));
+		const found = await discoverPlugins([links], { kinds: KINDS }, context);
+		expect(found.plugins.map(({ name }) => name)).toEqual(["npm-suite-abc/polls"]);
+		expect(found.problems.map(({ path, entry, claim }) => [path, entry, claim])).toEqual([
+			[join(await realpath(copy), "missing"), "npm-suite-abc", { kind: "exact", name: "npm-suite-abc/missing" }],
 		]);
 	});
 
@@ -806,7 +880,9 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 			},
 		};
 		const listed = await listPluginRoot(root, { kinds: ["web"] }, counting, context);
-		expect(listed.kind === "listed" ? listed.discovery.plugins.map(({ name }) => name) : listed).toEqual(["reader"]);
+		expect(listed.kind === "listed" ? listed.root.discovery.plugins.map(({ name }) => name) : listed).toEqual([
+			"reader",
+		]);
 		expect(read).toEqual(["/"]);
 	});
 });

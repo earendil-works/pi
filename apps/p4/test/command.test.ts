@@ -556,6 +556,27 @@ export default defineFacet((host) => {
 		await plugin(own, "both", "own");
 		await plugin(family, "both", "family");
 		await plugin(family, "family", "family");
+		// The command `family.problems`: the paths of the discovery's problems, as the Plugins page lists them.
+		await written(
+			join(family, "problems", "server.ts"),
+			`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("p4-test-problems").id("problems"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(ServerCommands, {
+			name: "family.problems",
+			run: async (ctx) => {
+				const attached = await runtime.value.plugins.discovery({ advance: () => {}, end: () => {} }, ctx);
+				attached?.detach();
+				return attached?.value.problems.map(({ path }) => path) ?? null;
+			},
+		});
+	});
+});
+`,
+		);
 		const started = await p4("--port", "0");
 		assert.equal(started.code, 0, started.out);
 		const answers: Record<string, unknown> = {};
@@ -569,6 +590,12 @@ export default defineFacet((host) => {
 		}
 		const expected = { both: "own", family: "family" };
 		assert.deepEqual(answers, expected, "each command answers from the most specific folder holding its plugin");
+		const problems = await askServer(dataDir, { kind: "command", name: "family.problems" }, ASK_MS);
+		assert.deepEqual(
+			problems,
+			{ kind: "answered", answer: { kind: "answer", value: [] } },
+			"the family's copy of both is shadowed: no problem the Plugins page would list as not loaded",
+		);
 		// The Pi's own copy gone, an apply loads the family folder's in its place.
 		await rm(join(own, "both"), { recursive: true });
 		const applied = await p4("apply");
