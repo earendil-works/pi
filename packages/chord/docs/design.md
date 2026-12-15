@@ -3715,9 +3715,11 @@ type ReloadReport = {
   host-lifetime object; a document or job at an older version, or at its version with another schema), and hands out
   inert handles (`self.queries`, `self.liveQuery` and `self.count` among them: a recorded `exposes` makes or changes
   no column-set binding; a column set is checked when a read opens, not by the closure rule). A reference's handle
-  knows its followed and ordered members (the list rule's and a list's); any other member of it, a named query
-  among them, is an inert handle a reader takes, as on a reference without such members (a reader given the
-  reference itself, or a table, is refused as an attempt refuses it). **An admitted type**
+  knows its followed members (the list rule's), its ordered members (a list's) and the names its `queries` members
+  declare (a reader's); a list, a live query or a count takes only such a named query or one of the object's own
+  (`self.queries`), so one given anything else (the reference itself, a `queries` member without its name, a name
+  not declared, a method, a state, keyed, ordered or followed member, a table) is refused in staging as an attempt
+  refuses it, and `self.query` given a named query too. **An admitted type**
   (slice 14 §2.5): its new `admit` runs against a recording `self` of what an admission declares with; its new
   factory is rehearsed with the object's current admitted value only when that value was decided under an
   `admission` schema of the new one's fingerprint. Otherwise (another fingerprint; an object denied, parked or
