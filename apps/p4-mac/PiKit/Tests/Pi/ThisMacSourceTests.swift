@@ -182,7 +182,7 @@ import Testing
 
 /// The real p4 of this checkout, from source with `P4_NODE`, else the login shell's Node, on a temporary home: a Pi
 /// that started once and stopped, one running, and a folder of one never started (left out).
-@Suite(.timeLimit(.minutes(1))) @MainActor struct ThisMacSourceRealP4Tests {
+@Suite(.timeLimit(.minutes(2))) @MainActor struct ThisMacSourceRealP4Tests {
 	/// The environment p4 runs in, with the folder of `P4_NODE` first on its `PATH` when that is set.
 	///
 	/// CI sets `P4_NODE` to its pinned Node, which p4 accepts, as the UI tests take theirs; without it, the login
@@ -216,6 +216,11 @@ import Testing
 			command: nil, in: try data("live"))
 		defer { held.close() }
 		let p4 = P4Command(.checkout(Checkout.root), home: home, environment: Self.environment)
+		// p4's first start from source reads its whole module graph from a cold disk: on a CI runner that alone can
+		// outlast the list's deadline (`ThisMacSource.deadline`, the app's). One start first, unbounded by it, so the
+		// list's own run is what that deadline bounds.
+		let warm = try await p4.run(["--version"], deadline: .seconds(90))
+		#expect(warm.end == .exited(0), "p4 --version: \(warm.end), \(warm.lastErrorLine ?? "")")
 		let source = ThisMacSource(p4: p4, home: home)
 		await source.refresh()
 		guard case .loaded(let listed) = source.listing else {
