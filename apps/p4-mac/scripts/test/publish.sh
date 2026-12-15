@@ -35,7 +35,7 @@ test_the_files_go_first_then_the_feed_each_with_a_token_of_its_own_and_a_503_is_
 	local channel=/pi-mac-dev/nightly
 	stand_in_dl
 	echo "{\"${files[0]}\": [503]}" >"$scratch/dl/failures.json"
-	expect_success publish | grep -qF "has $sha, version $version" || fail "no publish confirmed"
+	expect_success_saying "has $sha, version $version" publish
 	[ "$(sed -n 's/^PUT \([^ ]*\) .*/\1/p' "$scratch/dl/log")" = "$(printf '%s\n' "$channel/files/${files[0]}" \
 		"$channel/files/${files[0]}" "$channel/files/${files[1]}" "$channel/appcast.xml")" ] ||
 		fail "PUTs: $(cat "$scratch/dl/log")"

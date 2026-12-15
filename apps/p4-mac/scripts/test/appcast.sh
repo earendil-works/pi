@@ -126,7 +126,7 @@ test_the_channels_first_build_gets_a_feed_of_one_signed_item() {
 	stand_in_channel
 	build 0
 	before="$(ls "$HOME/Library/Caches/Sparkle_generate_appcast" 2>/dev/null || true)"
-	expect_success appcast 0 | grep -qF "has no feed yet: the channel's first build" || fail "not a first build"
+	expect_success_saying "has no feed yet: the channel's first build" appcast 0
 	[ "$(cat "$scratch/out-0/upload")" = "$(printf 'Pi-%s.dmg\nappcast.xml' "$(version 0)")" ] || fail "upload list"
 	publish "$scratch/out-0"
 	[ "$(listed | cut -f1-3)" = "$(printf 'item\t%s\t%sPi-%s.dmg' "$(version 0)" "${feed%/*}/files/" "$(version 0)")" ] ||

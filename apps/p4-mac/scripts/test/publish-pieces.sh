@@ -55,7 +55,7 @@ test_the_pieces_go_first_then_the_manifest_each_with_a_token_of_its_own_and_a_50
 	stand_in_dl
 	pieces_folder
 	echo "{\"${pieces[1]}\": [503]}" >"$scratch/dl/failures.json"
-	expect_success publish | grep -qF "has $sha, build $build" || fail "no publish confirmed"
+	expect_success_saying "has $sha, build $build" publish
 	[ "$(sed -n 's/^PUT \([^ ]*\) .*/\1/p' "$scratch/dl/log")" = "$(printf '%s\n' "$channel/files/${pieces[0]}" \
 		"$channel/files/${pieces[1]}" "$channel/files/${pieces[1]}" "$channel/files/${pieces[2]}" \
 		"$channel/manifest.json")" ] || fail "PUTs: $(cat "$scratch/dl/log")"
