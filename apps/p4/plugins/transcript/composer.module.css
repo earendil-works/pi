@@ -1,9 +1,9 @@
 /*
  * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's), ported from p3's transcript
- * plugin: the hang (`--transcript-composer-hang`, contract.web.ts), the field's scrollbar, the chips, the suggestions,
- * a phone's More for the composer's buttons. The notices above the field are Elanor's `Notice`. Where the composer
- * stands is its place's: a conversation's view places it in the transcript's dock (`dock.module.css`). Elanor's tokens
- * only.
+ * plugin: the hang (`--transcript-composer-hang`, contract.web.ts), the field's scrollbar, the footer hidden while a
+ * phone's keyboard is up, the chips, the suggestions, a phone's More for the composer's buttons. The notices above the
+ * field are Elanor's `Notice`. Where the composer stands is its place's: a conversation's view places it in the
+ * transcript's dock (`dock.module.css`). Elanor's tokens only.
  */
 
 /*
@@ -13,8 +13,9 @@
  * Elanor's margin hangs it, and its footer reads the hang for its edges. The subagents' bar above the composer writes
  * that inset out to hang with it (`subagents.module.css`, `.bar`), as it can't read the panel's: a change of Elanor's
  * inset needs one there too. Unset, the frame stands on the place's edges and the footer's texts 2px inside it
- * (Elanor's footer inset). 6px above and below the composer are its own. The panel is Elanor's size container
- * (`composer`): the quote chip's lead, the figures and the model picker follow its width, as Elanor's footer does.
+ * (Elanor's footer inset). 6px above and below the composer are its own: with the footer hidden, the field stands 6px
+ * above an on-screen keyboard (the spec's "Phone, keyboard up"). The panel is Elanor's size container (`composer`): the
+ * quote chip's lead, the figures and the model picker follow its width, as Elanor's footer does.
  */
 .panel {
 	--composer-hang: calc(var(--transcript-composer-hang, 0) * var(--composer-text-inset));
@@ -36,6 +37,24 @@
 @media not (forced-colors: active) {
 	.panel [data-composer-field] [data-visibility] > [data-orientation] {
 		background: var(--semantic-color-background-fill-primary-neutral);
+	}
+}
+
+/*
+ * Keyboard up: a device worked by touch alone with the field focused, its on-screen keyboard up (the same condition as
+ * the keyboard-up rule of `dock.module.css`: CSS names no media query, so each file writes it out). The footer goes,
+ * so the field stands on the keyboard, 6px above it (the panel's padding; the transcript's dock leaves out its room
+ * below the composer then). An Elanor gap: Elanor's Composer keeps its footer with the keyboard up, Max's spec hides
+ * it ("Phone, keyboard up"). The composer's parts' buttons in it stay (`.entry`, pressed while writing); the rest of it
+ * goes, and a footer with nothing left goes whole, the gap above it with it. A press of a control inside the composer
+ * (a part's button, a notice's ×, Retry or action) keeps the focus in the text, so nothing moves under a tap; the
+ * footer comes back at once when the person leaves the field. A tablet with a trackpad or a mouse has a fine pointer:
+ * nothing changes; one with a keyboard alone still reads as touch, and its footer hides too.
+ */
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+	.panel:has([data-composer-field]:focus-within) [data-composer-footer]:not(:has(> .entry)),
+	.panel:has([data-composer-field]:focus-within) [data-composer-footer] > :not(.entry) {
+		display: none;
 	}
 }
 

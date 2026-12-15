@@ -3,6 +3,7 @@
 // A send empties the field at once, so one can go on writing; a refused one comes back, chips and all, before what was
 // written since. A send holding uploads under way leaves the field at once and goes once they landed; one holding a
 // failed upload sends nothing. The draft is per person and draft key; a reload of the plugin or the page keeps it.
+// A press on a control in its notices keeps the focus in the text (a phone's keyboard stays up).
 
 import {
 	Composer,
@@ -46,7 +47,7 @@ import {
 	type UploadChip,
 } from "./chips.tsx";
 import styles from "./composer.module.css";
-import { ComposerButtons } from "./composer-buttons.tsx";
+import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
 import { type Attach, type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
@@ -264,7 +265,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		() => (
 			<>
 				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
-					<Composer.Header className={styles.notices}>
+					{/* A press on a notice's ×, Retry or action keeps the focus in the text: a phone's keyboard stays up, and
+					    nothing moves under the tap. */}
+					<Composer.Header className={styles.notices} onMouseDown={keepFocusOnControls}>
 						{stateText === undefined ? null : (
 							<Notice.Root data-composer-state="" key={stateText} live={stateLive} semantic="warning">
 								<Notice.Icon />

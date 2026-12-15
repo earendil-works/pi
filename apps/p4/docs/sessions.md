@@ -338,10 +338,11 @@ press and a release once there.
   starts where the frame does; in a narrow one the frame stands on the dock's edges and the footer's texts 2px inside
   it. 42rem, not Max's 40rem: Elanor's footer goes narrow at a 40rem panel, which a hung panel is at a 42rem view. Its
   foot is the room below the composer to the window's bottom edge: 16px (24px in a narrow view on a touch screen), or
-  the bottom safe area an app's host gives and 6px where that is more, the composer's own 6px below it included. It
-  carries the chrome's `data-main-foot`, so the chrome's main area and the coding app's session frame leave out their
-  own bottom padding below it. What reaches past a row's text in the column (a run line's fill, a touch target) stays
-  within its padding (`--transcript-column-padding`): the list never scrolls sideways.
+  the bottom safe area an app's host gives and 6px where that is more, the composer's own 6px below it included; none
+  with the on-screen keyboard up, the field then 6px above it. It carries the chrome's `data-main-foot`, so the chrome's
+  main area and the coding app's session frame leave out their own bottom padding below it. What reaches past a row's
+  text in the column (a run line's fill, a touch target) stays within its padding (`--transcript-column-padding`): the
+  list never scrolls sideways.
 - `AttachDrop { to, children }`: the conversation's view (transcript and composer) as a drop zone for files, its scrim
   shown while files are dragged over and the composer `to` names can attach; the session's own view and the coding
   app's frame wrap their conversation in it (`attach-drop.tsx`).

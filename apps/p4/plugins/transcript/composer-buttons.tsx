@@ -1,7 +1,7 @@
 // The composer's buttons from `ComposerParts` (target §18), beside Send or in the row below the field.
 // On a phone at most two show; the rest go into a More menu. A press on a button keeps the focus in the field, so the
-// caret stays where it was (`keepFocus` around each entry; the field's own controls have Elanor's): the More menu
-// takes no focus either.
+// caret stays where it was (`keepFocus` around each entry, `keepFocusOnControls` around the composer's notices, whose
+// words still select; the field's own controls have Elanor's): the More menu takes no focus either.
 
 import { Composer, IconButton, Popover } from "@earendil-works/elanor-react";
 import type { TableItem } from "@earendil-works/p4/v1";
@@ -76,6 +76,16 @@ function keepFocus(event: MouseEvent<HTMLElement>): void {
 	// Mouse events target elements, never text nodes.
 	const target = event.target as Element;
 	if (target.closest("input, textarea, [contenteditable]") !== null) return;
+	event.preventDefault();
+}
+
+/**
+ * Keeps the focus where it is on a press of a control in the composer's notices (a ×, Retry, an action), as `keepFocus`
+ * does in an entry; a press on their words keeps its default, so they select with the mouse.
+ */
+export function keepFocusOnControls(event: MouseEvent<HTMLElement>): void {
+	// Mouse events target elements, never text nodes.
+	if ((event.target as Element).closest("button, [role='button']") === null) return;
 	event.preventDefault();
 }
 

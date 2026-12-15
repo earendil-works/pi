@@ -1,11 +1,12 @@
 // The session's own view (ERNDL-1267 tests 12 and 13): a session opens in `pi.transcript.session`
 // (`?view=pi.transcript.session`, with the chrome): its transcript above its composer, the composer in the
 // conversation's dock (on the rows' keylines, hung on a desktop, the column 832px wide there; its room to the window's
-// bottom edge with no padding of the chrome's, an app's host's bottom safe area too), an answer's Quote into it for a
-// reader who may write and none for one who may not, nor a composer, a swapped one included, also after a live
-// revocation and a reload. On page stand-ins (`session-view.stand-ins.test.tsx`): the phone's Quote into the composer,
-// and the extension points' one entry per name (test 15: a second plugin's card for a tool name and renderer for an
-// entry kind are reported, the first by plugin name kept; ERNDL-1768).
+// bottom edge with no padding of the chrome's, an app's host's bottom safe area too, and 6px above a phone's on-screen
+// keyboard, back in the next frame as it goes down), an answer's Quote into it for a reader who may write and none for
+// one who may not, nor a composer, a swapped one included, also after a live revocation and a reload. On page stand-ins
+// (`session-view.stand-ins.test.tsx`): the phone's Quote into the composer, and the extension points' one entry per
+// name (test 15: a second plugin's card for a tool name and renderer for an entry kind are reported, the first by
+// plugin name kept; ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -369,6 +370,24 @@ describe("the conversation's dock", { skip: BROWSER_SKIP }, () => {
 					`Math.round(innerHeight - document.querySelector("[data-transcript-session] [data-composer-footer]").getBoundingClientRect().bottom) === 40`,
 				);
 				await browser.evaluate(`document.documentElement.style.removeProperty("--safe-area-inset-bottom")`);
+				if (viewport.phone) {
+					// The on-screen keyboard up (the field focused on a touch screen, the viewport ending at the keyboard): the
+					// footer goes and the field stands 6px above it, the safe area left to the keyboard.
+					await browser.evaluate(`document.documentElement.style.setProperty("--safe-area-inset-bottom", "34px")`);
+					await browser.evaluate(`document.querySelector("[data-transcript-session] [data-message]").focus()`);
+					await browser.size({ ...viewport, height: 480 });
+					await browser.wait(
+						`innerHeight === 480 && !document.querySelector("[data-transcript-session] [data-composer-figures]").checkVisibility({ visibilityProperty: true })`,
+					);
+					const up = await browser.evaluate<DockMeasures>(DOCK);
+					assert.equal(up.belowField, 6, JSON.stringify(up));
+					// The keyboard down (the field leaves the focus): the footer and the room below it are back in the next
+					// frame, no delay.
+					const down = await browser.evaluate<DockMeasures>(
+						`new Promise((resolve) => { document.activeElement.blur(); requestAnimationFrame(() => resolve(${DOCK})); })`,
+					);
+					assert.deepEqual([down.figures, down.belowFooter], [true, 40], JSON.stringify(down));
+				}
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

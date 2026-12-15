@@ -85,11 +85,18 @@ export type SessionComposerHandle = ComposerHandle & {
 export const SessionComposer = transcriptWeb.component<SessionComposerProps>("session-composer");
 
 /**
- * What the composer is placed with. Layout for the placing view: the field fills its place. Set
- * `--transcript-composer-hang: 1` (inherited) on a place with room at its sides: the field then hangs out of it by its
- * text inset (Elanor's `--composer-text-inset`), so its text lines up with the content around it; unset (0), it stays
- * inside. Attributes for the placing view's own rules: `data-composer` on the panel, `data-composer-field` on the
- * field (the frame around the text and its buttons) and `data-composer-footer` on the row below it.
+ * What the composer is placed with. Layout for the placing view: the composer fills its place, its field's frame on
+ * the place's edges, as Elanor's composer lines up with the content around it. `--transcript-composer-hang: 1`
+ * (inherited) on a place with room at its sides hangs the field out of it by its text inset (Elanor's `--composer-hang`
+ * set to its `--composer-text-inset`, 16px), so its text and the footer's line up with the content around it; a
+ * conversation's view places it in `TranscriptDock`, which sets it in a wide view. Attributes for the placing view's
+ * own rules: `data-composer` on the panel, `data-composer-field` on the field (the frame around the text and its
+ * buttons) and `data-composer-footer` on the row below it. On a device worked by touch alone, the field focused means
+ * the on-screen keyboard is up: the footer hides (but for the composer's parts' buttons in it, pressed while writing),
+ * and `TranscriptDock` leaves out its room below it, so the field stands 6px above the keyboard (the 6px the composer
+ * keeps above and below itself). A press of a control inside the composer (a part's button, a notice's ×, Retry or
+ * action) keeps the focus in the text, so the keyboard stays up and nothing moves under the tap (a notice's text still
+ * selects); both come back at once when the field loses the focus.
  */
 export type ComposerProps = {
 	/**
@@ -212,9 +219,9 @@ export type TranscriptDockProps = {
  * wide as the list's column and padded as it is (32px at each side in a view wider than 42rem, 12px in a narrower one),
  * so `children` stand on the rows' keylines; in a wide view the composer's field hangs out of it by its text inset
  * (`--transcript-composer-hang`). Its foot is the room below the composer to the window's bottom edge (16px; 24px in a
- * narrow view on a touch screen; the bottom safe area an app's host gives and 6px where that is more): it carries the
- * chrome's `data-main-foot`, so the host leaves out its own bottom padding. A conversation's view puts it last, after
- * the transcript.
+ * narrow view on a touch screen; the bottom safe area an app's host gives and 6px where that is more; none with an
+ * on-screen keyboard up, the field then 6px above it): it carries the chrome's `data-main-foot`, so the host leaves out
+ * its own bottom padding. A conversation's view puts it last, after the transcript.
  */
 export const TranscriptDock = transcriptWeb.component<TranscriptDockProps>("transcript-dock");
 

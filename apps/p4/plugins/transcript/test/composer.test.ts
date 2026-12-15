@@ -162,6 +162,27 @@ async function rightClick(world: PageWorld, selector: string): Promise<void> {
 	}
 }
 
+/** Taps `selector`'s centre with a finger (touch events, as a phone's person presses). */
+async function tap(world: PageWorld, selector: string): Promise<void> {
+	const b = world.page.browser;
+	await b.settled(selector);
+	const { x, y } = await b.evaluate<{ x: number; y: number }>(
+		`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+	);
+	for (const type of ["touchStart", "touchEnd"] as const)
+		await b.call("Input.dispatchTouchEvent", { type, touchPoints: type === "touchStart" ? [{ x, y }] : [] });
+}
+
+/**
+ * A phone's keyboard going down: the field gives up the focus, and the row below shows its model and figures again
+ * (they hide while a touch screen's field has it, Max's "Phone, keyboard up").
+ */
+async function keyboardDown(world: PageWorld): Promise<void> {
+	const b = world.page.browser;
+	await b.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+	await b.wait(`document.querySelector("[data-composer-figures]")?.checkVisibility() === true`);
+}
+
 /** Whether session `session`'s main conversation has a run going on (`pi.live.run`), read as the server. */
 function runGoesOn(world: PageWorld, session: SessionId): Promise<boolean> {
 	return world.page.server.host.root(async (ctx) => {
@@ -337,6 +358,34 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				},
 			);
 
+			if (look.viewport.phone) {
+				// A press inside the composer keeps the focus in the text (Max's spec: "Tap a button in the field: the keyboard
+				// stays up"), so nothing moves under the tap. (The footer hidden while the field has the focus, and back at
+				// once without it: `session-view.test.ts`, "the conversation's dock".)
+				it("with the keyboard up, a tap on a notice's × keeps the focus in the text", async () => {
+					await w.show("&controlled=1");
+					const b = w.world.page.browser;
+					await w.world.shows("[data-composer] [data-message]");
+					await b.type("[data-message]", "refuse me");
+					await b.click("[data-composer-send]");
+					await b.wait(`window.answerSend?.["refuse me"] !== undefined`);
+					await b.evaluate(`window.answerSend["refuse me"](true)`);
+					const notice = '[data-composer] [data-notice="negative"]';
+					await w.world.shows(`${notice} button`);
+					// The keyboard up: the field focused (the tap on Send took the focus out of it).
+					await b.click("[data-message]");
+					await b.wait(`document.querySelector("[data-message]").contains(document.activeElement)`);
+					await tap(w.world, `${notice} button`);
+					await b.wait(`document.querySelector(${JSON.stringify(notice)}) === null`);
+					// On a touch screen the composer puts no focus back after the close: the tap alone kept it there.
+					assert.equal(
+						await b.evaluate(`document.querySelector("[data-message]").contains(document.activeElement)`),
+						true,
+						"the field keeps the focus",
+					);
+				});
+			}
+
 			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
 			it("keeps the draft across a page load", { skip: look.viewport.phone === true }, async () => {
 				await w.show();
@@ -452,7 +501,9 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 							await b.click('[data-suggestion="Anna"]');
 							await w.world.shows('[data-message] [data-chip-kind="mention"]');
 						}
-						// Queued until the run ended, through Send's menu (Send itself steers).
+						// Queued until the run ended, through Send's menu (Send itself steers). The menu takes the focus, and the
+						// keyboard goes down with it: first, so nothing moves under the press.
+						await keyboardDown(w.world);
 						await rightClick(w.world, "[data-composer-send]");
 						await b.click('[data-composer-send-menu] [data-composer-send-as="followUp"]');
 						await b.wait(`${queuedRow(text.trim())} !== undefined`);

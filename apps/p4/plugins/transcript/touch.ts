@@ -1,5 +1,7 @@
 // Whether the page is worked by touch (a coarse pointer): there focusing the composer's text raises the on-screen
-// keyboard, and Enter adds a line. One query for the composer and its pickers, so they agree on what is touch.
+// keyboard, and Enter adds a line. One query for the transcript's composer, its suggestions, Send's menu and the
+// footer's model picker as the composer places it, so they agree on what is touch; the providers' model picker, another
+// plugin, asks the same query on its own (`model-picker.tsx`, `TOUCH`).
 
 import { useSyncExternalStore } from "react";
 
