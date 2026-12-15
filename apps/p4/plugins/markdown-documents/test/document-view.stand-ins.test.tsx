@@ -1,10 +1,10 @@
 // The document view (`document-view.tsx`, `version-text.ts`, `draft.ts`) on page stand-ins: the version shown rendered
-// (raw HTML in it shown as text), an empty one saying so, a read refused saying why; stepping through versions moves the
-// view's piece; while the next version is read, the text read last stays under its own number; Edit only for a writer
-// on the newest version; an edit saved writes from its base and closes, one refused keeps the text and says why, Cancel
-// drops it; an edit not saved is still there after the view mounts again. In a browser: `document-view.test.ts`. Run
-// with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
-// plugins/documents/test/document-view.stand-ins.test.tsx`.
+// (raw HTML in it shown as text), an empty one saying so, a read refused saying why; stepping through versions moves
+// the view's piece; while the next version is read, the text read last stays under its own number; Edit only for a
+// writer on the newest version; an edit saved writes from its base and closes, one refused keeps the text and says why,
+// Cancel drops it; an edit not saved is still there after the view mounts again. In a browser: `document-view.test.ts`.
+// Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
+// plugins/markdown-documents/test/document-view.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -74,11 +74,14 @@ function View({
 /** What the view shows: the version the bar names, the version drawn, its text, and whether Edit and an editor show. */
 function shown() {
 	return {
-		label: document.querySelector("[data-documents-version]")?.getAttribute("data-documents-version") ?? null,
-		drawn: document.querySelector("[data-documents-text]")?.getAttribute("data-documents-text") ?? null,
-		text: document.querySelector("[data-documents-text]")?.textContent ?? null,
-		edit: document.querySelector("[data-documents-edit]") !== null,
-		editing: document.querySelector("[data-documents-source]") !== null,
+		label:
+			document.querySelector("[data-markdown-documents-version]")?.getAttribute("data-markdown-documents-version") ??
+			null,
+		drawn:
+			document.querySelector("[data-markdown-documents-text]")?.getAttribute("data-markdown-documents-text") ?? null,
+		text: document.querySelector("[data-markdown-documents-text]")?.textContent ?? null,
+		edit: document.querySelector("[data-markdown-documents-edit]") !== null,
+		editing: document.querySelector("[data-markdown-documents-source]") !== null,
 		error: document.querySelector("[data-error-line]")?.textContent ?? null,
 	};
 }
@@ -88,8 +91,8 @@ describe("the document view", () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		page.render(<View newest={1} read={readOf(["# Plan\n\nShip <b>it</b><script>x()</script>"])} shown="newest" />);
 		await waitFor(() => assert.equal(shown().drawn, "1"));
-		assert.equal(document.querySelector("[data-documents-text] h1")?.textContent, "Plan");
-		assert.ok(document.querySelector("[data-documents-text] script") === null, "no script element");
+		assert.equal(document.querySelector("[data-markdown-documents-text] h1")?.textContent, "Plan");
+		assert.ok(document.querySelector("[data-markdown-documents-text] script") === null, "no script element");
 		assert.match(shown().text ?? "", /<script>x\(\)<\/script>/, "the script shown as text");
 		assert.equal(shown().label, "1");
 		assert.deepEqual(page.errors, []);
@@ -110,9 +113,9 @@ describe("the document view", () => {
 		const read = readOf(["one", "two", "three"]);
 		page.render(<View moves={moves} newest={3} read={read} shown={2} />);
 		await waitFor(() => assert.equal(shown().drawn, "2"));
-		await page.user.click(document.querySelector<HTMLElement>("[data-documents-older]")!);
-		await page.user.click(document.querySelector<HTMLElement>("[data-documents-newer]")!);
-		await page.user.click(document.querySelector<HTMLElement>("[data-documents-newest]")!);
+		await page.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-older]")!);
+		await page.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-newer]")!);
+		await page.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-newest]")!);
 		assert.deepEqual(moves, [1, "newest", "newest"], "version 3 is the newest: no number in the piece");
 		assert.deepEqual(page.errors, []);
 	});
@@ -129,7 +132,7 @@ describe("the document view", () => {
 		// Someone wrote version 2 while it was read.
 		page.render(<View newest={2} read={read} shown="newest" />);
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-documents-text]")?.getAttribute("aria-busy"), "true"),
+			assert.equal(document.querySelector("[data-markdown-documents-text]")?.getAttribute("aria-busy"), "true"),
 		);
 		assert.deepEqual([shown().label, shown().drawn, shown().text], ["1", "1", "one"], "version 1's text, named 1");
 		second.resolve({ version: 2, writtenAt: 0, markdown: "two" });
@@ -161,13 +164,13 @@ describe("an edit", () => {
 		page = opened;
 		opened.render(<View newest={2} read={readOf(["one", "# Two"])} shown="newest" write={write} />);
 		await waitFor(() => assert.equal(shown().edit, true));
-		await opened.user.click(document.querySelector<HTMLElement>("[data-documents-edit]")!);
+		await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-edit]")!);
 		await waitFor(() => assert.equal(shown().editing, true));
 		return opened;
 	}
 
 	/** The editor's text area. */
-	const source = () => document.querySelector<HTMLTextAreaElement>("[data-documents-source]")!;
+	const source = () => document.querySelector<HTMLTextAreaElement>("[data-markdown-documents-source]")!;
 
 	it("starts from the newest version's Markdown, saves from its base and closes", async () => {
 		const writes: { markdown: string; base?: number }[] = [];
@@ -179,7 +182,7 @@ describe("an edit", () => {
 		});
 		assert.equal(source().value, "# Two");
 		fireEvent.change(source(), { target: { value: "# Two, edited" } });
-		await opened.user.click(document.querySelector<HTMLElement>("[data-documents-save]")!);
+		await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-save]")!);
 		await waitFor(() => assert.equal(shown().editing, false, "closed"));
 		assert.deepEqual(writes, [{ markdown: "# Two, edited", base: 2 }]);
 		assert.deepEqual(opened.errors, []);
@@ -192,7 +195,7 @@ describe("an edit", () => {
 			},
 		});
 		fireEvent.change(source(), { target: { value: "mine" } });
-		await opened.user.click(document.querySelector<HTMLElement>("[data-documents-save]")!);
+		await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-save]")!);
 		await waitFor(() => assert.match(shown().error ?? "", /a newer version is there/));
 		assert.deepEqual([shown().editing, source().value], [true, "mine"]);
 		assert.deepEqual(opened.errors, []);
@@ -200,7 +203,7 @@ describe("an edit", () => {
 
 	it("is dropped by Cancel", async () => {
 		const opened = await editing({ writeVersion: async () => 3 });
-		await opened.user.click(document.querySelector<HTMLElement>("[data-documents-cancel]")!);
+		await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-cancel]")!);
 		await waitFor(() => assert.equal(shown().editing, false));
 		assert.equal(shown().text, "Two");
 		assert.deepEqual(opened.errors, []);

@@ -72,14 +72,14 @@ export function CommentForm({
 	const [text, setText] = useState("");
 	const blank = text.trim() === "";
 	return (
-		<div className={styles.form} data-documents-comment-form="">
-			<Text className={styles.quote} data-documents-quote="">
+		<div className={styles.form} data-markdown-documents-comment-form="">
+			<Text className={styles.quote} data-markdown-documents-quote="">
 				{excerpt(range.selected)}
 			</Text>
 			<TextArea
 				aria-label={t("commentLabel")}
 				autoFocus
-				data-documents-comment-text=""
+				data-markdown-documents-comment-text=""
 				maxLength={COMMENT_MAX}
 				onValueChange={(value: string) => setText(value)}
 				placeholder={t("commentLabel")}
@@ -89,7 +89,12 @@ export function CommentForm({
 				<Button density="compact" hierarchy="tertiary" onClick={onCancel}>
 					{t("cancel")}
 				</Button>
-				<Button data-documents-comment-add="" density="compact" disabled={blank} onClick={() => onAdd(text.trim())}>
+				<Button
+					data-markdown-documents-comment-add=""
+					density="compact"
+					disabled={blank}
+					onClick={() => onAdd(text.trim())}
+				>
 					{t("add")}
 				</Button>
 			</div>
@@ -125,7 +130,7 @@ export function CommentsPanel({
 		if (sent.kind === "done") onChange((now) => without(now, sending));
 	};
 	return (
-		<section className={styles.panel} data-documents-comments={drafts.comments.length}>
+		<section className={styles.panel} data-markdown-documents-comments={drafts.comments.length}>
 			<Text className={styles.faded}>
 				{drafts.version === drawn
 					? t("comments", drafts.comments.length)
@@ -135,7 +140,7 @@ export function CommentsPanel({
 				{drafts.comments.map((comment, index) => (
 					<li
 						className={styles.draft}
-						data-documents-draft={index}
+						data-markdown-documents-draft={index}
 						key={`${comment.start}:${comment.end}:${index}`}
 					>
 						<div className={styles.draftBody}>
@@ -144,7 +149,7 @@ export function CommentsPanel({
 						</div>
 						<IconButton
 							aria-label={t("remove")}
-							data-documents-draft-remove={index}
+							data-markdown-documents-draft-remove={index}
 							density="default"
 							hierarchy="tertiary"
 							onClick={() => remove(comment)}
@@ -156,7 +161,7 @@ export function CommentsPanel({
 			</ul>
 			<div className={styles.actions}>
 				<Button
-					data-documents-comments-clear=""
+					data-markdown-documents-comments-clear=""
 					density="compact"
 					disabled={action.pending}
 					hierarchy="tertiary"
@@ -165,7 +170,7 @@ export function CommentsPanel({
 					{t("clear")}
 				</Button>
 				<Button
-					data-documents-comments-send=""
+					data-markdown-documents-comments-send=""
 					density="compact"
 					disabled={action.pending}
 					onClick={() => void send()}

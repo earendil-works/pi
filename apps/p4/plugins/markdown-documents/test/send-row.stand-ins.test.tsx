@@ -1,7 +1,7 @@
-// A person's comments in the transcript (`send-row.tsx`) on page stand-ins: the document named by its mention (its words
-// outside a transcript, where no chip opens anything), the version they are on, and each comment's quote and words. Run
-// with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
-// plugins/documents/test/send-row.stand-ins.test.tsx`.
+// A person's comments in the transcript (`send-row.tsx`) on page stand-ins: the document named by its mention (its
+// words outside a transcript, where no chip opens anything), the version they are on, and each comment's quote and
+// words. Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
+// plugins/markdown-documents/test/send-row.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -40,8 +40,8 @@ describe("a person's comments in the transcript", () => {
 	it("name their document and version, and show each quote with its words", async () => {
 		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
 		page.render(<Sent />);
-		await waitFor(() => assert.ok(document.querySelector("[data-documents-sent]") !== null));
-		const sent = document.querySelector("[data-documents-sent]")!;
+		await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-sent]") !== null));
+		const sent = document.querySelector("[data-markdown-documents-sent]")!;
 		assert.equal(sent.querySelector("[data-mention-words]")?.textContent, "@Q3 plan", "outside a transcript");
 		assert.match(sent.textContent ?? "", /Version 3/);
 		assert.deepEqual(

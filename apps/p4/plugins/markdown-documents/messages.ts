@@ -1,9 +1,9 @@
 // The documents plugin's texts people see: its ticks' labels, the view's texts and the refusals a person can cause.
 
-import { documentsPlugin } from "./plugin.ts";
+import { markdownDocumentsPlugin } from "./plugin.ts";
 
 /** The documents plugin's texts, by key. */
-export const messages = documentsPlugin.messages({
+export const messages = markdownDocumentsPlugin.messages({
 	en: {
 		plugin: "Documents",
 		kindTitle: "Document",

@@ -4,8 +4,8 @@
 // when another was written meanwhile. The edit is a stored draft (`draft.ts`): a switch of tabs or a reload finds it.
 //
 // Text selected in the version shown gets Comment; the comments not sent yet are listed above it, their words
-// highlighted, until Send (`comments.tsx`). Each of Elanor's blocks is drawn after a hidden marker with its place in the
-// Markdown (`source-range.ts`), which is how a selection becomes a place in the Markdown.
+// highlighted, until Send (`comments.tsx`). Each of Elanor's blocks is drawn after a hidden marker with its place in
+// the Markdown (`source-range.ts`), which is how a selection becomes a place in the Markdown.
 
 import { MarkdownBlock, MarkdownRoot, useMarkdownBlocks } from "@earendil-works/elanor-markdown/react";
 import { Button, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
@@ -113,36 +113,41 @@ function Reader({
 	return (
 		<div
 			className={styles.view}
-			data-documents-selected={selected === undefined ? undefined : ""}
-			data-documents-view={drawn}
+			data-markdown-documents-selected={selected === undefined ? undefined : ""}
+			data-markdown-documents-view={drawn}
 		>
 			<div className={styles.bar}>
 				<IconButton
 					aria-label={t("version", shown - 1)}
-					data-documents-older=""
+					data-markdown-documents-older=""
 					disabled={shown <= 1}
 					onClick={() => onGo(shown - 1)}
 				>
 					<ChevronLeftIcon />
 				</IconButton>
-				<Text data-documents-version={drawn}>{t("version", drawn)}</Text>
+				<Text data-markdown-documents-version={drawn}>{t("version", drawn)}</Text>
 				<IconButton
 					aria-label={t("version", shown + 1)}
-					data-documents-newer=""
+					data-markdown-documents-newer=""
 					disabled={shown >= newest}
 					onClick={() => onGo(shown + 1)}
 				>
 					<ChevronRightIcon />
 				</IconButton>
 				{shown === newest ? null : (
-					<Button data-documents-newest="" density="compact" hierarchy="tertiary" onClick={() => onGo(newest)}>
+					<Button
+						data-markdown-documents-newest=""
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => onGo(newest)}
+					>
 						{t("newest")}
 					</Button>
 				)}
 				{commentable ? (
 					<Button
 						className={styles.end}
-						data-documents-comment=""
+						data-markdown-documents-comment=""
 						density="compact"
 						hierarchy="secondary"
 						onClick={() => setWriting(selected)}
@@ -156,7 +161,7 @@ function Reader({
 				{from === undefined ? null : (
 					<Button
 						className={commentable ? undefined : styles.end}
-						data-documents-edit=""
+						data-markdown-documents-edit=""
 						density="compact"
 						hierarchy="secondary"
 						onClick={() => draft.set({ base: from.version, markdown: from.markdown })}
@@ -209,7 +214,12 @@ function Body({
 			return <ErrorLine text={text.error} />;
 		case "text":
 			return (
-				<div aria-busy={text.reading} className={styles.text} data-documents-text={text.version} ref={content}>
+				<div
+					aria-busy={text.reading}
+					className={styles.text}
+					data-markdown-documents-text={text.version}
+					ref={content}
+				>
 					{text.markdown === "" ? (
 						<Text className={styles.faded}>{t("empty")}</Text>
 					) : (
@@ -265,19 +275,24 @@ function Editor({
 		if (saved.kind === "done" && slot.read()?.base === draft.base) slot.set(null);
 	};
 	return (
-		<div className={styles.view} data-documents-editing={draft.base}>
+		<div className={styles.view} data-markdown-documents-editing={draft.base}>
 			<div className={styles.bar}>
 				<Text>{t("version", draft.base)}</Text>
 				<Button
 					className={styles.end}
-					data-documents-cancel=""
+					data-markdown-documents-cancel=""
 					density="compact"
 					hierarchy="tertiary"
 					onClick={() => slot.set(null)}
 				>
 					{t("cancel")}
 				</Button>
-				<Button data-documents-save="" density="compact" disabled={action.pending} onClick={() => void save()}>
+				<Button
+					data-markdown-documents-save=""
+					density="compact"
+					disabled={action.pending}
+					onClick={() => void save()}
+				>
 					{t("save")}
 				</Button>
 			</div>
@@ -286,7 +301,7 @@ function Editor({
 			<TextArea
 				aria-label={t("source")}
 				className={styles.source}
-				data-documents-source=""
+				data-markdown-documents-source=""
 				disabled={action.pending}
 				monospace
 				onValueChange={(markdown: string) => setUnsaved(!slot.set({ base: draft.base, markdown }))}

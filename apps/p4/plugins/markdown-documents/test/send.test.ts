@@ -1,9 +1,9 @@
 // A person's comments on a document reaching the session's agent (`sends.ts`), end to end on a test server with real
-// workers and a faux model provider: placed in the session's main conversation as the plugin's own entry with the person
-// as its author, the model reading their sender block, then one `document-comments` element whose quotes come from the
-// version and whose words are escaped; a long stretch quoted cut; a retried send with the same id placed once; refused
-// for a reader who may not send to the session's agent, for a version the document doesn't have, and for a comment
-// outside the version's text.
+// workers and a faux model provider: placed in the session's main conversation as the plugin's own entry with the
+// person as its author, the model reading their sender block, then one `document-comments` element whose quotes come
+// from the version and whose words are escaped; a long stretch quoted cut; a retried send with the same id placed once;
+// refused for a reader who may not send to the session's agent, for a version the document doesn't have, and for a
+// comment outside the version's text.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

@@ -2,7 +2,7 @@
 // phone's and a desktop's width: a real selection gets Comment, which keeps the selection while pressed; the comment
 // added is listed in a panel that is shown and fits the view, and its words are highlighted in the document (a CSS
 // custom highlight over them); a send for a document living in no session is refused with its words, the comment
-// kept. Its delivery to a session's agent: `send.test.ts`. Shots in `SHOTS` (`documents-comments-<width>`).
+// kept. Its delivery to a session's agent: `send.test.ts`. Shots in `SHOTS` (`markdown-documents-comments-<width>`).
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -47,10 +47,10 @@ async function commented(w: HooksWorld, width: string): Promise<void> {
 		context,
 	);
 	await w.probe("view", { w: w.team, t: document, part: DocumentView });
-	await w.shows('[data-documents-text="1"] p');
+	await w.shows('[data-markdown-documents-text="1"] p');
 	// "the first step" selected, as a drag would: across the bold.
 	await w.page.browser.evaluate(`(() => {
-		const p = document.querySelector("[data-documents-text] p");
+		const p = document.querySelector("[data-markdown-documents-text] p");
 		const range = document.createRange();
 		range.setStart(p.firstChild, 5);
 		range.setEnd(p.lastChild, p.lastChild.length - 1);
@@ -58,18 +58,21 @@ async function commented(w: HooksWorld, width: string): Promise<void> {
 		selection.removeAllRanges();
 		selection.addRange(range);
 	})()`);
-	await w.shows("[data-documents-comment]");
-	await w.page.browser.click("[data-documents-comment]");
-	await w.shows("[data-documents-comment-text]");
-	assert.equal(await w.value(`document.querySelector("[data-documents-quote]").textContent`), "the first step");
-	await w.page.browser.type("[data-documents-comment-text]", "Which step first?");
-	await w.page.browser.click("[data-documents-comment-add]");
-	await w.shows('[data-documents-comments="1"]');
+	await w.shows("[data-markdown-documents-comment]");
+	await w.page.browser.click("[data-markdown-documents-comment]");
+	await w.shows("[data-markdown-documents-comment-text]");
+	assert.equal(
+		await w.value(`document.querySelector("[data-markdown-documents-quote]").textContent`),
+		"the first step",
+	);
+	await w.page.browser.type("[data-markdown-documents-comment-text]", "Which step first?");
+	await w.page.browser.click("[data-markdown-documents-comment-add]");
+	await w.shows('[data-markdown-documents-comments="1"]');
 	// The panel is shown and fits the view; the words are highlighted where the document shows them.
 	assert.equal(
 		await w.value(`(() => {
-			const panel = document.querySelector("[data-documents-comments]");
-			const view = document.querySelector("[data-documents-view]");
+			const panel = document.querySelector("[data-markdown-documents-comments]");
+			const view = document.querySelector("[data-markdown-documents-view]");
 			return panel.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
 				panel.getBoundingClientRect().right <= view.getBoundingClientRect().right + 1;
 		})()`),
@@ -77,15 +80,18 @@ async function commented(w: HooksWorld, width: string): Promise<void> {
 	);
 	assert.deepEqual(
 		await w.value(`(() => {
-			const highlight = CSS.highlights.get("pi-documents-comments");
+			const highlight = CSS.highlights.get("pi-markdown-documents-comments");
 			return highlight === undefined ? null : [...highlight].map((range) => range.toString());
 		})()`),
 		["the first step"],
 	);
 	await mkdir(SHOTS, { recursive: true });
-	await w.page.browser.screenshot(join(SHOTS, `documents-comments-${width}.png`));
+	await w.page.browser.screenshot(join(SHOTS, `markdown-documents-comments-${width}.png`));
 	// Team is no session: the send is refused, the comment kept.
-	await w.page.browser.click("[data-documents-comments-send]");
-	await w.shows("[data-documents-comments] [data-error-line]");
-	assert.equal(await w.value(`document.querySelector("[data-documents-comments]").dataset.documentsComments`), "1");
+	await w.page.browser.click("[data-markdown-documents-comments-send]");
+	await w.shows("[data-markdown-documents-comments] [data-error-line]");
+	assert.equal(
+		await w.value(`document.querySelector("[data-markdown-documents-comments]").dataset.markdownDocumentsComments`),
+		"1",
+	);
 }

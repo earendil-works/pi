@@ -9,11 +9,11 @@ import { DocumentComments, DocumentKind, DocumentView } from "./contract.ts";
 import { DocumentRoute } from "./document-route.ts";
 import { DOCUMENT_READ, DocumentScreen } from "./document-view.tsx";
 import { messages } from "./messages.ts";
-import { documentsPlugin } from "./plugin.ts";
+import { markdownDocumentsPlugin } from "./plugin.ts";
 import { DocumentCommentsBody } from "./send-row.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: documentsPlugin.name, title: messages.message("plugin"), icon: DraftIcon });
+	pluginTitle(self, { plugin: markdownDocumentsPlugin.name, title: messages.message("plugin"), icon: DraftIcon });
 	thingPage(self, DocumentKind, {
 		title: messages.message("kindTitle"),
 		icon: DraftIcon,

@@ -1,6 +1,6 @@
-// A person's comments on a document, on the server (`DocumentKind.send`): delivered to the main agent of the session the
-// document lives in, by the person who sent them. Who sent them is the call's principal (the person's signed-in link),
-// never anything the request says; what they quote is read from the version itself. The harness places them
+// A person's comments on a document, on the server (`DocumentKind.send`): delivered to the main agent of the session
+// the document lives in, by the person who sent them. Who sent them is the call's principal (the person's signed-in
+// link), never anything the request says; what they quote is read from the version itself. The harness places them
 // (`SessionInputs`, as the server) as an input of the plugin's own entry kind (`DocumentComments`); the model reads the
 // person's sender block, then the comments in a `document-comments` element naming the document.
 
@@ -46,10 +46,10 @@ export type SendTarget = {
 };
 
 /**
- * Delivers a person's comments on version `version` of document `document` to the main agent of the session the document
- * lives in, by that person: refused for anyone but a person, for a document that lives in no session (or is seen from
- * elsewhere than where it lives), for a person who may not send to that session's agents, for a version the document
- * doesn't have, and for a comment whose place is outside that version's text.
+ * Delivers a person's comments on version `version` of document `document` to the main agent of the session the
+ * document lives in, by that person: refused for anyone but a person, for a document that lives in no session (or is
+ * seen from elsewhere than where it lives), for a person who may not send to that session's agents, for a version the
+ * document doesn't have, and for a comment whose place is outside that version's text.
  */
 export async function sent(
 	{ host, workspace, document, store, given, place }: SendTarget,
@@ -57,12 +57,12 @@ export async function sent(
 	ctx: Ctx<P4Principal>,
 ): Promise<null> {
 	const principal = ctx.principal;
-	if (principal?.kind !== "person") throw forbidden("documents: only a person sends comments");
+	if (principal?.kind !== "person") throw forbidden("markdown-documents: only a person sends comments");
 	// Living in `workspace` itself, not coming down to it from above, and that a session.
 	const answers = await until(given, () => true, ctx);
 	const answer = Object.hasOwn(answers, document) ? answers[document] : undefined;
 	if (answer?.depth !== 0 || (await until(place, () => true, ctx)) !== SessionWorkspace.name)
-		throw invalid("args", "documents: this document lives in no session seen here");
+		throw invalid("args", "markdown-documents: this document lives in no session seen here");
 	const session = sessionOf(workspace);
 	const access = await ctx.get(SessionAccess, { session, callerKey: callerKey(principal) });
 	let may: boolean;
@@ -72,13 +72,17 @@ export async function sent(
 	} finally {
 		access.release();
 	}
-	if (!may) throw forbidden("documents: you may not send to this session's agent");
+	if (!may) throw forbidden("markdown-documents: you may not send to this session's agent");
 	const { markdown } = await store.read({ document, version }, ctx);
 	const quoted = comments.map(({ start, end, text }): SentComment => {
 		if (start >= end || end > markdown.length) {
-			throw invalid("args", `documents: a comment's place ${start}..${end} is outside version ${version}'s text`, {
-				message: messages.message("outsideText"),
-			});
+			throw invalid(
+				"args",
+				`markdown-documents: a comment's place ${start}..${end} is outside version ${version}'s text`,
+				{
+					message: messages.message("outsideText"),
+				},
+			);
 		}
 		return { start, end, quote: quoteOf(markdown, start, end), text };
 	});

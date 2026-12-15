@@ -32,7 +32,7 @@ describe("the plans of the documents store's query", () => {
 			onError: (e) => assert.fail(e.kind),
 		});
 		try {
-			await host.load([THINGS, RUNTIME, { name: "pi.documents", facet: documentsServer }], context);
+			await host.load([THINGS, RUNTIME, { name: "pi.markdown-documents", facet: documentsServer }], context);
 			const { pi } = await thingsStore(host, context);
 			const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 			const { thing: document } = await makeThing(

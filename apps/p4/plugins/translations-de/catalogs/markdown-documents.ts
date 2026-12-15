@@ -1,10 +1,10 @@
-// German catalog for pi.documents.
+// German catalog for pi.markdown-documents.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "@earendil-works/p4/v1/documents";
+import type { messages } from "@earendil-works/p4/v1/markdown-documents";
 
 export const catalog = {
-	namespace: "pi.documents",
+	namespace: "pi.markdown-documents",
 	locale: "de",
 	messages: {
 		plugin: "Dokumente",

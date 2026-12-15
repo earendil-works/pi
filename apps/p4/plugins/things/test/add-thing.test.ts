@@ -162,7 +162,7 @@ const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
 const TOOLS = "pi.tools.coding";
 const WIDGET = "pi.html-widgets.widget";
-const DOCUMENT = "pi.documents.document";
+const DOCUMENT = "pi.markdown-documents.document";
 
 /** The kinds a part of the open sheet or menu lists, in order (`part`: its selector). */
 function listed(w: PageWorld, part: string, attribute: string): Promise<readonly string[]> {

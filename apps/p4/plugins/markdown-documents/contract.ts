@@ -1,7 +1,7 @@
-// The document kind (`pi.documents.document`, `@earendil-works/p4/v1/documents`): a Markdown document the agents and people
-// write (a plan, a report, notes), every version kept. People read it as text, rendered without raw HTML, so Read gives
-// the Markdown itself. A person's comments on a version go to the main agent of the session the document lives in, as
-// their input (`send`). Data only: every facet imports it.
+// The document kind (`pi.markdown-documents.document`, `@earendil-works/p4/v1/markdown-documents`): a Markdown document
+// the agents and people write (a plan, a report, notes), every version kept. People read it as text, rendered without
+// raw HTML, so Read gives the Markdown itself. A person's comments on a version go to the main agent of the session the
+// document lives in, as their input (`send`). Data only: every facet imports it.
 
 import {
 	arr,
@@ -19,7 +19,7 @@ import {
 	viewer,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
-import { documentsPlugin } from "./plugin.ts";
+import { markdownDocumentsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
@@ -107,7 +107,10 @@ export const SendArgs = obj({
 /** What a person sends (see `SendArgs`). */
 export type SendArgs = Static<typeof SendArgs>;
 
-/** A comment as its input carries it: its place, the text there as the version has it (cut to `QUOTE_MAX`), and what it says. */
+/**
+ * A comment as its input carries it: its place, the text there as the version has it (cut to `QUOTE_MAX`), and what it
+ * says.
+ */
 export type SentComment = {
 	readonly start: number;
 	readonly end: number;
@@ -128,17 +131,20 @@ export type DocumentCommentsData = {
 };
 
 /** A person's comments in a session's transcript (see `DocumentCommentsData`). */
-export const DocumentComments = documentsPlugin.entry<DocumentCommentsData>("comments");
+export const DocumentComments = markdownDocumentsPlugin.entry<DocumentCommentsData>("comments");
 
-/** The document kind's one view (`pi.documents.document`): the token other plugins name it by ("Opens with", `Recommended`). */
-export const DocumentView = documentsPlugin.view("document");
+/**
+ * The document kind's one view (`pi.markdown-documents.document`): the token other plugins name it by ("Opens with",
+ * `Recommended`).
+ */
+export const DocumentView = markdownDocumentsPlugin.view("document");
 
 /**
  * A document: Read sees its newest version, reads any version whole and sends comments to the agent of the session it
  * lives in (`send`, by the calling person); Write includes Read and writes the next version, whole (`writeVersion`, its
  * `base` the version the writer started from) or by exact replacements (`edit`).
  */
-export const DocumentKind = documentsPlugin.thing("document", {
+export const DocumentKind = markdownDocumentsPlugin.thing("document", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
@@ -162,8 +168,8 @@ export const DocumentKind = documentsPlugin.thing("document", {
 		send: method(SendArgs, nul()),
 	},
 	ticks: {
-		// Sending comes with reading: what a person may send is decided by the session's agent (`send` checks Send there),
-		// so a reader who may not prompt that agent sends nothing.
+		// Sending comes with reading: what a person may send is decided by the session's agent (`send` checks Send
+		// there), so a reader who may not prompt that agent sends nothing.
 		read: { label: messages.message("tickRead"), gives: ["newest", "readVersion", "send"], atLeast: viewer },
 		// An editing tick gives the reading one (target §3): nobody writes a document they can't see.
 		write: { label: messages.message("tickWrite"), gives: ["read", "writeVersion", "edit"], atLeast: participant },

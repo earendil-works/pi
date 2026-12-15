@@ -24,7 +24,7 @@ import { DocumentsStore } from "../store.ts";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The documents plugin's name. */
-const DOCUMENTS = "pi.documents";
+const DOCUMENTS = "pi.markdown-documents";
 
 /** What Read grants: the tick and the members it gives. */
 const READ = ["newest", "read", "readVersion", "send"];

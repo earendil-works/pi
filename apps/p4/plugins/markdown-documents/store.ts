@@ -29,10 +29,10 @@ import {
 	VersionRow,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { documentsPlugin } from "./plugin.ts";
+import { markdownDocumentsPlugin } from "./plugin.ts";
 
 /** Every document's versions, keyed by the document's thing id; its named query and every write. */
-export const DocumentsStore = documentsPlugin.local("store", {
+export const DocumentsStore = markdownDocumentsPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
@@ -56,7 +56,7 @@ export const DocumentsStore = documentsPlugin.local("store", {
 });
 
 /** One row per version, never changed once written. The key orders a document's versions. */
-const Versions = documentsPlugin.table("versions", {
+const Versions = markdownDocumentsPlugin.table("versions", {
 	version: 1,
 	columns: { document: DocumentId, version: int(), markdown: str(), writtenAt: EpochMs },
 	key: ["document", "version"],
@@ -86,7 +86,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			write: ({ document, markdown, base }, ctx) =>
 				self.tx(async (tx) => {
 					const newest = (await newestIn(tx, document))?.version ?? 0;
-					// Checked in the write's own transaction: a version committed meanwhile can't slip between the check and the write.
+					// Checked in the write's own transaction: a version committed meanwhile can't slip between the check and
+					// the write.
 					if (base !== undefined && base !== newest) throw notNewest(document, base, newest);
 					return next(tx, document, newest, markdown);
 				}, ctx),
@@ -125,7 +126,7 @@ function checkSize(markdown: string): void {
 	const bytes = Buffer.byteLength(markdown, "utf8");
 	if (bytes <= DOCUMENT_BYTES_MAX) return;
 	const mib = (bytes / (1024 * 1024)).toFixed(1);
-	throw invalid("args", `documents: the document is ${mib} MiB (${bytes} bytes of UTF-8); at most 2 MiB`, {
+	throw invalid("args", `markdown-documents: the document is ${mib} MiB (${bytes} bytes of UTF-8); at most 2 MiB`, {
 		message: messages.message("tooLarge"),
 	});
 }
@@ -154,14 +155,14 @@ function preview(text: string): string {
 
 /** The refusal of an edit that doesn't apply (`detail` for agents and logs, `key` the message people read). */
 function editRefused(detail: string, key: "editNotFound" | "editNotUnique") {
-	return invalid("args", `documents: ${detail}`, { message: messages.message(key) });
+	return invalid("args", `markdown-documents: ${detail}`, { message: messages.message(key) });
 }
 
 /** The refusal of a whole write that started from version `base` while `newest` is the newest. */
 function notNewest(document: DocumentId, base: number, newest: number) {
 	return invalid(
 		"args",
-		`documents: ${document}'s newest version is ${newest}, not ${base}: read it again and write from it`,
+		`markdown-documents: ${document}'s newest version is ${newest}, not ${base}: read it again and write from it`,
 		{ message: messages.message("notNewest") },
 	);
 }
@@ -169,5 +170,5 @@ function notNewest(document: DocumentId, base: number, newest: number) {
 /** The refusal of a version the document doesn't have (`undefined`: it has none). */
 function noVersion(document: DocumentId, version: number | undefined) {
 	const which = version === undefined ? "no version" : `no version ${version}`;
-	return invalid("args", `documents: ${document} has ${which}`, { message: messages.message("noVersion") });
+	return invalid("args", `markdown-documents: ${document} has ${which}`, { message: messages.message("noVersion") });
 }

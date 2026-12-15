@@ -1,7 +1,7 @@
-// The documents plugin on a session's worker: the document kind's tools for the agents (`make`, `write`, `edit`, `read`)
-// and what a mentioned document expands to. Each tool opens the document it acts on for its call, as the agents, and
-// checks its tick then. Nothing comes back to the agent on its own: a person's comments arrive as their input
-// (`sends.ts`), so the kind has no prompt section.
+// The documents plugin on a session's worker: the document kind's tools for the agents (`make`, `write`, `edit`,
+// `read`) and what a mentioned document expands to. Each tool opens the document it acts on for its call, as the
+// agents, and checks its tick then. Nothing comes back to the agent on its own: a person's comments arrive as their
+// input (`sends.ts`), so the kind has no prompt section.
 //
 // Showing a document to a person is the things tools' `open`; removing one, their `remove`.
 
@@ -32,13 +32,16 @@ import {
 import { type Budget, thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { DocumentEdits, DocumentId, DocumentKind, DocumentMarkdown, DocumentVersion, VersionRead } from "./contract.ts";
 
-/** The open tool's installed name, which the namespace's line, make and the instructions name (a document shows beside the transcript through it). */
+/**
+ * The open tool's installed name, which the namespace's line, make and the instructions name (a document shows beside
+ * the transcript through it).
+ */
 const OPEN = agentTool(Workspace.name, "open");
 
 export default defineFacet((_host, self) => {
 	thingTools(self, DocumentKind, {
-		// The namespace's line, in every request: a person sees a document only once it is shown to them, so the line names
-		// the tool that shows it, not only the instructions an agent may not read.
+		// The namespace's line, in every request: a person sees a document only once it is shown to them, so the line
+		// names the tool that shows it, not only the instructions an agent may not read.
 		description:
 			`Documents: Markdown you write for a person (a plan, a report, notes) and show them beside the conversation ` +
 			`with ${OPEN}; they read it rendered, edit it and send you comments on it; every version kept.`,
@@ -77,7 +80,7 @@ async function documentText(document: Reference<typeof DocumentKind.contract>, b
 	return { kind: "expanded", content, cut } as const;
 }
 
-/** How to use the tools, on demand (`api("pi__documents__document")`). */
+/** How to use the tools, on demand (`api("pi__markdown_documents__document")`). */
 const INSTRUCTIONS = [
 	"A document is Markdown (headings, lists, tables, links, code blocks, TeX formulas, diagrams) that people read " +
 		"rendered; raw HTML in it shows as text. People who may write it edit it too, and every version is kept: read " +

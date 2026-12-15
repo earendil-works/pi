@@ -1,10 +1,10 @@
 // A person's comments on a document not sent yet, per document: the version they are on and each comment's place in its
-// Markdown, the words selected for it and what it says. A stored page slot, as an edit's draft (`draft.ts`): a switch of
-// tabs or a reload finds them, given up last when storage is full (`evict: "last"`: the person's own words).
+// Markdown, the words selected for it and what it says. A stored page slot, as an edit's draft (`draft.ts`): a switch
+// of tabs or a reload finds them, given up last when storage is full (`evict: "last"`: the person's own words).
 
 import { arr, int, nullable, obj, type Static, str } from "@earendil-works/p4/v1";
 import { COMMENT_MAX, COMMENTS_MAX } from "./contract.ts";
-import { documentsWeb } from "./web-plugin.ts";
+import { markdownDocumentsWeb } from "./web-plugin.ts";
 
 /** A comment not sent yet: its place in the version's Markdown, the words selected for it, and what it says. */
 const DraftComment = obj({
@@ -24,7 +24,7 @@ const DraftComments = obj({ version: int({ min: 1 }), comments: arr(DraftComment
 export type DraftComments = Static<typeof DraftComments>;
 
 /** Each document's comments not sent yet, by the document's id (`null`: none). */
-export const CommentDrafts = documentsWeb.pageSlot<DraftComments | null>("comments", {
+export const CommentDrafts = markdownDocumentsWeb.pageSlot<DraftComments | null>("comments", {
 	initial: null,
 	stored: { version: 1, schema: nullable(DraftComments), evict: "last" },
 });

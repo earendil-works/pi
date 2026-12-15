@@ -44,7 +44,7 @@
 }
 
 /* The first block follows a hidden marker (`source-range.ts`): no gap above it, as if it were first. */
-.text [data-documents-block]:first-child + * {
+.text [data-markdown-documents-block]:first-child + * {
 	margin-block-start: 0;
 }
 
@@ -100,7 +100,7 @@
 }
 
 /* The words of the comments not sent yet, where the document shows them. */
-::highlight(pi-documents-comments) {
+::highlight(pi-markdown-documents-comments) {
 	background-color: var(--semantic-color-background-fill-ghost-warning-hover);
 }
 
