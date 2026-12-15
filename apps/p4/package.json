@@ -43,6 +43,13 @@
 			"types": "./dist/src/api/v1/testing-page.d.ts",
 			"import": "./dist/src/api/v1/testing-page.js"
 		},
+		"./v1/testing/register": {
+			"source": "./src/api/v1/testing-register.ts",
+			"types": "./dist/src/api/v1/testing-register.d.ts",
+			"import": "./dist/src/api/v1/testing-register.js"
+		},
+		"./tsconfig.plugin.json": "./config/tsconfig.plugin.json",
+		"./biome.plugin.json": "./config/biome.plugin.json",
 		"./v1/server/*": {
 			"source": "./plugins/*/contract.server.ts",
 			"types": "./dist/plugins/*/contract.server.d.ts",
@@ -65,6 +72,7 @@
 		}
 	},
 	"files": [
+		"config",
 		"dist",
 		"plugins",
 		"!plugins/*/test",

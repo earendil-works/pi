@@ -2,8 +2,10 @@
 // components and hooks on a page in jsdom against a stand-in server (`pageStandIns`, testing.md "The page, stand-ins").
 // Loaded first with `node --import @earendil-works/p4/v1/testing/page` (its register, `testing/page/dom.ts`, before
 // anything loads React DOM, and before the test's `.tsx` files load), then imported by the test files (`*.test.tsx`).
-// Its parts live in `testing/page/`.
+// It loads `/v1/testing/register` first, so a page test imports another plugin's contract from npm as a server test
+// does. Its parts live in `testing/page/`.
 
+import "./testing-register.ts";
 import "./testing/page/dom.ts";
 
 export type { SentFrame, SentHold } from "./testing/frames.ts";

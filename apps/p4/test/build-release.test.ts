@@ -216,7 +216,7 @@ describe("the API's compile", () => {
 
 	it("resolves p4's own API by its package name to the sources package.json exports (tsconfig.build.json's paths)", async () => {
 		const manifest = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as {
-			exports: Record<string, { readonly source: string }>;
+			exports: Record<string, string | { readonly source: string }>;
 		};
 		// tsconfig.build.json is JSON with whole-line comments.
 		const text = await readFile(join(P4, "tsconfig.build.json"), "utf8");
@@ -226,10 +226,13 @@ describe("the API's compile", () => {
 				.filter((line) => !line.trim().startsWith("//"))
 				.join("\n"),
 		) as { compilerOptions: { paths: Record<string, string[]> } };
-		const exported = Object.entries(manifest.exports).map(([path, target]) => [
-			`@earendil-works/p4${path.slice(1)}`,
-			[target.source],
-		]);
+		// The shipped config bases are files, no module: no build path, each pinned to its file.
+		const { "./tsconfig.plugin.json": tsconfig, "./biome.plugin.json": biome, ...code } = manifest.exports;
+		assert.deepEqual([tsconfig, biome], ["./config/tsconfig.plugin.json", "./config/biome.plugin.json"]);
+		const exported = Object.entries(code).map(([path, target]) => {
+			assert.ok(typeof target === "object", path);
+			return [`@earendil-works/p4${path.slice(1)}`, [target.source]];
+		});
 		assert.deepEqual(config.compilerOptions.paths, Object.fromEntries(exported));
 	});
 });

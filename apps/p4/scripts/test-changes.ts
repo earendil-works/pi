@@ -134,7 +134,7 @@ const CONTRACTS: Readonly<Record<string, string>> = {
 };
 
 /** The base's own entry points under `@earendil-works/p4/v1/`, which are no plugin's. */
-const BASE_ENTRIES = new Set(["server", "worker", "web", "web/kit", "testing", "testing/page"]);
+const BASE_ENTRIES = new Set(["server", "worker", "web", "web/kit", "testing", "testing/page", "testing/register"]);
 
 /** `specifier` imported by `from` (both of apps/p4) as a path of apps/p4, or undefined when it is no file of p4's. */
 function resolveImport(from: string, specifier: string): string | undefined {

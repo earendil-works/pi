@@ -112,7 +112,12 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   "needs install" for every plugin using a `package.json` that changed; one install of it serves them all.
 - **A plugin repository's `package.json`** lists `@earendil-works/p4` as a peer and a dev dependency (types and tests;
   the running p4's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or the
-  other host packages (target §2, "Host packages"). Its `name` plays no role in p4.
+  other host packages (target §2, "Host packages"). Its `name` plays no role in p4. Its `tsconfig.json` extends
+  `@earendil-works/p4/tsconfig.plugin.json` and its `biome.json` (`"root": true`) `@earendil-works/p4/biome.plugin.json`:
+  p4's own compiler options and Biome rules, shipped with p4 (`config/`; `test/plugin-kit.test.ts` keeps them p4's).
+  TypeScript checks another plugin's contract (a `.ts` under `node_modules`) with the importer's options, so every
+  plugin shares these. Its tests run with `--import @earendil-works/p4/v1/testing/register` ([testing.md](testing.md)
+  "Commands"), which strips the types of another plugin's contract installed from npm.
 - **Everything a plugin imports is its own copy, but the host packages.** A built-in plugin's contract, a file
   imported by relative path (a repository's `shared/`) or a package bundled from the dependencies is a second module
   instance in each importer, frozen at its build; an edit rebuilds every importer. So plugins share identity only

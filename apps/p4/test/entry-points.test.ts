@@ -826,6 +826,19 @@ describe("the entry points", () => {
 		assert.deepEqual([...listed.all].sort(), [...runtime, ...types].sort(), "target-api's names");
 		assert.deepEqual([...listed.runtime].sort(), runtime, "target-api's runtime names");
 	});
+
+	// Read from its source: importing it would register its hook in this process.
+	it("`/v1/testing/register`: a hook only, no names", () => {
+		const path = fileURLToPath(new URL("../src/api/v1/testing-register.ts", import.meta.url));
+		const ast = parseAst(readFileSync(path, "utf8"), { lang: "ts" }, path);
+		assert.deepEqual(
+			ast.body.filter((node) => node.type.startsWith("Export")).map((node) => node.type),
+			[],
+		);
+		const doc = readFileSync(fileURLToPath(new URL("../docs/target-api.md", import.meta.url)), "utf8");
+		const row = doc.split("\n").find((line) => line.startsWith("| `/v1/testing/register` |"));
+		assert.match(row ?? "", /Its own names: none\./);
+	});
 });
 
 /**

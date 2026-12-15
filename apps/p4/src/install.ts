@@ -127,13 +127,14 @@ export const CHECKOUT = FILES.checkout;
  * (`@earendil-works/p4/v1/<plugin>`, `/v1/<facet>/<plugin>`: `package.json` patterns onto each plugin's `contract.ts`
  * and `contract.<facet>.ts`). A plugin importing one gets a copy of the running p4's file, resolved under `source`
  * (the contracts ship as source in both layouts) and tracked, so an edit of a contract reloads every plugin that
- * copied it. The API's own modules are never copied.
+ * copied it. The API's own modules are never copied; those no kind hosts (the testing ones, whose registers install
+ * process-wide hooks) are refused to every facet.
  */
 export const PLUGIN_API: AppApi = {
 	...API,
 	files: {
 		dir: realpathSync(FILES.root),
-		modules: ["server", "worker", "web", "web/kit", "testing"],
+		modules: ["server", "worker", "web", "web/kit", "testing", "testing/page", "testing/register"],
 		conditions: ["source"],
 	},
 };
