@@ -18,15 +18,30 @@ export function RailSearch({ children }: { readonly children: ReactNode }) {
 	const display = useContext(RailDisplay);
 	const me = useMe();
 	return (
-		<SearchPanel key={me?.kind === "person" ? me.person : ""} visible={display !== "hidden"}>
+		<SearchPanel person={me?.kind === "person" ? me.person : ""} visible={display !== "hidden"}>
 			{children}
 		</SearchPanel>
 	);
 }
 
-function SearchPanel({ visible, children }: { readonly visible: boolean; readonly children: ReactNode }) {
+/**
+ * The search field above `children` (the rail) and its results. Another person's search starts empty, while the rail
+ * stays mounted (apps.md, "The rail's extension points"): no key on the panel, whose change (the reader known once
+ * `useMe` loads) would mount the whole rail anew, its folds and holds with it.
+ */
+function SearchPanel({
+	person,
+	visible,
+	children,
+}: {
+	readonly person: string;
+	readonly visible: boolean;
+	readonly children: ReactNode;
+}) {
 	const { t } = useMessages(messages);
-	const [value, setValue] = useState("");
+	const [search, setSearch] = useState({ person, value: "" });
+	const value = search.person === person ? search.value : "";
+	const setValue = (typed: string) => setSearch({ person, value: typed });
 	const query = visible ? value.trim() : "";
 	return (
 		<>
