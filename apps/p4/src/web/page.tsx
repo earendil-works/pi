@@ -16,6 +16,9 @@
 // Every report of Chord's page goes to the console, but what concerns a plugin turned off (`quiet-reports.ts`); a
 // plugin's web facet that failed to load also goes to the server (`page-plugins.ts`), so the owner and the agents see
 // it beside the build failures.
+//
+// Each plugin apply's end mounts the page anew (`RemountAtApplies`): nothing made before it keeps a replaced
+// generation's code; what the page shows comes back from page state, slots, the address and the held references.
 
 import "./page.css";
 import { HostProvider, useHost } from "@earendil-works/chord/react";
@@ -29,6 +32,7 @@ import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
 import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
 import { PageCommandScope } from "../api/v1/web/command-scope.ts";
+import { RemountAtApplies } from "../api/v1/web/remount.ts";
 import { startPageHistory } from "../api/v1/web/route.ts";
 import {
 	forgetSignIn,
@@ -175,9 +179,11 @@ function start(token: string): void {
 			quiet.started(host);
 			show(
 				<HostProvider host={host}>
-					<PageCommandScope>
-						<Root />
-					</PageCommandScope>
+					<RemountAtApplies>
+						<PageCommandScope>
+							<Root />
+						</PageCommandScope>
+					</RemountAtApplies>
 				</HostProvider>,
 			);
 		},

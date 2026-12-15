@@ -584,8 +584,8 @@ describe("the entry points", () => {
 	it("`/v1/web`: Chord's React bindings, the icons, and p4's own names", () => {
 		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`. Its host
 		// provider is Chord React's, which the base's page host renders under; its store watcher the base's own. Its settle
-		// after a reload (hot swap) too: Chord's reader hooks and the base's held store settle by themselves, and a plugin
-		// needing `useSettled` would keep its own snapshot of another plugin's values, which plugins.md §7 rules out.
+		// after a reload (hot swap) too: Chord's reader hooks and the base's held store settle by themselves, and the page
+		// mounts its UI anew at each apply's end (target section 21, "Plugins").
 		assert.deepEqual(missing(web, react), [
 			"HostProvider",
 			"useHold",

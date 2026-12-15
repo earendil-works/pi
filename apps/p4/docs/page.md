@@ -279,8 +279,9 @@ const action = useAction(held);
   during it) is given back at the turn's end once its last user leaves (a component's give, or a call's answer however
   late), unless a reader takes it again in that turn (StrictMode's replayed mount). Each plugin generation's contracts
   are its own objects, which the store files references under: a lingering one would keep a retired generation's code.
-  References in use, their follows and calls out are never cancelled. The exception to the 30 s: Back right after an
-  apply, to a screen shown before or during it, may load once.
+  References in use, their follows and calls out are never cancelled. The page mounted anew at the apply's end takes
+  the references it shows again in that commit ("A plugin apply: the page mounted anew" below), so they linger as any
+  later. The exception to the 30 s: Back right after an apply, to a screen left before its end, may load once.
   A bound, not a leak: old UI still shown after the reload resolved (Chord's design §21 keeps a restarted object's old
   attempt contributing until its successor is live) may take a reference of the retired generation once the apply
   ended; the store can't tell that take from a new reader's, so it lingers as any and the retired generation goes when
@@ -402,6 +403,34 @@ function Row({ note, write }: { note: Note; write: Write }) {
   `!action.pending`, setting its "done" guard only for a call that ran (not `busy`): it runs once the call out ended.
 - **A long-lived call** (a watch) never runs through an action that also serves the person's controls: it takes an
   action of its own.
+
+## A plugin apply: the page mounted anew
+
+At the end of each plugin apply (Chord's `reloadState`: the client's revision moving from applying to done; also a
+failed apply's end, and each of two applies in a row) the page's entry mounts its whole UI anew, at once: the root under
+the host is keyed by the applies that ended (`RemountAtApplies`, `src/api/v1/web/remount.ts`; page stand-ins mount
+their content the same way). Nothing moves at an apply's start. Every component, memo, ref, effect and render closure
+made before the end goes with it, and so does whatever code of a replaced generation they kept (another plugin's
+component in a memoized prop, a first render's callback): the old generation is collected without any rule for it in
+plugin code ([plugins.md](plugins.md) §7).
+
+What comes back, because it lives outside the components:
+- **The address** and the page's history: nothing navigates (but for an open sheet stack's entry, below).
+- **Held objects** (`useHeld`, `useThing`, the list hooks): the old components give their references back and the new
+  ones take them again in the same commit, so their first render is ready with the data, no hold or release is sent and
+  nothing lingers.
+- **Page slots** (drafts, folds, layouts) and Chord's page state.
+- **Scroll positions**: the chrome keeps the main area's and its scrollers' per history entry (a transcript by the row
+  at its top) and puts them back as at Back.
+- Registries, the language and the person's preferences: they are the host's.
+
+What is lost at that moment, by design: the focus and the caret, an open menu or popover, an open sheet stack (it
+closes as its owner leaves, the page back on the entry under it, as Back closes it), a text selection, an IME
+composition under way, a drag in progress, every component's own state (`useState`, `useRef`), and a page still drawn
+while the next address loads (an apply ending during a navigation: the page shows as at its first address, no chrome
+until the next page is decided). An iframe (an HTML
+widget) loads again, a terminal draws again from its stream. Keep what must survive an apply in a page slot (a
+half-typed text is one).
 
 ## State that outlives a component: page slots
 

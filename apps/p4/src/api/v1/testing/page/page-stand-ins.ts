@@ -65,6 +65,7 @@ import { CodeTokenizerContext } from "../../web/code-colors.ts";
 import { PageCommandScope } from "../../web/command-scope.ts";
 import { heldStoreOf } from "../../web/held-store.ts";
 import type { HistoryWindow } from "../../web/page-history.ts";
+import { RemountAtApplies } from "../../web/remount.ts";
 import { startHistoryOf } from "../../web/route.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
 import { builtFacet, builtInPlugin } from "../plugin-facet.ts";
@@ -551,9 +552,10 @@ const NO_ANSWERS: StandInAnswers = () => undefined;
 
 /**
  * `node` as the page's content: under React's StrictMode, `host`, its `engines` (Markdown's, the code colors'), the
- * page-level command scope (the page's entry's) and the page's holds (the chrome's frame's). StrictMode renders every component twice and replays each mount (its effects run,
- * clean up and run again), so a write during render, a side effect run twice and an effect that doesn't clean up show
- * in the case; the renders counted stay one per commit (`renders.ts`).
+ * page-level command scope (the page's entry's) and the page's holds (the chrome's frame's), mounted anew at each plugin
+ * apply's end as the page's entry mounts its root (`RemountAtApplies`). StrictMode renders every component twice and
+ * replays each mount (its effects run, clean up and run again), so a write during render, a side effect run twice and
+ * an effect that doesn't clean up show in the case; the renders counted stay one per commit (`renders.ts`).
  */
 function page(host: Host<P4Principal>, engines: PageEngines, node: ReactNode): ReactNode {
 	return createElement(
@@ -568,7 +570,7 @@ function page(host: Host<P4Principal>, engines: PageEngines, node: ReactNode): R
 				createElement(
 					CodeTokenizerContext,
 					{ value: engines.code },
-					createElement(PageCommandScope, null, createElement(Holds), node),
+					createElement(RemountAtApplies, null, createElement(PageCommandScope, null, createElement(Holds), node)),
 				),
 			),
 		),

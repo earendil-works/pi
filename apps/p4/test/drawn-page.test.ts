@@ -1,15 +1,17 @@
 // What still draws while the next address loads (target §21; `drawnPage`, `useDrawnPage`, `PageView`'s `current`), in a
 // browser in the real frame, desktop and phone, on the app links probe (`test/plugins/app-link-probe/`) and a user
-// plugin's app `other.app` written into the Pi's plugin root and applied while A's page waits for its `Locate`. It
-// follows the live registry, for the chrome's parts too (`useDrawingApp`, through `test/plugins/drawing-monitor`): an
-// app registered meanwhile is the app the kept page's opens go to, its links reading nothing; one whose plugin is
-// removed is drawn and bound no more, the chrome staying with what it draws (the person's own modal route); one whose
-// plugin is reloaded draws its new registration, never the old, and never corrects the next page's address for a piece
-// it changed or kept, at any level of its piece (a view it hosts too); its own address is corrected once drawn for it
-// again, on Back, also with the app still mounted (Back before the next page is decided, or C readable again after it
-// was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its target; a denied arrival ends the app
-// bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is corrected once, one history
-// write, at the app's level and a hosted route's. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// plugin's app `other.app` written into the Pi's plugin root and applied while A's page waits for its `Locate`. An
+// apply that ends while the next address loads mounts the page anew (`RemountAtApplies`), which drops the page kept
+// meanwhile: nothing of it is drawn or bound (`useDrawingApp`, through `test/plugins/drawing-monitor`), the page shows
+// as at its first address (no chrome yet) with a modal route the address names drawn again (the person's settings),
+// and the next page's address is never corrected for it (for a piece its reload changed or kept, at any level of its
+// piece: a view it hosts too); and an app registered meanwhile is the one A opens in. The kept page following the live
+// registry by id (re-resolved, replaced, removed) is `test/things/page-view.test.ts`'s. A kept app's own address is
+// corrected once drawn for it again: on Back, also before the next page is decided (drawn anew after an apply's end),
+// and once C is readable again after it was denied in place (`PageCurrent`); its pushes go as ever; a denied arrival
+// ends the app bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is corrected once,
+// one history write, at the app's level and a hosted route's. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -157,6 +159,22 @@ function mark(page: OpenedPage, name: string): Promise<string | undefined> {
 	return page.browser.evaluate(`document.documentElement.dataset[${JSON.stringify(name)}]`);
 }
 
+/**
+ * Waits until the apply's end mounted the page anew while the next address loads: no app drawn or bound, nothing of
+ * `other.app` drawn; asserts the address is still `arrival`, the next page's.
+ */
+async function keptPageDropped(page: OpenedPage, arrival: string): Promise<void> {
+	await page.browser.wait(
+		`document.documentElement.dataset.drawing === "none" && document.querySelector("[data-other], [data-link-probe]") === null`,
+	);
+	await page.browser.evaluate(PAINTED);
+	assert.equal(
+		await page.browser.evaluate("location.pathname + location.search"),
+		arrival,
+		"nothing kept corrects the next page's address",
+	);
+}
+
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
 	["phone", PHONE],
@@ -181,7 +199,7 @@ for (const [form, viewport] of [
 			);
 		});
 
-		it("opens in an app registered while a page is kept, its links reading nothing", async () => {
+		it("drops the page kept when an apply registering an app ends, then opens in that app", async () => {
 			await paging(
 				"anna",
 				async (page, { pi, A, C, O }, writes) => {
@@ -201,20 +219,19 @@ for (const [form, viewport] of [
 					await gatedFrames(page);
 					await installOther(page, O, "1");
 					await page.browser.wait(`document.documentElement.dataset.registered === "true"`);
-					await page.browser.evaluate(PAINTED);
-					assert.equal(await mark(page, "drawing"), PROBE, "the probe still drawn");
-					assert.equal(await page.browser.evaluate(link), arrival, "the link reads nothing, the app or none");
-					// A, above C on the path the probe still draws: opened at once, in the app registered now.
-					await page.browser.click("[data-link-probe-open-up]");
-					await at(page, pathTo([pi, A], "?app=other.app"));
+					await keptPageDropped(page, `/at/w/${O}?from=${PROBE}`);
 					await releaseFrames(page);
+					await page.browser.wait(`!location.pathname.startsWith("/at/")`);
+					// A opens in the app registered now.
+					await page.open(`/at/w/${A}`);
+					await at(page, pathTo([pi, A], "?app=other.app"));
 				},
 				{ plugins: WATCHED, viewport, chrome: true },
 			);
 		});
 
 		for (const change of ["removed", "reloaded"] as const) {
-			it(`draws an app whose plugin is ${change} while the next address loads ${change === "removed" ? "no more" : "in its new registration, never the old"}`, async () => {
+			it(`draws nothing of a kept app whose plugin is ${change} by an apply ending while the next address loads`, async () => {
 				await paging(
 					"anna",
 					async (page, { pi, A, C, O }) => {
@@ -234,26 +251,8 @@ for (const [form, viewport] of [
 						if (change === "removed") {
 							await rm(dirname(file), { recursive: true });
 							await page.server.apply(context);
-							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
-							await page.browser.evaluate(PAINTED);
-							assert.equal(await mark(page, "drawing"), "none", "no app bound");
-							assert.equal(
-								await page.browser.evaluate(`document.querySelector("[data-other]") === null`),
-								true,
-								"an app no plugin registers draws nothing",
-							);
-						} else {
-							await installOther(page, O, "2");
-							await page.browser.wait(`document.documentElement.dataset.registrations === "2"`);
-							await page.browser.evaluate(PAINTED);
-							assert.equal(
-								await page.browser.evaluate(`document.querySelector('[data-other-version="1"]') === null`),
-								true,
-								"the old registration draws no more",
-							);
-							await page.browser.wait(`document.querySelector('[data-other-version="2"]') !== null`);
-							assert.equal(await mark(page, "drawing"), "other.app");
-						}
+						} else await installOther(page, O, "2");
+						await keptPageDropped(page, `/at/w/${A}?from=other.app`);
 						await releaseFrames(page);
 						await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 						await page.browser.wait(`document.querySelector("[data-app]") !== null`);
@@ -263,10 +262,10 @@ for (const [form, viewport] of [
 			});
 		}
 
-		// A reload of the app still drawn, its piece changed or kept: it draws as its new registration says, and the
-		// address, the next page's by now, is never corrected for it; the kept page's own address is, once it is current.
+		// An apply reloading the app still drawn, its piece changed or kept: the apply's end drops the kept page, and the
+		// address, the next page's by now, is never corrected for it; the app's own address is, once it is current.
 		for (const change of ["piece", "kept", "removed"] as const) {
-			it(`never moves the next page's address for a kept app reloaded (${change})`, async () => {
+			it(`never moves the next page's address for a kept app an apply reloads (${change})`, async () => {
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
@@ -294,29 +293,13 @@ for (const [form, viewport] of [
 						await at(page, arrival);
 						await gatedFrames(page);
 						await page.browser.evaluate(PAINTED);
-						if (change === "removed") {
-							await rm(dirname(file), { recursive: true });
-							await page.server.apply(context);
-							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
-							await page.browser.evaluate(PAINTED);
-							// Nothing left to draw, the chrome stays: "a later address keeps the page drawn before it, chrome and
-							// all" (target §21); only the first address's load draws no chrome.
-							assert.equal(await page.browser.evaluate(bar), true, "the chrome's bar kept");
-							assert.equal(await mark(page, "drawing"), "none");
-						} else {
-							// "piece": no route of its own any more, so `details` is none of its.
-							await load("2", change === "kept");
-							await page.browser.wait(
-								`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"]') !== null`,
-							);
-							await page.browser.evaluate(PAINTED);
-							assert.equal(await page.browser.evaluate(bar), true, "the chrome's bar kept");
-						}
-						assert.equal(
-							await page.browser.evaluate("location.pathname + location.search"),
-							arrival,
-							"the kept app's reload doesn't correct the next page's address",
-						);
+						if (change === "removed") await rm(dirname(file), { recursive: true });
+						// "piece": no route of its own any more, so `details` is none of its.
+						if (change === "removed") await page.server.apply(context);
+						else await load("2", change === "kept");
+						await keptPageDropped(page, arrival);
+						// Mounted anew while the next address loads, the page shows as at its first address: no chrome yet.
+						assert.equal(await page.browser.evaluate(bar), false, "no chrome yet");
 						await releaseFrames(page);
 						await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 						await at(page, destination);
@@ -334,11 +317,10 @@ for (const [form, viewport] of [
 			});
 		}
 
-		// The chrome stays while the next address loads after the kept app is removed (target §21: "a later address keeps
-		// the page drawn before it, chrome and all"), so what it draws stays too: the person's own modal route, opened from
-		// the account, a phone's.
+		// A modal route opened over a kept app (the person's settings, from the account) is the address's: the page mounted
+		// anew at the apply's end draws it again, the chrome's bar gone with the kept page while the next address loads.
 		if (viewport.phone) {
-			it("keeps the chrome and the modal route it draws while the next address loads after the kept app is removed", async () => {
+			it("draws the address's modal route again, no chrome, when an apply removing the kept app ends while the next address loads", async () => {
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
@@ -360,14 +342,16 @@ for (const [form, viewport] of [
 						await page.browser.wait(`document.querySelector("[data-me]") !== null`);
 						await rm(dirname(file), { recursive: true });
 						await page.server.apply(context);
-						await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
+						await page.browser.wait(
+							`document.documentElement.dataset.drawing === "none" && document.querySelector("[data-other], [data-link-probe]") === null`,
+						);
 						await page.browser.evaluate(PAINTED);
 						assert.deepEqual(
 							await page.browser.evaluate(
-								`[document.querySelector("[data-title-bar] [data-account]") !== null, document.querySelector("[data-me]") !== null, location.search.endsWith("&modal=pi.chrome.me")]`,
+								`[document.querySelector("[data-title-bar] [data-account]") !== null, document.querySelector("[data-me]") !== null, location.pathname + location.search]`,
 							),
-							[true, true, true],
-							"the chrome's bar, and the modal route open over the address loading",
+							[false, true, `/at/w/${A}?from=other.app&modal=pi.chrome.me`],
+							"no chrome while the next address loads, the modal route drawn again over it",
 						);
 						await releaseFrames(page);
 					},
@@ -377,10 +361,10 @@ for (const [form, viewport] of [
 		}
 
 		// One level down: the kept app hosts a view through `HostedView` with its `route.inner`, and its reload hosts
-		// one that reads no piece. The hosted view's correction comes up through the app's `replace`: it never rewrites
-		// the next page's entry either, and C's own address is corrected when C is drawn for it again.
+		// one that reads no piece. Dropped at the apply's end, it never rewrites the next page's entry either, and C's own
+		// address is corrected when C is drawn for it again.
 		for (const changed of [true, false]) {
-			it(`never moves the next page's address for a kept app's hosted view reloaded (${changed ? "its piece unreadable" : "the same view"})`, async () => {
+			it(`never moves the next page's address for a kept app's hosted view an apply reloads (${changed ? "its piece unreadable" : "the same view"})`, async () => {
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
@@ -409,17 +393,7 @@ for (const [form, viewport] of [
 						await page.browser.evaluate(PAINTED);
 						assert.equal(await page.browser.evaluate(tile), tileTo, "the kept app's tiles keep C");
 						await load("2", changed ? "wide" : "items");
-						const child = changed ? "wide" : "items";
-						await page.browser.wait(
-							`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"] [data-${child}]') !== null`,
-						);
-						await page.browser.evaluate(PAINTED);
-						assert.equal(await page.browser.evaluate(tile), tileTo, "and after its reload");
-						assert.equal(
-							await page.browser.evaluate("location.pathname + location.search"),
-							arrival,
-							"the kept app's reload doesn't correct the next page's address",
-						);
+						await keptPageDropped(page, arrival);
 						await releaseFrames(page);
 						await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 						await at(page, destination);
@@ -469,9 +443,9 @@ for (const [form, viewport] of [
 	["phone", PHONE],
 ] as const) {
 	describe(`what a page only still drawn owes its own address (${form})`, { skip: BROWSER_SKIP }, () => {
-		// Back to C before A's page is decided: C turns current again with the same app mounted, and corrects the piece
-		// its reload made unreadable then ("outer": the app's own; "inner": the view it hosts), no remount needed; a push
-		// from C while it is only still drawn goes as ever ("push").
+		// Back to C before A's page is decided, after an apply reloading C's app ended (dropping the page kept): C is drawn
+		// again by the new registration and corrects the piece its reload made unreadable ("outer": the app's own;
+		// "inner": the view it hosts); a push from C while it is only still drawn goes as ever ("push").
 		for (const change of ["outer", "inner", "push"] as const) {
 			it(`corrects its piece once current again, Back before the next page is decided (${change})`, async () => {
 				await paging(
@@ -516,17 +490,9 @@ for (const [form, viewport] of [
 							return;
 						}
 						await load("2");
-						await page.browser.wait(
-							`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"]${change === "inner" ? " [data-wide]" : ""}') !== null`,
-						);
-						await page.browser.evaluate(PAINTED);
-						assert.equal(
-							await page.browser.evaluate("location.pathname + location.search"),
-							arrival,
-							"the kept app's reload doesn't correct the next page's address",
-						);
-						await page.browser.evaluate(`void (window.drawn = document.querySelector('[data-other="2"]'))`);
-						// Back while A still waits: C is the address's again, its app the same.
+						await page.browser.wait(`document.documentElement.dataset.registrations === "2"`);
+						await keptPageDropped(page, arrival);
+						// Back while A still waits: C is the address's again, drawn by the app's new registration.
 						await page.browser.back();
 						await page.browser.wait(`location.pathname.startsWith(${JSON.stringify(pathTo([pi, A, C]))})`);
 						await releaseFrames(page);
@@ -534,11 +500,6 @@ for (const [form, viewport] of [
 							`document.documentElement.dataset.pageReader === "app" && document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="2"]') !== null`,
 						);
 						await at(page, corrected);
-						assert.equal(
-							await page.browser.evaluate(`document.querySelector('[data-other="2"]') === window.drawn`),
-							true,
-							"the same app, still mounted",
-						);
 						// Forward to A's entry, still its arrival address: resolved now.
 						await page.browser.forward();
 						await at(page, destination);

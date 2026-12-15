@@ -611,30 +611,21 @@ sees.
 use (a list open, a worker running), in a test.
 
 **An apply leaves nothing of the old code.** An apply replaces a plugin's facets while the page, the server and the
-workers run on; the old generation is collected only once nothing reaches any of it, and one closure of it kept
-anywhere keeps its whole script (every module-level value of it). What the platform holds it lets go of by itself:
-registries and their contributions, references and contracts, the language, page state, and what Chord's and p4's
-hooks keep. A component that reads a registry, the language or a held object renders again when what it reads
-changes, and `t` and `useMessageText` read the language at each call, so keeping them in a render is fine. Memoized
-props, callbacks and refs of your own are yours. What follows is about what your code keeps itself:
-- Nothing at a facet's module level starts or subscribes (a listener, a timer, a hold, a subscription): the module
-  runs once per generation and nothing stops what it started. Start it in an effect (page) or an attempt
-  (`self.open`, `onLive`: server, worker), which stops it.
-- Anything your code starts or subscribes to (a listener, timer, observer, subscription, pending wait, frame, a value
-  handed to a page-wide store) is stopped by the effect or attempt that started it.
-- A function that outlives its render (an effect's cleanup, a `useMemo` or `useCallback` whose inputs stay, a
-  `useState` initializer's result, a callback in a ref or handed to an object that lasts) is made in a function of its
-  own, which receives only what it uses. Every closure one render makes shares one scope, and V8 keeps every value any
-  of them uses for as long as one of them lives (§9's first example).
-- Another plugin's entries (a registry's components, connectors, cards and parts) are read by id in the component that
-  draws them, which reads the registry itself (`useRegistry(R)`): it renders again when the entry is replaced, and
-  nothing keeps the old one. Never a registry value passed down through props (a memoized component keeps them),
-  page state or a first render's closure. Outside React, read the registry's `.value` at the call; an `observe(...)`
-  answers the value at its start beside `detach`: keep `detach`, not the value. Something built from a registry value
-  is cached by that value (a `WeakMap`), or holds it weakly, never beside a key that outlives it.
-- Page state, page slots and named-context fallbacks are data; provider callbacks leave with the provider.
-- Heavyweight resources (a socket, a worker, a blob URL) are released explicitly, not left to collection.
-- Global registrations that can't be undone (a `customElements.define`, a prototype patch) are never made in a facet.
+workers run on; the old generation is collected once nothing reaches any of it, and one closure of it kept anywhere
+keeps its whole script (every module-level value of it). The bar: after an apply, at most the current generation and
+the one before it are alive; anything older, or anything growing, is a leak. The platform lets go of what it holds by
+itself: registries and their contributions, references and contracts, the language, page state and what Chord's and
+p4's hooks keep. On the page it also mounts the whole UI anew at each apply's end ([page.md](page.md), "A plugin
+apply: the page mounted anew"), so what components keep (memoized props, callbacks, refs, a first render's closure,
+another plugin's entry passed down) goes with them; how a component reads another plugin's entries is a question of
+showing the current one, not of memory. What is left to your code is what it starts outside them:
+- **Page:** what you register on `window`, `document` or another long-lived object (a listener, an observer) and every
+  timer or frame is started in an effect and removed in that effect's cleanup.
+- **Server and worker:** timers, listeners and globals are tied to an attempt: opened by `self.open(start, stop)` (closed
+  at the attempt's end) or stopped at its `ctx`'s abort (`self.onLive`), never left running past it.
+- **Everywhere:** nothing at a facet's module level that never stops (a listener, a timer, a hold, a subscription,
+  a global registration that can't be undone, a `customElements.define`): the module runs once per generation and
+  nothing stops what it started. Heavyweight resources (a socket, a worker, a blob URL) are released explicitly.
 
 The check is the hot-swap probe, `hotSwapProbe` from `/v1/testing` ([testing.md](testing.md), "Hot swap"): it
 applies your plugin's facets anew and names what keeps a generation that should be gone. A case of your own can do the
@@ -752,30 +743,29 @@ Old code kept after an apply (§7, "An apply leaves nothing of the old code"):
 ```tsx
 // A listener started at a facet's top: once per generation, and nothing stops it
 window.addEventListener("message", onMessage);
-// right: in an effect (page), or an attempt on the server and a worker
+// right: in an effect, removed in its cleanup
 useEffect(() => {
 	window.addEventListener("message", onMessage);
 	return () => window.removeEventListener("message", onMessage);
 }, []);
 
-// A callback made once in a render that also reads another plugin's entries
-const entries = useRegistry(SessionParts);
-// keeps render 1's `entries`: the layout effect's closure in the same render uses them, and both share its scope
-const open = useMemo(() => (part: string) => latest.current.open(part), []);
-useLayoutEffect(() => void (latest.current = { entries, act }));
-// right: made in a function of its own, which holds only what it is given
-const open = useMemo(() => opener(latest), []);
-
-// Another plugin's component as a prop of a memoized component: kept by the memo and React's previous render
-<PaneContent entry={entry} />; // memo(...) drawing <entry.component />
-// right: its id; the component that draws it reads the registry itself
-<PaneContent part={entry.part} />;
-const entry = useRegistry(SessionParts)?.find((each) => each.part === part);
-
-// A native object keeping what it read at its open
-this.#observation = this.#connectors.observe(observer, context); // { value, detach }: the first connectors stay
+// A timer in an effect with no cleanup: it runs on after the page mounts anew at the apply's end
+useEffect(() => void setInterval(poll, 5_000), []);
 // right
-this.#unfollow = this.#connectors.observe(observer, context).detach;
+useEffect(() => {
+	const timer = setInterval(poll, 5_000);
+	return () => clearInterval(timer);
+}, []);
+```
+
+```ts
+// A server facet's timer at module level: every generation's keeps running, and keeps its script
+setInterval(sweep, 60_000);
+// right: opened by an attempt (`contribute`'s or an object's `self`), closed at its end
+self.open(
+	async () => setInterval(sweep, 60_000),
+	(timer) => clearInterval(timer),
+);
 ```
 
 On the page, a hook of your own that answers an object literal made in render, or a context's value made so, is a

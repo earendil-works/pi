@@ -3,7 +3,7 @@
 // plugin implements renders nothing; an implementation declared with `replaces` (`test/plugins/component-override`,
 // after the probe in plugin order) is the one rendered, with nothing reported (the rule itself: `components.test.ts`),
 // and live, as the owner's overrides are applied and removed: a second reported, the first kept, then the remaining
-// one, then the probe's own, the token mounted all along. `useEvents` (Chord's, through `/v1/web`) on a thing's
+// one, then the probe's own, the page mounted anew at each apply's end (`RemountAtApplies`). `useEvents` (Chord's, through `/v1/web`) on a thing's
 // reference, on the hooks probe (`test/hooks-world.ts`): the latest listener is called for each event
 // while mounted, a new listener per render subscribes nothing again, an event re-renders nothing, unmounting stops it;
 // an `undefined` member (Hear not given) does nothing, and the events come once the tick is given, live. Skipped
@@ -68,7 +68,7 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("follows overrides applied and removed live, the token mounted all along, a second override reported", async () => {
+	it("follows overrides applied and removed live, the page mounted anew at each apply, a second override reported", async () => {
 		const page = await openPage(
 			{
 				plugins: ["test/plugins/base-probe"],
@@ -88,11 +88,15 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_REPORTS });
 			await page.open("/w/pi?probe=component");
 			await placed("placed");
-			// The probe's element stays the same one: each change below re-renders the token, never remounts the page.
-			await browser.evaluate(`document.querySelector("[data-component-probe]").dataset.kept = "yes"`);
+			// Each apply's end mounts the page anew: the probe's element is another one after it.
+			const mark = `void (document.querySelector("[data-component-probe]").dataset.before = "yes")`;
+			const anew = () =>
+				browser.wait(`document.querySelector("[data-component-probe]")?.dataset.before === undefined`);
+			await browser.evaluate(mark);
 			await writeFile(first, override("z"));
 			await server.apply(context);
 			await placed("placed z");
+			await anew();
 			assert.equal(browser.errors.length, 0, "one override reports nothing");
 			await writeFile(second, override("zz"));
 			await server.apply(context);
@@ -110,9 +114,10 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 			await server.apply(context);
 			await placed("placed zz");
 			await rm(dirname(second), { recursive: true });
+			await browser.evaluate(mark);
 			await server.apply(context);
 			await placed("placed");
-			assert.equal(await browser.evaluate(`document.querySelector("[data-component-probe]").dataset.kept`), "yes");
+			await anew();
 			assert.equal(browser.errors.length, 1, "nothing reported but the second override");
 			assert.equal(await browser.evaluate("window.reports.length"), 1);
 			assert.deepEqual(server.errors, []);
