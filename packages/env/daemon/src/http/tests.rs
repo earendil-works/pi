@@ -777,6 +777,14 @@ fn the_timeout_bounds_the_whole_head() {
         assert!(started.elapsed() < Duration::from_secs(2), "{port}");
     }
     for huge in [1e300, 1e22] {
+        // 1e22 ms fits a Duration, and on Windows, whose Instant reaches further, a deadline too: refused only where the
+        // deadline is out of range.
+        let deadline = Duration::try_from_secs_f64(huge / 1000.0)
+            .ok()
+            .and_then(|timeout| Instant::now().checked_add(timeout));
+        if deadline.is_some() {
+            continue;
+        }
         let request = json!({ "method": "GET", "url": "http://127.0.0.1:1/", "timeoutMs": huge });
         assert_eq!(code(exchange(&plain(), request).0), "EINVAL", "{huge}");
     }
