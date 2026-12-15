@@ -6,7 +6,10 @@
 // a value the widget sends (`pi.send`) goes to the widget's `send`, and the bridge is told whether it was delivered.
 // The widget's state (`pi.state`) goes into the frame once its bridge listens and again at each change (Chord's deltas
 // on the hold, the value whole across the frame's boundary); a change the frame makes goes to the widget's
-// `changeState`, and the bridge is told the revision that holds it, or why it was refused.
+// `changeState`, and the bridge is told the revision that holds it, or why it was refused. Chord sends the state that
+// holds a change before the change's answer, and a frame shown a value holding a change it still has on top would show
+// it twice (an append, a splice): while one of the frame's changes is out, the values wait, and once its answer came the
+// frame hears `changed` first, then the latest value.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { reportError } from "@earendil-works/p4/v1";
@@ -122,10 +125,17 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 		const module: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "state-module", code: STATE_SCRIPT };
 		frame.current?.contentWindow?.postMessage(module, "*");
 	}, [ready]);
+	// The frame's changes out now, and whether a value came meanwhile (held until their answers came).
+	const flight = useRef({ changes: 0, held: false, latest: state });
+	const postState = useEffectEvent((value: WidgetState) => {
+		const message: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "state", ...value };
+		frame.current?.contentWindow?.postMessage(message, "*");
+	});
 	useEffect(() => {
 		if (!ready) return;
-		const message: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "state", ...state };
-		frame.current?.contentWindow?.postMessage(message, "*");
+		flight.current.latest = state;
+		if (flight.current.changes > 0) flight.current.held = true;
+		else postState(state);
 	}, [ready, state]);
 	// Who has it open, this frame marked, into the frame whose bridge listens: once it does, and at every change.
 	const own = opened.frame;
@@ -146,17 +156,23 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 		frame.current?.contentWindow?.postMessage(message, "*");
 	}, [ready, present, own]);
 	const presentValue = useEffectEvent((json: string) => opened.present(json));
-	// A change of the frame's goes to the widget; the bridge that made it hears the revision that holds it, or why not.
+	// A change of the frame's goes to the widget; the bridge that made it hears the revision that holds it, or why not,
+	// then the latest value if one waited for the answer.
 	const change = useEffectEvent((id: string, ops: readonly unknown[], from: MessageEventSource) => {
 		const reply = (message: ViewMessage) => {
 			if (frame.current?.contentWindow === from) frame.current.contentWindow.postMessage(message, "*");
 		};
+		flight.current.changes += 1;
 		void run((ctx) => read.changeState({ ops: [...ops] }, ctx)).then((done) => {
 			reply(
 				done.kind === "done"
 					? { channel: BRIDGE_CHANNEL, kind: "changed", id, ok: true, revision: done.value.revision }
 					: { channel: BRIDGE_CHANNEL, kind: "changed", id, ok: false, error: done.error },
 			);
+			flight.current.changes -= 1;
+			if (flight.current.changes > 0 || !flight.current.held) return;
+			flight.current.held = false;
+			postState(flight.current.latest);
 		});
 	});
 	// The bridge: messages from this frame's window only, reported for the version it loaded.

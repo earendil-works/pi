@@ -1,7 +1,8 @@
 // The widget view (`widget-view.tsx`, `widget-frame.tsx`) and the make form (`widget-make.tsx`) on page stand-ins: a version whose frame address is refused shows
 // the refusal's words in the frame's place, at once and after a version that loaded (never the loading placeholder for
 // good, nor the version before under this version's label); a return to a version shown before waits for its own new
-// one-time address, never the one already used. The frame in a browser: `widget-view.test.ts`. Run with
+// one-time address, never the one already used; a value holding one of the frame's changes, come before the change's
+// answer, reaches the frame after `changed`. The frame in a browser: `widget-view.test.ts`. Run with
 // `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
 // plugins/html-widgets/test/widget-view.stand-ins.test.tsx`.
 
@@ -19,8 +20,13 @@ import { WidgetScreen } from "../widget-view.tsx";
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** The widget's newest version: 2, no errors reported. */
-const DATA = { newest: { version: 2 }, errors: { version: 2, errors: [] } };
+/** The widget's newest version: 2, no errors reported, its state `{}` at 0, nobody else there. */
+const DATA = {
+	newest: { version: 2 },
+	errors: { version: 2, errors: [] },
+	widgetState: { value: {}, revision: 0 },
+	present: [],
+};
 
 /** Read whose version 1 has a frame address and version 2 is refused once `refusal` lets it answer. */
 function readOf(refusal: Promise<void>) {
@@ -34,19 +40,31 @@ function readOf(refusal: Promise<void>) {
 	};
 }
 
-/** What a stand-in Read gives the view: a version's frame address, and a report it takes. */
+/** What a stand-in Read gives the view: a version's frame address, a report it takes, a change of the state. */
 type ReadStandIn = {
 	readonly frame: (args: { readonly version: number }) => Promise<{ version: number; url: string }>;
 	readonly report: (args: { version: number; errors: { text: string }[] }) => Promise<null>;
+	readonly changeState?: (args: { ops: unknown[] }) => Promise<{ revision: number }>;
 };
 
-/** The view at `version`, over a held widget whose Read is `read` (the view's props as a host gives them, cast once). */
-function View({ version, read }: { readonly version: "newest" | number; readonly read: ReadStandIn }) {
+/**
+ * The view at `version`, over a held widget whose Read is `read` and whose state is `state` (the view's props as a host
+ * gives them, cast once).
+ */
+function View({
+	version,
+	read,
+	state = DATA.widgetState,
+}: {
+	readonly version: "newest" | number;
+	readonly read: ReadStandIn;
+	readonly state?: { readonly value: Record<string, unknown>; readonly revision: number };
+}) {
 	const props = {
 		// Where the widget is seen from: its frame's hold names them.
 		workspace: ids.workspace("w1"),
 		thing: ids.thing("pg1", WidgetKind),
-		held: { data: DATA, can: { read } },
+		held: { data: { ...DATA, widgetState: state }, can: { read } },
 		route: { value: version, go: () => {}, replace: () => {} },
 	} as unknown as Parameters<typeof WidgetScreen>[0];
 	return <WidgetScreen {...props} />;
@@ -182,6 +200,76 @@ describe("the widget view's frame", () => {
 		assert.deepEqual(page.errors, []);
 	});
 });
+
+describe("the widget's state in its frame", () => {
+	// Astra, review round 3: Chord delivers the value holding a change before the change's answer, so the frame replayed
+	// its change onto a value already holding it, showing an append twice.
+	it("reaches the frame after `changed` when the value holding the frame's change comes before its answer", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const answer = Promise.withResolvers<{ revision: number }>();
+		const read: ReadStandIn = {
+			frame: async ({ version }) => ({ version, url: `about:blank#v${version}` }),
+			report: async () => null,
+			changeState: () => answer.promise,
+		};
+		const listening = countListeners();
+		try {
+			page.render(<View read={read} state={{ value: { list: [] }, revision: 1 }} version={1} />);
+			await waitFor(() => assert.ok(frameState().frame === "1" && listening.count > 0, "framed and listening"));
+		} finally {
+			listening.stop();
+		}
+		const frame = document.querySelector<HTMLIFrameElement>("iframe[data-html-widgets-frame]")!;
+		const into: { kind: string; revision?: number }[] = [];
+		frame.contentWindow!.postMessage = ((message: { kind: string; revision?: number }) => {
+			into.push(message);
+		}) as Window["postMessage"];
+		fromFrame(frame, { kind: "ready" });
+		await waitFor(() =>
+			assert.ok(
+				into.some(({ kind }) => kind === "state"),
+				"the state once it listens",
+			),
+		);
+		into.length = 0;
+		fromFrame(frame, { kind: "change", id: "1", ops: [["p", ["list"], 0, 0, ["a"]]] });
+		// The value holding the change first, then the change's answer.
+		page.render(<View read={read} state={{ value: { list: ["a"] }, revision: 2 }} version={1} />);
+		await new Promise((frame) => requestAnimationFrame(frame));
+		assert.deepEqual(into, [], "held while the change is out");
+		answer.resolve({ revision: 2 });
+		await waitFor(() => assert.equal(into.length, 2));
+		assert.deepEqual(
+			into.map(({ kind, revision }) => [kind, revision]),
+			[
+				["changed", 2],
+				["state", 2],
+			],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** Counts the `message` listeners added to the window from now on, until `stop`: the bridge's attaches in an effect. */
+function countListeners() {
+	const counted = { count: 0, stop: () => {} };
+	const listen = window.addEventListener.bind(window);
+	window.addEventListener = ((type: string, ...rest: [EventListener, AddEventListenerOptions?]) => {
+		if (type === "message") counted.count++;
+		listen(type, ...rest);
+	}) as typeof window.addEventListener;
+	counted.stop = () => {
+		window.addEventListener = listen;
+	};
+	return counted;
+}
+
+/** Posts `message` on the bridge's channel to the view, as `frame`'s window. */
+function fromFrame(frame: HTMLIFrameElement, message: Record<string, unknown>): void {
+	const event = new window.MessageEvent("message", { data: { channel: BRIDGE_CHANNEL, ...message } });
+	Object.defineProperty(event, "source", { value: frame.contentWindow });
+	window.dispatchEvent(event);
+}
 
 describe("the make form", () => {
 	it("is missing its HTML while the field is empty, and ready with it once it holds some", async () => {
