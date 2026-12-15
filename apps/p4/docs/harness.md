@@ -391,6 +391,15 @@ run settings (`retry`, `compaction`, ...): each top-level field has one owner, a
 sets is p4's where it has one: `steeringMode` and `followUpMode` are `"all"` (queued steers join the run's next step
 together, queued follow-ups one next run: two subagents' reports are read in one turn), else Durable's default.
 
+### Handing off to fresh context
+
+`history_handoff({ text })` is a model-only tool. Its note must be a non-blank string of up to 100,000 characters;
+invalid notes are refused without coercion. Include the goal, current state, decisions, open items and relevant files.
+It answers “Handing off: a new context starts with your text.” At the end of the tool round, Durable writes a
+`pi.reset` entry and continues the same run in the same conversation, with the note as its first message and the earlier
+messages out of context. Earlier entries are still in the transcript. The harness installs this tool directly
+(`handoff.ts`): contributed direct tools are also callable from Code Mode, but a handoff must be called by the model.
+
 ### Code mode
 
 The harness installs Durable's code mode first, with `models: false` (models come only through the session's model
@@ -431,10 +440,12 @@ return (await tools.docs__read({ doc: "pi:recipes", section: tool.key })).text;
 
 ### Reading history in Code Mode
 
-Discover `history` with `api("history")`. `tools.history__search({ query })` finds the calling conversation's own user
-and assistant text. All keywords are required; quotes and punctuated terms such as `tx.draft` match phrases, and
-`word*` matches a prefix. Search stops before the first entry still in the model's context after compaction or handoff,
-or searches the whole conversation when neither has happened. Pass `before` to use a different exclusive entry bound.
+When the Code Mode history tools are available, the `history` prompt section reminds the model to search and read
+originals rather than guess after compaction or handoff. Discover `history` with `api("history")`.
+`tools.history__search({ query })` finds the calling conversation's own user and assistant text. All keywords are
+required; quotes and punctuated terms such as `tx.draft` match phrases, and `word*` matches a prefix. Search stops
+before the first entry still in the model's context after compaction or handoff, or searches the whole conversation
+when neither has happened. Pass `before` to use a different exclusive entry bound.
 If search returns `incomplete: true`, some entries in that range are not indexed yet; no matches does not mean no text.
 Without the source id, try one bounded read: `tail` after compaction or handoff, or `range` from a known starting id
 or cursor. If it does not yield the evidence, report uncertainty rather than guessing entry ids.

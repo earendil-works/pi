@@ -1,5 +1,5 @@
 // The harness plugin's texts people see: the refusals a person or an agent can cause on a session's worker, and the
-// cards of the agents' things tools (open, rename, remove).
+// agents' tool cards.
 
 import { harnessPlugin } from "./plugin.ts";
 
@@ -7,6 +7,9 @@ import { harnessPlugin } from "./plugin.ts";
 export const messages = harnessPlugin.messages({
 	en: {
 		workEnded: "This session's work ended: it was archived or removed.",
+		cardHandoff: "Context handoff",
+		cardHandingOff: "Handing off context",
+		cardHandoffTimes: (count: number) => (count === 1 ? "Context handoff" : `${count} context handoffs`),
 		cardOpen: "Open",
 		notAvailable: "Not available",
 		cardRemovedPlace: "Removed a place",

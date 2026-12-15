@@ -9,7 +9,7 @@ import { drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendi
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { CODEMODE_TOOL } from "./cards.ts";
-import { answerOf, entryTime } from "./content.ts";
+import { answerOf, contentOf, entryTime, textOf } from "./content.ts";
 import type { NestedCall } from "./contract.web.ts";
 import { type Detail, groupsNotes } from "./detail.ts";
 import type { LiveSlices } from "./live-store.ts";
@@ -139,7 +139,14 @@ export type Row =
 	| { readonly kind: "nested"; readonly key: string; readonly call: CallRef; readonly toolCall: string }
 	/** Another plugin's entry kind, drawn by its renderer (or its model message). */
 	| { readonly kind: "entry"; readonly key: string; readonly entry: EntryRecord }
-	| { readonly kind: "marker"; readonly key: string; readonly entry: EntryRecord; readonly marks: MarkerKind }
+	| {
+			readonly kind: "marker";
+			readonly key: string;
+			readonly entry: EntryRecord;
+			readonly marks: MarkerKind;
+			/** A handoff's note, from the reset entry's message. */
+			readonly handoffText?: string;
+	  }
 	/** An answer that failed: its error, as a notice. */
 	| { readonly kind: "failed"; readonly key: string; readonly entry: EntryRecord };
 
@@ -318,9 +325,14 @@ export function committedRows(
 			}
 			case KNOWN.reset: {
 				activity.flush();
-				const marks: MarkerKind = entry.model === undefined ? "reset" : "handoff";
 				const key = `m:${entry.id}`;
-				rows.push(cache.row(key, [entry], () => ({ kind: "marker", key, entry, marks })));
+				rows.push(
+					cache.row(key, [entry], () =>
+						entry.model === undefined
+							? { kind: "marker", key, entry, marks: "reset" }
+							: { kind: "marker", key, entry, marks: "handoff", handoffText: textOf(contentOf(entry)) },
+					),
+				);
 				break;
 			}
 			default: {

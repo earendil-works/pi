@@ -9,6 +9,9 @@ export const catalog = {
 	messages: {
 		notAvailable: "Nicht verfügbar",
 		workEnded: "Die Arbeit dieser Sitzung ist beendet: Sie wurde archiviert oder entfernt.",
+		cardHandoff: "Kontextübergabe",
+		cardHandingOff: "Kontext wird übergeben",
+		cardHandoffTimes: (count: number) => (count === 1 ? "Kontextübergabe" : `${count} Kontextübergaben`),
 		cardOpen: "Öffnen",
 		cardRemovedPlace: "Einen Ort entfernt",
 		cardRemovedThing: "Ein Ding entfernt",

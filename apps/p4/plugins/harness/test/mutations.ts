@@ -15,9 +15,34 @@ const CODEMODE = [`${H}/test/codemode.test.ts`];
 const INSTALLED = [`${H}/test/installed-tool.test.ts`];
 const CONTRACT = [`${H}/test/contract.test.ts`];
 const SENDERS = [`${H}/test/senders.test.ts`];
+const HISTORY = ["plugins/search/test/history-tools.test.ts"];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "handoff: only the model can call it",
+		file: `${H}/handoff.ts`,
+		find: 'callers: ["model"],',
+		replace: "",
+		tests: HISTORY,
+		fails: "handoff is never callable by tools",
+	},
+	{
+		rule: "handoff: the run continues with only the handoff text in context",
+		file: `${H}/handoff.ts`,
+		find: "control: { handoff: text },",
+		replace: "",
+		tests: HISTORY,
+		fails: "only the handoff text starts the next request",
+	},
+	{
+		rule: "handoff: malformed arguments are not coerced into a note",
+		file: `${H}/handoff.ts`,
+		find: "if (checkValue(HandoffArgs, args) !== undefined)",
+		replace: "if (false)",
+		tests: HISTORY,
+		fails: "malformed handoff arguments are rejected without coercion",
+	},
 	{
 		rule: "subagents: every subagent keeps the subagent tool, whatever its allowlist",
 		file: `${H}/tool-allowlist.ts`,
@@ -1003,9 +1028,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: installed first, before the always-installed extensions",
 		file: `${H}/runtime.ts`,
-		find: "const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };",
-		replace:
-			"const own = { before: [SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images), codemode] };",
+		find: "before: [codemode, SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images)]",
+		replace: "before: [SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images), codemode]",
 		tests: RUNTIME,
 	},
 	{
@@ -1163,8 +1187,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: the senders section is installed right after code mode's",
 		file: `${H}/runtime.ts`,
-		find: "before: [codemode, SENDERS]",
-		replace: "before: [codemode]",
+		find: "before: [codemode, SENDERS, HANDOFF]",
+		replace: "before: [codemode, HANDOFF]",
 		tests: [...SENDERS, ...RUNTIME],
 		fails: "code mode's section, then the senders section, then a part's",
 	},

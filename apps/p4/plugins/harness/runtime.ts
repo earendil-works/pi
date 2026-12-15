@@ -64,6 +64,7 @@ import {
 } from "./contract.worker.ts";
 import { effectsOf } from "./effects.ts";
 import { follow } from "./follow.ts";
+import { HANDOFF } from "./handoff.ts";
 import { messages } from "./messages.ts";
 import { AppliedHolding, LOADING_MS } from "./pair.ts";
 import { harnessPlugin } from "./plugin.ts";
@@ -503,7 +504,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		// Held with the harness's context, released at its close: an interface's namespace takes its owner's description.
 		follow(hold(ThingKindsView, {}, context).interfaces, sources.owners, context);
 		// Code mode first, so its section leads the prompt; the senders section right after it, before every part's.
-		const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };
+		const own = { before: [codemode, SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images)] };
 		parts = new AgentParts(
 			{
 				registry,

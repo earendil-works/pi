@@ -22,6 +22,7 @@ import { catalog as preferences } from "./catalogs/preferences.ts";
 import { catalog as prompt } from "./catalogs/prompt.ts";
 import { catalog as providers } from "./catalogs/providers.ts";
 import { catalog as radius } from "./catalogs/radius.ts";
+import { catalog as search } from "./catalogs/search.ts";
 import { catalog as secrets } from "./catalogs/secrets.ts";
 import { catalog as sessions } from "./catalogs/sessions.ts";
 import { catalog as signIn } from "./catalogs/sign-in.ts";
@@ -56,6 +57,7 @@ export const catalogs = [
 	prompt,
 	providers,
 	radius,
+	search,
 	secrets,
 	sessions,
 	signIn,
