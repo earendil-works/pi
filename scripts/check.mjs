@@ -1,7 +1,9 @@
 // `npm run check`: the repository's checks, side by side instead of one after another, for the packages and for p4.
 // Each step is a Node command (no shell), so it runs the same on Linux, macOS and Windows. A step's output is printed
 // in one piece once it ends, under its name; the run fails if any step failed.
-// Usage: node scripts/check.mjs
+// Biome checks only the files changed against origin/main (`biome-check.mjs --changed`); CI and `--all` check every
+// file.
+// Usage: node scripts/check.mjs [--all]
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -15,11 +17,12 @@ const P4 = join(ROOT, "apps", "p4");
 // tsc keeps what it checked in a build info file and rechecks only what an edit affects (5-6 s down to 1-2 s). The
 // files live in the worktree's own node_modules/.cache (gitignored, one per worktree), so they never travel in git.
 const CACHE = join(ROOT, "node_modules", ".cache", "check");
+const BIOME_SCOPE = process.env.CI || process.argv.includes("--all") ? [] : ["--changed"];
 const incremental = (name) => ["--incremental", "--tsBuildInfoFile", join(CACHE, `${name}.tsbuildinfo`)];
 
 /** Each step: a name, its folder and its arguments to Node. */
 const STEPS = [
-	["biome", ROOT, ["scripts/biome-check.mjs", "--write"]],
+	["biome", ROOT, ["scripts/biome-check.mjs", "--write", ...BIOME_SCOPE]],
 	["model type comparisons", ROOT, ["scripts/check-model-type-comparison.mjs"]],
 	["pinned deps", ROOT, ["scripts/check-pinned-deps.mjs"]],
 	["runtime deps", ROOT, ["scripts/check-runtime-deps.mjs"]],
@@ -33,7 +36,7 @@ const STEPS = [
 		[TSC, "--noEmit", "-p", "packages/coding-agent/examples/tsconfig.json", ...incremental("examples")],
 	],
 	["browser smoke", ROOT, ["scripts/check-browser-smoke.mjs"]],
-	["p4 biome", P4, ["../../scripts/biome-check.mjs"]],
+	["p4 biome", P4, ["../../scripts/biome-check.mjs", ...BIOME_SCOPE]],
 	["p4 tsc", P4, [TSC, "--noEmit", ...incremental("p4")]],
 	["p4 machine paths", P4, ["--disable-warning=ExperimentalWarning", "scripts/check-machine-paths.ts"]],
 ];
