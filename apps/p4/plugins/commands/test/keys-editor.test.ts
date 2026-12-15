@@ -46,9 +46,12 @@ async function opened(viewport: Viewport, colorScheme: "light" | "dark" = "light
 	return page.browser;
 }
 
-/** Opens the person's settings at Keyboard shortcuts over Pi's Settings face, the editor drawn where it stays. */
+/**
+ * Opens the person's settings at Keyboard shortcuts over Pi's Settings face, the editor drawn where it stays: a move
+ * within the page, as a link's, so Back returns to the same document (its key rules loaded), never a new load.
+ */
 async function openEditor(browser: Browser): Promise<void> {
-	await page!.open(meOver(settings, "keys"));
+	await browser.evaluate(`void navigation.navigate(${JSON.stringify(meOver(settings, "keys"))})`);
 	await browser.wait(`${EDITOR} !== null`);
 	// The settings come in as they open: a press lands where the commands are for good.
 	await browser.settled(`[data-me-shown="keys"] [data-keys-list]`);
@@ -71,9 +74,15 @@ type Key = { readonly key: string; readonly code: string; readonly keyCode: numb
 const KEY_Y: Key = { key: "Y", code: "KeyY", keyCode: 89 };
 const EQUAL: Key = { key: "=", code: "Equal", keyCode: 187 };
 const ENTER: Key = { key: "Enter", code: "Enter", keyCode: 13 };
-/** Chromium's headless shell says it runs on a Mac here: `mod` is Meta. */
-const MOD = 4;
+/** DevTools' modifier bits. */
+const CTRL = 2;
+const META = 4;
 const SHIFT = 8;
+
+/** `mod`'s modifier bit on `browser`'s device, as the page reads it: Meta on Apple's, Ctrl elsewhere. */
+async function modOf(browser: Browser): Promise<number> {
+	return (await browser.evaluate<boolean>(`/^(Mac|iPhone|iPad|iPod)/.test(navigator.platform)`)) ? META : CTRL;
+}
 
 /** The root's font size the page shows ("" at the page's own). */
 const FONT = `document.documentElement.style.fontSize`;
@@ -115,7 +124,8 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 
 		it(`records a key with real key events; the key then runs its command (${name})`, async () => {
 			const browser = await opened(viewport);
-			await press(browser, EQUAL, MOD);
+			const mod = await modOf(browser);
+			await press(browser, EQUAL, mod);
 			await browser.wait(`${FONT} !== ""`);
 			await openEditor(browser);
 			if (name === "phone") {
@@ -126,7 +136,7 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 			if (name === "desktop") await reveal(browser, `[data-key-add="${RESET}"]`);
 			await browser.click(`[data-key-add="${RESET}"]`);
 			await browser.wait(`document.activeElement?.hasAttribute("data-key-input") === true`);
-			await press(browser, KEY_Y, MOD | SHIFT);
+			await press(browser, KEY_Y, mod | SHIFT);
 			await browser.wait(`document.querySelector("[data-key-input]").value === "mod+shift+y"`);
 			await press(browser, ENTER);
 			await browser.wait(
@@ -134,9 +144,17 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.screenshot(`${SHOTS}commands-keys-added-${name}.png`);
 			assert.notEqual(await browser.evaluate(FONT), "", "recording ran nothing");
+			// On a phone the command's sheet first, then the settings.
+			if (name === "phone") {
+				await browser.back();
+				await browser.wait(`document.querySelector('[data-key-sheet="${RESET}"]') === null`);
+			}
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-me]") === null`);
-			await press(browser, KEY_Y, MOD | SHIFT);
+			// The focus back in the page's main area once the settings closed: the key goes to the page, not to the
+			// settings' scope on its way out.
+			await browser.wait(`document.activeElement?.closest('[data-command-scope="main"]') != null`);
+			await press(browser, KEY_Y, mod | SHIFT);
 			await browser.wait(`${FONT} === ""`);
 			assert.deepEqual(browser.errors, []);
 		});
