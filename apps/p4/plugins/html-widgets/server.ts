@@ -152,12 +152,13 @@ function presentOf(
 		rows =
 			own.length === 0
 				? NO_ONE
-				: own.map(({ frame, by, name, version, since }) => ({
+				: own.map(({ frame, by, name, version, since, visible }) => ({
 						frame,
 						by,
 						name,
 						version,
 						since,
+						visible,
 						value: Object.hasOwn(set, frame) ? set[frame]! : null,
 					}));
 		return rows;

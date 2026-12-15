@@ -132,12 +132,13 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 	useEffect(() => {
 		if (!ready) return;
 		const people = present.map(
-			({ frame: id, by, name, since, value }): PresentPerson => ({
+			({ frame: id, by, name, since, visible, value }): PresentPerson => ({
 				frame: id,
 				name,
 				person: by.kind === "person" ? by.person : undefined,
 				me: id === own,
 				since,
+				visible,
 				value,
 			}),
 		);

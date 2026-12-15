@@ -119,7 +119,8 @@ const INSTRUCTIONS = [
 		"});\n" +
 		"```",
 	"Who has it open now (`pi.presence`): `pi.presence.watch((people) => …)` gets everyone with it open (each " +
-		"`{ frame, name, person, me, since, value }`: `me` marks this frame, `value` what they set last) at once and at " +
+		"`{ frame, name, person, me, since, visible, value }`: `me` marks this frame, `visible` whether it is in front " +
+		"(a tab or pane behind another is open but away), `value` what they set last) at once and at " +
 		"every change; `pi.presence.set(value)` shows the others this frame's live value (a cursor, what is being " +
 		"dragged or drawn, a 'ready' flag; JSON, at most 4 KB; sent at most 10 times a second, the latest winning; " +
 		"never saved, gone when the frame closes; `null` clears it). Live, passing things go in presence; what must " +

@@ -38,13 +38,17 @@ export type BridgeMessage =
 	| { readonly kind: "change"; readonly id: string; readonly ops: readonly unknown[] }
 	| { readonly kind: "presence-set"; readonly json: string };
 
-/** One open frame as a framed widget sees it (`pi.presence`): who, whether it is this frame, its live value. */
+/**
+ * One open frame as a framed widget sees it (`pi.presence`): who, whether it is this frame, whether it is in front, its
+ * live value.
+ */
 export type PresentPerson = {
 	readonly frame: string;
 	readonly name: string;
 	readonly person: string | undefined;
 	readonly me: boolean;
 	readonly since: number;
+	readonly visible: boolean;
 	readonly value: JsonValue;
 };
 

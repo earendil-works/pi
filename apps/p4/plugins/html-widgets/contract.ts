@@ -279,8 +279,9 @@ export const PRESENCE_MAX = 4 * 1024;
 
 /**
  * One open frame of a widget as the people using it see it (`pi.presence`): its id, who has it open (a person's `name`
- * as signed in), the version it shows, since when it is listed, and the live value it set last (`null`: none). Live
- * only: nothing of it is saved.
+ * as signed in), the version it shows, since when it is listed, whether it is in front (its tab and its pane: a kept
+ * pane behind another is open, not in front), and the live value it set last (`null`: none). Live only: nothing of it
+ * is saved.
  */
 export const PresentRow = obj({
 	frame: FrameId,
@@ -288,6 +289,7 @@ export const PresentRow = obj({
 	name: str(),
 	version: WidgetVersion,
 	since: EpochMs,
+	visible: bool(),
 	value: unknown() as Schema<JsonValue>,
 });
 

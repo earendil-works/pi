@@ -5154,7 +5154,8 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   keyed by id, not arrays changed by index. The agents' `state` and `change-state` tools read and change it.
 - **Presence (`pi.presence`):** who has the widget open now, for its readers (`present`: the listed frames, each with
   the live value it set last) and in its frames: `pi.presence.watch((people) => …)` (each `{ frame, name, person, me,
-  since, value }`, `me` this frame) and `pi.presence.set(value)` (JSON, at most 4 KB, sent at most every 100 ms, the
+  since, visible, value }`, `me` this frame, `visible` whether it is in front: a kept pane behind another is open but
+  away) and `pi.presence.set(value)` (JSON, at most 4 KB, sent at most every 100 ms, the
   latest winning; `null` clears it). The frame hub keeps the values in memory beside what frames said of themselves,
   one object per widget; they go with the frame (closed, or its hold ended) and are never saved. A frame sets its
   value through its `WidgetFrame` hold (`present`, only once its first report claimed the frame).
