@@ -1,9 +1,8 @@
 // Where a session runs (`SessionLocation`, `/v1/web`): the line by a session's title in the coding app's header, or the
 // computer icon in a session composer's footer, its tooltip saying where.
 // Read from the session's agent thing through the hold its composer has too (one reference per page, the same read).
-// With Configure it is the folder picker: a pick applies from the next run, so while a run under way still works
-// elsewhere, a muted "from the next run" follows the line (the icon has no room for it). Without Configure a press opens
-// it read only.
+// With Configure it is the folder picker: a pick applies from the agent's next request or tool call, also in a run under
+// way. Without Configure a press opens it read only.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -41,21 +40,11 @@ export function SessionLocationView({ session, conversation, look = "line" }: Co
 	const configure = agent.kind === "ready" ? agent.held.can.configure : undefined;
 	if (where.kind === "failed") return <ErrorLine text={where.error} />;
 	if (where.kind !== "ready" || where.chosen === null) return null;
-	const { key, chosen, running } = where;
+	const { key, chosen } = where;
 	if (configure !== undefined) {
-		// A run under way keeps where it started (`null`: nowhere): the chosen place applies from the next.
-		const later = running !== undefined && (running === null || !sameLocation(running, chosen));
 		// Keyed by its conversation: a move's pending state and refusal belong to the conversation it moved, never the next.
 		return (
-			<Movable
-				configure={configure}
-				conversation={key}
-				key={key}
-				later={later}
-				look={look}
-				session={session}
-				value={chosen}
-			/>
+			<Movable configure={configure} conversation={key} key={key} look={look} session={session} value={chosen} />
 		);
 	}
 	return <ReadOnly look={look} session={session} value={chosen} />;
@@ -65,25 +54,22 @@ export function SessionLocationView({ session, conversation, look = "line" }: Co
 type Look = NonNullable<ComponentProps<typeof SessionLocation>["look"]>;
 
 /**
- * The folder picker over `value` with Configure in `look`, on the line "from the next run" after it while a run under
- * way works elsewhere (`later`), a refused move's words under it. A memo: it renders only when what it shows changes.
+ * The folder picker over `value` with Configure in `look`, a refused move's words under it. A memo: it renders only
+ * when what it shows changes.
  */
 const Movable = memo(function Movable({
 	session,
 	configure,
 	conversation,
 	value,
-	later,
 	look,
 }: {
 	readonly session: SessionId;
 	readonly configure: NonNullable<SessionAgent["can"]["configure"]>;
 	readonly conversation: ConversationKey;
 	readonly value: Location;
-	readonly later: boolean;
 	readonly look: Look;
 }) {
-	const { t } = useMessages(messages);
 	const { overlap, error } = useAction(configure);
 	// As the move dialog's folder option: the main conversation's moves the session's default (new conversations) with
 	// it; a subagent's moves alone. A pick while the one before is out goes too (the latest wins). One function while
@@ -104,11 +90,6 @@ const Movable = memo(function Movable({
 		<div className={styles.picked}>
 			<span className={styles.where}>
 				<LocationPicker look="line" onChange={move} value={value} workspace={session} />
-				{later ? (
-					<span className={styles.later} data-sessions-where-later="">
-						{t("fromNextRun")}
-					</span>
-				) : null}
 			</span>
 			<ErrorLine text={error} />
 		</div>
@@ -137,11 +118,6 @@ function ReadOnly({
 	// This device is where p4 runs: on the line its folder alone says where.
 	const here = look === "line" && devices.rows.some((row) => row.thing === value.machine);
 	return <Line folder={value.folder} here={here} home={home} look={look} machine={machine} />;
-}
-
-/** Whether two locations are the same folder on the same machine. */
-function sameLocation(a: Location, b: Location): boolean {
-	return a.machine === b.machine && a.folder === b.folder;
 }
 
 /** The line or the icon, and its whole words on a press (see the file's head). A memo, as `Movable`. */

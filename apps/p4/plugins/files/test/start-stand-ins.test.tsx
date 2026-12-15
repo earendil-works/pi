@@ -1,7 +1,6 @@
 // Where Files starts in a conversation's view, on page stand-ins (`start.tsx`): the main conversation's view starts at
-// the session's location and never renders again for another conversation's activity; it starts where its run works
-// while one is under way (page audit round 2, P2: a main moved to another machine kept running on the first, and its
-// paths were read on the second); a subagent's view starts where the subagent runs.
+// the session's location and never renders again for another conversation's activity; a subagent's view starts where
+// the subagent works, its own location once it has one.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -69,6 +68,7 @@ describe("where Files starts in a conversation's view", () => {
 
 	beforeEach(async () => {
 		conversations.set(ROWS);
+		settings.set([{ conversation: subagent, name: "agent-2" }]);
 		page = await pageStandIns(
 			{
 				tree: {
@@ -138,25 +138,13 @@ describe("where Files starts in a conversation's view", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("starts the main conversation's view where its run works while one is under way", async () => {
-		page.render(<View conversation={main} />);
-		await waitFor(() => assert.equal(document.querySelector("[data-start]")?.textContent, "/home/a/pi"));
-		conversations.set(
-			ROWS.map((row) =>
-				row.conversation === main ? { ...row, run: { kind: "busy" as const }, location: elsewhere } : row,
-			),
-		);
-		await waitFor(() => assert.equal(document.querySelector("[data-start]")?.textContent, "/home/a/sub"));
-		conversations.set(ROWS);
-		await waitFor(() => assert.equal(document.querySelector("[data-start]")?.textContent, "/home/a/pi"));
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("starts a subagent's view where it runs", async () => {
+	it("starts a subagent's view where it works: the session's location, its own once moved", async () => {
 		page.render(<View conversation={subagent} />);
 		await waitFor(() => assert.equal(document.querySelector("[data-start]")?.textContent, "/home/a/pi"));
-		conversations.set(running(100));
+		settings.set([{ conversation: subagent, name: "agent-2", location: elsewhere }]);
 		await waitFor(() => assert.equal(document.querySelector("[data-start]")?.textContent, "/home/a/sub"));
+		settings.set([{ conversation: subagent, name: "agent-2" }]);
+		await waitFor(() => assert.equal(document.querySelector("[data-start]")?.textContent, "/home/a/pi"));
 		assert.deepEqual(page.errors, []);
 	});
 });

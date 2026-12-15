@@ -120,9 +120,8 @@ type StartChildren = (start: FilesStart) => ReactNode;
 
 /**
  * Where Files starts in a view of session `session` bound to `conversation`, drawn by `children`: where that
- * conversation works (its run's place while one is under way, else its chosen one), else the session's start
- * (`useFilesStart`). Loading until the session's main conversation is known; its failure is the start's. `children`
- * draws again only when the start changes, not at each activity of the session that the read follows.
+ * conversation works (its chosen place), else the session's start (`useFilesStart`). Loading until the session's main
+ * conversation is known; its failure is the start's. `children` draws again only when the start changes.
  */
 export function ConversationStart({
 	session,
@@ -136,16 +135,9 @@ export function ConversationStart({
 	const main = useMainConversation(session);
 	const where = useConversationLocation(session, conversation);
 	const sessions = useFilesStart(session);
-	// Where it works now: its run's place (`null`: nowhere) while one is under way, else its chosen one; the main
-	// conversation's chosen one is the session's start.
+	// Where it works now: its chosen place; the main conversation's is the session's start.
 	const at =
-		where.kind !== "ready"
-			? undefined
-			: where.running !== undefined
-				? where.running
-				: main.kind === "ready" && main.main === conversation
-					? undefined
-					: where.chosen;
+		where.kind !== "ready" || (main.kind === "ready" && main.main === conversation) ? undefined : where.chosen;
 	const start = useKept(
 		main.kind === "failed"
 			? { kind: "failed", error: main.error }

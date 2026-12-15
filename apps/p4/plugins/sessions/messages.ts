@@ -65,10 +65,9 @@ export const messages = sessionsPlugin.messages({
 		back: "Back",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
-		fromNextRun: "from the next run",
 		// The agents' edit of their session's card (`web.tsx`): a move, or the settings it changes.
 		cardMoving: "Moving to",
-		cardMoved: "From the next run in",
+		cardMoved: "Moved to",
 		cardEditing: "Changing",
 		cardEdited: "Changed",
 		cardEditedTimes: (count: number) => `Changed the session ${count} times`,

@@ -38,10 +38,10 @@ const NOWHERE: PlaceLocation = { kind: "nowhere" };
 
 const DENIED: PlaceLocation = { kind: "denied" };
 
-/** Where `session`'s `conversation` (its main one when `undefined`) works now: its run's place, else its chosen one. */
+/** Where `session`'s `conversation` (its main one when `undefined`) works now: its chosen place. */
 export function useConversationHere(session: SessionId, conversation: ConversationKey | undefined): PlaceLocation {
 	const location = useConversationLocation(session, conversation);
-	const at = location.kind === "ready" ? (location.running === undefined ? location.chosen : location.running) : null;
+	const at = location.kind === "ready" ? location.chosen : null;
 	const placed = usePlaced(at?.machine, at?.folder);
 	switch (location.kind) {
 		case "loading":

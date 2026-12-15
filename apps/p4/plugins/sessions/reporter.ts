@@ -3,8 +3,8 @@
 //
 // Each reported conversation has one synchronous observer that only records. A conversation is reported once observed,
 // never with a made-up state before. Whether it is top-level comes from its record (no owner), never from its id.
-// Where each works is the harness's resolution, read again only after a settings change or a run starting or ending (a
-// run pins it), and only outside the observers.
+// Where each works is the harness's resolution, read again only after a settings change, and only outside the
+// observers.
 //
 // The session's newest message (`lastMessageAt`, its place in the lists) is its newest input or final answer, never a
 // step of a run: a working agent's tool calls would move its session in every list at each step.
@@ -138,8 +138,8 @@ export class Reporter {
 	#stopDeadline: (() => void) | undefined;
 	readonly #followed = new Map<ConversationKey, Followed>();
 	/**
-	 * Counts the changes that may move where conversations work: a settings change, a run starting or ending (a run
-	 * pins its location; an owner's pin is its followers' too). A location resolved at an older count is read again.
+	 * Counts the changes that may move where conversations work: the settings'. A location resolved at an older count is
+	 * read again.
 	 */
 	#moves = 0;
 	#applied: Applied | undefined;
@@ -315,8 +315,6 @@ export class Reporter {
 			seen.answeredAt === answeredAt
 		)
 			return;
-		// A run starting or ending moves its pin, and its followers' with it.
-		if (seen.observed && (run.kind === "busy") !== (seen.run.kind === "busy")) this.#moves++;
 		if (!sameRunNow) seen.run = run;
 		if (!sameModel(seen.model, model)) seen.model = model;
 		Object.assign(seen, { observed: true, topLevel, lastActivityAt, lastMessageAt, answeredAt, info: undefined });
@@ -332,8 +330,8 @@ export class Reporter {
 	}
 
 	/**
-	 * Resolves where each observed conversation works whose location the last moves made stale (a settings change, a
-	 * run starting or ending): one harness read each, the others kept. A location equal to the one kept keeps its
+	 * Resolves where each observed conversation works whose location the last moves made stale (a settings change): one
+	 * harness read each, the others kept. A location equal to the one kept keeps its
 	 * object, so an unchanged row stays the one the last report carried.
 	 */
 	async #locate(harness: OpenHarness): Promise<void> {

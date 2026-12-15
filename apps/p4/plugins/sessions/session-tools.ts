@@ -1,8 +1,8 @@
 // The session's own tools for its agents (`pi__sessions__session`, target §6, §9, §20): make, read and edit a session.
 // A made session's agents wait for a person's message: Send is a people's tick. `edit` writes each field through the
 // method that owns it, as the agents. The main agent changes the session (its defaults and the main conversation's
-// own); a subagent changes only its own model and location. A location applies from the conversation's next run (the
-// harness pins a run's location at its start).
+// own); a subagent changes only its own model and location. Both apply from the conversation's next request or tool
+// call, also in the run that made the edit (the harness reads the location at each call).
 //
 // Every tick is checked before the first write; each field is its own commit, the server's checks first. A model choice
 // is one value (plugins.md §2's exception): `thinking` alone keeps the model the calling conversation runs on now, so
@@ -187,7 +187,8 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			"the level of the model you run on now (a mentioned level's `level`); a model that thinks less uses its " +
 			"nearest level. To change model and level, give both in one call. `name` renames the session; " +
 			"`shared: false` makes it Private (needs Share, Admin). Change only what you were asked to; a mention alone " +
-			"is no request to switch. Model and location apply from your next run (after this answer). Answers the " +
+			"is no request to switch. Model and location apply at once: from your next tool call (later calls of the same " +
+			"script too) and your next request. Answers the " +
 			`settings as written and \`note\`: from when; ${MODEL_AND_LOCATION}.`,
 		parameters: obj({
 			name: opt(str({ min: 1, max: 200 })),
@@ -290,8 +291,8 @@ async function applyEdit(
 		opensWith: opensWith === undefined ? before.opensWith : opensWith,
 		note:
 			to === undefined || moved === undefined || moved === null
-				? "Settings written; a model or location applies from your next run (after this answer)."
-				: `You'll work in ${moved.folder} on ${to.name} from your next run (after this answer).`,
+				? "Settings written; a model or location applies from your next tool call or request."
+				: `You work in ${moved.folder} on ${to.name} from your next tool call or request.`,
 	};
 }
 

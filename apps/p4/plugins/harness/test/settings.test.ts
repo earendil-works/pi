@@ -4,8 +4,7 @@
 // written into its agent when they change, a model once the models have it, each follow from the settings and models
 // it started with; a compaction cleared while the worker was down is written at its first follow; a changed session
 // model reaches new conversations only, and a root without a model; a conversation works at its own location, else its
-// owner's, else the session's; where each conversation works now (`locationsOf`: a run's pin wins, ERNDL-1417; the pin
-// itself is the runtime's test, on real runs).
+// owner's, else the session's; where each conversation works now (`locationsOf`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
@@ -67,7 +66,6 @@ async function opened(initial: KnownSettings | undefined | null) {
 		codemode: () => CODEMODE,
 		registry,
 		durable: () => durable!,
-		pinsChanged: () => {},
 	});
 	durable = await Harness.open(
 		new MemoryStorage(),
@@ -632,34 +630,28 @@ describe("a conversation's location", () => {
 	});
 });
 
-describe("where each conversation works (`locationsOf`, ERNDL-1417)", () => {
-	const MOVED = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/moved") };
+describe("where each conversation works (`locationsOf`)", () => {
 	const OWN = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/own") };
 	const SUB = conversationKey(7 as ConversationId);
 
-	it("is the main conversation's and each own location as the settings want them; a run's pin wins; nowhere is left out", () => {
-		assert.deepEqual(locationsOf(settingsOf(null), {}), { [ROOT_CONVERSATION]: MACHINE });
+	it("is the main conversation's and each own location as the settings want them; nowhere is left out", () => {
+		assert.deepEqual(locationsOf(settingsOf(null)), { [ROOT_CONVERSATION]: MACHINE });
 		const own = settingsOf(null, new Map([[SUB, { location: OWN }]]));
-		assert.deepEqual(locationsOf(own, {}), { [ROOT_CONVERSATION]: MACHINE, [SUB]: OWN });
-		assert.deepEqual(
-			locationsOf(own, { [ROOT_CONVERSATION]: MOVED }),
-			{ [ROOT_CONVERSATION]: MOVED, [SUB]: OWN },
-			"a running run's pinned location, not the desired one",
-		);
+		assert.deepEqual(locationsOf(own), { [ROOT_CONVERSATION]: MACHINE, [SUB]: OWN });
 		const nowhere = settingsOf(null, new Map([[ROOT_CONVERSATION, { location: null }]]));
-		assert.deepEqual(locationsOf(nowhere, {}), {}, "a conversation working nowhere has no location");
-		assert.deepEqual(locationsOf(null, {}), {});
+		assert.deepEqual(locationsOf(nowhere), {}, "a conversation working nowhere has no location");
+		assert.deepEqual(locationsOf(null), {});
 	});
 
 	it("is the main conversation's the settings name: the session's location goes to it, the root keeps its own", () => {
 		const forked = conversationKey(9 as ConversationId);
 		assert.deepEqual(
-			locationsOf({ ...settingsOf(null), main: forked }, {}),
+			locationsOf({ ...settingsOf(null), main: forked }),
 			{ [forked]: MACHINE },
 			"the session's location goes to the main conversation the settings name",
 		);
 		const rootOwn = { ...settingsOf(null, new Map([[ROOT_CONVERSATION, { location: OWN }]])), main: forked };
-		assert.deepEqual(locationsOf(rootOwn, {}), { [forked]: MACHINE, [ROOT_CONVERSATION]: OWN });
+		assert.deepEqual(locationsOf(rootOwn), { [forked]: MACHINE, [ROOT_CONVERSATION]: OWN });
 	});
 });
 

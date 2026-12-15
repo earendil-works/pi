@@ -94,8 +94,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "who is main: the session's location is the main conversation's",
 		file: `${H}/settings.ts`,
-		find: "wanted[known.main] = mainOwn === undefined ? known.location : mainOwn;",
-		replace: "wanted[conversationKey(ROOT_CONVERSATION_ID)] = mainOwn === undefined ? known.location : mainOwn;",
+		find: "if (main !== null) located[settings.main] = main;",
+		replace: "if (main !== null) located[conversationKey(ROOT_CONVERSATION_ID)] = main;",
 		tests: SETTINGS,
 		fails: "the session's location goes to the main conversation the settings name",
 	},
@@ -1390,22 +1390,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: PARTS,
 		fails: "started once the pair is live again",
-	},
-	{
-		rule: "ERNDL-1417: a run keeps the location it started with",
-		file: `${H}/settings.ts`,
-		find: "if (run !== undefined && pinned?.run === run) return pinned.location;",
-		replace: "",
-		tests: RUNTIME,
-		fails: "the run under way keeps its folder after the move",
-	},
-	{
-		rule: "ERNDL-1417: a run's pin goes when the run ends",
-		file: `${H}/settings.ts`,
-		find: "this.#pinned.delete(conversation);\n\t\tthis.#published();",
-		replace: "this.#published();",
-		tests: RUNTIME,
-		fails: "unpinned",
 	},
 ];
 

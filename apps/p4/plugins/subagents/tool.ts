@@ -616,7 +616,7 @@ async function configureAgent(call: Call) {
 	const value = {
 		configured: true,
 		...(tools === undefined ? {} : { tools: granted(tools, offers!, reply) }),
-		note: "A model or location applies from its next run.",
+		note: "A model or location applies from its next tool call or request.",
 	};
 	return { value, conversation };
 }

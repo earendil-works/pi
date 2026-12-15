@@ -84,7 +84,7 @@ export default defineFacet((host, self) => {
 	contribute(host, environmentsPlugin.id("machine-part"), (part) => {
 		const envs = part.registry(MachineEnvs);
 		const harness = part.registry(SessionHarness);
-		// Where a conversation works now (the run's pinned location during a run): none before the harness is open.
+		// Where a conversation works now: none before the harness is open.
 		const locationOf = async (conversation: ConversationId, context: Context) =>
 			harness.value?.location(conversationKey(conversation), context);
 		// Each environment the part gave, with the name of the machine it is on and how a program starts there: the

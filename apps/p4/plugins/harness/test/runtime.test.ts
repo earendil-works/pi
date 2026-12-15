@@ -3003,8 +3003,8 @@ describe("a tool's environment", () => {
 	});
 });
 
-describe("a run's location (ERNDL-1417)", () => {
-	it("stays where the run started for its later tool calls; the next run starts where the conversation was moved", async () => {
+describe("where a conversation works", () => {
+	it("moves at once: a run under way takes the new place from its next tool call, and the next run starts there", async () => {
 		const Files = testNames.thing("files", { version: 1, ticks: {}, input: obj({}) });
 		const START = { machine: ids.thing("box", MachineV1), folder: ids.folder("/start") };
 		const MOVED = { machine: ids.thing("box", MachineV1), folder: ids.folder("/moved") };
@@ -3020,7 +3020,7 @@ describe("a run's location (ERNDL-1417)", () => {
 			execute: async (_args, api) => {
 				seen.push(api.env?.cwd);
 				said.push((await world!.harness(context)).locations.value[ROOT_CONVERSATION]?.folder);
-				// The first call moves the session: its run's later calls stay.
+				// The first call moves the session: the run's next call works in the new place.
 				if (seen.length === 1) world!.settle({ ...SETTINGS, location: MOVED });
 				return { output: [{ type: "text", text: "ok" }] };
 			},
@@ -3046,13 +3046,11 @@ describe("a run's location (ERNDL-1417)", () => {
 		]);
 		const first = await harness.submit(undefined, { text: "one", requestId: "run-1", author: SENDER }, context);
 		assert.equal(await settled(harness, first), "done");
-		assert.deepEqual(seen, ["/start", "/start"], "the run under way keeps its folder after the move");
-		assert.deepEqual(said, ["/start", "/start"], "`locations` names the run's pinned folder while it runs");
-		// The run ended: its pin went, so the conversation works where it is wanted.
-		await until(harness.locations, (now) => now[ROOT_CONVERSATION]?.folder === "/moved", within("unpinned", context));
+		assert.deepEqual(seen, ["/start", "/moved"], "the run under way works in the new folder from its next call");
+		assert.deepEqual(said, ["/start", "/moved"], "`locations` names where it works now");
 		const second = await harness.submit(undefined, { text: "two", requestId: "run-2", author: SENDER }, context);
 		assert.equal(await settled(harness, second), "done");
-		assert.deepEqual(seen, ["/start", "/start", "/moved"], "the next run starts in the new folder");
+		assert.deepEqual(seen, ["/start", "/moved", "/moved"], "the next run starts in the new folder");
 	});
 });
 

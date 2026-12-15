@@ -1,6 +1,6 @@
 // Where a session runs (`session-location.tsx`) on page stand-ins, counting renders: another conversation's activity
-// (a subagent starting, its last activity moving) changes A's `conversations`, which the line reads for its own
-// conversation's running location only; the line keeps its answer, so the picker it draws renders not. It follows a move
+// (a subagent starting, its last activity moving) changes A's `conversations`, which the line doesn't read, so the
+// picker it draws renders not. It follows a move
 // made elsewhere live, and reads a folder outside the home as its full path; on a phone a pick in the picker's sheet
 // moves the session's default and its main conversation, the sheet one entry its pick goes back over; on a desktop a
 // reader without Configure opens it whole in a popover, Escape closing it with no move (the browser's
@@ -440,19 +440,6 @@ describe("where a session's subagent runs", () => {
 		await page.user.click(document.querySelector<HTMLElement>("[data-switch]")!);
 		await waitFor(() => assert.ok(document.querySelector("[data-pick]") !== null));
 		assert.ok(document.querySelector("[data-error-line]") === null, "no refusal under the sixth");
-		assert.deepEqual(page.errors, []);
-	});
-
-	// P2: a busy run with no folder was read as idle, so the chosen folder showed as where it works now.
-	it("says from the next run while a run under way works nowhere", async () => {
-		conversations.set(
-			ROWS.map((row) =>
-				row.conversation === fifth ? { ...row, run: { kind: "busy" as const }, location: null } : row,
-			),
-		);
-		page.render(<SessionLocationView conversation={fifth} session={sessionOf(session)} />);
-		await page.screen.findByText("/home/a/pi");
-		await waitFor(() => assert.ok(document.querySelector("[data-sessions-where-later]") !== null));
 		assert.deepEqual(page.errors, []);
 	});
 });

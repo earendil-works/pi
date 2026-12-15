@@ -24,6 +24,7 @@ import {
 	type SessionId,
 	until,
 	untilAborted,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
@@ -271,6 +272,29 @@ describe("the settings", () => {
 		assert.equal(known(defaults)?.conversations, known(moved)?.conversations);
 		await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location: null }, context);
 		await until(settings, (value) => known(value)?.conversations.size === 0, within("the move dropped", context));
+	});
+
+	// An agent's `edit` moves it, and its script's next call works in the new place (a script that removed its worktree
+	// and moved back ran its next command in the removed folder): the move's answer comes after its state.
+	it("reach the harness before a move the worker makes answers: its next call works in the new place", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const objects = await eventually(
+			() => harness.objects,
+			(held) => held !== undefined,
+		);
+		const configure = withTicks(objects!.agent, "configure")!;
+		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
+		for (const folder of ["/one", "/two", "/three"]) {
+			const to = { machine: location!.machine, folder: await s.folder(folder) };
+			await worker.host.root(
+				(ctx) => configure.moveLocation({ conversation: ROOT_CONVERSATION, location: to }, ctx),
+				context,
+			);
+			assert.equal((await harness.location(ROOT_CONVERSATION, context))?.folder, to.folder);
+		}
 	});
 });
 

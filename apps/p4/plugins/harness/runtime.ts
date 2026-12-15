@@ -70,7 +70,7 @@ import { AppliedHolding, LOADING_MS } from "./pair.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { REPLIES } from "./reply.ts";
 import { SENDERS } from "./senders.ts";
-import { ConversationSettings, locationsOf, type Pins } from "./settings.ts";
+import { ConversationSettings, locationsOf } from "./settings.ts";
 import { InterfaceHarnessParts, ThingHarnessParts } from "./thing-harness.ts";
 import { KindTools } from "./thing-tools.ts";
 import { Wakeups } from "./wakeups.ts";
@@ -103,9 +103,6 @@ type Opened = {
 	readonly cancel: () => void;
 };
 
-/** No run pinned a location. */
-const NO_PINS: Pins = {};
-
 /** Why an ending worker's harness opens nothing. */
 const ENDING = new Error("harness: the worker is ending");
 
@@ -127,10 +124,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const changes = self.writable(0);
 	const changed = (): void => changes.set(changes.value + 1);
 	const deadline = self.writable<Deadline>({ wakeAt: undefined });
-	/** The runs' pinned locations of the Durable open now (`ConversationSettings`), by conversation. */
-	const pins = self.writable<Pins>(NO_PINS);
-	/** Where each conversation works now: a running one where its run started, else where the settings want it. */
-	const locations = self.derive([settings, pins], ([now, pinned]) => locationsOf(now, pinned));
+	/** Where each conversation works now, as the settings want it. */
+	const locations = self.derive([settings], ([now]) => locationsOf(now));
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
 	/**
 	 * Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused.
@@ -191,7 +186,6 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 						woken: wakeups.woken,
 						paired: () => apply(),
 						owners: (value) => owners.set(value),
-						pinsChanged: (value) => pins.set(value),
 					},
 					opening,
 				);
@@ -338,7 +332,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		get objects() {
 			return opened.value.parts.objects;
 		},
-		location: (conversation, context) => opened.value.settings.current(conversationId(conversation), context),
+		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
 		locations,
 		env: (location, context) => opened.value.parts.env(location, context),
 		ready,
@@ -429,8 +423,6 @@ type Sources = {
 	readonly paired: () => void;
 	/** Told each value of the interfaces' owners (`ThingKindsView.interfaces`). */
 	readonly owners: (owners: Owners) => void;
-	/** Told each change of the runs' pinned locations (`ConversationSettings`). */
-	readonly pinsChanged: (pins: Pins) => void;
 };
 
 /**
@@ -458,10 +450,6 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		codemode: () => codemode,
 		registry,
 		durable: () => durable,
-		// Its pins go with Durable's close (the runs' observers end): nothing is published once this open is closing.
-		pinsChanged: (pins) => {
-			if (context.abortSignal?.aborted !== true) sources.pinsChanged(pins);
-		},
 	});
 	// A failed open closes what it acquired whole, under no caller's context (the opening's may be what aborted it).
 	let close = async () => cancel();
@@ -478,9 +466,9 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 				registry,
 				// The base selection is the harness's: every installed extension but the conversations' own replies.
 				settings: () => ({ ...sources.run.value, extensions: settings.selection(registry.snapshot()) }),
-				// A run works where it started (`runLocation`): a move applies from the conversation's next run.
-				env: async ({ conversationId, read }, ctx) => {
-					const at = await settings.runLocation(conversationId, read, ctx);
+				// Where the conversation works now: a move applies from its next request or tool call.
+				env: async ({ conversationId }, ctx) => {
+					const at = await settings.location(conversationId, ctx);
 					return at === undefined ? undefined : parts.env(at, ctx);
 				},
 				conversationCreated: settings.created,
