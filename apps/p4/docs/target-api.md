@@ -5080,6 +5080,15 @@ HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no cou
   `base` optional), `edit` (exact replacements); showing and removing are the things tools' `open` and `remove`. No
   prompt section: nothing comes back on its own, comments arrive as inputs. A mentioned document expands to its newest
   version's Markdown, its "Version N:" line counted in the mention's budget, the rest named in `cut` with `read`.
+- **The view** (`DocumentView`, `pi.documents.document`, `document-view.tsx`): a version rendered with Elanor's
+  `Markdown` under a bar stepping through the versions (its piece: none for the newest, else the version's number, so
+  Back steps back). Each version shown is read once (`readVersion`): a version never changes, so its text can't go
+  stale, and the newest's number is followed (`newest`). While the next version is read the text read last stays,
+  named by its own number; the reader's place is kept across versions (the block at the top of the nearest scroller, by
+  its tag and text, stays where it was: `reading-place.ts`). For a writer on the newest version, Edit opens its
+  Markdown in a text area: a stored page slot per document (`DocumentDraft`, `evict: "last"`), so a switch of tabs or a
+  reload finds it; Save writes from the edit's `base`, a refusal keeping the text with its words; Cancel drops it. A
+  document is made at once from "+ New" (empty), and is mentionable (`@`).
 
 ### Built-in kinds an app makes
 

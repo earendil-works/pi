@@ -7,9 +7,9 @@
 // drawer; a blank name holds Make with its line and the name stops at its bound; `opens`: what was made opens in the
 // sheet's entry (Back lands where the person was), a make answered after Back opens nothing. In a session (its
 // workspace kind folds configuration): Notes recommended, the configuration kinds under one folded row with its line,
-// opened in place and kept open across a make step, the HTML widget in Things (a thing, as a note is), a search showing
-// a folded kind in Things marked "Configuration"; in Team nothing folded. Recommended, Places and Things, the search
-// kept across the steps and a refused make's form kept: `add-thing.stand-ins.test.tsx`. Skipped without
+// opened in place and kept open across a make step, the document and the HTML widget in Things (things, as a note is), a
+// search showing a folded kind in Things marked "Configuration"; in Team nothing folded. Recommended, Places and Things,
+// the search kept across the steps and a refused make's form kept: `add-thing.stand-ins.test.tsx`. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -162,6 +162,7 @@ const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
 const TOOLS = "pi.tools.coding";
 const WIDGET = "pi.html-widgets.widget";
+const DOCUMENT = "pi.documents.document";
 
 /** The kinds a part of the open sheet or menu lists, in order (`part`: its selector). */
 function listed(w: PageWorld, part: string, attribute: string): Promise<readonly string[]> {
@@ -314,16 +315,16 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 				await w.probe("add", { w: session });
 				const sheet = `[data-things-add-thing="${session}"][data-things-held]`;
 				await w.shows(`${sheet} [data-things-recommended] [data-things-make="${NOTES}"]`);
-				// Folded: one row, its count, none of its kinds drawn. Things lists the rest: an HTML widget, a thing as a note
-				// is, never configuration.
+				// Folded: one row, its count, none of its kinds drawn. Things lists the rest: a document and an HTML widget,
+				// things as a note is, never configuration.
 				const fold = `${sheet} [data-things-configuration-fold]`;
 				await w.shows(`${fold}[data-things-configuration-fold="folded"][aria-expanded="false"]`);
 				assert.ok(await w.gone(`${sheet} [data-things-make="${TOOLS}"]`), "coding tools folded away");
 				await w.shows(`${sheet} [data-things-things] [data-things-make="${WIDGET}"]`);
 				assert.deepEqual(
 					await listed(w, `${sheet} [data-things-things]`, "data-things-make"),
-					[WIDGET],
-					"the widget alone in Things",
+					[DOCUMENT, WIDGET],
+					"the document and the widget alone in Things",
 				);
 				const text = await browser.text(fold);
 				assert.match(text, /^Configuration/);
@@ -333,8 +334,8 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal(
 					count,
-					2,
-					"Notes and the widget drawn (a widget is a thing like a note), the configuration folded",
+					3,
+					"Notes, the document and the widget drawn (things like a note), the configuration folded",
 				);
 				await browser.click(fold);
 				const tools = `${sheet} [data-things-configuration] [data-things-make="${TOOLS}"]`;

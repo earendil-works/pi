@@ -1,0 +1,204 @@
+// The document kind's view: a version rendered (Elanor's `Markdown`: raw HTML shows as text, only web and mail addresses
+// become links), under a bar that steps through the versions; for a writer on the newest version, Edit opens its
+// Markdown in a text area, and Save writes the next version from the version the edit started from (`base`), refused
+// when another was written meanwhile. The edit is a stored draft (`draft.ts`): a switch of tabs or a reload finds it.
+
+import { Markdown } from "@earendil-works/elanor-markdown/react";
+import { Button, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
+import {
+	type Access,
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	ErrorLine,
+	slotOf,
+	type ThingViewProps,
+	useAction,
+	useHost,
+	useMessages,
+	usePageSlot,
+} from "@earendil-works/p4/v1/web";
+import { useMemo, useRef, useState } from "react";
+import type { DocumentId, DocumentKind } from "./contract.ts";
+import type { ShownVersion } from "./document-route.ts";
+import styles from "./documents.module.css";
+import { DocumentDraft, type Draft } from "./draft.ts";
+import { messages } from "./messages.ts";
+import { useReadingPlace } from "./reading-place.ts";
+import { type ShownText, useVersionText } from "./version-text.ts";
+
+/** What the view reads: the newest version, in the hold's first answer. */
+export const DOCUMENT_READ = ["newest"] as const;
+
+/** A document's Read and Write, as the view acts on them. */
+type Read = Access<typeof DocumentKind.contract, "read">;
+type Write = Access<typeof DocumentKind.contract, "write">;
+
+/** The document view (`DocumentView`). */
+export function DocumentScreen({
+	thing,
+	held,
+	route,
+}: ThingViewProps<typeof DocumentKind, typeof DOCUMENT_READ, ShownVersion>) {
+	const { newest } = held.data;
+	const read = held.can.read;
+	// A version past the newest (an address from elsewhere, a document written again) shows the newest.
+	const shown = route.value === "newest" || route.value >= newest.version ? newest.version : route.value;
+	const go = (version: number) => route.go(version === newest.version ? "newest" : version);
+	const [draft] = usePageSlot(DocumentDraft, thing);
+	const write = held.can.write;
+	// Read gives every reader a view; a hold let in without it (none today) shows nothing.
+	if (read === undefined) return null;
+	if (draft !== null && write !== undefined) return <Editor document={thing} draft={draft} write={write} />;
+	return (
+		<Reader
+			document={thing}
+			newest={newest.version}
+			onGo={go}
+			read={read}
+			shown={shown}
+			writable={write !== undefined}
+		/>
+	);
+}
+
+/** A version rendered under the bar of versions, with Edit on the newest for a writer. */
+function Reader({
+	document,
+	read,
+	shown,
+	newest,
+	writable,
+	onGo,
+}: {
+	readonly document: DocumentId;
+	readonly read: Read;
+	readonly shown: number;
+	readonly newest: number;
+	readonly writable: boolean;
+	readonly onGo: (version: number) => void;
+}) {
+	const { t } = useMessages(messages);
+	const text = useVersionText(read, shown);
+	const host = useHost();
+	const draft = useMemo(() => slotOf(host, DocumentDraft, document), [host, document]);
+	// What the bar names is what is drawn: the version read last while the next one loads.
+	const drawn = text.kind === "text" ? text.version : shown;
+	// Edit starts from the newest version's text, once that is what is drawn.
+	const from = writable && text.kind === "text" && !text.reading && text.version === newest ? text : undefined;
+	return (
+		<div className={styles.view} data-documents-view={drawn}>
+			<div className={styles.bar}>
+				<IconButton
+					aria-label={t("version", shown - 1)}
+					data-documents-older=""
+					disabled={shown <= 1}
+					onClick={() => onGo(shown - 1)}
+				>
+					<ChevronLeftIcon />
+				</IconButton>
+				<Text data-documents-version={drawn}>{t("version", drawn)}</Text>
+				<IconButton
+					aria-label={t("version", shown + 1)}
+					data-documents-newer=""
+					disabled={shown >= newest}
+					onClick={() => onGo(shown + 1)}
+				>
+					<ChevronRightIcon />
+				</IconButton>
+				{shown === newest ? null : (
+					<Button data-documents-newest="" density="compact" hierarchy="tertiary" onClick={() => onGo(newest)}>
+						{t("newest")}
+					</Button>
+				)}
+				{from === undefined ? null : (
+					<Button
+						className={styles.end}
+						data-documents-edit=""
+						density="compact"
+						hierarchy="secondary"
+						onClick={() => draft.set({ base: from.version, markdown: from.markdown })}
+					>
+						{t("edit")}
+					</Button>
+				)}
+			</div>
+			<Body text={text} />
+		</div>
+	);
+}
+
+/** The version drawn: its Markdown rendered, the reader's place kept across versions. */
+function Body({ text }: { readonly text: ShownText }) {
+	const { t } = useMessages(messages);
+	const content = useRef<HTMLDivElement>(null);
+	useReadingPlace(content, text.kind === "text" ? text.version : undefined);
+	switch (text.kind) {
+		case "loading":
+			return null;
+		case "failed":
+			return <ErrorLine text={text.error} />;
+		case "text":
+			return (
+				<div aria-busy={text.reading} className={styles.text} data-documents-text={text.version} ref={content}>
+					{text.markdown === "" ? (
+						<Text className={styles.faded}>{t("empty")}</Text>
+					) : (
+						<Markdown text={text.markdown} />
+					)}
+				</div>
+			);
+	}
+}
+
+/** The edit not saved yet: its Markdown in a text area, Save and Cancel, the refusal's words under them. */
+function Editor({
+	document,
+	draft,
+	write,
+}: {
+	readonly document: DocumentId;
+	readonly draft: Draft;
+	readonly write: Write;
+}) {
+	const { t } = useMessages(messages);
+	const host = useHost();
+	const slot = useMemo(() => slotOf(host, DocumentDraft, document), [host, document]);
+	// The last write to browser storage failed: the draft lasts only as long as the page.
+	const [unsaved, setUnsaved] = useState(false);
+	const action = useAction(write);
+	const save = async () => {
+		const saved = await action.run((ctx) => write.writeVersion({ markdown: draft.markdown, base: draft.base }, ctx));
+		// Only the edit this save wrote: one cancelled meanwhile and started again from a newer version stays.
+		if (saved.kind === "done" && slot.read()?.base === draft.base) slot.set(null);
+	};
+	return (
+		<div className={styles.view} data-documents-editing={draft.base}>
+			<div className={styles.bar}>
+				<Text>{t("version", draft.base)}</Text>
+				<Button
+					className={styles.end}
+					data-documents-cancel=""
+					density="compact"
+					hierarchy="tertiary"
+					onClick={() => slot.set(null)}
+				>
+					{t("cancel")}
+				</Button>
+				<Button data-documents-save="" density="compact" disabled={action.pending} onClick={() => void save()}>
+					{t("save")}
+				</Button>
+			</div>
+			<ErrorLine text={action.error} />
+			{unsaved ? <Text className={styles.faded}>{t("unsaved")}</Text> : null}
+			<TextArea
+				aria-label={t("source")}
+				className={styles.source}
+				data-documents-source=""
+				disabled={action.pending}
+				monospace
+				onValueChange={(markdown: string) => setUnsaved(!slot.set({ base: draft.base, markdown }))}
+				value={draft.markdown}
+			/>
+		</div>
+	);
+}

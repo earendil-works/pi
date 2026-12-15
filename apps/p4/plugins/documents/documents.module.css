@@ -1,0 +1,44 @@
+/*
+ * The documents plugin's parts: the view (a bar of versions over the rendered document, or over the edit's text area).
+ * Elanor's tokens only.
+ */
+
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The bar's actions keep to its end, the versions to its start. */
+.end {
+	margin-inline-start: auto;
+}
+
+/* The document: a reading measure, its words selectable. */
+.text {
+	max-inline-size: var(--semantic-dimension-size-max-width-text);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.faded {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The edit's Markdown fills what the view leaves below the bar. */
+.source {
+	flex: 1;
+	min-block-size: 50dvh;
+	resize: vertical;
+}
