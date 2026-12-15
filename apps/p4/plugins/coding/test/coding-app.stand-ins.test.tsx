@@ -28,12 +28,12 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { homePath, navigate, PageView, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { at, codingStandIns, DEPLOY_FIX, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import { CodingApp, Project } from "../contract.ts";
-import { at, codingStandIns, DEPLOY_FIX, sessionModels } from "./coding-stand-ins.tsx";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
@@ -212,10 +212,10 @@ describe("the coding app's main area on stand-ins", () => {
 		page = await codingStandIns({ address: session, viewport: DESKTOP }, context);
 		await page.user.click(await present('[data-coding-settings-gear][aria-label="Session settings"]'));
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-coding-settings-path] [aria-current]")?.textContent, "Deploy fix"),
+			assert.equal(document.querySelector("[data-things-settings-path] [aria-current]")?.textContent, "Deploy fix"),
 		);
 		assert.ok(document.querySelector("[data-things-settings-up]") === null, "no Up");
-		await page.user.click(await present(`[data-coding-ancestor="${P3}"]`));
+		await page.user.click(await present(`[data-things-ancestor="${P3}"]`));
 		await present(`[data-things-workspace-settings="${P3}"]`);
 		await page.user.click(await present("[data-coding-settings-close]"));
 		await waitFor(() => assert.equal(page!.history.url, session));
@@ -232,7 +232,7 @@ describe("the coding app's main area on stand-ins", () => {
 		await present(`[data-coding-rail="${P3}"]`);
 		await page.user.click(await present('[data-coding-pi-settings][aria-label="Global settings"]'));
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-coding-settings-path] [aria-current]")?.textContent, "Global"),
+			assert.equal(document.querySelector("[data-things-settings-path] [aria-current]")?.textContent, "Global"),
 		);
 		await page.user.click(await present("[data-coding-settings-close]"));
 		await waitFor(() => assert.equal(page!.history.url, session));

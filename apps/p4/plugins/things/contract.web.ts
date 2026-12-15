@@ -20,7 +20,7 @@ export type TitleScope = {
 
 /**
  * Provided around a host's `ThingTitle` and the thing's `Settings` face it names (`titled: "host"`; the coding app's
- * Settings screen, the chrome's title row over a page's face), with `useThingTitleScope()`'s value: the face's Rename
+ * Settings screen, the chrome's title bar over a page's face), with `useThingTitleScope()`'s value: the face's Rename
  * row starts that title's edit in place. A face with its own head is the scope of its own; a hosted face outside every
  * scope, or in one with no title (a session's pane, named by its bar), has no Rename row.
  */

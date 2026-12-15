@@ -20,8 +20,8 @@ export const BRIDGE_CHANNEL = "pi.html-pages";
 
 /**
  * What a framed page posts (`frame.ts`'s script): an error it hit (`source`: its console's errors, an uncaught error
- * or rejection, a CSP violation), or its content's height (for a card sized to its page). Untrusted: the view checks
- * each field.
+ * or rejection, a CSP violation), its content's height (for a card sized to its page), that it listens (`ready`), its
+ * answer to code it ran, or a value it sends to the agent. Untrusted: the view checks each field.
  */
 export type BridgeMessage =
 	| {
@@ -30,4 +30,25 @@ export type BridgeMessage =
 			readonly source: PageErrorKind;
 			readonly text: string;
 	  }
-	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "size"; readonly height: number };
+	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "size"; readonly height: number }
+	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "ready" }
+	| {
+			readonly channel: typeof BRIDGE_CHANNEL;
+			readonly kind: "answer";
+			readonly id: string;
+			readonly ok: boolean;
+			readonly json?: string;
+			readonly error?: string;
+	  }
+	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "send"; readonly id: string; readonly json: string };
+
+/** What the view posts to its framed page: code to run, and whether one of its sends was delivered. */
+export type ViewMessage =
+	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "run"; readonly id: string; readonly code: string }
+	| {
+			readonly channel: typeof BRIDGE_CHANNEL;
+			readonly kind: "sent";
+			readonly id: string;
+			readonly ok: boolean;
+			readonly error?: string;
+	  };

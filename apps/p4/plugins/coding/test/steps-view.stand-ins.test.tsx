@@ -16,10 +16,10 @@ import { BACKGROUND_CONTEXT as context, type JsonObject, sessionOf } from "@eare
 import { DESKTOP, PHONE, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CodingApp } from "../contract.ts";
-import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "./coding-stand-ins.tsx";
 
 /** The steps view's part: its pane is `side:<part>`, its address piece `~side/<part>/…`. */
 const STEPS = "pi.transcript.steps";

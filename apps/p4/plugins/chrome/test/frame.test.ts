@@ -6,7 +6,7 @@
 // bound to the chrome's own pages too: an open from `/me` pushes the target's arrival address, Back returns to `/me`
 // while its read is out (the late answer moves nothing), and a refusal shows Not available at the arrival address; one
 // owner binds it, so another reader of the page, mounted or gone, changes nothing. A thing's Settings face below the
-// title row starts the edit of the name in it from its Rename row, at both widths (one `ThingTitleScope`). In an
+// title bar starts the edit of the name in it from its Rename row, at both widths (one `ThingTitleScope`). In an
 // app (ERNDL-1209) the bar, the desktop's and the phone's, keeps to the titlebar area: at its top, its height but at
 // least a touch target's, its content inside it and centred in it, marked for dragging; a whole-page view's area starts
 // at the area's top; in a browser the bar is full width at its own height. The main area's scrolling (ERNDL-1186):
@@ -35,7 +35,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`starts the edit of a thing's name in its title row from its Settings face's Rename row (${width})`, async () => {
+		it(`starts the edit of a thing's name in the title bar from its Settings face's Rename row (${width})`, async () => {
 			await chromePage(
 				"anna",
 				async (page, tree, writes) => {
@@ -43,7 +43,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					await writes.role(personOf(tree, "anna"), "editor", { workspace: place });
 					const tag = await writes.thing("Red", { kind: TagKind.name, workspace: place });
 					await page.open(pathTo([tree.pi, place], `/t/${tag}/settings`));
-					const field = "[data-target-title] [data-things-rename]";
+					const field = "[data-title-bar] [data-things-settings-path] [data-things-rename]";
 					await page.browser.click("[data-things-manage] [data-things-rename-start]");
 					await page.browser.wait(`document.activeElement?.matches(${JSON.stringify(field)}) === true`);
 					assert.equal(

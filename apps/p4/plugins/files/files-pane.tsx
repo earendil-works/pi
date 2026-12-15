@@ -15,7 +15,7 @@
 //   highlights) or onto the tree's free space (its root), and every folder's menu "Upload here…"; on a phone "Upload
 //   here…" first in the folder. Each upload a card under its folder until it landed; the server reads a folder again
 //   when an upload landed in it (its `FolderListing`), and the spot shown when it names the file (`FileShown`).
-// - Hidden entries (dotfiles but a project's own, `hidden-names.ts`) are left out until the switch at the pane's foot
+// - Hidden entries (dotfiles but a project's own, `hidden-names.ts`) are left out until the folder menu at the crumbs
 //   shows them (`hidden-files.tsx`: one choice for every listing on the page, the pickers' too).
 // The tree's open folders, its root and its current row stay while the pane moves between its spots; each folder shown
 // is listed by the server while it shows (`folders.ts`), and the machine's home is `Files`' followed `home`.
@@ -35,7 +35,7 @@ import { useFailureText } from "./failure-text.ts";
 import styles from "./files.module.css";
 import { FilesRows } from "./files-rows.tsx";
 import { FilesTree, FolderMenu } from "./files-tree.tsx";
-import { HiddenFilesBar } from "./hidden-files.tsx";
+import { HiddenMenu, ShowHiddenItem } from "./hidden-files.tsx";
 import { type FilesAccess, HOME, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import type { FilesSpot } from "./spot.ts";
@@ -321,14 +321,17 @@ type SpotProps = {
 	readonly onRoot: (folder: string) => void;
 };
 
-/** A spot on a phone: its folder's crumbs and rows (a file's: its folder's). */
+/** A spot on a phone: its folder's crumbs with the hidden entries' menu, and its rows (a file's: its folder's). */
 function PhoneSpot({ workspace, machine, entry, home, uploads, go, onOpen, onUpload, onRoot }: SpotProps) {
 	// A listed entry's path is full, as its machine spells it.
 	const folder = entry.kind === "directory" ? entry.path : parentPath(entry.path)!;
 	useEffect(() => onRoot(folder), [folder, onRoot]);
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
-			<Crumbs folder={folder} home={home} onGo={go} />
+			<div className={styles.head}>
+				<Crumbs folder={folder} home={home} onGo={go} />
+				<HiddenMenu name={folder} />
+			</div>
 			<FilesRows
 				folder={folder}
 				machine={machine}
@@ -337,7 +340,6 @@ function PhoneSpot({ workspace, machine, entry, home, uploads, go, onOpen, onUpl
 				uploads={uploads}
 				workspace={workspace}
 			/>
-			<HiddenFilesBar />
 		</section>
 	);
 }
@@ -374,7 +376,9 @@ function DesktopSpot({
 		<section className={styles.pane} data-files-path={entry.path}>
 			<div className={styles.head}>
 				<Crumbs folder={root} home={home} onGo={go} />
-				<FolderMenu folder={root} name={root} onUpload={onUpload} />
+				<FolderMenu folder={root} name={root} onUpload={onUpload}>
+					<ShowHiddenItem />
+				</FolderMenu>
 			</div>
 			<FilesTree
 				current={entry.kind === "directory" ? opened : entry.path}
@@ -390,7 +394,6 @@ function DesktopSpot({
 				uploads={uploads}
 				workspace={workspace}
 			/>
-			<HiddenFilesBar />
 		</section>
 	);
 }

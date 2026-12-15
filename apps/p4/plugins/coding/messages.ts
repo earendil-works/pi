@@ -37,7 +37,6 @@ export const messages = codingPlugin.messages({
 		settings: "Settings",
 		globalSettings: "Global settings",
 		settingsOf: (kind: string) => `${kind} settings`,
-		settingsPath: "Settings path",
 		// The rail's top row.
 		new: "New",
 		// The rail foot's things switch: what a press does.

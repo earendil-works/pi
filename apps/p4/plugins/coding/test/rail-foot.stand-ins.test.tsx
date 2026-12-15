@@ -17,10 +17,10 @@ import type { ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import { useRoute } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "../../../test/coding-stand-ins.tsx";
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot } from "../rail-foot.tsx";
-import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "./coding-stand-ins.tsx";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");

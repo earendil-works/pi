@@ -159,7 +159,8 @@
 }
 
 .saidText,
-.agentText {
+.agentText,
+.saidTime {
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -264,6 +265,8 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 	white-space: nowrap;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /*
@@ -325,4 +328,9 @@
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* A drawn input's body (a page's send): the renderer's own content inside the bubble, as wide as the bubble lets it. */
+.drawnBody {
+	min-inline-size: 0;
 }

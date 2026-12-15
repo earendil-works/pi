@@ -126,6 +126,13 @@ kind gets no Share of its own (shared through its place) and that a session's "+
 target-api.md §5). A Settings part's and a status line's `read` names members every reader of the part has (a part never
 shows "Not available" on a Settings face, it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
 
+**A view whose state lives only in the page** (an HTML page's frame: what the person typed in it, what its script
+changed) declares `keepMounted: true` among its `views`. A pane grid unmounts a pane's view while another pane of its
+group (on a phone, another view) shows, and mounts it anew when it is back; a kept view is drawn hidden instead, as long
+as its pane is open, and comes back as it was (a hidden frame keeps its document). It costs what the view costs while
+hidden: its holds, its effects, its frame's document and scripts, per open pane. Leave it out for every other view:
+state worth keeping across a switch is a page slot or the view's piece of the address.
+
 ## Holds: read, data, can
 
 A hold answers a `Hold`: `loading`, `unavailable` (denied, revoked, gone; `why`, the refusal's words where the host
@@ -187,7 +194,8 @@ switch (hold.kind) {
   component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a page
   stand-in the component's function and file; in the browser its minified name and its line and column in the
   combined plugins file, which carries no source map (the code around that column names the plugin and the component;
-  a base hook called from a plugin names the plugin's caller). Tests fail on it ([testing.md](testing.md)). A member a component uses in a branch it
+  a base hook called from a plugin names the plugin's caller). Tests fail on it ([testing.md](testing.md)). A member a
+  component uses in a branch it
   rarely takes still renders it at every change: hold it where that branch draws. A member looked up per element of
   another (a name per provider row) is got only once an element exists: take it where the result is built, before the
   loop, so an empty list counts it as used. A page hold (`pageHold`) is never
@@ -213,7 +221,8 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   changes), its values the shared ones as they are (`Object.is`), `can` and `plain` the shared snapshots. A memo may
   be keyed on `held`, and a `memo` child may take it; two components holding one object get two `held`s.
 - **`held.can.<tick>` is a snapshot per grant**, never the reference: its member handles and methods. A grant change
-  makes new snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write goes.
+  makes new snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write
+  goes.
   A method captured from a snapshot reaches the reference's binding at its call: the server refuses it once the tick is
   withdrawn.
 - **Page components never call `withTicks`:** what a tick allows is `held.can.<tick>`. `withTicks` (`/v1`) is for
@@ -513,9 +522,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   `EmptyState`, `Menu`), never hand-rolled.
 - The base's kit pieces (`/v1/web`, target §18) are the one look of their part; use them, never a copy: the settings
   rows (`RowList`, `ValueRow`, `PickRow`, `SwitchRow`, ...; a Settings part draws only these), a row's sheet
-  (`RowSheet`), the one confirm (`ConfirmSheet`), the title row of a screen (`TitleRow`, with its ⚙), a picker's frame
-  (`PickerShell`: a popover on a desktop, a sheet on a phone), the search above a list (`SearchField`), a refusal's
-  line under its control (`ErrorLine`, `[data-error-line]`) and the neutral "Not available" (`NotAvailable`).
+  (`RowSheet`), the one confirm (`ConfirmSheet`), a Settings screen's title (`SettingsPath`), the title row of a screen
+  drawn in a pane (`TitleRow`), a picker's frame (`PickerShell`: a popover on a desktop, a sheet on a phone), the search
+  above a list (`SearchField`), a refusal's line under its control (`ErrorLine`, `[data-error-line]`) and the neutral
+  "Not available" (`NotAvailable`).
 - A control of several parts (`ModelPicker`: the model and its thinking level) is a group, never put in a
   `Field.Root`: a field lends its one control its id and label, so both parts would be one "Model". `ModelPicker`
   draws its own `fieldset` named "Model" (`Group` in `plugins/providers/model-picker.tsx`). In a form it takes the
@@ -523,9 +533,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Styles: a CSS module beside the component, Elanor's tokens only (`var(--semantic-color-text-secondary)`,
   `var(--semantic-dimension-space-gap-small)`, `--semantic-font-family-ui`/`-prose`), never a fixed colour or size.
   Safe areas with a fallback: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
-- **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link or
-  a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
-  iOS) reads only the prefixed one. The cursor stays the page's arrow over content; only fields show the text cursor:
+- **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link
+  or a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
+  iOS) reads only the prefixed one. Set no cursor for it: the page keeps the initial `cursor: auto`, which shows the
+  text cursor over selectable text only, so the cursor follows the opt-in (a `cursor: default` around content hides it):
   ```css
   .body {
   	-webkit-user-select: text;
@@ -557,10 +568,15 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   and Windows apps it sits beside the window's controls; in a browser it is an ordinary top row. Never draw a bar of
   your own: name your screen with `TitleBarTitle { title, subtitle?, icon? }` and put its buttons in
   `TitleBarItem { slot, children }` (`/v1/web/chrome`). Both render where you declare them, so they keep your
-  context. The latest title mounted shows; order your buttons inside one item. Inside a hosted view both render
-  nothing. A page no app draws is named by the chrome already (`TargetTitle`, above the view): an app and the screens
-  it draws name themselves, a view opened alone doesn't. Everything else is content below the bar, clear of the
-  window's controls (recipes.md, "I want my screen's title and buttons in the window's title bar").
+  context. The title and its subtitle take any content (a link to another place, a control), not only words. The
+  latest title mounted shows; order your buttons inside one item. Inside a hosted view both render nothing. A page no
+  app draws is named in the bar by the chrome already (`TargetTitle`, its Settings by their path): an app and the
+  screens it draws name themselves, a view opened alone doesn't. Everything else is content below the bar, clear of the
+  window's controls (recipes.md, "I want my screen's title and buttons in the window's title bar"). The bar is on the
+  page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an app's own frame
+  around its content (the coding app's rail, a session's bands of tabs) is `canvas` too, parted from the content by
+  hairlines, as Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's `fill-secondary` (the
+  focused band's tab in use) or the ghost fills (the rail's selected row).
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
@@ -584,9 +600,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   view whose content arrives later than that after its last growth lands short of the position on Back. A whole-page
   view (`area: "page"`) gets the window from the titlebar area's top and no scroller: a view that needs to scroll makes
   its own pane, clear of the titlebar area and the corner button. The trade-off on iOS Safari, where both follow the
-  document's scrolling: on every page whose document scrolled before (all but a session's transcript, which scrolls in
-  its own scroller), the browser's toolbar no longer shrinks as the page scrolls, and a tap on the status bar no longer
-  scrolls to the top.
+  document's scrolling: as the document doesn't scroll, the browser's toolbar doesn't shrink as a page scrolls, and a
+  tap on the status bar doesn't scroll to the top (a session's transcript, which scrolls in its own scroller, is so
+  either way).
 - **Back keeps your own scrollers too** (`plugins/chrome/scrollers.ts`): every element inside the main area that scrolls
   (a pane's `overflow: auto`, an app's screen below its header, a list) keeps its position per history entry as the main
   area does, also over a reload, though the screen Back returns to is drawn anew. You do nothing for it: the chrome
@@ -627,6 +643,12 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   filter the tree) and apply each edit it hands to your tree as it is then: `onChange={(edit) => setTree((now) =>
   applyPaneEdit(now, edit))}` (`usePageSlot`'s setter takes an updater, as React state's); a host writing its grid from
   elsewhere too applies the edit to its own latest value (`plugins/coding/area-moves.ts`) (target §21, "The pane grid").
+  A view that should start where its pane's tabs do pads by the grid's `--pane-inset` (each group sets it), with a
+  fallback for when it shows outside a grid: `padding-inline: var(--pane-inset, <its own inset>)`
+  (`plugins/coding/coding.module.css`, `.areaView`).
+  A pane whose view keeps mounted (a kind's view declaring `keepMounted`) is handed with `keepMounted: true`: while
+  another pane shows, the layout keeps its content where it is, hidden, instead of unmounting it (a hidden pane takes
+  another class than the shown one, so the chrome's scroll keeping finds the shown pane's scrollers where it left them).
 
 ## Installable and offline
 
@@ -640,22 +662,21 @@ The base does all of it; a plugin does nothing for it.
 | the CSP letting the page load the manifest and register the worker | `INSTALLABLE_CSP` (`manifest-src`, `worker-src`), the base's page facet |
 | the registration | `src/web/page.tsx` |
 
-The worker (`src/web/public/sw.js`) is p2's (`apps/p2/public/sw.js`), ported line by line: only p4's addresses, its
-version marker (the base bundle's file) and its cache names differ, plus one rule of p4's own for the stylesheets and
-fonts its page links outside the bundle. What it keeps, by request:
+The worker (`src/web/public/sw.js`) takes the base bundle's file as its version marker and has a rule for the
+stylesheets and fonts the page links outside the bundle. What it keeps, by request:
 
 | Request | Rule |
 | --- | --- |
 | a top-level navigation to an app address: `/`, `/me` (or `/me/`), `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
 | `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
-| `/tokens.css`, `/fonts/…` (p4 only) | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
+| `/tokens.css`, `/fonts/…` | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
 | everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
 
 No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
 A plugin's web script and assets, and a lazy chunk of the base, are kept as the page loads them (content-named): a
 chunk the page never loaded online is not there offline. A changed worker reaches the
-browser with the next page (`/sw.js` is `no-cache`); a new base reaches it as always (the page's check of the base
-hash reloads it). Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
+browser with the next page (`/sw.js` is `no-cache`); a new base reaches it through the page's check of the base
+hash, which reloads it. Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
 manifest without them, and iOS fetches the touch icon on its own.
 
 ## Back and history

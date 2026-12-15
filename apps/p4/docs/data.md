@@ -2,8 +2,8 @@
 
 Every change to stored data bumps its version, with a migration and a test that opens the old store; nothing stored is
 edited in place. Chord refuses a store whose recorded version has another definition: the
-owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from
-`things.secrets` (its name then) at version 1 did.
+owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from the
+secrets table (`things.secrets`) in place at version 1 would.
 
 ## What is stored, and what versions it
 
@@ -25,25 +25,20 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
 A stored column (a `json(...)` cell's schema too) carries no pattern and no bounds: the wire's schemas check what is
-written, so a changed rule there changes nothing stored. The location columns show why: their version 1 kept
-`FolderPath`'s `^/`, so taking a Windows folder (`C:\Users\anna`) needed a version and a `migrate` per table; from
+written, so a changed rule there changes nothing stored. The location columns show why: their version 1 keeps
+`FolderPath`'s `^/`, so taking a Windows folder (`C:\Users\anna`) needs a version and a `migrate` per table; from
 version 2 they store `{ machine: str<MachineId>(), folder: FolderColumn }` (`plugins/sessions/tables.ts`,
 `StoredLocationOrNull`).
 
 Ids are opaque too: a new id format is no stored-data change. New UUID ids are UUIDv7s (`uuidv7()`, `/v1`), whose
-mint order gives new keys locality in their index; the UUIDv4s stored before stay as they are (target §2, "Typed
+mint order gives new keys locality in their index; stored UUIDv4s stay as they are (target §2, "Typed
 ids").
 
 A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows, a
 mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages (`madeBy`, `managedBy`).
 Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or kind: its data does not
-follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder moves no data. The
-exceptions were two renames of every built-in name in place, each deploy starting from fresh data (no migrations for
-names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
-registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@earendil-works/p4-notes.notes`) and
-[ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared
-package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `pi.notes.notes`; [target-api.md](target-api.md) §2
-"Names", §23). Since then every stored change bumps its version again.
+follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder moves no data. Every
+stored change bumps its version (names: [target-api.md](target-api.md) §2 "Names", §23).
 
 Removing a kind (a thing kind or a workspace kind) migrates nothing: its rows keep its name, and the things layer
 answers them as a kind no plugin registers, the same as when its plugin is uninstalled. Its things stay as unavailable
@@ -132,8 +127,8 @@ revert v1  every one of them refuses: "the store has version 2, newer than the c
 p4 has no rollback. A broken migration is fixed forward ("A patch that threw"), or the whole Pi is restored by hand
 from a copy taken with the old version: stop it, set its data directory aside, and bring back a copy of the data
 directory made before the update while the Pi was stopped. The backup plugin's backup follows the stores as they
-change, so it holds the migrated data too. (An automatic restore point before such an update was prototyped and
-parked: [ERNDL-1712 Roll back a plugin update that migrated stored data: an automatic restore point before the
+change, so it holds the migrated data too. (An automatic restore point before such an update is not built yet:
+[ERNDL-1712 Roll back a plugin update that migrated stored data: an automatic restore point before the
 update](https://linear.app/earendil/issue/ERNDL-1712).)
 
 ## A `json` column or a document
@@ -201,7 +196,7 @@ thingServer(host, NoteKind, {
   wait `contract_mismatch`. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
 - A new `input` must still accept pending makes' stored input (new fields optional). Only a kind with a `made`
   stores its input (with each pending make, for the `made` job); one gaining a `made` starts storing it from that
-  version on (the session's agent kind at version 2: its version 1 stored none, so nothing migrated).
+  version on (the session's agent kind at version 2: its version 1 stores none, so nothing migrates).
 - Rules: [target-api.md](target-api.md) §4 "Older holders" and §23; Chord `design.md` §27.
 
 ## A contract's version
@@ -216,7 +211,7 @@ its `home`) is a new version, so a reader or contributor built against the old o
 
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (on main, the things store's `pi.things.invites` version 2 has one:
+type-checks and passes (the things store's `pi.things.invites` version 2 has one:
 `test/things/people.test.ts`, "an old store's invite links"):
 
 ```ts
@@ -262,8 +257,8 @@ async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4P
 }
 ```
 
-`openNodeSqliteDatabase` and `callerKey` come from `/v1/server`, the rest from `/v1`; `store.ts` exports `RowsV1`. A kind's change is tested through a holder of the older contract (`NoteKindV1.contract`), which
-binds through `accepts`.
+`openNodeSqliteDatabase` and `callerKey` come from `/v1/server`, the rest from `/v1`; `store.ts` exports `RowsV1`. A kind's
+change is tested through a holder of the older contract (`NoteKindV1.contract`), which binds through `accepts`.
 
 ## Latency and cost
 

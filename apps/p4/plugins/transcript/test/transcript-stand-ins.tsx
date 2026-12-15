@@ -1,6 +1,6 @@
 // The transcript's page tests' world on page stand-ins (the browser's probe page, `test/plugins/transcript-probe`): Pi
-// > Team > the sessions a case names, each with its agent thing (the main conversation, idle, no model; its methods
-// answered by the case) and the reader's ticks on it, seen by Anna; their conversations written as Durable would
+// > Team > the sessions a case names, each with its agent thing (`test/agent-stand-in.ts`: the main conversation, idle,
+// no model, its lists set live; its methods answered by the case) and the reader's ticks on it, seen by Anna; their conversations written as Durable would
 // (`test/conversation-stand-in.ts`, the probe's writes); the probe's page facet (its page at `/probe?session=…`: the
 // transcript above the composer, a card for its tool, a renderer for its entry kind) beside the transcript's and the
 // mentions plugin's real page facets; the transcript's scroller sized, so it draws its rows; the models a session gets
@@ -19,14 +19,8 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ExpandedMention } from "@earendil-works/p4/v1/harness";
 import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
-import {
-	AgentKind,
-	ConversationInfo,
-	ConversationSetting,
-	type SendPart,
-	SessionWorkspace,
-} from "@earendil-works/p4/v1/sessions";
-import { ids, ROOT_CONVERSATION, type Viewport } from "@earendil-works/p4/v1/testing";
+import { AgentKind, type SendPart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	type PageStandInsOptions,
@@ -35,12 +29,12 @@ import {
 	type StandInAnswers,
 	type StandInPlace,
 	type StandInValue,
-	standIn,
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { PageRoot } from "@earendil-works/p4/v1/web/kit";
+import { type AgentsStandIn, agentOf, agentsStandIn } from "../../../test/agent-stand-in.ts";
 import {
 	type ConversationStandIn,
 	type ConversationTick,
@@ -114,45 +108,6 @@ export function sent(parts: readonly SendPart[]): { readonly text: string; reado
 	return { text, mentions };
 }
 
-/** Session `session`'s agent thing. */
-export function agentOf(session: WorkspaceId) {
-	return ids.thing(`agent-${session}`, AgentKind);
-}
-
-/** The main conversation, idle, no model or location. */
-const CONVERSATIONS = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), [
-	{
-		conversation: ROOT_CONVERSATION,
-		name: "main",
-		model: null,
-		location: null,
-		run: { kind: "idle" },
-		lastActivityAt: ids.epochMs(1),
-	},
-]);
-const SETTINGS = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
-
-/** Every session's agent thing: the main conversation, no model or location; its methods answered by the case. */
-const AGENTS: readonly StandIn[] = [
-	CONVERSATIONS,
-	SETTINGS,
-	standIn(AgentKind, ({ self, answer }) => ({
-		conversations: CONVERSATIONS.list(self, "conversations").value,
-		archivedConversations: CONVERSATIONS.list(self, "archivedConversations").value,
-		settings: SETTINGS.list(self, "settings").value,
-		model: constant(null),
-		location: constant(null),
-		main: constant(ROOT_CONVERSATION),
-		setModel: (args, ctx) => answer("setModel", args, ctx),
-		moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
-		setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
-		setMain: (args, ctx) => answer("setMain", args, ctx),
-		addAgent: (args, ctx) => answer("addAgent", args, ctx),
-		setTools: (args, ctx) => answer("setTools", args, ctx),
-		archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
-	})),
-];
-
 /**
  * The models a session gets: the providers `providers` holds (by default none: the composer's "no model"), none listed;
  * its calls recorded and answered by the case.
@@ -188,6 +143,8 @@ function Root() {
 export type TranscriptWorld = {
 	readonly page: PageStandIns;
 	readonly conversations: ReadonlyMap<WorkspaceId, ConversationStandIn>;
+	/** The sessions' agent things, their lists set live (`test/agent-stand-in.ts`). */
+	readonly agents: AgentsStandIn;
 	/** Draws the probe's page (a case sets up what must see its first render first: a gate, an observer). */
 	show(): void;
 	/** Closes the page, then the conversations it made. */
@@ -222,6 +179,7 @@ export async function transcriptWorld(
 			if (given === undefined) made.push(each);
 			conversations.set(session, each);
 		}
+		const agents = agentsStandIn(options.sessions.map(({ session }) => sessionOf(session)));
 		const tree: StandInPlace = {
 			workspace: PI,
 			kind: ids.kind("pi.things.pi"),
@@ -239,7 +197,7 @@ export async function transcriptWorld(
 						...(people === undefined ? {} : { people }),
 						things: [
 							{
-								thing: agentOf(session),
+								thing: agentOf(sessionOf(session)),
 								kind: AgentKind.name,
 								name: "Agents",
 								fixed: true,
@@ -255,7 +213,7 @@ export async function transcriptWorld(
 				as: { person: ANNA, name: "Anna" },
 				tree,
 				serve: [
-					...AGENTS,
+					...agents.standIns,
 					sessionModels(),
 					...[...conversations.values()].map(({ standIn }) => standIn),
 					...(options.serve ?? []),
@@ -275,6 +233,7 @@ export async function transcriptWorld(
 		return {
 			page,
 			conversations,
+			agents,
 			show: () => page.render(<Root />),
 			close: async (ctx) => {
 				try {

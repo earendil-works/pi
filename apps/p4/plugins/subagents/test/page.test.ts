@@ -1,13 +1,16 @@
-// The subagents on the page (target §9 "Subagents"; ERNDL-1428), at both widths, in the session's own view and in the
+// The subagents on the page (target §9 "Subagents"; ERNDL-1428) in a browser, in the session's own view and in the
 // coding app's frame: the bar above the main conversation's composer (running ones' chips, +N, the count) and its list (a
-// popover above it on a desktop, a sheet on a phone: Main pinned, running first, newest activity, a filter past eight)
-// with Main and the subagent; a row opens the subagent's view (`~c/<conversation>`, one history step: Back returns to the
-// main one) under its breadcrumb (‹, the session › the subagent); in the coding app that view is the session view bound
-// to it (the same header items, Files at its folder, its own area kept across switches and reloads); its report in the
-// main transcript a message under its sender line, its words as Markdown cut at about four lines, no word widening a
-// phone's column; the main agent's message to it plain in its own transcript, as written; its composer names it; a spawn
-// renders no row of the main transcript again; only the main conversation's answers mark the session read. What a
-// subagent's row and view say in its states: `states.test.ts`.
+// popover above it on a desktop, a sheet on a phone: Main pinned, running first, newest activity, a filter past eight),
+// a row of it opening its subagent; a pill opens the subagent's view (`~c/<conversation>`, one history step: Back
+// returns to the main one, also for a view opened by its address) under its breadcrumb (‹, the session › the
+// subagent); in the coding app that view is the session view bound to it (the same header items, Files at its folder,
+// its own area kept across switches and reloads); its report in the main transcript a message under its sender line,
+// its words as Markdown cut at about four lines, no word widening a phone's column; the main agent's message to it plain
+// in its own transcript, as written; its composer names it; a spawn renders no row of the main transcript again; only
+// the main conversation's answers mark the session read. On page stand-ins (`page.stand-ins.test.tsx`, ERNDL-1768):
+// the phone's runs of the bar and the view and of the frame's header, a report's sender opening its subagent, and a
+// call's result opening the conversation it resolved in the coding app's frame. What a subagent's row and view say in
+// its states: `states.test.ts`.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -69,8 +72,9 @@ function answer(w: CodingWorld, session: SessionId, at: number, conversation?: C
 }
 
 describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
+	// The phone's runs are on page stand-ins (`page.stand-ins.test.tsx`), as is a report's sender opening its subagent.
 	for (const host of HOSTS)
-		for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+		for (const viewport of [DESKTOP] as const)
 			it(`lists them, opens one in place and back, shows their reports (${host.name}, ${viewport.phone ? "phone" : "desktop"})`, async () => {
 				const w = await codingWorld(viewport, viewport.phone ? "dark" : "light", "owner", [ANSWER]);
 				try {
@@ -179,7 +183,8 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+	// The phone's run is on page stand-ins (`page.stand-ins.test.tsx`): the header items and its own area.
+	for (const viewport of [DESKTOP] as const)
 		it(`a subagent's view is the session view bound to it: the same header items, its own area and folder (the coding app's frame, ${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
 			const folder = await mkdtemp(join(tmpdir(), "p4-subagent-"));
@@ -365,47 +370,15 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`[...document.querySelectorAll("[data-subagents-list] [data-subagents-rows] [data-subagents-row]")].map((r) => r.dataset.subagentsRow).join() === "main,agent-39,agent-38,agent-37,agent-36,agent-35,agent-34,agent-33,agent-32,agent-31,agent-30"`,
 				);
+				// A row opens its subagent's transcript in place.
+				await browser.click('[data-subagents-list] [data-subagents-row="agent-39"] button');
+				await browser.wait(shown(`${host.header} [data-subagent-title="${made[38]}"]`));
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
 				await w.close();
 			}
 		});
-
-	for (const host of HOSTS)
-		for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
-			it(`a report's sender opens its subagent, archived too (${host.name}, ${viewport.phone ? "phone" : "desktop"})`, async () => {
-				const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
-				try {
-					const { browser } = w.page;
-					await w.page.open(host.address(w, ""));
-					await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
-					const reviewer = await subagent(w, w.deployFix, "reviewer");
-					const sender = `${host.root} [data-transcript-sender-open="${reviewer}"]`;
-					await browser.wait(shown(sender));
-					const before = (await browser.history()).index;
-					await browser.click(sender);
-					await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
-					await browser.wait(shown(`${host.header} [data-subagent-title="${reviewer}"]`));
-					assert.equal((await browser.history()).index, before + 1, "one step");
-					await browser.back();
-					await browser.wait(`document.querySelector("${host.header} [data-subagent-title]") === null`);
-					// Archived: it opens all the same, its composer saying a send restores it.
-					await archive(w, w.deployFix, reviewer);
-					await browser.wait(`document.querySelector("${host.root} [data-subagents-bar]") === null`);
-					// The transcript grew where the bar went: the sender line moves until it settles.
-					await browser.settled(sender);
-					await browser.click(sender);
-					await browser.wait(shown(`${host.header} [data-subagent-title="${reviewer}"]`));
-					await browser.wait(
-						`document.querySelector("${host.root} [data-composer-state]")?.textContent.includes("Sending restores this subagent")`,
-					);
-					assert.deepEqual(browser.errors, []);
-					assert.deepEqual(w.page.server.errors, []);
-				} finally {
-					await w.close();
-				}
-			});
 
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
 		it(`a report is Markdown in its bubble, cut at about four lines; no long word widens the transcript (${viewport.phone ? "phone" : "desktop"})`, async () => {
@@ -469,8 +442,9 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
+	// One run per host: the renders are the same at both widths (the bar's line differs, not the rows).
 	for (const host of HOSTS)
-		for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
+		for (const viewport of [DESKTOP] as const)
 			it(`a subagent's spawn renders no row of the main transcript again (${host.name}, ${viewport.phone ? "phone" : "desktop"})`, async () => {
 				const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
 				try {
@@ -537,7 +511,8 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-	for (const host of HOSTS)
+	// The coding app's frame's run is on page stand-ins (`page.stand-ins.test.tsx`), its calls seeded.
+	for (const host of [HOSTS[0]!])
 		it(`a call's result opens the conversation it resolved, though a later subagent took its name: a spawn's, a send's (${host.name})`, async () => {
 			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 			try {

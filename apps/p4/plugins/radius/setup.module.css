@@ -10,3 +10,9 @@
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-small);
 }
+
+/* Why the account must sign in again: its words select. */
+.notice {
+	-webkit-user-select: text;
+	user-select: text;
+}

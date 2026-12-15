@@ -182,7 +182,7 @@ with none. It is given only while the session's objects are live.
   keeps throwing and again if it throws after giving in between (the same for `ready`, an effect, `env`, the stop of
   what it follows, the kind's tools' declaration and a refused install: `plugins/harness/reports.ts`); other kinds keep
   theirs, and a kind with tools of its own as well (coding tools) keeps its declaration's acting tools. `given` sees no
-  give of it. Its answer is typed exactly (`ExactPart`): a field a part has not (an old `namespace`) is a type error.
+  give of it. Its answer is typed exactly (`ExactPart`): a field a part has not (a `namespace`) is a type error.
 
 What a part returns (all optional):
 
@@ -227,7 +227,7 @@ is `chord`'s, never `hold`'s.
 
 The open harness (`SessionHarness`) gives the same objects (`objects`, `undefined` while no live pair is applied) and
 `ready(ctx)`, for work done as the agents outside a part. Its `submit(conversation, { text, requestId, author,
-whenBusy?, mentions? }, ctx)` (`whenBusy` Durable's: `steer`, or `followUp` when left out) takes the send's one
+whenBusy?, mentions?, entry? }, ctx)` (`whenBusy` Durable's: `steer`, or `followUp` when left out) takes the send's one
 deadline (`READY_MS` from its start), waits for one `ready`, then calls `mentions(deadline, ctx)`: the mentions plugin expands a send's mentions there, as the agents, by that deadline
 (target §6, "Mentions"), each in a call scope of the session's worker of its own; a thing's mention opens the thing
 for the call with `getThing`, as a tool does (nothing is held for a mentionable kind). It answers the text to place
@@ -235,6 +235,28 @@ for the call with `getThing`, as a tool does (nothing is held for a mentionable 
 their places in it; the harness places that text (`inputDraft`). Each image of the expansions is fitted to the conversation's model before the input is
 stored (Durable's `fitImages` with the model's `imageLimits`, as a tool result's); one that can't be fitted is left out
 with a note after it.
+
+### Inputs from server code
+
+A plugin's server code puts an input in front of a session's agent (a page's send, a webhook's news) through the
+harness's `SessionInputs { session }` (`/v1/harness`), served on the session's worker for the server alone: its
+`submit({ conversation?, text, author, entry?, requestId, whenBusy? })` is `SessionHarness.submit` (`inputs.ts`). The
+author is the caller's decision: `{ kind: "plugin", plugin, name }` for the plugin's own news, a person only where
+the plugin took them from their own signed-in call. `entry` places the input as the plugin's own entry kind, drawn by
+its `entryRenderer` as that author's message (target §6, "Who sent an input"; recipes.md "I want to put an input in
+front of a session's agent from server code"). Reach it as the server through `ServerRuntime`'s host:
+
+```ts
+// html-pages/sends.ts: a page's send, by the person whose signed-in frame sent it
+await host.root(async (root) =>
+	(await root.get(SessionInputs, { session })).submit({
+		text: `<page-send page="${page}" name="${name}" version="${version}">${json}</page-send>`,
+		author: { kind: "person", person: principal.person, name: principal.name },
+		entry: { kind: PageSend.kind, data: { page, name, version, json } },
+		requestId,
+		whenBusy: "followUp",
+	}, root), ctx);
+```
 
 ### Tools
 
@@ -256,9 +278,9 @@ with a note after it.
   declaration `api()` gives. Say what a value means and what takes it, not its type; nothing that can be false in some
   case (a role "below", a path "yours"). From `plugins/harness/agent-tools.ts`:
   `thing: described(ThingId, "The thing's id: what to pass when a tool takes one for it.")`, which `api()` shows as
-  `thing: string /* The thing's id: what to pass when a tool takes one for it */`. The other built-in tools follow with
-  [ERNDL-1597 Chord: schema helpers take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597),
-  which moves descriptions into Chord's helpers.
+  `thing: string /* The thing's id: what to pass when a tool takes one for it */`. The other built-in tools don't
+  describe their fields yet; descriptions in Chord's helpers are open work
+  ([ERNDL-1597 Chord: schema helpers take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597)).
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   on every success (`answered(value)` gives both); `output` is the model's text. A text-only tool declares `str()`.
   `defineTool` (from `/v1/worker/harness`; `/v1/worker`'s is Durable's, which types no value) types the value by the
@@ -296,12 +318,12 @@ with a note after it.
   transaction ([plugins.md](plugins.md) §2, "A method changes what it names, nothing else"):
 
   ```ts
-  // Before, with a whole-list setter (the kind has none now): four switches at once in one script end as two
+  // Wrong, with a whole-list setter (the kind has none): four switches at once in one script end as two
   const off = new Set(editing.disabled.value);
   if (on) off.delete(tool);
   else off.add(tool);
   await editing.setDisabled([...off], ctx);
-  // After: one switch, merged with the stored row in the commit
+  // Right: one switch, merged with the stored row in the commit
   await (await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).switchTool({ tool, on }, ctx);
   ```
 
@@ -319,8 +341,9 @@ content does. The harness's own `senders` section follows code mode's: it tells 
 starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
 tells it how to read the `<mention>` blocks after an input's said text, and how to name a file, a person or a thing in
 its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). A key is unique in the part and
-`instructions` is reserved; a tagged section's key matches `^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's (`tag: false`) is any
-non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's section reads the request's environment:
+`instructions` is reserved; a tagged section's key matches `^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's
+(`tag: false`) is any non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's
+section reads the request's environment:
 
 ```ts
 // environments/worker.ts (whereSection)
@@ -422,11 +445,11 @@ conversation's Durable tools filter (`tool-allowlist.ts`), made from the tools i
 only by its name, whole: an exact name selects only a tool the model calls, never a namespace's member);
 a one-shot subagent's reply schema (`reply`) becomes a direct `reply` tool in an extension only its conversation selects
 (`reply.ts`: the harness's base selection leaves every reply extension out), installed once and uninstalled when the
-subagent is archived; its `afterTools` hook ends the run after a round in which a `reply` call passed (the always-installed
-`pi.harness.replies` extension's task). A subagent's model cleared (`model: null`) takes its owner conversation's agent's
-model again. Settings that ended before any were known (`known: false`) want nothing anywhere. The subagents plugin (`plugins/subagents/`)
-owns the rest: the `subagent` tool, its anchor and carrier tasks, the archive follower ([target-api.md](target-api.md)
-§9, "Subagents").
+subagent is archived; its `afterTools` hook ends the run after a round in which a `reply` call passed (the
+always-installed `pi.harness.replies` extension's task). A subagent's model cleared (`model: null`) takes its owner
+conversation's agent's model again. Settings that ended before any were known (`known: false`) want nothing anywhere.
+The subagents plugin (`plugins/subagents/`) owns the rest: the `subagent` tool, its anchor and carrier tasks, the
+archive follower ([target-api.md](target-api.md) §9, "Subagents").
 
 ## Rules
 
@@ -575,11 +598,13 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `pi__things__workspace__request` (target §13, [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280))
+- `pi__things__workspace__request` (target §13,
+  [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280))
   and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the
-  harness's things tools' namespace (`pi__things__workspace`). Once they land, `getThingWith`'s refusal names them as its fix (today "ask a person for a role
-  there"), one place for every kind's tools.
-- A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
+  harness's things tools' namespace (`pi__things__workspace`). Once they land, `getThingWith`'s refusal names them as
+  its fix (today "ask a person for a role there"), one place for every kind's tools.
+- A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's
+  sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 - Subagents: [sessions.md](sessions.md).
 
 ## Where to read next

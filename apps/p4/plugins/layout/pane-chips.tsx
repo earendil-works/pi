@@ -3,11 +3,12 @@
 // shows its pane (a focus change by its tab, `by: "tab"`: the host pushes it), a double tap on a pending pane's chip
 // (its title in italics) keeps it (the edit `keep`), its remove button closes it; the shown pane's header sits under
 // the chips; a swipe sideways on the pane goes to the neighbour, as its chip does (each hands the host the tab shown
-// as an edit, `activate`). Panes the host doesn't list have no chip. A press in
-// the shown pane focuses nothing: the pane shown is the focused one, or the host focuses none of the tree's. A swipe
-// belongs to the innermost layout under the finger: one starting inside a nested layout, or on an element taking its
-// touches itself (a canvas), is never this layout's. The same tree as the split form: a pane opened here shows in its
-// group on a wider screen.
+// as an edit, `activate`). A pane not shown is unmounted, but one the host keeps mounted (`Pane.keepMounted`): its body
+// stays, hidden, in the panes' order, so its view keeps its state (an iframe its document). Panes the host doesn't
+// list have no chip. A press in the shown pane focuses nothing: the pane shown is the focused one, or the host focuses
+// none of the tree's. A swipe belongs to the innermost layout under the finger: one starting inside a nested layout, or
+// on an element taking its touches itself (a canvas), is never this layout's. The same tree as the split form: a pane
+// opened here shows in its group on a wider screen.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -87,18 +88,26 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 					{shown.header}
 				</div>
 			)}
-			{shown === undefined ? null : (
-				<div
-					className={styles.body}
-					data-pane={shown.pane}
-					data-pane-body=""
-					key={shown.pane}
-					onPointerCancel={swipe.cancel}
-					onPointerDown={swipe.down}
-					onPointerUp={swipe.up}
-				>
-					{shown.content}
-				</div>
+			{open.map((pane) =>
+				pane === shown ? (
+					// Keyed by its pane: another pane's body is another mount, and a kept one's the same mount shown again.
+					<div
+						className={styles.body}
+						data-pane={pane.pane}
+						data-pane-body=""
+						key={pane.pane}
+						onPointerCancel={swipe.cancel}
+						onPointerDown={swipe.down}
+						onPointerUp={swipe.up}
+					>
+						{pane.content}
+					</div>
+				) : pane.keepMounted === true ? (
+					// Kept mounted, hidden; a class of its own, so the chrome's scroll keeping counts only the shown body's place.
+					<div className={styles.kept} data-pane-kept={pane.pane} hidden key={pane.pane}>
+						{pane.content}
+					</div>
+				) : null,
 			)}
 		</div>
 	);

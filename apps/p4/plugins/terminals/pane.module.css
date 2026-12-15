@@ -1,9 +1,9 @@
 /*
  * The Terminals pane (terminals-pane.tsx), as an editor's terminal panel: the shown terminal filling it with its status
  * line under it, and on a desktop the narrow list of terminals on its right edge behind a hairline splitter (a phone:
- * the switcher at its top), or the empty state. The pane fills its
- * view's box and never scrolls itself: the terminal scrolls its own rows, the list its own. Elanor's tokens only; a
- * phone's touch targets are full size (`data-narrow`).
+ * the switcher at its top); with no terminal the empty state in the terminal's place, the list and footer kept. The
+ * pane fills its view's box and never scrolls itself: the terminal scrolls its own rows, the list its own, the empty
+ * state its own. Elanor's tokens only; a phone's touch targets are full size (`data-narrow`).
  */
 
 .pane {
@@ -285,6 +285,50 @@
 
 .footer .again[data-narrow] {
 	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* The empty state: Elanor's, centred in the terminal's place instead of at a page's top (none of its top padding),
+   its words centred under the icon; it scrolls in a pane shorter than it, and a short pane drops the icon. */
+.empty {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	container-type: size;
+}
+
+/* Auto margins centre it and, unlike centring the flex line, never push it past the scroller's start. */
+.empty .emptyState {
+	margin: auto;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	text-align: center;
+}
+
+.emptyIcon {
+	color: var(--semantic-color-icon-secondary);
+}
+
+.emptyIcon svg {
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+}
+
+.empty .emptyActions {
+	justify-content: center;
+}
+
+@container (max-block-size: 10rem) {
+	.emptyIcon {
+		display: none;
+	}
+}
+
+/* The list with no terminal: one muted line where its rows go, inset as a row's name. */
+.none {
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
 }
 
 /* The empty state's buttons: 48 px tall on a phone. */

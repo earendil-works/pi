@@ -17,6 +17,7 @@ export const catalog = {
 		view: "Ansicht",
 		settings: "Einstellungen",
 		settingsOf: (name: string) => `Einstellungen von ${name}`,
+		closeSettings: "Einstellungen schließen",
 		thisTab: "Dieser Tab",
 		pluginsChanged: (count: number) => (count === 1 ? "1 Plugin geändert" : `${count} Plugins geändert`),
 		applyFailed: "Anwenden fehlgeschlagen",

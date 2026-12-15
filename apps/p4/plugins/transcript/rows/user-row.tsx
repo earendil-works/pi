@@ -53,10 +53,10 @@ export type MessageAction = {
 
 /**
  * A message bubble by `sender`: the reader's at the end side, anyone else's at the start side under its sender line;
- * its pictures, its text (as Markdown, cut at about four lines, when it is another agent's output: `agentOutput`), its
- * time (`sentAt`; none for a queued one, which is faded), an optional footer (a queued one's note) and its `actions`:
- * on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a phone a menu a tap on the bubble opens,
- * below it (no room beside a bubble there).
+ * its pictures, its text (as Markdown, cut at about four lines, when it is another agent's output: `agentOutput`; a
+ * drawn input's `body` in its place), its time (`sentAt`; none for a queued one, which is faded), an optional footer (a
+ * queued one's note) and its `actions`: on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a
+ * phone a menu a tap on the bubble opens, below it (no room beside a bubble there).
  */
 export function UserMessage(props: {
 	readonly sender: Sender;
@@ -69,6 +69,8 @@ export function UserMessage(props: {
 	readonly footer?: string | undefined;
 	readonly actions?: readonly MessageAction[] | undefined;
 	readonly agentOutput?: boolean;
+	/** What it says, drawn by its entry kind's renderer (a drawn input: a page's send), in place of `text`. */
+	readonly body?: ReactNode;
 }) {
 	const labels = useMessageLabels();
 	const time = useMessageTime();
@@ -80,7 +82,11 @@ export function UserMessage(props: {
 		<>
 			{sender.kind === "reader" ? null : <SenderLine sender={sender} />}
 			{props.images}
-			{props.agentOutput === true ? (
+			{props.body !== undefined ? (
+				<div className={styles.drawnBody} data-transcript-drawn="">
+					{props.body}
+				</div>
+			) : props.agentOutput === true ? (
 				<Message.Text
 					className={styles.agentText}
 					data-transcript-agent-output=""
@@ -98,7 +104,7 @@ export function UserMessage(props: {
 				<Message.Info>
 					{/* Room for the "Not sent yet" clock on the reader's own: the time doesn't shift when it goes. */}
 					{own ? <Message.Status /> : null}
-					<Message.Time dateTime={sent.dateTime} />
+					<Message.Time className={styles.saidTime} dateTime={sent.dateTime} />
 				</Message.Info>
 			)}
 		</>

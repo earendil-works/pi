@@ -27,7 +27,7 @@ import {
 	usePopup,
 } from "@earendil-works/p4/v1/web";
 import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
-import { createContext, type DragEvent, use, useCallback, useMemo, useState } from "react";
+import { createContext, type DragEvent, type ReactNode, use, useCallback, useMemo, useState } from "react";
 import type { FileEntry } from "./contract.ts";
 import { FileMention } from "./file-mention.ts";
 import styles from "./files.module.css";
@@ -402,15 +402,20 @@ function UploadRow({ upload, actions }: { readonly upload: Upload; readonly acti
 	return state === undefined ? null : <UploadCard {...actions} state={state} upload={upload} />;
 }
 
-/** A folder's menu: "Upload here…" (the device's file picker, its files going into `folder`). */
+/**
+ * A folder's menu: "Upload here…" (the device's file picker, its files going into `folder`), then `children`, the
+ * pane's own items (its head's: hidden entries shown or not).
+ */
 export function FolderMenu({
 	folder,
 	name,
 	onUpload,
+	children,
 }: {
 	readonly folder: string;
 	readonly name: string;
 	readonly onUpload: (folder: string) => void;
+	readonly children?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
@@ -435,10 +440,10 @@ export function FolderMenu({
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
-						<Menu.Item data-files-upload-here={folder} onClick={() => onUpload(folder)}>
-							<UploadFileIcon />
+						<Menu.Item data-files-upload-here={folder} icon={<UploadFileIcon />} onClick={() => onUpload(folder)}>
 							{t("uploadHere")}
 						</Menu.Item>
+						{children}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

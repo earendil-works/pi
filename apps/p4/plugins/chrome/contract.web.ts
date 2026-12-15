@@ -33,7 +33,8 @@ export const TitleBarItem = chromeWeb.component<{
 
 /**
  * What the page shows, named in the title bar after the leading items: its `icon`, its `title` (a heading) and a
- * `subtitle` beside it (under it on a phone). The latest mounted shows. Not inside a hosted view, as `TitleBarItem`.
+ * `subtitle` beside it (under it on a phone), any content (a link to another place, `SettingsPath`, a control). The
+ * latest mounted shows. Not inside a hosted view, as `TitleBarItem`.
  */
 export const TitleBarTitle = chromeWeb.component<{
 	readonly title: ReactNode;
@@ -42,8 +43,8 @@ export const TitleBarTitle = chromeWeb.component<{
 }>("title-bar-title");
 
 /**
- * How an app draws the switcher and the account it places: whole (`"default"`), or their compact form in a collapsed
- * sidebar (`"compact"`), the same controls with less in them, so the focus and the tab order stay (Elanor's Sidebar).
+ * How an app draws the account it places: whole (`"default"`), or its compact form in a collapsed sidebar
+ * (`"compact"`), the same control with less in it, so the focus and the tab order stay (Elanor's Sidebar).
  */
 export type ChromeVariant = "default" | "compact";
 
@@ -53,10 +54,9 @@ export type ChromeVariant = "default" | "compact";
  * one ✓; a pick sets the app keeping the path. The chrome puts it in its title bar's leading items; an app that places
  * the chrome's items itself (`frame: "own"`) places it (the coding app: its `TitleBarItem` at `"leading"`, on a phone
  * the drawer's head), where it draws only while the app's own items are drawn: nothing while the app hides the
- * chrome, after its view failed, nor outside the frame. `variant` `"compact"` (a collapsed sidebar's): π over the
- * drawing app's icon, the same link and the same trigger of the menu, each named in a tooltip.
+ * chrome, after its view failed, nor outside the frame.
  */
-export const AppSwitcher = chromeWeb.component<{ readonly variant?: ChromeVariant }>("app-switcher");
+export const AppSwitcher = chromeWeb.component<Record<never, never>>("app-switcher");
 
 /**
  * The apps of the switcher of the page the chrome's frame draws as a grid of tiles (the home app's main area,

@@ -10,7 +10,7 @@ import { ControlPlugins, type PluginsStatus } from "@earendil-works/p4/v1/contro
 import { DESKTOP } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "./coding-stand-ins.tsx";
+import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "../../../test/coding-stand-ins.tsx";
 
 let page: PageStandIns | undefined;
 

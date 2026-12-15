@@ -291,6 +291,8 @@ export function committedRows(
 			}
 			default: {
 				activity.flush();
+				// A drawn input (a plugin's kind the harness placed) is an input: it may begin a turn.
+				if (inputAuthor(entry) !== undefined) turns.input(entry);
 				const key = `e:${entry.id}`;
 				rows.push(cache.row(key, [entry], () => ({ kind: "entry", key, entry })));
 			}

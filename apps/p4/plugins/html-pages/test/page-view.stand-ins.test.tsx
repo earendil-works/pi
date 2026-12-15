@@ -8,8 +8,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { HtmlPagesKind } from "../contract.ts";
 import { PageScreen } from "../page-view.tsx";
 
 let page: PageStandIns | undefined;
@@ -33,6 +35,9 @@ function readOf(refusal: Promise<void>) {
 /** The view at `version`, over a held page whose Read is `read` (the view's props as a host gives them, cast once). */
 function View({ version, read }: { readonly version: "newest" | number; readonly read: ReturnType<typeof readOf> }) {
 	const props = {
+		// Where the page is seen from: its frame's viewer hold names them.
+		workspace: ids.workspace("w1"),
+		thing: ids.thing("pg1", HtmlPagesKind),
 		held: { data: DATA, can: { read } },
 		route: { value: version, go: () => {}, replace: () => {} },
 	} as unknown as Parameters<typeof PageScreen>[0];

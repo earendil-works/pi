@@ -315,7 +315,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 
 			// Blink reports an inherited `user-select` as the element's computed value, and reads `-webkit-user-select` as
 			// an alias of `user-select`: the prefix Safari needs is not seen here.
-			it("selects what was said and answered, code and the draft; never the page, a message's or an answer's chrome", async () => {
+			it("selects what was said and answered, their times, code and the draft; never the page, a message's or an answer's chrome; the cursor follows", async () => {
 				await w.show(deploy);
 				await w.shows('[data-transcript-answer="final"] [data-transcript-markdown] [data-code-snippet] button');
 				await w.shows("[data-transcript-user] time");
@@ -330,6 +330,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						const button = document.body.appendChild(document.createElement("button"));
 						const label = button.appendChild(document.createElement("code"));
 						const drawn = {
+							// No inherited cursor: \`auto\` shows the text cursor exactly over what selects.
+							cursor: getComputedStyle(answer.querySelector("[data-transcript-markdown] p")).cursor,
 							page: of(document.body),
 							answer: of(answer.querySelector("[data-transcript-markdown] p")),
 							answerCode: of(answer.querySelector("[data-transcript-markdown] [data-code-snippet] code")),
@@ -348,14 +350,15 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					})()`,
 				);
 				assert.deepEqual(selects, {
+					cursor: "auto",
 					page: "none",
 					answer: "text",
 					answerCode: "text",
 					answerCodeCopy: "none",
-					answerTime: "none",
+					answerTime: "text",
 					answerCopy: "none",
 					said: "text",
-					saidTime: "none",
+					saidTime: "text",
 					draft: "text",
 					code: "text",
 					buttonCode: "none",

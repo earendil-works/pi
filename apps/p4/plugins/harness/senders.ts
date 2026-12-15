@@ -9,8 +9,9 @@ import { harnessPlugin } from "./plugin.ts";
 export const SENDERS_TEXT =
 	"p4 starts each input from a person or an agent with a <sender> block: kind (person; agent, another session's " +
 	"agent; subagent, a subagent's report with its outcome; conversation, a message from another agent of this " +
-	"session: the main agent's to a subagent, a subagent's to the main agent or a sibling), a stable id (person: the " +
-	"person's id; session: the session's id; conversation: the agent's conversation) and the name it had when it was " +
+	"session: the main agent's to a subagent, a subagent's to the main agent or a sibling; plugin, news from a " +
+	"plugin's code, such as a webhook, speaking for no person), a stable id (person: the person's id; session: the " +
+	"session's id; conversation: the agent's conversation; plugin: the plugin's name) and the name it had when it was " +
 	"sent. Use that block to attribute the input. A subagent that reported stays idle until it is sent another message. " +
 	"As a subagent, your final answer is your report to the main agent: put the result there; `send` is for questions " +
 	"and notes while you work, never the result. " +

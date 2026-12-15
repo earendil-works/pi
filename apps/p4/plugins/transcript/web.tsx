@@ -19,6 +19,7 @@ import {
 	ComposerParts,
 	type EntryRendererEntry,
 	EntryRenderers,
+	MessageMention,
 	PathChip,
 	SenderLine,
 	SessionComposer,
@@ -40,6 +41,7 @@ import { DetailPicker } from "./detail-picker.tsx";
 import { RowEstimator } from "./list/estimate.ts";
 import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
+import { MessageMentionPart } from "./mention-chip.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
 import { transcriptPlugin } from "./plugin.ts";
@@ -70,6 +72,7 @@ export default defineFacet((host, self) => {
 		componentOf(SenderLine, MessageSenderLine),
 		componentOf(AttachDrop, AttachDropZone),
 		componentOf(PathChip, PathChipPart),
+		componentOf(MessageMention, MessageMentionPart),
 	]);
 	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, detail: ScriptDetail });
 	self.contribute(SessionParts, [

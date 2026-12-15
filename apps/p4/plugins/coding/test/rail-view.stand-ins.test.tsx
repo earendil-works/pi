@@ -4,7 +4,9 @@
 // rail menu), no headings, each session once, sessions then places then things (on by the rail foot's things switch);
 // + New opens the add sheet at once (Recommended first), Back closes it; a place opening with another app: its icon
 // labelled, a click on it leaves the coding app for that app in one step, Back returns, a session below it stays in the
-// coding app with no "Open in" in its ⋯, its link by id at once and its mark once its own facts are in; a plugin's
+// coding app with no "Open in" in its ⋯, its link by id at once and its mark once its own facts are in; a level's
+// older sessions behind "N older", a fold line that opens them below it and folds them again, opening by itself when
+// the selection moves into them, a person's close winning until the selection leaves and comes back; a plugin's
 // section, its rows open and have their menus, the main area's gear opens the Settings face and Back returns; a
 // plugin's thing rows and sessions below a folded place have their menus, Hide on a shown override thing with things
 // off; a plugin's thing in a folded session linked as the rail knows it; a folded session renamed from its menu; a
@@ -19,12 +21,13 @@ import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { waitFor } from "@testing-library/dom";
+import { agentOf } from "../../../test/agent-stand-in.ts";
+import { at, codingStandIns, LOOSE, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingDeepPins from "../../../test/plugins/coding-deep-pins/web.tsx";
 import codingPins from "../../../test/plugins/coding-pins/web.tsx";
 import codingRailReplaced from "../../../test/plugins/coding-rail-replaced/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
-import { agentOf, at, codingStandIns, LOOSE, P3, PI } from "./coding-stand-ins.tsx";
 
 let page: PageStandIns | undefined;
 
@@ -211,6 +214,70 @@ describe("a place opening with another app in the rail", () => {
 		await page.user.click(await present(`[data-coding-row='${below}'] ~ [data-coding-more]`));
 		await present("[data-coding-action='pi.coding.rename']");
 		assert.ok(document.querySelector("[data-coding-action='pi.coding.open-in']") === null, "no Open in");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** Six sessions in Pi, newest first, after which Loose ends (never touched) is the oldest. */
+const NEWER = [1, 2, 3, 4, 5, 6].map((n) => ids.session(`s${n}`));
+
+/** The rail at `address` with `NEWER` in Pi: the newest five shown, then "2 older" (s6 and Loose ends). */
+function withOlder(address: string): Promise<PageStandIns> {
+	const inPi = NEWER.map((session, i) => ({
+		...sessionPlace(session, `S${i + 1}`),
+		facts: { touchedAt: ids.epochMs(100 - i) },
+	}));
+	return codingStandIns({ address, viewport: DESKTOP, inPi }, context);
+}
+
+/** Pi's own lines in order: each item's id, the older fold as "older". */
+const linesAtPi = () =>
+	[
+		...document.querySelectorAll<HTMLElement>(
+			`[data-coding-level='${PI}'] :is([data-coding-item], [data-coding-older])`,
+		),
+	]
+		.filter((e) => e.parentElement?.closest<HTMLElement>("[data-coding-level]")?.dataset.codingLevel === PI)
+		.map((e) => e.dataset.codingItem ?? "older");
+
+/** Pi's older fold, once it stands `open`. */
+const olderFold = (open: boolean) =>
+	present(`[data-coding-level='${PI}'] [data-coding-older='2'][aria-expanded='${open}']`);
+
+// Armin, 2026-12-15: "N older" opened once and could never fold again, unlike the Archive below it.
+describe("a level's older sessions", () => {
+	it("fold behind a line after the newest five, which opens them below it and folds them again (desktop)", async () => {
+		page = await withOlder(at([PI, NEWER[0]!]));
+		const [s1, s2, s3, s4, s5, s6] = NEWER;
+		await olderFold(false);
+		assert.equal(document.querySelector("[data-coding-older-name]")?.textContent, "2 older");
+		assert.deepEqual(linesAtPi(), [s1, s2, s3, s4, s5, "older", P3]);
+		await page.user.click(await olderFold(false));
+		await olderFold(true);
+		assert.deepEqual(linesAtPi(), [s1, s2, s3, s4, s5, "older", s6, LOOSE, P3]);
+		// Its name folds too, as a group of things' does.
+		await page.user.click(await present("[data-coding-older-name]"));
+		await olderFold(false);
+		assert.deepEqual(linesAtPi(), [s1, s2, s3, s4, s5, "older", P3]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("open by themselves for a selected older session; a close wins until the selection leaves and comes back (desktop)", async () => {
+		page = await withOlder(at([PI, LOOSE]));
+		await olderFold(true);
+		await present(`[data-coding-item='${LOOSE}']`);
+		await page.user.click(await olderFold(true));
+		await olderFold(false);
+		assert.ok(document.querySelector(`[data-coding-item='${LOOSE}']`) === null, "closed over the selected session");
+		// The selection leaves them: still closed.
+		await page.user.click(await present(`[data-coding-row='${NEWER[0]}']`));
+		await waitFor(() => assert.equal(page!.history.url, at([PI, NEWER[0]!])));
+		await olderFold(false);
+		// Back to Loose ends: the selection moves into them again, and the fold opens by itself.
+		page.back();
+		await waitFor(() => assert.equal(page!.history.url, at([PI, LOOSE])));
+		await olderFold(true);
+		await present(`[data-coding-item='${LOOSE}'] [data-active]`);
 		assert.deepEqual(page.errors, []);
 	});
 });

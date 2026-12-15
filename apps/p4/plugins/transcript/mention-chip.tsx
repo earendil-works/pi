@@ -25,9 +25,10 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { useSessionSide } from "./contract.web.ts";
+import { type MessageMentionProps, useSessionSide } from "./contract.web.ts";
 import styles from "./mention-chip.module.css";
 import { messages } from "./messages.ts";
+import { TranscriptContext } from "./transcript-context.ts";
 
 /** What `MentionChipView` draws: a mention (its type, subject and label), where, and how its expansion went. */
 export type MentionChipViewProps = {
@@ -81,6 +82,20 @@ const ChipsTooltip = memo(function ChipsTooltip({ handle }: { readonly handle: T
 /** The mention types the chips of this list read (`ChipsProvider`'s one read); none outside one, or while loading. */
 export function useMentionTypes(): ChipsShared["types"] {
 	return use(ChipsContext)?.types;
+}
+
+/** `MessageMention`: a mention's chip in the transcript around it (its place: `where`), else its words. */
+export function MessageMentionPart({ type, subject, label }: MessageMentionProps) {
+	const shared = use(TranscriptContext);
+	const where = useMemo<MentionWhere | undefined>(
+		() =>
+			shared === undefined
+				? undefined
+				: { workspace: shared.session, session: shared.session, conversation: shared.conversation },
+		[shared],
+	);
+	if (where === undefined) return <span data-mention-words="">{`@${label}`}</span>;
+	return <MentionChipView label={label} place="transcript" subject={subject} type={type} where={where} />;
 }
 
 /** A mention's chip (see the file's head); inside a `ChipsProvider`, else its words. */

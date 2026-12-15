@@ -41,3 +41,8 @@
 .pending {
 	font-style: italic;
 }
+
+/* A pane kept mounted while another shows (`Pane.keepMounted`): not drawn, its view's state kept. */
+.kept {
+	display: none;
+}

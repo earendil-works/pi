@@ -36,6 +36,7 @@ function entry<P>(view: string, nests = true): HostedEntry<P> {
 		route: undefined,
 		area: "main",
 		nests,
+		keepMounted: false,
 	};
 }
 

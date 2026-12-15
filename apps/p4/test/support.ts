@@ -31,7 +31,15 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids, type ServerError } from "@earendil-works/p4/v1/testing";
-import { DEFAULT_PI, inOneDirectory, type PiDirs, piDirsOn, pisDirsOn, XDG_VARIABLES } from "../src/files.ts";
+import {
+	DEFAULT_PI,
+	type FileKind,
+	inOneDirectory,
+	type PiDirs,
+	piDirsOn,
+	pisDirsOn,
+	XDG_VARIABLES,
+} from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
 import { SERVER_MODULE, type ServerEnd, startServer } from "../src/server.ts";
@@ -62,7 +70,7 @@ export function piDirsIn(home: string, name = DEFAULT_PI): PiDirs {
 }
 
 /** The folders the Pis of a temporary home `home` keep their files in on this platform. */
-export function pisDirsIn(home: string): PiDirs {
+export function pisDirsIn(home: string): Readonly<Record<FileKind, string>> {
 	return pisDirsOn(process.platform, {}, home);
 }
 

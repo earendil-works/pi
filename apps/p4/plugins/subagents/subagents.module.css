@@ -266,6 +266,8 @@ span.cardName {
 .refused {
 	color: var(--semantic-color-text-negative);
 	font: var(--semantic-typography-ui-secondary);
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 @media (width < 48rem) {

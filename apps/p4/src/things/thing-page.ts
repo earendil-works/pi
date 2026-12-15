@@ -69,8 +69,9 @@ export type ThingSettingsProps<
 
 /**
  * One way to look at things of a kind: its id, its title under "Open with", where it sits, its component, the state
- * members it reads (`read`: its hold follows them from the first answer, its `held.data` has their values) and the
- * shape of its piece of the address (none: no segments).
+ * members it reads (`read`: its hold follows them from the first answer, its `held.data` has their values), the
+ * shape of its piece of the address (none: no segments) and whether a pane grid keeps it mounted while hidden
+ * (`keepMounted`).
  */
 export type ThingView<
 	K extends AnyKind = AnyKind,
@@ -85,6 +86,12 @@ export type ThingView<
 	readonly route?: RouteShape<P>;
 	/** The state members the view reads; none, `held.data` is empty. */
 	readonly read?: R;
+	/**
+	 * Kept mounted, hidden, while its pane is open and another pane shows (for a view whose state lives only in the
+	 * page, an HTML page's frame); it costs what the view costs while hidden. Left out, its pane unmounts it when another
+	 * shows.
+	 */
+	readonly keepMounted?: boolean;
 };
 
 /** A kind's view as `thingPage` takes it before its types are checked against its component (`ThingViews`). */

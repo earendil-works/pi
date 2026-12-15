@@ -1702,7 +1702,15 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no Restart without a supervisor",
 	},
 	{
-		rule: "a thing's title row and its Settings face below it meet in one scope: its Rename row starts the title's edit",
+		rule: "× on a page's Settings path goes back to its view, leaving no entry naming the face (in a browser)",
+		file: `${C}/target-title.tsx`,
+		find: "onClick={() => links.replace(target, DEFAULT)}",
+		replace: "onClick={() => links.open(target, DEFAULT)}",
+		tests: [`${C}/test/target-title.test.ts`],
+		fails: "back at the view's entry",
+	},
+	{
+		rule: "a thing's title in the title bar and its Settings face below it meet in one scope: its Rename row starts the title's edit",
 		file: `${C}/frame.tsx`,
 		find: "return <ThingTitleScope.Provider value={useThingTitleScope()}>{children}</ThingTitleScope.Provider>;",
 		replace: "return children;",

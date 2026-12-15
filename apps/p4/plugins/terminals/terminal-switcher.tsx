@@ -22,21 +22,18 @@ import { useTitles, useUnseen } from "./pane-screens.ts";
 import type { ListAnswers, TerminalListProps } from "./terminal-list.tsx";
 import { TerminalMarkIcon, UnseenMarker, useTerminalNames } from "./terminal-mark.tsx";
 
+/** What the switcher shows: the list's, with a terminal shown (a pane with none shows no switcher). */
+type SwitcherProps = TerminalListProps & { readonly shown: TerminalRow };
+
 /** The switcher (see the file's head): its answers read from the screens, drawn by the memo `SwitcherView`. */
-export function Switcher(props: TerminalListProps) {
+export function Switcher(props: SwitcherProps) {
 	const names = useTerminalNames(props.rows, useTitles());
 	const unseen = useUnseen(props.rows, props.shown.terminal);
 	return <SwitcherView {...props} names={names} unseen={unseen} />;
 }
 
 /** The switcher's trigger and menu (see the file's head). */
-const SwitcherView = memo(function SwitcherView({
-	controls,
-	rows,
-	shown,
-	names,
-	unseen,
-}: TerminalListProps & ListAnswers) {
+const SwitcherView = memo(function SwitcherView({ controls, rows, shown, names, unseen }: SwitcherProps & ListAnswers) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	return (

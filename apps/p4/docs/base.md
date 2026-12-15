@@ -48,19 +48,25 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 
 - **A Pi's directories** (`files.ts`): config (`pi.json`, the owner's plugin root), data (stores, sign-ins, sockets:
   `ServerRuntime.dataDir`), state (the log: `stateDir`), cache (`cacheDir`), each where the platform puts that kind
-  (`piDirsOn`: Apple's folders on macOS, `pi/pis/<name>` in the XDG base directories elsewhere), or one directory with
-  `--dir`. The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
+  (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
+  in `pi/pis/<name>`), or one directory with `--dir`, and its plugin roots, resolved once (`PiDirs.plugins`): its
+  config's, then the family folder's (`pi/plugins`); `--dir` its own alone. The server's roots are them in order after
+  the built-ins, so a plugin of one name loads from the Pi's own (Chord's discovery takes the first root's and
+  reports the other as a problem).
+  The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
   `docs/platform-paths.json` pins `piDirsOn` (`test/files.test.ts`). On macOS no variable is read: the Mac app,
   started from Finder, would not see them. The supervisor's server opens the real paths the command resolved
-  (`P4_PI_DIRS`), also after a crash. Pis of the earlier layout (`~/.pi/p4/<name>`) are moved by hand (README).
+  (`P4_PI_DIRS`), also after a crash. A Pi in `~/.pi/p4/<name>` is moved into this layout by hand (README).
 - **Private directories:** every open makes each 0700 (files 0600) and refuses the home directory, a root, another
   user's, a parent others may change, and for the data directory a path too long for its sockets even through a short
-  link (`checkSocketPaths`). The config directory and its plugin root hold code the server runs: one other users may
+  link (`checkSocketPaths`). The plugin roots and the folders holding them (the config directory, the family folder)
+  hold code the server runs: they are checked first, changing nothing (`checkPluginRoot`), and one other users may
   write to is refused (the owner checks it); its group writing is allowed, as for the parent (a umask of 002 makes a
-  cloned plugin root 0775). In a cache directory others may write to, p4's own entry (`node/`) is removed, nothing
-  else (with `--dir` it is `<dir>/cache`, a name the owner may use). Data and state are
-  declared hidden from agents by the environments plugin (`MachineHost.hidden`); the config is not, so an agent can
-  work on the owner's plugins (with `--dir` the config is in the data directory, so hidden too).
+  cloned plugin root 0775); a plugin root the server makes is 0700, whatever the umask. In a cache directory others
+  may write to, p4's own entry (`node/`) is removed, nothing else (with `--dir` it is `<dir>/cache`, a name the owner
+  may use). Data and state are declared hidden from agents by the environments plugin (`MachineHost.hidden`); the
+  config is not, so an agent can work on the owner's plugins (with `--dir` the config is in the data directory, so
+  hidden too).
 - **`server.sock` is taken first:** it is the lock (a second server on the directory fails) and the channel, one JSON
   request and answer. `{ kind: "status" }` answers `ServerStatus` (pid, workers' pids, port, version, `startedAt`);
   `{ kind: "command", name, args? }` runs that entry of `ServerCommands`, `args` the command line's (JSON, which the
@@ -199,7 +205,7 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
 
 **A hung recording never holds an apply for good** (`BASE_RECORD_MS` in `src/base-code.ts`, 3 minutes; on an idle
-machine each recording takes about 0.4 s, the gates' worst was 50 s): a Node base's scan past it has its base child
+machine each recording takes about 0.4 s, the worst in the gates 50 s): a Node base's scan past it has its base child
 killed and is answered "base not compared: server: the scan took longer than 180 s", tried again at the next apply. The
 page's build is the web surface's own, its one build: p4 never ends it. Past its deadline every apply stops waiting for
 it (the deadline counts once) and answers "base not compared: web: ..."; the scans start then, and the page's step
@@ -243,7 +249,7 @@ web surface, which tells no one when, so that first apply waits a full deadline 
 - **Not exported:** `withoutAbortSignal` (work that outlives its caller runs under its object's own context, as
   `self.onLive`'s) and `pluginFile`, which Chord binds to each plugin's folder through the facet's loader, so no `/v1`
   module can pass it on: a facet imports it from `@earendil-works/chord/plugins` itself, the one Chord import a facet
-  has (plugins.md §1; awaiting Mario's yes); no `terminal` facet kind.
+  has (plugins.md §1; awaiting approval); no `terminal` facet kind.
 
 ## The test harness
 
@@ -323,8 +329,8 @@ self.contribute(WorkerRunnerWraps, (inner): WorkerRunner => ({
 }));
 ```
 
-**A closure that outlives its call keeps its scope:** V8 keeps one context per scope, so every open link kept its
-request (headers, cookie).
+**A closure that outlives its call keeps its scope:** V8 keeps one context per scope, so every open link would keep
+its request (headers, cookie).
 
 ```ts
 // wrong: inside linkOpened(table, request, close)
@@ -336,8 +342,8 @@ return ends.length === 0 ? undefined : disposerOf(ends);
 **Revoking a device with `host.revoke`** ends shared objects on every device. Delete the sign-in's row, then
 `runtime.value.closeLinks(signIn)`.
 
-**A persisted state with a random `initial`:** initial values are never stored, so every start made a new key and
-signed every browser out. Use an empty initial value and write a generated one once; a restart test pins it.
+**A persisted state with a random `initial`:** initial values are never stored, so every start would make a new key
+and sign every browser out. Use an empty initial value and write a generated one once; a restart test pins it.
 
 **Holding right after an apply that reloads the runner plugin:** the next runner comes only after the old one closed.
 
@@ -349,9 +355,9 @@ await until(await t.host.registry(WorkerRunners, ctx), (runner) => runner !== un
 **A dependency that imports by a computed path** works from source and fails in a release: the bundle has only its
 chunks next to the importing module. pi-ai loads its OAuth flows (a sign-in, and every request's auth of an OAuth
 credential) and Bedrock's request code that way unless a host registers literal imports;
-`src/api/v1/shared/providers.ts` registers both beside `loadProvider`, on every host that loads a provider. The signed
-nightly's sign-ins failed with `Cannot find module …/dist/chunks/anthropic.js`; the release test loads both on the
-server and a worker.
+`src/api/v1/shared/providers.ts` registers both beside `loadProvider`, on every host that loads a provider. Without
+them a signed nightly's sign-ins fail with `Cannot find module …/dist/chunks/anthropic.js`; the release test loads
+both on the server and a worker.
 
 ```ts
 // wrong: a module p4 bundles, loading by a path built at runtime
@@ -361,9 +367,9 @@ registerLazyOAuthFlows();
 registerLazyBedrockProvider();
 ```
 
-**Linux-only facts:** p4 failed on an Android phone whose kernel lacks `/proc/<pid>/task/<pid>/children` and which
-refused a hard link. A process says its state over IPC or a marker file; a private file is written with
-`writePrivate` (temporary, synced, renamed).
+**Linux-only facts:** relying on them makes p4 fail on an Android phone whose kernel lacks
+`/proc/<pid>/task/<pid>/children` and which refuses hard links. A process says its state over IPC or a marker file;
+a private file is written with `writePrivate` (temporary, synced, renamed).
 
 ## Reference code
 
@@ -389,8 +395,8 @@ Under `apps/p4/`:
 
 ## Don't copy
 
-- `src/api/v1/testing/test-server.ts` (`serverStubs`) and `test/topology.ts` (`topology`) build the server's runtime value
-  `src/server.ts` builds: the same lines three times. A worker's is `workerRuntime` (`src/worker.ts`).
+- `src/api/v1/testing/test-server.ts` (`serverStubs`) and `test/topology.ts` (`topology`) build the server's runtime
+  value `src/server.ts` builds: the same lines three times. A worker's is `workerRuntime` (`src/worker.ts`).
 - `src/route-recovery.ts` (`Unsettled`): five booleans where a tagged state belongs.
 - `src/server.ts` `startServer` (230 lines): a map of the start, not a model of function size.
 - `src/api/v1/shared/providers.ts`: the one sanctioned dynamic import in server and worker code (memory, measured). The
@@ -409,7 +415,8 @@ Under `apps/p4/`:
   access list p4 sets and checks is later work. The processes remain: a stop that has to kill
   ends each process at once (any signal is `TerminateProcess`; a negative pid ends its leader alone), the supervisor's
   stop of its server is no clean close, and detached workers outlive a crashed server until their link drops:
-  [ERNDL-1059 Platform hardening of the command channel: Windows named pipes, the takeover guard](https://linear.app/earendil/issue/ERNDL-1059).
+  [ERNDL-1059 Platform hardening of the command channel: Windows named pipes, the takeover
+  guard](https://linear.app/earendil/issue/ERNDL-1059).
 
 ## Where to read next
 

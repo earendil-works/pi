@@ -221,8 +221,9 @@ export const Composer = transcriptWeb.component<ComposerProps>("composer");
 
 /**
  * Who sent a message that is not the reader's: a person (`name` `undefined` for one a transcript doesn't know: another
- * plugin's message without a renderer), a subagent with what its message is, or another agent (another session's agent
- * by its session's name; the session's own, which a transcript names no further: a `pi.user` input is Durable's own).
+ * plugin's message without a renderer), a subagent with what its message is, another agent (another session's agent
+ * by its session's name; the session's own, which a transcript names no further: a `pi.user` input is Durable's own),
+ * or a plugin's code speaking for no person (a webhook's news), by the name it signs with.
  */
 export type MessageSender =
 	| { readonly kind: "person"; readonly name: string | undefined }
@@ -238,7 +239,8 @@ export type MessageSender =
 			 */
 			readonly outcome?: "answered" | "failed" | "stopped";
 	  }
-	| { readonly kind: "agent"; readonly title: string | undefined };
+	| { readonly kind: "agent"; readonly title: string | undefined }
+	| { readonly kind: "plugin"; readonly name: string };
 
 /** What `SenderLine` is placed with, in a `Message.Bubble` before its pictures and text. */
 export type SenderLineProps = { readonly sender: MessageSender };
@@ -260,6 +262,20 @@ export type PathChipProps = { readonly path: string; readonly label?: string };
  * tool's).
  */
 export const PathChip = transcriptWeb.component<PathChipProps>("path-chip");
+
+/** What `MessageMention` is placed with: a mention's type, its subject (checked against the type's schema) and label. */
+export type MessageMentionProps = {
+	readonly type: MentionTypeName;
+	readonly subject: JsonValue;
+	readonly label: string;
+};
+
+/**
+ * A mention drawn as a message's words draw it (section 18): the chip of its type, opening what it names as a sent
+ * message's chip does, inside a transcript; its words (`@<label>`) outside one, and for a type the page doesn't have or
+ * a subject its schema refuses. An entry renderer names a thing or a file with it (an HTML page's send names its page).
+ */
+export const MessageMention = transcriptWeb.component<MessageMentionProps>("message-mention");
 
 /** What an entry renderer gets: the entry, its data typed by its entry kind, and where it is. */
 export type EntryRendererProps<D extends JsonValue> = {

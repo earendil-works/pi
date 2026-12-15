@@ -4,6 +4,7 @@ import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { serveAgentTools } from "./agent-tools.ts";
 import { onlyContribution, pluginsByName, runSettings } from "./compose.ts";
 import { HarnessPlugins, HarnessSettings, HeldThings, SessionHarness, SessionSettings } from "./contract.worker.ts";
+import { serveInputs } from "./inputs.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { harnessRuntime } from "./runtime.ts";
 import { serveThingParts } from "./thing-parts.ts";
@@ -18,4 +19,5 @@ export default defineFacet((host) => {
 	contribute(host, harnessPlugin.id("runtime"), harnessRuntime);
 	serveThingParts(host);
 	serveAgentTools(host);
+	serveInputs(host);
 });

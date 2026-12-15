@@ -18,21 +18,31 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { InputAuthor } from "@earendil-works/p4/v1/harness";
-import { type ModelId, ModelProviderV4, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import {
+	type ModelId,
+	ModelProviderV2,
+	ModelProviderV3,
+	ModelProviderV4,
+	type ProviderTypeId,
+} from "@earendil-works/p4/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /**
  * A model provider kind (the model provider interface's: the providers plugin lists its model, so a session's agents
  * choose it as they choose any) whose one model, `m1`, answers only once its run is aborted (a run a test stops) or the
- * probe lets it (`letAnswer`).
+ * probe lets it (`letAnswer`). Its versions implement `ModelProviderV2` to `ModelProviderV4` in turn, so every holder
+ * binds it at the version it holds (the providers plugin's model list holds version 2, a session's worker version 4).
  */
-export const ProbeProvider = transcriptProbePlugin.thing("provider", {
-	implements: ModelProviderV4,
-	version: 1,
-	make: { atLeast: editor, for: "people" },
-	ticks: {},
-	input: obj({}),
-});
+export const ProbeProvider = transcriptProbePlugin
+	.thing("provider", {
+		implements: ModelProviderV2,
+		version: 1,
+		make: { atLeast: editor, for: "people" },
+		ticks: {},
+		input: obj({}),
+	})
+	.evolve((e) => e, { implements: ModelProviderV3 })
+	.evolve((e) => e, { implements: ModelProviderV4 });
 
 /** The pi-ai provider id of its model (the probe's own). */
 export const PROBE_PROVIDER = "probe" as ProviderTypeId;
@@ -104,6 +114,11 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 * message, or `queued` as a follow-up input placed as that kind.
 		 */
 		foreign: method(obj({ text: str(), queued: bool() })),
+		/**
+		 * A drawn input by `from` (the harness's `inputDraft` with the probe note's kind, its data `{ from: note, text }`),
+		 * saying `text`: appended, or `queued` as a follow-up.
+		 */
+		drawn: method(obj({ from: InputAuthor, note: str(), text: str(), queued: bool() })),
 		/**
 		 * Starts a compaction (its status in `pi.live.compactions`), or ends it: its entry appended and its status gone
 		 * in one commit, as a compaction its generation owns ends.

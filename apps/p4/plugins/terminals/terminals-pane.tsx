@@ -1,4 +1,5 @@
-// The Terminals pane, a side entry of a session view: the shown terminal live, beside the session's terminals.
+// The Terminals pane, a side entry of a session view: the shown terminal live, beside the session's terminals. With
+// none, the empty state takes the terminal's place and the list and footer stay, so the pane keeps its layout.
 // Opening and switching are steps, so Back returns to the terminal shown before. A screen update renders only the parts
 // whose answer it changed (`pane-screens.ts`): the pane takes only what stays while screens change (the list, the
 // calls), and its parts are memo components with stable props.
@@ -27,7 +28,7 @@ import styles from "./pane.module.css";
 import { PANE_READ, type PaneTerminals, usePaneControls } from "./pane-controls.ts";
 import { PaneScreensProvider } from "./pane-screens.ts";
 import { useSessionWhere } from "./session-location.ts";
-import { TerminalFooter } from "./terminal-footer.tsx";
+import { OpensFooter, TerminalFooter } from "./terminal-footer.tsx";
 import { TerminalList } from "./terminal-list.tsx";
 import { Switcher } from "./terminal-switcher.tsx";
 import { TerminalView } from "./terminal-view.tsx";
@@ -118,12 +119,11 @@ const Pane = memo(function Pane({
 		machines,
 	});
 	const connection = useViewConnection();
-	const listed = shown === undefined ? undefined : { controls, rows, shown };
 	// The terminal a Kill found busy, as the list has it now: the question goes with it.
 	const asked = busy === undefined ? undefined : rows.find((row) => row.terminal === busy.terminal);
 	return (
 		<section className={styles.pane} data-narrow={narrow ? "" : undefined} data-terminals-pane="">
-			{narrow && listed !== undefined ? <Switcher {...listed} /> : null}
+			{narrow && shown !== undefined ? <Switcher controls={controls} rows={rows} shown={shown} /> : null}
 			<div className={styles.work}>
 				<div className={styles.main}>
 					<ErrorLine text={error} />
@@ -145,9 +145,13 @@ const Pane = memo(function Pane({
 						)}
 					</div>
 				</div>
-				{!narrow && listed !== undefined ? <TerminalList {...listed} /> : null}
+				{narrow ? null : <TerminalList controls={controls} rows={rows} shown={shown} />}
 			</div>
-			{shown === undefined ? null : <TerminalFooter connection={connection} controls={controls} row={shown} />}
+			{shown === undefined ? (
+				<OpensFooter controls={controls} />
+			) : (
+				<TerminalFooter connection={connection} controls={controls} row={shown} />
+			)}
 			{busy === undefined || asked === undefined ? null : (
 				<ConfirmSheet
 					act={t("killAct")}

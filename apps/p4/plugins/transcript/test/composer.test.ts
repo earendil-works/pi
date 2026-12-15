@@ -616,6 +616,13 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await b.evaluate(`document.querySelector("${state} button") === null`), true, "no ×");
 				assert.equal(
 					await b.evaluate(
+						`getComputedStyle([...document.querySelectorAll("${state} *")].find((e) => e.childElementCount === 0 && e.textContent.startsWith("No models"))).userSelect`,
+					),
+					"text",
+					"its words select",
+				);
+				assert.equal(
+					await b.evaluate(
 						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent`,
 					),
 					"Choose a model",

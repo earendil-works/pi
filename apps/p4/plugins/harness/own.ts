@@ -35,6 +35,12 @@ export function senderText(author: InputAuthor): string {
 				["conversation", author.conversation],
 				["name", author.name],
 			]);
+		case "plugin":
+			return block([
+				["kind", "plugin"],
+				["plugin", author.plugin],
+				["name", author.name],
+			]);
 	}
 }
 

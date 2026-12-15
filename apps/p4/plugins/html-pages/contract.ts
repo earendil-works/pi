@@ -1,23 +1,32 @@
 // The page kind (`pi.html-pages.page`, `@earendil-works/p4/v1/html-pages`): an HTML page, every version kept.
 // A page has no state shared between its viewers: what several people use at once is a plugin's kind with a view of
-// its own. Data only: every facet imports it.
+// its own. Whoever may write a page sees who has it open (one row per open frame) and runs code in one of those frames;
+// a frame sends a value to the main agent of the session the page lives in (`pi.send`), by the person who has it
+// open. Data only: every facet imports it.
 
 import {
 	arr,
 	bool,
 	Caller,
+	described,
 	EpochMs,
 	editor,
 	type IdOf,
 	int,
+	lit,
 	method,
+	nul,
 	obj,
 	oneOf,
 	opt,
 	participant,
+	Server,
 	type Static,
 	str,
+	union,
+	unknown,
 	viewer,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { htmlPagesPlugin } from "./plugin.ts";
@@ -123,7 +132,7 @@ export const PageView = htmlPagesPlugin.view("page");
  * HTML the Pi's page put into itself would run on the Pi's origin, with the person's sign-in, which is what the sandbox
  * keeps a page from.
  */
-export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
+export const HtmlPagesKindV1 = htmlPagesPlugin.thing("page", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
@@ -166,6 +175,145 @@ export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
 	/** The first version. */
 	input: obj({ html: PageHtml }),
 });
+
+/** One open frame of a page: an id its view mints for each version it loads, never reused. */
+export const ViewerId = str({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" });
+
+/**
+ * One open frame of a page as `viewers` lists it: its id, who has it open (a person's `name` as signed in), the version
+ * it shows, its size in CSS pixels, whether its tab is in front, and since when it is open.
+ */
+export const PageViewerRow = obj({
+	viewer: described(ViewerId, "The open frame: what run takes as `viewer`."),
+	by: described(Caller, "Who has it open."),
+	name: described(str(), "Their name as signed in."),
+	version: described(PageVersion, "The version the frame shows."),
+	width: described(int({ min: 0 }), "The frame's width in CSS pixels."),
+	height: described(int({ min: 0 }), "The frame's height in CSS pixels."),
+	visible: described(bool(), "Whether its tab is in front now: a tab behind may not answer run in time."),
+	since: described(EpochMs, "When the frame opened."),
+});
+
+/** One open frame of a page (see `PageViewerRow`). */
+export type PageViewerRow = Static<typeof PageViewerRow>;
+
+/** The longest code `run` takes, in UTF-16 code units. */
+export const RUN_CODE_MAX = 256 * 1024;
+
+/** The longest answer a frame gives to `run`, as JSON text: a screenshot as a data URL fits. */
+export const RUN_VALUE_MAX = 1024 * 1024;
+
+/** How long `run` waits for a frame's answer when the caller names no time, and the longest it may name. */
+export const RUN_WAIT_MS = 10_000;
+export const RUN_WAIT_MAX_MS = 60_000;
+
+/** The code `run` runs: the body of an async function. */
+export const RunCode = described(
+	str({ min: 1, max: RUN_CODE_MAX }),
+	"The body of an async function, run in the page: `return` gives the answer's value (through JSON).",
+);
+
+/** How long `run` waits for the frame's answer, in milliseconds. */
+export const RunWait = described(
+	int({ min: 100, max: RUN_WAIT_MAX_MS }),
+	`How long to wait for the frame's answer, in milliseconds (default ${RUN_WAIT_MS}, at most ${RUN_WAIT_MAX_MS}).`,
+);
+
+/** What `run` takes: the frame, the body of an async function to run in it, and how long to wait for its answer. */
+export const RunArgs = obj({
+	viewer: described(ViewerId, "The open frame to run it in: a row's `viewer` from viewers."),
+	code: RunCode,
+	waitMs: opt(RunWait),
+});
+
+/** What `run` answers: the value the code returned (as JSON gives it back), or what it threw. */
+export const RunAnswer = union([
+	obj({ ok: lit(true), value: described(unknown(), "What the code returned, through JSON.") }),
+	obj({ ok: lit(false), error: described(str(), "What it threw, or why the frame didn't answer.") }),
+]);
+
+/** What `run` answers (see `RunAnswer`). */
+export type RunAnswer = Static<typeof RunAnswer>;
+
+/** Code a frame is asked to run: the ask's id and the code. */
+export const PageAsk = obj({ id: str({ min: 1, max: 64 }), code: str({ max: RUN_CODE_MAX }) });
+
+/** Code a frame is asked to run (see `PageAsk`). */
+export type PageAsk = Static<typeof PageAsk>;
+
+/** What a frame answers to an ask: its JSON text, or the error's text. */
+export const PageAskAnswer = obj({
+	id: str({ min: 1, max: 64 }),
+	ok: bool(),
+	json: opt(str({ max: RUN_VALUE_MAX })),
+	error: opt(str({ max: PAGE_ERROR_MAX })),
+});
+
+/** What a frame answers to an ask (see `PageAskAnswer`). */
+export type PageAskAnswer = Static<typeof PageAskAnswer>;
+
+/** A frame's size in CSS pixels and whether its tab is in front. */
+export const PageSeen = obj({ width: int({ min: 0 }), height: int({ min: 0 }), visible: bool() });
+
+/** A frame's size and whether its tab is in front (see `PageSeen`). */
+export type PageSeen = Static<typeof PageSeen>;
+
+/** The longest value `pi.send` sends, as JSON text. */
+export const SEND_MAX = 64 * 1024;
+
+/**
+ * What a frame sends to the agent of the session the page lives in (`pi.send`): the version it shows, the value as JSON
+ * text, and an id the frame chose (a retried send with the same id is taken once).
+ */
+export const SendArgs = obj({
+	version: PageVersion,
+	json: str({ min: 1, max: SEND_MAX }),
+	requestId: str({ min: 1, max: 200 }),
+});
+
+/**
+ * What a page's frame sent (`pi.send`), as the transcript draws it: the page, its name then and the version the frame
+ * showed, and the value as JSON text. Placed as an input by the person who sent it (the harness keeps the author
+ * beside it); the main agent reads it as their message. A changed shape is a new entry kind.
+ */
+export type PageSendData = {
+	readonly page: string;
+	readonly name: string;
+	readonly version: number;
+	readonly json: string;
+};
+
+/** A page's send in a session's transcript (see `PageSendData`). */
+export const PageSend = htmlPagesPlugin.entry<PageSendData>("send");
+
+/**
+ * One open frame of a page, on the server: each frame its view loads holds one, with an id of its own, while it is
+ * open, and that hold is what `viewers` lists (Chord's presence: a closed tab or a dropped link takes it out). It
+ * carries the code `run` asks it to run (`asks`), and takes the frame's size (`seen`) and its answers (`answer`).
+ * Admitted for a person who may read the page.
+ */
+export const PageViewer = htmlPagesPlugin.remote("viewer", {
+	version: 1,
+	params: { workspace: WorkspaceId, page: str(), version: PageVersion, viewer: ViewerId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { asks: arr(PageAsk) },
+	methods: { seen: method(PageSeen), answer: method(PageAskAnswer) },
+});
+
+/**
+ * Version 2: who has a page open now (`viewers`, Write) and code run in one of their frames (`run`, Write: whoever may
+ * write the page runs code in every frame of it anyway); a frame sends a value to the agent of the session the page
+ * lives in (`send`, Read).
+ */
+export const HtmlPagesKind = HtmlPagesKindV1.evolve((e) =>
+	e
+		.addState("viewers", arr(PageViewerRow))
+		.addMethod("run", RunArgs, RunAnswer)
+		.addMethod("send", SendArgs, nul())
+		.changeTick("read", { gives: ["newest", "errors", "frame", "report", "send"] })
+		.changeTick("write", { gives: ["read", "writeVersion", "edit", "viewers", "run"] }),
+);
 
 /** A page's id: a thing of `HtmlPagesKind`. */
 export type PageId = IdOf<typeof HtmlPagesKind>;

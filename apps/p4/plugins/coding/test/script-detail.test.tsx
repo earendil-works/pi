@@ -16,9 +16,9 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
-import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "./coding-stand-ins.tsx";
 
 /** A script's nested call as code mode's result lists it: its tool, its arguments' text, how it ended, its time. */
 type Listed = {

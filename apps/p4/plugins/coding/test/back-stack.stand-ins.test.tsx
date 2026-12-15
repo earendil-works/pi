@@ -17,13 +17,13 @@ import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { waitFor } from "@testing-library/dom";
+import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import { CodingApp } from "../contract.ts";
-import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "./coding-stand-ins.tsx";
 
 let page: PageStandIns | undefined;
 

@@ -1,18 +1,35 @@
-// A version of a page in its sandboxed frame, as the view and the transcript's cards draw it.
+// A version of a page in its sandboxed frame, as the page view draws it.
 // The one-time address is asked again for each version shown; a refused one shows its words, never another version's
 // frame. The bridge's messages are taken from that frame alone and are untrusted: each field is checked. Each reported
 // text goes once per frame, in batches.
+//
+// Each loaded frame holds a `PageViewer` of its own while it is open (a new viewer id per load): that hold is what the
+// agents' `viewers` lists. The frame's size and whether its tab is in front go to it; the code it is asked to run goes
+// into the frame once the bridge listens, and the bridge's answers go back. A value the page sends (`pi.send`) goes
+// to the page's `send`, and the bridge is told whether it was delivered.
 
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { reportError } from "@earendil-works/p4/v1";
-import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { type Access, ErrorLine, useAction, useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { type HtmlPagesKind, PAGE_ERROR_MAX, PAGE_ERRORS_MAX, type PageReport } from "./contract.ts";
+import {
+	type HtmlPagesKind,
+	PAGE_ERROR_MAX,
+	PAGE_ERRORS_MAX,
+	type PageId,
+	type PageReport,
+	PageViewer,
+	RUN_VALUE_MAX,
+	SEND_MAX,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
-import { BRIDGE_CHANNEL } from "./own.ts";
+import { BRIDGE_CHANNEL, type ViewMessage } from "./own.ts";
 import styles from "./pages.module.css";
 
 /** What a framed page gets: the page's Read, the version to show, and where its height goes. */
 export type PageFrameProps = {
+	readonly workspace: WorkspaceId;
+	readonly page: PageId;
 	readonly read: Access<typeof HtmlPagesKind.contract, "read">;
 	readonly version: number;
 	/** The content's height in CSS pixels, each time it changes (a card sizes itself by it). */
@@ -38,7 +55,7 @@ type Loaded = {
  * Version `version` of a page in its sandboxed frame: nothing while its address is asked, its words where the address
  * was refused (never another version's frame under this version's label).
  */
-export function PageFrame({ read, version, onHeight, className }: PageFrameProps) {
+export function PageFrame({ workspace, page, read, version, onHeight, className }: PageFrameProps) {
 	const { t } = useMessages(messages);
 	const frame = useRef<HTMLIFrameElement>(null);
 	const [loaded, setLoaded] = useState<Loaded>();
@@ -62,6 +79,72 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 	// The answer to the request asked now; an earlier request's, also for this same version, stays undrawn.
 	const answer = loaded?.request === request ? loaded.answer : undefined;
 	const url = answer?.kind === "url" ? answer.url : undefined;
+	// This load's own viewer: a new id for each address loaded.
+	const viewer = useMemo(() => (url === undefined ? undefined : newViewerId()), [url]);
+	const viewerHold = useHeld(
+		PageViewer,
+		viewer === undefined ? undefined : { workspace, page, version, viewer },
+		VIEWER_READ,
+	);
+	const viewerHeld = viewerHold.kind === "ready" ? viewerHold.held : undefined;
+	const viewerAction = useAction(viewerHeld);
+	const viewerRun = useEffectEvent(viewerAction.overlap);
+	// Whether the bridge of the frame loaded now listens: asks wait for it.
+	const [listening, setListening] = useState<string>();
+	const post = (message: ViewMessage) => frame.current?.contentWindow?.postMessage(message, "*");
+	// The asks posted into the frame loaded now, each once.
+	const posted = useRef<{ url: string | undefined; ids: Set<string> }>({ url: undefined, ids: new Set() });
+	useEffect(() => {
+		if (viewerHeld === undefined || listening !== url) return;
+		if (posted.current.url !== url) posted.current = { url, ids: new Set() };
+		const { ids } = posted.current;
+		for (const { id, code } of viewerHeld.data.asks) {
+			if (ids.has(id)) continue;
+			ids.add(id);
+			post({ channel: BRIDGE_CHANNEL, kind: "run", id, code });
+		}
+	});
+	// The frame's size and whether its tab is in front, told to its viewer whenever either changes.
+	const tell = useEffectEvent(() => {
+		const element = frame.current;
+		if (viewerHeld === undefined || element === null) return;
+		const seen = {
+			width: Math.round(element.clientWidth),
+			height: Math.round(element.clientHeight),
+			// In front: its tab, and its pane (a kept pane hidden behind another is no frame anyone sees).
+			visible: document.visibilityState === "visible" && element.checkVisibility(),
+		};
+		void viewerRun((ctx) => viewerHeld.plain.seen(seen, ctx));
+	});
+	useEffect(() => {
+		const element = frame.current;
+		if (viewerHeld === undefined || element === null) return;
+		tell();
+		const observer = new ResizeObserver(() => tell());
+		observer.observe(element);
+		const visibility = () => tell();
+		document.addEventListener("visibilitychange", visibility);
+		return () => {
+			observer.disconnect();
+			document.removeEventListener("visibilitychange", visibility);
+		};
+	}, [viewerHeld]);
+	// An answer to an ask goes to the viewer; a send to the page, and back to the bridge whether it was delivered.
+	const answered = useEffectEvent((answer: { id: string; ok: boolean; json?: string; error?: string }) => {
+		if (viewerHeld === undefined) return;
+		void viewerRun((ctx) => viewerHeld.plain.answer(answer, ctx)).then((done) => {
+			if (done.kind === "failed") reportError("html-pages: an answer to run was not delivered", done.error);
+		});
+	});
+	const deliver = useEffectEvent((id: string, json: string) => {
+		void run((ctx) => read.send({ version, json, requestId: id }, ctx)).then((done) => {
+			post(
+				done.kind === "done"
+					? { channel: BRIDGE_CHANNEL, kind: "sent", id, ok: true }
+					: { channel: BRIDGE_CHANNEL, kind: "sent", id, ok: false, error: done.error },
+			);
+		});
+	});
 	// The bridge: messages from this frame's window only, reported for the version it loaded.
 	useEffect(() => {
 		if (url === undefined) return;
@@ -83,6 +166,18 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 			if (message === undefined) return;
 			if (message.kind === "size") {
 				onHeight?.(message.height);
+				return;
+			}
+			if (message.kind === "ready") {
+				setListening(url);
+				return;
+			}
+			if (message.kind === "answer") {
+				answered(message.answer);
+				return;
+			}
+			if (message.kind === "send") {
+				deliver(message.id, message.json);
 				return;
 			}
 			if (sent.has(message.report.text) || sent.size >= PAGE_ERRORS_MAX) return;
@@ -116,7 +211,13 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 /** A message from a framed page as the bridge sends it, or `undefined` for anything else (a trust boundary). */
 function bridgeMessage(
 	data: unknown,
-): { kind: "error"; report: PageReport } | { kind: "size"; height: number } | undefined {
+):
+	| { kind: "error"; report: PageReport }
+	| { kind: "size"; height: number }
+	| { kind: "ready" }
+	| { kind: "answer"; answer: { id: string; ok: boolean; json?: string; error?: string } }
+	| { kind: "send"; id: string; json: string }
+	| undefined {
 	if (typeof data !== "object" || data === null) return undefined;
 	const message = data as Record<string, unknown>;
 	if (message.channel !== BRIDGE_CHANNEL) return undefined;
@@ -127,5 +228,37 @@ function bridgeMessage(
 	if (message.kind === "size" && typeof message.height === "number" && Number.isFinite(message.height)) {
 		return { kind: "size", height: Math.max(0, message.height) };
 	}
+	if (message.kind === "ready") return { kind: "ready" };
+	if (message.kind === "answer" && isId(message.id) && typeof message.ok === "boolean") {
+		if (!message.ok) {
+			const error = typeof message.error === "string" ? message.error.slice(0, PAGE_ERROR_MAX) : "";
+			return { kind: "answer", answer: { id: message.id, ok: false, error } };
+		}
+		if (message.json === undefined) return { kind: "answer", answer: { id: message.id, ok: true } };
+		if (typeof message.json !== "string") return undefined;
+		if (message.json.length > RUN_VALUE_MAX) {
+			const error = `The value is ${message.json.length} characters of JSON; at most ${RUN_VALUE_MAX}`;
+			return { kind: "answer", answer: { id: message.id, ok: false, error } };
+		}
+		return { kind: "answer", answer: { id: message.id, ok: true, json: message.json } };
+	}
+	if (message.kind === "send" && isId(message.id) && typeof message.json === "string" && message.json !== "") {
+		if (message.json.length > SEND_MAX) return undefined;
+		return { kind: "send", id: message.id, json: message.json };
+	}
 	return undefined;
+}
+
+/** What a frame's viewer hold reads: the asks waiting in it. */
+const VIEWER_READ = ["asks"] as const;
+
+/** Whether `value` is an id as the bridge and the server make them: a short string. */
+function isId(value: unknown): value is string {
+	return typeof value === "string" && value !== "" && value.length <= 200;
+}
+
+/** A new viewer id: random, URL-safe. */
+function newViewerId(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

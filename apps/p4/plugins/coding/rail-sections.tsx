@@ -1,20 +1,20 @@
 // The coding plugin's own rail section, Places (target §20, "The rail"): a contribution to `CodingRailSections` like
 // any plugin's. Rows draw through `RailRowView`, so a replaced row look applies here too.
 // The tree is plain recursion: each open level is a component holding what it draws, so a fold unmounts it and lets go
-// of it. The root's Archive is read only while open, as the app's list (its screen the app's, not the history entry's:
-// switching sessions keeps what More loaded and opens no new list); its rows' Restore and Delete go through one hold
-// per distinct place among the loaded rows, shared with the tree.
+// of it. Every fold that is no place's (a level's older sessions, the root's Archive, a level's things) is one
+// `FoldLine`, which toggles. The root's Archive is read only while open, as the app's list (its screen the app's, not
+// the history entry's: switching sessions keeps what More loaded and opens no new list); its rows' Restore and Delete
+// go through one hold per distinct place among the loaded rows, shared with the tree.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
 import type { ArchivedRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ArchiveIcon,
+	CalendarMonthIcon,
 	ConfirmSheet,
 	DeleteIcon,
 	ErrorLine,
-	ExpandLessIcon,
-	ExpandMoreIcon,
 	UnarchiveIcon,
 	useAction,
 	useArchived,
@@ -44,22 +44,24 @@ export function PlacesSection({ root, model }: { readonly root: WorkspaceId; rea
 /** The root's Archive: a fold that opens the archived places and sessions below it in place, read only while open. */
 function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
 	const [open, setOpen] = useState(false);
 	return (
 		<div data-coding-archive={open ? "open" : "folded"}>
-			<button
-				aria-expanded={open}
-				className={styles.plainRow}
-				data-coding-archive-fold=""
-				data-narrow={narrow ? "" : undefined}
-				onClick={() => setOpen(!open)}
-				type="button"
-			>
-				<ArchiveIcon />
-				<span className={styles.name}>{t("archive")}</span>
-				{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-			</button>
+			<SideNavigation.Root>
+				<SideNavigation.List>
+					<SideNavigation.Item>
+						<FoldLine
+							foldData={{ "data-coding-archive-fold": "" }}
+							greyed={false}
+							Icon={ArchiveIcon}
+							nameData={{ "data-coding-archive-name": "" }}
+							onToggle={setOpen}
+							open={open}
+							title={t("archive")}
+						/>
+					</SideNavigation.Item>
+				</SideNavigation.List>
+			</SideNavigation.Root>
 			{open ? <ArchivedRows root={root} /> : null}
 		</div>
 	);
@@ -225,33 +227,32 @@ function LevelOf({ answer, model }: { readonly answer: LevelAnswer<HeldLevel>; r
 /** The rows of a held level (see the file's head): rendered again only for its own level's change. */
 const LevelView = memo(function LevelView({ held, model }: { readonly held: HeldLevel; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
-	const [olderShown, setOlderShown] = useState(false);
 	const level = model.level(held);
 	// One answer for the level: a click elsewhere renders it only when the selection enters or leaves its older ones.
-	const olderSelected = model.state.useSelectedAmong(level.older);
-	const older = olderShown || olderSelected;
+	const [older, setOlder] = useOlderFold(model.state.useSelectedAmong(level.older));
+	const item = (row: RailRow) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />;
 	return (
 		<SideNavigation.Root data-coding-level={level.workspace}>
 			<SideNavigation.List>
-				{/* One list, so a session crossing into or out of the newest few keeps its row (no remount). */}
-				{(older ? [...level.sessions, ...level.older] : level.sessions).map((row) => (
-					<WorkspaceItem key={rowKey(row)} model={model} row={row} />
-				))}
-				{level.older.length === 0 || older ? null : (
-					<SideNavigation.Item>
-						<Button
-							className={styles.foldButton}
-							data-coding-older={level.older.length}
-							hierarchy="tertiary"
-							onClick={() => setOlderShown(true)}
-						>
-							{t("older", level.older.length)}
-						</Button>
-					</SideNavigation.Item>
-				)}
-				{level.places.map((row) => (
-					<WorkspaceItem key={rowKey(row)} model={model} row={row} />
-				))}
+				{/* One array, so a session crossing into or out of the newest few keeps its row (no remount). */}
+				{[
+					...level.sessions.map(item),
+					level.older.length === 0 ? null : (
+						<SideNavigation.Item key={OLDER_FOLD}>
+							<FoldLine
+								foldData={{ "data-coding-older": String(level.older.length) }}
+								greyed={false}
+								Icon={CalendarMonthIcon}
+								nameData={{ "data-coding-older-name": "" }}
+								onToggle={setOlder}
+								open={older}
+								title={t("older", level.older.length)}
+							/>
+						</SideNavigation.Item>
+					),
+					...(older ? level.older.map(item) : []),
+				]}
+				{level.places.map(item)}
 				{model.showThings && held.present ? (
 					<LevelThingRows model={model} path={held.path} workspace={level.workspace} />
 				) : null}
@@ -259,6 +260,25 @@ const LevelView = memo(function LevelView({ held, model }: { readonly held: Held
 		</SideNavigation.Root>
 	);
 });
+
+/** The older fold's key among a level's session items: `~`, which no id holds, so it never meets a row's. */
+const OLDER_FOLD = "~older";
+
+/**
+ * Whether a level's older sessions show, and the person's toggle: their last choice, else whether one of them is
+ * selected. The selection moving into them clears the choice, so the fold opens by itself again; a close after that
+ * wins until the selection leaves and comes back.
+ */
+function useOlderFold(selected: boolean): readonly [boolean, (open: boolean) => void] {
+	const [choice, setChoice] = useState<boolean | undefined>(undefined);
+	const [wasSelected, setWasSelected] = useState(selected);
+	// Adjusted while rendering (React's "state from a previous render"), so the fold opens in the same commit.
+	if (selected !== wasSelected) {
+		setWasSelected(selected);
+		if (selected) setChoice(undefined);
+	}
+	return [choice ?? selected, setChoice];
+}
 
 /** An open level's things (things on): it holds the level's listing and the kinds' data they group by. */
 function LevelThingRows({

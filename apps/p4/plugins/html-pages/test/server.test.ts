@@ -4,17 +4,26 @@
 // and writes nothing; a Participant writes), versions (each write the next number, older ones read whole, the newest
 // followed live), edits (in order, each old text exactly once, else nothing written), and errors (kept for the newest
 // version only, each text once, the first 20; a new version clears them; a report for an older version is dropped; each
-// with who reported it and whether they could write the page), and size (2 MiB of UTF-8, counted in bytes).
+// with who reported it and whether they could write the page), size (2 MiB of UTF-8, counted in bytes), who has a
+// page open (each frame a person who may read it holds, with what it said of itself, gone with its hold), code run in
+// one frame (its answer, its error, no frame, no answer in time), and a send's refusals (not a person, no JSON, a page
+// living in no session).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Reference, until } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	type Reference,
+	until,
+} from "@earendil-works/p4/v1";
 import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { eventually } from "../../../test/until.ts";
-import { HtmlPagesKind, PAGE_BYTES_MAX, PAGE_ERRORS_MAX, type PageId } from "../contract.ts";
+import { HtmlPagesKind, PAGE_BYTES_MAX, PAGE_ERRORS_MAX, type PageId, PageViewer } from "../contract.ts";
 import pagesServer from "../server.ts";
 import { HtmlPagesStore } from "../store.ts";
 
@@ -25,13 +34,13 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PAGES = "pi.html-pages";
 
 /** What Read grants: the tick and the members it gives. */
-const READ = ["errors", "frame", "newest", "read", "report"];
+const READ = ["errors", "frame", "newest", "read", "report", "send"];
 
 /** What Source grants, agents only: the tick and the member it gives. */
 const SOURCE = ["readVersion", "source"];
 
 /** What Write grants: the tick and the members it gives. */
-const WRITE = ["edit", "write", "writeVersion"];
+const WRITE = ["edit", "run", "viewers", "write", "writeVersion"];
 
 /** Version `version` of page `page` (its newest when left out), read from the store: people get no HTML. */
 async function htmlOf(page: PageId, version?: number): Promise<string> {
@@ -246,5 +255,98 @@ describe("errors", () => {
 				["new"],
 			);
 		});
+	});
+});
+
+/** Runs `fn` as `who` with frame `viewer` of page `page` (version 1, seen from Pi) held open, and the page. */
+function withFrame<T>(
+	who: P4Principal,
+	page: PageId,
+	viewer: string,
+	fn: (
+		frame: Reference<typeof PageViewer>,
+		ref: Reference<typeof HtmlPagesKind.contract>,
+		ctx: Ctx<P4Principal>,
+	) => Promise<T>,
+) {
+	return n.host.root(
+		async (ctx) => {
+			const frame = await ctx.get(PageViewer, { workspace: n.pi, page, version: 1, viewer });
+			const ref = await ctx.get(HtmlPagesKind.contract, { workspace: n.pi, thing: page });
+			return fn(frame, ref, ctx);
+		},
+		context,
+		{ principal: who },
+	);
+}
+
+describe("who has a page open", () => {
+	it("lists each frame a person who may read it holds, with its size and whether it is in front; a closed one goes", async () => {
+		const ann = await n.person("Ann");
+		const page = await pageIn();
+		await withFrame(ann, page, "v1", async (frame, ref, ctx) => {
+			await frame.seen({ width: 400, height: 300, visible: false }, ctx);
+			const [row] = await until(ref.viewers!, (rows) => rows[0]?.width === 400, within("Ann's frame", ctx));
+			assert.deepEqual(
+				[row?.viewer, row?.by, row?.name, row?.version, row?.height, row?.visible],
+				["v1", { kind: "person", person: ann.person }, "Ann", 1, 300, false],
+			);
+		});
+		// Its hold released with the call: the frame is closed.
+		await asEditor(page, (ref, ctx) => until(ref.viewers!, (rows) => rows.length === 0, within("no frame", ctx)));
+	});
+
+	it("lets no one hold a frame who may not read the page, nor a session's worker", async () => {
+		const leo = await n.person("Leo");
+		const page = await pageIn();
+		await n.role(n.pi, page, { kind: "person", person: leo.person }, "none");
+		await refused(withFrame(leo, page, "v1", async () => {}));
+		await refused(withFrame({ kind: "worker", session: ids.session("s1") }, page, "v2", async () => {}));
+	});
+});
+
+describe("code run in a frame", () => {
+	it("answers what the frame's code returned or threw", async () => {
+		const ann = await n.person("Ann");
+		const page = await pageIn();
+		await withFrame(ann, page, "v1", async (frame, ref, ctx) => {
+			const ran = ref.run!({ viewer: "v1", code: "return [1, 2]" }, ctx);
+			const [ask] = await until(frame.asks, (asks) => asks.length === 1, within("the ask", ctx));
+			assert.equal(ask?.code, "return [1, 2]");
+			await frame.answer({ id: ask!.id, ok: true, json: "[1,2]" }, ctx);
+			assert.deepEqual(await ran, { ok: true, value: [1, 2] });
+			await until(frame.asks, (asks) => asks.length === 0, within("answered: gone", ctx));
+			const threw = ref.run!({ viewer: "v1", code: "throw new Error('x')" }, ctx);
+			const [second] = await until(frame.asks, (asks) => asks.length === 1, within("the second ask", ctx));
+			await frame.answer({ id: second!.id, ok: false, error: "Error: x" }, ctx);
+			assert.deepEqual(await threw, { ok: false, error: "Error: x" });
+		});
+	});
+
+	it("is an error for a frame that isn't open, or doesn't answer in time", async () => {
+		const ann = await n.person("Ann");
+		const page = await pageIn();
+		await withFrame(ann, page, "v1", async (_frame, ref, ctx) => {
+			const none = await ref.run!({ viewer: "v9", code: "return 1" }, ctx);
+			assert.equal(none.ok, false);
+			const late = await ref.run!({ viewer: "v1", code: "return 1", waitMs: 100 }, ctx);
+			assert.deepEqual(late, { ok: false, error: "html-pages: the frame did not answer in time" });
+		});
+	});
+});
+
+describe("a send", () => {
+	it("is refused for anyone but a person, for a value that is no JSON, and for a page living in no session", async () => {
+		const page = await pageIn();
+		await asEditor(page, async (ref, ctx) => {
+			await refused(ref.send!({ version: 1, json: "{oops", requestId: "r1" }, ctx), "invalid");
+			await refused(ref.send!({ version: 1, json: "{}", requestId: "r2" }, ctx), "invalid");
+		});
+		const session = ids.session("s1");
+		const s1 = await n.workspace(session);
+		const theirs = await n.thingIn(s1, "Theirs", { html: HTML });
+		await n.holding({ kind: "worker", session }, s1, theirs, (ref, ctx) =>
+			refused(ref.send!({ version: 1, json: "{}", requestId: "r3" }, ctx)),
+		);
 	});
 });
