@@ -29,6 +29,7 @@ import {
 	createContext,
 	useCallback,
 	useContext,
+	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useState,
@@ -69,13 +70,36 @@ export function useRailRoot(): WorkspaceId | undefined {
 	return useContext(RailRoot);
 }
 
+/** Tells the app's frame the place the start composer makes its session at (`undefined`: it closed). */
+const StartPlace = createContext<(place: WorkspaceId | undefined) => void>(() => {});
+
+/** Provides the frame's `StartPlace` setter to the app's main area. */
+export const StartPlaceProvider = StartPlace.Provider;
+
 /**
- * The rail's model for the app rooted at `root` (the address's `path` and `focus`): one object while what it is made
- * of stays (see the file's head).
+ * Selects `place` in the rail while the caller is mounted: the start composer's Where, so the rail shows where the
+ * session will be made. Outside the app (a view drawn alone) it does nothing.
  */
-export function useRailModel(root: WorkspaceId, path: readonly PathRow[], focus: Target | null): RailModel {
+export function useStartPlace(place: WorkspaceId): void {
+	const show = useContext(StartPlace);
+	useEffect(() => {
+		show(place);
+		return () => show(undefined);
+	}, [show, place]);
+}
+
+/**
+ * The rail's model for the app rooted at `root` (the address's `path` and `focus`; `start`, the start composer's Where
+ * while it shows, selected in place of the focus): one object while what it is made of stays (see the file's head).
+ */
+export function useRailModel(
+	root: WorkspaceId,
+	path: readonly PathRow[],
+	focus: Target | null,
+	start: WorkspaceId | undefined,
+): RailModel {
 	const [switches, setSwitches] = useRailSwitches();
-	const selected = useSelection(focus);
+	const selected = useSelection(start === undefined ? focus : { kind: "workspace", workspace: start });
 	const host = useHost();
 	// What the main area shows, mirrored from the address for the rows (each reads whether it is the one): made with
 	// the address it starts at, so the first frame already shows it.

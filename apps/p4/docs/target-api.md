@@ -6196,8 +6196,9 @@ built: "The rail" above), and the arrangement as the person's preference
 
 `CodingAppView` (`AppProps`: `{ root, path, focus, route }`) keeps the rail's state in its frame and draws the
 rail beside what `focus` names. With no focus (the app's start) the main area is the start screen: the start composer,
-its Where preset to the root, with no title and no gear (the place is its Where pill; Pi's Settings is the rail foot's
-⚙, a place's its row's ⋯, "A place's Settings", below); on a phone only the ☰ opening the rail stands above it. Files
+its Where preset to the root, with no title and no gear (the place is its Where pill, which the rail selects while the
+screen shows: the row of the place the session will be made at, none at Global; Pi's Settings is the rail foot's ⚙, a
+place's its row's ⋯, "A place's Settings", below); on a phone only the ☰ opening the rail stands above it. Files
 attach there before the first send (ERNDL-1810: Attach, a paste, a drop on the field or anywhere on the block) as
 pending chips, nothing uploaded while Where and the location may still change; the send makes the session where they
 say then, uploads the files into the new session's uploads folder (`~/.pi/p4/uploads/<session>/`) on the machine it

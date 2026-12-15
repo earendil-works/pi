@@ -16,13 +16,13 @@ import {
 import type { ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { SettingsNavigation, ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
-import { type ReactNode, useCallback, useEffect, useMemo } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { RailView } from "./contract.web.ts";
 import { FocusHeader } from "./focus-header.tsx";
-import { RailRootProvider, useRailModel } from "./rail-data.tsx";
+import { RailRootProvider, StartPlaceProvider, useRailModel } from "./rail-data.tsx";
 import { RailFoot } from "./rail-foot.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
 import { SettingsHeader } from "./settings-header.tsx";
@@ -72,7 +72,9 @@ function Frame({
 }) {
 	const openSettings = useCallback(() => route.go(SETTINGS), [route]);
 	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
-	const model = useRailModel(railRoot, path, focus);
+	// Where the start composer makes its session while it shows: the rail selects it.
+	const [startPlace, setStartPlace] = useState<WorkspaceId>();
+	const model = useRailModel(railRoot, path, focus, startPlace);
 	const rail = useMemo(() => <RailView model={model} />, [model]);
 	// The rail's things switch, toggled in the foot.
 	const { showThings, setShowThings } = model;
@@ -92,9 +94,11 @@ function Frame({
 		<RailRootProvider value={railRoot}>
 			<OpenSettings.Provider value={openSettings}>
 				<StartOpener.Provider value={openStart}>
-					<AppFrame foot={foot} rail={rail}>
-						{children}
-					</AppFrame>
+					<StartPlaceProvider value={setStartPlace}>
+						<AppFrame foot={foot} rail={rail}>
+							{children}
+						</AppFrame>
+					</StartPlaceProvider>
 				</StartOpener.Provider>
 			</OpenSettings.Provider>
 		</RailRootProvider>

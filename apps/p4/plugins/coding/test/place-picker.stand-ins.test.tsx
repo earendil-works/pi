@@ -1,5 +1,5 @@
 // The start screen's Where (`place-picker.tsx`) on page stand-ins (`coding-stand-ins.tsx`), at both widths: its trigger
-// names the screen's place; it opens the one picker frame (a popover on a desktop, a sheet on a phone) listing the
+// names the screen's place, the rail selecting the place picked (none at Global); it opens the one picker frame (a popover on a desktop, a sheet on a phone) listing the
 // places at and below the rail's root where the person may make a session (`RolePlaces`: Anna's own Admin at Pi), by
 // path and name, the chosen one current, the sessions none; its search narrows the list by words; a pick closes it,
 // names the place and moves no history (a phone's sheet: its open a step, the pick back over it); opened again it lists
@@ -54,6 +54,10 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await waitFor(() =>
 				assert.equal(document.querySelector(`[data-coding-where="${PI}"]`)?.textContent, "Global", "Global"),
 			);
+			assert.ok(
+				document.querySelector("[data-coding-item] [data-active]") === null,
+				"no rail row selected at Global",
+			);
 			const moves = page.log.moves.length;
 			await page.user.click(await present("[data-coding-where]"));
 			// Pi first (nothing above it), then the project below it; the sessions are no place to make one in.
@@ -67,6 +71,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await waitFor(() =>
 				assert.equal(document.querySelector(`[data-coding-where="${P3}"]`)?.textContent, "p3", "p3 named"),
 			);
+			await present(`[data-coding-item='${P3}'] [data-active]`);
 			// Opened again: afresh, the whole list, the pick current.
 			await page.user.click(await present("[data-coding-where]"));
 			await waitFor(() => assert.equal(listed(), `${PI} ${P3}`, "the whole list again"));
