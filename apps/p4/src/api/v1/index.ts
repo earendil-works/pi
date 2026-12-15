@@ -307,7 +307,6 @@ export {
 	type Outcome,
 	type OwnedDocumentEntry,
 	OwnerTable,
-	obj,
 	oneOf,
 	openStore,
 	opt,
@@ -508,7 +507,8 @@ export {
 // ("Names", target §2); the base declares its own `pi.` names with Chord's definers directly. `defineFacet` is this
 // module's own.
 // pi-schema's root whole, tied to the version p4 pins (Chord's schema language is built on it; Chord's own names,
-// listed below, win where both have one).
+// listed below, win where both have one). Its `obj` is the one: `obj(fields)` is Chord's closed object, and
+// `obj(fields, { open: true })` the one spelling of an open one.
 export * from "@earendil-works/pi-schema";
 export {
 	forgetSignIn,
@@ -668,6 +668,8 @@ export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-n
 // What's new in a plugin: its CHANGELOG's entries above a version's heading.
 export { changelogSince } from "./shared/changelog.ts";
 export { checkValue } from "./shared/check-value.ts";
+// Config files' layers, sources and problems, and the reports `p4 config` and the agents' config tool carry (target §28).
+export { CONFIG_LAYERS, ConfigLayer, ConfigProblem, ConfigSource } from "./shared/config-layer.ts";
 export { described } from "./shared/described.ts";
 /** A size in bytes as people read it, in the current language ("1.3 MB"). */
 export { formatBytes } from "./shared/format-bytes.ts";
