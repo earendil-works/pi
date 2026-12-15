@@ -964,7 +964,7 @@ A shaping kind's part (`thingHarness`):
 ```ts
 // providers/worker.ts (section 7): an interface-wide part, given the model providers the agent holds
 const tools = [modelsTool(inUse)];                 // built once: an unchanged give installs nothing again
-thingHarness(object, ModelProviderV2, (things, objects) => {
+thingHarness(object, ModelProviderV4, (things, objects) => {
   const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
   inUse.keep(usable);
   return {
@@ -2053,6 +2053,11 @@ get neither. The built-in kinds implement it (version 6), as `pi.radius.models` 
 prompt cache settings, `promptCache`, plain (`PromptCache { retention: "short" | "long", warm }`, pi's defaults
 `DEFAULT_PROMPT_CACHE` `{ retention: "short", warm: true }` until changed), and `setPromptCache({ retention?, warm? })`
 under Manage (the fields given, the others kept; answers the settings committed): version 3's holders get neither.
+A kind implements version 4 to be offered to agents: a session's worker, `SessionModels` and the model lists
+(`ModelProviderModels`) hold version 4, so a kind that stops at an older one is refused there (`interface_version`,
+reported once per holder and registration) and its models are listed nowhere, until its plugin moves it on with
+`evolve(…, { implements: ModelProviderV4 })`; a new kind is born on version 4 (`implements: ModelProviderV4`), with no
+older history.
 `retention` is the lifetime the agents' requests ask their prompt cache entries for, on models with prompt cache tiers
 (pi-ai's `promptCache`: 5 minutes `short`, 1 hour `long`; Anthropic's, also through GitHub Copilot and Radius); a
 request that asks for its own (a compaction's `none`) keeps it. `warm` has a session's worker keep a conversation's
@@ -5656,7 +5661,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   view, and where no app draws a project (an Opens with naming something else) it is drawn alone by the view order.
 - **The first-login ask** is the sessions plugin's `FirstLogin` (a component token, `/v1/web/sessions`): where a session is about
   to be made (the start screen, a project's view, Home) and `useSessionModels(workspace, "new")` there is
-  empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV2`,
+  empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV4`,
   with Sign in, which opens `AddThing` over those kinds; for anyone else one line, no Sign in ("No model provider yet:
   an owner of this Pi signs in to one."). It goes once a provider reaches the reader.
 - **The session frame:** its header in the window's title bar (`TitleBarTitle`: the session's status mark from its
@@ -6658,7 +6663,7 @@ static About Radius card shows under the tiles instead. Then, while no model pro
 (`SessionModels` of a new session's agents at Pi complete and listing none: the card reads that list, never a provider's
 models, which the picker's hooks follow), the sessions plugin's `FirstLogin` at Pi (section 20): a reader whose `makes`
 in Pi offers a model provider kind gets "Models", "Sign in to a model provider to start a session." and a card per way
-in, one line and a button each (Sign in, which opens `AddThing` over `ModelProviderV2` in Pi; the login import's
+in, one line and a button each (Sign in, which opens `AddThing` over `ModelProviderV4` in Pi; the login import's
 "Import logins"); Home keeps every card to a short heading, at most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below,
 gets no card) a line that the owner signs in; it goes once a provider reaches the reader (such as Radius's models),
 and the owner's restore of a new Pi (the backup plugin's `RestoreBackup`). Before all of this, a new Pi's
@@ -7281,7 +7286,7 @@ What is still to decide, with whom, and the problem each decision solves.
 6. **Closed: the coding app's first-login ask and a project's start folder** (sections 8, 20). A project's make
    input (folder, machine, model) becomes its fixed Defaults in the project's own make commit, so its sessions start in
    its folder. The first-login ask is the page's: the app's start screen and the new-session sheet (and the project
-   screen) offer Sign in (`AddThing` over `ModelProviderV2`) while `SessionModels` of a new session's agents there is empty.
+   screen) offer Sign in (`AddThing` over `ModelProviderV4`) while `SessionModels` of a new session's agents there is empty.
 7. **Closed: starter things that aren't fixed, and work after a workspace's make** (section 8). A workspace
    kind's `making` names the things the workspace is made with, each `fixed` or a starter thing people may change or
    remove (a place's base instructions and skills, as the apps choose), all in the workspace's own commit; work after

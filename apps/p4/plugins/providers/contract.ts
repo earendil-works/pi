@@ -258,7 +258,7 @@ export const ModelProviderV4 = evolveInterface(ModelProviderV3, (e) =>
 );
 
 /** A model provider's id: a thing of any kind implementing `pi.providers.model-provider`. */
-export type ProviderId = IdOf<typeof ModelProviderV2>;
+export type ProviderId = IdOf<typeof ModelProviderV4>;
 export const ProviderId = str<ProviderId>();
 
 /** A make's input: a person's finished sign-in, never a secret. */
