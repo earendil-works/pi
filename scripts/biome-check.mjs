@@ -7,7 +7,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { matchesGlob, posix } from "node:path";
+import { matchesGlob } from "node:path";
 import { MemoryFileSystem, main, Workspace } from "@biomejs/wasm-nodejs";
 
 // Past this many changed files one run over everything is as cheap, and the command line stays short.
@@ -71,15 +71,9 @@ const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclud
 	})
 	.filter((path) => changed === undefined || changed.includes(path));
 
-// The WASM workspace cannot read the disk. GritQL plugins referenced by
-// biome.json must be preloaded into its in-memory file system, keyed by the
-// configured path relative to the project ("./a.grit" becomes "a.grit").
+// The WASM workspace cannot read the disk: each file's text is handed to it.
 main();
-const fileSystem = new MemoryFileSystem();
-for (const plugin of configuration.plugins ?? []) {
-	fileSystem.insert(posix.normalize(plugin), readFileSync(plugin));
-}
-const workspace = Workspace.withFileSystem(fileSystem);
+const workspace = Workspace.withFileSystem(new MemoryFileSystem());
 const { projectKey } = workspace.openProject({ path: process.cwd(), openUninitialized: true });
 workspace.updateSettings({ projectKey, configuration, workspaceDirectory: "./" });
 
