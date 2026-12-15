@@ -214,7 +214,7 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 		const offered = () =>
 			[
 				...document.querySelectorAll<HTMLElement>(
-					"[data-coding-session-header] [data-coding-header-item], [data-coding-session-header] [data-coding-side-toggle], [data-coding-session-header] [data-coding-settings-gear]",
+					":is([data-coding-session-header], [data-title-bar]) :is([data-coding-header-item], [data-coding-side-toggle], [data-coding-settings-gear])",
 				),
 			].map((e) => e.dataset.codingHeaderItem ?? e.dataset.codingSideToggle ?? "gear");
 		await present(toggle);
