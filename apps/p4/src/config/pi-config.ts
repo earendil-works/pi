@@ -1,0 +1,317 @@
+// `pi.json`: the Pi's own file and the device policy's (target §28; overall design §6). One format, two schemas: the
+// Pi's is open where the base owns a section (an unknown key, or a restriction only device policy may set, is dropped
+// and reported by `pi.config`); the device policy's is closed, so a typo fails closed, and validated whole on every
+// observation (`adminProblems`: matcher URLs by a real parse, matcher folders full and made canonical, a Radius pin
+// refused). Who reports each section is `PiConfigFile.reporters`; the base's own entries are `piConfigReport`.
+
+import { arr, bool, int, map, oneOf, opt, type Static, str, union, unknown } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
+import { obj } from "@earendil-works/pi-schema";
+import { type ConfigSource, configSourceText } from "../api/v1/shared/config-layer.ts";
+import { pathOf, pathParts } from "../api/v1/shared/full-paths.ts";
+import {
+	type ConfigEntryReport,
+	type ConfigFileDef,
+	type ConfigState,
+	declaredFile,
+	type Refined,
+} from "./config-file.ts";
+import { type ConfigDisplay, segmentsOf, shownValue } from "./display.ts";
+import { codeOf } from "./walk.ts";
+
+/** A device policy matcher in the file's shape: an address prefix, or a program with its arguments and folder. */
+export const FileMatcher = union([
+	obj({ url: str() }),
+	obj({ command: str({ min: 1 }), args: opt(arr(str())), folder: opt(str()) }),
+]);
+
+/** A device policy matcher (see the schema); its meaning checked by `adminProblems` on every observation. */
+export type FileMatcher = Static<typeof FileMatcher>;
+
+/** The Pi's own plugin fields: sources to install, plugins turned off and on, update checks. */
+export const PiPluginsSection = obj(
+	{
+		sources: opt(arr(str())),
+		off: opt(arr(str())),
+		on: opt(arr(str())),
+		updateChecks: opt(bool()),
+	},
+	{ open: true },
+);
+
+const PiKindEntry = obj({ value: opt(map(unknown())), lock: opt(bool()) }, { open: true });
+
+/** The Pi's own `pi.json`: its port, its plugins section and its kinds' values and locks. */
+export const PiConfig = obj(
+	{
+		port: opt(int({ min: 1, max: 65535 })),
+		plugins: opt(PiPluginsSection),
+		kinds: opt(map(PiKindEntry)),
+	},
+	{ open: true },
+);
+
+/** The Pi's own `pi.json` (see the schema). */
+export type PiConfig = Static<typeof PiConfig>;
+
+const AdminKindEntry = obj({
+	value: opt(map(unknown())),
+	lock: opt(bool()),
+	make: opt(oneOf("kind", "listed", "none")),
+	allow: opt(arr(FileMatcher)),
+	deny: opt(arr(FileMatcher)),
+});
+
+/**
+ * The device policy's `pi.json`: closed. `radius` is declared only to be refused with its own text: a pin nothing
+ * enforces must not look accepted.
+ */
+export const AdminPiConfig = obj({
+	kinds: opt(map(AdminKindEntry)),
+	radius: opt(unknown()),
+});
+
+/** The device policy's `pi.json` (see the schema). */
+export type AdminPiConfig = Static<typeof AdminPiConfig>;
+
+/** What `p4 config` shows of `pi.json`; open parts (a kind's `value`, matchers) only as set. */
+const PI_DISPLAY: ConfigDisplay = {
+	"/port": "value",
+	"/plugins/on": "value",
+	"/plugins/off": "value",
+	"/plugins/updateChecks": "value",
+	"/plugins/sources": "present",
+	"/kinds/*/value": "present",
+	"/kinds/*/lock": "value",
+	"/kinds/*/make": "value",
+	"/kinds/*/allow": "present",
+	"/kinds/*/deny": "present",
+};
+
+/** The base's reporter of `pi.json`: the port, and keys the Pi's file may not set. */
+export const PI_CONFIG_REPORTER = "pi.config";
+
+/** Hints the device policy's unknown keys get, by pointer. */
+const ADMIN_HINTS: Readonly<Record<string, string>> = {
+	"/port": "the port is per Pi: set it in the Pi's pi.json",
+	"/plugins": "device policy's plugins section isn't supported yet",
+};
+
+/** `pi.json`: the base's own file, declared by the base. */
+export const PiConfigFile: ConfigFileDef<PiConfig, AdminPiConfig> = declaredFile({
+	name: "pi.json",
+	format: "jsonc",
+	schema: PiConfig,
+	adminSchema: AdminPiConfig,
+	display: PI_DISPLAY,
+	reporters: [PI_CONFIG_REPORTER],
+	refine: (layer, value, source, realpath) =>
+		layer === "admin" ? adminProblems(value, source, realpath) : Promise.resolve(piKeys(value)),
+	hints: ADMIN_HINTS,
+});
+
+/** The keys the base owns in the Pi's file (`pi.json`'s top level, its plugins section, a kind's entry). */
+const PI_KEYS = {
+	top: new Set(["port", "plugins", "kinds"]),
+	plugins: new Set(["sources", "off", "on", "updateChecks"]),
+	kind: new Set(["value", "lock"]),
+};
+
+/** Keys only device policy may set, where the Pi's file has them. */
+const RESTRICTING = {
+	plugins: new Set(["ownFolder", "allowSources", "required", "deny"]),
+	kind: new Set(["make", "allow", "deny"]),
+};
+
+const UNKNOWN_KEY = "unknown key, ignored";
+const ONLY_POLICY = "only device policy may restrict";
+
+/** The Pi's file with the keys it may not have dropped, each reported; the rest applies. */
+function piKeys(value: JsonValue): Refined {
+	const dropped: { at: string; text: string }[] = [];
+	// The schema passed: an object, its sections objects.
+	const top = { ...(value as Record<string, JsonValue>) };
+	for (const key of Object.keys(top)) {
+		if (PI_KEYS.top.has(key)) continue;
+		dropped.push({ at: `/${escaped(key)}`, text: UNKNOWN_KEY });
+		delete top[key];
+	}
+	if (top.plugins !== undefined) {
+		const plugins = { ...(top.plugins as Record<string, JsonValue>) };
+		for (const key of Object.keys(plugins)) {
+			if (PI_KEYS.plugins.has(key)) continue;
+			dropped.push({
+				at: `/plugins/${escaped(key)}`,
+				text: RESTRICTING.plugins.has(key) ? ONLY_POLICY : UNKNOWN_KEY,
+			});
+			delete plugins[key];
+		}
+		top.plugins = plugins;
+	}
+	if (top.kinds !== undefined) {
+		const kinds: Record<string, JsonValue> = {};
+		for (const [kind, entry] of Object.entries(top.kinds as Record<string, Record<string, JsonValue>>)) {
+			const kept = { ...entry };
+			for (const key of Object.keys(kept)) {
+				if (PI_KEYS.kind.has(key)) continue;
+				const at = `/kinds/${escaped(kind)}/${escaped(key)}`;
+				dropped.push({ at, text: RESTRICTING.kind.has(key) ? ONLY_POLICY : UNKNOWN_KEY });
+				delete kept[key];
+			}
+			kinds[kind] = kept;
+		}
+		top.kinds = kinds;
+	}
+	return { ok: true, value: top, dropped };
+}
+
+/** The server's system: matcher folders are full paths by its rules. */
+const SYSTEM = process.platform === "win32" ? "windows" : "posix";
+
+/**
+ * The device policy's file checked whole: a Radius pin refused, every matcher's URL a real http(s) address without
+ * query, fragment or user part, every folder full and made canonical (`realpath`; one that doesn't exist yet keeps its
+ * lexically normal spelling, any other failure refuses).
+ */
+async function adminProblems(
+	value: JsonValue,
+	source: ConfigSource,
+	realpath: (path: string) => Promise<string>,
+): Promise<Refined> {
+	const admin = value as AdminPiConfig;
+	const problems: { at: string; text: string }[] = [];
+	if (admin.radius !== undefined) {
+		problems.push({
+			at: "/radius",
+			text: `the Radius pin isn't supported yet: remove \`radius\` from ${configSourceText(source)}`,
+		});
+	}
+	const kinds: Record<string, JsonValue> = {};
+	for (const [kind, entry] of Object.entries(admin.kinds ?? {})) {
+		const checked: Record<string, JsonValue> = { ...(entry as Record<string, JsonValue>) };
+		for (const list of ["allow", "deny"] as const) {
+			const matchers = entry[list];
+			if (matchers === undefined) continue;
+			const made: JsonValue[] = [];
+			for (const [i, matcher] of matchers.entries()) {
+				const at = `/kinds/${escaped(kind)}/${list}/${i}`;
+				const result = await checkedMatcher(matcher, realpath);
+				if (result.ok) made.push(result.matcher);
+				else problems.push({ at: result.folder ? `${at}/folder` : `${at}/url`, text: result.text });
+			}
+			checked[list] = made;
+		}
+		kinds[kind] = checked;
+	}
+	if (problems.length > 0) return { ok: false, problems };
+	const checkedValue: Record<string, JsonValue> = { ...(value as Record<string, JsonValue>) };
+	if (admin.kinds !== undefined) checkedValue.kinds = kinds;
+	return { ok: true, value: checkedValue, dropped: [] };
+}
+
+/** A matcher checked, its folder made canonical. */
+async function checkedMatcher(
+	matcher: FileMatcher,
+	realpath: (path: string) => Promise<string>,
+): Promise<{ ok: true; matcher: JsonValue } | { ok: false; folder: boolean; text: string }> {
+	if ("url" in matcher) {
+		// The file's frozen format tells its two matchers apart by their keys (a tag would change what admins write).
+		const url = URL.parse(matcher.url);
+		const fine =
+			url !== null &&
+			(url.protocol === "http:" || url.protocol === "https:") &&
+			url.search === "" &&
+			url.hash === "" &&
+			url.username === "" &&
+			url.password === "";
+		return fine
+			? { ok: true, matcher: { url: matcher.url } }
+			: { ok: false, folder: false, text: "not an http(s) address without query, fragment or user part" };
+	}
+	if (matcher.folder === undefined) return { ok: true, matcher: { ...matcher } };
+	const parts = pathParts(matcher.folder);
+	if (parts === undefined || parts.rules.system !== SYSTEM)
+		return { ok: false, folder: true, text: "not a full path" };
+	const normal = pathOf(parts);
+	try {
+		return { ok: true, matcher: { ...matcher, folder: await realpath(normal) } };
+	} catch (error) {
+		const code = codeOf(error);
+		if (code === "ENOENT") return { ok: true, matcher: { ...matcher, folder: normal } };
+		return {
+			ok: false,
+			folder: true,
+			text: code === "EACCES" || code === "EPERM" ? "can't be resolved: no access" : `can't be resolved (${code})`,
+		};
+	}
+}
+
+/**
+ * The base's report of `pi.json` for state `state`: each key the Pi's file may not set (`dropped`), and the port, which
+ * applies at the next start when it differs from the port the server listens on (`running`; none offline).
+ */
+export function piConfigReport(
+	state: ConfigState<PiConfig, AdminPiConfig>,
+	dropped: readonly { readonly at: string; readonly text: string }[],
+	running: number | undefined,
+): ConfigEntryReport[] {
+	const entries: ConfigEntryReport[] = dropped.map(({ at, text }) => ({
+		at,
+		layer: "pi",
+		status: "not-applied",
+		text,
+	}));
+	const pi = state.layers.pi;
+	const port = pi.kind === "read" ? pi.value.port : pi.kind === "unreadable" ? pi.held?.value.port : undefined;
+	if (port === undefined) return entries;
+	const effective = shownValue(port, PORT)!;
+	if (running === undefined || running === port) {
+		entries.push({ at: "/port", layer: "pi", status: "applied", effective, text: "the port" });
+	} else {
+		entries.push({
+			at: "/port",
+			layer: "pi",
+			status: "next-start",
+			effective,
+			running: shownValue(running, PORT)!,
+			text: "the port, at the next start",
+		});
+	}
+	return entries;
+}
+
+const PORT = int({ min: 0, max: 65535 });
+
+/**
+ * Each reporter's part of `pi.json`, one owner per pointer (an owner of a pointer owns everything below it), judged on
+ * the entry's own layer and pointer: an entry with no layer is about the effective value and fits any layer's part.
+ */
+const PARTS: Readonly<Record<string, (layer: ConfigEntryReport["layer"], segments: readonly string[]) => boolean>> = {
+	"pi.plugin-policy": (layer, [section, key]) =>
+		layer !== "pi" &&
+		section === "plugins" &&
+		["ownFolder", "sources", "allowSources", "required", "deny"].includes(key ?? ""),
+	"pi.plugin-state": (layer, [section, key]) =>
+		layer !== "admin" && section === "plugins" && (key === "on" || key === "off"),
+	"pi.plugin-sources": (layer, [section, key]) =>
+		layer !== "admin" && section === "plugins" && (key === "sources" || key === "updateChecks"),
+	"pi.things.policy-values": (_layer, [section, kind, field]) =>
+		section === "kinds" && kind !== undefined && (field === undefined || field === "value" || field === "lock"),
+	"pi.things.policy": (_layer, [section, kind, field]) =>
+		section === "kinds" && kind !== undefined && (field === "make" || field === "allow" || field === "deny"),
+};
+
+/**
+ * Whether `entry` lies in `reporter`'s part of `pi.json`. `pi.config` (the base) owns `/port`, `/radius` and every key
+ * the schemas drop: what no other reporter's part holds.
+ */
+export function reporterOwns(reporter: string, entry: ConfigEntryReport): boolean {
+	const segments = segmentsOf(entry.at);
+	if (reporter !== PI_CONFIG_REPORTER) return PARTS[reporter]?.(entry.layer, segments) ?? false;
+	return !Object.values(PARTS).some((owns) => owns(entry.layer, segments));
+}
+
+/** A key as a JSON pointer segment. */
+function escaped(key: string): string {
+	return key.replaceAll("~", "~0").replaceAll("/", "~1");
+}

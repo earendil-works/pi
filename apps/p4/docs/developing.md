@@ -37,6 +37,12 @@ agent's restart need it. `p4dev server --pi dev` runs it in the foreground inste
 `~/.local/state/pi/pis/dev/logs/server.log` on Linux). Plugins of your own go in `~/.config/pi/server/dev/plugins/`
 (the Pi's plugin root, one folder or repository each, [plugins.md](plugins.md) §1); those in
 `~/.config/pi/plugins/` every Pi loads, the Pi's own winning a name they share.
+
+The config folder is yours: p4 writes no file there and never changes a mode (a folder home-manager made, read-only, is
+fine). The one thing it makes is a missing owner plugin root, 0700, when the folder holding it is yours and writable;
+else that root counts as empty. A folder or file there others (or a group other than your private one) may write to
+is refused with the `chmod` that fixes it. The port a Pi picked is in its data folder (`port.json`); `pi.json`'s `port`
+declares one. A device policy that doesn't read refuses the start, and `p4 start` says the file and why.
 A plugin in a repository of its own, outside the checkout, follows [writing-plugins.md](writing-plugins.md): `p4 plugin
 new` writes it and adds it as a source of the Pi (planned), and against a checkout it depends on a local release
 (`npm run release:p4:local`, then `--p4 <release folder>`), never on the checkout's files. After a version bump, a pin

@@ -58,6 +58,11 @@ export type ApplyingOptions = {
 	steps(): { readonly server: RolloutStep; readonly workers: RolloutStep; readonly web: RolloutStep };
 	readonly records: ApplyRecords;
 	readonly failures: PluginFailures;
+	/**
+	 * What runs before each apply builds: the config files read again (`ConfigReader.reconcile`: what watching can't
+	 * see, a `chmod`, shows here) and the owner's plugin roots judged again; a rejection stops the apply with its reason.
+	 */
+	prepare(context: Context): Promise<void>;
 	/** Told every minute an apply goes on, with what it waits on. */
 	readonly onWaiting: (waiting: ApplyWaiting) => void;
 };
@@ -110,6 +115,11 @@ export class Applying {
 			clearInterval(telling);
 			this.#waiting = undefined;
 		};
+		waits("reading the config files");
+		await this.#options.prepare(requester).catch((error: unknown) => {
+			done();
+			throw error;
+		});
 		waits("comparing the bases");
 		const comparison = await bases.compared(requester).catch((error: unknown) => {
 			done();

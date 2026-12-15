@@ -24,7 +24,8 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `restore`) |
 | `stall-watch.ts` | `p4 server`'s watch on its own event loop: a check 5 s late or more is logged |
 | `local-socket.ts`, `local-pipe.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`); on Windows each a named pipe whose holder proves itself (`local-pipe.ts`) |
-| `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
+| `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, the config folder's and plugin roots' checks (`checkConfigDir`, `checkPluginRoots`), the port a Pi picked (`<data>/port.json`), `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
+| `config/` | the config reader (target §28): `openConfig` before the server starts, one publisher per declared file (`publisher.ts`: settle, generations, held values), each observation walking and reading every source (`observation.ts`, `walk.ts`, `trust.ts`, `formats.ts`, `os-policy.ts`), the watch plan on Chord's file watcher (`watch-plan.ts`), `pi.json`'s schemas and rules (`pi-config.ts`), what may be shown (`display.ts`), the declarations and `configFile` (`config-file.ts`, `/v1/server`), where a value came from (`config-origin.ts`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
 | `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages), the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`) |
 | `things/` | the things layer: kinds, workspaces, people and groups, ticks, the World, lists, records bound to things, and the page's registries, view host and view order; the core facets `pi.things` on the server and the page ([things.md](things.md)) |
@@ -50,8 +51,10 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 
 ## The command, its sockets, a Pi's directories
 
-- **A Pi's directories** (`files.ts`): config (`pi.json`, the owner's plugin root, the commands plugin's `keybindings.json`: `ServerRuntime.configDir`, a
-  stopgap until the configuration work's `configFile` lands), data (stores, sign-ins, sockets:
+- **A Pi's directories** (`files.ts`): config (`pi.json` and the other config files, read by the config reader and
+  never written, target §28; the owner's plugin root; a logical path, never made real or made; the commands plugin's
+  `keybindings.json` still read through `ServerRuntime.configDir` until it moves onto `configFile`), data (stores,
+  sign-ins, sockets, the port a Pi picked at its first start without a declared one, `port.json`:
   `ServerRuntime.dataDir`), state (the log: `stateDir`), cache (`cacheDir`), each where the platform puts that kind
   (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
   in `pi/pis/<name>`), or one directory with `--dir`, and its plugin roots, resolved once (`PiDirs.plugins`): its
@@ -62,12 +65,15 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   `docs/platform-paths.json` pins `piDirsOn` (`test/files.test.ts`). On macOS no variable is read: the Mac app,
   started from Finder, would not see them. The supervisor's server opens the real paths the command resolved
   (`P4_PI_DIRS`), also after a crash. A Pi in `~/.pi/p4/<name>` is moved into this layout by hand (README).
-- **Private directories:** every open makes each 0700 (files 0600) and refuses the home directory, a root, another
-  user's, a parent others may change, and for the data directory a path too long for its sockets even through a short
-  link (`checkSocketPaths`). The plugin roots and the folders holding them (the config directory, the family folder)
-  hold code the server runs: they are checked first, changing nothing (`checkPluginRoot`), and one other users may
-  write to is refused (the owner checks it); its group writing is allowed, as for the parent (a umask of 002 makes a
-  cloned plugin root 0775); a plugin root the server makes is 0700, whatever the umask. In a cache directory others
+- **Private directories:** every open makes the data, state and cache directories 0700 (files 0600) and refuses the
+  home directory, a root, another user's, a parent others may change, and for the data directory a path too long for
+  its sockets even through a short link (`checkSocketPaths`). The config directory, the plugin roots and the folders
+  holding them hold what the server reads and runs: they are the person's own (a read-only folder Nix made, a dotfiles
+  repository), checked first and never made or changed (`checkConfigDir`, `checkPluginRoots`, also before every
+  apply); one owned by another user than the user or root is refused, and one others may write to, or a group other
+  than the user's private group (a group of the user's alone, so a umask of 002 passes on a system with user private
+  groups), with the fix in the message. A missing plugin root is made 0700 (whatever the umask) only under a folder of
+  the user's own that it may write to; else it counts as empty. In a cache directory others
   may write to, p4's own entry (`node/`) is removed, nothing else (with `--dir` it is `<dir>/cache`, a name the owner
   may use). Data and state are declared hidden from agents by the environments plugin (`MachineHost.hidden`); the
   config is not, so an agent can work on the owner's plugins (with `--dir` the config is in the data directory, so
@@ -96,7 +102,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   (`shortLink`). Its folder is private to the user, as the data directory is. The Mac app connects to the long path
   itself (an oversized `sockaddr_un`).
 - **`p4 list`** lists the Pis of this machine (`pis()`: the folders with a Pi's name in the Pis' data folder) that
-  started once (they have a config) or whose sockets something holds, by name: state, port, data directory. Its states
+  started once (their data folder holds `server/`) or whose sockets something holds, by name: state, port, data directory. Its states
   (`PiState`, `stateOf`) are `running`, `starting`, `stopped`, `notAnswering`, `supervisorNotAnswering`, `unproven` and
   `supervisorUnproven` (a process holding the server's or the supervisor's channel could not prove it is this Pi's),
   and `unknown` for a Pi p4 could not ask (its data directory not private, an answer it does not understand: the error
@@ -105,7 +111,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   `{ "v": 1, "pis": [{ "name", "state", "port"?, "dataDir" }] }`, `port` left out while a Pi has none (the text's
   `-`); an `unknown` Pi is `{ "name", "state": "unknown", "dataDir", "error" }`, its error made well formed (an answer
   quoted in it is cut at a length, which can split a character: valid JSON has no lone surrogate); no Pi, `"pis": []`. `dataDir` is the data directory's real path once `existingDataDir` accepted it (also
-  for a Pi that fails after, its `pi.json` malformed), else the path as built from the name: a directory it resolved
+  for a Pi that fails after, its picked port malformed), else the path as built from the name: a directory it resolved
   and then refused (not private), its error naming the real path. No Pis' data folder is no Pi; one p4 cannot read
   fails the command (exit 1), as text and as JSON: an empty list would say every Pi is gone.
 - **`p4 stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and workers

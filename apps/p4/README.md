@@ -45,14 +45,27 @@ its cache in `cache/`), its plugins in `plugins/` there alone. An agent's tools 
 data and state directories alone; the config is not hidden, so an agent can work on your plugins (with `--dir` it is in
 the data directory, so hidden too).
 
-Every directory of a Pi is made private at each start and refused when its parent is not the owner's or root's, or
-writable by every user without the sticky bit (only that parent is checked, no ancestor above it: ERNDL-1059). A config
-directory or plugin root other users may write to (not only its group) is refused: it holds code the server runs, so
-check what is in it, then `chmod o-w` it. A socket path holds at most 103 bytes on macOS and 108 on Linux and Android; when the data
+Every directory of a Pi but its config is made private at each start and refused when its parent is not the owner's
+or root's, or writable by every user without the sticky bit (only that parent is checked, no ancestor above it:
+ERNDL-1059). The config is yours: p4 reads it and never writes, makes or `chmod`s anything there (a read-only folder
+home-manager made is fine); the one thing it makes is a missing plugin root, 0700, under a folder of yours it may
+write to. A config folder, config file or plugin root others may write to, or a group other than your own private
+group, is refused: it holds what the server reads and runs, so check what is in it, then `chmod o-w` (or `g-w`) it. A
+socket path holds at most 103 bytes on macOS and 108 on Linux and Android; when the data
 directory's sockets (`<data directory>/supervisor.sock`, the longest) are longer, p4 binds and connects them through a
 short link to the data directory, in the user's temporary folder on macOS and in `$XDG_RUNTIME_DIR` elsewhere (without
-it such a data directory is refused). Every Pi but the default takes a free port at its first start and keeps it
-(`pi.json`). `--port <n>` names the port for one start.
+it such a data directory is refused). A Pi listens on `pi.json`'s `port` when it names one; else every Pi but the
+default takes a free port at its first start and keeps it in its data directory (`port.json`). `--port <n>` names the
+port for one start.
+
+**Config files** (`pi.json`, and the files plugins declare: `mcp.json`, `models.json`, `keybindings.json`) are read
+from the Pi's config folder and from the machine's device policy: `/etc/pi/<file>` then `/etc/pi/<stem>.d/*.json` on
+Linux, `/Library/Application Support/Pi/…` and the managed preferences `com.earendil.pi` (key `Policy`, for
+`pi.json`) on macOS, the registry value `HKLM\SOFTWARE\Policies\Pi\Policy` on Windows. Device policy files must be
+root's (macOS: also the `admin` group's) and writable by nobody else, every link and folder on the way included. A
+device policy `pi.json` that doesn't read or validate refuses the start, with the file, the place in it and why.
+Admins replace files atomically (a rename, a link swap, as NixOS and home-manager do): an edit seen half-written is
+waited out for half a second, never longer. `pi.json` and `keybindings.json` take `//` comments and trailing commas.
 
 A session that names no folder works in This device's home folder: the server user's home (`os.homedir()`, so `$HOME`
 on POSIX systems, `%USERPROFILE%` on Windows). Folders keep their machine's spelling (`/home/anna`, `C:\Users\anna`).

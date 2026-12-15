@@ -18,6 +18,7 @@ import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
 import type { P4Principal } from "../../app.ts";
+import type { ServerConfig } from "../../config/config-file.ts";
 import type { FailedStart } from "../../files.ts";
 import type { StartCheck } from "../../start-check.ts";
 import type { Session } from "./index.ts";
@@ -160,6 +161,26 @@ export {
 // response's status): a Radius machine's channel.
 export { WebSocket } from "ws";
 export { callerKey } from "../../app.ts";
+// A plugin's own config file (target §28): declared in its facet, followed in its objects, reported per entry.
+export {
+	type ConfigCandidates,
+	type ConfigCheck,
+	type ConfigEntryReport,
+	type ConfigFile,
+	type ConfigFileDef,
+	type ConfigFileOptions,
+	ConfigFiles,
+	type ConfigFileToken,
+	type ConfigGeneration,
+	type ConfigReport,
+	type ConfigState,
+	configFile,
+	defineConfigFile,
+	type LayerRead,
+	type ServerConfig,
+	type SourceRead,
+} from "../../config/config-file.ts";
+export { type ConfigDisplay, type ShownValue, shownValue } from "../../config/display.ts";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 // Data staged to replace this Pi's, taken at the next start (`ServerRuntime.restart`): a restore's.
 export { completeStaged, type FailedStart, stagedDir, unmarkStaged } from "../../files.ts";
@@ -250,6 +271,11 @@ export type ServerRuntime = {
 	 * work's `configFile` reads such files for plugins.
 	 */
 	readonly configDir: string;
+	/**
+	 * The config files (target §28): `pi.json`'s state, a declared file's state and follow by its definition, the fence
+	 * and reports by its name, reconciliation, `check` and the reports `p4 config` shows.
+	 */
+	readonly config: ServerConfig;
 	/** The Pi's data directory (a real path, private): its stores, sign-ins and sockets. */
 	readonly dataDir: string;
 	/** The Pi's state directory (a real path, private): the background server's log. */
@@ -412,7 +438,7 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 5 });
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 6 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

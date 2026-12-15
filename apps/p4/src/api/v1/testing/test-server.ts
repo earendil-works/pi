@@ -39,6 +39,8 @@ import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { WebSocket } from "ws";
 import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
+import { type ConfigReader, openConfig } from "../../../config/config-reader.ts";
+import { type AdminPlaces, configPlaces, NO_ADMIN } from "../../../config/places.ts";
 import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
 import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, WORKER } from "../../../install.ts";
@@ -117,6 +119,7 @@ export async function testPlugin(
 	for (const made of [dirs.data, dirs.state, dirs.cache]) await mkdir(made, { mode: 0o700 });
 	const dir = dirs.data;
 	const home = await homeIn(own);
+	const { reader } = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
 	let server: Host<P4Principal> | undefined;
 	// A worker's processor, as a real worker has one (nothing of it loads before its first image); a server has none.
 	const worker = facet.kind === "worker" ? { facet, images: await createNodePiImages({ worker: false }) } : undefined;
@@ -139,7 +142,7 @@ export async function testPlugin(
 				stubs: facet.stubs ?? [],
 				...(FACET_CACHE === undefined ? {} : { cache: FACET_CACHE }),
 				hostStubs: (tested, store) => {
-					if (worker === undefined) return serverStubs(tested, store, dirs, home, context);
+					if (worker === undefined) return serverStubs(tested, store, dirs, home, reader, context);
 					if (worker.facet.server !== undefined)
 						server = standInServer(tested, worker.facet.session, worker.facet.server, context);
 					return workerStubs(worker.facet, tested, store, dir, worker.images);
@@ -153,10 +156,12 @@ export async function testPlugin(
 		tested.close = (ctx) =>
 			close(ctx)
 				.finally(() => server?.close(ctx))
+				.finally(() => reader.close())
 				.finally(() => rm(own, { recursive: true, force: true }));
 		return tested;
 	} catch (error) {
 		await server?.close(context);
+		reader.close();
 		await rm(own, { recursive: true, force: true });
 		throw error;
 	}
@@ -208,7 +213,14 @@ function testDirs(own: string): PiDirs {
  * The base's facets of the server on the test's host (its own and the things layer's), with a runtime whose server
  * does not listen.
  */
-function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, home: FolderPath, context: Context) {
+function serverStubs(
+	host: Host<P4Principal>,
+	store: ChordStore,
+	dirs: PiDirs,
+	home: FolderPath,
+	reader: ConfigReader,
+	context: Context,
+) {
 	const sessions = host.route(
 		Session,
 		{
@@ -222,6 +234,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, h
 	const used = usedRunner(host, context);
 	const runtime: ServerRuntime = {
 		configDir: dirs.config,
+		config: reader,
 		dataDir: dirs.data,
 		stateDir: dirs.state,
 		cacheDir: dirs.cache,
@@ -343,6 +356,11 @@ export type TestServerOptions = {
 	 * default, so no test reaches pi.dev: a provider's models are its shipped ones and its saved catalog.
 	 */
 	readonly modelCatalogOrigin?: string;
+	/**
+	 * A device policy folder of the test's own (`/etc/pi` stands-in: `pi.json`, `keybindings.json`, their drop-in
+	 * folders), trusted when the test's user owns it; none by default (the machine's own is never read in a test).
+	 */
+	readonly admin?: { readonly folder: string };
 };
 
 /** A test's server: p4's real one, on its own data directory. */
@@ -410,6 +428,17 @@ export function testServer(options: TestServerOptions, context: Context): Promis
 	return startTestServer(options, undefined, context);
 }
 
+/** The device policy's places of a test (`TestServerOptions.admin`): its folder, owned by the test's user. */
+function testAdmin(admin: TestServerOptions["admin"]): AdminPlaces {
+	if (admin === undefined) return NO_ADMIN;
+	return {
+		kind: "system",
+		folder: admin.folder,
+		store: { kind: "none" },
+		rules: { kind: "posix", owners: [process.getuid!()], groups: [process.getgid!()] },
+	};
+}
+
 /** This device's home for a test in its temporary root `root`: `<root>/home`, made if it isn't there (a restart's). */
 async function homeIn(root: string): Promise<FolderPath> {
 	// `root` is a real full path (`realpath` of a temporary folder).
@@ -465,9 +494,11 @@ async function startTestServer(
 		}
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
+		const config = await openConfig(await configPlaces(dataDir, testAdmin(options.admin)), context);
 		const server = await startServer(
 			{
 				dirs: inOneDirectory(dataDir),
+				config,
 				home,
 				roots: [
 					// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.

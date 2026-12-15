@@ -29,6 +29,18 @@ export const ConfigSource = union([
 /** Where a layer's value came from (see the schema). */
 export type ConfigSource = Static<typeof ConfigSource>;
 
+/** A source as a line names it: its path, or the OS store's place. */
+export function configSourceText(source: ConfigSource): string {
+	switch (source.kind) {
+		case "file":
+			return source.path;
+		case "managed-preferences":
+			return `the managed preferences ${source.domain}`;
+		case "registry":
+			return source.key;
+	}
+}
+
 /**
  * What is wrong with a source, where, and what was done about it, in words free of values: the layer and source, a
  * JSON pointer into its value (`at`) or the line and column of a syntax error, its kind, the text, and whether the

@@ -34,6 +34,8 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids, type ServerError, type TestServerOptions } from "@earendil-works/p4/v1/testing";
 import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
 import { builtInRoot, MEMO } from "../src/api/v1/testing/test-server.ts";
+import { openConfig } from "../src/config/config-reader.ts";
+import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
 import {
 	DEFAULT_PI,
 	type FileKind,
@@ -428,9 +430,11 @@ export async function starting(
 	for (const [file, source] of Object.entries(plugins)) await writeFile(join(root, file), source);
 	const ends: ServerEnd[] = [];
 	const errors: ServerError[] = [];
+	const config = await openConfig(await configPlaces(dataDir, NO_ADMIN), context);
 	const started = startServer(
 		{
 			dirs: inOneDirectory(dataDir),
+			config,
 			home,
 			roots: [await builtInRoot(builtIn, options.leaveOut, context), { path: root, required: false }],
 			bases: options.bases === "installed" ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },

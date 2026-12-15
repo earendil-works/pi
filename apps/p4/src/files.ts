@@ -9,6 +9,7 @@
 // app must find one Pi in one place.
 
 import { randomBytes } from "node:crypto";
+import type { Stats } from "node:fs";
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, posix, resolve, win32 } from "node:path";
@@ -18,6 +19,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { piFoldersOn } from "@earendil-works/pi-env";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
+import { userPrivateGroup } from "./config/places.ts";
 import { checkSocketPaths } from "./local-socket.ts";
 
 /** Which Pi a command line names: `--pi <name>`, `--dir <path>`, or neither (the default Pi). */
@@ -31,7 +33,11 @@ export type FileKind = "config" | "data" | "state" | "cache";
  * (`inOneDirectory`).
  */
 export type PiDirs = {
-	/** What a person writes for this Pi: `pi.json` and the plugin root `plugins/`. */
+	/**
+	 * What a person writes for this Pi: `pi.json`, its other config files and the plugin root `plugins/`. A logical path
+	 * (never made real: a folder that is a link into a store is read through its chain at each read), never made or
+	 * changed by p4.
+	 */
 	readonly config: string;
 	/**
 	 * The plugin roots the Pi loads, most specific first: its own config's `plugins/`, then the family folder's, which
@@ -140,47 +146,44 @@ export async function pis(): Promise<{ readonly name: string; readonly dirs: PiD
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The file in the data directory that keeps the port a Pi picked (outside `server/`, which a restore replaces). */
+export const PICKED_PORT_FILE = "port.json";
+
 /**
- * The port the Pi with the opened directories `dirs` keeps: its `pi.json`'s, else 8799 for the default Pi and 0 (a
- * free one) for others. The default Pi is known by its data directory's real path: a home reached through a link is
- * still the home.
+ * The port the Pi with the data directory `dataDir` picked at its first start without a declared one
+ * (`<data>/port.json`); `undefined` before.
  */
-export async function keptPort(dirs: PiDirs): Promise<{ readonly port: number; readonly kept: boolean }> {
-	const port = (await readConfig(dirs.config))?.port;
-	if (port !== undefined) return { port, kept: true };
-	const defaultData = dirsOf({}).data;
-	const defaultDir = await realpath(defaultData).catch(() => defaultData);
-	return { port: dirs.data === defaultDir ? DEFAULT_PORT : 0, kept: false };
-}
-
-/** Keeps `port` as the Pi's port (`pi.json` in its config directory `configDir`). */
-export async function keepPort(configDir: string, port: number): Promise<void> {
-	await writePrivate(configFile(configDir), JSON.stringify({ port }, null, "\t"));
-}
-
-/** Makes the Pi's config when it has none yet: an empty one (a start with `--port` keeps no port). */
-export async function keepConfig(configDir: string): Promise<void> {
-	if ((await readConfig(configDir)) === undefined) await writePrivate(configFile(configDir), "{}");
-}
-
-/** The Pi's config in its config directory `configDir`, or `undefined` before its first start. */
-export async function readConfig(configDir: string): Promise<{ readonly port?: number } | undefined> {
-	const text = await readFile(configFile(configDir), "utf8").catch((error: NodeJS.ErrnoException) => {
+export async function pickedPort(dataDir: string): Promise<number | undefined> {
+	const path = join(dataDir, PICKED_PORT_FILE);
+	const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
 		if (error.code === "ENOENT") return undefined;
 		throw error;
 	});
 	if (text === undefined) return undefined;
-	// A trust boundary: a file people edit.
+	// A trust boundary: a file in the data directory, which its owner may edit.
 	const { port } = JSON.parse(text) as { readonly port?: unknown };
-	if (port !== undefined && !(typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535)) {
-		throw new Error(`${configFile(configDir)}: "port" must be a port number`);
+	if (!(typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535)) {
+		throw new Error(`p4: ${path}: "port" must be a port number`);
 	}
-	return port === undefined ? {} : { port };
+	return port;
 }
 
-/** The Pi's config file. */
-function configFile(configDir: string): string {
-	return join(configDir, "pi.json");
+/** Keeps `port` as the port the Pi with the data directory `dataDir` picked, before the server says it listens. */
+export async function keepPickedPort(dataDir: string, port: number): Promise<void> {
+	await writePrivate(join(dataDir, PICKED_PORT_FILE), JSON.stringify({ port }, null, "\t"));
+}
+
+/**
+ * The port a Pi with the opened data directory `dataDir` listens on when nothing declares one: its picked port, else
+ * 8799 for the default Pi and 0 (a free one, then kept) for others. The default Pi is known by its data directory's real
+ * path: a home reached through a link is still the home.
+ */
+export async function undeclaredPort(dataDir: string): Promise<{ readonly port: number; readonly picked: boolean }> {
+	const picked = await pickedPort(dataDir);
+	if (picked !== undefined) return { port: picked, picked: true };
+	const defaultData = dirsOf({}).data;
+	const defaultDir = await realpath(defaultData).catch(() => defaultData);
+	return { port: dataDir === defaultDir ? DEFAULT_PORT : 0, picked: false };
 }
 
 /**
@@ -246,19 +249,21 @@ async function checkOwnPlace(dir: string): Promise<void> {
 }
 
 /**
- * POSIX: an owner and modes. Every open makes each directory 0700 and refuses another user's, one in a parent other
- * users may change (`checkParent`), and a data directory too long a path for its sockets, also through a short link
- * (`checkSocketPaths`). The plugin roots and the folders holding them (the config directory, the family folder) hold
- * code the server runs, the cache directory code Node runs: a mode made private now would not vet what others may
- * already have put there, so a plugin root or its folder others may write to is refused (`checkPluginRoot`), and p4's
- * own entries of such a cache are removed (`openCacheDir`). An existing data directory that is not 0700 is refused.
+ * POSIX: an owner and modes. Every open makes the data, state and cache directories 0700 and refuses another user's,
+ * one in a parent other users may change (`checkParent`), and a data directory too long a path for its sockets, also
+ * through a short link (`checkSocketPaths`). The config directory, the plugin roots and the folders holding them hold
+ * what the server reads and runs: they are the person's own (a read-only folder Nix made, a dotfiles repository), so
+ * nothing there is made or changed, and one others (or a shared group) may write to is refused (`checkConfigDir`,
+ * `checkPluginRoots`); the cache directory holds code Node runs, and p4's own entries of such a cache are removed
+ * (`openCacheDir`). An existing data directory that is not 0700 is refused.
  */
 const POSIX_DIRS: DirRules = {
 	open: async (dirs) => {
-		// The plugin roots first, changing nothing: nothing is made or changed below a folder refused.
-		for (const root of dirs.plugins) await checkPluginRoot(root);
+		// The config and the plugin roots first, changing nothing: nothing is made or changed below a folder refused.
+		await checkConfigDir(dirs.config);
+		await checkPluginRoots(dirs.plugins);
 		return {
-			config: await openPrivateDir(dirs.config),
+			config: dirs.config,
 			plugins: dirs.plugins,
 			data: await openPosixDataDir(dirs.data),
 			state: await openPrivateDir(dirs.state),
@@ -292,32 +297,60 @@ async function openPrivateDir(path: string): Promise<string> {
 	return dir;
 }
 
-/**
- * Whether users besides the owner and the directory's group may write to a directory of mode `mode`. Group write is
- * allowed, as `checkParent` allows it: most systems give each user a group of their own and a umask of 002, so a
- * folder the owner makes (`mkdir`, `git clone`) is 0775 there.
- */
+/** Whether users besides the owner and the directory's group may write to a directory of mode `mode`. */
 function othersWrite(mode: number): boolean {
 	return (mode & 0o002) !== 0;
 }
 
 /**
- * Throws unless the plugin root `root` and the folder holding it may hold code the server runs: each, where it exists
- * (through a link too), refused as `checkOwnDir` refuses and when others may write to it (`othersWrite`). Makes and
- * changes nothing: the family folder is the person's own (a link into a dotfiles repository, say), and a missing root
- * is made private by the server (`server.ts`); the owner checks what is there, then makes it theirs alone.
+ * Throws unless the Pi's config folder `path` may hold what the server reads and runs (its `pi.json`, its keys, its
+ * plugin sources): where it exists (through a link too), the user's or root's (a folder Nix made), not writable by
+ * others, by its group only when that is the user's private group (`codeDirProblem`). Absent is fine: nothing is
+ * loaded from it. Makes and changes nothing: p4 never writes into the config folder.
  */
-async function checkPluginRoot(root: string): Promise<void> {
-	for (const path of [dirname(root), root]) {
-		const dir = await existing(path);
-		if (dir === undefined) continue;
-		const { mode } = await checkOwnDir(dir);
-		if (!othersWrite(mode)) continue;
-		const shown = (mode & 0o777).toString(8);
-		throw new Error(
-			`p4: others may write to ${dir} (mode ${shown}), which holds code p4 runs; check what is in it, then chmod o-w it`,
-		);
+export async function checkConfigDir(path: string): Promise<void> {
+	if (process.platform === "win32") return;
+	const dir = await existing(path);
+	if (dir === undefined) return;
+	const problem = codeDirProblem(dir, await stat(dir), await userPrivateGroup());
+	if (problem !== undefined) throw new Error(problem);
+}
+
+/**
+ * Throws unless the plugin roots `roots` and the folders holding them may hold code the server runs: each, where it
+ * exists (through a link too), refused as `codeDirProblem` says. At the start and before every apply: a root made or
+ * replaced later is judged at its use. Makes and changes nothing: the family folder is the person's own (a link into a
+ * dotfiles repository, say), and a missing root is made by the server (`server.ts`), or counts as empty.
+ */
+export async function checkPluginRoots(roots: readonly string[]): Promise<void> {
+	if (process.platform === "win32") return;
+	const group = await userPrivateGroup();
+	for (const root of roots) {
+		for (const path of [dirname(root), root]) {
+			const dir = await existing(path);
+			if (dir === undefined) continue;
+			const problem = codeDirProblem(dir, await stat(dir), group);
+			if (problem !== undefined) throw new Error(problem);
+		}
 	}
+}
+
+/**
+ * Why the folder `dir` (stats `stats`) may not hold what the server reads or runs: another user's (root's is fine),
+ * others may write to it, or a group may that is not the user's private group (`group`: a umask-002 folder on a system
+ * with user private groups passes, one a shared group may write doesn't); `undefined` when it may.
+ */
+function codeDirProblem(dir: string, stats: Stats, group: number | undefined): string | undefined {
+	const { uid, gid, mode } = stats;
+	const shown = (mode & 0o777).toString(8);
+	if (uid !== process.getuid!() && uid !== 0) return `p4: the folder ${dir} belongs to another user (uid ${uid})`;
+	if (othersWrite(mode)) {
+		return `p4: others may write to ${dir} (mode ${shown}), which holds what p4 reads and runs; check what is in it, then chmod o-w it`;
+	}
+	if ((mode & 0o020) !== 0 && gid !== group) {
+		return `p4: group ${gid} may write to ${dir} (mode ${shown}), which holds what p4 reads and runs; check what is in it, then chmod g-w it`;
+	}
+	return undefined;
 }
 
 /**
@@ -390,7 +423,7 @@ async function checkParent(dir: string, own: number): Promise<void> {
  */
 const WINDOWS_DIRS: DirRules = {
 	open: async (dirs) => ({
-		config: await madeOwnDir(dirs.config),
+		config: dirs.config,
 		plugins: dirs.plugins,
 		data: await openWindowsDataDir(dirs.data),
 		state: await madeOwnDir(dirs.state),

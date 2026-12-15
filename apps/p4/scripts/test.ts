@@ -273,6 +273,7 @@ function selectFiles(): {
 									"test/*.test.ts",
 									"test/things/*.test.ts",
 									"test/plugin-sources/*.test.ts",
+									"test/config/*.test.ts",
 									"plugins/*/test/*.test.ts",
 								],
 								{ cwd: P4 },

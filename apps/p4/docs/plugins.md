@@ -670,14 +670,46 @@ Under `apps/p4/plugins/`.
 - **backup**: `store.ts` (`sameState`, field-by-field comparison), `targets.ts` (`BackupTargets`, `serveTargets`: an
   extension registry with a schema per type).
 
-## 11. Don't copy
+## 11. A config file of your own
+
+A plugin whose settings belong in a file (declared things, a team's shared defaults) declares it; the base finds,
+watches, checks and parses it (target §28). Name it `<plugin name>.json` (or `<plugin name>.<short>.json`).
+
+```ts
+// server.ts (the facet): one declaration holds a name; another plugin's declaration of it is refused at its attach
+const AcmeFile = defineConfigFile({
+  name: "acme.tools.json", format: "jsonc",
+  schema: obj({ servers: opt(map(unknown())) }),       // raw entries arrive whole: you check each one and report it
+  display: { "/servers/*": "present" },                // what `p4 config` may show; "value" only over typed parts
+  reporters: [acmePlugin.id("keeper")],
+});
+self.contribute(ConfigFiles, [AcmeFile]);
+contribute(host, acmePlugin.id("keeper"), (own) => {
+  const file = configFile(own, AcmeFile);              // in the factory
+  own.on(own.follow(file.attach), ({ value: state }) => {
+    // state.layers.admin / .pi: read (value, sources), absent, or unreadable (held: the last value read)
+    file.report({ generation: state.generation, reporter: acmePlugin.id("keeper"), entries: problemsOf(state) });
+  });
+});
+```
+
+- **Report every generation**, an empty `entries` included: `p4 config check` waits for it. Texts are value-free
+  (never a URL, a header, an argument): config files hold credentials. Show a value you validated only through
+  `effective: shownValue(value, schema)` with a schema typed throughout.
+- **Never remove on `unreadable`:** an entry goes only when a `read` layer lacks it or its layer is `absent`.
+- **The fence is in the commit:** a write decided from a state checks `file.current(state.generation)` in that
+  write's `tx.check`, never before an `await`.
+- Keys apply per layer where that is the format's meaning (the commands plugin's keys); merge the layers yourself:
+  only the owner knows how.
+
+## 12. Don't copy
 
 - `environments/worker.ts` (`envsByKind`), `environments/hosts.ts` (`byKind`), `providers/registries.ts` (`firstByKey`),
   `backup/targets.ts` (`BackupTargets`' compose): hand-made keyed compose (footgun above).
 - History in comments, also in the model files: the head of `notes/messages.ts` ("decision 65"), the backup plugin's
   file heads (issue keys).
 
-## 12. Read next
+## 13. Read next
 
 - Design: [target-api.md](target-api.md) §2-4, §7, §8, §11, §23.
 - Chord's `docs/plugin-authoring.md`: "Values you hand to Chord", "Tables shown live", "Queries other objects read",

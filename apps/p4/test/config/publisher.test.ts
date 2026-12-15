@@ -1,0 +1,260 @@
+// One declaration's publisher (`src/config/publisher.ts`), driven by observations a test gives it: a first state, no
+// publication for what didn't change, a settle before anything that may be passing counts (bad bytes, an empty file,
+// a source gone), the last good value kept and cleared, an overtaken observation dropped, an unstable one never
+// published, held values only since the last confirmed absence, and a close that ends its followers at once.
+
+import assert from "node:assert/strict";
+import { describe, it, type TestContext } from "node:test";
+import type { JsonValue } from "@earendil-works/chord/json";
+import { BACKGROUND_CONTEXT as context, map, unknown } from "@earendil-works/p4/v1";
+import { CONFIG_FILE, declaredFile } from "../../src/config/config-file.ts";
+import type { Observation, SourceSeen } from "../../src/config/observation.ts";
+import { type AnyState, Publisher, SETTLE_MS } from "../../src/config/publisher.ts";
+import { recording } from "../observer.ts";
+
+const FILE = declaredFile({
+	name: "acme.json",
+	format: "json",
+	schema: map(unknown()),
+	adminSchema: map(unknown()),
+	display: {},
+	reporters: ["acme.keeper"],
+});
+
+const PI = "/config/acme.json";
+
+/** A source of the Pi's file: good with `value`, bad (`hash`), or unreadable. */
+function source(outcome: SourceSeen["outcome"], key = PI): SourceSeen {
+	return { source: { kind: "file", path: key }, key, outcome, ownership: [] };
+}
+
+const good = (value: JsonValue, hash = JSON.stringify(value)): SourceSeen["outcome"] => ({
+	kind: "good",
+	hash,
+	value,
+	empty: false,
+	dropped: [],
+});
+
+const bad = (hash: string): SourceSeen["outcome"] => ({
+	kind: "bad",
+	hash,
+	problems: [{ kind: "syntax", line: 1, column: 2, text: "not valid JSON at line 1, column 2" }],
+});
+
+function stable(pi: readonly SourceSeen[], admin: readonly SourceSeen[] = []): Observation {
+	return {
+		kind: "stable",
+		layers: { admin: { looked: [], sources: admin }, pi: { looked: [PI], sources: pi } },
+		looked: { folders: [], walks: [] },
+	};
+}
+
+const UNSTABLE: Observation = { kind: "unstable", looked: { folders: [], walks: [] } };
+
+/** A publisher whose observations are `seen()`'s, each optionally held until released; and its publications. */
+function publisher(t: TestContext, seen: () => Observation) {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	let gate: Promise<void> | undefined;
+	let observations = 0;
+	const published: AnyState[] = [];
+	const made = new Publisher(FILE[CONFIG_FILE], {
+		observe: async () => {
+			observations++;
+			const observation = seen();
+			await gate;
+			return { observation, armed: false };
+		},
+		extraProblems: () => NO_PROBLEMS,
+		piSource: { kind: "file", path: PI },
+		published: (p) => published.push(p.state!),
+	});
+	t.after(() => made.close());
+	return {
+		publisher: made,
+		published,
+		observations: () => observations,
+		hold: () => {
+			const held = Promise.withResolvers<void>();
+			gate = held.promise;
+			return () => {
+				gate = undefined;
+				held.resolve();
+			};
+		},
+	};
+}
+
+const NO_PROBLEMS = [] as const;
+
+/** The Pi layer of `publisher`'s state now. */
+function piLayer(publisher: Publisher): AnyState["layers"]["pi"] {
+	return publisher.state!.layers.pi;
+}
+
+/** Lets every pending promise reaction run. */
+const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+describe("a config file's publisher", () => {
+	it("publishes its first state, and nothing for an observation that saw the same", async (t) => {
+		const p = publisher(t, () => stable([source(good({ a: 1 }))]));
+		const first = await p.publisher.first();
+		assert.equal(first.layers.pi.kind, "read");
+		assert.deepEqual(first.layers.pi.kind === "read" && first.layers.pi.value, { a: 1 });
+		assert.equal(first.layers.admin.kind, "absent");
+		await p.publisher.settled(context);
+		assert.equal(p.published.length, 1, "the same seen again publishes nothing");
+		assert.equal(p.publisher.current(first.generation), true);
+	});
+
+	it("waits a settle before bad bytes count, then publishes them with no value at a first read", async (t) => {
+		const p = publisher(t, () => stable([source(bad("x"))]));
+		p.publisher.request();
+		await settled();
+		assert.equal(p.published.length, 0, "bad bytes wait for the settle");
+		t.mock.timers.tick(SETTLE_MS);
+		const state = await p.publisher.first();
+		assert.equal(state.layers.pi.kind, "unreadable");
+		assert.equal(state.layers.pi.kind === "unreadable" && state.layers.pi.held, undefined);
+		assert.deepEqual(
+			state.problems.map(({ kind, applied }) => [kind, applied]),
+			[["syntax", "left-out"]],
+		);
+	});
+
+	it("keeps a source's last good value for bad bytes, and clears it once good again", async (t) => {
+		let now = stable([source(good({ a: 1 }))]);
+		const p = publisher(t, () => now);
+		await p.publisher.first();
+		now = stable([source(bad("broken"))]);
+		p.publisher.request();
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		const kept = p.publisher.state!;
+		assert.equal(kept.layers.pi.kind, "read");
+		assert.deepEqual(
+			kept.layers.pi.kind === "read" && kept.layers.pi.sources[0],
+			{ source: { kind: "file", path: PI }, value: { a: 1 }, kept: true },
+			"the last good value is kept",
+		);
+		assert.equal(kept.problems[0]?.applied, "last-good");
+		now = stable([source(good({ a: 1 }))]);
+		await p.publisher.settled(context);
+		const back = p.publisher.state!;
+		assert.equal(back.layers.pi.kind === "read" && back.layers.pi.sources[0]?.kept, false);
+		assert.deepEqual(back.problems, []);
+	});
+
+	it("drops an observation overtaken by a request made while it ran", async (t) => {
+		let value = 1;
+		const p = publisher(t, () => stable([source(good({ v: value }))]));
+		await p.publisher.first();
+		const release = p.hold();
+		value = 2;
+		p.publisher.request();
+		await settled();
+		value = 3;
+		p.publisher.request();
+		release();
+		await p.publisher.settled(context);
+		assert.deepEqual(
+			p.published.map((state) => state.layers.pi.kind === "read" && state.layers.pi.value),
+			[{ v: 1 }, { v: 3 }],
+			"the overtaken { v: 2 } published nothing",
+		);
+	});
+
+	it("never publishes an unstable observation, and says the file keeps changing after a whole settle", async (t) => {
+		let now = stable([source(good({ a: 1 }))]);
+		const p = publisher(t, () => now);
+		await p.publisher.first();
+		now = UNSTABLE;
+		p.publisher.request();
+		await settled();
+		assert.equal(p.published.length, 1);
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		const changing = p.publisher.state!;
+		assert.equal(p.published.length, 2);
+		assert.equal(changing.problems.at(-1)?.text, "the file keeps changing");
+		assert.deepEqual(changing.layers.pi, p.published[0]!.layers.pi, "the layers as they were");
+		now = stable([source(good({ a: 2 }))]);
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		assert.deepEqual(p.publisher.state!.layers.pi.kind === "read" && p.publisher.state!.layers.pi.value, { a: 2 });
+	});
+
+	it("holds a layer's last read value while unreadable, never one from before a confirmed absence", async (t) => {
+		const unreadable: SourceSeen["outcome"] = { kind: "unreadable", cause: "unreadable", text: "no access" };
+		let now = stable([source(good({ a: 1 }))]);
+		const p = publisher(t, () => now);
+		await p.publisher.first();
+		now = stable([source(unreadable)]);
+		p.publisher.request();
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		const held = p.publisher.state!.layers.pi;
+		assert.equal(held.kind === "unreadable" && JSON.stringify(held.held?.value), '{"a":1}');
+		now = stable([]);
+		p.publisher.request();
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		assert.equal(p.publisher.state!.layers.pi.kind, "absent", "a source gone, confirmed");
+		now = stable([source(unreadable)]);
+		p.publisher.request();
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		const after = piLayer(p.publisher);
+		assert.equal(after.kind, "unreadable");
+		assert.equal(
+			after.kind === "unreadable" ? after.held : "not unreadable",
+			undefined,
+			"the removed value never returns",
+		);
+	});
+
+	it("waits a settle for a source that went, and for an empty file even at its first read", async (t) => {
+		const empty: SourceSeen["outcome"] = { kind: "good", hash: "e", value: {}, empty: true, dropped: [] };
+		const p = publisher(t, () => stable([source(empty)]));
+		p.publisher.request();
+		await settled();
+		assert.equal(p.published.length, 0, "an empty file at the start waits for the settle");
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		assert.equal(p.published.length, 1);
+	});
+
+	it("closes at once: its generation no longer current, its followers ended, no report kept", async (t) => {
+		const p = publisher(t, () => stable([source(good({ a: 1 }))]));
+		const first = await p.publisher.first();
+		const observer = recording<AnyState>();
+		await p.publisher.attach(observer);
+		assert.equal(p.publisher.report({ generation: first.generation, reporter: "acme.keeper", entries: [] }), true);
+		p.publisher.close();
+		assert.equal(p.publisher.current(first.generation), false);
+		assert.deepEqual(observer.ended, { kind: "ended" });
+		assert.equal(p.publisher.report({ generation: first.generation, reporter: "acme.keeper", entries: [] }), false);
+	});
+
+	it("keeps a report only for the current generation, replaced by the reporter's next, dropped at a new one", async (t) => {
+		let now = stable([source(good({ a: 1 }))]);
+		const p = publisher(t, () => now);
+		const first = await p.publisher.first();
+		assert.equal(
+			p.publisher.report({ generation: first.generation - 1, reporter: "acme.keeper", entries: [] }),
+			false,
+		);
+		assert.equal(p.publisher.report({ generation: first.generation, reporter: "acme.keeper", entries: [] }), true);
+		const entry = { at: "/a", status: "applied", text: "a" } as const;
+		p.publisher.report({ generation: first.generation, reporter: "acme.keeper", entries: [entry] });
+		assert.deepEqual(p.publisher.reports.get("acme.keeper")?.entries, [entry]);
+		now = stable([source(good({ a: 2 }))]);
+		await p.publisher.settled(context);
+		assert.equal(p.publisher.reports.size, 0, "a new generation drops the old one's reports");
+		assert.equal(p.observations() >= 2, true);
+	});
+});

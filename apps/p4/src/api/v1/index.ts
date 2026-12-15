@@ -675,8 +675,17 @@ export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-n
 // What's new in a plugin: its CHANGELOG's entries above a version's heading.
 export { changelogSince } from "./shared/changelog.ts";
 export { checkValue } from "./shared/check-value.ts";
-// Config files' layers, sources and problems, and the reports `p4 config` and the agents' config tool carry (target §28).
-export { CONFIG_LAYERS, ConfigLayer, ConfigProblem, ConfigSource } from "./shared/config-layer.ts";
+// Config files' layers, their states' generations, where a layer's values come from and what is wrong with a source,
+// and the reports `p4 config` and the agents' config tool carry (target §28).
+export {
+	CONFIG_LAYERS,
+	type ConfigGeneration,
+	ConfigLayer,
+	ConfigProblem,
+	ConfigSource,
+	configSourceText,
+} from "./shared/config-layer.ts";
+export { ConfigFileReport, configReportLines } from "./shared/config-report.ts";
 export { described } from "./shared/described.ts";
 /** A size in bytes as people read it, in the current language ("1.3 MB"). */
 export { formatBytes } from "./shared/format-bytes.ts";

@@ -135,18 +135,6 @@ async function runningOn(dir: string): Promise<number | undefined> {
 	return reply.kind === "answered" && reply.answer.kind === "running" ? reply.answer.pid : undefined;
 }
 
-/** Waits until the file `path` is there: the server keeps its config a moment after it answers that it runs. */
-async function keptFile(path: string): Promise<void> {
-	await eventually(
-		() =>
-			access(path).then(
-				() => true,
-				() => false,
-			),
-		(there) => there,
-	);
-}
-
 /** A foreground `p4 server` on the default Pi of `home`, killed after the case `t` (continued first if stopped). */
 async function foreground(t: TestContext, home: { readonly env: NodeJS.ProcessEnv; readonly dataDir: string }) {
 	const launched = await launchPi(COMMAND, "default", home.dataDir, home.env);
@@ -406,7 +394,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.match(status.out, /running/);
 		assert.match(status.out, new RegExp(`port\\s+${port[1]}`));
 		assert.match(status.out, /version\s+\d/);
-		// A Pi first started with `--port` is listed (its config is made, without the port).
+		// A Pi first started with `--port` is listed (its data folder holds the server's), keeping no port.
 		assert.match((await p4("list")).out, new RegExp(`default\\s+running\\s+${port[1]}`));
 		assert.equal((await p4("stop")).out.trim(), "stopped");
 		const after = await p4("status");
@@ -420,15 +408,12 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal(started.code, 0, started.out);
 		const port = /port (\d+)\. Open \S+$/m.exec(started.out)?.[1];
 		assert.ok(port !== undefined);
-		// The server keeps its port a moment after it answers that it runs.
-		const kept = await eventually(
-			async () =>
-				JSON.parse(await readFile(join(piDirsIn(home, "two").config, "pi.json"), "utf8")) as {
-					port?: number;
-				},
-			({ port }) => port !== undefined,
-		);
+		// The port it picked is kept in its data folder before it says it listens; nothing is written into its config.
+		const kept = JSON.parse(await readFile(join(piDirsIn(home, "two").data, "port.json"), "utf8")) as {
+			port?: number;
+		};
 		assert.equal(String(kept.port), port);
+		await assert.rejects(access(join(piDirsIn(home, "two").config, "pi.json")), "no pi.json is written");
 		const list = await p4("list");
 		assert.match(list.out, new RegExp(`two\\s+running\\s+${port}`));
 		const restarted = await p4("restart", "--pi", "two");
@@ -447,8 +432,9 @@ describe("the p4 command", { concurrency: true }, () => {
 			assert.equal(started.code, 0, started.out);
 			assert.match((await p4("status", "--dir", dir)).out, /^running$/m);
 			assert.match(await readFile(join(dir, "logs", "server.log"), "utf8"), /supervisor: the server starts/);
-			await keptFile(join(dir, "pi.json"));
 			await access(join(dir, "server", "store.sqlite"));
+			await assert.rejects(access(join(dir, "pi.json")), "a start writes no config");
+			await assert.rejects(access(join(dir, "port.json")), "a start with --port keeps no port");
 			await assert.rejects(access(pisDirsIn(home).data));
 			assert.equal((await p4("stop", "--dir", dir)).out.trim(), "stopped");
 		} finally {
@@ -531,8 +517,10 @@ export default defineFacet((host) => {
 
 	// Astra, review of the config paths: under umask 000 the server made the shared plugin root 0777, and every other
 	// Pi's start then refused it.
-	it("makes a missing plugin root private, whatever the umask", async (t) => {
+	it("makes a missing plugin root private under the user's own folder, whatever the umask", async (t) => {
 		const { home, p4, env } = await homeOf(t);
+		// The family folder is the person's: a missing root is made only below a folder of theirs that exists.
+		await mkdir(join(home, ".config", "pi"), { recursive: true, mode: 0o700 });
 		const started = await run(
 			"/bin/sh",
 			["-c", 'umask 000; exec "$0" "$@"', process.execPath, ...COMMAND, "--port", "0"],
@@ -548,16 +536,14 @@ export default defineFacet((host) => {
 		await p4("stop", "--pi", "other");
 	});
 
-	it("lists a Pi that runs also when its config is not where this shell looks", async (t) => {
+	it("lists a Pi that runs with no config file at all", async (t) => {
 		const { p4, configDir } = await homeOf(t);
 		const started = await p4("--port", "0");
 		assert.equal(started.code, 0, started.out);
-		const config = join(configDir, "pi.json");
-		await keptFile(config);
-		await rm(config);
+		await assert.rejects(access(join(configDir, "pi.json")), "a start writes no config");
 		assert.match((await p4("list")).out, /^default\s+running\s+\d+/m, "a running Pi is listed without its config");
 		await p4("stop");
-		assert.match((await p4("list")).out, /^no Pi yet/m);
+		assert.match((await p4("list")).out, /^default\s+stopped\s+8799/m, "stopped, it stays listed: it started once");
 	});
 
 	it("lists the Pis as one JSON object: the text's Pis in its order, their states and ports, none never started", async (t) => {
@@ -567,12 +553,10 @@ export default defineFacet((host) => {
 		const port = Number(/port (\d+)\. Open \S+$/m.exec(running.out)?.[1]);
 		const two = await p4("--pi", "two");
 		assert.equal(two.code, 0, two.out);
-		// The server keeps its port a moment after it answers that it runs; stopped, the list reads it from there.
-		const kept = await eventually(
-			async () =>
-				JSON.parse(await readFile(join(piDirsIn(home, "two").config, "pi.json"), "utf8")) as { port?: number },
-			({ port }) => port !== undefined,
-		);
+		// The server keeps its picked port before it says it listens; stopped, the list reads it from there.
+		const kept = JSON.parse(await readFile(join(piDirsIn(home, "two").data, "port.json"), "utf8")) as {
+			port?: number;
+		};
 		assert.equal((await p4("stop", "--pi", "two")).out.trim(), "stopped");
 		// A data directory with no config and nothing holding its sockets: a Pi that never started.
 		await mkdir(join(pisDirsIn(home).data, "never"), { recursive: true, mode: 0o700 });
@@ -599,21 +583,19 @@ export default defineFacet((host) => {
 	it("gives a Pi's data directory as its real path once it was accepted, else as built", async (t) => {
 		const { home, p4 } = await homeOf(t);
 		// The Pis' data folder, a link to a folder elsewhere. "two" is accepted; "bad" too, then fails on its malformed
-		// pi.json; "loose" resolves and is refused (not private), its error naming the real path.
+		// picked port; "loose" resolves and is refused (not private), its error naming the real path.
 		const folder = pisDirsIn(home).data;
 		const real = join(home, "real");
-		for (const name of ["bad", "loose", "two"]) await mkdir(join(real, name), { recursive: true, mode: 0o700 });
+		// Each started once: its data folder holds the server's.
+		for (const name of ["bad", "loose", "two"])
+			await mkdir(join(real, name, "server"), { recursive: true, mode: 0o700 });
 		await chmod(join(real, "loose"), 0o755);
 		await mkdir(dirname(folder), { recursive: true, mode: 0o700 });
 		await symlink(real, folder);
-		for (const [name, text] of [
-			["two", JSON.stringify({ port: 51234 })],
-			["bad", "{"],
-		] as const) {
-			const config = piDirsIn(home, name).config;
-			await mkdir(config, { recursive: true, mode: 0o700 });
-			await writeFile(join(config, "pi.json"), text);
-		}
+		const config = piDirsIn(home, "two").config;
+		await mkdir(config, { recursive: true, mode: 0o700 });
+		await writeFile(join(config, "pi.json"), JSON.stringify({ port: 51234 }));
+		await writeFile(join(real, "bad", "port.json"), "{");
 		const json = await p4("list", "--json");
 		assert.equal(json.code, 0, json.out);
 		const listed = JSON.parse(json.out) as {

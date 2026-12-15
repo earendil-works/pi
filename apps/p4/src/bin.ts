@@ -5,15 +5,19 @@
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { readdir } from "node:fs/promises";
-import { isAbsolute, resolve } from "node:path";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { type JsonValue, reportError } from "@earendil-works/p4/v1";
-import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import type { ApplyAnswer, LayerRead } from "@earendil-works/p4/v1/server";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
+import { openConfig } from "./config/config-reader.ts";
+import { parseConfigText } from "./config/formats.ts";
+import type { PiConfig } from "./config/pi-config.ts";
+import { configPlaces } from "./config/places.ts";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -23,15 +27,13 @@ import {
 	type FailedStart,
 	type FileKind,
 	isPiName,
-	keepConfig,
-	keepPort,
-	keptPort,
+	keepPickedPort,
 	openPiDirs,
 	type PiDirs,
 	pis,
 	RESTART_EXIT,
-	readConfig,
 	serverLog,
+	undeclaredPort,
 } from "./files.ts";
 import { CHECKOUT, COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
 import {
@@ -303,13 +305,22 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 				},
 			);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => end(0));
-	const kept = await keptPort(dirs);
+	// The config before anything starts: a device policy that can't be read, or a config others may change, refuses.
+	const config = await openConfig(await configPlaces(dirs.config), context);
+	let listenOn: { readonly port: number; readonly keep: boolean };
+	try {
+		listenOn = await portOf(port, config.boot.layers.pi, dirs.data);
+	} catch (error) {
+		config.reader.close();
+		throw error;
+	}
 	// A supervisor runs its server with an IPC channel (it hears that the server listens): only then does a restart start
 	// it again.
 	const supervised = process.send !== undefined;
 	const server = await startServer(
 		{
 			dirs,
+			config,
 			roots: [
 				// A release's own plugins change only by an upgrade, which restarts: installed; a checkout passes nothing.
 				INSTALLED ? { path: PLUGINS, required: true, installed: true } : { path: PLUGINS, required: true },
@@ -318,7 +329,8 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 			],
 			// A checkout's bases are recorded for an apply's answer (this script is the server's own code); a release's not.
 			bases: INSTALLED ? { kind: "installed" } : { kind: "recorded", bootstrap: import.meta.filename },
-			port: port ?? kept.port,
+			port: listenOn.port,
+			...(listenOn.keep ? { keepPort: (picked: number) => keepPickedPort(dirs.data, picked) } : {}),
 			version: version(),
 			worker: WORKER,
 			onStop: (why) => end(exitCodeOf(why)),
@@ -331,13 +343,27 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 	);
 	started.resolve(server);
 	watchStalls((ms) => reportError("p4", `the event loop was blocked for ${(ms / 1000).toFixed(1)} s`, context));
-	// A start with `--port` keeps no port, but the Pi is there from its first start on (`p4 list`).
-	if (port === undefined && !kept.kept) await keepPort(dirs.config, server.port);
-	else await keepConfig(dirs.config);
 	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
 	const link = supervised ? "" : await opening(dirs.data);
 	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");
+}
+
+/**
+ * The port a start listens on, the first that applies: `--port` (this start only, nothing kept), the Pi's `pi.json`
+ * (`pi`, its layer at the start), the port the Pi picked before (`<data>/port.json`), else 8799 for the default Pi and
+ * a free one for others, then kept (`keep`).
+ */
+async function portOf(
+	flag: number | undefined,
+	pi: LayerRead<PiConfig>,
+	dataDir: string,
+): Promise<{ readonly port: number; readonly keep: boolean }> {
+	if (flag !== undefined) return { port: flag, keep: false };
+	const declared = pi.kind === "read" ? pi.value.port : undefined;
+	if (declared !== undefined) return { port: declared, keep: false };
+	const undeclared = await undeclaredPort(dataDir);
+	return { port: undeclared.port, keep: !undeclared.picked };
 }
 
 /** Where the server fetches live model catalogs: a bad `P4_MODEL_CATALOG` turns them off, never stops the server. */
@@ -885,12 +911,31 @@ async function listedOf(name: string, dirs: PiDirs): Promise<ListedPi | undefine
 async function asked(name: string, configDir: string, dataDir: string): Promise<ListedPi | undefined> {
 	const server = await serverOn(dataDir);
 	const state = await stateOf(dataDir, server);
-	// A Pi is there once it started (it has its config then), and while anything holds its sockets: its config may be
-	// another shell's (another `XDG_CONFIG_HOME`).
-	const config = await readConfig(configDir);
-	if (config === undefined && state === "stopped") return undefined;
-	const port = server.kind === "running" ? server.port : config?.port;
-	return { name, state, port, dataDir };
+	// A Pi is there once it started (its data folder holds `server/` then), and while anything holds its sockets.
+	const started = await stat(join(dataDir, "server")).then(
+		(stats) => stats.isDirectory(),
+		() => false,
+	);
+	if (!started && state === "stopped") return undefined;
+	const port =
+		server.kind === "running"
+			? server.port
+			: ((await declaredPort(configDir)) ?? (await undeclaredPort(dataDir)).port);
+	return { name, state, port: port === 0 ? undefined : port, dataDir };
+}
+
+/**
+ * The port the Pi's `pi.json` in `configDir` declares, read for `p4 list` alone (a file that doesn't parse, or names no
+ * port, declares none); the server reads it through its config reader.
+ */
+async function declaredPort(configDir: string): Promise<number | undefined> {
+	const bytes = await readFile(join(configDir, "pi.json")).catch(() => undefined);
+	if (bytes === undefined) return undefined;
+	const parsed = parseConfigText("jsonc", bytes);
+	if (!parsed.ok || parsed.value === null || typeof parsed.value !== "object" || Array.isArray(parsed.value))
+		return undefined;
+	const { port } = parsed.value;
+	return typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535 ? port : undefined;
 }
 
 /**

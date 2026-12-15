@@ -3,7 +3,7 @@
 // store (`storage_failed`) ends the server: the host closed itself, so it exits non-zero for the supervisor to start it
 // again. The base's facet and the route's admission are exported for the test topology (`test/topology.ts`).
 
-import { mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, extname, join } from "node:path";
@@ -11,6 +11,7 @@ import {
 	type Address,
 	type AdmitSelf,
 	allow,
+	type ComposeContext,
 	constant,
 	createHost,
 	defineFacet,
@@ -93,8 +94,11 @@ import {
 import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
+import { type ConfigCandidates, ConfigFiles, type ConfigFileToken } from "./config/config-file.ts";
+import type { OpenedConfig } from "./config/config-reader.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import {
+	checkPluginRoots,
 	type FailedStart,
 	openPiDirs,
 	openPrivateStore,
@@ -131,8 +135,15 @@ export type ServerOptions = {
 	 * script (`bin.ts` for `p4 server`, `SERVER_MODULE` for a server in a test's process); none in a release.
 	 */
 	readonly bases: { readonly kind: "recorded"; readonly bootstrap: string } | { readonly kind: "installed" };
+	/**
+	 * The config, opened before the start (`openConfig`): the server owns its reader from the call on (its close, or a
+	 * failed start, closes it).
+	 */
+	readonly config: OpenedConfig;
 	/** Where it listens: `127.0.0.1` and this port (0: a free one). */
 	readonly port: number;
+	/** Keeps the port it listens on (a picked one), before its status says it runs. */
+	readonly keepPort?: (port: number) => Promise<void>;
 	/** How a session's worker process starts. */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
 	/** How long a worker idles before it stops itself: 5 minutes by default. */
@@ -217,23 +228,35 @@ export const SERVER_MODULE = import.meta.filename;
 
 /** Starts the server: resolves once its plugins are loaded and it listens; a failure closes what it opened. */
 export async function startServer(options: ServerOptions, context: Context): Promise<RunningServer> {
-	const dirs = await openPiDirs(options.dirs);
-	const dataDir = dirs.data;
-	const home = await homeFolder(options.home ?? homedir());
+	const { reader } = options.config;
 	const answering: Answering = {
 		status: { kind: "starting" },
 		host: undefined,
 		runner: undefined,
 		applying: undefined,
 	};
-	const socket = serverSocket(dataDir);
-	const taken = await takeSocket(socket, context, (request) => answer(request, answering, context));
+	let dirs: PiDirs;
+	let home: FolderPath;
+	let taken: Awaited<ReturnType<typeof takeSocket>>;
+	try {
+		dirs = await openPiDirs(options.dirs);
+		home = await homeFolder(options.home ?? homedir());
+		taken = await takeSocket(serverSocket(dirs.data), context, (request) => answer(request, answering, context));
+	} catch (error) {
+		reader.close();
+		throw error;
+	}
+	const dataDir = dirs.data;
 	if (taken.kind === "held") {
+		reader.close();
 		// On Windows any local user may hold the pipe's name (`local-pipe.ts`): the person reads which name it is.
-		const pipe = process.platform === "win32" ? `, or another process holds ${channelName(socket)}` : "";
+		const pipe =
+			process.platform === "win32" ? `, or another process holds ${channelName(serverSocket(dataDir))}` : "";
 		throw new Error(`p4: another server runs on ${dataDir}${pipe}`);
 	}
-	const closers: ((context: Context) => Promise<void> | void)[] = [() => taken.socket.release()];
+	const { socket } = taken;
+	// The reader closes after the host whose objects follow it, right before the socket is released.
+	const closers: ((context: Context) => Promise<void> | void)[] = [() => socket.release(), () => reader.close()];
 	let closing: Promise<void> | undefined;
 	const close = (ctx: Context): Promise<void> => {
 		closing ??= closeAll(closers, ctx);
@@ -248,9 +271,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// Data staged to replace this Pi's (a restore's) is taken before anything opens it.
 		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
-		// Made now, so the plugin watcher watches a root nobody created yet (the user's): a plugin added later is seen.
-		// Private when made: a root others may write to is refused at the next open (`openCodeDir`), whatever the umask.
-		for (const { path } of options.roots) await mkdir(path, { recursive: true, mode: 0o700 });
+		for (const { path } of options.roots) await madeRoot(path);
 		const store = await openPrivateStore(join(dataDir, "server", "store.sqlite"), context);
 		closers.push((ctx) => store.close(ctx));
 		const listen = { host: "127.0.0.1", port: options.port };
@@ -415,6 +436,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				steps: () => ({ server: plugins.step("server", host), workers, web: web.step("web") }),
 				records,
 				failures,
+				prepare: async (ctx) => {
+					await reader.reconcile(ctx);
+					await checkPluginRoots(dirs.plugins);
+				},
 				onWaiting: ({ on, since }) =>
 					options.onError({
 						kind: "apply_waiting",
@@ -427,6 +452,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			configDir: dirs.config,
+			config: reader,
 			dataDir,
 			stateDir: dirs.state,
 			cacheDir: dirs.cache,
@@ -475,12 +501,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
+		reader.declarations(await host.registry(ConfigFiles, context), own.context);
 		linkOpened = await host.registry(LinkOpened, context);
 		const signedOut = await host.registry(SignedOutPageScripts, context);
 		// Its registries read now: a status while the host closes (which refuses reads) still names the workers.
 		await used.now(context);
 		answering.runner = used;
 		listening = await Promise.race([http.listening(context), unheard.promise]);
+		await options.keepPort?.(listening.port);
+		reader.listening(listening.port);
 		// Pages go out once nothing of the start can fail: one served earlier would be a failed start's.
 		signedOutPageScripts.resolve(signedOut);
 		starting = false;
@@ -703,7 +732,8 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
  * sources, `selection-store.ts`), `WorkerRunners` (the one runner: the first by
  * plugin name, a second one reported as a conflict), `WorkerRunnerWraps` (in plugin order), `LinkOpened` (every hook
  * called, in plugin order), `SignedOutPageScripts` (in plugin order, composed into the page's inline script once),
- * and `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
+ * `ConfigFiles` (every declaration of each name, the reader keeps the incumbent; a second declarer is reported) and
+ * `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
  */
 export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 	return defineFacet<P4Principal>((host) => {
@@ -724,6 +754,7 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 		host.serve(WorkerRunnerWraps, { compose: (table) => table.map(({ value }) => value) });
 		host.serve(LinkOpened, { compose: (table) => (request, close) => linkOpened(table, request, close) });
 		host.serve(SignedOutPageScripts, { compose: (table) => signedOutHead(table.map(({ value }) => value)) });
+		host.serve(ConfigFiles, { compose: configCandidates });
 		host.serve(ServerCommands, {
 			compose: (table, { report }) => {
 				const keyed = keyedEntries(table, (command) => ({ [command.name]: command }), report);
@@ -731,6 +762,52 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 			},
 		});
 	});
+}
+
+/**
+ * The config files' declarations by name, each name's declarers in table order (the reader keeps the incumbent, a
+ * newcomer is refused at its attach): a name with two declarers is reported.
+ */
+function configCandidates(
+	table: RegistryTable<readonly ConfigFileToken[]>,
+	{ report }: ComposeContext,
+): ConfigCandidates {
+	const candidates = new Map<string, { readonly token: ConfigFileToken; readonly plugin: PluginPath }[]>();
+	for (const { plugin, value } of table) {
+		for (const token of value) {
+			let declarers = candidates.get(token.name);
+			if (declarers === undefined) {
+				declarers = [];
+				candidates.set(token.name, declarers);
+			}
+			// Chord's registry rows name their plugin as text: its folder's path in its root.
+			declarers.push({ token, plugin: plugin as PluginPath });
+		}
+	}
+	for (const [name, declarers] of candidates) {
+		if (declarers.length > 1) {
+			report({
+				message: `config: ${name} is declared by more than one plugin: the one holding it keeps it`,
+				plugins: declarers.map(({ plugin }) => plugin),
+			});
+		}
+	}
+	return candidates;
+}
+
+/**
+ * Makes the missing plugin root `path` (0700, whatever the umask) when the folder holding it is the user's own and
+ * writable, so the plugin watcher watches a root nobody created yet and a plugin added later is seen; under any other
+ * folder (a read-only config Nix made, a folder that doesn't exist) a missing root counts as empty.
+ */
+async function madeRoot(path: string): Promise<void> {
+	if ((await lstat(path).catch(() => undefined)) !== undefined) return;
+	const parent = await stat(dirname(path)).catch(() => undefined);
+	if (parent === undefined || !parent.isDirectory()) return;
+	if (process.platform !== "win32" && (parent.uid !== process.getuid!() || (parent.mode & 0o200) === 0)) return;
+	await mkdir(path, { mode: 0o700 });
+	// `mkdir`'s mode is masked by the umask: made private whatever it is.
+	await chmod(path, 0o700);
 }
 
 /**

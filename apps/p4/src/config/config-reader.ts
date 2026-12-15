@@ -1,0 +1,430 @@
+// The config reader (target §28): one per server, made by `openConfig` before anything starts and owned by the server.
+// It holds one publisher per declared file name: `pi.json`, the base's own, from the start; a plugin's from its
+// declaration in `ConfigFiles` (the incumbent keeps a name while its plugin still declares it; a newcomer's attach is
+// refused; a winner change is a new publication, never a transfer). It watches what each declaration looked at
+// (`watch-plan.ts`, on a Chord file watcher of its own whose read limiter every config read shares), reconciles every
+// file at each apply and `check`, keeps the owners' reports beside the states, and reports the base's own entries of
+// `pi.json` (`pi.config`). Nothing of a value leaves it but through a file's display or an owner's validated value.
+
+import { join } from "node:path";
+import type { FollowAttach, RegistryValue } from "@earendil-works/chord";
+import { BACKGROUND_CONTEXT, type Context, withAbortSignal, withCancel } from "@earendil-works/chord/context";
+import { type ContentReads, FileWatcher } from "@earendil-works/chord/files";
+import type { JsonValue } from "@earendil-works/chord/json";
+import { reportError } from "@earendil-works/p4/v1";
+import { type ConfigLayer, type ConfigProblem, configSourceText } from "../api/v1/shared/config-layer.ts";
+import type { ConfigFileReport } from "../api/v1/shared/config-report.ts";
+import type { PluginPath } from "../api/v1/shared/ids.ts";
+import {
+	CONFIG_FILE,
+	type ConfigCandidates,
+	type ConfigCheck,
+	type ConfigEntryReport,
+	type ConfigFileDef,
+	type ConfigFileToken,
+	type ConfigGeneration,
+	type ConfigReport,
+	type ConfigState,
+	type LayerRead,
+	notDeclarer,
+	type ServerConfig,
+} from "./config-file.ts";
+import { shownLeaves, shownPointer } from "./display.ts";
+import { observe } from "./observation.ts";
+import {
+	type AdminPiConfig,
+	PI_CONFIG_REPORTER,
+	type PiConfig,
+	PiConfigFile,
+	piConfigReport,
+	reporterOwns,
+} from "./pi-config.ts";
+import type { ConfigPlaces } from "./places.ts";
+import { type AnyState, Publisher } from "./publisher.ts";
+import { type ConfigIo, NODE_IO } from "./walk.ts";
+import { WatchPlan } from "./watch-plan.ts";
+
+/** How long `check` waits in all for every file to settle and every reporter to report. */
+export const CHECK_MS = 30_000;
+
+/** A declaration holding its name: its plugin (`base` for `pi.json`), its token and its publisher. */
+type Winner = { readonly plugin: PluginPath | "base"; readonly token: ConfigFileToken; readonly publisher: Publisher };
+
+/** What `openConfig` gives: the reader, and `pi.json`'s first state (generation g₀), checked. */
+export type OpenedConfig = { readonly reader: ConfigReader; readonly boot: ConfigState<PiConfig, AdminPiConfig> };
+
+/** A start refused by the config: the device policy's `pi.json` unreadable, or the Pi's own config untrusted. */
+export class ConfigRefused extends Error {
+	readonly problems: readonly ConfigProblem[];
+
+	constructor(problems: readonly ConfigProblem[]) {
+		super(problems.map((problem) => `p4: ${problemLine(problem)}`).join("\n"));
+		this.name = "ConfigRefused";
+		this.problems = problems;
+	}
+}
+
+/**
+ * Opens the config at `places`: reads `pi.json` once (settling once when it may be passing), and refuses (closing the
+ * reader) when the device policy's layer is unreadable or the Pi's own is untrusted.
+ */
+export async function openConfig(
+	places: ConfigPlaces,
+	context: Context,
+	io: ConfigIo = NODE_IO,
+	env: NodeJS.ProcessEnv = process.env,
+): Promise<OpenedConfig> {
+	const reader = new ConfigReader(places, io, env);
+	try {
+		const boot = await reader.boot(context);
+		const refusing = [
+			...(boot.layers.admin.kind === "unreadable" ? boot.layers.admin.problems : []),
+			...boot.problems.filter((problem) => problem.layer === "pi" && problem.kind === "ownership"),
+		];
+		if (refusing.length > 0) throw new ConfigRefused(refusing.map((problem) => shownProblem(problem, PiConfigFile)));
+		return { reader, boot };
+	} catch (error) {
+		reader.close();
+		throw error;
+	}
+}
+
+/** One server's config files: read, watched, reconciled, reported. */
+export class ConfigReader implements ServerConfig {
+	readonly #places: ConfigPlaces;
+	readonly #io: ConfigIo;
+	readonly #env: NodeJS.ProcessEnv;
+	readonly #own = withCancel(BACKGROUND_CONTEXT);
+	readonly #files: FileWatcher;
+	readonly #plan: WatchPlan<Publisher>;
+	readonly #winners = new Map<string, Winner>();
+	readonly #base: Publisher;
+	#candidates: ConfigCandidates | undefined;
+	#detach: (() => void) | undefined;
+	/** The problem every state carries once watching stopped (one array: compared by identity). */
+	#watching: readonly ConfigProblem[] = [];
+	/** The port the server listens on, once it does (`pi.config`'s report of `/port`). */
+	#running: number | undefined;
+	#closed = false;
+
+	constructor(places: ConfigPlaces, io: ConfigIo, env: NodeJS.ProcessEnv) {
+		this.#places = places;
+		this.#env = env;
+		this.#files = new FileWatcher({
+			changed: ({ content, entries }) => this.#touched([...content, ...entries]),
+			failed: (error) => {
+				reportError("p4: config files are no longer watched", error);
+				this.#watching = [
+					{
+						layer: "pi",
+						source: { kind: "file", path: places.configDir },
+						kind: "watching",
+						text: "watching stopped: changes show at the next apply, `p4 config check` or start",
+						applied: "held",
+					},
+				];
+				for (const { publisher } of this.#winners.values()) publisher.request();
+			},
+			unread: (paths) => this.#touched(paths),
+		});
+		this.#io = limited(io, this.#files.reads, this.#own.context);
+		this.#plan = new WatchPlan(this.#files);
+		this.#base = this.#publisher(PiConfigFile);
+		this.#winners.set(PiConfigFile.name, { plugin: "base", token: PiConfigFile, publisher: this.#base });
+	}
+
+	/** `pi.json`'s first state. */
+	async boot(context: Context): Promise<ConfigState<PiConfig, AdminPiConfig>> {
+		const first = this.#base.first();
+		const signal = context.abortSignal;
+		if (signal === undefined) return typed(await first);
+		const aborted = new Promise<never>((_resolve, reject) => {
+			if (signal.aborted) reject(signal.reason);
+			signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+		});
+		return typed(await Promise.race([first, aborted]));
+	}
+
+	get piConfig(): ConfigState<PiConfig, AdminPiConfig> {
+		return typed(this.#base.state!);
+	}
+
+	state<T, A>(file: ConfigFileDef<T, A>): ConfigState<T, A> | undefined {
+		const winner = this.#winners.get(file.name);
+		return winner?.token === file ? typed(winner.publisher.state) : undefined;
+	}
+
+	attach<T, A>(file: ConfigFileDef<T, A>, candidates?: ConfigCandidates): FollowAttach<ConfigState<T, A>> {
+		if (candidates !== undefined) this.#sync(candidates);
+		const winner = this.#winners.get(file.name);
+		if (winner?.token !== file) throw notDeclarer(file.name, winner?.plugin ?? "no plugin");
+		const { publisher } = winner;
+		return async (observer) => {
+			const attachment = await publisher.attach(observer);
+			return { value: typed<T, A>(attachment.value), detach: attachment.detach };
+		};
+	}
+
+	current(name: string, generation: ConfigGeneration): boolean {
+		return this.#winners.get(name)?.publisher.current(generation) ?? false;
+	}
+
+	report(name: string, report: ConfigReport): boolean {
+		const winner = this.#winners.get(name);
+		if (winner === undefined) return false;
+		const file = winner.token[CONFIG_FILE];
+		if (!file.reporters.includes(report.reporter)) {
+			reportError(`p4: ${name} has no reporter ${report.reporter}`, "its report is dropped");
+			return false;
+		}
+		const owned = report.entries.filter((entry) => {
+			const owns = name === PiConfigFile.name ? reporterOwns(report.reporter, entry) : true;
+			if (!owns)
+				reportError(
+					`p4: ${report.reporter}'s report of ${name}`,
+					`an entry at ${entry.at} outside its part is dropped`,
+				);
+			return owns;
+		});
+		return winner.publisher.report({ ...report, entries: owned });
+	}
+
+	/** The port the server listens on: `pi.config` reports `/port` against it from now on. */
+	listening(port: number): void {
+		this.#running = port;
+		this.#reportPiConfig(this.#base);
+	}
+
+	/** Follows `ConfigFiles`: the declarations now, and each composition after (in a microtask: an observer only records). */
+	declarations(registry: RegistryValue<ConfigCandidates>, context: Context): void {
+		this.#sync(registry.value);
+		const observation = registry.observe(
+			{
+				advance: (call) => {
+					if (call.kind === "value") queueMicrotask(() => this.#sync(call.value));
+				},
+				end: () => {},
+			},
+			context,
+		);
+		this.#detach = () => observation.detach();
+	}
+
+	async reconcile(context: Context): Promise<void> {
+		await Promise.all([...this.#winners.values()].map(({ publisher }) => publisher.settled(context)));
+	}
+
+	async check(context: Context): Promise<ConfigCheck> {
+		const deadline = withAbortSignal(AbortSignal.timeout(CHECK_MS), context);
+		const outcomes = await Promise.all([...this.#winners.values()].map((winner) => checked(winner, deadline)));
+		return { files: await this.reports(context), checked: outcomes.every(Boolean) };
+	}
+
+	async reports(_context: Context): Promise<readonly ConfigFileReport[]> {
+		return [...this.#winners.values()].flatMap((winner) => {
+			const state = winner.publisher.state;
+			return state === undefined ? [] : [fileReport(winner, state)];
+		});
+	}
+
+	/** Closes every publisher (ending its followers), stops watching. */
+	close(): void {
+		if (this.#closed) return;
+		this.#closed = true;
+		this.#detach?.();
+		for (const { publisher } of this.#winners.values()) publisher.close();
+		this.#winners.clear();
+		this.#own.cancel(new Error("p4: the config reader closed"));
+		this.#files.close();
+	}
+
+	/** A publisher for `token`'s file, observing through this reader's places, io and watch plan. */
+	#publisher(token: ConfigFileToken): Publisher {
+		const publisher: Publisher = new Publisher(token[CONFIG_FILE], {
+			observe: async (file) => {
+				const observation = await observe(file, this.#places, this.#io, this.#env);
+				if (this.#closed) return { observation, armed: false };
+				const armed = await this.#plan.update(publisher, observation.looked, this.#own.context);
+				return { observation, armed };
+			},
+			extraProblems: () => this.#watching,
+			piSource: { kind: "file", path: join(this.#places.configDir, token.name) },
+			published: (published) => {
+				if (published === this.#base) this.#reportPiConfig(published);
+			},
+		});
+		return publisher;
+	}
+
+	/** Reports `pi.config`'s entries for `pi.json`'s current state. */
+	#reportPiConfig(publisher: Publisher): void {
+		const state = publisher.state;
+		if (state === undefined) return;
+		const entries = piConfigReport(typed(state), publisher.dropped, this.#running);
+		publisher.report({ generation: state.generation, reporter: PI_CONFIG_REPORTER, entries });
+	}
+
+	/** Takes the declarations `candidates`: the incumbent keeps each name; a name nobody holds goes to the first. */
+	#sync(candidates: ConfigCandidates): void {
+		if (this.#closed || candidates === this.#candidates) return;
+		this.#candidates = candidates;
+		const names = new Set([...this.#winners.keys(), ...candidates.keys()]);
+		for (const name of names) {
+			const winner = this.#winners.get(name);
+			if (winner?.plugin === "base") continue;
+			const entries = candidates.get(name) ?? [];
+			const kept = winner === undefined ? undefined : entries.find(({ plugin }) => plugin === winner.plugin);
+			if (winner !== undefined && kept?.token === winner.token) continue;
+			if (winner !== undefined) this.#end(name, winner);
+			const next = kept ?? entries[0];
+			if (next === undefined) continue;
+			this.#winners.set(name, { plugin: next.plugin, token: next.token, publisher: this.#publisher(next.token) });
+		}
+	}
+
+	/** Ends `winner`'s hold of `name`: its publisher closed, its watches released. */
+	#end(name: string, winner: Winner): void {
+		winner.publisher.close();
+		this.#plan.release(winner.publisher);
+		this.#winners.delete(name);
+	}
+
+	/** A change at `paths`: the declarations watching there observe. */
+	#touched(paths: readonly string[]): void {
+		const owners = new Set<Publisher>();
+		for (const path of paths) for (const owner of this.#plan.ownersOf(path)) owners.add(owner);
+		for (const owner of owners) owner.request();
+	}
+}
+
+/** A published state as its declaration's types: the token's schemas checked what its publisher publishes. */
+function typed<T, A>(state: AnyState): ConfigState<T, A>;
+function typed<T, A>(state: AnyState | undefined): ConfigState<T, A> | undefined;
+function typed<T, A>(state: AnyState | undefined): ConfigState<T, A> | undefined {
+	// The one narrowing of a state: its values passed the declaration's schemas (`observation.ts`).
+	return state as ConfigState<T, A> | undefined;
+}
+
+/** `io` with every file system call taking its turn in the watcher's read limiter (one descriptor budget). */
+function limited(io: ConfigIo, reads: ContentReads, context: Context): ConfigIo {
+	return {
+		lstat: (path) => reads.perform(() => io.lstat(path), context),
+		readlink: (path) => reads.perform(() => io.readlink(path), context),
+		readdir: (path) => reads.perform(() => io.readdir(path), context),
+		realpath: (path) => reads.perform(() => io.realpath(path), context),
+		read: (path) => reads.perform(() => io.read(path), context),
+		run: (program, args, input, timeoutMs) => io.run(program, args, input, timeoutMs),
+	};
+}
+
+/**
+ * Whether `winner`'s file settled and every reporter reported for the settled generation within `context`: observed
+ * again, then waited for at once; a newer generation meanwhile starts over.
+ */
+async function checked({ publisher, token }: Winner, context: Context): Promise<boolean> {
+	const reporters = token[CONFIG_FILE].reporters;
+	try {
+		for (;;) {
+			await publisher.settled(context);
+			const generation = publisher.state!.generation;
+			await until(
+				publisher,
+				() =>
+					publisher.state!.generation !== generation ||
+					reporters.every((reporter) => publisher.reports.has(reporter)),
+				context,
+			);
+			if (publisher.state!.generation === generation) return true;
+		}
+	} catch {
+		// The deadline: what is there is answered, the silent reporters pending.
+		return false;
+	}
+}
+
+/** Resolves once `done()` holds, checked now and at each change of `publisher`; rejects at `context`'s end. */
+function until(publisher: Publisher, done: () => boolean, context: Context): Promise<void> {
+	if (done()) return Promise.resolve();
+	const signal = context.abortSignal;
+	return new Promise<void>((resolve, reject) => {
+		const stop = publisher.onChange(() => {
+			if (!done()) return;
+			finish();
+			resolve();
+		});
+		const abort = () => {
+			finish();
+			reject(signal?.reason);
+		};
+		const finish = () => {
+			stop();
+			signal?.removeEventListener("abort", abort);
+		};
+		if (signal?.aborted === true) abort();
+		else signal?.addEventListener("abort", abort, { once: true });
+	});
+}
+
+/** `winner`'s file as a report shows it: through its display only. */
+function fileReport({ plugin, token, publisher }: Winner, state: AnyState): ConfigFileReport {
+	const file = token[CONFIG_FILE];
+	const latest = publisher.latest;
+	const layers = (["admin", "pi"] as const).map((layer) => {
+		const read = state.layers[layer];
+		const seen = latest?.layers[layer];
+		const endsAt = (path: string) => seen?.sources.find(({ key }) => key === path)?.endsAt;
+		const shown = layerShown(read);
+		const unreadable = read.kind === "unreadable" ? read.problems.map(({ source }) => source) : [];
+		return {
+			layer: layer as ConfigLayer,
+			state: read.kind,
+			looked: [...(seen?.looked ?? [])],
+			sources: [
+				...(shown?.sources ?? []).map(({ source, kept }) => ({
+					source,
+					...optionalEnd(source.kind === "file" ? endsAt(source.path) : undefined),
+					state: kept ? ("kept" as const) : ("read" as const),
+				})),
+				...unreadable.map((source) => ({ source, state: "unreadable" as const })),
+			],
+			leaves: shown === undefined ? [] : shownLeaves(shown.value, file.display),
+		};
+	});
+	const entries = [...publisher.reports.values()].flatMap(({ reporter, entries }) =>
+		entries.map((entry: ConfigEntryReport) => ({ reporter, ...entry, at: shownPointer(entry.at, file.display) })),
+	);
+	return {
+		name: file.name,
+		declaredBy: plugin,
+		layers,
+		problems: state.problems.map((problem) => shownProblem(problem, token)),
+		entries,
+		pending: file.reporters.filter((reporter) => !publisher.reports.has(reporter)),
+	};
+}
+
+/** The value a layer applies and its sources: its read value, or what it holds while unreadable. */
+function layerShown(read: LayerRead<JsonValue>) {
+	if (read.kind === "read") return read;
+	return read.kind === "unreadable" ? read.held : undefined;
+}
+
+function optionalEnd(endsAt: string | undefined): { endsAt?: string } {
+	return endsAt === undefined ? {} : { endsAt };
+}
+
+/** `problem` with its pointer cut back by `token`'s display. */
+function shownProblem(problem: ConfigProblem, token: ConfigFileToken): ConfigProblem {
+	return problem.at === undefined ? problem : { ...problem, at: shownPointer(problem.at, token[CONFIG_FILE].display) };
+}
+
+/** A problem in one line: its source, where in it, and the text. */
+function problemLine(problem: ConfigProblem): string {
+	const at =
+		problem.line !== undefined
+			? ` line ${problem.line}, column ${problem.column}`
+			: problem.at !== undefined
+				? ` ${problem.at}`
+				: "";
+	return `${configSourceText(problem.source)}${at}: ${problem.text}`;
+}
