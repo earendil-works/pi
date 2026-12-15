@@ -256,6 +256,21 @@ read keep their meaning at every version ([data.md](data.md) "Read before Chord:
 plugins off and on reads and writes it: [ERNDL-1666 Turn any plugin off and on in Pi's
 Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
 
+**Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
+request, keys, labels, symlink names), versions (`versions.ts`, semver in the base, which facets can't import), and the
+inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
+`@earendil-works/p4` peer range admits this p4; a git ref exactly, through `git ls-remote` with full ref names) and
+fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's `fetchPlugin` writes
+`package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000
+entries and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the
+selection reads them, each package's p4 peer range and dependencies (no host package), no `.npmrc` at an install top.
+Nothing of the package runs and no dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own
+distribution beside `process.execPath`; git and tar from the system, each checked once per process. The commands
+(`commands.ts`) run in their own process group, killed and awaited at their deadline (30 s for metadata, 10 minutes for
+a fetch) or on abort; their output goes to the server's log only. The rest (the records, the start, publication,
+updates and the surfaces): [ERNDL-1737 Install plugins from npm, git or a local
+folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
+
 ## The API surface
 
 | Entry point | For | Holds (target-api §2 lists every name) |

@@ -367,7 +367,7 @@ function gitWantText(want: GitWant): string {
 }
 
 /** Where a git source is reached, as written: its URL (or scp-like address), with its account, never a password. */
-function gitAddress(spec: Extract<SourceSpec, { kind: "git" }>): string {
+export function gitAddress(spec: Extract<SourceSpec, { kind: "git" }>): string {
 	const { transport, host, path } = spec;
 	switch (transport.kind) {
 		case "https":

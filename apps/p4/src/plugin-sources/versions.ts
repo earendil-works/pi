@@ -71,27 +71,40 @@ export function npmOffers(output: unknown, name: string): NpmOffers {
  */
 export function npmUpdate(offers: readonly NpmOffer[], running: NpmArtifact, want: NpmWant, p4: string): UpdateCheck {
 	if (want.kind === "version") return { kind: "current" };
-	const newer = offers
-		.filter(
-			(offer) =>
-				semver.gt(offer.version, running.version) &&
-				(want.kind !== "range" || semver.satisfies(offer.version, want.range)),
-		)
-		.sort((a, b) => semver.rcompare(a.version, b.version));
+	const newer = npmCandidates(offers, want).filter((offer) => semver.gt(offer.version, running.version));
 	const [newest] = newer;
 	if (newest === undefined) return { kind: "current" };
 	const artifact = (offer: NpmOffer): NpmArtifact => ({ kind: "npm", name: running.name, version: offer.version });
-	const newestNeeds = needs(newest, p4);
+	const newestNeeds = offerNeeds(newest, p4);
 	if (newestNeeds === undefined) return { kind: "available", to: artifact(newest), blocked: null };
-	const fitting = newer.find((offer) => needs(offer, p4) === undefined);
+	const fitting = newer.find((offer) => offerNeeds(offer, p4) === undefined);
 	if (fitting === undefined) return { kind: "blocked", to: artifact(newest), needs: newestNeeds };
 	return { kind: "available", to: artifact(fitting), blocked: { to: artifact(newest), needs: newestNeeds } };
 }
 
+/** The offers `want` admits (a range's matches; every offer for a tag or a version), newest first. */
+export function npmCandidates(offers: readonly NpmOffer[], want: NpmWant): readonly NpmOffer[] {
+	return offers
+		.filter((offer) => want.kind !== "range" || semver.satisfies(offer.version, want.range))
+		.sort((a, b) => semver.rcompare(a.version, b.version));
+}
+
 /** What `offer` needs of p4 that `p4` isn't: its peer range, or why it can't be read; undefined when it fits. */
-function needs(offer: NpmOffer, p4: string): string | undefined {
+export function offerNeeds(offer: NpmOffer, p4: string): string | undefined {
 	const range = p4PeerRange({ peerDependencies: offer.peerDependencies });
 	if (range === undefined) return undefined;
 	if (typeof range !== "string") return range.why;
 	return peerRangeFits(range, p4) ? undefined : range;
+}
+
+/** The range `npm view` is asked with for `want`: npm answers `*`, `x` and an empty range with the default tag. */
+export function npmViewWant(want: NpmWant): string {
+	switch (want.kind) {
+		case "version":
+			return want.version;
+		case "tag":
+			return want.tag;
+		case "range":
+			return ["*", "x", "X", ""].includes(want.range.trim()) ? ">=0.0.0" : want.range;
+	}
 }
