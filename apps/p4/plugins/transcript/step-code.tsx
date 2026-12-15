@@ -1,7 +1,7 @@
 // A labelled block of code in a step of the steps view or a call's card (a call's input, output, error or arguments).
-// A long line scrolls sideways inside the block, never wrapped, so code reads on a phone too. Code of more than 12
-// lines draws its first 12 and "Show more" opens the rest in place: nothing scrolls down inside the pane that scrolls
-// the steps (a wheel caught in a block).
+// A long line wraps from 48rem of the viewport and scrolls sideways inside the block below it, so code reads on a phone
+// too (`step-code.module.css`). Code of more than 12 lines draws its first 12 and "Show more" opens the rest in place:
+// nothing scrolls down inside the pane that scrolls the steps (a wheel caught in a block).
 
 import { Button, CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
 import { CodeText, useMessages } from "@earendil-works/p4/v1/web";

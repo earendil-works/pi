@@ -475,6 +475,12 @@ export type ToolCard = {
 	description?(call: ToolCall): MessageData | string | undefined;
 	/** A short word for how it failed: "exit 1". */
 	failure?(call: ToolCall): MessageData | undefined;
+	/**
+	 * The file the call acted on, as the tool was given it (full, or relative to where the conversation works; a read's,
+	 * an edit's): its opened step starts with the file's chip (`PathChip`, opening the File pane), and its images are
+	 * that file's (a read of a picture), so the picture viewer opens the file too. Left out or `undefined`: none.
+	 */
+	file?(call: ToolCall): string | undefined;
 	/** "Wrote 2 notes". */
 	summary?(count: number): { message: MessageData; count: number };
 	/**

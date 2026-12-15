@@ -3,18 +3,25 @@
 // out or loads: a failed step's exit code whole at the end of its title's line; a read of a picture opens to the
 // picture alone, which opens the viewer as a history step (pushState) that Back closes, and Download saves it through a
 // link; a command's block scrolls nothing sideways but its code, its whole output's lines drawn one a line, as written
-// (empty lines and trailing spaces kept); one long line stays whole, scrolling sideways in its block; an edit's diff
-// fills as wide as its widest line, the edit and the write colored in their files' languages. The cards' words,
+// (empty lines and trailing spaces kept); one long line scrolls sideways in its block on a phone and wraps on a desktop,
+// nothing to open either way; an edit's diff
+// fills as wide as its widest line, the edit and the write colored in their files' languages. Where the files are on
+// the session's machine (`~/p3`, Deploy fix's folder): a read picture's step names its file with its chip, opening the
+// file's tab; the viewer opens the file as the File pane's tab (the viewer gone), whose picture opens full screen in
+// turn, Back closing it; a command's path at a line opens its file there, the line marked and in sight. The cards' words,
 // blocks, toggles and marks at both widths are on page stand-ins (`coding-cards.stand-ins.test.tsx`, ERNDL-1768). Shots
 // in `SHOTS` (`coding-cards-<case>-<width>`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { areaWorld, moved, noErrors } from "../../../test/coding-area.ts";
+import type { CodingWorld } from "../../../test/coding-world.ts";
+import { homeFolder } from "../../../test/home-folder.ts";
 import { historyMoves } from "../../../test/page-tools.ts";
-import { openStep, showSteps, step, write } from "../../../test/steps-page.ts";
+import { openStep, png, showSteps, step, write } from "../../../test/steps-page.ts";
 import { CHANGES, COMMANDS, FAILING, imageRead } from "./cards-page.ts";
 
 /** What step `index` shows: its button's words, its blocks' labels and lines, its quiet and failure lines. */
@@ -52,6 +59,28 @@ function shown(page: OpenedPage, index: number): Promise<Shown> {
 
 /** Whether the picture viewer shows. */
 const VIEWER_SHOWN = `document.querySelector("[data-transcript-viewer]")?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
+
+/** Whether the File pane shows file `name`'s picture, loaded. */
+const fileShown = (name: string) =>
+	`[...document.querySelectorAll("[data-files-file] [data-files-image]")].some((image) => image.alt === ${JSON.stringify(name)} && image.naturalWidth === 192 && image.checkVisibility())`;
+
+/** Whether the File pane's picture shows full screen. */
+const FILE_VIEWER_SHOWN = `document.querySelector("[data-files-viewer]")?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
+
+/**
+ * Writes `~/p3/public/logo.png` (Deploy fix's folder) and a read of it, shows its step opened, and waits until the step
+ * names the file with its chip (the session's machine named it).
+ */
+async function logoRead(w: CodingWorld): Promise<void> {
+	const folder = await homeFolder(w.page.server, "p3/public");
+	await writeFile(join(folder, "logo.png"), Buffer.from(png(192, 128), "base64"));
+	await write(w, [imageRead()], "Here is the logo.");
+	await showSteps(w.page, 1);
+	await openStep(w.page, 0);
+	await w.page.browser.wait(
+		`document.querySelector(${JSON.stringify(`${step(0)} [data-step-file] [data-mention-open]`)}) !== null`,
+	);
+}
 
 /** Whether the page shows Durable's diagnostics block anywhere. */
 const HARNESS_SHOWN = `document.body.innerText.includes("<harness>") || document.body.innerText.includes("[error]")`;
@@ -144,6 +173,99 @@ for (const viewport of [PHONE, DESKTOP]) {
 			}
 		});
 
+		it("a read picture's file opens from the viewer, its tab's picture full screen in turn, Back closing it", async () => {
+			const { w } = await areaWorld(viewport);
+			try {
+				const { page } = w;
+				await logoRead(w);
+				await page.browser.click(`${step(0)} [data-transcript-images] button`);
+				await page.browser.wait(VIEWER_SHOWN);
+				await page.browser.wait(`document.getAnimations().every((animation) => animation.playState !== "running")`);
+				await page.browser.screenshot(join(SHOTS, `coding-cards-viewer-file-${width}.png`));
+				await page.browser.click("[data-transcript-viewer-open]");
+				await page.browser.wait(`!(${VIEWER_SHOWN})`);
+				await page.browser.wait(fileShown("logo.png"));
+				await page.browser.settled("[data-files-file]");
+				await page.browser.screenshot(join(SHOTS, `coding-cards-file-tab-${width}.png`));
+				const seen = (await historyMoves(page)).length;
+				const index = (await page.browser.history()).index;
+				await page.browser.click("[data-files-file] [data-files-picture-open]");
+				await page.browser.wait(FILE_VIEWER_SHOWN);
+				await moved(page, seen, ["pushState"], "full screen: a step");
+				assert.equal(
+					await page.browser.evaluate(`document.querySelector("[data-files-viewer-open]") === null`),
+					true,
+					"in its tab already: no Open in tab",
+				);
+				await page.browser.back();
+				await page.browser.wait(`!(${FILE_VIEWER_SHOWN})`);
+				assert.equal((await page.browser.history()).index, index, "Back closed it, the tab as it was");
+				await page.browser.wait(fileShown("logo.png"));
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("a read picture's step names its file with its chip, which opens the file's tab", async () => {
+			const { w } = await areaWorld(viewport);
+			try {
+				const { page } = w;
+				await logoRead(w);
+				await page.browser.settled("[data-transcript-steps]");
+				await page.browser.screenshot(join(SHOTS, `coding-cards-image-file-${width}.png`));
+				await page.browser.click(`${step(0)} [data-step-file] [data-mention-open]`);
+				await page.browser.wait(fileShown("logo.png"));
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(
+			"a command's path at a line opens its file at that line, marked and in sight",
+			{ skip: viewport.phone },
+			async () => {
+				const { w } = await areaWorld(viewport);
+				try {
+					const { page } = w;
+					const folder = await homeFolder(page.server, "p3/src");
+					const text = Array.from({ length: 300 }, (_, at) => `export const line${at + 1} = ${at + 1};`).join(
+						"\n",
+					);
+					await writeFile(join(folder, "app.ts"), text);
+					const output = "src/app.ts:150:3 - error TS2304: Cannot find name 'x'.\nsrc/gone.ts:3:1 - error";
+					await write(w, [{ tool: "bash", args: { command: "tsc" }, result: output, isError: true }], "It fails.");
+					await showSteps(page, 1);
+					await openStep(page, 0);
+					const link = `${step(0)} [data-tools-path="src/app.ts"]`;
+					await page.browser.wait(`document.querySelector(${JSON.stringify(link)}) !== null`);
+					assert.equal(
+						await page.browser.evaluate(
+							`document.querySelector('${step(0)} [data-tools-path="src/gone.ts"]') === null`,
+						),
+						true,
+						"a path naming no file stays words",
+					);
+					await page.browser.click(link);
+					const mark = `[data-files-file] [data-files-text] [data-files-line-mark="150"]`;
+					await page.browser.wait(`document.querySelector(${JSON.stringify(mark)}) !== null`);
+					// In sight: inside the pane's scroller, the scroller moved to it.
+					await page.browser.wait(`(() => {
+						const mark = document.querySelector(${JSON.stringify(mark)}).getBoundingClientRect();
+						const body = document.querySelector("[data-files-file] [data-files-status]");
+						const box = body.getBoundingClientRect();
+						return body.scrollTop > 0 && mark.top >= box.top && mark.bottom <= box.bottom;
+					})()`);
+					await page.browser.settled("[data-files-file]");
+					await page.browser.screenshot(join(SHOTS, `coding-cards-line-${width}.png`));
+					noErrors(w);
+				} finally {
+					await w.close();
+				}
+			},
+		);
+
 		// Astra must 6: Download fetched the blob URL (refused by the page's connect-src) and fell back to a new window.
 		it("Download saves the picture shown through a link to its loaded URL: no fetch, no new window", async () => {
 			const { w } = await areaWorld(viewport);
@@ -173,7 +295,8 @@ for (const viewport of [PHONE, DESKTOP]) {
 				await page.browser.click("[data-transcript-viewer-save]");
 				await page.browser.wait("window.attempts.length > 0");
 				const tried = await page.browser.evaluate(`({ attempts: window.attempts, blocked: window.blocked })`);
-				assert.deepEqual(tried, { attempts: [["download", "image-1.png", src]], blocked: [] });
+				// Saved under its file's name: the read's picture is that file.
+				assert.deepEqual(tried, { attempts: [["download", "logo.png", src]], blocked: [] });
 				noErrors(w);
 			} finally {
 				await w.close();
@@ -231,7 +354,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			},
 		);
 
-		it("one long line stays whole, scrolling sideways in its block: nothing to open", async () => {
+		it("one long line scrolls sideways in its block on a phone and wraps on a desktop: nothing to open", async () => {
 			const { w } = await areaWorld(viewport);
 			try {
 				const { page } = w;
@@ -251,8 +374,8 @@ for (const viewport of [PHONE, DESKTOP]) {
 					await page.browser.evaluate(
 						`[...document.querySelectorAll('${step(0)} [data-code-snippet] *')].some((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowX))`,
 					),
-					true,
-					"it scrolls sideways in its block",
+					viewport.phone,
+					viewport.phone ? "it scrolls sideways in its block" : "it wraps: nothing scrolls sideways",
 				);
 				assert.equal(await page.browser.evaluate(NO_SIDEWAYS), true, "nothing else scrolls sideways");
 				noErrors(w);

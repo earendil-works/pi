@@ -8,10 +8,10 @@ import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "
 import type { DiffForm } from "./diff-lines.tsx";
 import { messages } from "./messages.ts";
 
-/** A coding tool's card's words, description, failure, input and its output's language. */
+/** A coding tool's card's words, description, failure, file, input and its output's language. */
 export type CodingWords = Pick<
 	ToolCard,
-	"describe" | "running" | "description" | "failure" | "summary" | "input" | "outputLanguage"
+	"describe" | "running" | "description" | "failure" | "file" | "summary" | "input" | "outputLanguage"
 >;
 
 /** Whether a call failed: an error, or cut by a restart. */
@@ -68,32 +68,41 @@ export function commandErrors(call: ToolCall): string | undefined {
 }
 
 /**
- * read's words: "Read" the file's name; described by the lines it read, else by its path; no input; its output in the
- * file's language.
+ * read's words: "Read" the file's name; described by the lines it read, else by its path; its file the one it read; no
+ * input; its output in the file's language.
  */
 export const readWords: CodingWords = {
 	describe: (call) => fileLabel(readPath(call), "read", "cardRead"),
 	running: (call) => fileLabel(readPath(call), "read", "cardReading"),
 	description: (call) => fileFailure(call, readPath(call)) ?? readRangeOf(call) ?? readPath(call),
+	file: readPath,
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
 	outputLanguage: (call) => fileLanguage(readPath(call)),
 };
 
-/** write's words: "Wrote" the file's name, described by its path. Its step shows its content (`file-details.tsx`). */
+/**
+ * write's words: "Wrote" the file's name, described by its path, its file the one it wrote. Its step shows its content
+ * (`file-details.tsx`).
+ */
 export const writeWords: CodingWords = {
 	describe: (call) => fileLabel(targetOf(call), "edit", "cardWrote"),
 	running: (call) => fileLabel(targetOf(call), "edit", "cardWriting"),
 	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
+	file: targetOf,
 	summary: (count) => ({ message: messages.message("wroteFiles", count), count }),
 };
 
-/** edit's words: "Edited" the file's name, described by its path. Its step shows its changes (`file-details.tsx`). */
+/**
+ * edit's words: "Edited" the file's name, described by its path, its file the one it edited. Its step shows its changes
+ * (`file-details.tsx`).
+ */
 export const editWords: CodingWords = {
 	describe: (call) => fileLabel(targetOf(call), "edit", "cardEdited"),
 	running: (call) => fileLabel(targetOf(call), "edit", "cardEditing"),
 	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
+	file: targetOf,
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
 };
 

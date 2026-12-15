@@ -208,6 +208,7 @@ export const catalog = {
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} von ${formatNumber(count)}`,
 		pictureActions: "Aktionen",
 		pictureDownload: "Herunterladen",
+		pictureOpen: "In Tab öffnen",
 		pictureClose: "Schließen",
 		picturePrevious: "Vorheriges Bild",
 		pictureNext: "Nächstes Bild",

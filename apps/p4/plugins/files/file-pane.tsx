@@ -58,7 +58,7 @@ function SessionFile({ session, spot }: { readonly session: SessionId; readonly 
 									)}
 								</div>
 							) : (
-								<FileView entry={entry} files={held.plain} place="pane" />
+								<FileView entry={entry} files={held.plain} machine={spot.machine} place="pane" />
 							)
 						}
 					</Spot>

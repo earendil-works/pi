@@ -2,7 +2,7 @@
 // does). A row reads one live slice, or one part of one, and re-renders only when that changes; a settled call's status
 // is its result's, following nothing live.
 
-import type { ImageViewerHandle, ImageViewerItem } from "@earendil-works/elanor-react";
+import type { ImageViewerHandle } from "@earendil-works/elanor-react";
 import type { Context, SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
@@ -14,6 +14,7 @@ import type { ConversationModel } from "./conversation-model.ts";
 import type { WaitingLines } from "./in-place.ts";
 import type { LiveNestedSlot, LiveSlot, LiveStore, SliceKey, SliceOf } from "./live-store.ts";
 import type { PictureUrls } from "./picture-urls.ts";
+import type { PictureItem } from "./picture-viewer.tsx";
 import type { Reveals } from "./reveals.ts";
 import type { CallRef } from "./rows.ts";
 import type { ShownTracker } from "./shown.ts";
@@ -37,7 +38,7 @@ export type TranscriptShared = {
 	/** Takes back the reader's own queued message `item` (the feed's `withdraw`); none without Send. */
 	readonly withdraw: ((item: number, context: Context) => Promise<"withdrawn" | "gone">) | undefined;
 	/** Opens the transcript's picture viewer: a press on a picture of its rows. */
-	readonly pictures: ImageViewerHandle<ImageViewerItem>;
+	readonly pictures: ImageViewerHandle<PictureItem>;
 	/** The transcript's pictures' bytes, held by its grids and its viewer. */
 	readonly pictureUrls: PictureUrls;
 };

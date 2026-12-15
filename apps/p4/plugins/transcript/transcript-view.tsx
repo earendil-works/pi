@@ -3,15 +3,7 @@
 // rows come or go. It writes no read mark. Mounted, it warms the page's code colors, so a step opened later colors on
 // its first paint.
 
-import {
-	Button,
-	ImageViewer,
-	type ImageViewerItem,
-	Message,
-	Prose,
-	SkeletonText,
-	Text,
-} from "@earendil-works/elanor-react";
+import { Button, ImageViewer, Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
 import type { Context, SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
@@ -57,7 +49,7 @@ import { messages } from "./messages.ts";
 import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
 import { PictureUrls } from "./picture-urls.ts";
-import { PictureViewer } from "./picture-viewer.tsx";
+import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
 import { RowView } from "./rows/row-view.tsx";
 import {
@@ -258,7 +250,7 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 	const quote = useMemo(() => (quoting ? (q: Quote) => host.current.onQuote?.(q) : undefined), [quoting]);
 	const picking = props.onPickModel !== undefined;
 	const pickModel = useMemo(() => (picking ? () => host.current.onPickModel?.() : undefined), [picking]);
-	const [pictures] = useState(() => ImageViewer.createHandle<ImageViewerItem>());
+	const [pictures] = useState(() => ImageViewer.createHandle<PictureItem>());
 	const pictureUrls = useMemo(() => new PictureUrls(model.feed), [model.feed]);
 	useEffect(() => () => pictureUrls.close(), [pictureUrls]);
 	// The viewer's focus on close when its picture's row left the list: the transcript's scroller.

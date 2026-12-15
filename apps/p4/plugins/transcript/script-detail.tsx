@@ -91,6 +91,7 @@ const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; 
 				<CallParts
 					place="script"
 					tool={tool}
+					file={card?.file?.(tool)}
 					input={stepInput(card, tool)}
 					output={stepOutput(card, tool)}
 					part={part}

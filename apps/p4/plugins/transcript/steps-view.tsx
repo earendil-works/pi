@@ -1,9 +1,10 @@
 // The steps view (`StepsPane`, Max's Ticker spec, "Opening the steps"): one run's thoughts and calls on a timeline.
 // It holds the transcript's feed and model and finds the run in the committed rows by one of its steps. A run the
 // loaded entries don't hold (an address opened again after a reload) is further back: Load earlier loads the page
-// before.
+// before. Its calls' files are read as the transcript reads its answers' paths (a path reader of its own), so a step's
+// file and a picture's open the file as a chip does.
 
-import { Button, ImageViewer, type ImageViewerItem, Text } from "@earendil-works/elanor-react";
+import { Button, ImageViewer, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
@@ -26,6 +27,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { KnownMentionsContext } from "./answer-chips.tsx";
 import { CallParts, DescriptionWords, OUTPUT_PART, StepEnd } from "./call-parts.tsx";
 import { stepInput, stepOutput, timelineStatus } from "./call-step.ts";
 import { CallIcon, CallWords, NoteIcon, NoteWords, ThoughtIcon, ThoughtWords, useFailureWord } from "./call-words.tsx";
@@ -38,9 +40,13 @@ import { useConversationHold } from "./conversation-hold.ts";
 import type { ConversationModel, ConversationModels, Earlier } from "./conversation-model.ts";
 import { DetailLevel } from "./detail.ts";
 import { WaitingLines } from "./in-place.ts";
+import { KnownMentions } from "./known-mentions.ts";
+import { ChipsProvider } from "./mention-chip.tsx";
 import { messages } from "./messages.ts";
+import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
+import { ConversationPathReader } from "./path-reader.tsx";
 import { PictureUrls } from "./picture-urls.ts";
-import { PictureViewer } from "./picture-viewer.tsx";
+import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { Reveals } from "./reveals.ts";
 import { type CallRef, goingIndex, type Step, stepId } from "./rows.ts";
 import { ShownTracker } from "./shown.ts";
@@ -132,9 +138,16 @@ function Run(props: {
 	// The steps show whole: nothing is written in here, and no line waits for an answer.
 	const [reveals] = useState(() => new Reveals(new Set()));
 	const [waiting] = useState(() => new WaitingLines());
-	const [pictures] = useState(() => ImageViewer.createHandle<ImageViewerItem>());
+	const [pictures] = useState(() => ImageViewer.createHandle<PictureItem>());
 	const pictureUrls = useMemo(() => new PictureUrls(model.feed), [model.feed]);
 	useEffect(() => () => pictureUrls.close(), [pictureUrls]);
+	// Where its chips open from; no labels: the steps draw no answer that could name a mention by one.
+	const mentions = useMemo(
+		() => new KnownMentions({ workspace: session, session, conversation: spot.conversation }),
+		[session, spot.conversation],
+	);
+	// One per run (`HeldRun` is keyed by it); a reader of another place asks every path again (`setReader`).
+	const [paths] = useState(() => new PathMentions());
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
@@ -161,8 +174,15 @@ function Run(props: {
 	if (state === "failed") return <Failed error={t("conversationFailed")} onRetry={() => model.retry(overlap)} />;
 	return (
 		<TranscriptContext value={shared}>
-			<PictureViewer handle={pictures} urls={pictureUrls} />
-			<Steps spot={spot} />
+			<KnownMentionsContext value={mentions}>
+				<PathMentionsContext value={paths}>
+					<ChipsProvider>
+						<ConversationPathReader paths={paths} where={mentions.where} />
+						<PictureViewer handle={pictures} urls={pictureUrls} />
+						<Steps spot={spot} />
+					</ChipsProvider>
+				</PathMentionsContext>
+			</KnownMentionsContext>
 		</TranscriptContext>
 	);
 }
@@ -388,6 +408,7 @@ function CallItem(props: {
 				<CallParts
 					place="run"
 					tool={tool}
+					file={card?.file?.(tool)}
 					input={input}
 					output={output}
 					part={Detail === undefined ? OUTPUT_PART : { kind: "own", node: <Detail call={tool} /> }}

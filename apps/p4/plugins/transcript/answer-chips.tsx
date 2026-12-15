@@ -3,12 +3,12 @@
 
 import { InlineCode } from "@earendil-works/elanor-react";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { createContext, type ReactNode, use, useCallback, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, use } from "react";
 import { codeMention, type Known, type KnownLabels, type Run } from "./answer-mentions.ts";
 import type { PathChipProps } from "./contract.web.ts";
 import type { KnownMentions } from "./known-mentions.ts";
 import { MentionChipView } from "./mention-chip.tsx";
-import { PathMentionsContext } from "./path-mentions.ts";
+import { usePathFound } from "./path-mentions.ts";
 
 /** The mentions a transcript's answers know by label; none outside a transcript. */
 export const KnownMentionsContext = createContext<KnownMentions | undefined>(undefined);
@@ -55,13 +55,8 @@ export function PathChip(props: {
 	readonly written: ReactNode;
 	readonly where: MentionWhere;
 }) {
-	const paths = use(PathMentionsContext);
 	const { path, label, written, where } = props;
-	const follow = useCallback(
-		(changed: () => void) => (paths === undefined ? NOT_FOLLOWED : paths.follow(path, changed)),
-		[paths, path],
-	);
-	const found = useSyncExternalStore(follow, () => paths?.found(path));
+	const found = usePathFound(path);
 	if (found === undefined) return written;
 	return (
 		<MentionChipView
@@ -84,6 +79,3 @@ export function PathChipPart({ path, label = path }: PathChipProps) {
 	if (mentions === undefined) return written;
 	return <PathChip label={label} path={path} where={mentions.where} written={written} />;
 }
-
-/** The end of no following. */
-const NOT_FOLLOWED = () => {};

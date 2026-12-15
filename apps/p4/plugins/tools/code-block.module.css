@@ -1,11 +1,12 @@
 /*
  * A labelled block of code in a coding tool's step, with the steps view's look (`step-code.module.css` in the
- * transcript): the label's row with the copy button at its end; the code's lines whole in the code's font (a long one
- * scrolls sideways in Elanor's snippet), so `lh` is a line of code; closed, its first 12 lines with their end faded, or
- * its last 10 with their start faded (a command's prompt line above them, never cut); a failure's error with its label
- * in the negative colour and its code on the negative fill, as Elanor's negative notice; a diff's lines on the positive
- * and negative fills, each as wide as the widest; under a block, a command's failure in the negative colour and a quiet
- * note. Elanor's tokens only.
+ * transcript): the label's row with the copy button at its end; the code's lines in the code's font, so `lh` is a line
+ * of code, wrapped where too long from 48rem of the viewport and whole below it (a long one scrolls sideways in Elanor's
+ * snippet: wrapped code is unreadable on a phone); closed, its first 12 lines with their end faded, or its last 10 with
+ * their start faded (a command's prompt line above them, never cut); a failure's error with its label in the negative
+ * colour and its code on the negative fill, as Elanor's negative notice; a diff's lines on the positive and negative
+ * fills, each as wide as the widest while lines stay whole; under a block, a command's failure in the negative colour
+ * and a quiet note. Elanor's tokens only.
  */
 
 .section {
@@ -90,6 +91,46 @@
 
 .toggle {
 	align-self: flex-start;
+}
+
+/*
+ * A link in the code to a file it names (a path at a line in plain code, a diff's line number): the code's own words,
+ * underlined, as the code shows them otherwise. A path stays selectable with the code around it (the page's default
+ * leaves a button's words out); a line number is no part of the code, so a selection leaves it out.
+ */
+.pathLink,
+.lineLink {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration-line: underline;
+	text-decoration-style: dotted;
+	text-underline-offset: 0.2em;
+	cursor: pointer;
+}
+
+.pathLink:hover,
+.lineLink:hover {
+	text-decoration-style: solid;
+}
+
+.pathLink {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* Elanor's snippet keeps each line whole (`white-space: pre` on its `code`); wrapped, a diff's lines fill the block. */
+@media (width >= 48rem) {
+	.snippet code {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.lines {
+		inline-size: auto;
+	}
 }
 
 /* Under a block: why a command failed, in the negative colour; a quiet note (its output's file). */

@@ -3,7 +3,7 @@
 // beside the chat), the registry of viewers (`FileViewers`, by name, the first by plugin name keeping one) with its
 // own (text, picture, sound, video, PDF, page, Markdown rendered), the registry of file types (`FileTypes`, by
 // extension, the same rule) with the extensions it knows, the tokens' implementations (`FilePreview`: a file shown in
-// place; the pickers), the `file` mention type's page side (`file-mention-web.tsx`: `@` lists files), the composer's
+// place; `FileLinks`: links to a session's files, at a line; the pickers), the `file` mention type's page side (`file-mention-web.tsx`: `@` lists files), the composer's
 // `attach` part (`attach.tsx`: a file from the browser uploaded to the session's uploads folder), and the plugin's
 // texts.
 
@@ -13,6 +13,7 @@ import { SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 import { attachPart } from "./attach.tsx";
 import { type FileType, FileTypes, fileTypes } from "./contract.ts";
 import {
+	FileLinksProvider,
 	FilePane,
 	FilePicker,
 	FilePreview,
@@ -22,6 +23,7 @@ import {
 	FolderPicker,
 	fileViewer,
 } from "./contract.web.ts";
+import { FileLinksPart } from "./file-links.tsx";
 import { fileMentionPage } from "./file-mention-web.tsx";
 import { FilePaneView } from "./file-pane.tsx";
 import { FilePreviewPart } from "./file-preview.tsx";
@@ -70,6 +72,7 @@ export default defineFacet((host, self) => {
 	]);
 	self.contribute(Components, [
 		componentOf(FilePreview, FilePreviewPart),
+		componentOf(FileLinksProvider, FileLinksPart),
 		componentOf(FolderPicker, FolderPickerSheet),
 		componentOf(FilePicker, FilePickerSheet),
 	]);

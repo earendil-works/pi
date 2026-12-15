@@ -277,7 +277,13 @@ has no answer row: its run's line reports it shown (`answeredAt`), as the read m
 A picture in a message or a call's result opens the transcript's picture viewer (Elanor's `ImageViewer`,
 `picture-viewer.tsx`; one per transcript and per steps view, outside the rows) as a sheet, so Back closes it; it steps
 through that message's or result's pictures, also those its grid counts instead of showing. A picture whose bytes
-failed says so on its cell, with Retry.
+failed says so on its cell, with Retry. A press on a picture is a quick look everywhere; a file's way is its chip. A
+result's pictures that are its card's file (`ToolCard.file`: a read of a picture) carry the file's path, so the viewer
+saves them under its name and offers Open in tab, which closes the sheet first and then opens the file as its chip
+would, once the conversation's path reader found it (`path-mentions.ts`); opened while the sheet is open, on a phone
+the steps view leaves as the File pane shows and its sheet's close takes the page back over the move. The steps view
+reads paths as the transcript does (a path reader, `KnownMentions` and `PathMentions` of its own), so a step whose
+card names its file opens with the file's chip (`call-parts.tsx`, `StepFile`).
 
 **How much of a turn shows is the reader's** (a personal preference):
 `DetailLevel` (`transcript/detail.ts`, `pi.transcript.detail`, 1 to 4, default 2), declared by the transcript's server

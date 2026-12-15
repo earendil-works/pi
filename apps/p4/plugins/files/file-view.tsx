@@ -4,8 +4,11 @@
 // cut to the card's height with Show more, its placeholder while loading, the viewer's text in its place when it fails.
 // In the File pane (`pane`) flat, no card around it (its tab names it): the whole file, the viewer shown before a newly
 // chosen one kept until that one is ready, and at the pane's foot, staying in sight, its size and the type its name
-// says (`FileTypes`), its viewers' menu and Download, one height whatever the file has.
+// says (`FileTypes`), its viewers' menu and Download, one height whatever the file has. A line asked for the file
+// (`AskedLines`, a link of `FileLinks`) is marked by its viewers and brought into sight once its viewer shows; a file
+// shown otherwise than as text (a page, Markdown rendered) shows its text for it.
 import { Button, FileCard, IconButton, Text } from "@earendil-works/elanor-react";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
 	DescriptionIcon,
@@ -15,33 +18,39 @@ import {
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
+	usePageSlot,
 	usePopup,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AskedLines } from "./asked-line.ts";
 import type { FileEntry } from "./contract.ts";
 import { FileTypes } from "./contract.ts";
-import type { FilePlace } from "./contract.web.ts";
+import type { FilePlace, FileViewer } from "./contract.web.ts";
 import { FileButton } from "./file-button.tsx";
+import { fileKey } from "./file-open.ts";
 import { type FileShowing, useFileShowing } from "./file-showing.ts";
 import { typeIn } from "./file-type.ts";
 import styles from "./files.module.css";
 import type { FilesAccess } from "./machine-files.ts";
 import { messages } from "./messages.ts";
+import { TEXT_VIEWER } from "./text-viewer.tsx";
 
-/** File `entry` (resolved), read through `files`, shown at `place` (see the file's head). */
+/** File `entry` (resolved) of `machine`, read through `files`, shown at `place` (see the file's head). */
 export function FileView({
 	files,
+	machine,
 	entry,
 	place,
 }: {
 	readonly files: FilesAccess;
+	readonly machine: MachineId;
 	readonly entry: FileEntry;
 	readonly place: FilePlace;
 }) {
 	const showing = useFileShowing(files, entry);
 	return place === "pane" ? (
-		<FlatFile entry={entry} showing={showing} />
+		<FlatFile entry={entry} machine={machine} showing={showing} />
 	) : (
 		<CardFile entry={entry} showing={showing} />
 	);
@@ -55,7 +64,7 @@ type LookProps = { readonly entry: FileEntry; readonly showing: FileShowing };
  * anew shows once it has, the one before it shown until then, so switching never empties the pane for a moment and a
  * viewer chosen again shows at once.
  */
-function FlatFile({ entry, showing }: LookProps) {
+function FlatFile({ entry, machine, showing }: LookProps & { readonly machine: MachineId }) {
 	const { t } = useMessages(messages);
 	const { viewer, opened, statusOf, keyOf, onStatusOf } = showing;
 	const ready = statusOf(viewer).kind !== "loading";
@@ -68,9 +77,11 @@ function FlatFile({ entry, showing }: LookProps) {
 	const status = statusOf(shown);
 	const size = t("size", entry.size);
 	const type = useTypeNamed(entry.name);
+	const body = useRef<HTMLDivElement>(null);
+	const line = useAskedLine(fileKey({ machine, path: entry.path }), showing, shown, status.kind === "shown", body);
 	return (
 		<div className={styles.sheet} data-files-file={entry.path} data-files-place="pane">
-			<div className={styles.sheetBody} data-files-shown={shown.viewer} data-files-status={status.kind}>
+			<div className={styles.sheetBody} data-files-shown={shown.viewer} data-files-status={status.kind} ref={body}>
 				{status.kind === "loading" ? <Text className={styles.sheetNote}>{t("loading")}</Text> : null}
 				{status.kind === "failed" ? (
 					<Text className={styles.sheetNote} role="alert">
@@ -80,7 +91,7 @@ function FlatFile({ entry, showing }: LookProps) {
 				{/* Mounted while they load and after they failed: each reports both. */}
 				{opened.map((each) => (
 					<div hidden={each !== shown || status.kind !== "shown"} key={keyOf(each)}>
-						<each.component file={showing.file} onStatus={onStatusOf(each)} place="pane" />
+						<each.component file={showing.file} line={line} onStatus={onStatusOf(each)} place="pane" />
 					</div>
 				))}
 			</div>
@@ -101,6 +112,37 @@ function FlatFile({ entry, showing }: LookProps) {
 			</div>
 		</div>
 	);
+}
+
+/**
+ * The line asked for the file keyed `key` (`fileKey`), shown by `showing`: its viewers mark it; while it is still to be
+ * brought into sight, a file not shown as text shows its text (its text viewer), and once the viewer `shown` shows
+ * (`ready`), the pane's body (`body`) scrolls its mark into sight, once. A viewer that marks no line (a file with no
+ * text viewer) ends the ask as it shows.
+ */
+function useAskedLine(
+	key: string,
+	showing: FileShowing,
+	shown: FileViewer,
+	ready: boolean,
+	body: RefObject<HTMLDivElement | null>,
+): number | undefined {
+	const [asked, setAsked] = usePageSlot(AskedLines, key);
+	const { viewer, viewers, choose } = showing;
+	const text = viewers.some((each) => each.viewer === TEXT_VIEWER.viewer);
+	const revealing = asked?.reveal === true;
+	useEffect(() => {
+		if (revealing && text && viewer.viewer !== TEXT_VIEWER.viewer) choose(TEXT_VIEWER.viewer);
+	}, [revealing, text, viewer, choose]);
+	useLayoutEffect(() => {
+		if (asked === undefined || !asked.reveal || !ready || (text && shown.viewer !== TEXT_VIEWER.viewer)) return;
+		// The shown viewer's mark: the others stay mounted, hidden, with marks of their own.
+		body.current
+			?.querySelector(":scope > :not([hidden]) [data-files-line-mark]")
+			?.scrollIntoView({ block: "center" });
+		setAsked({ line: asked.line, reveal: false });
+	}, [asked, ready, text, shown, body, setAsked]);
+	return asked?.line;
 }
 
 /** The File pane's look while what its spot names loads: the same frame, its foot's facts not known yet. */

@@ -6,7 +6,8 @@
 // device and pi-env's daemon word them, never matched inside a path, else a read's lines, else the path); a write's
 // content in its language, an edit's changes (Durable's diff once done, else the replacements read as Durable's edit
 // reads its arguments, else the arguments), a failure's error; a settled script's write or edit named by its tool's
-// subject (none for one listed without), a read by its arguments; and each tool's summary.
+// subject (none for one listed without), a read by its arguments; the file each acted on (`file`: a read's path, a
+// write's or an edit's as named); and each tool's summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -233,6 +234,15 @@ describe("write's card", () => {
 		assert.equal(writeWords.describe!({ ...cut, subject: { path: 3 } }).object, undefined);
 		// A call of the run (no subject at all) is named by its arguments.
 		assert.equal(writeWords.description!(call("write", { path: "a.ts" })), "a.ts");
+	});
+
+	it("acts on its file: a read's path, a write's and an edit's as they name it, a script's by its subject", () => {
+		assert.equal(readWords.file!(call("read", { path: "src/logo.png" })), "src/logo.png");
+		assert.equal(readWords.file!(call("read", { path: "" })), undefined, "an empty path names none");
+		assert.equal(writeWords.file!(call("write", { path: "out/a.txt", content: "x" })), "out/a.txt");
+		assert.equal(editWords.file!(call("edit", { path: "src/a.ts", edits: [] })), "src/a.ts");
+		const scripted = { ...call("edit", { path: "requested.ts" }), subject: { path: "actual.ts" } };
+		assert.equal(editWords.file!(scripted), "actual.ts", "the subject over the request");
 	});
 
 	it("names a script's read by its arguments: a read keeps no subject", () => {

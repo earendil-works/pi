@@ -1,5 +1,6 @@
 // The files plugin's web contract (`@earendil-works/p4/v1/web/files`, target §18): what it offers other plugins' pages.
-// Tokens only: their implementations come with its web facet (`Components`).
+// Tokens, their implementations coming with its web facet (`Components`); and `FileLinks`, which places its token and
+// keeps what it holds without it, with the links it gives read through a named context.
 
 import {
 	type Context,
@@ -11,8 +12,16 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { plugin } from "@earendil-works/p4/v1/web";
-import type { ComponentType } from "react";
+import { namedContext, plugin, useComponent } from "@earendil-works/p4/v1/web";
+import {
+	type ComponentType,
+	createElement,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useMemo,
+	useSyncExternalStore,
+} from "react";
 import type { DownloadLasts } from "./contract.ts";
 import { filesPlugin } from "./plugin.ts";
 import type { FilesSpot } from "./spot.ts";
@@ -37,6 +46,58 @@ export const FilePane = filesWeb.sidePart<FilesSpot | undefined>("file");
  * nor for a reader without Use on its machine or a path that can't be placed.
  */
 export const FilePreview = filesWeb.component<{ readonly session: SessionId; readonly path: string }>("file-preview");
+
+/** What `FileLinks` is placed with: the session whose files the links it holds name, and what it holds. */
+export type FileLinksProps = { readonly session: SessionId; readonly children: ReactNode };
+
+/**
+ * Gives what it holds links to session `session`'s files (`useFileLink`): a path as a tool names it (full, or relative
+ * to the session's location; a tool's spelling) placed on the session's start machine, as `FilePreview` places it, and
+ * asked of the machine once per path while it holds it; a link opens the file in the File pane's pending tab of the
+ * session's area, at a line when given (its text shown, the line in sight and marked). Its children as they are, with
+ * no links, where the session has no files the reader may use, where it shows without an area, and while no page facet
+ * implements `FileLinksProvider` (the files plugin's not loaded): what it holds never goes with the links.
+ */
+export function FileLinks(props: FileLinksProps): ReactNode {
+	const Provider = useComponent(FileLinksProvider);
+	return Provider === undefined ? props.children : createElement(Provider, props);
+}
+
+/** The token `FileLinks` places, its links' provider (the files plugin's `file-links.tsx`). */
+export const FileLinksProvider = filesWeb.component<FileLinksProps>("file-links");
+
+/** The links `FileLinks` gives what it holds: what a path names, followed, and its file's opening. */
+export type FileLinking = {
+	/** Whether `path` names a file now (`undefined` while it is asked: a follow asks it). */
+	readonly named: (path: string) => boolean | undefined;
+	/** Calls `changed` when what `path` names changes, until the returned function is called; asks for it if unknown. */
+	readonly follow: (path: string, changed: () => void) => () => void;
+	/** Opens the file `path` names in the File pane's pending tab at `line` (1-based; none: where it was). */
+	readonly open: (path: string, line: number | undefined) => void;
+};
+
+/** The links of the `FileLinks` around a component (named: every importer bundles a copy of this contract). */
+export const FileLinkingContext = namedContext<FileLinking | undefined>(filesPlugin.id("file-linking"), undefined);
+
+/**
+ * The link to the file `path` names (as a tool names it), inside `FileLinks`: its opening, at `line` when given, once
+ * the machine said it names a file; `undefined` while it is asked, where it names none, and outside `FileLinks`.
+ */
+export function useFileLink(path: string): ((line?: number) => void) | undefined {
+	const linking = useContext(FileLinkingContext);
+	const follow = useCallback(
+		(changed: () => void) => (linking === undefined ? NOT_FOLLOWED : linking.follow(path, changed)),
+		[linking, path],
+	);
+	const named = useSyncExternalStore(follow, () => linking?.named(path));
+	return useMemo(
+		() => (linking === undefined || named !== true ? undefined : (line?: number) => linking.open(path, line)),
+		[linking, named, path],
+	);
+}
+
+/** The end of no following. */
+const NOT_FOLLOWED = () => {};
 
 /** Where a file shows: in its own pane (the File pane: the whole file), or `inline` in a card (cut, Show more). */
 export type FilePlace = "pane" | "inline";
@@ -63,11 +124,16 @@ export type ViewerStatus =
 	| { readonly kind: "shown" }
 	| { readonly kind: "failed"; readonly text: string };
 
-/** What a viewer's component gets: the file, where it shows, and where it reports how its showing stands. */
+/**
+ * What a viewer's component gets: the file, where it shows, where it reports how its showing stands, and the line asked
+ * for (a file opened at a line, `FileLinks`: 1-based), which a viewer that shows lines marks (the File pane brings the
+ * mark, `[data-files-line-mark]`, into sight).
+ */
 export type FileViewerProps = {
 	readonly file: ViewedFile;
 	readonly place: FilePlace;
 	readonly onStatus: (status: ViewerStatus) => void;
+	readonly line?: number | undefined;
 };
 
 /**

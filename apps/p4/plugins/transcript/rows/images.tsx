@@ -1,25 +1,28 @@
 // A message's or a result's images in Elanor's `ImageGrid` (Max's spec), by reference: the feed sends no bytes.
 // The transcript's store holds every picture's bytes while the grid is drawn, also those counted on the last cell,
-// which the viewer steps through. Each is laid out at its size from the start.
+// which the viewer steps through. Each is laid out at its size from the start. A result's images that are a file's (a
+// read of a picture, `ToolCard.file`) carry its path, so the viewer opens the file too and saves it under its name.
 
-import { Button, ImageGrid, ImageViewer, type ImageViewerItem } from "@earendil-works/elanor-react";
+import { Button, ImageGrid, ImageViewer } from "@earendil-works/elanor-react";
+import { lastName } from "@earendil-works/p4/v1";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useEffectEvent, useMemo, useSyncExternalStore } from "react";
 import { messages } from "../messages.ts";
+import type { PictureItem } from "../picture-viewer.tsx";
 import { useTranscript } from "../transcript-context.ts";
 import styles from "./images.module.css";
 
 /** The cells a grid shows (Elanor's `ImageGrid`: four, the rest counted on the last). */
 const CELLS = 4;
 
-/** `images` in a grid (nothing for none). */
-export function Images({ images }: { readonly images: readonly ImageReference[] }) {
-	return images.length === 0 ? null : <Grid images={images} />;
+/** `images` in a grid (nothing for none); `file`: the file they are, as the tool was given it (a read's path). */
+export function Images({ images, file }: { readonly images: readonly ImageReference[]; readonly file?: string }) {
+	return images.length === 0 ? null : <Grid images={images} file={file} />;
 }
 
-/** The grid of `images`, each opening the viewer once the whole gallery settled. */
-function Grid({ images }: { readonly images: readonly ImageReference[] }) {
+/** The grid of `images` (`file`'s), each opening the viewer once the whole gallery settled. */
+function Grid({ images, file }: { readonly images: readonly ImageReference[]; readonly file: string | undefined }) {
 	const { t } = useMessages(messages);
 	const { pictures: viewer, pictureUrls: urls, feed } = useTranscript();
 	const action = useAction(feed);
@@ -30,19 +33,22 @@ function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 	// One object per loaded picture while its state is the same: the viewer finds a picture's thumbnail by it.
 	const pictures = useMemo(
 		() =>
-			states.map((state, index): ImageViewerItem | undefined =>
+			states.map((state, index): PictureItem | undefined =>
 				state.kind === "loaded"
 					? {
 							src: state.src,
 							width: state.width,
 							height: state.height,
 							alt: t("imageOf", index + 1, images.length),
-							// What Download saves it as: its place in the gallery, its type's extension.
-							filename: `image-${index + 1}.${extensionOf(images[index]!.mimeType)}`,
+							// What Download saves it as: its file's name, else its place in the gallery and its type's extension.
+							filename:
+								(file === undefined ? "" : lastName(file)) ||
+								`image-${index + 1}.${extensionOf(images[index]!.mimeType)}`,
+							file,
 						}
 					: undefined,
 			),
-		[states, images, t],
+		[states, images, file, t],
 	);
 	// The gallery the viewer steps through: whole once no picture is still loading (a failed one is left out).
 	const settled = states.every((state) => state.kind !== "loading");

@@ -1,7 +1,7 @@
 /*
  * The steps view's layout (the timeline's look is its stand-in's, a step's code `step-code.module.css`'s): the run's
  * steps with room around them in the pane, a thought's text as written, quiet notes (a call's description opened,
- * no output) wrapped anywhere, how a call failed in the negative colour.
+ * no output) wrapped anywhere, a call's file chip on a line of its own, how a call failed in the negative colour.
  * Elanor's tokens only.
  */
 
@@ -41,6 +41,12 @@
 .thought {
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+/* A call's file: its chip alone on its line, never wider than the step. */
+.file {
+	display: flex;
+	min-inline-size: 0;
 }
 
 /* How a call failed, at the end of its title's line. */

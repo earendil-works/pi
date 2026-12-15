@@ -69,6 +69,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
+import { useFileLink } from "@earendil-works/p4/v1/web/files";
 import {
 	type PageShown,
 	useAgentsPicker,
@@ -242,6 +243,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useDrawingApp: () => useDrawingApp(),
 	useDrawnPage: () => useDrawnPage(usePageView()),
 	useErrorText: () => useErrorText(),
+	// Outside `FileLinks`: no link, the same answer.
+	useFileLink: () => useFileLink("a.txt"),
 	useHeld: ({ w }) => useHeld(Workspace, { workspace: w }, INFO),
 	useHeldEach: ({ held }) => useHeldEach(Workspace, held, INFO),
 	useHost: () => useHost(),

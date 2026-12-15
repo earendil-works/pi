@@ -86,6 +86,21 @@
 	block-size: 70vh;
 }
 
+/* A picture is its own button, opening it full screen: no frame of its own, the picture as it shows. */
+.pictureOpen {
+	display: block;
+	max-inline-size: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: zoom-in;
+}
+
+.pictureOpen img {
+	display: block;
+	max-inline-size: 100%;
+}
+
 /* A sound's controls across the card; a video as wide as the card, its height the media's. */
 .audio,
 .video {
@@ -128,9 +143,23 @@
 }
 
 .numbered .text {
+	position: relative;
 	flex: 1;
 	min-inline-size: 0;
 	padding-inline-end: var(--semantic-dimension-space-padding-x-large);
+	isolation: isolate;
+}
+
+/* A line asked for (a link to it): a band behind it, in the gutter (a stacking context of its own, sticky) and across
+ * the text, under their words; in the code's typeface, so `lh` is one of their lines. */
+.lineMark {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-start: calc(var(--semantic-dimension-space-padding-small) + (var(--files-line) - 1) * 1lh);
+	z-index: -1;
+	block-size: 1lh;
+	background: var(--semantic-color-background-fill-secondary-information);
+	pointer-events: none;
 }
 
 .faded {

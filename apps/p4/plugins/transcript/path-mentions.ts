@@ -1,4 +1,5 @@
-// The paths a shown conversation's answers write, read as mentions (target §18, "An answer's mentions").
+// The paths a shown conversation's answers write and its calls act on (`ToolCard.file`), read as mentions (target §18,
+// "An answer's mentions").
 // The reader is rendered once per shown conversation, so what it holds to read is held once, never per path. Answers
 // are kept by path and each chip follows its own path alone, so an answer arriving draws one chip, never a whole
 // answer.
@@ -8,7 +9,7 @@
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import type { PathRead } from "@earendil-works/p4/v1/web/mentions";
-import { createContext } from "react";
+import { createContext, use, useCallback, useSyncExternalStore } from "react";
 
 /** What a path names: a mention's type and subject, and how its chip is labelled from the words that wrote it. */
 export type PathFound = {
@@ -98,3 +99,19 @@ export class PathMentions {
 
 /** A shown conversation's paths; none outside a transcript (an answer's paths stay as written). */
 export const PathMentionsContext = createContext<PathMentions | undefined>(undefined);
+
+/**
+ * What `path` names in the shown conversation around the caller (`PathMentionsContext`), followed: `undefined` while it
+ * is read, where it names nothing, and outside a transcript.
+ */
+export function usePathFound(path: string): PathFound | undefined {
+	const paths = use(PathMentionsContext);
+	const follow = useCallback(
+		(changed: () => void) => (paths === undefined ? NOT_FOLLOWED : paths.follow(path, changed)),
+		[paths, path],
+	);
+	return useSyncExternalStore(follow, () => paths?.found(path));
+}
+
+/** The end of no following. */
+const NOT_FOLLOWED = () => {};

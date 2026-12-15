@@ -52,6 +52,11 @@ export const messages = filesPlugin.messages({
 		tooLarge: "This file can't be shown here.",
 		/** A picture whose bytes didn't come. */
 		imageFailed: "This picture can't be shown.",
+		/** A picture's press, opening it full screen; the full screen's buttons. */
+		pictureShow: (name: string) => `View ${name}`,
+		pictureActions: "Actions",
+		pictureOpen: "Open in tab",
+		pictureClose: "Close",
 		/** A file whose bytes didn't come. */
 		loadFailed: "This file can't be loaded.",
 		/** A sound or video its element can't play. */

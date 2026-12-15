@@ -3,10 +3,13 @@
 import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import { type ReactNode, use } from "react";
+import { KnownMentionsContext } from "./answer-chips.tsx";
 import { outputShown, type StepPart, type StepPlace, stepLines, timelineStatus } from "./call-step.ts";
 import type { StepCode, ToolCall } from "./contract.web.ts";
+import { MentionChipView } from "./mention-chip.tsx";
 import { messages } from "./messages.ts";
+import { usePathFound } from "./path-mentions.ts";
 import { Images } from "./rows/images.tsx";
 import rowStyles from "./rows/rows.module.css";
 import * as Timeline from "./stand-ins/timeline.tsx";
@@ -22,29 +25,31 @@ export type CallPart =
 export const OUTPUT_PART: CallPart = { kind: "none" };
 
 /**
- * A call's opened parts, where it shows (`place`): `input`, then `part` in place of its output, else its images and
- * `output` (`stepOutput`'s: its error when it failed; none for a result that is an image); then its status line and its
- * note as `stepLines`' table says.
+ * A call's opened parts, where it shows (`place`): the chip of its `file` (`ToolCard.file`), `input`, then `part` in
+ * place of its output, else its images (`file`'s) and `output` (`stepOutput`'s: its error when it failed; none for a
+ * result that is an image); then its status line and its note as `stepLines`' table says.
  */
 export function CallParts(props: {
 	readonly place: StepPlace;
 	readonly tool: ToolCall;
+	readonly file: string | undefined;
 	readonly input: StepCode | null;
 	readonly output: StepCode | null;
 	readonly part: CallPart;
 }) {
-	const { place, tool, input, output, part } = props;
+	const { place, tool, file, input, output, part } = props;
 	const { t } = useMessages(messages);
 	const failed = timelineStatus(tool.status) === "failed";
 	const lines = stepLines(place, tool.status, part.kind, outputShown(tool, output));
 	return (
 		<>
+			{file === undefined ? null : <StepFile path={file} />}
 			{input === null ? null : <CodeSection label={t("input")} code={input} />}
 			{part.kind !== "none" ? (
 				part.node
 			) : (
 				<>
-					<CallImages images={tool.images} />
+					<CallImages images={tool.images} file={file} />
 					{/* A result that is an image is the image: its text only says so. */}
 					{output === null || (tool.images.length > 0 && !failed) ? null : (
 						<CodeSection label={failed ? t("error") : t("output")} code={output} error={failed} />
@@ -57,12 +62,34 @@ export function CallParts(props: {
 	);
 }
 
-/** A call's images under their label ("Image", "Images"); nothing without any. */
-export function CallImages({ images }: { readonly images: ToolCall["images"] }) {
+/**
+ * The file a call acted on (`path`, as the tool was given it) as its chip, opening it as an answer's path does
+ * (`PathChip`), once the conversation's path reader found it names one; nothing while it is read, where it names
+ * nothing the reader may open, and outside a transcript (its step's description says the path).
+ */
+function StepFile({ path }: { readonly path: string }) {
+	const mentions = use(KnownMentionsContext);
+	const found = usePathFound(path);
+	if (mentions === undefined || found === undefined) return null;
+	return (
+		<div className={styles.file} data-step-file="">
+			<MentionChipView
+				label={found.label(path)}
+				place="transcript"
+				subject={found.subject}
+				type={found.type}
+				where={mentions.where}
+			/>
+		</div>
+	);
+}
+
+/** A call's images under their label ("Image", "Images"); nothing without any. `file`: the file they are. */
+export function CallImages({ images, file }: { readonly images: ToolCall["images"]; readonly file?: string }) {
 	const { t } = useMessages(messages);
 	return images.length === 0 ? null : (
 		<Timeline.Section label={t("images", images.length)}>
-			<Images images={images} />
+			<Images images={images} file={file} />
 		</Timeline.Section>
 	);
 }
