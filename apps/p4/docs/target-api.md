@@ -4644,7 +4644,7 @@ data directory. `pi.secrets.file` implements the marker interface `pi.secrets.va
 (`VaultV1`, section 7); its seeded thing is fixed in Pi. A secret belongs to one ordinary thing and goes with it.
 
 ```ts
-// Server only, including during the thing's `making`: every secret uses Pi's fixed file vault.
+// Server only, including during the thing's `making`: every secret uses Pi's active vault.
 const secrets = await ctx.get(Secrets, {});
 const token = await secrets.put({ value: credential, thing }, ctx);
 const value = await secrets.get({ token, thing }, ctx); // Refused when it is not this thing's.
@@ -4655,10 +4655,10 @@ await secrets.remove({ token, thing }, ctx);
 `value` is a bounded byte array, such as a provider's serialized credential. `withSecret` reads it for one callback
 and clears the returned buffer in `finally`; a caller that uses `get` directly clears its own copy.
 
-- **One fixed vault, no routing API:** `put` requires Pi's one `pi.secrets.file` thing and uses the active custodian.
-  `put` has no vault or workspace selector, an existing secret never moves, and another `VaultV1` implementation is not
-  eligible for production writes. There is no nearest-vault, per-workspace, per-person or public backend-registry
-  behavior.
+- **One active vault:** `put` requires Pi's seeded `pi.secrets.file` thing and uses the active custodian.
+  Plugins' value calls take no vault or workspace selector. The owner's Secrets settings can switch custody for the
+  whole Pi. A migration makes a new vault Thing and encryption key, switches new writes to it, and re-encrypts the
+  existing values. Choosing the current kind rotates the key. An interrupted migration can resume from its saved phase.
 - **Key-only custody:** the file custodian receives only the vault id and its registered key fingerprint. It returns a
   fresh 32-byte key copy only on a match, for reads and writes; Secrets clears it. It never receives a token,
   thing-controlled text, plaintext, nonce, tag or ciphertext. Missing, unsafe or wrong key material fails closed with a
@@ -4875,12 +4875,12 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   file and what a write cut off left by the writers' exact names (`<folder>.tmp-` and six characters beside it, `.key-`
   and twelve hex digits in it), and its folder only when nothing else is in it. The recovery key is the built-in file
   vault's 32 key bytes in Crockford base32, groups of four joined by `-` (separators, spaces and case ignored as typed,
-  I and L read as 1, O as 0), shown to the owner in Settings' This Pi (`RecoveryKeyRow`, `VaultRecovery.recoveryKey`,
-  also beside the backup settings' note while backups are on); a vault that keeps its own key, or no vault, has none
-  (`no-recovery-key`).
-- **Deferred pluggability:** changing custody is a whole-Pi migration problem, not plugin registration or workspace
-  selection. Key transfer, re-encryption, crash recovery and retirement are tracked in
-  [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521).
+  I and L read as 1, O as 0). The owner can show it in Backup Settings while backups are on (`RecoveryKeyRow`,
+  `VaultRecovery.recoveryKey`) or temporarily after switching to or rotating a file vault. A vault that keeps its own
+  key, or no vault, has no recovery key (`no-recovery-key`).
+- **Secrets settings:** Settings → This Pi → Secrets shows things with committed secret bindings, grouped by their
+  plugin, and the active vault. It offers compatible `VaultBackends` registered by their vault kinds' owners. The
+  backend can supply the display label and the Thing's make input. The inventory reads metadata without decrypting values.
 
 ---
 

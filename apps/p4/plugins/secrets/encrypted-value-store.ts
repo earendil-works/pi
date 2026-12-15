@@ -32,6 +32,7 @@ import {
 const ASSOCIATION = { token: str(), thing: ThingId };
 const VALUE_COLUMNS = { ...ASSOCIATION, vault: ThingId, nonce: str(), ciphertext: str(), tag: str() };
 const EncryptedValue = obj(VALUE_COLUMNS);
+const Binding = obj(ASSOCIATION);
 
 const EncryptedValues = secretsPlugin.table("encrypted-values", {
 	version: 1,
@@ -56,11 +57,13 @@ const InsertResult = union([
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	// 2: `adopt`, which keeps a readable migration source. 3: `dropSource`.
-	version: 3,
+	// 2: `adopt`. 3: `dropSource`. 4: Settings' binding query and selection watch.
+	version: 4,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),
+		bindings: queries(Binding, { all: obj({}) }),
+		selection: union([VaultSelection, nul()]),
 		vaultSelection: method(obj({}), VaultSelection),
 		advance: method(VaultSelectionChange, VaultSelection),
 		registerKey: method(RegisteredVault),
@@ -94,6 +97,9 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 		(_params, self) => {
 			const values = self.table(EncryptedValues);
 			const selection = self.document(VaultSelectionDocument);
+			const byToken = {
+				all: (_params: Record<string, never>) => query(EncryptedValues).orderBy((row) => row.token, "asc"),
+			};
 			return {
 				rows: self.queries(
 					values,
@@ -101,10 +107,21 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						map: (row) => row,
 						reads: ["token", "thing", "vault", "nonce", "ciphertext", "tag"],
 					},
-					{
-						all: (_params: Record<string, never>) => query(EncryptedValues).orderBy((row) => row.token, "asc"),
-					},
+					byToken,
 				),
+				bindings: self.queries(
+					values,
+					{ map: ({ token, thing }) => ({ token, thing }), reads: ["token", "thing"] },
+					byToken,
+				),
+				selection: self.derive([selection], ([state]) => {
+					try {
+						return checkedVaultSelection(state);
+					} catch {
+						// Invalid custody closes the settings; key-free cleanup can still use the store.
+						return null;
+					}
+				}),
 				vaultSelection: async () => checkedVaultSelection(selection.value),
 				advance: async (change, context) => {
 					await self.tx(async (tx) => {

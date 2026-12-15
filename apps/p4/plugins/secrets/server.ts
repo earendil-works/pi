@@ -50,6 +50,7 @@ import {
 import { creationLock, serveVaultMigration } from "./vault-migration.ts";
 import { serveVaultRecovery } from "./vault-recovery.ts";
 import { keyFor, type RegisteredVault, usesVault } from "./vault-selection.ts";
+import { serveVaultSettings } from "./vault-settings.server.ts";
 
 const PUT_ATTEMPTS = 4;
 const CLEANUP_PAGE = 50;
@@ -80,6 +81,7 @@ export default defineFacet((host) => {
 	serveVaultBackends(host);
 	serveVaultCarryOver(host);
 	serveVaultRecovery(host);
+	serveVaultSettings(host);
 	contribute(host, secretsPlugin.id("file-backend"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(

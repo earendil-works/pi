@@ -24,6 +24,8 @@ import { secretsPlugin } from "./plugin.ts";
  */
 export interface VaultBackend {
 	readonly kind: KindName;
+	/** Optional Settings label and make input. Omit a contribution on a host where the backend cannot run. */
+	readonly migration?: { readonly label: string; readonly input?: unknown };
 	/**
 	 * Durably creates a random 256-bit key if absent, returning its SHA-256 fingerprint in lowercase hex.
 	 * A retry returns the existing key's fingerprint, never overwrites it. Provision only on request.

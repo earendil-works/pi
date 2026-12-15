@@ -5,7 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
-import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+import { NodeSqliteDatabase, openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
@@ -20,6 +20,7 @@ import {
 	type ThingId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { pages, recorded } from "../../../test/things/plans.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "../encrypted-value-store.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
@@ -93,7 +94,10 @@ async function temporaryStore(t: TestContext) {
 }
 
 async function openValues(path: string) {
-	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	return serveValues(await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context));
+}
+
+async function serveValues(store: Awaited<ReturnType<typeof openStore>>) {
 	const host = createHost<P4Principal>({
 		address: Server(),
 		principal: { kind: "server" },
@@ -121,6 +125,24 @@ async function current(values: Reference<typeof EncryptedValueStore>, expected: 
 }
 
 describe("the encrypted value store", () => {
+	it("pages the inventory by token without selecting ciphertext or sorting", async () => {
+		const recording = recorded(/pi\.secrets\.encrypted-values/);
+		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
+		const { values, close } = await serveValues(store);
+		try {
+			await values.registerKey({ vault: FIRST.vault, fingerprint: "a".repeat(64) }, context);
+			await values.insert({ row: FIRST }, context);
+			await values.insert({ row: { ...SECOND, token: "next" } }, context);
+			for (const read of pages(values.bindings.all, {})) {
+				const plans = await recording.plansOf(read);
+				assert.ok(plans.every((steps) => steps.every((step) => !step.includes("TEMP B-TREE"))));
+				for (const sql of recording.reads) assert.doesNotMatch(sql, /\b(?:ciphertext|nonce|tag)\b/);
+			}
+		} finally {
+			await close();
+		}
+	});
+
 	it("keeps one row scoped to its exact token and thing", async (t) => {
 		const world = await openValues(await temporaryStore(t));
 		try {

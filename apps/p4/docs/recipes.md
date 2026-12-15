@@ -2306,7 +2306,7 @@ See: target [§9 "Reaching the worker"](target-api.md#reaching-the-worker),
 
 ### I want to keep a secret for a thing
 
-`Secrets` (`/v1/server/secrets`, server code only) keeps bytes for an ordinary thing in Pi's file vault: `put` answers
+`Secrets` (`/v1/server/secrets`, server code only) encrypts bytes for an ordinary thing with Pi's active vault key: `put` answers
 an opaque `token` that your plugin keeps in its store; `withSecret` hands the value to a callback and zeroes it
 after; `replace` and `remove` change it. The secret goes with its thing.
 
@@ -2345,14 +2345,15 @@ describe("a secret", () => {
 
 - Never the value in state, a make input, a log or a feature plugin's store row: a credential comes into a make as a
   one-time sign-in attempt that `making` puts into `Secrets` (the model provider kinds).
-- Every `put` uses Pi's fixed file vault. There is no workspace, vault or backend selector, and another `VaultV1` kind
-  does not become eligible by being installed.
+- Every `put` uses Pi's active vault. The owner can change it under Settings → This Pi → Secrets. To offer a vault,
+  serve a `VaultV1` kind and contribute its backend to `VaultBackends` on compatible hosts. Set `migration.label` for
+  the name shown in Settings and provide `migration.input` if the kind's make needs input beyond an empty object.
 - Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
   32-byte key. A Chord backup carries ciphertext and the fingerprint, not the key. Keep and restore the key file
-  separately, or the owner's recovery key (the key as text, Settings' This Pi), typed on the restore card and checked
-  and written before the restart; a Pi restored without its key adopts the new Pi's vault and drops what it can't read
-  (target §15, "A restore's carry-over"). Whether a value can't be had here: `valueUnavailable(error)` (`vault-failed`
-  passes on).
+  separately, or use the owner's recovery key from Backup Settings or the completion sheet after a change to a file
+  vault. The restore card checks and writes the typed key before the restart. A Pi restored without its key adopts the
+  new Pi's vault and drops what it can't read (target §15, "A restore's carry-over"). Use `valueUnavailable(error)` to
+  tell when a value can't be read here (`vault-failed` passes on).
 - A successful write promotes pending Things metadata only after its ciphertext exists. Before going live Secrets
   removes abandoned reservations and provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
   record.
