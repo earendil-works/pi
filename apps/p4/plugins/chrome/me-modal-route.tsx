@@ -44,7 +44,16 @@ import {
 	useOverlayCommandScope,
 } from "@earendil-works/p4/v1/web/kit";
 import { type PreferenceSection, PreferenceSections } from "@earendil-works/p4/v1/web/preferences";
-import { type ComponentType, type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
+import {
+	type ComponentType,
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { MeModalRoute, type MeRoute, type MeSection, meRoute, PersonInitial } from "./contract.web.ts";
 import styles from "./me-modal-route.module.css";
 import { Preferences } from "./me-preferences.tsx";
@@ -190,6 +199,7 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 	const chosen = shown.kind === "section" ? shown.listed : undefined;
 	// The chosen section's link: the focus goes there as the modal opens (also after a reload on a section).
 	const active = useRef<HTMLAnchorElement>(null);
+	const title = useRef<HTMLHeadingElement>(null);
 	// The modal is a modal command scope on its popup, as a sheet's frame: a press inside never reaches the page under it.
 	const scope = useOverlayCommandScope();
 	return (
@@ -242,7 +252,7 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 							<div className={styles.pane} key={chosen?.key ?? shown.kind}>
 								<div className={styles.paneHead}>
 									{chosen === undefined ? null : (
-										<Heading className={styles.sectionTitle} id={heading} level={3}>
+										<Heading className={styles.sectionTitle} id={heading} level={3} ref={title} tabIndex={-1}>
 											{chosen.title}
 										</Heading>
 									)}
@@ -258,7 +268,7 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 									</div>
 								) : (
 									<section aria-labelledby={heading} className={styles.paneBody} data-me-shown={chosen.key}>
-										<Body listed={chosen} route={route} />
+										<Body heading={title} listed={chosen} route={route} />
 									</section>
 								)}
 							</div>
@@ -287,6 +297,7 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 	});
 	if (motion.depth !== depth) setMotion({ depth, way: depth > motion.depth ? "on" : "back" });
 	const scope = useOverlayCommandScope();
+	const title = useRef<HTMLHeadingElement>(null);
 	return (
 		<Drawer.Root onOpenChange={(open) => closed(open, close)} open>
 			<Drawer.Portal>
@@ -306,7 +317,9 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 									</IconButton>
 								)}
 								{chosen === undefined ? null : (
-									<Drawer.Title className={styles.sheetTitle}>{chosen.title}</Drawer.Title>
+									<Drawer.Title className={styles.sheetTitle} ref={title} tabIndex={-1}>
+										{chosen.title}
+									</Drawer.Title>
 								)}
 								<Drawer.Close
 									render={
@@ -361,7 +374,7 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 								) : chosen === undefined ? (
 									<Missing shown={shown} />
 								) : (
-									<Body listed={chosen} route={route} />
+									<Body heading={title} listed={chosen} route={route} />
 								)}
 							</div>
 						</CommandScopeProvider>
@@ -377,15 +390,26 @@ function Missing({ shown }: { readonly shown: Shown }) {
 	return shown.kind === "unknown" ? <NotAvailable /> : null;
 }
 
-/** What section `listed` draws; a plugin's, at its own segments of `route`. */
-function Body({ listed, route }: { readonly listed: Listed; readonly route: ViewRoute<MeRoute> }) {
+/**
+ * What section `listed` draws; a plugin's, at its own segments of `route`. `heading` is the section's heading, where
+ * the focus goes when what had it went with the section's change (a sign-in signed out, no row after it).
+ */
+function Body({
+	listed,
+	route,
+	heading,
+}: {
+	readonly listed: Listed;
+	readonly route: ViewRoute<MeRoute>;
+	readonly heading: RefObject<HTMLHeadingElement | null>;
+}) {
 	switch (listed.kind) {
 		case "profile":
 			return <Profile />;
 		case "preferences":
 			return <Preferences />;
 		case "sign-ins":
-			return <SignIns />;
+			return <SignIns heading={heading} />;
 		case "section":
 			return <PluginSection entry={listed.entry} route={route} />;
 	}

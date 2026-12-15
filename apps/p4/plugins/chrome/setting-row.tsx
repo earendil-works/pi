@@ -2,11 +2,11 @@
 // a row's label, the line under it, over the first two; a column of room; its control or its value in the last, at
 // the row's end. Where the grid itself is narrower than 40rem (a phone's sheet), a control stacks under its label at
 // the row's whole width (room for a dropdown's value, a field's text, a finger), while a value stays beside its label
-// at the row's end, as a list's does. The modal route owns the row; what stands at its end (a preference's control)
-// gets only the ids that name it.
+// at the row's end, as a list's does. A row about one thing with an act on it (a sign-in's Sign out) gives its name and
+// line the first three columns and keeps the act beside them at the row's end at every width. The modal route owns
+// the row; what stands at its end (a preference's control) gets only the ids that name it.
 
 import { Grid } from "@earendil-works/elanor-react";
-import { ChevronRightIcon } from "@earendil-works/p4/v1/web";
 import type { RowData } from "@earendil-works/p4/v1/web/kit";
 import type { PreferenceControlProps } from "@earendil-works/p4/v1/web/preferences";
 import { type ReactNode, useId } from "react";
@@ -81,28 +81,28 @@ export function SettingValueRow({
 }
 
 /**
- * A row the whole of which is a button (`onChoose`, opening what it names): `label` at the start, `value` and › at the
- * end, beside it at every width.
+ * A row about one thing with an act on it at its end (a sign-in's Sign out): `label` with `description` under it over
+ * the first three columns, the act `children` at the row's end in the last, beside them at every width.
  */
-export function SettingButtonRow({
+export function SettingActRow({
 	label,
-	value,
-	onChoose,
+	description,
 	data,
+	children,
 }: {
 	readonly label: ReactNode;
-	readonly value: ReactNode;
-	readonly onChoose: () => void;
+	readonly description: ReactNode;
 	readonly data?: RowData;
+	readonly children: ReactNode;
 }) {
 	return (
-		<Grid.Subgrid className={styles.row} render={<button onClick={onChoose} type="button" />} {...data}>
-			<Grid.Item className={styles.start} render={<span />} span={BESIDE_LABEL}>
+		<Grid.Subgrid className={styles.row} {...data}>
+			<Grid.Item className={styles.start} span={ACT_LABEL}>
 				<span className={styles.label}>{label}</span>
+				<span className={styles.description}>{description}</span>
 			</Grid.Item>
-			<Grid.Item className={`${styles.end} ${styles.beside}`} render={<span />} span={BESIDE_END} start="end">
-				<span className={styles.value}>{value}</span>
-				<ChevronRightIcon />
+			<Grid.Item className={`${styles.end} ${styles.act}`} span={1} start="end">
+				{children}
 			</Grid.Item>
 		</Grid.Subgrid>
 	);
@@ -122,3 +122,6 @@ const BESIDE_LABEL = 2;
 
 /** A value: the last two of four columns in a narrow grid, else the last one. */
 const BESIDE_END = { base: 2, xSmall: 1 } as const;
+
+/** An act's thing: its name and its line over the first three of four columns at every width. */
+const ACT_LABEL = 3;

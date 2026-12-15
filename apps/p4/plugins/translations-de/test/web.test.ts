@@ -19,7 +19,9 @@ describe("the German catalogs", { skip: BROWSER_SKIP }, () => {
 				source: 'Object.defineProperty(Navigator.prototype, "languages", { get: () => ["de-DE"] })',
 			});
 			await page.open(meOver("/", "sign-ins"));
-			await browser.wait('document.querySelector("[data-this-browser]")?.textContent.includes("Dieser Browser")');
+			await browser.wait(
+				'document.querySelector("[data-sign-in-group=\'here\'] h3")?.textContent === "Dieser Browser"',
+			);
 			await page.open(meOver("/", "preferences"));
 			// A row's label names its control (`aria-labelledby`); the control shows the value.
 			const label = (name: string) =>

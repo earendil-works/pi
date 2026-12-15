@@ -111,6 +111,7 @@ export {
 	Apps,
 	appView,
 	ChoiceRow,
+	ConfirmPopover,
 	ConfirmSheet,
 	type Destination,
 	ErrorLine,

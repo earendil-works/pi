@@ -12,6 +12,7 @@ import type { ComponentType } from "react";
 
 export {
 	type Added,
+	type ConfirmPopoverProps,
 	type ConfirmSheetProps,
 	FromLabel,
 	type HostedViewProps,

@@ -2,8 +2,7 @@
  * The person's settings' rows (setting-row.tsx): one grid of four columns per group, a row's label (its line under it)
  * over two, its end in the last; the rows stacked with no gap between them, a hairline between two rows where their
  * text starts and ends, the label and the end centred on each other. In a narrow grid a control stacks under its label
- * and a value stays beside it, at the row's end. A row that is a button fills on hover and focus, its hairlines giving
- * way to the fill. Elanor's tokens only.
+ * and a value stays beside it, at the row's end; an act stays at the row's end at every width. Elanor's tokens only.
  */
 .rows.rows {
 	row-gap: 0;
@@ -68,43 +67,7 @@
 	}
 }
 
-/* A row that is a button: the row's box its target, the value and › together at the end. */
-button.row {
-	inline-size: 100%;
-	margin: 0;
-	border: 0;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: none;
-	color: inherit;
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
-}
-
-button.row .end {
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	color: var(--semantic-color-icon-secondary);
-}
-
-@container elanor-grid (width < 40rem /* token: semantic.dimension.breakpoint.x-small */) {
-	button.row .end {
-		justify-content: end;
-	}
-}
-
-button.row:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-}
-
-button.row:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-	outline-offset: 0;
-}
-
-button.row:is(:hover, :focus-visible)::before,
-button.row:is(:hover, :focus-visible) + .row::before {
-	visibility: hidden;
+/* An act at the row's end, beside its thing's name and line at every width. */
+.act {
+	align-items: end;
 }

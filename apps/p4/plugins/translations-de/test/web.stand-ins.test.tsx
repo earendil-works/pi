@@ -1,9 +1,9 @@
 // The German catalogs on page stand-ins at a desktop's width: on a device speaking German (`de-DE`), with the plugin's
 // page facet beside the chrome's, the person's own modal route (`?modal=pi.chrome.me`) is German, its texts from these
 // catalogs: its sections' groups ("Du", "Deine Präferenzen"), the language's row "Browsersprache", this browser's
-// sign-in "Dieser Browser", the theme's row "Farbschema". In a browser
-// (`web.test.ts`): the shipped plugin discovered without a fixture, the page's `lang` (Chord's root element), German
-// chosen in the language choice, kept over a new document on an English device, and home's texts (ERNDL-1768).
+// sign-in under "Dieser Browser" with its Sign out "In diesem Browser abmelden", the theme's row "Farbschema". In a
+// browser (`web.test.ts`): the shipped plugin discovered without a fixture, the page's `lang` (Chord's root element),
+// German chosen in the language choice, kept over a new document on an English device, and home's texts (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -103,7 +103,12 @@ describe("the German catalogs", () => {
 		);
 		assert.ok(document.querySelector("[data-me]")?.textContent?.includes("Deine Präferenzen"), "its groups");
 		await page.user.click(document.querySelector<HTMLElement>('[data-me-section="sign-ins"]')!);
-		assert.match((await textOf("[data-this-browser]")) ?? "", /Dieser Browser/, "this browser's sign-in");
+		assert.equal(await textOf('[data-sign-in-group="here"] h3'), "Dieser Browser", "this browser's sign-in");
+		assert.equal(
+			document.querySelector("[data-this-browser] [data-sign-in-out]")?.getAttribute("aria-label"),
+			"In diesem Browser abmelden",
+			"its Sign out",
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });

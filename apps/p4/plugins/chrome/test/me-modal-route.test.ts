@@ -1,17 +1,16 @@
 // The person's own modal route (`me-modal-route.tsx`, `?modal=pi.chrome.me[/<section>]`, target §21 "Modal routes") in
 // a browser, over a page of the test app's tree (Anna's place `A`'s Settings face: drawn in the main area by no app,
 // its address never corrected). At the phone's and the desktop's widths, light and dark: their sign-ins, one row each,
-// as the server orders them, the latest used first (made in another order): the browser's name ("A browser" for one
-// named neither), at its end "This browser" for this page's own wherever it falls (another device of the person marks
-// its own), else the day and time it was last used; nothing wider than the window. A row's sheet says how it signed in
-// (its provider's title), since when and when last used, and ends it (End for another's, its row going live; Sign out
-// for this browser's). At each width: the account, a link, opens it over the page shown, visible (a push); a section is
+// this page's own first under "This browser" wherever the server's order puts it (another device of the person marks
+// its own), then the others as the server orders them, the latest used first (made in another order): the browser's
+// name ("A browser" for one named neither) and its facts (when last used, when and how it signed in); nothing wider
+// than the window. A row's Sign out asks in place, in a popover from it, and signs another out once asked, its row
+// going live. At each width: the account, a link, opens it over the page shown, visible (a push); a section is
 // chosen in place (a replace: one entry whatever the sections chosen), kept over a reload, the chosen section's link
 // focused again on a desktop; one Back goes to the page under it, Forward opens it again at the last section; a phone's
 // bar has Back and the close button as touch targets of 48 px, a desktop's section heading and close button share one
 // line; its close goes back to the page below it, the focus left on something. On a desktop: Escape closes a sign-in's
-// sheet over it first (the modal route dimmed under it meanwhile), then it; a narrower window swaps the modal for the
-// sheet at the same section. The profile: the name typed in place (Escape in its field takes the edit back alone;
+// question over it first, then it; a narrower window swaps the modal for the sheet at the same section. The profile: the name typed in place (Escape in its field takes the edit back alone;
 // Enter saves it, the head following), the field bounded, their groups. On page stand-ins (`me-modal-route.stand-ins.test.tsx`): the
 // head, the groups and sections, the start, an old preference's piece, the profile's and the preferences' rows, Sign
 // out's one request. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -23,19 +22,19 @@ import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { at, chromePage, historyMoves, meOver, pathTo, recordHistory } from "./chrome-page.ts";
 
-/** The listed sign-ins: each row's name, whether it is this browser's, its end, and whether it fits the window. */
+/** The listed sign-ins: each row's name, whether it is this browser's, its facts, and whether it fits the window. */
 const ROWS = `[...document.querySelectorAll("[data-sign-in]")].map((row) => {
 	const box = row.getBoundingClientRect();
 	return {
-		name: row.querySelector('[class*="label"]').textContent,
+		name: row.querySelector("[data-sign-in-name]").textContent,
 		current: row.hasAttribute("data-this-browser"),
-		end: row.querySelector('[class*="value"]').textContent,
+		facts: [...row.querySelectorAll("[data-sign-in-facts] > * > *")].map((fact) => fact.textContent),
 		fits: box.left >= 0 && box.right <= innerWidth,
 	};
 })`;
 
-/** The open sign-in sheet's text, its lines joined. */
-const SHEET = `document.querySelector("[data-sign-in-sheet]")?.innerText.replace(/\\s*\\n\\s*/g, " | ")`;
+/** The open sign-in question's text, its lines joined. */
+const QUESTION = `document.querySelector("[data-sign-in-ask]")?.innerText.replace(/\\s*\\n\\s*/g, " | ")`;
 
 /** Whether `selector` is drawn and visible (not only in the document). */
 const visible = (selector: string) =>
@@ -68,7 +67,7 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 	] as const) {
 		for (const colorScheme of ["light", "dark"] as const) {
 			// Mario on his phone, ERNDL-1271: a cramped table, "owner" twice, dates over four lines.
-			it(`lists their sign-ins one row each, this browser marked, and ends another (${width}, ${colorScheme})`, async () => {
+			it(`lists their sign-ins one row each, this browser first, and signs another out (${width}, ${colorScheme})`, async () => {
 				await chromePage(
 					"anna",
 					async (page, { pi, A, person }) => {
@@ -105,38 +104,45 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 						await shows(page, "sign-ins");
 						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 5`);
 						const rows =
-							await page.browser.evaluate<{ name: string; current: boolean; end: string; fits: boolean }[]>(
+							await page.browser.evaluate<{ name: string; current: boolean; facts: string[]; fits: boolean }[]>(
 								ROWS,
 							);
 						assert.deepEqual(
 							rows.map(({ name, current, fits }) => ({ name, current, fits })),
 							[
+								// This page's own, used before the others here: first all the same.
+								{ name: "browser test", current: true, fits: true },
 								{ name: "Firefox · Linux", current: false, fits: true },
 								{ name: "Safari · iOS", current: false, fits: true },
 								{ name: "Chrome · Android", current: false, fits: true },
 								{ name: "A browser", current: false, fits: true },
-								// This page's own, used before the others here: marked where it falls.
-								{ name: "browser test", current: true, fits: true },
 							],
 						);
-						assert.equal(rows[4]!.end, "This browser");
+						assert.equal(rows[0]!.facts.length, 1, JSON.stringify(rows));
 						assert.ok(
-							rows.slice(0, 4).every(({ end }) => end !== "" && end !== "This browser"),
+							rows
+								.slice(1)
+								.every(
+									({ facts }) =>
+										facts.length === 2 &&
+										facts[0]!.startsWith("Last used ") &&
+										facts[1]!.endsWith("Owner link"),
+								),
 							JSON.stringify(rows),
 						);
 						assert.equal(
 							await page.browser.evaluate("document.documentElement.scrollWidth === innerWidth"),
 							true,
 						);
-						await page.browser.click(`[data-sign-in="${phone.signIn}"]`);
-						await page.browser.wait(`document.querySelector('[data-sign-in-end="${phone.signIn}"]') !== null`);
+						await page.browser.click(`[data-sign-in-out="${phone.signIn}"]`);
+						await page.browser.wait(visible(`[data-sign-in-ask="${phone.signIn}"]`));
 						assert.match(
-							(await page.browser.evaluate<string>(SHEET)) ?? "",
-							/Chrome · Android.*Owner link.*Since.*Last used.*End/,
+							(await page.browser.evaluate<string>(QUESTION)) ?? "",
+							/Sign out Chrome · Android\?.*Last used.*It has to sign in again\..*Cancel.*Sign out/,
 						);
-						await page.browser.click(`[data-sign-in-end="${phone.signIn}"]`);
+						await page.browser.click(`[data-sign-in-ask="${phone.signIn}"] [data-things-confirm-go]`);
 						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 4`);
-						await page.browser.wait(`document.querySelector("[data-sign-in-sheet]") === null`);
+						await page.browser.wait(`document.querySelector("[data-sign-in-ask]") === null`);
 						// Astra, ERNDL-1271 polish round 2: another device of the person marks its own row, not the first's.
 						await page.browser.evaluate(
 							`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(safari.token)})`,
@@ -149,8 +155,8 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 							await page.browser.evaluate(`document.querySelectorAll("[data-this-browser]").length`),
 							1,
 						);
-						await page.browser.click(`[data-sign-in="${safari.signIn}"]`);
-						await page.browser.wait(`document.querySelector("[data-sign-in-sheet] [data-sign-in-out]") !== null`);
+						await page.browser.click(`[data-sign-in-out="${safari.signIn}"]`);
+						await page.browser.wait(visible(`[data-sign-in-ask="${safari.signIn}"]`));
 					},
 					{ viewport, colorScheme },
 				);
@@ -248,7 +254,7 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("closes a sign-in's sheet over it first at Escape, then it; a narrow window swaps it for the sheet", async () => {
+	it("closes a sign-in's question over it first at Escape, then it; a narrow window swaps it for the sheet", async () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }) => {
@@ -261,18 +267,10 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 				await shows(page, "sign-ins");
 				await page.browser.size(DESKTOP);
 				await page.browser.wait(`document.querySelector("[data-me='modal'] [data-this-browser]") !== null`);
-				await page.browser.click("[data-this-browser]");
-				await page.browser.wait(visible("[data-sign-in-sheet]"));
-				// Review round 2 (B): the modal route dimmed under the sheet (Base UI's nested dialog, the scrim's colour).
-				assert.equal(
-					await page.browser.evaluate(
-						`(() => { const modal = document.querySelector("[data-me='modal'][data-nested-dialog-open]"); return modal !== null && getComputedStyle(modal, "::after").backgroundColor !== "rgba(0, 0, 0, 0)"; })()`,
-					),
-					true,
-					"dimmed",
-				);
+				await page.browser.click("[data-this-browser] [data-sign-in-out]");
+				await page.browser.wait(visible("[data-sign-in-ask]"));
 				await page.browser.escape();
-				await page.browser.wait(`document.querySelector("[data-sign-in-sheet]") === null`);
+				await page.browser.wait(`document.querySelector("[data-sign-in-ask]") === null`);
 				await at(page, meOver(settings, "sign-ins"));
 				await shows(page, "sign-ins");
 				await page.browser.escape();

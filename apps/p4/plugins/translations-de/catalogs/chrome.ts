@@ -3,8 +3,8 @@
 import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/web/chrome";
 
-const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
-const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
 export const catalog = {
 	namespace: "pi.chrome",
@@ -65,7 +65,7 @@ export const catalog = {
 		me: "Deine Einstellungen",
 		signOut: "Abmelden",
 		signOutFailed: "Abmelden hat nicht funktioniert. Prüfe die Verbindung und versuche es erneut.",
-		signOutRefused: "Diese Anmeldung kann hier nicht beendet werden: Ein anderer Anmeldedienst hat sie erstellt.",
+		signOutRefused: "Dieser Browser kann hier nicht abgemeldet werden: Ein anderer Anmeldedienst hat ihn angemeldet.",
 		menu: "Menü",
 		nothingToShow: "Hier gibt es noch nichts anzuzeigen.",
 		notFound: "Unter dieser Adresse gibt es nichts.",
@@ -101,15 +101,21 @@ export const catalog = {
 		unavailableLanguage: (locale: string) => `${locale} (nicht verfügbar)`,
 		owner: "Eigentümer",
 		signIns: "Anmeldungen",
-		signInsHint:
-			"Alle Browser und Geräte, auf denen du angemeldet bist. Beende Anmeldungen, die du nicht mehr verwendest.",
+		signInsHint: "Alle Browser und Geräte, auf denen du angemeldet bist.",
 		thisBrowser: "Dieser Browser",
+		otherSignIns: "Andere Anmeldungen",
+		noOtherSignIns: "Du bist in keinem anderen Browser und auf keinem anderen Gerät angemeldet.",
 		aBrowser: "Ein Browser",
-		end: "Beenden",
-		via: "Angemeldet mit",
-		sinceLabel: "Seit",
-		lastUsedLabel: "Zuletzt verwendet",
-		when: (time: number) => formatTime(time, WHEN),
-		whenShort: (time: number) => formatTime(time, SHORT),
+		lastUsed: (time: number) => `Zuletzt verwendet ${formatTime(time, USED)}`,
+		signedIn: (time: number) => `Angemeldet am ${formatTime(time, DAY)}`,
+		signedInWith: (time: number, via: string) => `Angemeldet am ${formatTime(time, DAY)} mit ${via}`,
+		signOutOf: (name: string) => `${name} abmelden`,
+		signOutOfAsk: (name: string) => `${name} abmelden?`,
+		signOutOfWhat: (time: number) =>
+			`Zuletzt verwendet ${formatTime(time, USED)}. Dort musst du dich erneut anmelden.`,
+		signedOut: (name: string) => `${name} abgemeldet`,
+		signOutHere: "In diesem Browser abmelden",
+		signOutHereAsk: "In diesem Browser abmelden?",
+		signOutHereWhat: "Hier musst du dich danach erneut anmelden.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -3,11 +3,14 @@
 import { formatTime } from "@earendil-works/p4/v1";
 import { chromePlugin } from "./plugin.ts";
 
-/** How a sign-in's times show: one options object, so Chord keeps one formatter for it per reader's language. */
-const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+/**
+ * A sign-in's last use, short enough for a fact on a phone's line: the day and the time, no year. One options object,
+ * so Chord keeps one formatter for it per reader's language.
+ */
+const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 
-/** A sign-in row's last use, short enough for a phone's row end: the day and the time, no year. */
-const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+/** The day a sign-in was made. */
+const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
 /** The chrome's messages, by key. */
 export const messages = chromePlugin.messages({
@@ -72,7 +75,7 @@ export const messages = chromePlugin.messages({
 		me: "Your settings",
 		signOut: "Sign out",
 		signOutFailed: "Signing out didn't work. Check the connection and try again.",
-		signOutRefused: "This sign-in can't be ended here: another sign-in provider made it.",
+		signOutRefused: "This browser can't be signed out here: another sign-in provider signed it in.",
 		menu: "Menu",
 		nothingToShow: "Nothing to show here yet.",
 		notFound: "There is nothing at this address.",
@@ -111,16 +114,22 @@ export const messages = chromePlugin.messages({
 		browserLanguage: "Browser language",
 		unavailableLanguage: (locale: string) => `${locale} (not available)`,
 		owner: "Owner",
+		// The Sign-ins section (`me-sign-ins.tsx`): its groups, each sign-in's facts, its Sign out and that one's question.
 		signIns: "Sign-ins",
-		signInsHint: "Every browser and device signed in as you. End one you no longer use.",
+		signInsHint: "Every browser and device signed in as you.",
 		thisBrowser: "This browser",
+		otherSignIns: "Other sign-ins",
+		noOtherSignIns: "No other browser or device is signed in as you.",
 		aBrowser: "A browser",
-		end: "End",
-		// A sign-in's sheet: its rows' labels and their times.
-		via: "Signed in with",
-		sinceLabel: "Since",
-		lastUsedLabel: "Last used",
-		when: (time: number) => formatTime(time, WHEN),
-		whenShort: (time: number) => formatTime(time, SHORT),
+		lastUsed: (time: number) => `Last used ${formatTime(time, USED)}`,
+		signedIn: (time: number) => `Signed in ${formatTime(time, DAY)}`,
+		signedInWith: (time: number, via: string) => `Signed in ${formatTime(time, DAY)} with ${via}`,
+		signOutOf: (name: string) => `Sign out ${name}`,
+		signOutOfAsk: (name: string) => `Sign out ${name}?`,
+		signOutOfWhat: (time: number) => `Last used ${formatTime(time, USED)}. It has to sign in again.`,
+		signedOut: (name: string) => `Signed out ${name}`,
+		signOutHere: "Sign out of this browser",
+		signOutHereAsk: "Sign out of this browser?",
+		signOutHereWhat: "This browser has to sign in again.",
 	},
 });

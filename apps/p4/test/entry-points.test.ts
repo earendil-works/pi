@@ -588,6 +588,7 @@ describe("the entry points", () => {
 				"CodeText",
 				"CommandScope",
 				"Components",
+				"ConfirmPopover",
 				"ConfirmSheet",
 				"ContextMenu",
 				"ConversationTranscript",

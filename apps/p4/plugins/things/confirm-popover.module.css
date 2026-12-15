@@ -1,0 +1,20 @@
+/*
+ * A row's act asked in place (confirm-popover.tsx): Elanor's popover, as wide as its words need up to a small content
+ * column; its title, what happens and a refusal close together, then Cancel and the act side by side at its end, a
+ * little apart from the words. Elanor's tokens only.
+ */
+.popup.popup {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: min(var(--semantic-dimension-size-max-width-content-small), var(--available-width));
+}
+
+.title {
+	overflow-wrap: break-word;
+}
+
+.buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-control-gap-medium);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}

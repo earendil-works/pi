@@ -4,9 +4,9 @@
 // (`useThing`, `useWorkspace`; `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's
 // start from the thing it overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`,
 // `MakeState`). The page components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`,
-// `ManageDialog`, `FromLabel`, `SheetFrame`, `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`,
-// `ErrorLine`, `NotAvailable`, `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `SettingsPath`, `TitleRow`; the settings
-// rows', `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
+// `ManageDialog`, `FromLabel`, `SheetFrame`, `RowSheet`, `ConfirmSheet`, `ConfirmPopover`, `PersonDetails`, `PersonName`,
+// `MoveDialog`, `ErrorLine`, `NotAvailable`, `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `SettingsPath`, `TitleRow`;
+// the settings rows', `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
 // (`move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
 // (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`,
 // `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
@@ -253,12 +253,38 @@ export type ConfirmSheetProps = {
 };
 
 /**
- * The one confirm, a question before an act (target §18): its title, what happens, optional rows, Cancel at the start
- * and the act at the end (the danger colour when it takes something away), a refusal above them; a small sheet on a
- * phone, a small modal on a wide viewport, its own history entry (Back closes it). Rendered while it is asked: it opens
- * as it mounts and calls `onClose` once it ended.
+ * The confirm of an act with no row to anchor to, a question before it (target §18): its title, what happens, optional
+ * rows, Cancel at the start and the act at the end (the danger colour when it takes something away), a refusal above
+ * them; a small sheet on a phone, a small modal on a wide viewport, its own history entry (Back closes it). Rendered
+ * while it is asked: it opens as it mounts and calls `onClose` once it ended. A row's act asks in place instead
+ * (`ConfirmPopover`).
  */
 export const ConfirmSheet = thingsWeb.component<ConfirmSheetProps>("confirm-sheet");
+
+/** What a row's act asks in place: see `ConfirmPopover`. */
+export type ConfirmPopoverProps = {
+	/** The row's act button: it opens the question, which is anchored to it. */
+	readonly trigger: ReactElement;
+	readonly title: string;
+	/** What happens, in words (no counts). */
+	readonly text: ReactNode;
+	/** The act's button: "Sign out", "Delete". */
+	readonly act: string;
+	/** Runs the act (its answer unused); done, the question closes. */
+	readonly onConfirm: (ctx: Context) => Promise<void>;
+	/** Test and probe hooks the popover carries. */
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+};
+
+/**
+ * A row's act asked in place (target §18): a popover beside its act button (`trigger`), at the button's start, at every
+ * width (it covers its own row's words, never another row's act), its title, what happens, Cancel (focused as it
+ * opens) and the act in the danger colour, a refusal above them. While the act is out only its outcome closes it (Back
+ * still does, the act's context then aborted, as a `ConfirmSheet`'s); refused, it stays open saying why; done, it
+ * closes. Closed, the focus goes back to the trigger, unless the act took the row away or the owner moved the focus on
+ * (to the next row): then the focus is the owner's.
+ */
+export const ConfirmPopover = thingsWeb.component<ConfirmPopoverProps>("confirm-popover");
 
 /** A workspace, or a thing as seen from a workspace: what the generic Settings view shows. */
 export type SettingsTarget =

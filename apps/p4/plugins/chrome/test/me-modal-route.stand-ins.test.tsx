@@ -12,13 +12,18 @@
 // empty one not (the field showing the name again), a refusal said under it with what was typed kept; Escape in it
 // taking back the edit alone, the next closing the modal route. The preferences as every preference's row under its
 // group's heading (the chrome's and the case's sharing Appearance, one of no group last), a line under its title
-// naming its control too; a pick from a choice's list saved. Sign out neutral (at the navigation's foot, in this
-// browser's sheet), one request for two clicks while its answer is on its way, its failure in the chrome's words; the
+// naming its control too; a pick from a choice's list saved. The sign-ins: this browser's first under its heading
+// wherever the server's order puts it, then the others in that order, each row its name and its facts (when last used,
+// when and how it signed in), no sheet; each row's one control its Sign out, named for its sign-in, asking in place
+// (Cancel focused): Cancel signs out nothing, the act revokes that sign-in once, its row goes, the focus moves to the
+// next row's Sign out (the section's heading after the last one, a line then saying none is left) and the page says it
+// was signed out; a refusal stays in the question, the row kept. Sign out neutral at the navigation's foot and asked in
+// this browser's row, one request for two clicks while its answer is on its way, its failure in the chrome's words; the
 // close button closes it in place for a page that came with it. On a phone: the head, the groups as rows, Sign out
 // below them (the same), a row chooses its section in place, its bar Back, the section's title, then the close button,
-// Back to the rows in place; a row's end stacks under its label. In a browser (`me-modal-route.test.ts`): opened from
-// the account at both widths and both colour schemes, Back and Forward, the sign-ins listed and ended, Escape, the
-// focus after a reload, the sizes.
+// Back to the rows in place; a row's end stacks under its label; a sign-in signed out in place as on a desktop. In a
+// browser (`me-modal-route.test.ts`): opened from the account at both widths and both colour schemes, Back and Forward,
+// the sign-ins listed and signed out, Escape, the focus after a reload, the sizes.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -33,6 +38,7 @@ import {
 	type PluginFacet,
 	plugin,
 	SIGN_OUT_PATH,
+	type SignInId,
 	Translations,
 } from "@earendil-works/p4/v1";
 import { MySignIn, MySignIns } from "@earendil-works/p4/v1/sign-in";
@@ -67,20 +73,24 @@ const OWN: MySignIn = {
 	lastUsedAt: ids.epochMs(2000),
 };
 
-/** Anna's sign-ins: this browser's. */
-const SIGN_INS: StandIn = (() => {
-	const rows = standInRows("my-sign-ins", ordered(MySignIn, { key: ["signIn"] }), [OWN]);
-	return {
-		serve: (host) => {
-			rows.serve(host);
-			host.serve(MySignIns, (_params, _principal, self) => ({
-				list: rows.list(self, "list").value,
-				more: async () => null,
-				revoke: async () => true,
-			}));
-		},
-	};
-})();
+/** Anna's sign-ins, as the server orders them: the latest used first. This browser's alone unless a case sets more. */
+const SIGN_IN_ROWS = standInRows(
+	"my-sign-ins",
+	ordered(MySignIn, { key: ["signIn"], order: ["lastUsedAt"], direction: "desc" }),
+	[OWN],
+);
+
+/** Anna's sign-ins: `revoke` recorded and answered by the case (`revoking`). */
+const SIGN_INS: StandIn = {
+	serve: (host, calls) => {
+		SIGN_IN_ROWS.serve(host);
+		host.serve(MySignIns, (_params, _principal, self) => ({
+			list: SIGN_IN_ROWS.list(self, "list").value,
+			more: async () => null,
+			revoke: (args, ctx) => calls.answer({ contract: "pi.sign-in.mine", params: {}, method: "revoke", args }, ctx),
+		}));
+	},
+};
 
 /** Kids, managed by the owners, with Anna in it (twice: by hand and by a link: one group all the same). */
 const KIDS: StandInGroup = {
@@ -97,8 +107,30 @@ const words = probe.messages({
 		motionHint: "Fewer moving parts",
 		sound: "Sound",
 		section: "Probe",
+		inviteLink: "Invite link",
 	},
 });
+
+/** Another browser of Anna's, signed in by an invite link and used after this one. */
+const SAFARI: MySignIn = {
+	signIn: ids.signIn("s2"),
+	provider: "invite",
+	via: words.message("inviteLink"),
+	label: "Safari · iPhone",
+	kind: "browser",
+	createdAt: ids.epochMs(500),
+	lastUsedAt: ids.epochMs(3000),
+};
+
+/** A browser that named neither itself nor its system, used before this one. */
+const UNNAMED: MySignIn = {
+	signIn: ids.signIn("s3"),
+	provider: "test",
+	label: "",
+	kind: "browser",
+	createdAt: ids.epochMs(100),
+	lastUsedAt: ids.epochMs(1000),
+};
 const MOTION = probe.preference("motion", { version: 1, schema: bool(), default: false });
 const SOUND = probe.preference("sound", { version: 1, schema: bool(), default: false });
 
@@ -159,6 +191,8 @@ const realFetch = globalThis.fetch;
 afterEach(async () => {
 	globalThis.fetch = realFetch;
 	renamed = () => undefined;
+	revoking = revoked;
+	SIGN_IN_ROWS.set([OWN]);
 	const opened = page;
 	page = undefined;
 	if (opened === undefined) return;
@@ -190,6 +224,51 @@ const shown = () => document.querySelector<HTMLElement>("[data-me-shown]")?.data
 /** How the case answers a rename of Anna (`Person.renamePerson`): none (the default) refuses it. */
 let renamed: (name: string) => unknown = () => undefined;
 
+/** Revokes sign-in `signIn` as the server does: its row goes from the list, then the call answers. */
+function revoked(signIn: SignInId): boolean {
+	SIGN_IN_ROWS.set(SIGN_IN_ROWS.rows.filter((row) => row.signIn !== signIn));
+	return true;
+}
+
+/** How the case answers a revoke of one of Anna's sign-ins (`MySignIns.revoke`): by default as the server does. */
+let revoking: (signIn: SignInId) => boolean = revoked;
+
+/** The sign-ins the page revoked, in order. */
+const revokes = () =>
+	page!.log.calls.flatMap(({ method, args }) =>
+		// The log keeps a call's arguments as sent: `revoke`'s, which its schema checked.
+		method === "revoke" ? [(args as { readonly signIn: SignInId }).signIn] : [],
+	);
+
+/** The groups of sign-ins shown: each one's key, its heading and its rows' sign-ins. */
+const signInGroups = () =>
+	[...document.querySelectorAll<HTMLElement>("[data-sign-in-group]")].map((group) => [
+		group.dataset.signInGroup,
+		group.querySelector("h3")?.textContent,
+		[...group.querySelectorAll<HTMLElement>("[data-sign-in]")].map((row) => row.dataset.signIn),
+	]);
+
+/** The facts sign-in `signIn`'s row shows under its name, in order. */
+const factsOf = (signIn: string) =>
+	[...document.querySelectorAll(`[data-sign-in="${signIn}"] [data-sign-in-facts] > * > *`)].map(
+		(fact) => fact.textContent,
+	);
+
+/** Sign-in `signIn`'s Sign out, once there. */
+const signOutOf = (signIn: string) => present(`[data-sign-in-out="${signIn}"]`);
+
+/** Opens sign-in `signIn`'s question from its Sign out; answers the question once it shows. */
+async function asks(signIn: string): Promise<HTMLElement> {
+	await page!.user.click(await signOutOf(signIn));
+	return present(`[data-sign-in-ask="${signIn}"]`);
+}
+
+/** Whether the focus is on sign-in `signIn`'s Sign out. */
+const focusedOn = (signIn: string) => document.activeElement?.getAttribute("data-sign-in-out") === signIn;
+
+/** What the page last announced politely (Elanor's live region), once it says something. */
+const announced = () => document.querySelector('[data-elanor-announcer="polite"]')?.textContent ?? "";
+
 /** Anna as the Pi's people list her, named `name`. */
 const annaRow = (name: string, owner: boolean): PiPersonRow => ({
 	person: anna,
@@ -220,8 +299,13 @@ async function opened(address: string, viewport: Viewport = DESKTOP, owner = fal
 			facets: [preferences],
 			address,
 			viewport,
+			// A rename's and a revoke's arguments as their schemas checked them.
 			answers: (call) =>
-				call.method === "renamePerson" ? renamed((call.args as { readonly name: string }).name) : undefined,
+				call.method === "renamePerson"
+					? renamed((call.args as { readonly name: string }).name)
+					: call.method === "revoke"
+						? revoking((call.args as { readonly signIn: SignInId }).signIn)
+						: undefined,
 		},
 		context,
 	);
@@ -232,8 +316,8 @@ async function opened(address: string, viewport: Viewport = DESKTOP, owner = fal
 }
 
 /**
- * Clicks `signOut` twice while the sign-out is on its way: one request, Sign out disabled meanwhile, then its failure
- * (a 500) said in the chrome's words.
+ * Clicks `signOut` twice while the sign-out is on its way: one request, Sign out disabled (or pending) meanwhile, then
+ * its failure (a 500) said in the chrome's words.
  */
 async function signsOutOnce(signOut: HTMLElement): Promise<void> {
 	let sent = 0;
@@ -246,7 +330,12 @@ async function signsOutOnce(signOut: HTMLElement): Promise<void> {
 		});
 	};
 	await page!.user.click(signOut);
-	await waitFor(() => assert.ok(sent === 1 && signOut.hasAttribute("disabled"), "sent once, disabled"));
+	await waitFor(() =>
+		assert.ok(
+			sent === 1 && (signOut.hasAttribute("disabled") || signOut.getAttribute("aria-busy") === "true"),
+			"sent once, disabled",
+		),
+	);
 	signOut.click();
 	answer(new Response(null, { status: 500 }));
 	await waitFor(() => assert.equal(document.querySelector("[data-error-line]")?.textContent, SIGN_OUT_FAILED));
@@ -486,12 +575,15 @@ describe("the person's own modal route's sign-ins, Sign out and close on a deskt
 		await signsOutOnce(await present("[data-me-sign-out]"));
 	});
 
-	it("sends one sign-out for two clicks in this browser's sheet, neutral there too, and shows its failure", async () => {
+	it("asks before signing this browser out, in its row, and sends one sign-out for two clicks, its failure in it", async () => {
 		await opened(at("sign-ins"));
-		await page!.user.click(await present("[data-this-browser]"));
-		const signOut = await present("[data-sign-in-out]");
-		assert.equal(signOut.dataset.tone, "plain", "not in the danger colour");
-		await signsOutOnce(signOut);
+		const signOut = await signOutOf("s1");
+		assert.equal(signOut.getAttribute("aria-label"), "Sign out of this browser");
+		const question = await asks("s1");
+		assert.equal(question.querySelector("h2")?.textContent, "Sign out of this browser?");
+		assert.equal(question.querySelector("p")?.textContent, "This browser has to sign in again.");
+		await signsOutOnce(question.querySelector<HTMLElement>("[data-things-confirm-go]")!);
+		assert.ok(question.querySelector("[data-error-line]") !== null, "its failure said in the question");
 	});
 
 	it("closes in place for a page that came with it, the page under it kept", async () => {
@@ -500,6 +592,119 @@ describe("the person's own modal route's sign-ins, Sign out and close on a deskt
 		await page.user.click(await present("[data-me-close]"));
 		await waitFor(() => assert.ok(document.querySelector("[data-me]") === null, "closed"));
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: "/" }]);
+	});
+});
+
+describe("the person's own sign-ins in their modal route", () => {
+	it("lists this browser first under its heading, then the others in the server's order, each one's facts in its row", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI, UNNAMED]);
+		await opened(at("sign-ins"));
+		await present('[data-sign-in="s3"]');
+		assert.deepEqual(signInGroups(), [
+			["here", "This browser", ["s1"]],
+			["others", "Other sign-ins", ["s2", "s3"]],
+		]);
+		assert.deepEqual(texts("[data-sign-in] [data-sign-in-name]"), ["Chrome · Linux", "Safari · iPhone", "A browser"]);
+		const [here] = factsOf("s1");
+		assert.match(here ?? "", /^Signed in \S/, "this browser: how it signed in alone");
+		assert.ok(!here?.includes(" with "), "its provider gone: no title");
+		assert.equal(factsOf("s1").length, 1);
+		const [used, signedIn] = factsOf("s2");
+		assert.match(used ?? "", /^Last used \S/);
+		assert.match(signedIn ?? "", /^Signed in \S.* with Invite link$/);
+		assert.equal(factsOf("s3").length, 2);
+	});
+
+	it("opens no sheet from a row: its one control is Sign out, named for its sign-in", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI]);
+		const page = await opened(at("sign-ins"));
+		const row = await present('[data-sign-in="s2"]');
+		assert.deepEqual(
+			[...row.querySelectorAll("button, a, [tabindex]")].map((control) => control.getAttribute("aria-label")),
+			["Sign out Safari · iPhone"],
+		);
+		await page.user.click(row.querySelector<HTMLElement>("[data-sign-in-name]")!);
+		assert.ok(document.querySelector("[data-things-row-sheet], [data-sign-in-ask]") === null, "nothing opens");
+	});
+
+	it("asks in place with Cancel focused; Cancel signs out nothing, the focus back on Sign out", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI, UNNAMED]);
+		const page = await opened(at("sign-ins"));
+		const question = await asks("s2");
+		assert.equal(question.querySelector("h2")?.textContent, "Sign out Safari · iPhone?");
+		assert.match(question.querySelector("p")?.textContent ?? "", /^Last used \S.*\. It has to sign in again\.$/);
+		assert.equal(question.querySelector("[data-things-confirm-go]")?.textContent, "Sign out");
+		await waitFor(() =>
+			assert.ok(document.activeElement?.hasAttribute("data-things-confirm-cancel") === true, "Cancel focused"),
+		);
+		await page.user.click(question.querySelector<HTMLElement>("[data-things-confirm-cancel]")!);
+		await waitFor(() => assert.ok(document.querySelector("[data-sign-in-ask]") === null, "closed"));
+		await waitFor(() => assert.ok(focusedOn("s2"), "the focus back on its Sign out"));
+		assert.deepEqual(revokes(), []);
+		assert.deepEqual(signInGroups()[1]?.[2], ["s2", "s3"], "every row kept");
+	});
+
+	it("signs another out once: its row goes, the focus on the next row's Sign out, the page saying so", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI, UNNAMED]);
+		const page = await opened(at("sign-ins"));
+		const question = await asks("s2");
+		await page.user.click(question.querySelector<HTMLElement>("[data-things-confirm-go]")!);
+		await waitFor(() => assert.ok(document.querySelector('[data-sign-in="s2"]') === null, "its row gone"));
+		assert.deepEqual(revokes(), ["s2"], "revoked once, by its id");
+		await waitFor(() => assert.ok(focusedOn("s3"), "the next row's Sign out focused"));
+		await waitFor(() => assert.equal(announced(), "Signed out Safari · iPhone"));
+		assert.ok(document.querySelector("[data-sign-in-ask]") === null, "the question gone with it");
+	});
+
+	it("puts the focus on the section's heading once the last row is signed out, and says none is left", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI]);
+		const page = await opened(at("sign-ins"));
+		const question = await asks("s2");
+		await page.user.click(question.querySelector<HTMLElement>("[data-things-confirm-go]")!);
+		await waitFor(() => assert.ok(document.querySelector('[data-sign-in="s2"]') === null, "its row gone"));
+		await waitFor(() =>
+			assert.ok(
+				document.activeElement?.tagName === "H3" && document.activeElement.textContent === "Sign-ins",
+				"the section's heading focused",
+			),
+		);
+		assert.equal(
+			document.querySelector('[data-sign-in-group="others"]')?.textContent,
+			"Other sign-insNo other browser or device is signed in as you.",
+		);
+		await waitFor(() => assert.equal(announced(), "Signed out Safari · iPhone"));
+	});
+
+	it("keeps the row and says a refusal in the question, which stays open", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI]);
+		revoking = () => {
+			throw new Error("The server is busy.");
+		};
+		const page = await opened(at("sign-ins"));
+		const question = await asks("s2");
+		await page.user.click(question.querySelector<HTMLElement>("[data-things-confirm-go]")!);
+		await waitFor(() =>
+			assert.equal(question.querySelector("[data-error-line]")?.textContent, "The server is busy."),
+		);
+		assert.deepEqual(revokes(), ["s2"]);
+		assert.ok(question.isConnected, "the question open");
+		assert.ok(document.querySelector('[data-sign-in="s2"]') !== null, "the row kept");
+	});
+
+	it("signs another out in place on a phone too", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI, UNNAMED]);
+		const page = await opened(at("sign-ins"), PHONE);
+		const question = await asks("s3");
+		assert.equal(question.querySelector("h2")?.textContent, "Sign out A browser?");
+		await page.user.click(question.querySelector<HTMLElement>("[data-things-confirm-go]")!);
+		await waitFor(() => assert.ok(document.querySelector('[data-sign-in="s3"]') === null, "its row gone"));
+		assert.deepEqual(revokes(), ["s3"]);
+		await waitFor(() =>
+			assert.ok(
+				document.activeElement?.tagName === "H2" && document.activeElement.textContent === "Sign-ins",
+				"the section's heading focused",
+			),
+		);
 	});
 });
 

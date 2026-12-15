@@ -17,6 +17,7 @@ import {
 	CheckRow,
 	ChoiceRow,
 	Components,
+	ConfirmPopover,
 	ConfirmSheet,
 	componentOf,
 	ErrorLine,
@@ -53,6 +54,7 @@ import {
 import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
+import { ConfirmPopover as ConfirmPopoverView } from "./confirm-popover.tsx";
 import { TargetCommands } from "./contract.web.ts";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
@@ -86,6 +88,7 @@ export default defineFacet((_host, self) => {
 		componentOf(SheetFrame, FramedSheet),
 		componentOf(RowSheet, RowSheetView),
 		componentOf(ConfirmSheet, ConfirmSheetView),
+		componentOf(ConfirmPopover, ConfirmPopoverView),
 		componentOf(Settings, SettingsView),
 		componentOf(AppCannotShow, AppCannotShowView),
 		componentOf(AddThing, AddThingView),
