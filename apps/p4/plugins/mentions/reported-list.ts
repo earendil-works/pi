@@ -113,7 +113,9 @@ export function useReportedList<
 	const error = sources
 		.map((source) => state.reports.get(source.key))
 		.find((reported) => reported?.query === query && reported.error !== undefined)?.error;
-	return { sources, reporterOf, shown: state.shown, done, error };
+	// The same answer while nothing in it changed: a memo or effect keyed on it reruns only for a change.
+	const shown = state.shown;
+	return useMemo(() => ({ sources, reporterOf, shown, done, error }), [sources, reporterOf, shown, done, error]);
 }
 
 /** The list's state: each source's last report by key, the groups' order for a query, the list answered. */

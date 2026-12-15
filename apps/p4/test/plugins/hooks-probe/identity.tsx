@@ -101,6 +101,7 @@ import {
 	useViewChoices,
 	useViewOrder,
 } from "@earendil-works/p4/v1/web/kit";
+import { type ListGroup, useReportedList } from "@earendil-works/p4/v1/web/mentions";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
@@ -222,6 +223,13 @@ export const Ring: Command = {
 /** The keys of `useKeyedCommandScopes`' fixture. */
 const PANES = ["left", "right"];
 
+/** What `useReportedList`'s fixture asks: a query, one group of one source (never rendered: nothing reports), limits. */
+const ASKED = { query: "" };
+const GROUPS: readonly ListGroup<{ readonly key: string }, string>[] = [
+	{ key: "probe", title: "Probe", sources: [{ key: "probe" }] },
+];
+const LIMITS = { group: 5, step: 10 };
+
 /** The probe's page slot, for `usePageSlot`. */
 const SLOT = plugin("p4-test-hooks-probe").pageSlot("identity", { initial: 0 });
 
@@ -304,6 +312,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	usePreference: () => usePreference(Flag),
 	usePrivatePreview: ({ w }) => usePrivatePreview(w),
 	useRegistry: () => useRegistry(PageConnection),
+	useReportedList: () => useReportedList(ASKED, GROUPS, LIMITS),
 	useRolePlaces: ({ w }) => useRolePlaces(w, {}),
 	useRoute: () => useRoute(),
 	useScreenId: () => useScreenId(),
