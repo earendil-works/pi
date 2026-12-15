@@ -1,16 +1,19 @@
 # Builds the unsigned macOS app of p4 (apps/p4-mac) for one commit, with what it carries, Node and that commit's p4
 # (ERNDL-1375): the build both p4-mac-ci.yml and p4-mac-release.yml run, called by them as a job.
 #
-#   build  payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents report and diff
-#          against the last signed build, any channel (scripts/contents.sh) before it is uploaded, then the app as
-#          scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them), uploaded as it is
-#          (`archive: false`).
-#          No key, no environment, no secret.
+#   build  the commit's p4 build (p4-build.yml's tar, which the caller ran first) checked by its sha256 and its entries
+#          and unpacked (scripts/unpack-build.sh), the payload assembled from it (payload.sh), build-app.sh: the
+#          unsigned app, its contents report and diff against the last signed build, any channel (scripts/contents.sh)
+#          before it is uploaded, then the app as scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop
+#          them), uploaded as it is (`archive: false`).
+#          No key, no environment, no secret. No npm and no build of p4: the app ships the build the command-line
+#          install ships.
 #
-# The caller decides what differs: the commit (never a branch, which could move before the job starts), and for a build
-# that is to be signed the update channel's feed and Sparkle key, which build-app.sh writes into the app and
-# sign-app.sh checks later; without them the app has no updater. A caller grants the build job `contents: read` and
-# `actions: read` at least: a called workflow can't have more than its caller gave.
+# The caller decides what differs: the commit (never a branch, which could move before the job starts) and its p4
+# build, an artifact of the same run, and for a build that is to be signed the update channel's feed and Sparkle key,
+# which build-app.sh writes into the app and sign-app.sh checks later; without them the app has no updater. A caller
+# grants the build job `contents: read` and `actions: read` at least: a called workflow can't have more than its caller
+# gave.
 
 name: p4-mac-build
 
@@ -19,6 +22,14 @@ on:
     inputs:
       sha:
         description: Full SHA of the commit to build
+        required: true
+        type: string
+      p4-build:
+        description: The name of the artifact that holds the commit's p4 build (p4-build.yml's `artifact`)
+        required: true
+        type: string
+      p4-build-sha256:
+        description: The sha256 of that build's tar (p4-build.yml's `sha256`)
         required: true
         type: string
       feed:
@@ -65,7 +76,28 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      # The Node the payload carries also installs the checkout: one Node in the build.
+      - name: Download p4's build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.p4-build }}
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Build the payload
+        env:
+          TAR: ${{ inputs.p4-build }}
+          SHA256: ${{ inputs.p4-build-sha256 }}
+        run: |
+          ./scripts/unpack-build.sh "$RUNNER_TEMP/in/$TAR" "$SHA256" "$RUNNER_TEMP/p4-build"
+          ./scripts/payload.sh "$RUNNER_TEMP/p4-build"
+
+      - name: Build the app, unsigned
+        env:
+          PI_FEED_URL: ${{ inputs.feed }}
+          PI_SPARKLE_PUBLIC_KEY: ${{ inputs.public-key }}
+        run: ./scripts/build-app.sh
+
+      # The contents report runs scripts/contents.ts on the payload's Node version.
       - name: Read the payload's Node version
         id: node
         run: |
@@ -77,34 +109,6 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
-
-      - name: Install the checkout
-        working-directory: .
-        run: |
-          npm ci --ignore-scripts
-          npm run hydrate:model-data
-
-      # pi-env's daemons, which p4's release ships: those of the released pi-env that scripts/pins/pi-env-daemons.txt
-      # pins, every file by sha256 and mode, which payload.sh and sign-app.sh check.
-      - name: Get pi-env's daemons
-        working-directory: .
-        run: |
-          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pins/pi-env-daemons.txt)"
-          mkdir "$RUNNER_TEMP/pi-env"
-          npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
-          tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"
-          mkdir -p packages/env/bin
-          ditto "$RUNNER_TEMP/pi-env/package/bin" packages/env/bin
-          chmod -R 755 packages/env/bin
-
-      - name: Build the payload
-        run: ./scripts/payload.sh
-
-      - name: Build the app, unsigned
-        env:
-          PI_FEED_URL: ${{ inputs.feed }}
-          PI_SPARKLE_PUBLIC_KEY: ${{ inputs.public-key }}
-        run: ./scripts/build-app.sh
 
       # The unsigned app's contents and their diff against the last signed build's Pi-contents-build report, before
       # anything of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or

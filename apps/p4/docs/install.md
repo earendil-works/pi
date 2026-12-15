@@ -2,8 +2,8 @@
 
 How a person installs Pi Roam with one command, `curl … | sh`, from `dl.earendil.com`. The command can install the
 whole thing (the `p4` server and its machine) or only the machine (pi-env, enrolled with Radius). Built: the pieces and
-their manifest ("The build"), dl's manifest kind and the `sh` installer; not yet: the release workflow, the PowerShell
-installer and Radius's switch ([ERNDL-1827 Install Pi Roam from a
+their manifest and the release workflow that builds and publishes them ("The build"), dl's manifest kind and the `sh`
+installer; not yet: the PowerShell installer and Radius's switch ([ERNDL-1827 Install Pi Roam from a
 terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app (`apps/p4-mac`) and the Windows
 app (`apps/p4-windows`) keep their own packages and updaters; this is the install for a terminal: macOS and Linux
 first, then Windows.
@@ -119,7 +119,8 @@ tested.
 The keys of `node` and `piEnv` are systems as pi-env names them (`<platform>-<arch>`: `linux`, `android`, `darwin`,
 `windows`; `x64`, `arm64`). Every file is `https://dl.earendil.com/pi-roam/<channel>/files/<file>`. The installer
 checks each download's size and SHA-256 against the manifest before it unpacks anything. A build of a checkout with
-changes has `-dirty` after its `sha`, which dl refuses: only a commit's build is published.
+changes, or of one its build changed, has `-dirty` after its `sha`, which dl refuses: only a commit's build is
+published.
 
 CI writes the manifest as above: each piece's object on one line, its keys in the order `file`, `sha256`, `size`. The
 `sh` installer reads it with `grep` and `sed`, as no JSON parser is on every machine it serves (no Node before the
@@ -157,12 +158,16 @@ is well below the 100 MB a request body may carry (a Node piece about 50 MB, the
 
 ## The build
 
-The Mac app's release workflow, `p4-mac-release.yml`, builds the pieces in the same run as the app, from the commit its
-`pick` job chose (newer than the channel's, `apps/p4-mac/scripts/channel.sh`'s rule), after `p4-release.yml`'s release
-test passed on it: the app and the command ship one commit, on one Node and one pi-env. Its `p4-build` job calls
-`p4-build.yml`, whose job `p4` (Linux x64, no environment, no key) runs steps 1 and 2 on every release run that builds
-(`pick` found a newer commit and `p4-release` passed) and hands the channel folder on as one tar, `p4-build.tar`,
-checked by its sha256; for the nightly, `publish-roam` runs step 3.
+A run builds p4 once, and the Mac app and the command ship that one build (`p4-release.yml` still builds its own for its
+release test). `p4-build.yml`'s job `p4` (Linux x64, no environment, no key) runs steps 1 and 2 and hands the channel
+folder on as one tar, `p4-build.tar`, which every job that takes it checks by its sha256 and its entries before it
+unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). The Mac app's release workflow, `p4-mac-release.yml`, calls it for
+the commit its `pick` job chose (newer than the channel's, `apps/p4-mac/scripts/channel.sh`'s rule), beside
+`p4-release.yml`'s release test on that commit. Its `build` job assembles the app's runtime from the tar
+(`apps/p4-mac/scripts/payload.sh`: the p4 piece, the darwin-arm64 Node piece and every pi-env piece, each checked
+against the manifest, the p4 piece's links replaced by what they name); for the nightly, once the release test passed
+too, `publish-roam` runs step 3. The Mac app's CI, `p4-mac-ci.yml`, calls `p4-build.yml` the same way for the app it
+checks.
 
 1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):

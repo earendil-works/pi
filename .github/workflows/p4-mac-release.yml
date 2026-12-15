@@ -1,26 +1,29 @@
 # Builds the macOS app of p4 (apps/p4-mac) with what it carries, Node and the picked commit's p4 (ERNDL-1375), signs it
 # with Developer ID, notarizes it, checks it as Gatekeeper does (ERNDL-1089) and publishes it to its update channel on
-# dl.earendil.com, which installed apps update from through Sparkle (ERNDL-1384). It also builds the same commit's
-# pieces of the command-line install, Pi Roam (p4-build.yml; apps/p4/docs/install.md, ERNDL-1827), and for the nightly
-# publishes them to dl's `pi-roam` (owner: in this run, not a workflow of their own; the names change when p4 is
+# dl.earendil.com, which installed apps update from through Sparkle (ERNDL-1384). The run builds p4 once
+# (p4-build.yml), the one build the app and Pi Roam's command-line install both ship (apps/p4/docs/install.md,
+# ERNDL-1827; p4-release.yml still builds its own for its release test); for the nightly that build's pieces are
+# published to dl's `pi-roam` too (owner: in this run, not a workflow of their own; the names change when p4 is
 # renamed).
 #
-# The nightly schedule (paused for now: see `on:`) and a dispatch on main: the app is built (p4-mac-build.yml) with its
-# channel's feed and key, then signed, notarized and stapled; the DMG made from the stapled app is signed, notarized and
-# stapled too; both are verified; the DMG is published to the update channel (the nightly's `nightly`, a dispatch's
-# `channel` input). It builds the newest commit on main whose CI (ci.yml) and Mac CI (p4-mac-ci.yml) passed, or the one
-# a dispatch names, which must have passed both: a commit CI rejected is never signed (owner, 2026-12-08), and a signed
-# build has passed the Mac app's tests, which this workflow does not run (owner, 2026-12-12). It signs only a commit
-# newer than the channel's, by git's history and by its version, as nothing else is published and a notarization is not
-# spent on a build no one gets (owner, 2026-12-10): a nightly with nothing newer builds nothing, a dispatch of a commit
-# not newer fails at once.
+# The nightly schedule (paused for now: see `on:`) and a dispatch on main: the app is built of that p4 build
+# (p4-mac-build.yml) with its channel's feed and key, then signed, notarized and stapled; the DMG made from the stapled
+# app is signed, notarized and stapled too; both are verified; the DMG is published to the update channel (the nightly's
+# `nightly`, a dispatch's `channel` input). It builds the newest commit on main whose CI (ci.yml) and Mac CI
+# (p4-mac-ci.yml) passed, or the one a dispatch names, which must have passed both: a commit CI rejected is never signed
+# (owner, 2026-12-08), and a signed build has passed the Mac app's tests, which this workflow does not run (owner,
+# 2026-12-12). It signs only a commit newer than the channel's, by git's history and by its version, as nothing else is
+# published and a notarization is not spent on a build no one gets (owner, 2026-12-10): a nightly with nothing newer
+# builds nothing, a dispatch of a commit not newer fails at once.
 #
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick        the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
-#   build       p4-mac-build.yml: the unsigned app with the channel's feed and key, its contents report and diff
-#               against the last signed build, any channel (scripts/contents.sh) before it is uploaded. No key.
-#   p4-release  p4-release.yml: p4's release test on the picked commit; release waits for it, so no commit whose p4
-#               fails its release test is signed (owner, 2026-12-12).
+#   p4-build    p4-build.yml (its header): the run's p4 build, tried as installed, every channel. No key.
+#   build       p4-mac-build.yml, after p4-build: the unsigned app of p4-build's tar with the channel's feed and key,
+#               its contents report and diff against the last signed build, any channel (scripts/contents.sh) before it
+#               is uploaded. No key.
+#   p4-release  p4-release.yml, beside p4-build: p4's release test on the picked commit; release and publish-roam wait
+#               for it, so no commit whose p4 fails its release test is signed or published (owner, 2026-12-12).
 #   release     the release environment (the certificate and the notary key): sign-app.sh, the app notarized and
 #               stapled, dmg.sh's DMG of the stapled app signed, notarized and stapled. It runs only Apple's tools and
 #               this checkout's scripts: no npm, no build, nothing of the app.
@@ -30,17 +33,18 @@
 #               channel's next appcast and the deltas from its builds and checks them, publish.sh uploads them to
 #               dl.earendil.com. It runs only Sparkle's tools (sparkle-tools.sh, pinned), Apple's and this checkout's
 #               scripts on files it checked first: nothing of the app.
-#   p4-build    p4-build.yml (its header), after p4-release, every channel; no key, no environment.
 #   publish-roam  the nightly only; the environment's OIDC claim for dl, none of its secrets: channel.sh asks
 #               pi-roam's nightly under its lock, publish-pieces.sh uploads the pieces, then the manifest. It runs only
-#               this workflow revision's scripts, curl and jq, on p4-build's tar, checked by its sha256.
-# The app and the pieces share pick and p4-release, nothing else: neither publish waits for the other, and a failed
-# signing does not hold back the pieces, nor the reverse. A failed p4-build fails the run, not the app's publish.
+#               this workflow revision's scripts, curl and jq, on p4-build's tar, checked by its sha256 and its entries.
+# The app and the pieces share pick, p4-build and p4-release: a failed p4-build stops both. p4-build and p4-release run
+# side by side, so build does not wait for the release test. After them neither publish waits for the other, and a
+# failed signing does not hold back the pieces, nor the reverse.
 # The app travels from build to release as scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them),
 # uploaded and downloaded as it is (`archive: false`, `skip-decompress`); release checks its sha256 against build's,
 # then every entry, before it unpacks it. Pi.zip (the stapled app) and Pi.dmg go to verify the same way. The artifacts
 # named `pi-env-*` in a run are p4-release's daemons, which its release job downloads by that pattern: no job here
-# uploads one. The pieces travel from p4-build to publish-roam as one tar, `p4-build.tar`, the same way.
+# uploads one. p4's build travels from p4-build to build and publish-roam as one tar, `p4-build.tar`, the same way
+# (scripts/unpack-build.sh).
 #
 # What this does not stop: whoever controls the build job (this commit's code, its npm dependencies, the runner image)
 # controls what the app does, and release signs and notarizes that. It checks the app's shape (sign-app.sh: no links,
@@ -209,20 +213,32 @@ jobs:
             echo "feed=$DL_APP/$channel/appcast.xml"
           } >> "$GITHUB_OUTPUT"
 
-  build:
+  # The run's p4 build, which the app and the command-line install ship (p4-build.yml).
+  p4-build:
     needs: pick
     if: needs.pick.outputs.build == 'true'
+    uses: ./.github/workflows/p4-build.yml # zizmor: ignore[self-repository]
+    with:
+      sha: ${{ needs.pick.outputs.sha }}
+      retention-days: 30
+    permissions:
+      contents: read
+
+  build:
+    needs: [pick, p4-build]
     uses: ./.github/workflows/p4-mac-build.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
+      p4-build: ${{ needs.p4-build.outputs.artifact }}
+      p4-build-sha256: ${{ needs.p4-build.outputs.sha256 }}
       feed: ${{ needs.pick.outputs.feed }}
       public-key: ${{ needs.pick.outputs.public-key }}
     permissions:
       contents: read
       actions: read # the last signed build's contents report
 
-  # p4's release test on the picked commit (p4-release.yml); release signs nothing unless it passed. Its daemons are
-  # artifacts of this run named `pi-env-*`.
+  # p4's release test on the picked commit (p4-release.yml), beside p4-build; the header says who waits for it. Its
+  # daemons are artifacts of this run named `pi-env-*`.
   p4-release:
     needs: pick
     if: needs.pick.outputs.build == 'true'
@@ -544,39 +560,29 @@ jobs:
           SHA: ${{ needs.pick.outputs.sha }}
         run: ./scripts/publish.sh "$RUNNER_TEMP/appcast" "$FEED" "$SHA"
 
-  # The command-line install's pieces (p4-build.yml): nothing of the app waits for it, nor it for the app.
-  p4-build:
-    needs: [pick, p4-release]
-    if: needs.pick.outputs.build == 'true'
-    uses: ./.github/workflows/p4-build.yml # zizmor: ignore[self-repository]
-    with:
-      sha: ${{ needs.pick.outputs.sha }}
-    permissions:
-      contents: read
-
   # Publishes the pieces to pi-roam's nightly on dl.earendil.com (apps/p4/docs/install.md; earendil-pkg's README, "Pi
   # Roam manifests"), where dl takes pi-roam only from this workflow on main in the environment p2-mac-release (the
   # token's `workflow_ref` and `environment` claims). It names none of the environment's secrets, so it gets none: the
   # signing and Sparkle keys stay with release and publish; it holds only GitHub's OIDC token for dl. It runs this
-  # workflow revision's scripts (channel.sh, publish-pieces.sh) with curl and jq, on p4-build's tar, checked by its
-  # sha256. The nightly only, pi-roam's one channel. One publish of pi-roam's nightly at a time, never cut off: dl's
-  # guarantees assume it. It does not wait for the app's publish, nor the app's for it.
+  # workflow revision's scripts (channel.sh, unpack-build.sh, publish-pieces.sh) with curl and jq, on p4-build's tar,
+  # checked by its sha256 and its entries. The nightly only, pi-roam's one channel. One publish of pi-roam's nightly at
+  # a time, never cut off: dl's guarantees assume it. It does not wait for the app's publish, nor the app's for it.
   publish-roam:
-    needs: [pick, p4-build]
+    needs: [pick, p4-release, p4-build]
     if: needs.pick.outputs.channel == 'nightly'
     runs-on: ubuntu-latest
     environment: p2-mac-release
     concurrency:
       group: dl-pi-roam-nightly
       cancel-in-progress: false
-    # Uploads of about 230 MB, each tried up to 3 times.
+    # Uploads of about 272 MB, each tried up to 3 times.
     timeout-minutes: 30
     permissions:
       contents: read # the scripts, and the comparison with the channel's commit
       id-token: write # dl's upload token, per request
     steps:
-      # This workflow revision's scripts (channel.sh, publish-pieces.sh), not the picked commit's: nothing of the
-      # picked commit runs here.
+      # This workflow revision's scripts (channel.sh, unpack-build.sh, publish-pieces.sh), not the picked commit's:
+      # nothing of the picked commit runs here.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -608,26 +614,14 @@ jobs:
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
-      # Its sha256 first, then its entries: the manifest and the pieces in files/, regular files only, so nothing
-      # unpacks elsewhere. publish-pieces.sh checks each piece against the manifest before it uploads anything.
+      # Its sha256 first, then its entries, so nothing unpacks elsewhere (scripts/unpack-build.sh). publish-pieces.sh
+      # checks each piece against the manifest before it uploads anything.
       - name: Check and unpack the pieces
         if: steps.channel.outputs.publish == 'true'
         env:
           TAR: ${{ needs.p4-build.outputs.artifact }}
-          PIECES_SHA256: ${{ needs.p4-build.outputs.sha256 }}
-        run: |
-          tarball="$RUNNER_TEMP/in/$TAR"
-          echo "$PIECES_SHA256  $tarball" | sha256sum -c -
-          listing="$(tar -tvf "$tarball")"
-          names="$(tar -tf "$tarball")"
-          if grep -qv '^[-d]' <<<"$listing"; then
-            echo "::error::The pieces' tar holds something else than files and folders" && exit 1
-          fi
-          if grep -qvxE 'manifest\.json|files/|files/[A-Za-z0-9._-]+\.tar\.gz' <<<"$names"; then
-            echo "::error::The pieces' tar holds something else than the manifest and files/*.tar.gz" && exit 1
-          fi
-          mkdir "$RUNNER_TEMP/pieces"
-          tar -xf "$tarball" -C "$RUNNER_TEMP/pieces"
+          SHA256: ${{ needs.p4-build.outputs.sha256 }}
+        run: ./scripts/unpack-build.sh "$RUNNER_TEMP/in/$TAR" "$SHA256" "$RUNNER_TEMP/pieces"
 
       - name: Publish
         if: steps.channel.outputs.publish == 'true'

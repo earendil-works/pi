@@ -1,12 +1,15 @@
-# Builds p4 for one commit as Pi Roam, the command-line install, ships it (apps/p4/docs/install.md, "The build").
+# Builds p4 for one commit: a run's one build, which Pi Roam, the command-line install, and the Mac app both ship
+# (apps/p4/docs/install.md, "The build"; p4-release.yml still builds its own for its release test).
 #
 #   p4  the Node, pi-env and p4 pieces with their manifest (`pieces:p4:local`, apps/p4/scripts/install-pieces.ts),
-#       tried as installed on this runner (`pieces:p4:trial`, install-trial.ts), then uploaded as one tar,
-#       `p4-build.tar` (the manifest and files/), as it is (`archive: false`). No key, no environment, no secret: it
-#       runs the commit's code and publishes nothing. The Mac app's p4 is p4-mac-build.yml's own build, not this one.
+#       tried as installed on this runner (`pieces:p4:trial`, install-trial.ts), then packed as one tar,
+#       `p4-build.tar` (the manifest and files/), checked as its takers check it, and uploaded as it is
+#       (`archive: false`) for the caller's `retention-days`. No key, no environment, no secret: it runs the commit's
+#       code and publishes nothing.
 #
-# p4-mac-release.yml calls it with the commit it signs, on every channel; for the nightly its publish-roam job
-# downloads and checks the tar, then uploads the pieces and the manifest to dl's pi-roam.
+# p4-mac-ci.yml and p4-mac-release.yml call it with their commit; their p4-mac-build.yml job assembles the app's
+# runtime from the tar (apps/p4-mac/scripts/payload.sh). For the nightly, p4-mac-release.yml's publish-roam job uploads
+# the pieces and the manifest to dl's pi-roam. Each checks the tar (apps/p4-mac/scripts/unpack-build.sh) first.
 #
 # A caller grants the job `contents: read` at least: it asks for no more, and a called workflow can't have more than its
 # caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
@@ -21,6 +24,10 @@ on:
         description: Full SHA of the commit to build
         required: true
         type: string
+      retention-days:
+        description: How many days the build's tar is kept (a release's 30, Mac CI's 7, as its Pi-unsigned.zip)
+        required: true
+        type: number
     outputs:
       sha256:
         description: The sha256 of the build's tar, which a job checks before it unpacks it
@@ -73,7 +80,7 @@ jobs:
           npm run hydrate:model-data
 
       # release:p4:local refuses to build without every daemon in packages/env/bin; the p4 piece leaves them out, and the
-      # pi-env pieces are the pinned release's. The same release here, as p4-mac-build.yml gets it.
+      # pi-env pieces are the pinned release's: the same release here.
       - name: Get pi-env's daemons
         run: |
           version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pins/pi-env-daemons.txt)"
@@ -101,12 +108,15 @@ jobs:
       - name: Try the pieces as installed
         run: npm run pieces:p4:trial -- --pieces "$RUNNER_TEMP/pieces" --out "$RUNNER_TEMP/trial"
 
+      # The tar is checked here as every job that takes it checks it (apps/p4-mac/scripts/unpack-build.sh), with this
+      # runner's GNU tar: a tar the takers would refuse fails its maker.
       - name: Pack the pieces
         id: pack
         run: |
           mkdir "$RUNNER_TEMP/out"
           tar -cf "$RUNNER_TEMP/out/p4-build.tar" -C "$RUNNER_TEMP/pieces" manifest.json files
           sha256="$(sha256sum "$RUNNER_TEMP/out/p4-build.tar" | cut -c1-64)"
+          apps/p4-mac/scripts/unpack-build.sh "$RUNNER_TEMP/out/p4-build.tar" "$sha256" "$RUNNER_TEMP/unpacked"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
           {
             echo "### Pi Roam's pieces"
@@ -122,5 +132,5 @@ jobs:
         with:
           path: ${{ runner.temp }}/out/p4-build.tar
           archive: false
-          retention-days: 30
+          retention-days: ${{ inputs.retention-days }}
           if-no-files-found: error

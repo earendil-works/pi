@@ -249,29 +249,35 @@ with the app's log, the Pi's server log and a screenshot attached.
 
 ## CI
 
-Three workflows (ERNDL-1089) run these scripts in jobs of their own, each job on a fresh runner: the Mac jobs on macOS
+Four workflows (ERNDL-1089) run these scripts in jobs of their own, each job on a fresh runner: the Mac jobs on macOS
 27 (`xcode-27`), `pick`, `p4-build` and `publish-roam` on Ubuntu.
 
 - `.github/workflows/p4-mac-ci.yml` checks its run's own commit, without any key, environment or secret. `test` lints
   the scripts, runs PiKit's tests, compiles the app, its UI tests and the packaged app's tests without running them,
-  checks `contents.ts` (`check-ts.sh`) and runs the release scripts' tests. `build` runs beside it; `smoke` waits for
-  `build`, signs that app ad hoc, smoke-tests it without a team and packs it (`dmg.sh`).
-- `.github/workflows/p4-mac-build.yml` is the build both others call (`workflow_call`) on a commit's SHA: `payload.sh`
-  with the pinned pi-env release's daemons, `build-app.sh`, the contents report, then the unsigned app as
-  `scripts/app-zip.sh`'s zip. With a channel's feed and public Sparkle key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`)
-  the app has an updater, without them none. No secret, no environment.
-- `.github/workflows/p4-mac-release.yml` signs and publishes, on main only. After `pick` (below), `build` with the
-  channel's feed and public Sparkle key (the nightly's `nightly`, a dispatch's `channel`: `nightly` or `test`) and
-  `p4-release` (`p4-release.yml`, p4's release test on the same commit, on its own runners) run side by side.
-  `release` waits for both: it signs the app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it
-  into a DMG that is signed (`dmg.sh`), notarized and stapled in turn. `verify` waits for `release`: it checks both as
-  Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for
-  `verify` and puts the DMG on its channel ("Publishing an update"). After `p4-release`, `p4-build` (`p4-build.yml`,
-  without any key) builds the commit's pieces of Pi Roam's command-line install and tries them as installed, on every
-  channel: a `test` dispatch builds and tries them too, publishes none of the pieces, and keeps them as an artifact of
-  about 230 MB for 30 days. For `nightly`, `publish-roam` publishes them to dl's `pi-roam` (`apps/p4/docs/install.md`,
-  "The build"): neither publish waits for the other. A failed `p4-build` turns the run red even when the app published,
-  and the next contents diff then skips that run as its baseline (`previous-contents.sh` takes only successful runs).
+  checks `contents.ts` (`check-ts.sh`) and runs the release scripts' tests. `p4-build` (`p4-build.yml`, below) builds
+  the commit's p4 beside it; `build` waits for `p4-build`; `smoke` waits for `build`, signs that app ad hoc,
+  smoke-tests it without a team and packs it (`dmg.sh`).
+- `.github/workflows/p4-build.yml` builds p4 for a commit: a run's one build, which the app and Pi Roam's command-line
+  install both ship (`apps/p4/docs/install.md`, "The build"; `p4-release.yml` still builds its own for its release
+  test): the pieces and their manifest, tried as installed, as one tar, `p4-build.tar`. No key, no environment.
+- `.github/workflows/p4-mac-build.yml` is the app's build both others call (`workflow_call`) on a commit's SHA and that
+  commit's p4 build: `scripts/unpack-build.sh` checks the tar by its sha256 and its names, `payload.sh` assembles the
+  payload from it, then `build-app.sh`, the contents report, and the unsigned app as `scripts/app-zip.sh`'s zip. With a
+  channel's feed and public Sparkle key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`) the app has an updater, without them
+  none. No secret, no environment.
+- `.github/workflows/p4-mac-release.yml` signs and publishes, on main only. After `pick` (below), `p4-build` builds the
+  commit's p4 and `p4-release` (`p4-release.yml`, p4's release test on the same commit, on its own runners) runs beside
+  it; `build` makes the app of `p4-build`'s tar with the channel's feed and public Sparkle key (the nightly's
+  `nightly`, a dispatch's `channel`: `nightly` or `test`). `release` waits for `build` and `p4-release`: it signs the
+  app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`),
+  notarized and stapled in turn. `verify` waits for `release`: it checks both as Gatekeeper sees them
+  (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for `verify` and puts the DMG
+  on its channel ("Publishing an update"). For `nightly`, `publish-roam` publishes the same build's pieces to dl's
+  `pi-roam` (`apps/p4/docs/install.md`, "The build"): neither publish waits for the other. `p4-build` and `p4-release`
+  run side by side, so the app's build does not wait for the release test, but nothing is signed or published unless
+  `p4-release` passed. A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 272 MB for 30
+  days. A run that fails after the app published (`publish-roam`, say) is red, and the next contents diff skips it as
+  its baseline (`previous-contents.sh` takes only successful runs).
 
 Pull requests, pushes and the nightly schedule are paused; `p4-mac-ci.yml` and `p4-mac-release.yml` run only when
 dispatched.
@@ -320,10 +326,11 @@ of `p4-mac-release.yml` on main in that environment (earendil-pkg's `src/dl/conf
 top-level workflow, so a publish reached from any other workflow is refused.
 
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
-`Pi.app/`) before it is unpacked into a fresh folder; the signing keychain is `scripts/keychain.sh`'s. A build leaves
-`Pi-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi.zip` (the stapled app) and `Pi.dmg`
-(30 days), `Pi-contents` (90 days), p4-release's `pi-env-*` daemons (the repository's default retention), and
-`p4-build.tar` (30 days), the pieces `publish-roam` checks by their sha256 before it unpacks them.
+`Pi.app/`) before it is unpacked into a fresh folder; p4's build as `p4-build.tar`, which `build` and `publish-roam`
+check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the signing keychain is
+`scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run), `Pi-unsigned.zip`
+(7 days) and `Pi-contents-build` (90 days); a signed run also `Pi.zip` (the stapled app) and `Pi.dmg` (30 days),
+`Pi-contents` (90 days) and p4-release's `pi-env-*` daemons (the repository's default retention).
 
 ### The contents report
 
