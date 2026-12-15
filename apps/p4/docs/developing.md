@@ -37,6 +37,11 @@ agent's restart need it. `p4dev server --pi dev` runs it in the foreground inste
 `~/.local/state/pi/pis/dev/logs/server.log` on Linux). Plugins of your own go in `~/.config/pi/server/dev/plugins/`
 (the Pi's plugin root, one folder or repository each, [plugins.md](plugins.md) §1); those in
 `~/.config/pi/plugins/` every Pi loads, the Pi's own winning a name they share.
+A plugin in a repository of its own, outside the checkout, follows [writing-plugins.md](writing-plugins.md): `p4 plugin
+new` writes it and adds it as a source of the Pi (planned), and against a checkout it depends on a local release
+(`npm run release:p4:local`, then `--p4 <release folder>`), never on the checkout's files. After a version bump, a pin
+change or an edit of `docs/recipes/rc-counter`, `npm run examples:write` regenerates `examples/hello`, the scaffold's
+output (planned).
 
 Open the owner link, then make the place the agent works in: in the coding app, **+ New** → **Project**, its Folder
 **This device** and `~/pi`. Its sessions work in the checkout with the coding tools (read, write, edit, bash), and

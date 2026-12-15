@@ -229,7 +229,8 @@ export const NotesKind = notesPlugin.thing("notes", {
 - **A name is one member or one tick over the kind's whole history.** A colliding method takes another name
   (`castVote`, `moveThing`).
 - **Decide in version 1 what each tick gives:** making a plain member given starts a new history.
-- **No settings:** a setting is state plus a method behind a tick (`setOrder`).
+- **No settings:** a setting is state plus a method behind a tick (`setOrder`). When it belongs in a file or under
+  an admin's policy instead: [writing-plugins.md](writing-plugins.md) "Configuration and policy in your plugin".
 - **A method changes what it names, nothing else.** A method that replaces a whole value (a `set({ defaults })`, a
   `setDisabled([...])`) invites races: two callers each read the value, change their part and write the whole back,
   and the last one wins, undoing the other's change. It happens two ways:

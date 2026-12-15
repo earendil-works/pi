@@ -118,6 +118,13 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   `app-route.ts`, `rail-model.ts`, `settings-route.tsx` (`apps.md` "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
+### A plugin in its own repository (outside p4's checkout, shared on npm)
+- **Docs:** `writing-plugins.md` (about 3k), then the row above for what the plugin does; core where it sends you.
+- **Recipes:** "I want the smallest plugin: a counter" (the starter `p4 plugin new` writes, renamed).
+- **Source:** `docs/recipes/rc-counter/`; `config/` (the tsconfig and Biome bases); `src/api/v1/testing-register.ts`
+  (the tests' hook); `examples/hello` (planned: the scaffold's output).
+- **Skip:** `things.md`, `base.md`, `sessions.md`; Durable.
+
 ### Server code that makes workspaces, things, people and sessions
 - **Docs:** this README to "Lookup", `process.md`, `developing.md`, `names.md`; `plugins.md` §1; `testing.md`
   "Commands", "What runs where: the tiers", "Helpers", "The rules"; about 21k plus the recipes.
@@ -176,6 +183,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `page.md` | 14k | the web facet; Elanor and Max's specs ("The look") |
 | `apps.md` | 8.4k | apps, the frame, settings, the switcher |
 | `recipes.md` | 44k | task-first checked code, by heading |
+| `writing-plugins.md` | 3.1k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 97k | why the things layer is as it is, by item number |
 

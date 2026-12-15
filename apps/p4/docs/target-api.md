@@ -1248,6 +1248,14 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   before the server closes (the control plugin's one restart rule with the owner's: refused where no supervisor runs
   the server or where the checkout would not start, else the restart after the answer).
   The owner's `pi.control.plugins` (section 21) stays the owner's: it streams the whole plugin view.
+- **`pi__control__plugins__new({ folder, name, description, title? })`** (ERNDL-1667, planned): writes a plugin
+  repository into a new folder on the server's machine (a full path or `~/…`; an existing target, and one inside any
+  plugin root, refused before anything is written; staged in the parent and published by one rename, all or nothing),
+  then adds it as a folder source through the sources' one add path. Its answer `{ kind: "made", folder, files,
+  install, lines, failed }` names the made folder whatever the install answered (`not_known` when the install's answer
+  was lost); never retried. The same as `p4 plugin new` (section 21, "Plugins"), whose running Pi sends the control
+  plugin's server command `plugin-new`; its arguments `NewPluginArgs` and the made repository `MadePlugin` are `/v1`'s.
+  Who may: as apply.
 - **Cards** (the control plugin's web facet, section 18 "Tool cards"): both `standalone`, so an apply or a restart is a
   row of its own after the script that made it: "Applied plugin changes" or "Apply failed", "Restarted the server" or
   "Restart failed", with the lines while its script runs and the error once it settled (a settled script keeps no
@@ -7449,6 +7457,14 @@ where the server would not start on the checkout as it is now, below; else it an
 answer is out; version 1 is served too, so a page from before a restart binds until it reloads). The chip and the page read a plugin's state with one rule: `failingPlugins(failures)` (every
 running host's current failures; the record is never read) and `pluginState(plugin, marks, failing)` (needs install,
 failed with `changedSince`, changed, loaded).
+
+**A plugin in its own repository** (ERNDL-1667, planned; the guide is `docs/writing-plugins.md`): `p4 plugin new
+<folder> --name <name> --description <text> [--title <text>] [--p4 <release folder>]` writes the repository the agents'
+`pi__control__plugins__new` writes (section 6, "The control plugin's tools": through the running Pi, or in its own
+process when none runs, saying to install it after a start; `--p4` takes a local release's tarballs as the dependency,
+before p4 is on npm); `p4 plugin check [<folder>] [--json]` reads a repository's files only and lists what breaks the
+rules (each plugin's manifest and its maker's name, the package's `type`, `exports`, peer range and dependencies, the
+README's title), exit 1 on an error. The example `examples/hello` is the scaffold's output, kept equal and tested.
 
 **A restart never starts a checkout that would not start.** A checkout's server restarts on the files on disk now: an
 agent that checks out a newer commit without `npm ci` and `npm run build`, then restarts, would start a base importing
