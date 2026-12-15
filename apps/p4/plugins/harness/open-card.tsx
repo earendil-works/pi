@@ -3,8 +3,9 @@
 // "Not available" and no Open. Without a session area, the name and Open are links, so it opens as the person likes.
 // On `arrived` every transcript that saw the call end opens the thing, without taking the focus.
 //
-// A call's details (the thing) exist only while it is live; once its script settled, only its arguments. Either way the thing is located as the reader: where it lives, and from the session
-// only where that refuses (a guest of the session sees a thing coming down to it).
+// A call's details (the thing) exist only while it is live; once its script settled, only its arguments. Either way
+// the thing is located as the reader: where it lives, and from the session only where that refuses (a guest of the
+// session sees a thing coming down to it).
 
 import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
 import type { JsonValue, KindName, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";

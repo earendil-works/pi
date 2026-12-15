@@ -4,7 +4,7 @@
 // The section lists the newest versions' errors until a new version clears them. Errors are untrusted text (anyone who
 // may read a widget can report any), so each shows on one line, cut, escaped and labelled.
 //
-// Showing a widget to a person is the things tools' `open`; removing one, their `remove`.
+// Showing a widget to the people viewing the session is the things tools' `open`; removing one, their `remove`.
 
 import {
 	agentTool,
