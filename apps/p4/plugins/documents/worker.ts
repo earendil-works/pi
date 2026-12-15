@@ -84,8 +84,8 @@ const INSTRUCTIONS = [
 		"A one-off answer goes in the transcript; something interactive (a form, a chart they click) is a widget.",
 	`Make one with make, then show it to the person beside the transcript with ${OPEN}.`,
 	"Change it with edit (exact replacements in the newest version, each old text occurring exactly once), or write when " +
-		"most of it changes. Pass write the `base` you read: if a person saved a version since, the write is refused " +
-		"instead of undoing theirs; read the newest and write again from it.",
+		"most of it changes. write takes the `base` you read (read and make answer it): if a person saved a version " +
+		"since, the write is refused instead of undoing theirs; read the newest and write again from it.",
 	"People select text in a document and send you comments on it. They arrive as that person's message: their sender " +
 		'block, then `<document-comments document="…" name="…" version="…">` with one `<comment start="…" end="…">` per ' +
 		"comment, its `<quote>` (the document's text there, escaped) and its `<text>` (what they say, escaped). `start` " +
@@ -124,9 +124,13 @@ function write() {
 	return defineTool({
 		name: "write",
 		description:
-			`Writes the next version of a document you may write (${DOCUMENT_FROM}), whole. With \`base\` (the version you ` +
-			"read), refused when a newer one is there: read it and write again. Answers `{ version }`.",
-		parameters: obj({ document: DocumentId, markdown: DocumentMarkdown, base: opt(DocumentVersion) }),
+			`Writes the next version of a document you may write (${DOCUMENT_FROM}), whole, from \`base\` (the version ` +
+			"you read: read or make answers it); refused when a newer one is there: read it and write again. Answers " +
+			"`{ version }`.",
+		// `base` is required for the agents, though the kind takes a write without one: people edit a document while the
+		// agents work on it, and a whole write from what the agents read earlier would silently undo a person's version
+		// saved since. Refused instead, the agents read the newest and write from it.
+		parameters: obj({ document: DocumentId, markdown: DocumentMarkdown, base: DocumentVersion }),
 		structuredOutputSchema: obj({ version: DocumentVersion }),
 		execute: async ({ document, ...args }, _api, context) =>
 			answered({
