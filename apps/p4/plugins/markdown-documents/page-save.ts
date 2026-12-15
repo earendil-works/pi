@@ -3,7 +3,7 @@
 // base, signed in as the person); the Markdown is the request's body. A refusal comes back as the store's own (its
 // words for people in its details), any other failure as the plugin's "could not be saved" or "too large".
 
-import { ChordError, type Context, type JsonValue } from "@earendil-works/p4/v1";
+import { type Context, invalid, type JsonValue } from "@earendil-works/p4/v1";
 import type { Access } from "@earendil-works/p4/v1/web";
 import type { DocumentKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -33,15 +33,12 @@ export async function savedVersion(
 	if (response.ok && isObject(body) && typeof body.version === "number") return body.version;
 	if (response.status === REFUSED && isObject(body)) {
 		// The store's details as JSON: the page's words for them check their shape (`useErrorText`).
-		throw failed("markdown-documents: the save was refused", body.details as JsonValue);
+		throw invalid("args", "markdown-documents: the save was refused", body.details as JsonValue);
 	}
 	const key = response.status === TOO_LARGE ? "tooLarge" : "saveFailed";
-	throw failed(`markdown-documents: the save answered ${response.status}`, { message: messages.message(key) });
-}
-
-/** A failure of a save, its words for people in `details`. */
-function failed(message: string, details: JsonValue): ChordError {
-	return new ChordError({ code: "invalid", reason: "args", message, details });
+	throw invalid("args", `markdown-documents: the save answered ${response.status}`, {
+		message: messages.message(key),
+	});
 }
 
 /** Whether `value` is a plain object (the route's JSON). */

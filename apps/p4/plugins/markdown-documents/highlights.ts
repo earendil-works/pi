@@ -12,14 +12,25 @@ import { BLOCK, BLOCK_END, spaced } from "./source-range.ts";
 /** The highlight's name, which `documents.module.css` styles (`::highlight(pi-markdown-documents-comments)`). */
 const NAME = "pi-markdown-documents-comments";
 
-/** Highlights `comments`' words in `content` while it shows them (none: nothing highlighted). */
-export function useCommentHighlights(content: RefObject<HTMLElement | null>, comments: readonly DraftComment[]): void {
+/**
+ * Highlights `comments`' words in `content` while it shows them (none: nothing highlighted), found again once `drawn`,
+ * the version drawn there, changes: the text is drawn after the comments are known (a reload finds them first).
+ */
+export function useCommentHighlights(
+	content: RefObject<HTMLElement | null>,
+	comments: readonly DraftComment[],
+	drawn: number | undefined,
+): void {
 	useLayoutEffect(() => {
 		const element = content.current;
-		// Feature detection: a browser without custom highlights shows the comments listed only.
-		if (element === null || comments.length === 0 || typeof CSS === "undefined" || !("highlights" in CSS)) return;
+		// Nothing drawn yet, nothing to find; feature detection: a browser without custom highlights shows the comments
+		// listed only.
+		if (drawn === undefined || element === null || comments.length === 0) return;
+		if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
+		// The blocks' markers read once for all the comments.
+		const markers = [...element.querySelectorAll(`[${BLOCK}]`)];
 		const ranges = comments.flatMap((comment) => {
-			const range = rangeOf(element, comment);
+			const range = rangeOf(element, markers, comment);
 			return range === undefined ? [] : [range];
 		});
 		const highlight = CSS.highlights.get(NAME) ?? new Highlight();
@@ -29,15 +40,15 @@ export function useCommentHighlights(content: RefObject<HTMLElement | null>, com
 			for (const range of ranges) highlight.delete(range);
 			if (highlight.size === 0 && CSS.highlights.get(NAME) === highlight) CSS.highlights.delete(NAME);
 		};
-	}, [content, comments]);
+	}, [content, comments, drawn]);
 }
 
 /**
- * The DOM range of `comment`'s words in `content`: match `occurrence` of them in the text of the blocks from the one its
- * place starts in to the one it ends in; `undefined` where not found.
+ * The DOM range of `comment`'s words in `content` (its blocks' `markers`): match `occurrence` of them, overlapping
+ * matches counted as the selection counted them, in the text of the blocks from the one its place starts in to the one
+ * it ends in; `undefined` where not found.
  */
-function rangeOf(content: HTMLElement, comment: DraftComment): Range | undefined {
-	const markers = [...content.querySelectorAll(`[${BLOCK}]`)];
+function rangeOf(content: HTMLElement, markers: readonly Element[], comment: DraftComment): Range | undefined {
 	const first = markers.findLastIndex((marker) => Number(marker.getAttribute(BLOCK)) <= comment.start);
 	const last = markers.findIndex((marker) => Number(marker.getAttribute(BLOCK_END)) >= comment.end);
 	if (first < 0 || last < first) return undefined;
@@ -65,10 +76,10 @@ function rangeOf(content: HTMLElement, comment: DraftComment): Range | undefined
 	return range;
 }
 
-/** Where match `occurrence` (from 0) of `words` starts in `text`, not overlapping; -1 where there is none. */
+/** Where match `occurrence` (from 0, overlapping ones counted) of `words` starts in `text`; -1 where there is none. */
 function nth(text: string, words: string, occurrence: number): number {
 	let at = text.indexOf(words);
-	for (let seen = 0; seen < occurrence && at >= 0; seen++) at = text.indexOf(words, at + words.length);
+	for (let seen = 0; seen < occurrence && at >= 0; seen++) at = text.indexOf(words, at + 1);
 	return at;
 }
 

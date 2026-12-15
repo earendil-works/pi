@@ -1,8 +1,9 @@
-// The documents plugin's texts people see: its ticks' labels, the view's texts and the refusals a person can cause.
+// The Markdown documents plugin's texts people see: its ticks' labels, the view's texts and the refusals a person can
+// cause.
 
 import { markdownDocumentsPlugin } from "./plugin.ts";
 
-/** The documents plugin's texts, by key. */
+/** The Markdown documents plugin's texts, by key. */
 export const messages = markdownDocumentsPlugin.messages({
 	en: {
 		plugin: "Documents",
@@ -39,5 +40,6 @@ export const messages = markdownDocumentsPlugin.messages({
 		tooLong: "These comments are too long to send at once: send fewer.",
 		saveFailed: "The document could not be saved.",
 		noSignIn: "Saving a document needs a sign-in.",
+		cannotAdd: "This comment can't be added now: the comments to send changed. Send or clear them first.",
 	},
 });

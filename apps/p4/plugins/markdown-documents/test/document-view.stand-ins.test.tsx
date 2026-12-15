@@ -160,15 +160,19 @@ describe("the document view", () => {
 /** A Write whose save address names the base it was asked for. */
 const WRITE: WriteStandIn = { saveUrl: async ({ base }) => ({ url: `http://pi.test/save/${base}` }) };
 
-/** What the save route answers a `PUT` (its status and JSON), and the saves it got: the base and the body each. */
+/**
+ * What the save route answers a `PUT` (its status and JSON), the saves it got (the base and the body each), and
+ * `read`, called once the page has read an answer (its JSON taken).
+ */
 type Route = {
 	answer: (save: { readonly base: number; readonly markdown: string }) => Promise<{ status: number; json: unknown }>;
 	readonly saves: { readonly base: number; readonly markdown: string }[];
+	readonly read?: () => void;
 };
 
 /**
- * Runs `fn` with the page's `fetch` answering as `route` says, the process's own put back after it (stand-in files share
- * their process: nothing global stays changed).
+ * Runs `fn` with the page's `fetch` answering as `route` says, the process's own put back after it (stand-in files
+ * share their process: nothing global stays changed).
  */
 async function withRoute(route: Route, fn: () => Promise<void>): Promise<void> {
 	const own = globalThis.fetch;
@@ -176,7 +180,14 @@ async function withRoute(route: Route, fn: () => Promise<void>): Promise<void> {
 		const save = { base: Number(String(url).split("/").at(-1)), markdown: String(init?.body) };
 		route.saves.push(save);
 		const { status, json } = await route.answer(save);
-		return new Response(JSON.stringify(json), { status, headers: { "Content-Type": "application/json" } });
+		const response = new Response(JSON.stringify(json), { status, headers: { "Content-Type": "application/json" } });
+		const taken = response.json.bind(response);
+		response.json = async () => {
+			const value = await taken();
+			route.read?.();
+			return value;
+		};
+		return response;
 	}) as typeof globalThis.fetch;
 	try {
 		await fn();
@@ -240,12 +251,14 @@ describe("an edit", () => {
 
 	it("saved after it was cancelled and a new edit began leaves the new edit", async () => {
 		const gate = Promise.withResolvers<void>();
+		const read = Promise.withResolvers<void>();
 		const route: Route = {
 			answer: async () => {
 				await gate.promise;
 				return { status: 200, json: { version: 3 } };
 			},
 			saves: [],
+			read: () => read.resolve(),
 		};
 		await withRoute(route, async () => {
 			const opened = await editing(WRITE);
@@ -259,9 +272,14 @@ describe("an edit", () => {
 			await waitFor(() => assert.equal(shown().editing, true));
 			fireEvent.change(source(), { target: { value: "second" } });
 			gate.resolve();
-			// The first save landed; the second edit is another draft and stays.
-			await waitFor(() => assert.equal(source().value, "second"));
-			assert.equal(shown().editing, true);
+			// The first save's answer read by the page; one turn of the event loop (no time) runs what follows it there.
+			await read.promise;
+			await new Promise((done) => setImmediate(done));
+			assert.deepEqual(
+				[shown().editing, source().value],
+				[true, "second"],
+				"the second edit is another draft and stays",
+			);
 			assert.deepEqual(opened.errors, []);
 		});
 	});

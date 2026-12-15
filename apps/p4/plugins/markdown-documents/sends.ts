@@ -5,8 +5,8 @@
 // person's sender block, then the comments in a `document-comments` element naming the document.
 //
 // As a widget's send (`html-widgets/sends.ts`): Send on the session's agent is held until the input is placed, so Send
-// withdrawn while the session's worker gets ready stops it; a request id is the document's, so one document's send
-// never passes for another's retry.
+// withdrawn while the session's worker gets ready stops it, and so is the document's living in the session (moved out
+// meanwhile, it stops too); a request id is the document's, so one document's send never passes for another's retry.
 
 import {
 	type Ctx,
@@ -24,7 +24,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { SessionInputs } from "@earendil-works/p4/v1/harness";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { SAID_MAX, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	DocumentComments,
 	type DocumentCommentsData,
@@ -49,9 +49,6 @@ export type SendTarget = {
 	readonly place: Watchable<KindName | null>;
 };
 
-/** The longest text an input from server code carries (`ServerInput.text`, the harness's bound). */
-const INPUT_TEXT_MAX = 1_000_000;
-
 /**
  * Delivers a person's comments on version `version` of document `document` to the main agent of the session the
  * document lives in, by that person: refused for anyone but a person, for a document that lives in no session (or is
@@ -69,25 +66,28 @@ export async function sent(
 	// Living in `workspace` itself, not coming down to it from above, and that a session.
 	const answers = await until(given, () => true, ctx);
 	const answer = Object.hasOwn(answers, document) ? answers[document] : undefined;
-	if (answer?.depth !== 0 || (await until(place, () => true, ctx)) !== SessionWorkspace.name)
-		throw invalid("args", "markdown-documents: this document lives in no session seen here", {
-			message: messages.message("noSession"),
-		});
+	if (answer?.depth !== 0 || (await until(place, () => true, ctx)) !== SessionWorkspace.name) throw livesInNoSession();
 	const session = sessionOf(workspace);
 	const access = await ctx.get(SessionAccess, { session, callerKey: callerKey(principal) });
-	// Held until the input is placed: Send withdrawn meanwhile (`null`: not let in on the agent thing) stops it.
+	// Held until the input is placed: Send withdrawn meanwhile (`null`: not let in on the agent thing), or the document
+	// moved out of the session, stops it; `lost` says which.
 	const lost = new AbortController();
 	const watching = new AbortController();
+	const stop = (why: "send" | "session") => () => {
+		if (!watching.signal.aborted) lost.abort(why);
+	};
 	try {
 		const sends = (now: { readonly ticks: readonly string[] } | null) => now?.ticks.includes("send") === true;
 		// Its first answer once loaded (`undefined` until then).
 		if (!sends(await until(access.answer, (now) => now !== undefined, ctx))) throw mayNotSend();
+		// A watch that ends otherwise: the session's access, or the caller's view of the place, is gone.
 		void until(access.answer, (now) => !sends(now), withAbortSignal(watching.signal, ctx)).then(
-			() => lost.abort(),
-			// The watch ended: the session's access is gone; else the delivery is over and stopped watching.
-			() => {
-				if (!watching.signal.aborted) lost.abort();
-			},
+			stop("send"),
+			stop("send"),
+		);
+		void until(given, (now) => now[document]?.depth !== 0, withAbortSignal(watching.signal, ctx)).then(
+			stop("session"),
+			stop("session"),
 		);
 		const { markdown } = await store.read({ document, version }, ctx);
 		const data: DocumentCommentsData = {
@@ -97,14 +97,11 @@ export async function sent(
 			comments: comments.map(({ start, end, text }) => commentOn(markdown, version, start, end, text)),
 		};
 		const text = commentsText(data);
-		if (text.length > INPUT_TEXT_MAX) {
-			throw invalid(
-				"args",
-				`markdown-documents: the comments read as ${text.length} characters; at most ${INPUT_TEXT_MAX}`,
-				{
-					message: messages.message("tooLong"),
-				},
-			);
+		const length = codePoints(text);
+		if (length > SAID_MAX) {
+			throw invalid("args", `markdown-documents: the comments read as ${length} characters; at most ${SAID_MAX}`, {
+				message: messages.message("tooLong"),
+			});
 		}
 		await host.root(
 			async (root) =>
@@ -122,13 +119,31 @@ export async function sent(
 			withAbortSignal(lost.signal, ctx),
 		);
 	} catch (error) {
-		if (lost.signal.aborted) throw mayNotSend();
+		if (lost.signal.reason === "send") throw mayNotSend();
+		if (lost.signal.reason === "session") throw livesInNoSession();
 		throw error;
 	} finally {
 		watching.abort();
 		access.release();
 	}
 	return null;
+}
+
+/** The refusal of a document that lives in no session seen here (moved out of it, also while its send waits). */
+function livesInNoSession() {
+	return invalid("args", "markdown-documents: this document lives in no session seen here", {
+		message: messages.message("noSession"),
+	});
+}
+
+/**
+ * How many characters `text` has as the harness's schema counts them (Unicode code points: a surrogate pair is one),
+ * against `SAID_MAX`, the bound an input's text has (`ServerInput.text`).
+ */
+function codePoints(text: string): number {
+	let pairs = 0;
+	for (let at = 0; at < text.length; at++) if (splits(text, at)) pairs++;
+	return text.length - pairs;
 }
 
 /** The refusal of a person who may not send to the session's agent. */

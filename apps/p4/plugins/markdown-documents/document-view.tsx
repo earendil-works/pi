@@ -27,7 +27,7 @@ import {
 import { memo, type RefObject, useMemo, useRef, useState } from "react";
 import { CommentDrafts, type DraftComments, draftsOf } from "./comment-drafts.ts";
 import { CommentForm, CommentsPanel, useSelectedRange } from "./comments.tsx";
-import { COMMENTS_MAX, type DocumentId, type DocumentKind, QUOTE_MAX } from "./contract.ts";
+import { COMMENTS_MAX, type DocumentId, type DocumentKind } from "./contract.ts";
 import type { ShownVersion } from "./document-route.ts";
 import styles from "./documents.module.css";
 import { DocumentDraft, type Draft } from "./draft.ts";
@@ -110,23 +110,24 @@ function Reader({
 	const drawn = text.kind === "text" ? text.version : shown;
 	const selected = useSelectedRange(content, text.kind === "text" && !text.reading ? text.markdown : undefined);
 	const [writing, setWriting] = useState<Writing>();
-	// Comments go on one version at a time, at most what one send carries.
-	const commentable =
-		selected !== undefined &&
-		writing === undefined &&
-		(comments === null || (comments.version === drawn && comments.comments.length < COMMENTS_MAX));
+	// Comments go on one version at a time, at most what one send carries, none while a send of them is out.
+	const takes = (version: number, now: DraftComments | null) =>
+		now === null || (now.version === version && !now.sending && now.comments.length < COMMENTS_MAX);
+	const commentable = selected !== undefined && writing === undefined && takes(drawn, comments);
+	// Whether the comment being written couldn't be added (the comments changed in another pane meanwhile).
+	const [refusedAdd, setRefusedAdd] = useState(false);
 	const change = (next: (now: DraftComments | null) => DraftComments | null) =>
 		setUnsaved(!commentSlot.set(next(commentSlot.read())));
 	const add = ({ version, range }: Writing, words: string) => {
-		const comment = { ...range, selected: range.selected.slice(0, QUOTE_MAX), text: words };
-		// On the version it was started on: comments on another one (sent or cleared meanwhile, or a stale view) stay.
-		change((now) =>
-			now === null
-				? draftsOf(version, [comment])
-				: now.version === version && now.comments.length < COMMENTS_MAX
-					? draftsOf(version, [...now.comments, comment])
-					: now,
-		);
+		// On the version it was started on, to the comments as they are now (another pane may have changed them): where
+		// they can't take it, the form stays with its words and says why, and the comments stay as they are.
+		const now = commentSlot.read();
+		if (!takes(version, now)) {
+			setRefusedAdd(true);
+			return;
+		}
+		change(() => draftsOf(version, [...(now?.comments ?? []), { ...range, text: words }]));
+		setRefusedAdd(false);
 		setWriting(undefined);
 		content.current?.ownerDocument.getSelection()?.removeAllRanges();
 	};
@@ -195,8 +196,12 @@ function Reader({
 			{writing === undefined ? null : (
 				<CommentForm
 					onAdd={(words) => add(writing, words)}
-					onCancel={() => setWriting(undefined)}
+					onCancel={() => {
+						setRefusedAdd(false);
+						setWriting(undefined);
+					}}
 					range={writing.range}
+					refused={refusedAdd ? t("cannotAdd") : undefined}
 				/>
 			)}
 			{comments === null ? null : (
@@ -228,7 +233,7 @@ function Body({
 	const { t } = useMessages(messages);
 	useReadingPlace(content, text.kind === "text" ? text.version : undefined, text.kind === "text" && text.reading);
 	const on = text.kind === "text" && comments?.version === text.version ? comments.comments : NO_COMMENTS;
-	useCommentHighlights(content, on);
+	useCommentHighlights(content, on, text.kind === "text" ? text.version : undefined);
 	switch (text.kind) {
 		case "loading":
 			return null;

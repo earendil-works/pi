@@ -1,5 +1,5 @@
-// The Markdown documents plugin on the server: the kind, over the store (`store.ts`), the send (`sends.ts`) and the save
-// route a person's page writes a version through (`save.ts`). The things layer makes, links, admits and deletes
+// The Markdown documents plugin on the server: the kind, over the store (`store.ts`), the send (`sends.ts`) and the
+// save route a person's page writes a version through (`save.ts`). The things layer makes, links, admits and deletes
 // documents. A make's first version is written before the commit that makes the document (`making`); its versions go
 // when the thing goes (`deleted`). Version 1 of the kind (an optional `base`) is accepted from no holder.
 
@@ -38,7 +38,8 @@ export default defineFacet((host) => {
 				readVersion: ({ version }, ctx) =>
 					store.read({ document: thing, ...(version === undefined ? {} : { version }) }, ctx),
 				writeVersion: ({ markdown, base }, ctx) => store.write({ document: thing, markdown, base }, ctx),
-				// The sign-ins asked at the call: a save is a person's, and a kind's object starts without the sign-in plugin.
+				// The sign-ins asked at the call: a save is a person's, and a kind's object starts without the sign-in
+				// plugin.
 				saveUrl: async ({ base }, ctx) => ({
 					url: await signedUrl(ctx.principal, savePath(workspace, thing, base), ctx),
 				}),

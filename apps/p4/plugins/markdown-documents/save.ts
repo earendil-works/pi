@@ -5,8 +5,9 @@
 // held as the person: admission and its Write apply). The base is in the path, so an address is good for that one.
 //
 // Answers `{ version }`; a refusal (a newer version came, too large, no such version) with 409 and the refusal's
-// details (its words for people, which the page shows); 403 without Write, 400 for a malformed address or a body that
-// is no UTF-8, 413 past the size.
+// details (its words for people, which the page shows); 403 without Write (also Write withdrawn while the body comes or
+// the version is written: nothing is written), 400 for a malformed address or a body that is no UTF-8, 413 past the
+// size.
 
 import {
 	type Ctx,
@@ -17,8 +18,9 @@ import {
 	type P4Principal,
 	type Reference,
 	WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { Http, type HttpRequest, type HttpResponse } from "@earendil-works/p4/v1/server";
+import { abortWhenLost, Http, type HttpRequest, type HttpResponse } from "@earendil-works/p4/v1/server";
 import { DOCUMENT_BYTES_MAX, DocumentId, DocumentKind } from "./contract.ts";
 import { markdownDocumentsPlugin } from "./plugin.ts";
 
@@ -58,30 +60,42 @@ async function saved(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
 		if (isChordError(error) && error.code === "forbidden") return { kind: "error", status: 403 };
 		throw error;
 	}
+	// Write withdrawn while the body comes or the version is written stops the save: nothing is written.
+	const lost = new AbortController();
 	try {
 		const write = document.writeVersion;
 		if (write === undefined) return { kind: "error", status: 403 };
-		const markdown = await bodyText(request);
+		abortWhenLost(document, "writeVersion", lost, ctx);
+		const markdown = await bodyText(request, lost.signal);
 		if (markdown === undefined) return { kind: "error", status: 400 };
-		try {
-			return { kind: "json", value: { version: await write({ markdown, base }, ctx) } };
-		} catch (error) {
-			if (isChordError(error) && error.code === "invalid") {
-				return { kind: "json", status: 409, value: { details: error.details ?? null } };
-			}
-			throw error;
+		return { kind: "json", value: { version: await write({ markdown, base }, withAbortSignal(lost.signal, ctx)) } };
+	} catch (error) {
+		if (lost.signal.aborted || (isChordError(error) && error.code === "forbidden")) {
+			return { kind: "error", status: 403 };
 		}
+		if (isChordError(error) && error.code === "invalid") {
+			return { kind: "json", status: 409, value: { details: error.details ?? null } };
+		}
+		throw error;
 	} finally {
+		lost.abort();
 		document.release();
 	}
 }
 
-/** The request's body as text, at most `DOCUMENT_BYTES_MAX` bytes (413 past it); `undefined` for no UTF-8. */
-async function bodyText(request: HttpRequest): Promise<string | undefined> {
+/**
+ * The request's body as text, at most `DOCUMENT_BYTES_MAX` bytes (413 past it); `undefined` for no UTF-8. Stops with
+ * `lost`'s reason once it aborts, between chunks.
+ */
+async function bodyText(request: HttpRequest, lost: AbortSignal): Promise<string | undefined> {
 	const chunks: Uint8Array[] = [];
-	for await (const chunk of request.body(DOCUMENT_BYTES_MAX)) chunks.push(chunk);
+	for await (const chunk of request.body(DOCUMENT_BYTES_MAX)) {
+		lost.throwIfAborted();
+		chunks.push(chunk);
+	}
 	try {
-		return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+		// A leading U+FEFF is the Markdown's own (the store keeps it from every other write), never a mark to drop.
+		return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks));
 	} catch {
 		return undefined;
 	}

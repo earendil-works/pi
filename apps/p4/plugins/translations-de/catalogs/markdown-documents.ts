@@ -41,5 +41,7 @@ export const catalog = {
 		tooLong: "Diese Kommentare sind zu lang, um sie zusammen zu senden: sende weniger.",
 		saveFailed: "Das Dokument konnte nicht gespeichert werden.",
 		noSignIn: "Zum Speichern eines Dokuments ist eine Anmeldung nötig.",
+		cannotAdd:
+			"Dieser Kommentar kann jetzt nicht hinzugefügt werden: Die zu sendenden Kommentare haben sich geändert. Sende oder verwirf sie zuerst.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
