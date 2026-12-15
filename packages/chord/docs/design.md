@@ -3922,7 +3922,10 @@ type ReloadReport = {
   (`t.reading`), so a translator kept past a change (a mount's callback) keeps no `Language`. **Not covered:** a
   reader's change after the apply ended that a restarted object's successor brings (its contributions replace the old
   attempt's once it is live) settles only when it is that reader's first change since the apply; after an unrelated
-  change of the same reader, the previous value stays in its alternate until it renders twice more. A memoized
+  change of the same reader, the previous value stays in its alternate until it renders twice more. Its sibling: UI
+  the old attempt still contributes after the reload resolved (until its successor is live) is drawn from the retired
+  generation and can take references then, after the apply's last move; an app's linger keeps those as long as it
+  keeps any released reference (p4's held store: at most 30 s), then lets go: bounded, no growth. A memoized
   subtree is the app's: what it renders of another plugin is resolved by id inside a component that reads it, not kept
   in props; a component under React's `<Activity mode="hidden">` runs no effects, so it settles when shown.
 - **No factory trial, no migrate dry run, no consumer contract check during staging:** staging records declarations;

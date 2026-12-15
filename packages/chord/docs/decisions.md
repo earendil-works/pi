@@ -5897,7 +5897,10 @@ Refines "References share one wire hold".
   object's successor brings after the reload resolved, which the move at the end catches when it is the reader's first.
 - **Not covered:** a reader whose change from a restarted successor's contributions comes after an unrelated change of
   its own since the apply ended keeps its previous value in its alternate until it renders twice more (the host has no
-  "every successor live" signal); the hot-swap probe has a case for it. A memoized subtree that keeps another plugin's
+  "every successor live" signal); the hot-swap probe has a case for it. Its sibling: UI a restarted object's old
+  attempt still contributes after the reload resolved is the retired generation's and can take references after the
+  apply's last move; an app's linger of released references keeps those (p4's held store: at most 30 s), then lets
+  them go: bounded, never growth. A memoized subtree that keeps another plugin's
   code in props is the app's (resolve by id inside a reading component). A subtree under `<Activity mode="hidden">`
   runs no effects and settles when shown.
 - **Rejected:** a settle after every value change (three renders per change, on streaming readers too); revision
