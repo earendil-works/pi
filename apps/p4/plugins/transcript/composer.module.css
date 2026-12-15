@@ -10,9 +10,10 @@
  * The field hangs out of its place by its text inset where the place asks (`--transcript-composer-hang: 1`, inherited:
  * the transcript's dock in a wide view), as Elanor's alignment does it: `--composer-hang` set to the panel's own
  * `--composer-text-inset`, so its text and the footer's first and last texts line up with the content around it.
- * Elanor's margin hangs it, and its footer reads the hang for its edges. The subagents' bar above the composer and the
- * coding start screen's first-login card write that inset out to hang with it (`subagents.module.css`, `.bar`;
- * `coding.module.css`, `.startLogin`), as they can't read the panel's: a change of Elanor's inset needs one there too.
+ * Elanor's margin hangs it, and its footer reads the hang for its edges. What stands beside the composer and hangs with
+ * it (the subagents' bar, the start composer's first-login card) can't read the panel's inset: the conversation's
+ * column writes it out for them (`column.module.css`, `--transcript-composer-hang-inset`), so a change of Elanor's
+ * inset needs one there too.
  * Unset, the frame stands on the place's edges and the footer's texts 2px inside it (Elanor's footer inset). 6px above
  * and below the composer are its own: with the footer hidden, the field stands 6px above an on-screen keyboard (the
  * spec's "Phone, keyboard up"). The panel is Elanor's size container (`composer`): the

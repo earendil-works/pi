@@ -18,6 +18,7 @@ import { PathChipPart } from "./answer-chips.tsx";
 import { AttachDropZone } from "./attach-drop.tsx";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
+import { InColumn } from "./column.tsx";
 import { MessageComposer } from "./composer.tsx";
 import { composerKeys } from "./composer-keys.ts";
 import { composerParts } from "./composer-parts.ts";
@@ -42,6 +43,7 @@ import {
 	type ToolCardEntry,
 	ToolCards,
 	Transcript,
+	TranscriptColumn,
 	TranscriptDock,
 	type TranscriptProps,
 	toolCard,
@@ -90,6 +92,7 @@ export default defineFacet((host, self) => {
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
 		componentOf(Composer, MessageComposer),
+		componentOf(TranscriptColumn, InColumn),
 		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),
 		componentOf(WorkingMark, WorkingMarkView),

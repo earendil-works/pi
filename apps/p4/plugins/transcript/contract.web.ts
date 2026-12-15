@@ -100,8 +100,9 @@ export const SessionComposer = transcriptWeb.component<SessionComposerProps>("se
  * What the composer is placed with. Layout for the placing view: the composer fills its place, its field's frame on
  * the place's edges, as Elanor's composer lines up with the content around it. `--transcript-composer-hang: 1`
  * (inherited) on a place with room at its sides hangs the field out of it by its text inset (Elanor's `--composer-hang`
- * set to its `--composer-text-inset`, 16px), so its text and the footer's line up with the content around it; a
- * conversation's view places it in `TranscriptDock`, which sets it in a wide view. Attributes for the placing view's
+ * set to its `--composer-text-inset`, 16px), so its text and the footer's line up with the content around it; the
+ * conversation's column (`TranscriptColumn`) sets it in a wide view, and a conversation's view places the composer in
+ * `TranscriptDock`, in that column. Attributes for the placing view's
  * own rules: `data-composer` on the panel, `data-composer-field` on the field (the frame around the text and its
  * buttons) and `data-composer-footer` on the row below it. On a device worked by touch alone, the field focused means
  * the on-screen keyboard is up: the footer hides (but for the composer's parts' buttons in it, pressed while writing),
@@ -244,16 +245,32 @@ export type AttachDropProps = {
  */
 export const AttachDrop = transcriptWeb.component<AttachDropProps>("attach-drop");
 
+/** What stands in the conversation's column. */
+export type TranscriptColumnProps = {
+	readonly children: ReactNode;
+};
+
+/**
+ * The conversation's column (Max's Transcript spec, "Column"): `children` at most the medium content width plus the
+ * column's padding (832px), centred in their place, padded 12px at each side, 32px where the place is wider than 42rem.
+ * The transcript's rows and its dock stand in it; a plugin stands what must line up with them there (the coding app's
+ * start composer, so its composer stands where a session's does). Where wide, it sets `--transcript-composer-hang`, so
+ * a `Composer` in it hangs its field out by its text inset (its text and the footer's on the keylines), and
+ * `--transcript-composer-hang-inset`, the length that field hangs out by: what stands beside the composer and should
+ * line up with the field's edges takes `margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px))` (none
+ * where narrow). It fills its place's width, and its place adds no side inset of its own.
+ */
+export const TranscriptColumn = transcriptWeb.component<TranscriptColumnProps>("transcript-column");
+
 /** What goes below a conversation's transcript in its dock: its subagents' bar and its composer. */
 export type TranscriptDockProps = {
 	readonly children: ReactNode;
 };
 
 /**
- * The transcript's dock: the area below the transcript's list that holds `children` (Max's Transcript spec, "Dock"), as
- * wide as the list's column and padded as it is (32px at each side in a view wider than 42rem, 12px in a narrower one),
- * so `children` stand on the rows' keylines; in a wide view the composer's field hangs out of it by its text inset
- * (`--transcript-composer-hang`). Its foot is the room below the composer to the window's bottom edge (16px; 24px in a
+ * The transcript's dock: the area below the transcript's list that holds `children` (Max's Transcript spec, "Dock"), in
+ * the conversation's column (`TranscriptColumn`), so `children` stand on the rows' keylines; in a wide view the
+ * composer's field hangs out of it by its text inset (`--transcript-composer-hang`). Its foot is the room below the composer to the window's bottom edge (16px; 24px in a
  * narrow view on a touch screen; the bottom safe area an app's host gives and 6px where that is more; none with an
  * on-screen keyboard up, the field then 6px above it): it carries the chrome's `data-main-foot`, so the host leaves out
  * its own bottom padding. A conversation's view puts it last, after the transcript.
