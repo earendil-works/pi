@@ -104,5 +104,22 @@ export const messages = providersPlugin.messages({
 		notOffered: "This model is not offered here.",
 		signInFirst: "Sign in to this provider again.",
 		providersLine: "The model providers the sessions here sign in to for models.",
+		// A provider's configuration refused (`check-config.ts`, `compose.ts`): fields and rules, never a value.
+		checkName: "Not a provider name: 1 to 200 characters, no control characters.",
+		checkSchema: (problem: string) => `Not pi's provider entry: ${problem}`,
+		checkOauthIgnored: "OAuth sign-ins are made in the app: oauth is not applied.",
+		checkAppKeys: "Set the key with Sign in, and headers in their rows: not in the configuration.",
+		checkAdminLiteral: 'A key in a file every user of this machine can read: use "$NAME" or "!command" instead.',
+		checkModelTwice: (model: string) => `Model ${model} is listed twice.`,
+		checkModelHeaders: "A model's headers take plain values: a variable or a command goes on the provider.",
+		checkRadiusRoute: "Radius's address comes with its sign-in: baseUrl and api can't be set.",
+		checkEmpty: 'Must specify "baseUrl", "headers", "compat", "modelOverrides", "models", "apiKey" or "authHeader".',
+		checkModelApi: (model: string) => `Model ${model}: pi can't send to that API here.`,
+		checkNoModels: "Lists no models.",
+		checkCompatibleApi:
+			"Speaks one of openai-completions, openai-responses, anthropic-messages, google-generative-ai, mistral-conversations.",
+		checkNoAddress: "Needs an address (baseUrl), on the provider or each model.",
+		composeNoApi: (model: string) => `Model ${model}: no "api", on the provider or the model.`,
+		composeNoAddress: (model: string) => `Model ${model}: no "baseUrl", on the provider or the model.`,
 	},
 });

@@ -47,6 +47,24 @@ export const ModelId = str<ModelId>();
 export type ProviderTypeId = Brand<string, "pi.providers.providerType">;
 export const ProviderTypeId = str<ProviderTypeId>();
 
+/**
+ * The APIs a compatible endpoint speaks (`pi.providers.compatible`), and a built-in kind's custom model may use beside
+ * its provider's own: pi-ai's request code of each, loaded at the first request.
+ */
+export const COMPATIBLE_APIS = [
+	"openai-completions",
+	"openai-responses",
+	"anthropic-messages",
+	"google-generative-ai",
+	"mistral-conversations",
+] as const;
+
+/** An API a compatible endpoint speaks (see `COMPATIBLE_APIS`). */
+export const CompatibleApi = oneOf(...COMPATIBLE_APIS);
+
+/** An API a compatible endpoint speaks (see `COMPATIBLE_APIS`). */
+export type CompatibleApi = Static<typeof CompatibleApi>;
+
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
 export const SignInMethod = oneOf("api_key", "oauth");
 

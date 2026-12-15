@@ -92,5 +92,23 @@ export const catalog = {
 		notOffered: "Dieses Modell wird hier nicht angeboten.",
 		signInFirst: "Melde dich erneut bei diesem Anbieter an.",
 		providersLine: "Die Modellanbieter, bei denen sich die Sitzungen hier für Modelle anmelden.",
+		checkName: "Kein Anbietername: 1 bis 200 Zeichen, keine Steuerzeichen.",
+		checkSchema: (problem: string) => `Kein Anbietereintrag in pis Format: ${problem}`,
+		checkOauthIgnored: "OAuth-Anmeldungen geschehen in der App: oauth wird nicht übernommen.",
+		checkAppKeys: "Den Schlüssel setzt Anmelden, Header ihre eigenen Zeilen: nicht die Konfiguration.",
+		checkAdminLiteral:
+			'Ein Schlüssel in einer Datei, die jeder Benutzer dieses Rechners lesen kann: nimm stattdessen "$NAME" oder "!befehl".',
+		checkModelTwice: (model: string) => `Das Modell ${model} steht zweimal da.`,
+		checkModelHeaders:
+			"Die Header eines Modells nehmen nur feste Werte: eine Variable oder ein Befehl gehört zum Anbieter.",
+		checkRadiusRoute: "Radius' Adresse kommt mit seiner Anmeldung: baseUrl und api lassen sich nicht setzen.",
+		checkEmpty: 'Gib "baseUrl", "headers", "compat", "modelOverrides", "models", "apiKey" oder "authHeader" an.',
+		checkModelApi: (model: string) => `Modell ${model}: an diese API kann pi hier nicht senden.`,
+		checkNoModels: "Nennt keine Modelle.",
+		checkCompatibleApi:
+			"Spricht eine von openai-completions, openai-responses, anthropic-messages, google-generative-ai, mistral-conversations.",
+		checkNoAddress: "Braucht eine Adresse (baseUrl), beim Anbieter oder bei jedem Modell.",
+		composeNoApi: (model: string) => `Modell ${model}: keine "api", weder beim Anbieter noch beim Modell.`,
+		composeNoAddress: (model: string) => `Modell ${model}: keine "baseUrl", weder beim Anbieter noch beim Modell.`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

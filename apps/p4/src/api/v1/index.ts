@@ -480,6 +480,18 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
+// pi-ai's schemas of a model's configuration (models.json's parts, pi's format), for a plugin's own configuration of
+// models: compat, cost, input limits and modalities, prompt cache lifetimes, thinking levels, and pi-ai's builder of
+// an object open to other fields, as pi's files are (pure schemas: nothing loads).
+export { ProviderCompatSchema } from "@earendil-works/pi-ai/providers/compat-schema";
+export {
+	ModelCostSchema,
+	ModelInputLimitsSchema,
+	ModelInputModalitySchema,
+	ModelPromptCacheSchema,
+	ThinkingLevelMapSchema,
+} from "@earendil-works/pi-ai/providers/model-schema";
+export { openObject } from "@earendil-works/pi-ai/providers/schema-builders";
 // Durable's typed entry kinds, for every host: a plugin declares its own in its contract (`plugin(...).entry<D>(name)`,
 // the transcript draws it with `entryRenderer`), and the built-in kinds are the transcript's own rows.
 export {
