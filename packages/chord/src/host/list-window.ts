@@ -5,7 +5,7 @@
 // rows on.
 
 import { type Context, withAbortSignal } from "../context/index.ts";
-import { handedOut } from "../state/internal.ts";
+import { keptError } from "../data/internal.ts";
 import { OpenQuery, type OpenRead, type ReadSite } from "../store/open-query.ts";
 import type { ReadRun } from "../store/read.ts";
 import { identity, type Position, type StoredRead } from "../store/read-plan.ts";
@@ -144,8 +144,8 @@ export class ListWindow {
 			this.#end = outcome.state.end;
 			this.#failure = undefined;
 		} else {
-			// Kept until a run reads again: its stack made text.
-			this.#failure = { error: handedOut(outcome.error) };
+			// Kept until a run reads again: an inert copy.
+			this.#failure = { error: keptError(outcome.error) };
 		}
 		// A request asked while this run read (a `more` asked of a window still opening): loaded after it. Queued before
 		// the list takes the run, so a failure of its rows suspends that load too (`suspendLoads`).

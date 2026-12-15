@@ -10,7 +10,8 @@ export {
 	stackless,
 	thrownMessage,
 } from "./errors.ts";
-export { openFailure, sameCause, waitingFor } from "./failure.ts";
+export { keptCause, openFailure, sameCause, waitingFor } from "./failure.ts";
+export { handedOut, keptError } from "./kept.ts";
 export { checkAddress, checkParams, identityKey } from "./params.ts";
 export { sameJson } from "./plain-json.ts";
 export { canonicalJson, canonicalJsonOnly, principalJson, principalKey, samePrincipal } from "./principal.ts";

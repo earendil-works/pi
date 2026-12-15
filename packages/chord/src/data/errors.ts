@@ -89,10 +89,15 @@ export const ChordError = ChordErrorClass as new (init: ChordErrorJson, options?
  * capturing and formatting it was a quarter of the time an object's rebuild takes.
  */
 export function stackless(init: ChordErrorJson, options?: ErrorOptions): ChordError {
+	return withoutStack(() => new ChordError(init, options));
+}
+
+/** What `make` returns, any error it constructs made without a stack (V8 captures no frame). */
+export function withoutStack<T>(make: () => T): T {
 	const limit = frames.stackTraceLimit;
 	frames.stackTraceLimit = 0;
 	try {
-		return new ChordError(init, options);
+		return make();
 	} finally {
 		frames.stackTraceLimit = limit;
 	}

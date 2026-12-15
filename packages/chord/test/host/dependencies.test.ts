@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, keyed, local, obj, remote } from "../../src/contracts/index.ts";
+import { broken, ChordError } from "../../src/data/index.ts";
 import { defineDocument } from "../../src/documents/index.ts";
-import { createHost, defineFacet, type HostError } from "../../src/host/index.ts";
+import { createHost, defineFacet, type Host, type HostError, type Reference } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
+import { constant } from "../../src/state/index.ts";
 import {
 	bindHold,
+	expectCollected,
 	failures,
 	fakeTimers,
 	flushed,
@@ -482,5 +485,164 @@ describe("the keys a factory pinned", () => {
 		} finally {
 			await host.close(context);
 		}
+	});
+});
+
+describe("what a parked attempt keeps of its blocker (hot swap)", () => {
+	const Source = defineRegistry<boolean, boolean>("gc.source", { version: 1 });
+	const Reader = local("gc.reader", { version: 1, params: {}, members: {} });
+	const reader = {
+		name: "@gc/reader",
+		facet: defineFacet((h) =>
+			h.serve(Reader, (_, self) => {
+				self.registry(Source);
+				return {};
+			}),
+		),
+	};
+
+	/** What a failing `compose` throws: an error of its generation's own class, or a ChordError with a function cause. */
+	type Thrown = "class" | "cause";
+
+	/**
+	 * Generation `generation` of `@gc/provider`, whose `compose` throws `thrown` with the same message every time, keeping
+	 * that generation's code (its class's method, or the function cause, closes over it); a weak reference to that code.
+	 */
+	function failing(generation: number, thrown: Thrown) {
+		const code = { generation };
+		class ProviderError extends Error {
+			generation(): number {
+				return code.generation;
+			}
+		}
+		const raise = (): Error =>
+			thrown === "class"
+				? new ProviderError("no source", { cause: new ProviderError("below") })
+				: new ChordError({ code: "unavailable", message: "no source" }, { cause: () => code.generation });
+		const facet = defineFacet((h) =>
+			h.serve(Source, {
+				compose: () => {
+					throw raise();
+				},
+			}),
+		);
+		return { plugin: { name: "@gc/provider", facet }, code: new WeakRef(code) };
+	}
+
+	const healed = {
+		name: "@gc/provider",
+		facet: defineFacet((h) => h.serve(Source, { compose: () => true })),
+	};
+
+	/**
+	 * Reloads `@gc/provider` generation after generation (`from` to 4), each failing alike: the reader stays parked
+	 * (`message`), and every generation before the current one is collected meanwhile, `kept` (earlier ones) included.
+	 */
+	async function parkedAcross(
+		host: Host,
+		ref: Reference<typeof Reader>,
+		from: number,
+		thrown: Thrown,
+		message: string,
+		kept: readonly WeakRef<object>[],
+	): Promise<void> {
+		const codes = [...kept];
+		for (let generation = from; generation <= 4; generation++) {
+			codes.push(
+				await (async () => {
+					const { plugin, code } = failing(generation, thrown);
+					await host.reload([reader, plugin], context);
+					return code;
+				})(),
+			);
+			await flushed();
+			expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting", error: { message } } });
+			await expectCollected(...codes.slice(0, -1));
+		}
+		await host.reload([reader, healed], context);
+		await waitFor(() => expect(ref.state.value.kind).toBe("live"));
+		await expectCollected(...codes);
+	}
+
+	it("a registry undeclared when it parked, then failing alike provider after provider", async () => {
+		const host = createHost({ onError: () => {} });
+		await host.load([reader], context);
+		const ref = host.hold(Reader, {}, context);
+		await flushed();
+		expect(ref.state.value.kind).toBe("failed");
+		const message = "waiting for registry gc.source: registry gc.source: no source";
+		await parkedAcross(host, ref, 1, "class", message, []);
+		ref.release();
+		await host.close(context);
+	});
+
+	it("a registry failing at its first check (the check's cause), then failing alike after every reload", async () => {
+		const host = createHost({ onError: () => {} });
+		const first = await (async () => {
+			const { plugin, code } = failing(0, "cause");
+			await host.load([reader, plugin], context);
+			return code;
+		})();
+		const ref = host.hold(Reader, {}, context);
+		await flushed();
+		await parkedAcross(host, ref, 1, "cause", "waiting for registry gc.source: no source", [first]);
+		ref.release();
+		await host.close(context);
+	});
+
+	it("an object failing alike in every generation of its plugin: its dependent keeps none of them", async () => {
+		const Failing = local("gc.failing", { version: 1, params: {}, members: { n: int() } });
+		const Dependent = local("gc.dependent", { version: 1, params: {}, members: { n: int() } });
+		const dependent = {
+			name: "@gc/dependent",
+			facet: defineFacet((h) => h.serve(Dependent, (_, self) => ({ n: self.get(Failing, {}).n }))),
+		};
+		const generation = (n: number) => {
+			const code = { n };
+			class StoreError extends Error {
+				generation(): number {
+					return code.n;
+				}
+			}
+			// Its open fails (a factory that throws would fail the reload's staging and keep the old code).
+			const facet = defineFacet((h) =>
+				h.serve(Failing, (_, self) => {
+					self.open(
+						async () => {
+							throw broken(new StoreError("no store"));
+						},
+						() => {},
+					);
+					return { n: constant(1) };
+				}),
+			);
+			return { plugin: { name: "@gc/failing", facet }, code: new WeakRef(code) };
+		};
+		const host = createHost({ onError: () => {} });
+		const codes: WeakRef<object>[] = [];
+		const ref = await (async () => {
+			const first = generation(0);
+			codes.push(first.code);
+			await host.load([dependent, first.plugin], context);
+			return host.hold(Dependent, {}, context);
+		})();
+		await flushed();
+		for (let n = 1; n <= 3; n++) {
+			codes.push(
+				await (async () => {
+					const next = generation(n);
+					await host.reload([dependent, next.plugin], context);
+					return next.code;
+				})(),
+			);
+			await flushed();
+			expect(ref.state.value).toMatchObject({
+				kind: "failed",
+				cause: { kind: "waiting", error: { message: "waiting for gc.failing: gc.failing: no store" } },
+			});
+			await expectCollected(...codes.slice(0, -1));
+		}
+		ref.release();
+		await host.close(context);
 	});
 });

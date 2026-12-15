@@ -28,6 +28,7 @@ import {
 	checkParams,
 	identityKey,
 	invalid,
+	keptError,
 	principalJson,
 	principalKey,
 } from "../data/internal.ts";
@@ -781,7 +782,8 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 			given.add(plugin.name);
 			const error = twice ? loadedTwice(plugin.name) : this.#stageInto(staged, plugin);
 			if (error === undefined) loaded.set(plugin.name, plugin.facet);
-			else failed.push({ plugin: plugin.name, error });
+			// The report is the app's to keep: an inert copy (a setup's error keeps its rejected facet's code).
+			else failed.push({ plugin: plugin.name, error: keptError(error) });
 		}
 		this.#types = staged.types;
 		// The publication: the types and registries served, the facets' contributions and the first composition of
@@ -924,7 +926,8 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 				for (const [name, error] of kept) failed.set(name, error);
 				continue;
 			}
-			const failures = [...failed].map(([plugin, error]) => ({ plugin, error }));
+			// The report is the app's to keep: inert copies (a setup's error keeps its rejected facet's code).
+			const failures = [...failed].map(([plugin, error]) => ({ plugin, error: keptError(error) }));
 			return { ...pass.plan, failed: [...twice, ...failures] };
 		}
 	}

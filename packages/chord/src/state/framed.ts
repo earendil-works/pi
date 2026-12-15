@@ -4,6 +4,7 @@
 
 import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
+import { keptError } from "../data/internal.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import type { Batch } from "./batch.ts";
@@ -198,7 +199,8 @@ export abstract class FramedSource extends Source {
 		if (!this.#failing) this.#owner.report(handedOut(error));
 		this.#failing = true;
 		const last = state.kind === "value" ? state.value : state.kind === "failed" ? state.last : undefined;
-		this.#change({ kind: "failed", error, last });
+		// Kept as its state, every failure of the episode: an inert copy.
+		this.#change({ kind: "failed", error: keptError(error), last });
 		this.#ops = undefined;
 	}
 

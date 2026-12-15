@@ -8,6 +8,7 @@
 
 import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
+import { keptError } from "../data/internal.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import {
@@ -368,14 +369,15 @@ export class ReferenceSource extends Source implements Dependent {
 	 * value, its watches and subscribers get one failure call (once per failure) and stay open.
 	 */
 	fail(error: ChordError, context: Context): void {
-		// Kept: its stack made text now, so it keeps none of the failed instance's frames.
+		// Its watches get the error now (its stack made text); it keeps an inert copy (nothing of the failed instance's
+		// frames or code).
 		handedOut(error);
 		const state = this.#state;
 		if (state.kind === "held") {
 			if (state.failure !== NO_FAILURE) return;
-			this.#state = { kind: "held", value: state.value, failure: error, told: true };
+			this.#state = { kind: "held", value: state.value, failure: keptError(error), told: true };
 		} else if (state.kind === "bound") {
-			if (!this.#keep(error)) return;
+			if (!this.#keep(keptError(error))) return;
 		} else {
 			return;
 		}
@@ -396,8 +398,8 @@ export class ReferenceSource extends Source implements Dependent {
 	/** Fails with `error`, keeping `last` as its last good value: one failure call, and its dependents marked. */
 	#failWith(error: ChordError, last: JsonValue | undefined, context: Context): void {
 		this.#leave();
-		this.#state = { kind: "failed", error: handedOut(error), last };
-		this.#call({ kind: "failed", error }, context);
+		this.#state = { kind: "failed", error: keptError(error), last };
+		this.#call({ kind: "failed", error: handedOut(error) }, context);
 		this.changed();
 	}
 
@@ -479,7 +481,7 @@ export class ReferenceSource extends Source implements Dependent {
 				this.#state = { kind: "held", value: start.value, failure, told: failure !== NO_FAILURE };
 				return true;
 			case "failed":
-				this.#state = { kind: "failed", error: handedOut(start.error), last: start.last };
+				this.#state = { kind: "failed", error: keptError(start.error), last: start.last };
 				return false;
 			case "none":
 				this.#state = UNBOUND;

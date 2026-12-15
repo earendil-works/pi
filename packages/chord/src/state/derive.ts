@@ -2,6 +2,7 @@
 // keeps unchanged elements identical so a derive's diff stays cheap.
 
 import type { Context } from "../context/index.ts";
+import { keptError } from "../data/internal.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import type { Batch } from "./batch.ts";
@@ -239,7 +240,9 @@ export class Derive extends Source implements Dependent {
 				values = this.#sources.map((source) => source.value);
 			} catch (error) {
 				// A source with no value (nothing follows it yet, ERNDL-1242) leaves this derive without one: no failure.
-				this.#state = this.#sourceless() ? { kind: "none", error } : { kind: "failed", error };
+				// Kept as its state: an inert copy (the reader gets the error itself, now).
+				const kept = keptError(error);
+				this.#state = this.#sourceless() ? { kind: "none", error: kept } : { kind: "failed", error: kept };
 				throw error;
 			}
 			let value: JsonValue;
@@ -248,7 +251,8 @@ export class Derive extends Source implements Dependent {
 			} catch (error) {
 				if (!this.#failing) this.#report?.(handedOut(error));
 				this.#failing = true;
-				this.#state = { kind: "failed", error };
+				// Kept as its state, every failure of the episode: an inert copy (its compute is plugin code).
+				this.#state = { kind: "failed", error: keptError(error) };
 				throw error;
 			}
 			this.#failing = false;

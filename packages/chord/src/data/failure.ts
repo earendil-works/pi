@@ -4,6 +4,7 @@
 // error code.
 
 import { asChordError, type ChordError, stackless } from "./errors.ts";
+import { keptError } from "./kept.ts";
 
 /** Why an object, or a request, is failed; the kind comes from the failing stage, never from the error code. */
 export type FailureCause =
@@ -12,6 +13,12 @@ export type FailureCause =
 	| { readonly kind: "waiting"; readonly error: ChordError }
 	/** Its admission, a dependency's or a route's refused the caller (slice 14): no backoff, woken by the decision. */
 	| { readonly kind: "denied"; readonly error: ChordError };
+
+/** `cause` as a store keeps it: its error an inert copy (`keptError`); `cause` itself when it is one already. */
+export function keptCause(cause: FailureCause): FailureCause {
+	const error = keptError(cause.error);
+	return error === cause.error ? cause : { kind: cause.kind, error };
+}
 
 /** Marks an open's failure as broken (bad configuration): `throw broken(error)`. */
 export function broken(cause: unknown): Error {

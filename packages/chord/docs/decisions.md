@@ -6001,6 +6001,15 @@ and "A watch waits through a first failure" (natives).
   that park lasts (a reload asks for it right after its commit); a check whose park is over keeps none. Errors that
   describe a state ("waiting for X: …", "X is loading") and errors rebuilt from the wire carry no stack (`stackless`):
   their frames would name Chord's code that found the state or decoded the message, never where the failure was raised.
+- **Rule, blockers** (a later round, from a review of the registries' part): a formatted error still keeps its class
+  (a plugin's own error class, whose methods close over its generation's code) and its causes (which may be any value,
+  a function too). A parked attempt compares a new cause with the one it shows by value and keeps the old one when they
+  say the same, so a reader parked on a registry whose providers, reload after reload, fail alike kept the first
+  retired provider's error, and its first dependency check kept it too. What an attempt shows of a dependency's failure
+  (a registry's, an object's, a key that failed to load; also as `broken` for a cycle, authority or an end) is a
+  description Chord makes (`describedError`: code, reason, message, details, no stack, no cause); the failure itself
+  stays at the registry or object and in its report. The unbound clock keeps its waits' errors as descriptions too (up
+  to 5 s, across a reload). Value comparison stays as it was, so an identity-only change wakes nothing.
 - **Rule, creators:** an object's context (`CreatorContext`) answers as its creator's, without the creator's signal,
   until its first activation ended (live, failed, abandoned) or the object ended; then only with the creator's
   telemetry. Every context made from it (attempts, openers, routines, follows, documents) looks up through it, so one

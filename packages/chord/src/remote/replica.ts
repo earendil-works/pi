@@ -4,9 +4,10 @@
 
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
+import { keptError } from "../data/internal.ts";
 import { applyImmutable, type Decoder, decoder, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import { type Batch, handedOut, NONE_START, Source, type WatchStart } from "../state/internal.ts";
+import { type Batch, NONE_START, Source, type WatchStart } from "../state/internal.ts";
 
 /**
  * Where a replica stands: a value, a failed member (reads throw; the provider's member failed, or a new binding
@@ -59,7 +60,7 @@ export class Replica extends Source {
 	constructor(batch: Batch, state: MemberSnapshot) {
 		super(batch);
 		this.#state =
-			state.kind === "failed" ? { kind: "failed", error: handedOut(state.error), last: undefined } : state;
+			state.kind === "failed" ? { kind: "failed", error: keptError(state.error), last: undefined } : state;
 		this.#generation = state.kind === "value" ? 1 : 0;
 	}
 
@@ -195,7 +196,7 @@ export class Replica extends Source {
 	fail(error: unknown): void {
 		const state = this.#state;
 		const last = state.kind === "value" ? state.value : state.kind === "failed" ? state.last : undefined;
-		this.#state = { kind: "failed", error: handedOut(error), last };
+		this.#state = { kind: "failed", error: keptError(error), last };
 		// Failed already: its watches and derives have the failure (one call per failure episode).
 		if (state.kind !== "failed") this.changed();
 	}

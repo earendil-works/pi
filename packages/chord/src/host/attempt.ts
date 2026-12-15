@@ -22,7 +22,17 @@ import type {
 } from "../contracts/index.ts";
 import { contractData, currentVersion, grantedAt, NO_GRANTS, type ShapeOf, versionAt } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
-import { asChordError, checkArgs, checkParams, invalid, openFailure, stackless, type Value } from "../data/internal.ts";
+import {
+	asChordError,
+	checkArgs,
+	checkParams,
+	invalid,
+	keptCause,
+	keptError,
+	openFailure,
+	stackless,
+	type Value,
+} from "../data/internal.ts";
 import type { DocumentDefinition, HandleOf, JsonObject, KeyedBy, Tx } from "../documents/index.ts";
 import {
 	type AnyDefinition,
@@ -38,7 +48,7 @@ import { appended, NO_ITEMS } from "../lists.ts";
 import type { Contribution, Registry, RegistryValue } from "../registries/index.ts";
 import type { RegistryContribution, RegistryWaiter } from "../registries/internal.ts";
 import type { Writable } from "../state/index.ts";
-import { type Dependent, Derive, type DeriveSource, handedOut, Source, WritableSource } from "../state/internal.ts";
+import { type Dependent, Derive, type DeriveSource, Source, WritableSource } from "../state/internal.ts";
 import type {
 	CachedTableOf,
 	CacheSpec,
@@ -528,6 +538,13 @@ type Activation =
 
 /** How an activation that did not go live ended. */
 type NotLive = Exclude<Activation, { readonly kind: "live" }>;
+
+/** `outcome` as an attempt keeps it: its error an inert copy (`keptError`). */
+function keptOutcome(outcome: NotLive): NotLive {
+	return outcome.kind === "ended"
+		? { kind: "ended", error: keptError(outcome.error) }
+		: { kind: "failed", cause: keptCause(outcome.cause) };
+}
 
 /** What an attempt's activation span links to (its object's first trigger, or its last attempt's span) and its number. */
 export type AttemptTrace = { readonly trigger: TelemetryContext; readonly attempt: number };
@@ -1334,10 +1351,11 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	/** `abandon`, ending the admitted calls `ends` selects. */
 	#abandon(outcome: NotLive, ends: (call: CallContext) => boolean): void {
 		if (this.#abandoned !== undefined) return;
-		this.#abandoned = outcome;
+		// Kept as what its activation returns, and as the abort reason of its contexts: an inert copy.
+		const kept = keptOutcome(outcome);
+		this.#abandoned = kept;
 		this.#settleCheck(undefined);
-		// Kept as what its activation returns, and as the abort reason of its contexts: its stack made text.
-		const reason = handedOut(outcome.kind === "ended" ? outcome.error : outcome.cause.error);
+		const reason = kept.kind === "ended" ? kept.error : kept.cause.error;
 		this.#token.endsWith(this.#abort.signal);
 		this.#abort.abort(reason);
 		this.#endCalls(this.#abort.signal, ends);
@@ -1499,9 +1517,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		if (check?.done === true) return;
 		// Not parked (most attempts): the shared answer, nothing made. A cause is kept with its stack made text (its frames
 		// would keep whatever ran when it was made: the facets of a host's load).
-		if (cause !== undefined) handedOut(cause.error);
-		this.#check = cause === undefined ? CHECKED : { done: true, cause };
-		check?.waiting.resolve(cause);
+		const kept = cause === undefined ? undefined : keptCause(cause);
+		this.#check = kept === undefined ? CHECKED : { done: true, cause: kept };
+		check?.waiting.resolve(kept);
 	}
 
 	/** Its park is over: its first check keeps no cause from now on (whoever asked meanwhile has it). */
@@ -1806,15 +1824,15 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * those still unanswered with `error`.
 	 */
 	#seal(error: ChordError, runs: CutReason, ends: (call: CallContext) => boolean): void {
-		// Kept as its jobs' seal and its contexts' abort reason: its stack made text.
-		handedOut(error);
+		// Kept as its jobs' seal and its contexts' abort reason: an inert copy.
+		const kept = keptError(error);
 		// A drained old attempt stops counting as old work at its seal (once: an abandoned attempt is not draining).
 		if (this.draining) this.#object.host.oldWork.close();
-		if (this.#abandoned === undefined) this.#abandon({ kind: "ended", error }, ends);
-		else if (this.answering) this.#endCalls(this.#endedWith(error), ends);
+		if (this.#abandoned === undefined) this.#abandon({ kind: "ended", error: kept }, ends);
+		else if (this.answering) this.#endCalls(this.#endedWith(kept), ends);
 		const { documents } = this.#object;
 		documents.fence(this.#token);
-		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(error, runs);
+		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(kept, runs);
 	}
 
 	/**

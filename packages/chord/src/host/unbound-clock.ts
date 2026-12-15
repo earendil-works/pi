@@ -4,6 +4,7 @@
 // One clock per host, one timer armed for the earliest wait not reported yet: no timer per request.
 
 import type { ChordError } from "../data/index.ts";
+import { keptError } from "../data/internal.ts";
 
 /** What the clock reports: a request waiting unbound for `waitingFor` since `since` (`Date.now()` time), and why. */
 export type UnboundLong = {
@@ -14,7 +15,10 @@ export type UnboundLong = {
 	readonly since: number;
 };
 
-/** One wait not reported yet: what it waits for, its latest error, since when. */
+/**
+ * One wait not reported yet: what it waits for, its latest error (an inert copy, `keptError`: a registry provider's
+ * error, kept up to 5 s, would keep that provider's code past a reload that replaced it), since when.
+ */
 type Wait = { readonly waitingFor: string; error: ChordError; readonly since: number };
 
 /** How long a request waits unbound before it is reported (decided: 5 s). */
@@ -34,14 +38,14 @@ export class UnboundClock {
 	/** `request` waits unbound for `waitingFor` with `error`: reported after 5 s unless it stops before. */
 	start(request: object, waitingFor: string, error: ChordError): void {
 		if (this.#waits.has(request)) return;
-		this.#waits.set(request, { waitingFor, error, since: Date.now() });
+		this.#waits.set(request, { waitingFor, error: keptError(error), since: Date.now() });
 		this.#timer ??= setTimeout(() => this.#sweep(), REPORTED_AFTER);
 	}
 
 	/** The wait of `request` has a new error (a registry's failure changed): the report names the latest. */
 	failed(request: object, error: ChordError): void {
 		const wait = this.#waits.get(request);
-		if (wait !== undefined) wait.error = error;
+		if (wait !== undefined) wait.error = keptError(error);
 	}
 
 	/** `request` bound, ended or was woken: no report for this wait. */

@@ -1011,7 +1011,12 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   `AggregateError`'s `errors`), where it is kept: an object's, a reference's and a source's failed or ended state, an
   attempt's first dependency check while it is parked (a check whose park is over keeps no cause), a registry's
   failure, what `onError` gets (an app may keep it). Errors that describe a state rather than a throw ("waiting for X",
-  "X is loading") and errors rebuilt from the wire are made without a stack.
+  "X is loading") and errors rebuilt from the wire are made without a stack. **What a parked or broken attempt shows of
+  a dependency's failure is a description** Chord makes (code, reason, message, details; no stack, no cause), never
+  the dependency's error: a formatted error still keeps its class and its causes, so an attempt parked across reloads
+  of a provider that fails alike (its cause compared by value, so it keeps the first) would keep the first retired
+  provider. The failure itself stays where it happened (the registry or object, and its report); an `unbound_long`
+  report names the latest error as such a description.
 - **Methods return data,** never objects; an object is handed out as its address and the receiver does `ctx.get`.
 - **No callbacks as arguments,** on either kind: behaviour goes through registries, multi-step work through jobs,
   input through flows, runtime services through core objects. Real schemas instead of `Type.Unsafe`.

@@ -2,10 +2,10 @@
 // compared; a contribution, a derive source and an `on` source, never a state member.
 
 import type { Context } from "../context/index.ts";
+import { keptError } from "../data/internal.ts";
 import type { NativeWatchable } from "../watch.ts";
 import type { Batch } from "./batch.ts";
 import { FollowedSource } from "./native-source.ts";
-import { handedOut } from "./watchable.ts";
 
 /** An in-process value that changes when its owner sets it; `set` of the same value notifies nobody. */
 export interface Writable<T> extends NativeWatchable<T> {
@@ -71,9 +71,8 @@ export class WritableSource<T> extends FollowedSource<T> implements Writable<T> 
 	 * neither its attempt nor the host.
 	 */
 	detach(error: Error): void {
-		// Kept by `set`: its stack (and its causes') is made text now, so it holds none of the frames' objects.
-		handedOut(error);
-		this.#ownership = { kind: "ended", error };
+		// Kept by `set`: an inert copy, so it holds none of the frames' objects.
+		this.#ownership = { kind: "ended", error: keptError(error) };
 		this.end();
 	}
 }
