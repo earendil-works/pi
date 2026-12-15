@@ -4416,6 +4416,55 @@ describe("one scan for a start: rescans of parts, ignored names and test folders
 		}
 	});
 
+	it("starts clean when a second facet reading a test folder starts while the first one's unskip still lists it", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"server.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		const tests = join(p, "test");
+		// The first reader's listing of the unskipped folder held until the second reader's build has started.
+		const entered = Promise.withResolvers<void>();
+		const second = Promise.withResolvers<void>();
+		let lists = 0;
+		const list = ContentReads.prototype.list;
+		const gate = vi.spyOn(ContentReads.prototype, "list").mockImplementation(async function (
+			this: ContentReads,
+			path,
+			ctx,
+		) {
+			if (path === tests && ++lists === 2) {
+				entered.resolve();
+				await second.promise;
+			}
+			return list.call(this, path, ctx);
+		});
+		const building = PluginWatcher.prototype.building;
+		const start = vi.spyOn(PluginWatcher.prototype, "building").mockImplementation(async function (
+			this: PluginWatcher,
+			plugin,
+			ctx,
+		) {
+			if (lists >= 2) second.resolve();
+			return building.call(this, plugin, ctx);
+		});
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		try {
+			const server = plugins.scripts("server", context);
+			await entered.promise;
+			const worker = plugins.scripts("worker", context);
+			for (const scripts of await Promise.all([server, worker])) expect(scripts[0]!.built.kind).toBe("script");
+			await plugins.changedBase(context);
+			expect(plugins.state.value.dirty).toEqual([]);
+		} finally {
+			second.resolve();
+			gate.mockRestore();
+			start.mockRestore();
+			plugins.close();
+		}
+	});
+
 	it("starts clean with a test folder that is a link itself, and marks it retargeted", async () => {
 		const root = await realpath(await tempRoot());
 		const p = await writePlugin(root, "p", {

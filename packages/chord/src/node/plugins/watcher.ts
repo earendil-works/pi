@@ -256,8 +256,10 @@ export class PluginWatcher extends Source {
 	 * build that no scan saw yet counts; one undone again before that rescan is seen by esbuild alone). A build that
 	 * read a file or went through a link in a test folder skipped at its start (`#skipTests`; another build may have
 	 * read from it since) keeps nothing: that folder is watched from now on and listed, and `again` asks for the build
-	 * once more, so its view has what resolution saw there. Rejects at `context`'s abort or the close while the rescan
-	 * runs, keeping nothing.
+	 * once more, so its view has what resolution saw there; so does one that read from such a folder, watched already,
+	 * whose listing its start's layout lacked but the end's has (another build unskipped it just before; a folder that
+	 * stays unlisted, a link, asks for nothing). Rejects at `context`'s abort or the close while the rescan runs, keeping
+	 * nothing.
 	 */
 	async built(plugin: Plugin, built: BuiltFacet, start: BuildStart, context: Context): Promise<"kept" | "again"> {
 		if (this.#closed) return "kept";
@@ -277,7 +279,13 @@ export class PluginWatcher extends Source {
 		}
 		await this.#files.rescan(viewedParts(plugin, built), context);
 		if (this.#closed) return "kept";
-		const view = viewOf(plugin, built, start.layout, this.#files.layout());
+		const end = this.#files.layout();
+		// A test folder another build unskipped just before this one started, its listing not committed yet: listed now.
+		const listedSince = testFoldersRead(built, this.#testsRead).some(
+			(dir) => start.layout.names.get(dir) === undefined && end.names.get(dir) !== undefined,
+		);
+		if (listedSince) return "again";
+		const view = viewOf(plugin, built, start.layout, end);
 		this.#kept.set(built, { since: start.since, owners: this.#ownersOf(built.copied, start.discovery), view });
 		return "kept";
 	}
