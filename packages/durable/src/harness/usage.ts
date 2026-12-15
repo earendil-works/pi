@@ -4,9 +4,12 @@ import type { Usage } from "@earendil-works/pi-ai";
 import { defineDoc } from "../documents.ts";
 import type { ConversationId, Tx } from "../types.ts";
 
-/** Ledger of one conversation's own spend: its entries, and compaction summarization attempts, which have none. */
+/**
+ * Ledger of one conversation's own spend: its entries, compaction summarization attempts, which have none, and what a
+ * host spends for it itself (a prompt cache refresh), recorded through `recordUsage`.
+ */
 export type UsageState = {
-	/** Assistant entries and summarization attempts, keyed `provider/modelId`. */
+	/** Assistant entries, summarization attempts and a host's own model requests, keyed `provider/modelId`. */
 	models: Record<string, JsonRepresentation<Usage>>;
 	/** Tool results, keyed by tool name; their usage has no model identity. */
 	tools: Record<string, JsonRepresentation<Usage>>;
@@ -22,7 +25,10 @@ export const UsageDoc = defineDoc<UsageState>({
 	checkpointWhen: () => true,
 });
 
-/** Add `usage` to one bucket of the conversation's `pi.usage`, in the commit that records the response. */
+/**
+ * Add `usage` to one bucket of the conversation's `pi.usage`: in the commit that records a response, or in a host's own
+ * commit for spend that is no entry (a prompt cache refresh).
+ */
 export async function recordUsage(
 	tx: Tx,
 	conversationId: ConversationId,
