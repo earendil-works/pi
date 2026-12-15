@@ -630,8 +630,8 @@ showing the current one, not of memory. What is left to your code is what it sta
 The check is the hot-swap probe, `hotSwapProbe` from `/v1/testing` ([testing.md](testing.md), "Hot swap"): it
 applies your plugin's facets anew and names what keeps a generation that should be gone. A case of your own can do the
 same: a token in the facet script's scope held by a `WeakRef` (any closure of that generation kept keeps it), collected
-after the apply (in a page, DevTools' `HeapProfiler.collectGarbage`), as `plugins/coding/test/session-area-swap.test.ts`
-and `plugins/chrome/test/entry-scrollers-swap.test.ts` do.
+after the apply (in a page, DevTools' `HeapProfiler.collectGarbage`), as `plugins/chrome/test/entry-scrollers-swap.test.ts`
+does.
 
 **State is read-only.** Values handed to Chord (state, admissions, params, arguments, results) and values read from
 it are shared and immutable by contract (nothing enforces it): never change one, never copy one to protect it; make a
