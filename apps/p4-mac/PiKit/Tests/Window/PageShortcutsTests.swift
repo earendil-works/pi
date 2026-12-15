@@ -1,9 +1,9 @@
-// The person's ways through the page's history (PageHistory.swift; where Back and Forward may go: PageRouteTests.swift).
-// The keys and the mouse's side buttons: over the window ⇧⌘H, ⌘[ and ⌘] are taken before the page, other keys pass on;
-// over the window, or its full-screen bar, the fourth button goes Back and the fifth Forward on the press, both press
-// and release taken from the page; the middle button and a side button over another window pass on; once stopped,
-// nothing is taken. Where the window's model goes, and when, is PiWindowModelTests'; the bar and the History menu as a
-// person uses them, HistoryUITests'.
+// The app's keys and the mouse's side buttons over a window, taken before its page (PageShortcuts.swift): over the
+// window ⇧⌘H, ⌘[, ⌘] and ⌘R are taken before the page, other keys pass on (⇧⌘R and ⌥⌘R among them); over the window, or
+// its full-screen bar, the fourth button goes Back and the fifth Forward on the press, both press and release taken from
+// the page; the middle button and a side button over another window pass on; once stopped, nothing is taken. Where
+// the window's model goes, and when, is PiWindowModelTests'; the bar, the History menu and View › Reload as a person
+// uses them, HistoryUITests'.
 
 import AppKit
 import Foundation
@@ -12,7 +12,7 @@ import Testing
 @testable import PiKit
 
 extension OnScreen {
-	@Suite @MainActor struct HistoryShortcutsTests {
+	@Suite @MainActor struct PageShortcutsTests {
 		/// A press (`down`) or release of the mouse's button numbered `button` over `window`.
 		///
 		/// AppKit makes mouse events of a window with no button number, Core Graphics of a button with no window: the
@@ -43,8 +43,8 @@ extension OnScreen {
 			_ = NSApplication.shared
 			let window = window()
 			defer { window.orderOut(nil) }
-			var went: [HistoryShortcuts.Move] = []
-			let buttons = HistoryShortcuts(window: window) { went.append($0) }
+			var went: [PageShortcuts.Move] = []
+			let buttons = PageShortcuts(window: window) { went.append($0) }
 			defer { buttons.stop() }
 			var passed: [Int] = []
 			for button in [3, 4, 2] {
@@ -79,26 +79,31 @@ extension OnScreen {
 					charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0))
 		}
 
-		@Test func `the History menu's keys over the window are taken before the page, other keys pass on`() throws {
+		@Test func `the History and View menus' keys over the window are taken before the page, other keys pass on`()
+			throws
+		{
 			_ = NSApplication.shared
 			let window = window()
 			defer { window.orderOut(nil) }
-			var went: [HistoryShortcuts.Move] = []
-			let shortcuts = HistoryShortcuts(window: window) { went.append($0) }
+			var went: [PageShortcuts.Move] = []
+			let shortcuts = PageShortcuts(window: window) { went.append($0) }
 			defer { shortcuts.stop() }
-			for (characters, modifiers) in [("H", [.command, .shift]), ("[", .command), ("]", .command)]
-				as [(String, NSEvent.ModifierFlags)]
-			{
+			let taken: [(String, NSEvent.ModifierFlags)] = [
+				("H", [.command, .shift]), ("[", .command), ("]", .command), ("r", .command),
+			]
+			for (characters, modifiers) in taken {
 				#expect(shortcuts.handle(try key(characters, modifiers, over: window)) == nil, "\(characters)")
 			}
-			#expect(went == [.home, .back, .forward])
-			for (characters, modifiers) in [("[", []), ("[", [.command, .option]), ("h", .command), ("c", .command)]
-				as [(String, NSEvent.ModifierFlags)]
-			{
+			#expect(went == [.home, .back, .forward, .reload])
+			let passed: [(String, NSEvent.ModifierFlags)] = [
+				("[", []), ("[", [.command, .option]), ("h", .command), ("c", .command), ("R", [.command, .shift]),
+				("r", [.command, .option]),
+			]
+			for (characters, modifiers) in passed {
 				let event = try key(characters, modifiers, over: window)
 				#expect(shortcuts.handle(event) === event, "\(characters) \(modifiers.rawValue)")
 			}
-			#expect(went == [.home, .back, .forward])
+			#expect(went == [.home, .back, .forward, .reload])
 		}
 
 		@Test func `a side button over the window's full-screen bar goes too`() throws {
@@ -115,8 +120,8 @@ extension OnScreen {
 			let button = NSButton(frame: CGRect(x: 8, y: 8, width: 14, height: 14))
 			try #require(bar.contentView).addSubview(button)
 			window.barButton = button
-			var went: [HistoryShortcuts.Move] = []
-			let buttons = HistoryShortcuts(window: window) { went.append($0) }
+			var went: [PageShortcuts.Move] = []
+			let buttons = PageShortcuts(window: window) { went.append($0) }
 			defer { buttons.stop() }
 			#expect(buttons.handle(try event(4, down: true, over: bar)) == nil)
 			#expect(went == [.forward])
@@ -130,8 +135,8 @@ extension OnScreen {
 				window.orderOut(nil)
 				other.orderOut(nil)
 			}
-			var went: [HistoryShortcuts.Move] = []
-			let buttons = HistoryShortcuts(window: window) { went.append($0) }
+			var went: [PageShortcuts.Move] = []
+			let buttons = PageShortcuts(window: window) { went.append($0) }
 			let elsewhere = try event(3, down: true, over: other)
 			#expect(buttons.handle(elsewhere) === elsewhere)
 			buttons.stop()

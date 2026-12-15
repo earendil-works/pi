@@ -469,15 +469,15 @@ Each window shows one Pi and can be switched to another in place:
 ## History: Back, Forward and Home
 
 The bar's first item, after the window buttons and before the switcher, is Back and Forward, as Finder's and Safari's:
-one group of two buttons (`PageHistory.swift`, with the History menu and the mouse's side buttons), always shown and
-disabled where there is nowhere to go. They move the window's page through its history inside its Pi, the person's Back
-that a browser's button gives, which p4's page already follows (an open sheet closes first): WebKit's back-forward list,
-one item at a time as WebKit's own Back, but only to a page of the Pi on its origin now (`PageRoute.isPage`,
-`PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list, which never says `ready`: Back stops
-there, as what lies behind is a sign-in before's (a Pi started again on another port, or a signed-out document that
-WebKit's back-forward cache would bring back still signed out). Only while the page is shown: covered (signing in,
-signed out, the fallback, a new document loading after a Back across documents) both are disabled. A window switched to
-another Pi starts its page, and its history, anew: Back never switches Pi.
+one group of two buttons (`PageHistory.swift`, with the History menu; its keys and the mouse's side buttons:
+`PageShortcuts.swift`), always shown and disabled where there is nowhere to go. They move the window's page through its
+history inside its Pi, the person's Back that a browser's button gives, which p4's page already follows (an open sheet
+closes first): WebKit's back-forward list, one item at a time as WebKit's own Back, but only to a page of the Pi on its
+origin now (`PageRoute.isPage`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list, which
+never says `ready`: Back stops there, as what lies behind is a sign-in before's (a Pi started again on another port, or
+a signed-out document that WebKit's back-forward cache would bring back still signed out). Only while the page is shown:
+covered (signing in, signed out, the fallback, a new document loading after a Back across documents) both are disabled.
+A window switched to another Pi starts its page, and its history, anew: Back never switches Pi.
 
 When they change: WebKit's list is read as it is, but `WebPage.backForwardList` tells no change and makes its items anew
 at each read (measured). So the window finds them again at each change of its state (a new document), of the page's
@@ -497,6 +497,26 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
 - **The page keeps clear** of the group as of the switcher (`ToolbarControl.swift`): the region `back-forward`, the
   titlebar area after the last control.
 - No history menu on a long press yet: p4's documents are all titled "Pi", so a list of them would say nothing.
+
+## Reload
+
+**View › Reload** (⌘R, `ReloadCommands.swift`) follows a browser's rule: it loads again what is shown, retries on an
+error screen, and never signs in or out. What it does is a fact of the window's state (`WindowState.reload`), not a
+new event, so the table shared with the Windows app stays as it is:
+
+- **The page shown** (also during a navigation, also shown anyway): WebKit's reload of the current address, in the same
+  history entry. The table follows it as any navigation: the new document's commit covers the page until it says
+  `ready`. A sign-in instead would leave `/_p4/signed-in` in the history, where Back stops.
+- **Covered on the way to the page** (`measuring`, `loading`, before and after the 8 s) **and the fallback**: the
+  cover's Reload, a sign-in with the kept sign-in, then the page's route.
+- **Waiting for the Pi**: the Pi is asked at once, as the cover's Reload; the window never starts it.
+- **Signed out, and while signing in** (`connecting`, `opening`, `checking`, `redeeming`): disabled. Signed out, the
+  cover offers Sign in, a browser's Reload of a sign-in page does not sign in either, and the table takes no commit
+  there (a reload in place would need a new shared row); signing in, the window is already asking.
+
+The route and the sign-in are kept. ⌘R is taken before the web view, with the History menu's keys
+(`PageShortcuts.swift`), so a page cannot keep it; ⇧⌘R and ⌥⌘R pass on to the page (a browser has other commands
+there). The Windows app needs nothing new: its F5 and Ctrl+R are WebView2's reload in place.
 
 ## Known limits
 

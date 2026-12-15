@@ -47,7 +47,9 @@
 // - SwiftUI starting the window's task again (`run`) is `runStarted`: the run before is given up, with its effects, and
 //   the window picks up where it is.
 // - The person's Reload (on the fallback or a slow cover) and Sign in (on a signed-out one) are `signInStarted`, Show
-//   anyway is `showAnyway`.
+//   anyway is `showAnyway`. View › Reload (⌘R) does what the state says (`WindowState.reload`): on a page shown,
+//   WebKit's reload in place, whose navigation the model follows as any; under the cover, the cover's Reload; while
+//   the window waits for the Pi, asking it at once.
 
 import Foundation
 import OSLog
@@ -237,6 +239,17 @@ final class PageModel: SignInGroup.Member {
 	/// sign-in, then the page's route.
 	func signIn() {
 		apply(.signInStarted(route: route))
+	}
+
+	/// The person's Reload from the View menu or ⌘R, as the state says: the page reloaded in place, the cover's Reload
+	/// or the Pi asked at once; nothing while signed out or signing in.
+	func reload() {
+		switch state.reload {
+		case .inPlace: view?.reload()
+		case .askAgain: signIn()
+		case .askNow: askAgain()
+		case nil: break
+		}
 	}
 
 	/// The cover's Reload of a Pi that does not answer, while the window waits for it: the Pi is asked at once.

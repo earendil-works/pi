@@ -18,15 +18,10 @@
 // - The History menu (`HistoryCommands`), as Safari's: Home (⇧⌘H) takes the page to the Pi's home, as a window
 //   switched to the Pi shows it (`PiWindowModel.goHome`); Back (⌘[) and Forward (⌘]) as the bar's buttons, disabled as
 //   they are. All three act on the window in front, which tells the menu bar its page (`windowPage`, PiWindow.swift).
-// - The keys and the mouse's side buttons over the window (`HistoryShortcuts`): the app's look at the events
-//   (EventMonitor.swift) takes ⇧⌘H, ⌘[ and ⌘] before the web view, which gives the page a key equivalent first, and
-//   a page may keep one (after Home, p4's page kept the first ⌘[: measured), so the History menu's keys are the app's
-//   whatever the page does with keys; and the mouse's side buttons, as a browser's on other systems: the fourth
-//   (AppKit's number 3) Back, the fifth (4) Forward, on its press, press and release taken, so the page no longer gets
-//   them as its own mouse events, which p4's page has no use for; also over the full-screen bar, a window of its own
-//   whose clicks on the page's part go on to the page (FullScreenClickForwarder.swift), but for these.
+// - The keys and the mouse's side buttons over the window (`PageShortcuts`, PageShortcuts.swift): ⇧⌘H, ⌘[ and ⌘]
+//   taken before the web view, so the History menu's keys are the app's whatever the page does with keys; the fourth
+//   button Back, the fifth Forward.
 
-import AppKit
 import SwiftUI
 
 // MARK: - Where they go
@@ -131,77 +126,5 @@ private struct HistoryMovesModifier: ViewModifier {
 			HistoryMoves(
 				home: model?.canGoHome == true, back: model?.step(.back) != nil,
 				forward: model?.step(.forward) != nil))
-	}
-}
-
-// MARK: - The keys and the mouse's side buttons
-
-/// The History menu's keys and the mouse's side buttons over a window, moving its page.
-@MainActor
-final class HistoryShortcuts {
-	/// A move through the page's history.
-	enum Move: Equatable {
-		case home, back, forward
-	}
-
-	private weak var window: NSWindow?
-	private let move: @MainActor (Move) -> Void
-	private var monitor: EventMonitor?
-
-	/// Takes the History menu's keys and the mouse's side buttons over `window` until `stop`, telling `move` each move.
-	init(window: NSWindow, move: @escaping @MainActor (Move) -> Void) {
-		self.window = window
-		self.move = move
-		monitor = EventMonitor([.keyDown, .otherMouseDown, .otherMouseUp]) { [weak self] event in
-			self.map { $0.handle(event) } ?? event
-		}
-	}
-
-	/// Stops taking them.
-	func stop() {
-		monitor?.stop()
-		monitor = nil
-	}
-
-	/// The monitor's look at `event`: `nil` for one of the History menu's keys or a side button's press or release over
-	/// the window or its full-screen bar, its move made on a key or a press; else the event to let through.
-	func handle(_ event: NSEvent) -> NSEvent? {
-		guard let window, let move = Self.move(of: event) else { return event }
-		// In full screen the window's buttons, and its bar, are in a window of their own.
-		let bar = window.standardWindowButton(.closeButton)?.window
-		guard event.windowNumber == window.windowNumber || event.windowNumber == bar?.windowNumber else {
-			return event
-		}
-		if event.type != .otherMouseUp { self.move(move) }
-		return nil
-	}
-
-	/// The move `event` asks for, if any: ⇧⌘H, ⌘[ and ⌘] as the History menu has them, a side button's press or
-	/// release.
-	private static func move(of event: NSEvent) -> Move? {
-		switch event.type {
-		case .keyDown:
-			let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-			switch (modifiers, event.charactersIgnoringModifiers?.lowercased()) {
-			case ([.command, .shift], "h"): return .home
-			case ([.command], "["): return .back
-			case ([.command], "]"): return .forward
-			default: return nil
-			}
-		case .otherMouseDown, .otherMouseUp:
-			return sideButton(event.buttonNumber)
-		default:
-			return nil
-		}
-	}
-
-	/// The move of the mouse's button numbered `button`, if it is a side button: the fourth (AppKit's 3) Back, the fifth
-	/// Forward.
-	static func sideButton(_ button: Int) -> Move? {
-		switch button {
-		case 3: .back
-		case 4: .forward
-		default: nil
-		}
 	}
 }

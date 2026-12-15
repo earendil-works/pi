@@ -63,6 +63,22 @@ import Testing
 		#expect(row.state.lostThePi == row.lostThePi)
 	}
 
+	@Test(
+		arguments: [
+			(.connecting, nil), (.waitingForPi, .askNow), (.opening(origin: origin, document: true), nil),
+			(.checking(origin: origin), nil), (.redeeming(origin: origin, refusedOnce: false), nil),
+			(.signedOut(origin: origin), nil), (.measuring(origin: origin), .askAgain), (loading(), .askAgain),
+			(loading(.asking(4), slow: true), .askAgain), (shown(.asked(5)), .inPlace),
+			(shown(.silent(latestHello: nil)), .inPlace), (fallback(.crashed), .askAgain),
+			(fallback(.unreachable, document: true), .askAgain),
+		] as [(WindowState, WindowState.Reload?)])
+	func `Reload loads a page shown again in place, asks again under the cover and at once while waiting for the Pi`(
+		state: WindowState, reload: WindowState.Reload?
+	) {
+		// Nothing while signed out or signing in: a browser's Reload never signs in.
+		#expect(state.reload == reload)
+	}
+
 	@Test(arguments: facts)
 	func `each state trusts the origin it names once signed in and allows its navigations`(_ row: Facts) {
 		#expect(row.state.trustedOrigin == (row.trusted ? origin : nil))

@@ -61,6 +61,7 @@ public struct PiWindow: View {
 			.focusedSceneValue(\.windowPi, value.pi)
 			.focusedSceneValue(\.windowPage, windowPage)
 			.historyMoves(of: windowPage)
+			.pageReload(of: windowPage)
 			.environment(\.openPi, windows.map { OpenPiAction(openWindow: openWindow, windows: $0) })
 			.onAppear { windows?.show(value) }
 			.onChange(of: value) { windows?.show(value) }
@@ -96,6 +97,6 @@ struct WindowToolbar: ToolbarContent {
 extension FocusedValues {
 	/// The Pi of the window in front, for the menu bar's commands.
 	@Entry public var windowPi: Pi.ID?
-	/// The page of the window in front, for the History menu.
+	/// The page of the window in front, for the History menu and View › Reload.
 	@Entry var windowPage: WindowPage?
 }

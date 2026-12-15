@@ -58,7 +58,7 @@
       "extractionState": "manual"
     },
     "Reload": {
-      "comment": "A button on the window's cover when Pi's page failed or is slow: signs in again and loads the page anew",
+      "comment": "A button on the window's cover when Pi's page failed or is slow (signs in again and loads the page anew), and the View menu's item (⌘R) that loads the page again",
       "extractionState": "manual"
     },
     "Show Anyway": {

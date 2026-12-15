@@ -38,7 +38,7 @@ final class PiWindowModel {
 	@ObservationIgnored private(set) var forwarder: FullScreenClickForwarder?
 	@ObservationIgnored private(set) var drag: TitlebarDrag?
 	@ObservationIgnored private(set) var keyboard: PageKeyboard?
-	@ObservationIgnored private(set) var shortcuts: HistoryShortcuts?
+	@ObservationIgnored private(set) var shortcuts: PageShortcuts?
 	@ObservationIgnored private weak var window: NSWindow?
 	/// The window's close, followed while it is attached.
 	@ObservationIgnored private var closing: Observers<PiWindowModel>?
@@ -119,7 +119,7 @@ final class PiWindowModel {
 		// The page's web view by its data store, the Pi's own.
 		keyboard = PageKeyboard(window: window) { [store = host.store] in $0.configuration.websiteDataStore === store }
 		fileDrag.window = window
-		shortcuts = HistoryShortcuts(window: window) { [weak self] in self?.make($0) }
+		shortcuts = PageShortcuts(window: window) { [weak self] in self?.make($0) }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()
@@ -236,13 +236,20 @@ final class PiWindowModel {
 		pageModel.goHome()
 	}
 
-	/// The person's Home, Back or Forward (`move`), from the keys or the mouse's side buttons.
-	func make(_ move: HistoryShortcuts.Move) {
+	/// The person's Home, Back, Forward or Reload (`move`), from the keys or the mouse's side buttons.
+	func make(_ move: PageShortcuts.Move) {
 		switch move {
 		case .home: goHome()
 		case .back: go(.back)
 		case .forward: go(.forward)
+		case .reload: reloadPage()
 		}
+	}
+
+	/// The person's Reload (View › Reload, ⌘R), as the window's state says (`PageModel.reload`); `reload()` is the web
+	/// view's own.
+	func reloadPage() {
+		pageModel.reload()
 	}
 
 	/// The person's Back or Forward (`direction`): the page goes to the item that way, if there is one.

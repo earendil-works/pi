@@ -2,8 +2,9 @@
 // (`Support/P4.swift`), through XCUIAutomation: Back and Forward the bar's first item, after the window buttons and
 // before the Pi switcher; both disabled on the first page (the sign-in's document behind it is no step), Back enabled
 // once the page moved, and the page goes back and forward by the bar's buttons and by the History menu's ⌘[ and ⌘],
-// each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry. Run
-// with `xcodebuild test -testPlan UITests -only-testing:PiUITests/HistoryUITests`
+// each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry. Reload,
+// by ⌘R and by View › Reload, loads the settings over the page again as a new document, in place: Back stays enabled.
+// Run with `xcodebuild test -testPlan UITests -only-testing:PiUITests/HistoryUITests`
 // (README "Test": it takes the screen).
 
 import XCTest
@@ -91,6 +92,44 @@ final class HistoryUITests: XCTestCase {
 		app.typeKey("[", modifierFlags: .command)
 		wait(until: "back on the settings, home ahead") { self.back.isEnabled && self.forward.isEnabled }
 		XCTAssertTrue(settings.waitForExistence(timeout: 10), "the settings again")
+	}
+
+	func testCommandRAndViewReloadLoadTheSettingsAgainAsANewDocumentWithBackStillEnabled() throws {
+		XCTAssertTrue(window.waitForExistence(timeout: 10))
+		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
+		// The account's settings over the page, so Back is enabled and the route is not the root; then their Keyboard
+		// shortcuts, chosen in place.
+		zoomToDesktopWidth()
+		let page = window.webViews.firstMatch
+		let account = page.links.matching(NSPredicate(format: "label ==[c] %@", "\(NSUserName()), your settings"))
+			.firstMatch
+		XCTAssertTrue(account.waitForExistence(timeout: 30), "no account in the top bar")
+		account.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+		wait(until: "Back enabled") { self.back.isEnabled }
+		let shortcuts = page.links.matching(NSPredicate(format: "title == %@", "Keyboard shortcuts")).firstMatch
+		XCTAssertTrue(shortcuts.waitForExistence(timeout: 10), "no Keyboard shortcuts in the settings")
+		shortcuts.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+		let search = page.textFields.matching(
+			NSPredicate(
+				format: "label == %@ OR title == %@ OR placeholderValue == %@", "Search commands", "Search commands",
+				"Search commands")
+		).firstMatch
+		XCTAssertTrue(search.waitForExistence(timeout: 10), "no search in Keyboard shortcuts")
+		reload(search) { self.app.typeKey("r", modifierFlags: .command) }
+		reload(search) { self.app.menuBars.menuBarItems["View"].menuItems["Reload"].click() }
+	}
+
+	/// Types into the keyboard shortcuts' `search`, which only the page's state holds, has `reloading` reload, and
+	/// waits until a new document shows the same settings, its search empty, with Back still enabled.
+	private func reload(_ search: XCUIElement, by reloading: () -> Void) {
+		search.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+		search.typeText("reload")
+		wait(until: "the search typed") { search.value as? String == "reload" }
+		reloading()
+		wait(until: "a new document, its search empty") {
+			search.exists && !self.window.groups["loading"].exists && (search.value as? String ?? "").isEmpty
+		}
+		XCTAssertTrue(back.isEnabled, "no sign-in: the history kept")
 	}
 
 	/// The History menu's item `title`, the menu left open.
