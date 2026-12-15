@@ -17,7 +17,8 @@ export type FailedPlugin = Static<typeof FailedPlugin>;
 /**
  * What one host of an apply did: reloaded (the plugins whose new code failed there; the page's step also lists the
  * plugins that failed to load in the owner's pages, reported since and not published anew by it), stopped during it,
- * or failed.
+ * or failed (its lines; the page's step fails "base code changed: restart first", then the page base's changed files,
+ * while one changed, publishing nothing).
  */
 export const AppliedHost = union([
 	obj({ kind: lit("reloaded"), host: str(), failed: arr(FailedPlugin) }),

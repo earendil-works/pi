@@ -426,22 +426,24 @@ Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with
   kind implementing it and by every consumer. Each importer bundles its own copy, so copies are compared by identity
   (name, version, fingerprint), never with `===`; a copy that differs from the owner's at its version is refused, not
   cast (section 7).
-- **An apply rebuilds the plugins whose files changed; a base change needs a restart** (things-decisions 139 and
-  174): an apply rebuilds every plugin whose build read a changed file, and looks at the
-  plugin roots again, so a plugin added to or removed from a root since is loaded or dropped by that apply. A root the
-  app marks installed (a release's shipped plugins) is never watched or read by an apply: it changes with an upgrade,
-  which restarts. A change of what a base read (the page's, the session workers', the server's own: `src/`, the base's
-  entry points and the things layer among it, and Chord; never a plugin's file, a built-in's contract included) is
-  never applied live: the apply
-  answers "restart needed" with the changed files, and the server's restart applies it (session workers resume through
-  Durable, open pages reload on the new base). An apply that could not compare a base (its files would not resolve, as
-  with a syntax error in a server file) never answers success silently: it says "base not compared" with why, and
-  compares again at the next apply. A base's recording that hangs counts as not compared past a deadline (3 minutes,
-  things-decisions 237), so the rollout goes on: a scan is ended, its process killed, and tried again at the next
-  apply; the page's build is the web surface's and runs on (the page's publish fails meanwhile, its plugins kept for a
-  later apply), and its record is added when it ends. A release compares no base: its
-  base, as its shipped plugins, changes only with an upgrade. A third-party kind is part of its importer's build, as the
-  version it pinned: it changes for that importer when the importer's dependency is bumped and installed.
+- **An apply rebuilds the plugins whose files changed; a base change needs a restart** (things-decisions 139 and 174):
+  an apply rebuilds every plugin whose build read a changed file, and looks at the plugin roots again, so a plugin added
+  to or removed from a root since is loaded or dropped by that apply. A root the app marks installed (a release's
+  shipped plugins) is never watched or read by an apply: it changes with an upgrade, which restarts. A change of what a
+  base read (the page's, the session workers', the server's own: `src/`, the base's entry points and the things layer
+  among it, and Chord; never a plugin's file, a built-in's contract included) is never applied live: the apply answers
+  "restart needed" with the changed files, and the server's restart applies it (session workers resume through Durable,
+  open pages reload on the new base). While a file the page's base read changed, an apply publishes no page scripts
+  either: plugin scripts built against the new `/v1` would fail in pages running the base the server built, a page
+  loaded fresh included; the page's step fails its host ("base code changed: restart first", then those files), its
+  plugins stay changed, and the first apply after the restart publishes them. An apply that could not compare a base
+  (its files would not resolve, as with a syntax error in a server file) never answers success silently: it says "base
+  not compared" with why, and compares again at the next apply. A base's recording that hangs counts as not compared
+  past a deadline (3 minutes, things-decisions 237), so the rollout goes on: a scan is ended, its process killed, and
+  tried again at the next apply; the page's build is the web surface's and runs on (the page's publish fails meanwhile,
+  its plugins kept for a later apply), and its record is added when it ends. A release compares no base: its base, as
+  its shipped plugins, changes only with an upgrade. A third-party kind is part of its importer's build, as the version
+  it pinned: it changes for that importer when the importer's dependency is bumped and installed.
 - **UI texts are messages,** never literals: `messages.message("tickWrite")`, shown in the reader's language with
   `useMessages(messages).t`. Agent-facing text (tool descriptions, prompt sections) is plain English.
 
@@ -1210,12 +1212,13 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   changed) and the apply's record (`ApplyRecord`: each step's hosts with what failed there and Chord's
   `file:line:column: text` lines, the step that stopped it, `restartNeeded` with the changed base files, whether every
   base was compared; the page's step publishes the new web scripts and runs none, so it lists the web facets that failed
-  to load in the owner's pages, reported by them and not published anew since). Its text is "Applied: 1 plugin (notes)",
-  then the record's lines as `p4 apply` prints them (one formatter, `applyAnswer(record, restartBy)`), a restart needed
-  naming `pi__control__plugins__restart`; a plugin failing, a host failing or the apply stopped makes it an error
-  result, its value still the record (a script's call resolves with it). The apply reloads every running worker, the
-  calling one too: its call goes on (the call runs in the harness's objects, which a worker plugin's reload leaves
-  alone). Not replay safe: an apply cut off by a crash is not run again (its record is in the Plugins page).
+  to load in the owner's pages, reported by them and not published anew since; while a file of the page's base changed
+  it publishes nothing and fails "base code changed: restart first", then those files). Its text is "Applied: 1 plugin
+  (notes)", then the record's lines as `p4 apply` prints them (one formatter, `applyAnswer(record, restartBy)`), a
+  restart needed naming `pi__control__plugins__restart`; a plugin failing, a host failing or the apply stopped makes it
+  an error result, its value still the record (a script's call resolves with it). The apply reloads every running
+  worker, the calling one too: its call goes on (the call runs in the harness's objects, which a worker plugin's reload
+  leaves alone). Not replay safe: an apply cut off by a crash is not run again (its record is in the Plugins page).
 - **Known limit: an apply that reloads the control plugin's own server code** replaces the object the call waits on;
   if its rollout takes longer than the old object's drain (Chord's reload drain bound, 5 s), the call's answer is lost
   (the owner's `apply()` has the same limit). A rollout that already started goes on to its end under the base's own
@@ -7507,12 +7510,15 @@ The owner's Plugins page (`PluginsPage`, the chrome's component; the coding app 
 (needs install, failed, changed: the first that applies, so a failed build Chord keeps dirty reads "failed"), each
 opening its sheet: its state, its facets, its folder (its root's path and its own, a `PluginPath`), and each failure's
 lines on each host that runs it as Chord gives them (`file:line:column: text` where the build located it). Above the
-list, Apply while there is something to apply, and "Restart needed" with the files while base code changed (section 2),
-with a **Restart** button under it where a supervisor runs the server (`supervised`: `p4 start`; a server in the
-foreground, `p4 server`, would only stop, so it offers none). Restart asks first in the one confirm (`ConfirmSheet`:
-"Restart the server?", Cancel, Restart), then calls `restart()`: the server answers, closes and exits `RESTART_EXIT`,
-its supervisor starts it again at once; the button says "Restarting…" until the page is back on the new server (a page
-whose base changed reloads, Chord's rule; otherwise its link reconnects and the row is gone with the changed files).
+list, Apply while there is something to apply, and "Restart needed" with the files while base code changed (section 2;
+the marks show what the last apply compared, so a code edit after a comment-only edit of a file shows there once
+applied; while a file of the page's base is among them, an apply publishes no page scripts: its page step fails "base
+code changed: restart first", then those files), with a **Restart** button under it where a supervisor runs the server
+(`supervised`: `p4 start`; a server in the foreground, `p4 server`, would only stop, so it offers none). Restart asks
+first in the one confirm (`ConfirmSheet`: "Restart the server?", Cancel, Restart), then calls `restart()`: the server
+answers, closes and exits `RESTART_EXIT`, its supervisor starts it again at once; the button says "Restarting…" until
+the page is back on the new server (a page whose base changed reloads, Chord's rule; otherwise its link reconnects and
+the row is gone with the changed files).
 Session workers resume through Durable. A session's agents holding Work on This device apply and restart the same way
 through their tools (section 6, "The control plugin's tools"). After it, discovery's problems and the last apply's
 outcome per host (the server, each worker, the page build). Anyone but an owner sees nothing there and never holds

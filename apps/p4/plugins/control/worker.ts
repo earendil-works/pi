@@ -75,7 +75,10 @@ function applyTool(session: SessionId) {
 			"Builds the plugins whose files changed and loads them on the server and in every session's worker (this " +
 			"one too), as `p4 apply` does; the pages get the new web scripts published and load them after this call " +
 			"answers, so a web facet that builds but fails to load in a page shows in the next apply's web step (and on " +
-			'the Plugins page and in the server log). Answers `{ kind: "applied", plugins, record }`: the plugins it ' +
+			"the Plugins page and in the server log). While a file of the page's base code changed the web step " +
+			"publishes nothing and fails `base code changed: restart first` with those files: restart " +
+			`(${RESTART_TOOL}), then apply. ` +
+			'Answers `{ kind: "applied", plugins, record }`: the plugins it ' +
 			"added, changed or removed, and the apply's record (each step's hosts, what failed there with Chord's " +
 			"`file:line:column: text` lines or a page's `failed to load in a page: …`, the step that stopped it, and " +
 			`\`restartNeeded\`: the files of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}, ` +

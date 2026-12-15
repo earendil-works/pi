@@ -9,11 +9,13 @@
 // tried again at the next apply, but a recording that failed after its scan answered keeps its error; a page build
 // past its deadline is not compared and reported once, its deadline counted once from the recording's start (also for
 // a build a page request began earlier: no one sees when), the scans recorded behind it, and the page compared once
-// its build ends; a release records nothing. The deadlines pass when a case says (`deadlines`).
+// its build ends; the page base's files are named as Chord names them (through a link: the real path), so `pageRead`
+// keeps the files of a changed list the page base read, none for a page base that did not build; a release records
+// nothing. The deadlines pass when a case says (`deadlines`).
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -177,6 +179,33 @@ describe("the bases' records", () => {
 			reported.map(({ base }) => base),
 			["web"],
 		);
+	});
+
+	it("names the page base's files as Chord does, one read through a link included: pageRead keeps those of a list it read", async () => {
+		const { dir, plugins } = await bases();
+		await symlink(join(dir, "page"), join(dir, "linked"));
+		// The page's build read its part through the link: Chord names the file by its real path.
+		const page = async (): Promise<SurfaceBuilt> => ({
+			kind: "built",
+			base: "hash",
+			inputs: await nodeBaseInputs(join(dir, "linked", "entry.ts"), [], context),
+		});
+		const { records: based } = records(dir, plugins, server().context, { page });
+		assert.deepEqual(based.pageRead([join(dir, "page", "part.ts")]), [], "nothing before the record");
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		await writeFile(join(dir, "page", "part.ts"), "export const part = 2;\n");
+		await writeFile(join(dir, "server", "part.ts"), "export const part = 2;\n");
+		const changed = await plugins.changedBase(context);
+		assert.deepEqual(changed, [join(dir, "page", "part.ts"), join(dir, "server", "part.ts")]);
+		assert.deepEqual(based.pageRead(changed), [join(dir, "page", "part.ts")]);
+	});
+
+	it("keeps no page files for a page base that did not build: pageRead names none", async () => {
+		const { dir, plugins } = await bases();
+		const failed = async (): Promise<SurfaceBuilt> => ({ kind: "failed", error: new Error("no page") });
+		const { records: based } = records(dir, plugins, server().context, { page: failed });
+		await based.compared(context);
+		assert.deepEqual(based.pageRead(await plugins.changedBase(context)), []);
 	});
 
 	it("ends an apply's wait at its context's abort, and every wait at the server's close", async () => {

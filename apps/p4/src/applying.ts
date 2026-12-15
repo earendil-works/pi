@@ -11,8 +11,12 @@
 // session may share; the apply path edits no other host's failures. The page's step publishes scripts and runs none:
 // what failed to load in the owner's pages (reported since, and not cleared by this step) is added to its host's
 // failures in the record, so `p4 apply` and the agents' tool say it. While the page's base build runs past its deadline
-// (`Bases.pageLate`), the page's step fails its host without waiting, so no apply queues behind it. What an apply in
-// flight waits on is told every minute (`onWaiting`), so a stuck apply says where it is.
+// (`Bases.pageLate`), the page's step fails its host without waiting, so no apply queues behind it. While a file the
+// page's base read has code a restart would load (`ObservedPlugins.changedBaseNow`, of the files `Bases.pageRead`
+// names), the page's step fails its host too, publishing nothing, its lines `PAGE_BASE_CHANGED` and those files: plugin
+// scripts built against the newer `/v1` would fail in pages running the base the server built (a page loaded fresh
+// too), so they wait for the restart. What an apply in flight waits on is told every minute (`onWaiting`), so a stuck
+// apply says where it is.
 
 import {
 	awaitWithContext,
@@ -21,7 +25,7 @@ import {
 	withCancel,
 	withoutAbortSignal,
 } from "@earendil-works/chord/context";
-import type { AppliedChanges, Built, Plugins, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
+import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
 import {
 	type AppliedHost,
 	type ApplyRecord,
@@ -34,11 +38,12 @@ import type { ApplyResult } from "@earendil-works/p4/v1/server";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
 import { failedPlugins, linesOf } from "./failure-lines.ts";
+import type { ObservedPlugins } from "./observed-plugins.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
 
 /** What the apply path works with. */
 export type ApplyingOptions = {
-	readonly plugins: Pick<Plugins, "apply">;
+	readonly plugins: Pick<ObservedPlugins, "apply" | "changedBaseNow">;
 	readonly bases: Bases;
 	/**
 	 * The rollout's steps, in order: the server's, the runner's (the running workers), the page's publish; made for each
@@ -53,6 +58,12 @@ export type ApplyingOptions = {
 
 /** What an apply in flight waits on, and since when: "comparing the bases", or a rollout step ("rollout: workers"). */
 export type ApplyWaiting = { readonly on: string; readonly since: EpochMs };
+
+/**
+ * Why an apply's page step published nothing: its error's first line, the page base's changed files after it. Plugin
+ * scripts built against the changed base code would fail in pages running the old base.
+ */
+export const PAGE_BASE_CHANGED = "base code changed: restart first";
 
 /** How often an apply in flight tells what it waits on. */
 const TELL_MS = 60_000;
@@ -123,6 +134,14 @@ export class Applying {
 				const late = bases.pageLate();
 				if (late !== undefined)
 					return { hosts: [{ kind: "failed", host: steps.web.name, error: new Error(late) }] };
+				// Scripts built against base code the pages don't run yet would fail there (a name their `/v1` lacks):
+				// the pages keep their set, Chord keeps its plugins dirty, the first apply after the restart publishes it.
+				const changed = await plugins.changedBaseNow();
+				const held = bases.pageRead(changed);
+				if (held.length > 0) {
+					const error = new Error([PAGE_BASE_CHANGED, ...held].join("\n"));
+					return { hosts: [{ kind: "failed", host: steps.web.name, error }] };
+				}
 				return this.#webStep(steps.web, built, context);
 			},
 		};

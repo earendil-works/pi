@@ -10,7 +10,7 @@
 // is kept, so naming the same unchanged bytes again builds nothing.
 
 import { createHash } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { extname, sep } from "node:path";
 import { type BaseInputs, esbuildBuild } from "@earendil-works/chord/plugins";
 import type { Loader } from "esbuild";
@@ -29,8 +29,6 @@ export class BaseCodeChanges {
 	readonly #seen = new Map<string, Hashed>();
 	/** The real paths of the records still being hashed (each record's own set): such a path counts as changed. */
 	readonly #pending = new Set<ReadonlySet<string>>();
-	/** How many records still resolve their paths: while one does, every file counts as changed. */
-	#resolving = 0;
 	/** Counts the records hashed: a list named again compares again once one was added. */
 	#records = 0;
 	/** How the code of some bytes is hashed: `codeOf` (a test's own while it holds a record open). */
@@ -46,24 +44,13 @@ export class BaseCodeChanges {
 	}
 
 	/**
-	 * Hashes the code of base record `inputs` (each file's bytes' hash, by path) while its files are those bytes, then
-	 * calls `onRecorded` (the marks compare again). Its files count as changed until it is done, which the answer tells
-	 * (nothing waits for it but a test).
+	 * Hashes the code of base record `inputs` (each file's bytes' hash, by the name Chord gives it: its real path, as
+	 * `BaseRecords` keys every record) while its files are those bytes, then calls `onRecorded` (the marks compare
+	 * again). Its files count as changed until it is done, which the answer tells (nothing waits for it but a test).
 	 */
 	async record(inputs: BaseInputs, onRecorded: () => void): Promise<void> {
-		// Chord names real paths: the record is keyed so too, its paths resolved first (a file gone since the build has
-		// none; Chord names it, and nothing here keeps it out), every file counting as changed meanwhile.
-		this.#resolving++;
 		const record = new Map<string, string>();
-		try {
-			for (const [file, hash] of inputs) {
-				if (file.split(sep).includes("node_modules")) continue;
-				const path = await realpath(file).catch(() => undefined);
-				if (path !== undefined) record.set(path, hash);
-			}
-		} finally {
-			this.#resolving--;
-		}
+		for (const [path, hash] of inputs) if (!path.split(sep).includes("node_modules")) record.set(path, hash);
 		const paths = new Set(record.keys());
 		this.#pending.add(paths);
 		try {
@@ -85,9 +72,8 @@ export class BaseCodeChanges {
 		return changed;
 	}
 
-	/** Whether a record still being hashed names real path `path`, or one still resolves its paths (it may). */
+	/** Whether a record still being hashed names `path`. */
 	#hashing(path: string): boolean {
-		if (this.#resolving > 0) return true;
 		for (const paths of this.#pending) if (paths.has(path)) return true;
 		return false;
 	}

@@ -8,11 +8,14 @@
 // on (a rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the
 // scan's deadline with that base not compared, and the next apply compares it; on Chord's real apply and web surface,
 // applies roll out while the page's build runs past its deadline, the page's host failed without waiting for that build
-// and its plugins dirty, and the first apply after the build ended publishes them. The deadlines pass when a case says.
+// and its plugins dirty, and the first apply after the build ended publishes them; and the page's step publishes
+// nothing while a file the page's base read has code a restart would load (its host failed with "restart first" and
+// those files, the set served unchanged, its plugins dirty), while a change of another base holds it nothing. The
+// deadlines pass when a case says.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -25,12 +28,21 @@ import {
 	type RolloutHost,
 	type RolloutStep,
 } from "@earendil-works/chord/plugins";
-import { type SurfaceBuilt, webSurface } from "@earendil-works/chord/surfaces";
-import { epochNow, type HostFailures, until } from "@earendil-works/p4/v1";
+import { type SurfaceBuilt, type WebSurface, webSurface } from "@earendil-works/chord/surfaces";
+import {
+	createHost,
+	epochNow,
+	type HostFailures,
+	type P4Principal,
+	Server,
+	until,
+	WebScripts,
+} from "@earendil-works/p4/v1";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ApplyRecords } from "../src/apply-records.ts";
-import { Applying } from "../src/applying.ts";
+import { Applying, PAGE_BASE_CHANGED } from "../src/applying.ts";
 import { BASE_RECORD_MS, BaseRecords, type BaseRecordsOptions, type Bases, INSTALLED_BASES } from "../src/base-code.ts";
+import { ObservedPlugins } from "../src/observed-plugins.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { recording } from "./observer.ts";
 import { deadlines, eventually } from "./until.ts";
@@ -59,6 +71,8 @@ function chordApply(turn: Promise<void>) {
 	const ran: string[] = [];
 	return {
 		ran,
+		// No base code changed: the page's step publishes.
+		changedBaseNow: async () => [],
 		apply: async (steps: readonly RolloutStep[], ctx: Context): Promise<AppliedChanges> => {
 			await turn;
 			const done: AppliedChanges["steps"][number][] = [];
@@ -146,6 +160,33 @@ function baseRecords(dir: string, page: BaseRecordsOptions["page"]) {
 		own.context,
 	);
 	return { bases, recorded };
+}
+
+/** Chord's plugins component over `dir`'s `plugins` root, building the page's web scripts. */
+function webPlugins(dir: string) {
+	return createPlugins(
+		{
+			roots: [{ path: join(dir, "plugins"), required: false }],
+			kinds: { web: { platform: "browser", hostPackages: [] } },
+			onError: () => {},
+		},
+		own.context,
+	);
+}
+
+/**
+ * What `web` serves the pages now, as a page holds it (its `WebScripts`, on a host of the test's own): the digest of
+ * plugin `p`'s script.
+ */
+async function servedBy(web: WebSurface<P4Principal>): Promise<() => Promise<string | undefined>> {
+	const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+	await host.load([{ name: "chord.web", facet: web.facet }], context);
+	return async () => {
+		const scripts = await host.get(WebScripts, {}, context);
+		const state = scripts.scripts.value;
+		scripts.release();
+		return state.kind === "built" ? state.set.plugins.find(({ name }) => name === "p")?.digest : undefined;
+	};
 }
 
 /** What the path told it waits on, each minute an apply went on. */
@@ -423,14 +464,7 @@ describe("the one apply path", () => {
 		await mkdir(join(dir, "plugins", "p"), { recursive: true });
 		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
-		const plugins = createPlugins(
-			{
-				roots: [{ path: join(dir, "plugins"), required: false }],
-				kinds: { web: { platform: "browser", hostPackages: [] } },
-				onError: () => {},
-			},
-			own.context,
-		);
+		const plugins = new ObservedPlugins(webPlugins(dir), failures);
 		const web = webSurface({ plugins, entry: join(dir, "main.ts"), routes: false }, own.context);
 		try {
 			const { bases } = baseRecords(dir, { entry: join(dir, "main.ts"), build: () => web.build() });
@@ -472,6 +506,73 @@ describe("the one apply path", () => {
 			assert.deepEqual(published.comparison, { kind: "compared" });
 			assert.equal(published.record.steps.at(-1)?.hosts[0]?.kind, "reloaded");
 			assert.deepEqual(plugins.state.value.dirty, []);
+		} finally {
+			web.close();
+			plugins.close();
+		}
+	});
+
+	it("publishes nothing on the page while a file its base read has code a restart would load: its host failed, its plugins dirty", async () => {
+		const dir = await baseFiles();
+		// The page's base reads `api.ts`, as p4's reads `/v1`, which its plugin scripts call into.
+		const main = join(dir, "main.ts");
+		const api = join(dir, "api.ts");
+		await writeFile(main, 'import { api } from "./api.ts";\nconsole.log(api);\n');
+		await writeFile(api, "export const api = 1;\n");
+		await mkdir(join(dir, "plugins", "p"), { recursive: true });
+		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
+		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
+		const plugins = new ObservedPlugins(webPlugins(dir), failures);
+		const web = webSurface<P4Principal>({ plugins, entry: main, routes: false }, own.context);
+		try {
+			const bases = new BaseRecords(
+				{
+					plugins,
+					page: { entry: main, build: () => web.build() },
+					bootstrap: join(dir, "server.ts"),
+					worker: { entry: join(dir, "worker.ts"), execArgv: [] },
+					loadedAt: epochNow(),
+					report: () => {},
+				},
+				own.context,
+			);
+			const idle = (name: string): RolloutStep => ({ name, kinds: [], reload: async () => ({ hosts: [] }) });
+			const path = new Applying(
+				{
+					plugins,
+					bases,
+					steps: () => ({ server: idle("server"), workers: idle("workers"), web: web.step("web") }),
+					records,
+					failures,
+					onWaiting: () => {},
+				},
+				own.context,
+			);
+			assert.equal((await path.apply(context)).record.steps.at(-1)?.hosts[0]?.kind, "reloaded");
+			const served = await servedBy(web);
+			const first = await served();
+			assert.notEqual(first, undefined, "p is served");
+			// The page's base code and its plugin both change: the plugin's new script may call the new `api`.
+			await writeFile(api, "export const api = 2;\n");
+			await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 2 };\n");
+			await until(plugins.state, ({ dirty }) => dirty.includes("p"), within("p dirty", context));
+			const held = await path.apply(context);
+			assert.deepEqual(held.record.restartNeeded, [await realpath(api)]);
+			assert.deepEqual(held.record.steps.at(-1), {
+				name: "web",
+				hosts: [{ kind: "failed", host: "web", lines: [PAGE_BASE_CHANGED, await realpath(api)] }],
+			});
+			assert.deepEqual(plugins.state.value.dirty, ["p"]);
+			assert.equal(await served(), first, "the pages are served the set before");
+			// The page's base as built again (as after the restart that loads it); a change of the server's base alone
+			// holds the page nothing.
+			await writeFile(api, "export const api = 1;\n");
+			await writeFile(join(dir, "server.ts"), "export const value = 2;\n");
+			const published = await path.apply(context);
+			assert.deepEqual(published.record.restartNeeded, [await realpath(join(dir, "server.ts"))]);
+			assert.equal(published.record.steps.at(-1)?.hosts[0]?.kind, "reloaded");
+			assert.deepEqual(plugins.state.value.dirty, []);
+			assert.notEqual(await served(), first, "p's new script published");
 		} finally {
 			web.close();
 			plugins.close();
