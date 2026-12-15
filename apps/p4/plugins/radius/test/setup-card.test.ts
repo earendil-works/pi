@@ -1,8 +1,8 @@
 // Home's Radius card (`setup-card.tsx`, the Radius plugin's `RadiusSetup` drawn by the home app) in a browser on a
 // fresh Pi with every built-in plugin, its Radius a fake relay (`fake-relay.ts`, which also answers the sign-in side),
-// at the phone's and the desktop's widths: the owner's home shows the card first; Sign in to Radius signs in by device
-// code with the shared sign-in form, and Radius's models take the place of the first-login ask. The next step
-// offers remote access; Not now puts a step off across a reload. A failed refresh offers a fresh sign-in in place.
+// at the phone's and the desktop's widths: the owner's home shows the card in its setup, right after Models; Sign in to
+// Radius signs in by device code with the shared sign-in form, and Radius's models take the place of the first-login
+// ask. The next step offers remote access; Not now puts a step off across a reload. A failed refresh offers a fresh sign-in in place.
 // A member getting no card is page stand-ins' (`setup-card.test.tsx`, ERNDL-1768). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -87,8 +87,8 @@ async function requestCode(browser: OpenedPage["browser"], form: string): Promis
 	);
 }
 
-/** Whether the Radius card is the first of home's column, as a page script. */
-const RADIUS_FIRST = `document.querySelector("[data-home-app]")?.firstElementChild?.firstElementChild?.matches("[data-radius-setup]") === true`;
+/** Whether the Radius card is home's setup's box right after Models' (the first-login ask's), as a page script. */
+const RADIUS_AFTER_MODELS = `(() => { const box = document.querySelector("[data-home-setup] > div > [data-radius-setup]")?.parentElement; return box?.previousElementSibling?.firstElementChild?.matches("[data-sessions-first-login]") === true; })()`;
 
 /** The model providers of kind `kind` living in Pi `pi` of `page`'s server. */
 async function providersIn(page: OpenedPage, pi: WorkspaceId, kind: KindName): Promise<number> {
@@ -111,8 +111,8 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await page.open("/");
 				await browser.wait(present('[data-radius-setup="sign-in"]'));
-				assert.equal(await browser.evaluate(RADIUS_FIRST), true, "the card comes first");
 				await browser.wait(present('[data-sessions-first-login="owner"]'));
+				assert.equal(await browser.evaluate(RADIUS_AFTER_MODELS), true, "the card comes right after Models");
 				await browser.settled('[data-radius-setup="sign-in"] [data-providers-start]');
 				await browser.screenshot(join(SHOTS, `radius-setup-sign-in-${form}.png`));
 				await requestCode(browser, '[data-radius-setup="sign-in"]');
