@@ -1,7 +1,8 @@
 // The control plugin's tools for the agents (`worker.ts`, `agent-plugins.ts`; target §6), run by a real session's
 // agents on a faux model (`testHarness`) against a real server (`testServer`): a script that edited a plugin in the
 // server's user root applies it and gets the record (the plugin applied, its failure's located lines while it is
-// broken, the call then an error result with the record still its value); with This device hidden in the session the
+// broken, the call then an error result with the record still its value; a web facet importing a name its host
+// package doesn't export failing the page's build with the file, line and name); with This device hidden in the session the
 // agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
 // is refused saying why (a restart would only stop it); the config tool reads the config files through their display,
 // checked; the list shows each plugin's switch and state, the switch turns a plugin off and on again, and a refused
@@ -14,7 +15,7 @@
 // plugins, and switches them back). A supervised server's restart end to end is `agent-e2e.test.ts`'s.
 
 import assert from "node:assert/strict";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -62,7 +63,7 @@ import {
 	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
-import { manifestOf } from "../../../test/support.ts";
+import { manifestOf, pluginFile } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { warmWorkers } from "../../../test/worker-cache.ts";
 
@@ -203,6 +204,29 @@ describe("the agents' apply, restart and config", () => {
 		);
 		assert.equal(await applyStatus(), "error", "a failed apply is an error result, its record still the value");
 		await edit(SERVER_OK);
+		await script("return await tools.pi__control__plugins__apply({});");
+	});
+
+	it("answers a web facet importing a name its host package lacks as the page's build failure, file, line and name", async () => {
+		const file = await pluginFile(t.userRoot, "fonts", "web.tsx");
+		// `defineFacet` is `/v1`'s, not `/v1/web`'s.
+		await writeFile(
+			file,
+			'import { defineFacet } from "@earendil-works/p4/v1/web";\nexport default defineFacet(() => {});\n',
+		);
+		const failed = (await script(`
+			const { record } = await tools.pi__control__plugins__apply({});
+			return { failed: record.steps.flatMap((step) => step.name !== "web" ? [] : step.hosts.flatMap((host) =>
+				host.kind === "reloaded" ? host.failed : [])) };
+		`)) as { failed: { plugin: string; lines: string[] }[] };
+		assert.deepEqual(failed.failed, [
+			{
+				plugin: "fonts",
+				lines: ['web.tsx:1:10: No matching export in "@earendil-works/p4/v1/web" for import "defineFacet"'],
+			},
+		]);
+		assert.equal(await applyStatus(), "error");
+		await rm(join(t.userRoot, "fonts"), { recursive: true });
 		await script("return await tools.pi__control__plugins__apply({});");
 	});
 
