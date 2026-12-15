@@ -511,23 +511,22 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await openSession(w);
 			const row = `[data-coding-row="${w.loose}"]`;
-			await browser.wait(shown(`${row} svg`));
-			// These filled SVGs have different amounts of empty space in their viewBoxes. Measure their paths in page
-			// coordinates, not the matching buttons (or SVG boxes), which would pass even with the glyphs misaligned.
+			await browser.wait(shown(`${row} [data-coding-row-name]`));
+			// An idle session's mark is its kept empty place, the link's icon box (its first `aria-hidden` child; the label
+			// has none): a status mark is drawn centred in it. New's "+" is measured by its path in page coordinates, not its
+			// button or SVG box, whose viewBox has empty space around the glyph.
 			type Columns = readonly [marker: number, label: number];
 			const [session, ...rows] = await browser.evaluate<[Columns, Columns]>(`(() => {
 				const q = (s) => document.querySelector(s);
-				const ink = (control, fraction) => {
-					const svg = control.querySelector('svg'), b = svg.getBBox();
-					return new DOMPoint(b.x + b.width * fraction, b.y).matrixTransform(svg.getScreenCTM()).x;
+				const ink = (svg) => {
+					const b = svg.getBBox();
+					return new DOMPoint(b.x + b.width / 2, b.y).matrixTransform(svg.getScreenCTM()).x;
 				};
-				const columns = (lead, label) => {
-					const text = document.createRange(); text.selectNodeContents(label);
-					return [ink(lead, 0.5), text.getBoundingClientRect().left];
-				};
+				const centre = (box) => { const b = box.getBoundingClientRect(); return b.left + b.width / 2; };
+				const left = (label) => { const text = document.createRange(); text.selectNodeContents(label); return text.getBoundingClientRect().left; };
 				const row = q(${JSON.stringify(row)});
-				return [columns(row, row.querySelector('[data-coding-row-name]')),
-					columns(q('[data-coding-new]'), q('[data-coding-new] span'))];
+				return [[centre(row.querySelector(':scope > [aria-hidden]')), left(row.querySelector('[data-coding-row-name]'))],
+					[ink(q('[data-coding-new] svg')), left(q('[data-coding-new] span'))]];
 			})()`);
 			for (const columns of rows) {
 				for (const i of [0, 1] as const) {
