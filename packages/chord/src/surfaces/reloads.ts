@@ -25,7 +25,10 @@ export function reloadState<P extends Principal>(host: Host<P>): PageState<Reloa
 	return pageState<ReloadState, P>(host, RELOADS, NONE);
 }
 
-/** Runs `apply` (a reload of `host`'s plugins) inside an apply: the revision moves before it and once it settled. */
+/**
+ * Runs `apply` (a reload of `host`'s plugins) inside an apply: the revision moves before it and once it settled. One at
+ * a time: the client's updates apply one after another.
+ */
 export async function applying<T, P extends Principal>(host: Host<P>, apply: () => Promise<T>): Promise<T> {
 	const state = reloadState(host);
 	state.set({ revision: state.read().revision + 1, applying: true });

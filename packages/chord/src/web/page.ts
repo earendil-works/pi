@@ -71,7 +71,7 @@ export async function startPage<P extends Principal>(options: PageOptions<P>): P
 	// Written by the page's inline bootstrap (the server's `PageAssets.bootstrap`).
 	const bootstrap = (globalThis as { readonly chordPage?: PageBootstrap }).chordPage;
 	if (bootstrap === undefined) throw new Error("startPage: the page has no Chord bootstrap (PageAssets.bootstrap)");
-	const scripts = new PageScripts(bootstrap);
+	const scripts = new PageScripts();
 	// From here on `PageStyles` follows the stylesheets' loads itself.
 	document.removeEventListener("load", bootstrap.watching, true);
 	document.removeEventListener("error", bootstrap.watching, true);
@@ -92,8 +92,8 @@ export async function startPage<P extends Principal>(options: PageOptions<P>): P
 			: undefined;
 	const client = await startClient<P>({
 		scripts: WebScripts,
-		base: scripts.base,
-		initial: scripts.initial,
+		base: bootstrap.base,
+		initial: PageScripts.takeQueued(bootstrap),
 		modules: options.modules,
 		core,
 		open: (events) => {

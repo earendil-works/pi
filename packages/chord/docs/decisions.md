@@ -5865,3 +5865,44 @@ Refines "References share one wire hold".
 - (Design "Plugins", installing; tests: `install.test.ts`, "packs an npm package without its scripts, refuses one over
   the bound before extracting it".)
 
+## Retired generations collected after a client reload (2026-12-15; under the owner's blessing for the hot-swap fix: "we must fix this in a way that plugin authors mostly do not have to think about it")
+
+- **Problem:** a page evaluates each plugin script alone (Loader D), so a replaced generation is collected once nothing
+  holds a closure of it; one closure keeps its whole module scope (a draft's attached files, any module cache). A probe
+  over every built-in page plugin found client-side holders of exactly that kind: the bootstrap's script functions kept
+  by the page loader and the client's options for the page's life; `useMessages`' `t` capturing the `Language` it was
+  made with (a mount's callback kept the first one for good); and React's previous render of every reader (the
+  alternate fiber's hook state, its effect closures bound to the old snapshot, the children it removed), which keeps a
+  replaced registry value or language until that component renders twice more: an idle reader, never.
+- **Rule:**
+  - The client consumes its bootstrap once: the page's start takes registration over, then takes the combined file's
+    scripts out of `chordPage.queued`; `startClient` splits the initial scripts off before it makes any closure, keeps
+    a plugin's script only while it runs (the updates' running map), and a static client (`follow: false`) makes no
+    updates at all.
+  - `t` and `t.render` read the host's language at each call: `Messages.reading(read)`, which `useMessages` and
+    `TuiScope.messages` use; hooks keep value snapshots (a new `t` per language, so memoized children re-render).
+  - A client host's reload state is page state, `reloadState(host)` (`chord.reloads`, `{ revision, applying }`): the
+    client moves the revision before it reloads its host with a new set and again once the reload settled. Each Chord
+    reader (`useWatch`, so `useRegistry` and `useRefState`; `useMessages`; `usePageState`; apps through `useSettled`)
+    that commits a new value while an apply is under way, or first after one ended, re-renders itself twice, each in
+    a commit of its own, from its own passive effect; its bookkeeping moves only in effects, so a render that never
+    committed and StrictMode's second effect run change nothing, and a reader moved to another host starts over.
+- **Why two renders:** one more commit refreshes the reader's hook state and effects, but the fiber that recorded the
+  removed children (`deletions`) becomes the alternate and keeps them; a second commit reuses it as work in progress,
+  which clears them (measured with React DOM 19.3 on jsdom, development and production builds).
+- **Why the revision moves twice, around the reload, and not at the commit:** the client cannot see the host's commit
+  (`host.reload` resolves after the fates started), and React commits the new values as soon as their watch calls
+  arrive, so a single move after the reload would find readers already "settled". A kernel hook at the commit (a
+  `ReloadOptions` callback) was weighed and not taken: it adds kernel API and still misses a change a restarted
+  object's successor brings after the reload resolved, which the move at the end catches when it is the reader's first.
+- **Not covered:** a reader whose change from a restarted successor's contributions comes after an unrelated change of
+  its own since the apply ended keeps its previous value in its alternate until it renders twice more (the host has no
+  "every successor live" signal); the hot-swap probe has a case for it. A memoized subtree that keeps another plugin's
+  code in props is the app's (resolve by id inside a reading component). A subtree under `<Activity mode="hidden">`
+  runs no effects and settles when shown.
+- **Rejected:** a settle after every value change (three renders per change, on streaming readers too); revision
+  snapshots in `useSyncExternalStore` in place of values (a tearing risk, and they still leave the deletions); a
+  remount of the page (loses the state the reload exists to keep); walking React's fibers (internals).
+- **Cost:** per apply, two extra renders of each reader whose value changed during it (or first after it); outside
+  applies one effect per reader commit (a read of the page state and a comparison).
+- (Design §21 "UI on client hosts", §23 "Web and TUI" and "Messages and languages".)

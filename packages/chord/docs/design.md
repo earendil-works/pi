@@ -3904,6 +3904,26 @@ type ReloadReport = {
   `chord/react`, `scope.pageState(key, initial)` on a `TuiScope`, one store per host), any same-host value, never on
   the wire, untouched by reloads and gone with the page (a page reload, a terminal's new base bundle). Rejected: React
   Fast Refresh (a Babel or SWC transform in every web build, fragile when hooks change).
+  **A retired generation's code is let go** (decision "Retired generations collected after a client reload"): one
+  closure of a replaced plugin script keeps that script's whole module scope, so nothing the client keeps may hold one
+  past the apply. The client takes the scripts its page started with out of the bootstrap once (`chordPage.queued`
+  emptied, no copy kept in its options, loop or updates; a static client keeps none) and keeps a plugin's script only
+  while it runs. Its host's **reload state** is page state (`reloadState(host)`, key `chord.reloads`:
+  `{ revision, applying }`): the revision moves when the client starts applying a set and again once the reload
+  settled, `applying` in between; apps read and follow it (p4's held references drain at each move), only the client
+  moves it. React keeps a component's previous render (its alternate fiber: hook state, effects, the children it
+  removed) until the component rendered twice more, so a reader holding a replaced registry value or language keeps
+  the old code: each Chord reader (`useWatch`, `useRegistry`, `useMessages`, `usePageState`; an app's own through
+  `useSettled(value)`) that commits a new value while an apply is under way, or first after one ended, renders itself
+  twice more, each time in a commit of its own, driven by its own passive effect (no timers, nothing global; a render
+  that never committed and StrictMode's second run change nothing; a reader moved to another host starts over). A
+  value change outside applies costs nothing more. `t` and `t.render` read the host's language at each call
+  (`t.reading`), so a translator kept past a change (a mount's callback) keeps no `Language`. **Not covered:** a
+  reader's change after the apply ended that a restarted object's successor brings (its contributions replace the old
+  attempt's once it is live) settles only when it is that reader's first change since the apply; after an unrelated
+  change of the same reader, the previous value stays in its alternate until it renders twice more. A memoized
+  subtree is the app's: what it renders of another plugin is resolved by id inside a component that reads it, not kept
+  in props; a component under React's `<Activity mode="hidden">` runs no effects, so it settles when shown.
 - **No factory trial, no migrate dry run, no consumer contract check during staging:** staging records declarations;
   incompatible consumers wait at bind (`failed { waiting }`, `contract_mismatch`); a reference joining a held remote
   object (§7) is not checked against the provider's new contract while the old attempt still serves its hold. The
@@ -4007,7 +4027,7 @@ Order: the server, then every running worker by the same rules, then the clients
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet
   kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
   `vm.Script` under a stable filename per (plugin, kind, digest); no module map: old generations are reclaimed by the
-  GC; V8's compilation cache turned off when the component is created. `pluginFile(path)` resolves a file of the calling
+  GC once nothing holds a closure of theirs (a page's: "UI on client hosts", §21); V8's compilation cache turned off when the component is created. `pluginFile(path)` resolves a file of the calling
   facet's own plugin, so a facet is bound to its plugin's directory: the runtime that loads shipped scripts on a host
   (`createPluginRuntime`, a worker's) keeps a loaded facet at a reload only when the plugin's script has the same digest
   and comes from the same directory (`plugin.dir`; decision "A facet is bound to its plugin's directory"): the same
@@ -4926,7 +4946,8 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   after `R` or the host changes), `useRefState`,
   `useEvents(member, listener)` (an event member subscribed while mounted, below "Channels"), and
   `usePageState(key, initial)`: `useState`'s pair kept by the page's host under a key, so a component remounted by a
-  plugin reload (a new function) keeps it (§21, "UI on client hosts"). `useWatch` of an ended or denied reference's
+  plugin reload (a new function) keeps it (§21, "UI on client hosts"), and `useSettled(value)`: the settle every Chord
+  reader runs after a client reload (§21), for an app's own reader of a host value that may carry plugin code. `useWatch` of an ended or denied reference's
   member gives its last value (§7, "A reference that goes away"); `useLive` says it is gone. `useLive(ref)` (slice 15
   §1.5): the reference while it is live, and while it loads again after it last settled live (a rebind for another
   `granted`, a link drop: the tools stay up, calls park; the reference's own history, not what a render read),
@@ -4978,9 +4999,11 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
   message's params (a currency) as one constant per variant; an inline literal is a new formatter per call, collected
   with the literal (about 7 µs more than before the cache: its `WeakMap` entry, accepted). Outside a render nothing is
   kept (no hot path, and the platform's default locale can change, a browser's).
-- **`t` is per host** (refinement (3)): `useMessages(t)` returns `{ t, locale }` bound to the `HostProvider`'s host and
-  its language; `scope.messages(t)` returns a `t` reading the host's language at each call, its change calling
-  `changed`; `t.in(language)` binds to any `Language`. The plain `t(key, ...args)` renders in the language of the
+- **`t` is per host** (refinement (3)): `useMessages(t)` returns `{ t, locale }` bound to the `HostProvider`'s host,
+  `scope.messages(t)` a `t` bound to the scope's: both read the host's language at each call (`t.reading(read)`, a
+  `t` reading the language `read` returns), so one kept past a change renders the current language and keeps none
+  (§21, "UI on client hosts"); `useMessages` gives a new `t` with each language (memoized children see the change),
+  `scope.messages` calls `changed`; `t.in(language)` binds to any `Language`. The plain `t(key, ...args)` renders in the language of the
   render under way (a **render scope**: synchronous, set while a bound `t` calls a message function, so a nested plain
   `t` or `formatTime` follows it), and outside one in the first catalog (servers, tests, logs). No module-level current
   language: one process runs many hosts, and a server renders per recipient.

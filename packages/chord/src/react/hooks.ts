@@ -177,8 +177,11 @@ export function useMessages<N extends string, M>(
 	return useMemo(() => ({ t: messages.reading(state.read), locale }), [messages, state, language]);
 }
 
-/** What a reader saw last: its committed value, the reload revision it settled at, the settling commits still owed. */
-type Seen = { value: unknown; revision: number; owed: number };
+/**
+ * What a reader saw last: its host, its committed value, the host's reload revision it settled at, the settling commits
+ * still owed.
+ */
+type Seen = { host: Host<Principal>; value: unknown; revision: number; owed: number };
 
 /** Moves a settle on: one more commit. */
 const step = (count: number): number => count + 1;
@@ -195,14 +198,17 @@ const step = (count: number): number => count + 1;
 export function useSettled(value: unknown): void {
 	// No host above (a reader used outside a `HostProvider`): no reloads to settle.
 	const host = useContext(HostContext);
+	// The revision `value` was rendered at: a mount's effect may run after an apply moved it.
+	const rendered = host === undefined ? undefined : reloadState(host).read().revision;
 	const [, settle] = useReducer(step, 0);
 	const seen = useRef<Seen | undefined>(undefined);
 	useEffect(() => {
-		if (host === undefined) return;
+		if (host === undefined || rendered === undefined) return;
 		const reloads = reloadState(host).read();
 		const last = seen.current;
-		if (last === undefined) {
-			seen.current = { value, revision: reloads.revision, owed: 0 };
+		// Mounted, or moved to another host (whose reloads are its own): nothing replaced to settle.
+		if (last === undefined || last.host !== host) {
+			seen.current = { host, value, revision: rendered, owed: 0 };
 			return;
 		}
 		if (last.value !== value) {

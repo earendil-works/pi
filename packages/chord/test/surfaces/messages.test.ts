@@ -3,7 +3,7 @@
 // renders down a language's chain (the host's catalog first, then the plugin's own, then the first catalog), reporting
 // fallbacks; a contributed message that throws is reported and skipped; `t.message` builds typed data and `t.render`
 // renders it, a foreign namespace or an unknown key showing the key; `renderMessage` renders a message of any namespace
-// with the same lookup over the host's catalogs (ERNDL-1320).
+// with the same lookup over the host's catalogs (ERNDL-1320); `t.reading` renders in the language it reads at each call.
 
 import { describe, expect, it } from "vitest";
 import {
@@ -161,6 +161,14 @@ describe("rendering in a language", () => {
 			plugin: "@test/fr",
 			error,
 		});
+	});
+
+	it("renders in the language a reader gives at each call (`reading`): `t` and `t.render`", () => {
+		let current: ReturnType<typeof language> | undefined;
+		const t = notes.reading(() => current);
+		expect(t("newNote")).toBe("New note");
+		current = language("de");
+		expect([t("newNote"), t.render(notes.message("count", 2))]).toEqual(["Neue Notiz", "2 Notizen"]);
 	});
 
 	it("renders a plain `t` inside a message function in the language under way", () => {
