@@ -301,9 +301,9 @@ function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
   from an older read. Every page shows it as the agent's cursor, named by its session, for a few seconds.
 - **Its own words in a method** take the server's writers the same way: `read(ctx)` for the text now (a "Save version"
   writing it into a table of your own), `setText(text, ctx)` for a whole new text as its difference.
-- **A text on a kind that exists already** goes into its next version by `evolve`: `addState("text", …)`,
-  `addMethod` for `textOpen`, `textEdit` and `textSelect`, `addEvent("textCursors", …)`, and the ticks' `gives`
-  spreading `reads` and `writes` (target-api §4, "A text on an existing kind", has the six lines).
+- **A text on a kind that exists already** goes into its next version by `evolve`: `e.addMembers(PadText)` adds the
+  text's members, typed, and the ticks' `gives` spread `reads` and `writes` (target-api §4, "A text on an existing
+  kind").
 - **A text kept elsewhere** (a file): `textServer`'s `source`, which loads, persists and brings in outside changes
   (target-api §4, "A text per thing").
 

@@ -989,15 +989,12 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   fades every cursor: an agent's `AGENT_CURSOR_MS` after its edit, anyone's `CURSOR_GONE_MS` (a minute) after it was
   last heard, also on an idle text; an open session sends its own again every 20 s.
 - **A text on an existing kind:** a kind that exists already adds the text's members in its next version with
-  `evolve`, the six lines spreading `<plugin>Plugin.text` by hand (Chord's evolve editor adds one member at a time):
+  `evolve`: Chord's `addMembers` adds the group `<plugin>Plugin.text` gives (state, methods, event, typed as declared),
+  and the ticks give what `reads` and `writes` name:
   ```ts
   export const DocumentKind = DocumentKindV2.evolve((e) =>
     e
-      .addState("text", DocumentText.state.text)
-      .addMethod("textOpen", DocumentText.methods.textOpen.args, DocumentText.methods.textOpen.result)
-      .addMethod("textEdit", DocumentText.methods.textEdit.args, DocumentText.methods.textEdit.result)
-      .addMethod("textSelect", DocumentText.methods.textSelect.args, DocumentText.methods.textSelect.result)
-      .addEvent("textCursors", DocumentText.events.textCursors)
+      .addMembers(DocumentText)
       .changeTick("read", { gives: ["newest", "readText", ...DocumentText.reads] })
       .changeTick("write", { gives: ["read", "writeText", "edit", ...DocumentText.writes] }),
   );
