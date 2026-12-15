@@ -14,6 +14,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	ordered,
 	PersonId,
 	queries,
@@ -26,6 +27,10 @@ import {
 import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import { AccountCatalog } from "./catalog-models.ts";
 import {
+	ConfigRevision,
+	ConnectionPatch,
+	HeaderName,
+	KeyProblem,
 	ListedProvider,
 	LoginSource,
 	ModelCatalog,
@@ -44,6 +49,52 @@ import { ModelRows } from "./model-rows.ts";
 import { providersPlugin } from "./plugin.ts";
 import { CredentialChange } from "./stored-credential.ts";
 
+/**
+ * Where a model provider's requests go, as far as its configuration overrides it: the provider's `baseUrl` and `api`,
+ * and each model that sets its own (`models`, by model, none for a model inheriting the connection). Absent fields: the
+ * provider's defaults. The default route has no field and no model. What a stored credential was signed in for.
+ */
+export const Route = obj({
+	baseUrl: opt(str()),
+	api: opt(str()),
+	models: arr(obj({ model: ModelId, baseUrl: opt(str()), api: opt(str()) })),
+});
+
+/** Where a model provider's requests go (see `Route`). */
+export type Route = Static<typeof Route>;
+
+/**
+ * Where a model provider's key comes from when no file declares one: Secrets (`secret`, a sign-in or the login
+ * import's copy), an owner's `"$NAME"` or `"!command"` key value (`config-value`), or nowhere (`none`).
+ */
+export const KeyFrom = oneOf("secret", "config-value", "none");
+
+/** Where a model provider's key comes from (see `KeyFrom`). */
+export type KeyFrom = Static<typeof KeyFrom>;
+
+/** A configured header of an app-made configuration: a plain value, or an owner's `"$NAME"`/`"!command"` value. */
+export const StoredHeader = obj({ name: str(), kind: oneOf("plain", "config-value"), value: str() });
+
+/** A configured header (see `StoredHeader`). */
+export type StoredHeader = Static<typeof StoredHeader>;
+
+/**
+ * An app-made provider's configuration as the store keeps it: its connection (`baseUrl`, `api`, `compat`,
+ * `authHeader`), headers, custom models and overrides (JSON records, checked at each write), and its revision.
+ * Server code of this plugin only: an owner's header value is in it as its text.
+ */
+export const StoredConfig = obj({
+	provider: ProviderId,
+	connection: map(unknown()),
+	headers: arr(StoredHeader),
+	models: arr(map(unknown())),
+	overrides: map(map(unknown())),
+	revision: ConfigRevision,
+});
+
+/** An app-made provider's configuration (see `StoredConfig`). */
+export type StoredConfig = Static<typeof StoredConfig>;
+
 /** A credential used as stored: the source of a row with no variable, and of a model provider with no row. */
 export const STORED: LoginSource = { kind: "stored" };
 
@@ -60,6 +111,12 @@ export const ModelProviderRow = obj({
 	models: union([arr(ModelId), nul()]),
 	source: LoginSource,
 	promptCache: PromptCache,
+	/** Where its key comes from (`KeyFrom`); for an owner's key value, the variables it reads and whether it runs a command. */
+	keyFrom: KeyFrom,
+	keyVariables: arr(str()),
+	keyCommand: bool(),
+	/** The route its stored credential was signed in for (absent: the default route). */
+	signedFor: opt(Route),
 });
 
 /** A model provider as its many holders read it (see `ModelProviderRow`). */
@@ -115,17 +172,82 @@ export type LoginPlace = Static<typeof LoginPlace>;
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// A login's own model catalog: `tokens`, `catalogs` and `saveCatalog`.
-	version: 12,
+	// A provider's configuration: `configs`, the setters, owners' key values; rows say where the key comes from.
+	version: 13,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
 		notFollowed: arr(str()),
 		/**
-		 * Model provider `provider`'s row (`one`) and the rows following an environment variable, by variable then
-		 * provider (`following`, read whole), each without its Secrets token.
+		 * Model provider `provider`'s row (`one`), the rows following an environment variable, by variable then provider
+		 * (`following`, read whole), and the rows whose key is an owner's key value, by provider (`keyValues`, read
+		 * whole), each without its Secrets token or key value's text.
 		 */
-		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }), following: obj({}) }),
+		rows: queries(ModelProviderRow, {
+			one: obj({ provider: ProviderId }),
+			following: obj({}),
+			keyValues: obj({}),
+		}),
+		/**
+		 * App-made configurations: model provider `provider`'s (`one`), and those with an owner's header value
+		 * (`withValues`, index `by_values`), each as stored (`StoredConfig`).
+		 */
+		configs: queries(StoredConfig, { one: obj({ provider: ProviderId }), withValues: obj({}) }),
+		/**
+		 * The configuration setters (Configure): each changes model provider `provider`'s app-made configuration, checked
+		 * whole (`checkConfig`) before it commits, and answers it as committed (its revision new). `owner`: whether the
+		 * caller is one of the Pi's owners: a provider whose key or a header is an owner's value, or whose key follows a
+		 * variable, takes owners' changes only (`pi.providers.owners-only`). A change of the route (the provider's or a
+		 * model's `baseUrl` or `api`) clears a stored credential: it was signed in for another destination.
+		 */
+		setConnection: method(obj({ provider: ProviderId, owner: bool(), patch: ConnectionPatch }), StoredConfig),
+		/** A plain header (`value` as typed, never parsed; `null` removes the header). */
+		setHeader: method(
+			obj({ provider: ProviderId, owner: bool(), name: HeaderName, value: union([str({ max: 8000 }), nul()]) }),
+			StoredConfig,
+		),
+		/** Custom model `model` set to `definition` (pi's model entry, its `id` `model`) or removed (`null`). */
+		setModel: method(
+			obj({ provider: ProviderId, owner: bool(), model: ModelId, definition: union([map(unknown()), nul()]) }),
+			StoredConfig,
+		),
+		/** Model `model`'s override changed field by field (`patch`; a `null` field removed). */
+		setOverride: method(
+			obj({ provider: ProviderId, owner: bool(), model: ModelId, patch: map(unknown()) }),
+			StoredConfig,
+		),
+		/** The whole configuration as pi's entry less its key and headers, while it is still at `revision`. */
+		replaceConfig: method(
+			obj({ provider: ProviderId, owner: bool(), config: map(unknown()), revision: ConfigRevision }),
+			StoredConfig,
+		),
+		/**
+		 * An owner's `"$NAME"`/`"!command"` key (its text), while the configuration is still at `revision`: the key from
+		 * now on, the stored credential removed (one key per provider). Owners only (the caller checks).
+		 */
+		setKeyValue: method(
+			obj({ provider: ProviderId, keyValue: str({ min: 1, max: 4000 }), revision: ConfigRevision }),
+			StoredConfig,
+		),
+		/**
+		 * An owner's `"$NAME"`/`"!command"` header value (its text; `null` removes the header), while the configuration
+		 * is still at `revision`; the selected key stays. Owners only (the caller checks).
+		 */
+		setHeaderValue: method(
+			obj({
+				provider: ProviderId,
+				name: HeaderName,
+				value: union([str({ min: 1, max: 4000 }), nul()]),
+				revision: ConfigRevision,
+			}),
+			StoredConfig,
+		),
+		/**
+		 * What went wrong when the last request resolved model provider `provider`'s key or a header, by provider, with
+		 * the configuration revision it was met at (in memory: a change of its key, a sign-in or another configuration
+		 * drops it, the next request that succeeds with the same inputs clears it). Never a value.
+		 */
+		problems: map(obj({ problem: KeyProblem, revision: ConfigRevision })),
 		/**
 		 * Which secret model provider `provider`'s login selects (`one`; its Secrets token, opaque): for its account alone,
 		 * which shows its own catalog only while it was fetched with that secret.
@@ -140,14 +262,35 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		}),
 		/** Selects the maker's finished sign-in for a new model provider. */
 		create: method(ProviderSignInInput),
-		/** Selects a finished sign-in of the same provider type, replacing the old secret and its source. */
+		/**
+		 * Selects a finished sign-in of the same provider type, replacing the old secret and its source: while the key
+		 * source is still the one read before it was saved, and the provider has the default route (no configuration of
+		 * its address: a sign-in is for one destination, `signInAt`).
+		 */
 		replace: method(ProviderSignInInput),
+		/**
+		 * Selects a finished sign-in for model provider `provider` while its configuration is still at `revision` and its
+		 * key source still the one read before it was saved: the credential for the route the configuration gives now.
+		 */
+		signInAt: method(obj({ signIn: ProviderSignInInput, revision: ConfigRevision })),
 		/** Changes model provider `provider`'s prompt cache settings (the fields given); answers them as committed. */
 		setPromptCache: method(obj({ provider: ProviderId, change: PromptCacheChange }), PromptCache),
 		/** Removes a model provider's row and its own catalog. Safe to repeat. */
 		remove: method(obj({ provider: ProviderId })),
-		/** One request's auth for model provider `provider`, refreshed here when it expired (one refresh at a time). */
+		/**
+		 * One request's auth for model provider `provider` from its configuration now (no model's headers): an account's
+		 * own catalog's fetch, and a provider without a configuration. A stored credential is refreshed here when it
+		 * expired (one request at a time per provider).
+		 */
 		authorize: method(obj({ provider: ProviderId }), RequestAuth),
+		/**
+		 * One request's auth for model `model` of model provider `provider` at configuration revision `revision`: its key
+		 * (a stored credential, an owner's key value resolved now), its configured headers (the provider's, then the
+		 * model's) and `Authorization` when `authHeader`. Refused `pi.providers.stale` when the configuration is at
+		 * another revision before or after the key was resolved; resolved once more when only the key changed meanwhile
+		 * (then `pi.providers.key-switched`). One request at a time per provider, everything it waits on within one budget.
+		 */
+		request: method(obj({ provider: ProviderId, model: ModelId, revision: ConfigRevision }), RequestAuth),
 		/** Saves model provider `provider`'s own catalog while its row still selects `token`; answers whether it did. */
 		saveCatalog: method(obj({ provider: ProviderId, token: str(), catalog: AccountCatalog }), bool()),
 		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
@@ -189,6 +332,20 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 			}),
 			LoginPlace,
 		),
+	},
+});
+
+/**
+ * The login shell's variables the model providers' keys and headers read, as last read (`provider-variables.ts`):
+ * those of owners' key and header values and the logins following one. `read` answers `names`' values now (`values`,
+ * memory only), the ones unset or empty (`missing`) and the ones whose changes can't be read now (`stopped`), waiting
+ * while one was not read yet since it was named, until the caller's context ends. Server code of this plugin only.
+ */
+export const ProviderVariables = providersPlugin.local("provider-variables", {
+	version: 1,
+	params: {},
+	members: {
+		read: method(obj({ names: arr(str()) }), obj({ values: map(str()), missing: arr(str()), stopped: arr(str()) })),
 	},
 });
 

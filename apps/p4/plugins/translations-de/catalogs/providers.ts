@@ -110,5 +110,24 @@ export const catalog = {
 		checkNoAddress: "Braucht eine Adresse (baseUrl), beim Anbieter oder bei jedem Modell.",
 		composeNoApi: (model: string) => `Modell ${model}: keine "api", weder beim Anbieter noch beim Modell.`,
 		composeNoAddress: (model: string) => `Modell ${model}: keine "baseUrl", weder beim Anbieter noch beim Modell.`,
+		keyMissing: (names: string) => `Sein Schlüssel liest ${names}, das in der Login-Shell nicht gesetzt ist.`,
+		keyFailed: "Sein Schlüsselbefehl ist fehlgeschlagen.",
+		keyStopped: "Die Variablen der Login-Shell können gerade nicht gelesen werden.",
+		headerMissing: (header: string, names: string) =>
+			`Header ${header} liest ${names}, das in der Login-Shell nicht gesetzt ist.`,
+		headerFailed: (header: string) => `Der Befehl von Header ${header} ist fehlgeschlagen.`,
+		keySlow: "Sein Schlüssel hat zu lange gebraucht.",
+		configStale: "Die Konfiguration dieses Modells hat sich inzwischen geändert. Versuch es noch einmal.",
+		keySwitched: "Sein Schlüssel hat sich während der Anfrage geändert. Versuch es noch einmal.",
+		addressChanged: "Melde dich erneut an: seine Adresse hat sich geändert.",
+		keyNotEnough: "Dieser Anbieter braucht mehr als einen Schlüssel: melde dich in der App an.",
+		authHeaderNoKey: "Der Bearer-Header braucht einen Schlüssel.",
+		ownersOnly:
+			"Nur ein Besitzer ändert diesen Anbieter: sein Schlüssel oder ein Header liest eine Variable oder führt einen Befehl aus.",
+		headerReference: "Nur ein Besitzer setzt eine Variable oder einen Befehl, unter Schlüssel.",
+		keyValueLiteral:
+			"Ein Schlüsselwert liest eine Variable oder führt einen Befehl aus: gib einen Schlüssel über Anmelden ein.",
+		changedMeanwhile: "Inzwischen geändert: neu laden.",
+		checkModelId: (model: string) => `Die ID des Modells muss ${model} sein.`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

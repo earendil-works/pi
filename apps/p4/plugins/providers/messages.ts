@@ -121,5 +121,23 @@ export const messages = providersPlugin.messages({
 		checkNoAddress: "Needs an address (baseUrl), on the provider or each model.",
 		composeNoApi: (model: string) => `Model ${model}: no "api", on the provider or the model.`,
 		composeNoAddress: (model: string) => `Model ${model}: no "baseUrl", on the provider or the model.`,
+		// A request's key or header that couldn't be resolved, and the refusals of configuration writes.
+		keyMissing: (names: string) => `Its key reads ${names}, which isn't set in the login shell.`,
+		keyFailed: "Its key command failed.",
+		keyStopped: "The login shell's variables can't be read now.",
+		headerMissing: (header: string, names: string) =>
+			`Header ${header} reads ${names}, which isn't set in the login shell.`,
+		headerFailed: (header: string) => `The command of header ${header} failed.`,
+		keySlow: "Its key took too long.",
+		configStale: "This model's configuration changed meanwhile. Try again.",
+		keySwitched: "Its key changed while the request was made. Try again.",
+		addressChanged: "Sign in again: its address changed.",
+		keyNotEnough: "This provider needs more than a key: sign in in the app.",
+		authHeaderNoKey: "The Bearer header needs a key.",
+		ownersOnly: "Only an owner changes this provider: its key or a header reads a variable or runs a command.",
+		headerReference: "Only an owner sets a variable or a command, under Key.",
+		keyValueLiteral: "A key value reads a variable or runs a command: type a key with Sign in.",
+		changedMeanwhile: "Changed meanwhile: reload.",
+		checkModelId: (model: string) => `The model's id must be ${model}.`,
 	},
 });

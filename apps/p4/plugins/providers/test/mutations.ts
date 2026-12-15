@@ -9,26 +9,6 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const P = "plugins/providers";
 const A = "plugins/auth";
 
-const SELECT_SIGN_IN = `				if (!allowed(await read(provider, context))) throw refused();
-				const { token, metadata, source } = await saveSignInCredential(
-					{ person, attempt, flow, thing: provider, binding: "unbound" },
-					// The matched provider flow supplies pi-ai's credential, including account-specific fields.
-					async (credential) => ({
-						value: credential,
-						metadata: await signedIn(providerType, credential as Credential, context),
-					}),
-					context,
-				);
-				const selected = await self.tx(async (tx) => {
-					const row = await tx.get(rows, { provider });
-					if (!allowed(row)) return false;
-					const updated = { token, ...metadata, variable: variableOf(source) };
-					if (mode === "create") tx.put(rows, { provider, providerType, ...updated });
-					else tx.update(rows, { provider }, updated);
-					// The displaced token is the one we saw in this transaction, not the one before the vault write.
-					return { previous: row?.token };
-				}, context);`;
-
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a login's own catalog fetches nothing while it must sign in again",
@@ -109,8 +89,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a login's own catalog goes with its login",
 		file: `${P}/model-provider-store.ts`,
-		find: "tx.delete(catalogs, { provider });\n\t\t\t\t\t\treturn null;",
-		replace: "return null;",
+		find: "tx.delete(configs, { provider });\n\t\t\t\t\t\ttx.delete(catalogs, { provider });",
+		replace: "tx.delete(configs, { provider });",
 		tests: [`${P}/test/account-catalog.test.ts`],
 		fails: "gone with its login",
 	},
@@ -207,8 +187,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "sign-in selects a new secret",
 		file: `${P}/model-provider-store.ts`,
-		find: "else tx.update(rows, { provider }, updated);",
-		replace: "else tx.update(rows, { provider }, { ...metadata, variable: variableOf(source) });",
+		find: "else tx.put(rows, { ...withoutRoute(row), ...selection });",
+		replace: "else tx.put(rows, { ...withoutRoute(row), ...selection, token: row.token });",
 		tests: [`${P}/test/model-provider.test.ts`],
 		fails: "sign-in again reused the old secret",
 	},
@@ -221,15 +201,47 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "sign-in retained the displaced secret",
 	},
 	{
-		rule: "concurrent sign-ins remove the token displaced by their own commit",
+		rule: "ERNDL-1422: a sign-in selects only over the key source it read",
 		file: `${P}/model-provider-store.ts`,
-		find: SELECT_SIGN_IN,
-		replace: SELECT_SIGN_IN.replace(
-			"if (!allowed(await read(provider, context)))",
-			"const before = await read(provider, context);\n\t\t\t\tif (!allowed(before))",
-		).replace("return { previous: row?.token };", "return { previous: before?.token };"),
+		find: "(row !== undefined && before !== undefined && !sameKeySource(row, before)) ||",
+		replace: "",
 		tests: [`${P}/test/model-provider-store.test.ts`],
-		fails: "concurrent sign-ins retained a displaced secret",
+		fails: "over a key source that changed",
+	},
+	{
+		rule: "ERNDL-1422: a sign-in again needs the default route",
+		file: `${P}/model-provider-store.ts`,
+		find: '(mode.kind === "replace" && !sameRoute(route, DEFAULT_ROUTE)) ||',
+		replace: "",
+		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a sign-in at a revision needs the configuration still at it",
+		file: `${P}/model-provider-store.ts`,
+		find: '(mode.kind === "at" && config.revision !== mode.revision);',
+		replace: "false;",
+		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a route change clears the stored credential",
+		file: `${P}/model-provider-store.ts`,
+		find: "tx.put(rows, clearedKey(row));\n\t\t\t\t\treturn { written, removed: row.token };",
+		replace: 'return { written, removed: "" };',
+		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a provider with an owner's value takes owners' changes only",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (!step.owner && ownersOnly(row, config)) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a request's key source and revision are read again after its key was resolved",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (sameKeySource(before.row, after.row) && before.config.revision === after.config.revision) {",
+		replace: "if (true) {",
+		tests: [`${P}/test/store-configuration.test.ts`],
 	},
 	{
 		rule: "activation removes unselected credentials (the secrets plugin's keepOnly)",
@@ -266,8 +278,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "version 3's rows that were no login go as the store opens",
 		file: `${P}/model-provider-store.ts`,
-		find: 'if (token === "") noLogins.push(provider);',
-		replace: 'if (token === "") continue;',
+		find: 'else if (keyFrom === "secret") noLogins.push(provider);',
+		replace: 'else if (keyFrom === "secret") continue;',
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "a linked provider's row goes",
 	},

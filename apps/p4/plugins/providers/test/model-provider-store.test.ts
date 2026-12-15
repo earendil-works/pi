@@ -6,7 +6,8 @@
 // own) and logged by the variable's name only, the same key or another variable's changing nothing, a stored key that
 // can't be read (a restored Pi's) replaced by a new secret, a sign-in again with a typed key ending the following; and
 // rows version 1 wrote read as stored; version 3's rows that were no login (linked providers, the Radius plugin's
-// credential) dropped, the logins kept with pi's prompt cache settings.
+// credential) dropped, the logins kept with pi's prompt cache settings; version 5's rows read as keys from Secrets for
+// the default route.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rename } from "node:fs/promises";
@@ -43,7 +44,7 @@ import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath, gateKeyRead } from "../../../test/vault-key.ts";
 import { DEFAULT_PROMPT_CACHE, ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
-import { RowsV1, RowsV3, RowsV4 } from "../model-provider-store.ts";
+import { RowsV1, RowsV3, RowsV4, RowsV5 } from "../model-provider-store.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
@@ -285,6 +286,9 @@ describe("refreshing", () => {
 				models: ["fresh"],
 				source: { kind: "stored" },
 				promptCache: DEFAULT_PROMPT_CACHE,
+				keyFrom: "secret",
+				keyVariables: [],
+				keyCommand: false,
 			});
 			assert.ok(logged.every((line) => !line.includes(EXPIRED.refresh) && !line.includes(WINNER)));
 			const worker = await workerWorld(s.host, workspace, context);
@@ -614,7 +618,7 @@ describe("a new credential", () => {
 		}
 	});
 
-	it("keeps credential and metadata together when two sign-ins finish in the opposite order", async (t) => {
+	it("keeps credential and metadata together when two sign-ins finish in the opposite order: the later refused", async (t) => {
 		await store.create(await holdSignIn(thing, EXPIRED), context);
 		const firstSignIn = await holdSignIn(thing, WINNING_KEY);
 		const secondSignIn = await holdSignIn(thing, { ...EXPIRED, expires: Date.now() + 3_600_000 });
@@ -632,16 +636,21 @@ describe("a new credential", () => {
 			assert.deepEqual((await rowOf(thing))?.models, ["large"]);
 			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, EXPIRED.access);
 			release.resolve();
-			await first;
-			assert.notEqual(tokenOf(thing), second);
-			assert.deepEqual((await rowOf(thing))?.models, ["fresh"]);
-			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, WINNER);
+			// Its key source changed after it read it: a sign-in selects only over the key it saw.
+			await assert.rejects(
+				first,
+				{ code: "pi.providers.changed-meanwhile" },
+				"a sign-in over a key source that changed is refused",
+			);
+			assert.equal(tokenOf(thing), second);
+			assert.deepEqual((await rowOf(thing))?.models, ["large"]);
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, EXPIRED.access);
 			const bindings = s.w.rows("secrets").filter((row) => row.thing === thing);
 			assert.equal(bindings.length, 1, "concurrent sign-ins retained a displaced secret");
 			assert.equal(bindings[0]?.token, tokenOf(thing));
 		} finally {
 			release.resolve();
-			await first;
+			await first.catch(() => undefined);
 		}
 	});
 
@@ -1140,6 +1149,10 @@ describe("an old store", () => {
 				source: { kind: "stored" },
 				// Version 4's rows have pi's defaults.
 				promptCache: DEFAULT_PROMPT_CACHE,
+				// Version 5's rows take their key from Secrets, signed in for the default route.
+				keyFrom: "secret",
+				keyVariables: [],
+				keyCommand: false,
 			});
 			assert.equal(storedProvider(opened.w, login)?.token, "t", "a login keeps its credential");
 			assert.equal(await one(linked), undefined, "a linked provider's row goes");
@@ -1201,6 +1214,67 @@ describe("an old store", () => {
 			await store.setPromptCache({ provider, change: { retention: "long", warm: false } }, context);
 			opened = await opened.restart();
 			assert.deepEqual((await one(opened))?.promptCache, { retention: "long", warm: false });
+		} finally {
+			await opened.close();
+		}
+	});
+
+	/** Version 5's store: an object of the store's own name writing its table at version 5. */
+	const OldStoreV5 = providersPlugin.local("model-providers", {
+		version: 12,
+		params: {},
+		members: { put: method(obj({ provider: ProviderId, providerType: ProviderTypeId, token: str() })) },
+	});
+
+	it("reads the rows version 5 wrote as keys from Secrets for the default route, their settings and variable kept", async () => {
+		const root = await mkdtemp(join(tmpdir(), "p4-providers-old-"));
+		await mkdir(join(root, "data"), { recursive: true });
+		const old = await world(
+			context,
+			[
+				{
+					name: "pi.providers",
+					facet: defineFacet((host) =>
+						host.serve(OldStoreV5, (_params, self) => {
+							const rows = self.table(RowsV5);
+							return {
+								put: (row, ctx) =>
+									self.tx((tx) => {
+										const kept = { method: "api_key", failedAt: NO_TIME, models: null, holder: "" } as const;
+										tx.put(rows, { ...row, ...kept, variable: "FOO", longCache: true, warmCache: false });
+										return null;
+									}, ctx),
+							};
+						}),
+					),
+				},
+			],
+			{ at: join(root, "data", "store.sqlite") },
+		);
+		const provider = ids.thing("old", ModelProviderV2);
+		await (await old.host.get(OldStoreV5, {}, context)).put(
+			{ provider, providerType: own.providerType("anthropic"), token: "t" },
+			context,
+		);
+		await old.stop(context);
+		const opened = await providersServerIn(root);
+		try {
+			const read = await opened.host.get(ModelProviderStore, {}, context);
+			const row = (await read.rows.one.page({ provider }, 1, context)).items[0];
+			assert.deepEqual(row, {
+				provider,
+				providerType: own.providerType("anthropic"),
+				method: "api_key",
+				status: "signedIn",
+				models: null,
+				source: { kind: "env", variable: "FOO" },
+				promptCache: { retention: "long", warm: false },
+				keyFrom: "secret",
+				keyVariables: [],
+				keyCommand: false,
+			});
+			assert.equal(storedProvider(opened.w, provider)?.token, "t", "the login keeps its credential");
+			assert.equal((await read.configs.one.page({ provider }, 1, context)).items.length, 0, "no configuration");
 		} finally {
 			await opened.close();
 		}

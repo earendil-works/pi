@@ -144,7 +144,7 @@ type Authorization = { needsSignIn: boolean };
  * No ambient credentials: a stored credential resolves only what it stored, never the server's environment variables or
  * files (the Pi's own keys become model providers of their own).
  */
-const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
+export const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
 
 /** Bounds waiting for an existing refresh and sets how often the waiter checks. */
 const WAIT_MS = 60_000;
@@ -422,7 +422,7 @@ export function redactedAnswer(text: string, key: string): string {
 }
 
 /** pi-ai's request auth as the contract carries it: absent fields left out. */
-function requestAuth({ auth, env, source }: AuthResult): RequestAuth {
+export function requestAuth({ auth, env, source }: AuthResult): RequestAuth {
 	return {
 		auth: {
 			...(auth.apiKey === undefined ? {} : { apiKey: auth.apiKey }),

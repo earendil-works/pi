@@ -1,9 +1,9 @@
 // The providers plugin's own ids as its tests write them (`ids` of `/v1/testing` makes p4's; these are the plugin's):
-// the one place a providers test makes a model's, a pi-ai provider's, an attempt's, a flow's, a question's or the
-// device's id from a literal. Types only: each returns its argument.
+// the one place a providers test makes a model's, a pi-ai provider's, an attempt's, a flow's, a question's, the
+// device's or a configuration revision's id from a literal. Types only: each returns its argument.
 
 import type { AttemptId, FlowName, PromptId } from "@earendil-works/p4/v1/auth";
-import type { ModelId, ProviderTypeId } from "../contract.ts";
+import type { ConfigRevision, ModelId, ProviderTypeId } from "../contract.ts";
 import type { DeviceId } from "../own.server.ts";
 
 /** The plugin's ids a test writes as literals, each typed as the code's own. */
@@ -20,4 +20,6 @@ export const own = {
 	prompt: (id: string) => id as PromptId,
 	/** This Pi's device id. */
 	device: (id: string) => id as DeviceId,
+	/** A configuration's revision. */
+	revision: (id: string) => id as ConfigRevision,
 } as const;

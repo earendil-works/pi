@@ -2212,8 +2212,16 @@ not its caller's; a failed one keeps the list and is tried again after a quarter
 same secret (one under a secret no longer selected is no failure); models p4 can't use are left out
 (`usableModels`), a non-empty list with none usable is a failed fetch. Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
 credential, source })`, `LoginSource`: `stored` or `{ kind: "env", variable }`, a variable never empty (the store's column for a key used as stored): the login
-import's keys from a variable of the login shell); a sign-in again makes it `stored`. The providers plugin follows the
-variables of its logins itself, from each login's commit on (a login removed or signed in again stops it when it was
+import's keys from a variable of the login shell); a sign-in again makes it `stored`. A sign-in is selected only over
+the key source it read before it was saved (a sign-in or an owner's key value that landed meanwhile refuses it,
+`pi.providers.changed-meanwhile`), and only for the route the provider's configuration gives then (its address and
+API, `signedFor`): a change of the route clears the stored credential, so it never goes to another destination. Besides
+Secrets, a provider's key can be an owner's key value, `"$NAME"` or `"!command"` as pi's `models.json` writes it, kept
+as its text and resolved per request on the server (a command run once per request with the server's environment in
+the server user's home folder, 10 s at most; a variable read from the login shell), every wait of one request within
+15 s; what failed is the provider's problem until its inputs change or a request works, never a cooldown of its login
+(ERNDL-1422; the configuration's setters on the kinds and the request bound to a model's definition are planned). The
+providers plugin follows the variables of its logins, owners' key values and header values itself, from each login's commit on (a login removed or signed in again stops it when it was
 the variable's last), through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`,
 `/v1/server/shell-env`), which reads the login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a
 startup file it traced changes (it tells its followers when a read fails and when values can be trusted again, never

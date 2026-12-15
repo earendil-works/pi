@@ -1,4 +1,4 @@
-// The providers plugin following the variables its logins come from (`env-follow.ts`), on its server with a stand-in
+// The providers plugin following the variables its logins come from (`provider-variables.ts`), on its server with a stand-in
 // API key provider and a stand-in shell environment plugin (`shell-stand-in.ts`): it follows exactly the variables of
 // committed logins (from the commit, whoever made it; one a removal or a sign-in again leaves behind stops); a new
 // value reaches every login following its variable and no other, and a login made later with a stale key; a variable
@@ -13,8 +13,8 @@ import { BACKGROUND_CONTEXT as context, type Reference, until } from "@earendil-
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { eventually } from "../../../test/until.ts";
 import type { ProviderId } from "../contract.ts";
-import { ENV_FOLLOWER, handKey } from "../env-follow.ts";
 import { ModelProviderStore } from "../own.server.ts";
+import { handKey, VARIABLES_FOLLOWER } from "../provider-variables.ts";
 import { envWorld, Kind, TEST_ENV } from "./env-world.ts";
 import { holdProviderSignIn, type ProvidersServer } from "./server-world.ts";
 import { type ShellStandIn, shellStandIn } from "./shell-stand-in.ts";
@@ -52,7 +52,7 @@ const keyOf = async (provider: ProviderId) => (await store.authorize({ provider 
 /** Waits until the providers plugin follows exactly `names` in the login shell (none: it follows nothing). */
 const following = (names: readonly string[]) =>
 	eventually(
-		async () => shell.followed.get(ENV_FOLLOWER) ?? [],
+		async () => shell.followed.get(VARIABLES_FOLLOWER) ?? [],
 		(now) => now.length === names.length && names.every((name) => now.includes(name)),
 	);
 

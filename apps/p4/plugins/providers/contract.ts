@@ -65,6 +65,54 @@ export const CompatibleApi = oneOf(...COMPATIBLE_APIS);
 /** An API a compatible endpoint speaks (see `COMPATIBLE_APIS`). */
 export type CompatibleApi = Static<typeof CompatibleApi>;
 
+/** The provider type of a compatible endpoint's rows: no pi-ai provider has this id (a test pins it). */
+export const COMPATIBLE_TYPE = "compatible" as ProviderTypeId;
+
+/** A provider with no configuration's revision: its setup is the default one. */
+export const NO_CONFIG = "" as ConfigRevision;
+
+/** A configuration's revision: a uuidv7 per write (or per change of a file's entry), what an edit binds to. */
+export type ConfigRevision = Brand<string, "pi.providers.config-revision">;
+export const ConfigRevision = str<ConfigRevision>({ max: 64 });
+
+/** A request header's name, as a provider's configuration sets it. */
+export const HeaderName = str({ min: 1, max: 200 });
+
+/** A partial connection change: each field given is set, `null` clears it, one left out stays. */
+export const ConnectionPatch = obj({
+	baseUrl: opt(union([str({ min: 1, max: 2000 }), nul()])),
+	api: opt(union([str({ min: 1, max: 100 }), nul()])),
+	compat: opt(union([map(unknown()), nul()])),
+	authHeader: opt(union([bool(), nul()])),
+});
+
+/** A partial connection change (see `ConnectionPatch`). */
+export type ConnectionPatch = Static<typeof ConnectionPatch>;
+
+/**
+ * What went wrong when a request resolved a provider's key or one of its headers: in the key or a header (`header` its
+ * name), a variable missing (`variables` the names), a command that failed, or the login shell's variables not followed
+ * now (`stopped`). Never a value or a command's text.
+ */
+export const KeyProblem = obj({
+	in: oneOf("key", "header"),
+	header: opt(HeaderName),
+	kind: oneOf("missing", "failed", "stopped"),
+	variables: arr(str()),
+});
+
+/** What went wrong when a request resolved a provider's key or one of its headers (see `KeyProblem`). */
+export type KeyProblem = Static<typeof KeyProblem>;
+
+/**
+ * What went wrong when the last request resolved a provider's key or one of its headers (`KeyProblem`; in memory, never
+ * stored; `null`: nothing).
+ */
+export const RequestProblem = union([nul(), KeyProblem]);
+
+/** What went wrong when the last request resolved a provider's key or headers (see `RequestProblem`). */
+export type RequestProblem = Static<typeof RequestProblem>;
+
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
 export const SignInMethod = oneOf("api_key", "oauth");
 
