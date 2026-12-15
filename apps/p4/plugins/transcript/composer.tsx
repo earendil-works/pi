@@ -213,7 +213,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const holding = attaching && props.where.session === undefined;
 	const attachParts = useAttachParts();
 	// How files attach here: the `attach` parts' report while the slot is taken in a session (none attaching: the
-	// composer takes no files; the slot dropped, its parts' last report goes with them).
+	// composer takes no files; the slot dropped, its parts' last report is ignored).
 	const [reported, onReport] = useState<PartsReport>(PARTS_LOADING);
 	const report = attaching && !holding ? reported : undefined;
 	const attach = report?.kind === "attach" ? report : undefined;

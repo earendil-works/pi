@@ -217,7 +217,7 @@ export const messages = transcriptPlugin.messages({
 		 * A failed upload's Retry once where it went is gone (its part left, another plugin gives a part of that name, or
 		 * another part attaches now).
 		 */
-		retryGone: "where it was uploading is no longer available here. Attach it again",
+		retryGone: "where it was uploading is no longer available here; attach it again",
 		/** A send holding uploads the code before a reload of the plugin started, still under way: it didn't go. */
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
