@@ -48,14 +48,22 @@ describe("HarnessSettings", () => {
 			],
 			context,
 		);
-		assert.deepEqual(value, { compaction: { reserveTokens: 1 }, restartLimit: 3, retry: { maxRetries: 1 } });
+		assert.deepEqual(value, {
+			steeringMode: "all",
+			followUpMode: "all",
+			compaction: { reserveTokens: 1 },
+			restartLimit: 3,
+			retry: { maxRetries: 1 },
+		});
 		assert.deepEqual(reports, [
 			{ message: 'the run setting "compaction" is set twice', plugins: ["compaction", "policies"] },
 		]);
 	});
 
-	it("gives Durable's defaults without a contribution", () => {
-		assert.deepEqual(runSettings([], reporting().context), {});
+	it("gives p4's queue modes and Durable's other defaults without a contribution; a plugin's own wins", () => {
+		assert.deepEqual(runSettings([], reporting().context), { steeringMode: "all", followUpMode: "all" });
+		const own = runSettings([entry<RunSettings>("queues", { steeringMode: "one-at-a-time" })], reporting().context);
+		assert.deepEqual(own, { steeringMode: "one-at-a-time", followUpMode: "all" });
 	});
 });
 

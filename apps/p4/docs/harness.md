@@ -386,7 +386,9 @@ plugin asks people and delivers the answer (Durable's `harness.signal()` with th
 
 Hooks in every conversation come from an always-installed extension: `self.contribute(HarnessPlugins,
 [defineExtension({ name, hooks, tools })])`. Its tools follow the same install rules. `HarnessSettings` gives Durable's
-run settings (`retry`, `compaction`, ...): each top-level field has one owner, a second is reported.
+run settings (`retry`, `compaction`, ...): each top-level field has one owner, a second is reported. A field no plugin
+sets is p4's where it has one: `steeringMode` and `followUpMode` are `"all"` (queued steers join the run's next step
+together, queued follow-ups one next run: two subagents' reports are read in one turn), else Durable's default.
 
 ### Code mode
 
