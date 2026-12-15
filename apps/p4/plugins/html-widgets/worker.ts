@@ -105,17 +105,21 @@ const INSTRUCTIONS = [
 	"Its state (`pi.state` in its script) is one JSON object per widget, kept on the server across its versions and shared " +
 		"live between everyone who has it open and you (at most 1 MiB). Draw from `pi.state.watch((state, { pending }) => " +
 		"draw(state))` (called at once and after every change: yours, other people's, the agent's) and change it through " +
-		"`await pi.state.change((draft) => { draft.done ??= {}; draft.done[id] = true; })` (mutate the draft; shown at " +
-		"once, kept on top of others' changes until the server applied it, rejected and taken back when refused). " +
-		"`pi.state.value` is the state as shown, `await pi.state.get()` once loaded. Keep collections as objects keyed by " +
-		"id, not arrays changed by index: two people's changes to different keys never collide.",
-	"It starts as `{}`: read with defaults (`const { done = {} } = state`). It is everyone's: keep what one person " +
-		"looks at (a tab, a filter, a scroll position) in plain variables, not in it. It outlives versions: a new " +
-		"version reads what older ones wrote. A checklist, whole:\n" +
+		'`await pi.state.change((draft) => { draft["done:" + id] = true; })` (mutate the draft; shown at once, kept on ' +
+		"top of others' changes until the server applied it, rejected and taken back when refused). `pi.state.value` is " +
+		"the state as shown, `await pi.state.get()` once loaded. Two people's changes to different keys never collide, so " +
+		'keep collections keyed by id, never arrays changed by index: as flat top-level keys (`draft["done:" + id] = ' +
+		'true`), or in an object you make once with change_state right after make (`["s", ["done"], {}]`), which frames ' +
+		"then fill (`draft.done[id] = true`). Never make a shared object inside a change (`draft.done ??= {}`): two " +
+		"frames doing it at once each set the whole object, and one's entry is lost.",
+	'It starts as `{}`, until you or a frame change it: read every key with a default (`state["done:" + id] === true`). ' +
+		"It is everyone's: keep what one person looks at (a tab, a filter, a scroll position) in plain variables, not in " +
+		"it. It outlives versions: a new version reads what older ones wrote. A checklist, whole:\n" +
 		"```js\n" +
-		"pi.state.watch(({ done = {} }) => { for (const box of boxes) box.checked = done[box.dataset.id] === true; });\n" +
+		'const key = (box) => "done:" + box.dataset.id;\n' +
+		"pi.state.watch((state) => { for (const box of boxes) box.checked = state[key(box)] === true; });\n" +
 		"for (const box of boxes) box.onchange = () => pi.state.change((d) => {\n" +
-		"  d.done ??= {}; if (box.checked) d.done[box.dataset.id] = true; else delete d.done[box.dataset.id];\n" +
+		"  if (box.checked) d[key(box)] = true; else delete d[key(box)];\n" +
 		"});\n" +
 		"```",
 	"Who has it open now (`pi.presence`): `pi.presence.watch((people) => …)` gets everyone with it open (each " +
@@ -130,7 +134,8 @@ const INSTRUCTIONS = [
 	`Make one with make, then show it to the people viewing the session beside the transcript with ${OPEN}.`,
 	"Change it with edit (exact replacements in the newest version, each old text occurring exactly once), or write when " +
 		"most of it changes. Every version is kept; read reads one. state reads its state; change_state changes it (Chord " +
-		'Delta\'s ops: `["s", ["done", "a1"], true]` sets, `["d", ["done", "a1"]]` deletes, paths from the state\'s root).',
+		'Delta\'s ops, paths from the state\'s root: `["s", ["done:a1"], true]` sets, `["d", ["done:a1"]]` deletes, ' +
+		'`["s", ["done"], {}]` makes an object the widget\'s frames fill).',
 	"Who has a widget open now: frames, one row per open frame (the same person in two browsers is two rows). run runs " +
 		"JavaScript in one of those frames, as the body of an async function, and answers what it returns (as JSON) or " +
 		"throws: read what the person sees or typed, click, scroll, change the widget on their screen only. A frame asleep " +
@@ -250,9 +255,10 @@ function changeState() {
 		name: "change-state",
 		description:
 			`Changes the state of a widget (${WIDGET_FROM}) in one step, all or none; every open frame shows it at once. ` +
-			'`ops`: Chord Delta\'s ops, paths from the state\'s root: `["s", ["done", "a1"], true]` sets a value, ' +
-			'`["d", ["done", "a1"]]` deletes one, `["p", ["items"], 2, 1, []]` splices an array (at, remove, items). ' +
-			"Answers `{ revision }`, the revision that holds it.",
+			'`ops`: Chord Delta\'s ops, paths from the state\'s root: `["s", ["done:a1"], true]` sets a value, ' +
+			'`["d", ["done:a1"]]` deletes one, `["s", ["done"], {}]` makes an object (make one right after make, before ' +
+			'frames fill it: a path into one that isn\'t there is refused), `["p", ["items"], 2, 1, []]` splices an array ' +
+			"(at, remove, items). Answers `{ revision }`, the revision that holds it.",
 		parameters: obj({ widget: WidgetId, ops: StateOps }),
 		structuredOutputSchema: obj({ revision: int({ min: 1 }) }),
 		execute: async ({ widget, ops }, _api, context) =>

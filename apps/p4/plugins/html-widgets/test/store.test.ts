@@ -4,7 +4,8 @@
 // in one step, all or none, each change one revision more; a whole replacement (`r`), an unsafe path and an unknown verb
 // refused (Delta's validator), and an op whose path leads to nothing, with nothing written; at most 1 MiB of JSON, by
 // its UTF-8 bytes, also for two changes landing together; array splices and permutations (150,000 items in one splice),
-// text appended and cut; `clear` retires it; it outlives a new version and a reopened store.
+// text appended and cut; `clear` retires it; it outlives a new version and a reopened store. Two fresh frames
+// (`state-bridge.ts`) ticking different boxes as the agents' instructions teach keep both ticks.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -33,6 +34,7 @@ import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server"
 import { ids, refused } from "@earendil-works/p4/v1/testing";
 import { STATE_BYTES_MAX, STATE_OPS_MAX, WidgetId, WidgetKind } from "../contract.ts";
 import { htmlWidgetsPlugin } from "../plugin.ts";
+import { stateBridge, type WidgetStateApi } from "../state-bridge.ts";
 import { ErrorsV1, serveStore, WidgetsStore } from "../store.ts";
 
 /** Version 1's store: an object of the store's own name, so its table is the same one. */
@@ -279,6 +281,66 @@ describe("a widget's state", () => {
 		});
 	});
 });
+
+// Astra, review round 3: the instructions' `draft.done ??= {}` records a set of the whole object, so two fresh frames
+// ticking at once each overwrote the other's tick.
+describe("two fresh frames ticking different boxes", () => {
+	it("keep both with flat keys, and with an object the agent made first", async () => {
+		await withStore(async (store) => {
+			// Flat keys on a fresh widget.
+			const flat = await ticked(store, (box) => (draft) => {
+				draft[`done:${box}`] = true;
+			});
+			assert.deepEqual(flat, { "done:a1": true, "done:a2": true });
+			await store.clear({ widget: WIDGET }, context);
+			// The agent's `change-state` makes the object right after the widget; the frames fill it.
+			await store.changeState({ widget: WIDGET, ops: [["s", ["done"], {}]] }, context);
+			const filled = await ticked(store, (box) => (draft) => {
+				(draft.done as Record<string, boolean>)[box] = true;
+			});
+			assert.deepEqual(filled, { done: { a1: true, a2: true } });
+		});
+	});
+});
+
+/** One frame's `pi.state` on a stand-in channel to the store: what it posted, and a way to post to it as the view does. */
+type Frame = {
+	readonly api: WidgetStateApi;
+	readonly posted: { readonly id: string; readonly ops: unknown[] }[];
+	readonly push: (message: Record<string, unknown>) => void;
+};
+
+/**
+ * The state after two frames, each given the store's state as it is now, change it at once with `tick` of their box
+ * (`a1`, `a2`), their changes then applied in turn, as the view relays them; each frame told the revision.
+ */
+async function ticked(
+	store: Reference<typeof WidgetsStore>,
+	tick: (box: string) => Parameters<WidgetStateApi["change"]>[0],
+): Promise<Record<string, unknown> | undefined> {
+	const now = (await stateOf(store)) ?? { value: {}, revision: 0 };
+	const frames = ["a1", "a2"].map((): Frame => {
+		const posted: Frame["posted"] = [];
+		let heard: (message: Record<string, unknown>) => void = () => {};
+		const api = stateBridge({
+			post: (message) => posted.push(message as Frame["posted"][number]),
+			listen: (listener) => {
+				heard = listener;
+			},
+		});
+		return { api, posted, push: (message) => heard(message) };
+	});
+	for (const frame of frames) frame.push({ kind: "state", ...now });
+	const changes = frames.map((frame, at) => frame.api.change(tick(at === 0 ? "a1" : "a2")));
+	for (const frame of frames) {
+		for (const { id, ops } of frame.posted.splice(0)) {
+			const { revision } = await store.changeState({ widget: WIDGET, ops }, context);
+			frame.push({ kind: "changed", id, ok: true, revision });
+		}
+	}
+	await Promise.all(changes);
+	return (await stateOf(store))?.value;
+}
 
 /** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
 async function on(facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>): Promise<void> {

@@ -5269,7 +5269,7 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
 
   ```js
   pi.state.watch((state, { pending }) => draw(state)); // at once and after every change: anyone's, the agents'
-  await pi.state.change((draft) => { (draft.done ??= {})[id] = true; }); // a Delta draft, drawn before it returns
+  await pi.state.change((draft) => { draft[`done:${id}`] = true; }); // a Delta draft, drawn before it returns
   pi.state.value; await pi.state.get();
   ```
 
@@ -5278,8 +5278,12 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   refused (the promise rejects). `pi.state`'s module (`state-bridge.ts`: Chord Delta's `track`, 40 KB) comes with the
   plugin's web bundle: the view posts its code into the frame once the bridge listens (the frame's opaque origin makes a
   script from the Pi's route another site's request, which Chord serves no bytes), and the inline bridge queues what
-  the widget asks of `pi.state` until then. Two people changing one key: the last change wins; collections are objects
-  keyed by id, not arrays changed by index. The agents' `state` and `change-state` tools read and change it.
+  the widget asks of `pi.state` until then. Two people changing one key: the last change wins. Collections are keyed
+  by id, never arrays changed by index, and never made inside a change: flat top-level keys (`draft["done:" + id]`), or
+  an object the agent makes once with `change-state` right after the widget (`["s", ["done"], {}]`) that frames fill
+  (`draft.done[id] = true`). A change that makes a shared object (`draft.done ??= {}`) records a set of the whole
+  object, so two frames making it at once each overwrite the other's entry. The agents' `state` and `change-state`
+  tools read and change it; the instructions teach this.
 - **Presence (`pi.presence`):** who has the widget open now, for its readers (`present`: the listed frames, each with
   the live value it set last) and in its frames: `pi.presence.watch((people) => …)` (each `{ frame, name, person, me,
   since, visible, value }`, `me` this frame, `visible` whether it is in front: a kept pane behind another is open but
