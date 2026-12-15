@@ -140,15 +140,13 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   any principal, `t.errors` holds what the host reported, `t.close(ctx)`. With `cache` (a `FacetCache`) the facet is
   taken from it while a kept one fits.
 - `FacetCache` (`facet-cache.ts`, a test harness's; decision "A facet build cache for test harnesses"): `new
-  FacetCache({ dir })` over the test run's own directory, `facet(plugin, kind, options, build, ctx)` gives the facet
-  `build()` (its `buildFacet`) makes: a facet one of the run's processes built and kept, when the record production's
-  watcher compares holds at the plugin's place now (every input's bytes, the listing of every directory outside the
-  folder a copied file lies in, the folder's files) and the key matches (the kind, the build options, the plugin
-  relative to its root, the linked repositories, Node's and esbuild's versions); else `build()`'s, kept when its build
-  went through no link, bundled no package and saw no listing change while it ran. A facet built in a root sharing no
-  directory with the API's files is taken for the same plugin in another root, its paths moved there, when every path
-  its source maps name relative to the folder stays the same. Each call gets its own object. Passed to `createPlugins`
-  and `testPlugin` as `cache`; production passes none.
+  FacetCache({ dir, under })` over the test run's own directory and the directories the run never changes (a
+  checkout), `facet(plugin, kind, options, ctx)` gives the facet `buildFacet` makes: for a plugin whose root, folder,
+  repository, linked repositories and API files lie in `under`, a facet one of the run's processes built and kept, when
+  its key matches (the kind, the build options, the plugin's record, Node's and esbuild's versions) and every file it
+  read is still that regular file, through no link, with the same bytes; else a new build, kept unless it failed, went
+  through a link or bundled a package. A plugin elsewhere (a test's copy) is built every time. Each call gets its own
+  object. Passed to `createPlugins` and `testPlugin` as `cache`; production passes none.
 - `createPluginRuntime()` (`runtime.ts`, slice 10 D11): loads and reloads hosts with shipped scripts, never builds.
   Per host it keeps each plugin's loaded facet; `load(host, { kind, core, scripts, modules }, ctx)` evaluates the
   complete set `scripts` (`PluginScript`: `{ plugin, built }`, plain data) with `modules` (the host packages, this

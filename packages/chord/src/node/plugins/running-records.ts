@@ -292,7 +292,7 @@ export class RunningRecords {
  * The directories a listing of which a build's resolution depends on: each copied file's, and an index's parent (none
  * in `node_modules` or `.git`).
  */
-export function directoriesOf(copied: readonly string[]): Set<string> {
+function directoriesOf(copied: readonly string[]): Set<string> {
 	const dirs = new Set<string>();
 	for (const file of copied) {
 		dirs.add(dirname(file));

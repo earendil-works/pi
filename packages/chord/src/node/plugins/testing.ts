@@ -109,9 +109,10 @@ export async function testPlugin<P extends Principal = Principal>(
 		plugins: plugin.plugins,
 		...(options.api === undefined ? {} : { api: options.api }),
 	};
-	const build = () => buildFacet(plugin.found, kind, buildOptions, context);
 	const { cache } = options;
-	const built = await (cache === undefined ? build() : cache.facet(plugin.found, kind, buildOptions, build, context));
+	const built = await (cache === undefined
+		? buildFacet(plugin.found, kind, buildOptions, context)
+		: cache.facet(plugin.found, kind, buildOptions, context));
 	if (built.kind === "failed") {
 		throw new Error(`testPlugin: "${plugin.found.name}" failed to build:\n${built.errors.join("\n")}`);
 	}
