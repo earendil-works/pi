@@ -4,9 +4,10 @@
 // text (`@Card`, not `Card`); on a desktop a sent chip drags as its mention, its address the text for other targets,
 // and the chips' one tooltip says what a hovered chip names. In the composer, phone and desktop in both schemes, a
 // person's or an agent's chip, short (`pi`) or long, shows its whole label and fills its place in the field, no gap
-// after it, and still does once sent. On page stand-ins (`mention-chip.stand-ins.test.tsx`): a chip that opens what it
-// names is a button named by the said words and what it is, and a mention typed after `> ` is drawn as its chip in the
-// quote (ERNDL-1768).
+// after it, and still does once sent. On a desktop, as Chromium's accessibility tree names them, a sent person's chip
+// is named by its words, then what it is, and a thing's by its label and what it is. On page stand-ins
+// (`mention-chip.stand-ins.test.tsx`): the generic chip's name, what a person's chip is no part of the message's text,
+// and a mention typed after `> ` drawn as its chip in the quote (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -58,6 +59,18 @@ const shownWhole = (w: MentionsWorld, selector: string) =>
 		}
 		return { whole: cut.length === 0, cut: cut.join("; ") };
 	})()`);
+
+/** The accessible names of the page's links, as Chromium's accessibility tree has them. */
+async function linkNames(w: MentionsWorld): Promise<readonly (string | undefined)[]> {
+	// DevTools' answer, its shape as the protocol documents it.
+	const tree = (await w.world.page.browser.call("Accessibility.getFullAXTree")) as {
+		readonly nodes: readonly {
+			readonly role?: { readonly value: string };
+			readonly name?: { readonly value: string };
+		}[];
+	};
+	return tree.nodes.filter((node) => node.role?.value === "link").map((node) => node.name?.value);
+}
 
 describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 	for (const look of MENTION_LOOKS) {
@@ -135,6 +148,16 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 						[{ type: "p4-test-mention-kind.card", label: "Card" }],
 					);
 					assert.equal(dragged.text, dragged.href, "the chip's address");
+				});
+
+			if (!look.viewport.phone)
+				it("is named by its words, then what it is, as a screen reader hears it", async () => {
+					await sendBoth(w);
+					// A person's chip (the party type's own): what it is is generated text, which Chromium sets off with a
+					// space, a box of its own. The generic chip's name is set whole.
+					const names = (await linkNames(w)).map((name) => name?.replaceAll(" ,", ","));
+					assert.ok(names.includes("@Leo, person"), JSON.stringify(names));
+					assert.ok(names.includes("@Card, Cards"), JSON.stringify(names));
 				});
 
 			if (!look.viewport.phone)

@@ -142,7 +142,8 @@ function Known(
 	const warning = notice === undefined ? undefined : t(notice);
 	// Named by what shows, first (WCAG 2.5.3, "Label in Name"): the generic chip shows its label, so its name is set
 	// whole; a type's own chip shows words of its own (a file's place and name), which name it with what it adds to be
-	// heard (a file's path), what it is said after them, unseen.
+	// heard (a file's path), what it is said after them: generated text (`data-mention-after`), so the type's word is
+	// no part of the message's text.
 	const name =
 		Own !== undefined
 			? undefined
@@ -150,28 +151,29 @@ function Known(
 				? t("mentionOpens", label, what)
 				: t("mentionOpensWarned", label, what, warning);
 	const after =
-		Own === undefined ? null : (
-			<span className={styles.after}>
-				{warning === undefined ? t("mentionOpensAfter", what) : t("mentionOpensAfterWarned", what, warning)}
-			</span>
-		);
+		Own === undefined
+			? undefined
+			: warning === undefined
+				? t("mentionOpensAfter", what)
+				: t("mentionOpensAfterWarned", what, warning);
 	if (at.kind === "target")
 		return (
 			<a
 				aria-label={name}
 				className={styles.open}
+				data-mention-after={after}
 				data-mention-open={entry.type.name}
 				href={links.href(at.target, at.to)}
 				onDragStart={drag}
 			>
 				{drawn}
-				{after}
 			</a>
 		);
 	return (
 		<button
 			aria-label={name}
 			className={styles.open}
+			data-mention-after={after}
 			data-mention-open={entry.type.name}
 			draggable
 			onClick={() => side !== undefined && at.show(side)}
@@ -179,7 +181,6 @@ function Known(
 			type="button"
 		>
 			{drawn}
-			{after}
 		</button>
 	);
 }
