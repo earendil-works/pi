@@ -35,6 +35,7 @@ import {
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useLayoutEffect, useState } from "react";
 import { GroupViews, PersonViews } from "../../src/things/views.ts";
 
 const pi = ids.workspace("pi");
@@ -90,6 +91,24 @@ function Page() {
 	return <PageView current page={usePageView()} />;
 }
 
+/** Sets the tick `Ticker` draws. */
+let tick: (n: number) => void = () => {};
+
+/** Draws its tick: a case waits for it to know the page committed what was queued before the tick. */
+function Ticker() {
+	const [n, setN] = useState(0);
+	useLayoutEffect(() => {
+		tick = setN;
+	}, []);
+	return <p>{`tick ${n}`}</p>;
+}
+
+/** Commits tick `n` and waits for it: what was queued before it (a state change in an effect) is committed too. */
+async function ticked(page: PageStandIns, n: number): Promise<void> {
+	tick(n);
+	await page.screen.findByText(`tick ${n}`);
+}
+
 /** A page at `address` over Pi with `team` (two places in it) and the probe's views; see `pageStandIns`'s. */
 function open(address: string): Promise<PageStandIns> {
 	return pageStandIns(
@@ -139,7 +158,12 @@ describe("a workspace's view", () => {
 	// Astra and Opus, milestone 2: the view's read set came a wave after the workspace's hold.
 	it("holds what an address's view reads with the workspace's first hold: no follow after it, no page render for a change of it", async () => {
 		page = await open(`/w/${pi}/${team}?view=${CHILDREN_VIEW}`);
-		page.render(<Page />);
+		page.render(
+			<>
+				<Page />
+				<Ticker />
+			</>,
+		);
 		await waitFor(() => assert.equal(document.querySelector("[data-children]")?.textContent, "Alpha,Beta"));
 		const holds = page.frames
 			.holds()
@@ -148,12 +172,14 @@ describe("a workspace's view", () => {
 		const follows = page.frames.sent().filter((frame) => frame.kind === "follow" && frame.id === holds[0]!.id);
 		assert.equal(follows.length, 0, "its children came with the hold");
 		// The page host's hold carries the view's read set but watches none of it: a new child renders the view alone. The
-		// page's own holds settle after the view draws (each take's lease is a render of its holder after the commit), so
-		// the case waits until a poll finds the page decided (`Page`) and bound (`PageHostBinding`) without a render.
-		await waitFor(() => {
-			const settled = page!.rendered("Page").length + page!.rendered("PageHostBinding").length === 0;
-			assert.ok(settled, "the page renders no more");
-		});
+		// page's own holds settle after the view draws (each take's lease is a render of its holder, queued by the commit's
+		// effects), so the case ticks until a tick's commit, which commits what was queued before it, renders neither the
+		// page's decision (`Page`) nor its binding (`PageHostBinding`). A poll alone may run between a commit and the lease
+		// renders its effects queued (a DOM change runs `waitFor`'s check at once).
+		for (let n = 1; ; n++) {
+			await ticked(page, n);
+			if (page.rendered("Page").length + page.rendered("PageHostBinding").length === 0) break;
+		}
 		page.behavior.addChild(team, {
 			workspace: ids.workspace("c"),
 			kind: ids.kind("pi.things.workspace"),
