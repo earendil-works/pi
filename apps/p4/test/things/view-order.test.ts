@@ -1,7 +1,7 @@
 // The view order (`view-order.ts`), which decides when no app draws: a workspace at the page level takes each step over
 // the ones after it (the address's view, Opens with, its kind's own views, the all-workspace views offered on its kind,
 // those offered on every kind, Settings); an asked id counts only where it is offered (a view offered on other kinds
-// is not); inside a host a view that never nests is skipped at every step. A thing: asked, Opens with, its kind's
+// is not, also where the kind names it among its own); inside a host a view that never nests is skipped at every step. A thing: asked, Opens with, its kind's
 // first, Settings. A person or group: asked, the first, else none. The view choices (Opens
 // with's list): each id once, in the order's order.
 
@@ -16,6 +16,7 @@ import {
 	orderParty,
 	orderThing,
 	orderWorkspace,
+	ownViews,
 	type WorkspaceFacts,
 	workspaceChoices,
 } from "../../src/things/view-order.ts";
@@ -90,6 +91,22 @@ describe("the order of a workspace at the page level", () => {
 	it("skips an asked id not offered here: not installed, or offered on other kinds only", () => {
 		assert.equal(picked(orderWorkspace(facts({ asked: "gone.view", opensWith: "gone.too" }), "page")), "test.own");
 		assert.equal(picked(orderWorkspace(facts({ asked: "test.elsewhere" }), "page")), "test.own");
+	});
+});
+
+describe("a workspace kind's own views", () => {
+	it("keep its own and the all-workspace views it names that are offered on it, never one narrowed to other kinds", () => {
+		const wide = wideOf([WIDE, FOR_KIND, ELSEWHERE, workspaceEntry("test.none", [])]);
+		const named = ["test.wide", "test.for-kind", "test.elsewhere", "test.none", "test.gone"].map((id) => ({
+			kind: "named" as const,
+			id: ids.view(id),
+		}));
+		const own = ownViews([{ kind: "own", entry: OWN }, ...named], wide.byId, ids.kind("test.kind"));
+		assert.deepEqual(
+			own.map(({ id }) => id),
+			["test.own", "test.wide", "test.for-kind"],
+			"a view with `kinds` is offered on those kinds only, whoever names it",
+		);
 	});
 });
 

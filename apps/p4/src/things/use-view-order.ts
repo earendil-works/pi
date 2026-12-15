@@ -10,7 +10,6 @@ import { type NotReady, useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
 import {
 	type HostedThingProps,
-	type OwnView,
 	type ThingPage,
 	ThingPages,
 	useWorkspace,
@@ -23,6 +22,7 @@ import {
 	orderParty,
 	orderThing,
 	orderWorkspace,
+	ownViews,
 	type ThingFacts,
 	thingChoices,
 	type Where,
@@ -213,7 +213,7 @@ function factsOf(
 		case "workspace": {
 			if (refused !== undefined) return refused;
 			if (info === undefined || workspacePages === undefined || wide === undefined) return LOADING;
-			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide.byId);
+			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide.byId, info.kind);
 			return {
 				kind: "workspace",
 				facts: {
@@ -271,7 +271,7 @@ export function liveShown(shown: Shown, views: ViewRegistries): Shown | undefine
 		case "workspace": {
 			const { workspacePages, wide } = views;
 			if (workspacePages === undefined || wide === undefined) return "loading";
-			const own = ownViews(workspacePages.get(shown.of)?.value.views ?? [], wide.byId);
+			const own = ownViews(workspacePages.get(shown.of)?.value.views ?? [], wide.byId, shown.of);
 			const facts = { asked: undefined, opensWith: null, kind: shown.of, wide, own };
 			const entry = workspaceChoices(facts, "page").find((each) => each.id === id);
 			return entry === shown.entry ? shown : entry && { kind: "workspace", of: shown.of, entry };
@@ -386,18 +386,6 @@ export function useAskedThingHold(asked: string | undefined): AskedThingHold | u
 		return index;
 	}, [thingPages]);
 	return asked === undefined ? undefined : byView.get(asked);
-}
-
-/** A workspace kind's own views as entries: its own, and each all-workspace view it names that is registered. */
-function ownViews(
-	views: readonly OwnView[],
-	wide: ReadonlyMap<string, { readonly value: WorkspaceEntry }>,
-): readonly WorkspaceEntry[] {
-	return views.flatMap((view) => {
-		if (view.kind === "own") return [view.entry];
-		const named = wide.get(view.id)?.value;
-		return named === undefined ? [] : [named];
-	});
 }
 
 /** A view entry as a view choice. */

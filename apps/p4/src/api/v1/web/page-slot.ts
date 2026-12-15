@@ -14,12 +14,13 @@
 // `evict: "last"` ones (the person's own words: a draft) only once no other is left; the record says which, so a page
 // that never declared the slot evicts it right too. If the value never fits, the evicted are written back and it stays
 // in page state alone. Records are scanned only on a quota failure. The person (`Me`) answers after the first paint:
-// a part met before then reads its record once it does. What waits for the person is the live parts themselves (data:
-// a part's value, whether the page set or removed it, the eviction its last set asked), never a declaration or its
-// `parse`, nor a part a newer version retired: a part's record is read through the declaration whose handle reads it
-// next, so a retired or removed plugin's code and values are never kept by a wait for a person who may never be
-// known. Once the person is known every waiting part is ready (written, removed, or its record left to read) before
-// any reader is told. Browser only, exported from `/v1/web`.
+// a part met before then reads its record once it does. What waits for the person is the names' live parts (data: a
+// part's value, whether the page set or removed it, the eviction its last set asked), so the last live version's
+// queued values stay and are written once the person is known, even with its plugin removed meanwhile. What goes is a
+// declaration's `parse` (a part's record is read through the declaration whose handle reads it next) and the parts of
+// a version a newer stored version replaced. Once the person is known every waiting part is ready (its remove done,
+// then its set written, else its record left to read, in use for those writes' evictions) before any reader is told.
+// Browser only, exported from `/v1/web`.
 
 import { useHost } from "@earendil-works/chord/react";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
@@ -216,6 +217,8 @@ export class Slots {
 	#person: PersonId | null | undefined;
 	/** Whether the page's `Me` is followed (from the first stored part met, until the person is known). */
 	#following = false;
+	/** The records the page opens as the person becomes known, by storage name, while `#known` writes its sets. */
+	#opening: ReadonlyMap<string, Part<SlotValue>> | undefined;
 
 	constructor(host: HoldingHost, storage: SlotStorageArea | undefined, now: () => number) {
 		this.#host = host;
@@ -261,7 +264,8 @@ export class Slots {
 				if (kept.record === "unread") kept.record = "met";
 				// Stored before the readers are told: a write one of them makes then is the one that stays.
 				const saved = stored === undefined || this.#write(slot.name, part, stored, value);
-				state.set(value);
+				// Readers told of this change need no telling of the record met with the person.
+				if (state.set(value)) kept.toldPending = false;
 				return saved;
 			},
 			remove: () => {
@@ -269,7 +273,7 @@ export class Slots {
 				kept.touched = "removed";
 				if (kept.record === "unread") kept.record = "met";
 				if (stored !== undefined) this.#remove(slot.name, part);
-				state.set(slot.initial);
+				if (state.set(slot.initial)) kept.toldPending = false;
 			},
 		};
 		byPart.set(part, handle as unknown as SlotHandle<never>);
@@ -307,6 +311,8 @@ export class Slots {
 			retired: false,
 			record: stored === undefined ? "met" : this.#metRecord(),
 			evict: stored?.evict,
+			evicted: undefined,
+			toldPending: false,
 		};
 		named.parts.set(part, made);
 		return made;
@@ -329,21 +335,24 @@ export class Slots {
 	/**
 	 * Reads `name`'s record at `part` into `made`'s page state through `stored` (its declaration's, the one reading the
 	 * part now), once, telling no one: whoever reads the part reads it through this, so none saw what it replaces. A
-	 * record of another version, or one `stored` refuses, leaves `initial`; so does a `parse` that retired the part or
-	 * set or removed it itself (plugin code run here).
+	 * record a full storage evicted while it waited to be read is read as it was and stays evicted. A record of another
+	 * version, or one `stored` refuses, leaves `initial`; so does a `parse` that retired the part or set or removed it
+	 * itself (plugin code run here).
 	 */
 	#readRecord(name: string, part: string, stored: SlotStorage<StoredSlotValue>, made: Part<SlotValue>): void {
 		made.record = "met";
+		const { evicted } = made;
+		made.evicted = undefined;
 		const person = this.#person;
 		if (person === null || person === undefined) return;
-		const record = this.#stored(recordName(person, name, part));
+		const record = evicted ?? this.#stored(recordName(person, name, part));
 		if (record === undefined || record.version !== stored.version) return;
 		// A value refused (another version's shape written under this one, any page's write) starts at `initial`.
 		const value = parsedBy(stored, record.value);
 		if (value === undefined || made.retired || made.touched !== "no") return;
 		// Its use refreshed (`lastUse`, which eviction orders by): a write of the record it read, the same in a render
-		// React replays.
-		this.#write(name, part, stored, value);
+		// React replays; never of one evicted.
+		if (evicted === undefined) this.#write(name, part, stored, value);
 		made.kept.adopt(value);
 	}
 
@@ -382,25 +391,28 @@ export class Slots {
 	}
 
 	/**
-	 * The person is known (`null`: no person): every live part waiting for it is met (its set written, its remove done,
-	 * else its record left to read at its next read), and only then are the untouched ones' readers told to read again,
-	 * so a reader acting on another part finds that one ready too. Parts a newer version retired are none of the
-	 * names' any more: nothing of them is kept for this.
+	 * The person is known (`null`: no person): every live part waiting for it is met, and only then are the untouched
+	 * ones' readers told to read again, so a reader acting on another part finds that one ready too. The removes the page
+	 * made go first, then its sets are written; an untouched part's record is left to read at its next read, and is in
+	 * use now for those writes' evictions (the most recent of its class), so a set evicts no record the page is opening
+	 * before others; one it must evict anyway is kept for that read (`#fits`). A reader already told of a change by a
+	 * set meanwhile is not told again, nor one of a part retired meanwhile. Parts a newer version retired are none of
+	 * the names' any more: nothing of them is kept for this.
 	 */
 	#known(person: PersonId | null): void {
 		if (this.#person !== undefined) return;
 		this.#person = person;
 		this.#following = false;
-		const told: Part<SlotValue>[] = [];
+		const sets: (readonly [string, string, RecordKind, Part<SlotValue>])[] = [];
+		const opening = new Map<string, Part<SlotValue>>();
 		for (const [name, named] of this.#names) {
 			for (const [part, made] of named.parts) {
 				if (made.record !== "waiting") continue;
 				made.record = "met";
-				// A waiting part is a stored one's: its name's version is set.
-				const kind = { version: named.version!, evict: made.evict };
 				switch (made.touched) {
 					case "set":
-						this.#write(name, part, kind, made.kept.read());
+						// A waiting part is a stored one's: its name's version is set.
+						sets.push([name, part, { version: named.version!, evict: made.evict }, made]);
 						break;
 					case "removed":
 						this.#remove(name, part);
@@ -408,11 +420,19 @@ export class Slots {
 					case "no":
 						if (person === null) break;
 						made.record = "unread";
-						told.push(made);
+						made.toldPending = true;
+						opening.set(recordName(person, name, part), made);
 				}
 			}
 		}
-		for (const made of told) made.kept.tell();
+		this.#opening = opening;
+		for (const [name, part, kind, made] of sets) this.#write(name, part, kind, made.kept.read());
+		this.#opening = undefined;
+		for (const made of opening.values()) {
+			if (made.retired || !made.toldPending) continue;
+			made.toldPending = false;
+			made.kept.tell();
+		}
 	}
 
 	/** Removes `name`'s record at `part`, once the person is known. */
@@ -428,7 +448,7 @@ export class Slots {
 
 	/**
 	 * Writes `value` as `name`'s record at `part`, its latest use (see the file's head); answers whether storage kept
-	 * it. Before the person is known it is written once they are (`#meet`): queued, unless storage is known absent.
+	 * it. Before the person is known it is written once they are (`#known`): queued, unless storage is known absent.
 	 */
 	#write(name: string, part: string, kind: RecordKind, value: unknown): boolean {
 		const person = this.#person;
@@ -452,7 +472,13 @@ export class Slots {
 			if (old === null) continue;
 			storage.removeItem(victim);
 			evicted.push([victim, old]);
-			if (tryWrite(storage, record, text) === "written") return true;
+			if (tryWrite(storage, record, text) !== "written") continue;
+			// A record the page is opening, evicted: kept for the read that opens it.
+			for (const [name, kept] of evicted) {
+				const opened = this.#opening?.get(name);
+				if (opened !== undefined) opened.evicted = recordOf(kept);
+			}
+			return true;
 		}
 		for (const [victim, old] of evicted) tryWrite(storage, victim, old);
 		return false;
@@ -460,7 +486,8 @@ export class Slots {
 
 	/**
 	 * `person`'s stored records but `except`, in the order a full storage evicts them: least recently used first, those
-	 * stored with `evict: "last"` after every other (a scan: only on a quota failure).
+	 * stored with `evict: "last"` after every other, a record the page is opening (`#known`) as used now (a scan: only
+	 * on a quota failure).
 	 */
 	#evictionOrder(person: PersonId, except: string): readonly string[] {
 		const storage = this.#storage!;
@@ -470,7 +497,8 @@ export class Slots {
 			const name = storage.key(index);
 			if (name === null || name === except || !name.startsWith(prefix)) continue;
 			const record = this.#stored(name);
-			found.push({ name, last: record?.evict === "last", lastUse: record?.lastUse ?? 0 });
+			const lastUse = this.#opening?.has(name) ? Number.POSITIVE_INFINITY : (record?.lastUse ?? 0);
+			found.push({ name, last: record?.evict === "last", lastUse });
 		}
 		return found.sort((a, b) => Number(a.last) - Number(b.last) || a.lastUse - b.lastUse).map(({ name }) => name);
 	}
@@ -479,15 +507,24 @@ export class Slots {
 	#stored(name: string): SlotRecord | undefined {
 		try {
 			const text = this.#storage?.getItem(name);
-			// Storage holds whatever any page code wrote: a trust boundary.
-			const record: unknown = text === null || text === undefined ? undefined : JSON.parse(text);
-			if (typeof record !== "object" || record === null) return undefined;
-			const { version, lastUse, value, evict } = record as Record<string, unknown>;
-			if (typeof version !== "number" || typeof lastUse !== "number") return undefined;
-			return { version, lastUse, value, evict: evict === "last" ? "last" : undefined };
+			return text === null || text === undefined ? undefined : recordOf(text);
 		} catch {
 			return undefined;
 		}
+	}
+}
+
+/** A record's stored `text` read (`undefined`: unreadable). */
+function recordOf(text: string): SlotRecord | undefined {
+	try {
+		// Storage holds whatever any page code wrote: a trust boundary.
+		const record: unknown = JSON.parse(text);
+		if (typeof record !== "object" || record === null) return undefined;
+		const { version, lastUse, value, evict } = record as Record<string, unknown>;
+		if (typeof version !== "number" || typeof lastUse !== "number") return undefined;
+		return { version, lastUse, value, evict: evict === "last" ? "last" : undefined };
+	} catch {
+		return undefined;
 	}
 }
 
@@ -495,8 +532,10 @@ export class Slots {
  * A slot's part: its kept value, whether the page set or removed it (what meeting its record does then), whether a
  * newer declaration of another version retired it (its handles read their `initial` and write nothing), its record
  * (waiting for the person; unread: read at the part's next read, through the declaration reading it; met: read,
- * replaced by the page's value, or none, a slot not stored or a caller that is no person), and the eviction its
- * record is written with (its last set's declaration's, else its first's).
+ * replaced by the page's value, or none, a slot not stored or a caller that is no person), the eviction its
+ * record is written with (its last set's declaration's, else its first's), its unread record as it was if a full
+ * storage evicted it before its read (`#fits`), and whether its readers are still to be told of the record met with
+ * the person (`#known`).
  */
 type Part<T> = {
 	readonly kept: Kept<T>;
@@ -504,6 +543,8 @@ type Part<T> = {
 	retired: boolean;
 	record: "waiting" | "unread" | "met";
 	evict: "last" | undefined;
+	evicted: SlotRecord | undefined;
+	toldPending: boolean;
 };
 
 /** How a part's record is kept: the slot's stored version and its eviction (data, no `parse`). */
@@ -516,7 +557,15 @@ function erased<T extends SlotValue>(slot: PageSlot<T>): PageSlot<SlotValue> {
 
 /** A retired declaration's part: it holds `initial`, for good. */
 function retiredPart(initial: SlotValue): Part<SlotValue> {
-	return { kept: keptValue(initial), touched: "no", retired: true, record: "met", evict: undefined };
+	return {
+		kept: keptValue(initial),
+		touched: "no",
+		retired: true,
+		record: "met",
+		evict: undefined,
+		evicted: undefined,
+		toldPending: false,
+	};
 }
 
 /**
@@ -537,7 +586,8 @@ function parsedBy<T extends StoredSlotValue>(stored: SlotStorage<T>, value: unkn
 /** A value kept with its subscribers: what a slot's part holds. */
 type Kept<T> = {
 	readonly read: () => T;
-	readonly set: (value: T) => void;
+	/** Sets `value`, telling every subscriber where it changed; answers whether it did. */
+	readonly set: (value: T) => boolean;
 	readonly subscribe: (changed: () => void) => () => void;
 	/** Tells every subscriber to read again (a record to read at the next read). */
 	readonly tell: () => void;
@@ -555,9 +605,10 @@ function keptValue<T>(initial: T): Kept<T> {
 	return {
 		read: () => value,
 		set: (next) => {
-			if (next === value) return;
+			if (next === value) return false;
 			value = next;
 			tell();
+			return true;
 		},
 		tell,
 		adopt: (next) => {

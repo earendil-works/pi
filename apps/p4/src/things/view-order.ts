@@ -2,7 +2,7 @@
 // A pure function of what the hooks gathered (`use-view-order.ts`), so each rule is one test.
 
 import type { KindName, OpensWith, ViewId } from "@earendil-works/p4/v1";
-import type { HostedThingProps } from "./thing-page.ts";
+import type { HostedThingProps, OwnView } from "./thing-page.ts";
 import type { GroupEntry, HostedEntry, PersonEntry, RegisteredWorkspaceViews, WorkspaceEntry } from "./views.ts";
 
 /** Where a view opens: the page itself, or a host resolving by the order (`HostedView`). */
@@ -71,6 +71,22 @@ export function workspaceChoices(facts: WorkspaceFacts, where: Where): readonly 
 }
 
 const NO_ENTRIES: readonly WorkspaceEntry[] = [];
+
+/**
+ * Workspace kind `kind`'s own views as entries: its own, and each all-workspace view it names that is registered and
+ * offered on `kind` (a view with `kinds` is offered on those kinds only, whoever names it).
+ */
+export function ownViews(
+	views: readonly OwnView[],
+	wide: ReadonlyMap<string, { readonly value: WorkspaceEntry }>,
+	kind: KindName,
+): readonly WorkspaceEntry[] {
+	return views.flatMap((view) => {
+		if (view.kind === "own") return [view.entry];
+		const named = wide.get(view.id)?.value;
+		return named === undefined || (named.kinds !== undefined && !named.kinds.includes(kind)) ? [] : [named];
+	});
+}
 
 /** The view a thing opens in (see the file's head). */
 export function orderThing(facts: ThingFacts): Ordered<HostedEntry<HostedThingProps>> {
