@@ -32,10 +32,13 @@ import { MachinesCard } from "./machines-card.tsx";
 import { messages } from "./messages.ts";
 import { homeWeb } from "./web-plugin.ts";
 
-/** Home: the intro on a new Pi's first start, then the welcome, the setup cards while they apply, then the apps. */
+/**
+ * Home: the welcome, the setup cards while they apply, then the apps; the intro in their place once it is decided that
+ * it plays (a new Pi's first start). The launcher never waits for that decision: what decides it may never answer
+ * (providers off or failed, its hold then loading for good), and no signal tells failed from slow.
+ */
 export function HomeAppView(_props: AppProps) {
 	const intro = useIntro();
-	if (intro.kind === "deciding") return null;
 	if (intro.kind === "play") return <RoamIntro onDone={intro.done} />;
 	return <Launcher entering={intro.kind === "played"} />;
 }
@@ -117,8 +120,8 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 const INFO = ["info"] as const;
 
 /**
- * Whether the intro plays: `deciding` while what decides it loads, `play` with its end, `played` once it ended here,
- * `skip` when it is not to.
+ * Whether the intro plays: `deciding` while what decides it loads (the launcher shows meanwhile), `play` with its end,
+ * `played` once it ended here, `skip` when it is not to.
  */
 type Intro =
 	| { readonly kind: "deciding" }

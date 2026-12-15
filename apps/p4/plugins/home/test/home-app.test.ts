@@ -8,7 +8,8 @@
 // opens the coding app picked (`?app=`) and Back returns home; Sign in opens the add dialog over the model provider
 // kinds at Pi; a member present in Pi who may make no model provider there (a Viewer) gets the tiles and a line that
 // the owner signs in, and no owner's action (Sign in) and no Radius card. On a new Pi the Pi Roam intro (`intro.tsx`)
-// plays first, home waiting, a key fading it out; none once a provider is in Pi. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// plays first, home waiting, a key fading it out; none once a provider is in Pi, and none while nothing answers whether
+// one is (the launcher drawn meanwhile). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -51,7 +52,11 @@ async function freshPi(
 	let pi = PI_WORKSPACE;
 	const page = await openPage(
 		{
-			plugins: leaveOut.includes("radius") ? [TEST_MODEL_PROVIDER, RADIUS_ACCESS] : [TEST_MODEL_PROVIDER],
+			// The test model provider's kind is a providers plugin's kind: without that plugin it is left out too.
+			plugins: [
+				...(leaveOut.includes("providers") ? [] : [TEST_MODEL_PROVIDER]),
+				...(leaveOut.includes("radius") ? [RADIUS_ACCESS] : []),
+			],
 			leaveOut,
 			viewport,
 			as: (server, ctx) =>
@@ -116,6 +121,21 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "no intro once set up");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+
+		it(`draws the launcher at once and plays no intro while nothing answers whether a model works: providers left out (${form})`, async () => {
+			// The intro waits on the models a new session is offered; without the providers plugin that hold loads for
+			// good, and home must not wait with it.
+			const { page } = await freshPi(viewport, "owner", ["providers"]);
+			try {
+				const { browser } = page;
+				await page.open("/");
+				await browser.wait(present("[data-home-welcome]"));
+				assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "no intro while undecided");
+				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);
 			}
