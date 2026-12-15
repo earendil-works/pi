@@ -698,8 +698,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the text viewer colors a file in the language its name says",
 		file: "plugins/files/text-viewer.tsx",
-		find: "<NumberedText language={codeLanguage(file.name)} text={text} />",
-		replace: "<NumberedText language={undefined} text={text} />",
+		find: "<NumberedText language={codeLanguage(file.name)} line={line} text={text} />",
+		replace: "<NumberedText language={undefined} line={line} text={text} />",
 		tests: ["plugins/files/test/text-viewer.test.tsx"],
 		// The case's wait on the keywords' color times out: its expression is what the runner prints.
 		fails: "span.style.color.includes(",
