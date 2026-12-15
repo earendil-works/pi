@@ -41,13 +41,10 @@ import {
 } from "./views.ts";
 import type { Workspace, WorkspaceInfo } from "./workspace.ts";
 
-/**
- * A view the order picked for a target, by what it shows: a workspace's, a thing's (each with the kind `of` the target
- * it was offered for: view ids are one target's choices, not unique across kinds), a person's, a group's.
- */
+/** A view the order picked for a target, by what it shows: a workspace's, a thing's, a person's, a group's. */
 export type Shown =
-	| { readonly kind: "workspace"; readonly of: KindName; readonly entry: WorkspaceEntry }
-	| { readonly kind: "thing"; readonly of: KindName; readonly entry: HostedEntry<HostedThingProps> }
+	| { readonly kind: "workspace"; readonly entry: WorkspaceEntry }
+	| { readonly kind: "thing"; readonly entry: HostedEntry<HostedThingProps> }
 	| { readonly kind: "person"; readonly entry: PersonEntry }
 	| { readonly kind: "group"; readonly entry: GroupEntry };
 
@@ -89,14 +86,12 @@ function pickOf(facts: Facts, where: Where): ViewPick {
 		case "workspace": {
 			const ordered = orderWorkspace(facts.facts, where);
 			return ordered.kind === "view"
-				? { kind: "view", shown: { kind: "workspace", of: facts.facts.kind, entry: ordered.entry } }
+				? { kind: "view", shown: { kind: "workspace", entry: ordered.entry } }
 				: ordered;
 		}
 		case "thing": {
 			const ordered = orderThing(facts.facts);
-			return ordered.kind === "view"
-				? { kind: "view", shown: { kind: "thing", of: facts.of, entry: ordered.entry } }
-				: ordered;
+			return ordered.kind === "view" ? { kind: "view", shown: { kind: "thing", entry: ordered.entry } } : ordered;
 		}
 		case "person": {
 			const ordered = orderParty(facts.facts);
@@ -145,7 +140,7 @@ type Facts =
 	/** A thing's bare row (not let in), the reader managing it there (Move, Hide, Share): its Settings face. */
 	| { readonly kind: "bare" }
 	| { readonly kind: "workspace"; readonly facts: WorkspaceFacts }
-	| { readonly kind: "thing"; readonly of: KindName; readonly facts: ThingFacts }
+	| { readonly kind: "thing"; readonly facts: ThingFacts }
 	| {
 			readonly kind: "person";
 			readonly facts: { readonly asked: string | undefined; readonly views: readonly PersonEntry[] };
@@ -180,16 +175,27 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	// The own workspace's hold, where it can't be had: what the order answers for it, word for word.
 	const refused = ownHold.kind === "unavailable" || ownHold.kind === "failed" ? ownHold : undefined;
 	const info = ownHold.kind === "ready" ? ownHold.held.data.info : undefined;
-	const views = useViewRegistries();
+	const workspacePages = useRegistry(WorkspacePages);
+	const wide = useRegistry(WorkspaceViews);
+	const thingPages = useRegistry(ThingPages);
+	const persons = useRegistry(PersonViews);
+	const groups = useRegistry(GroupViews);
 	const kind = owner?.kind;
 	return useMemo(
-		() => factsOf(kind, asked, located, bareRefused, refused, info, views),
-		[kind, asked, located, bareRefused, refused, info, views],
+		() =>
+			factsOf(kind, asked, located, bareRefused, refused, info, {
+				workspacePages,
+				wide,
+				thingPages,
+				persons,
+				groups,
+			}),
+		[kind, asked, located, bareRefused, refused, info, workspacePages, wide, thingPages, persons, groups],
 	);
 }
 
-/** The view registries the order reads (each `undefined` while it loads). */
-export type ViewRegistries = {
+/** The registries the order reads (each `undefined` while it loads). */
+type OrderRegistries = {
 	readonly workspacePages: ReadonlyMap<string, TableItem<WorkspacePage>> | undefined;
 	readonly wide: RegisteredWorkspaceViews | undefined;
 	readonly thingPages: ReadonlyMap<string, TableItem<ThingPage>> | undefined;
@@ -205,7 +211,7 @@ function factsOf(
 	bareRefused: NotReady | undefined,
 	refused: NotReady | undefined,
 	info: WorkspaceInfo | undefined,
-	{ workspacePages, wide, thingPages, persons, groups }: ViewRegistries,
+	{ workspacePages, wide, thingPages, persons, groups }: OrderRegistries,
 ): Facts {
 	switch (kind) {
 		case undefined:
@@ -233,7 +239,7 @@ function factsOf(
 			// A bare row is only a manager's (Move, Hide or Share on it there: the management listing).
 			if (!row.letIn) return bareRefused ?? BARE;
 			if (thingPages === undefined) return LOADING;
-			return { kind: "thing", of: row.kind, facts: thingFactsOf(row, asked, thingPages) };
+			return { kind: "thing", facts: thingFactsOf(row, asked, thingPages) };
 		}
 		case "person":
 			if (located.kind !== "ready") return located;
@@ -243,55 +249,6 @@ function factsOf(
 			if (located.kind !== "ready") return located;
 			if (groups === undefined) return LOADING;
 			return { kind: "group", facts: { asked, views: [...groups.values()].map(({ value }) => value) } };
-	}
-}
-
-/** The view registries, followed live: one object while none changes. */
-export function useViewRegistries(): ViewRegistries {
-	const workspacePages = useRegistry(WorkspacePages);
-	const wide = useRegistry(WorkspaceViews);
-	const thingPages = useRegistry(ThingPages);
-	const persons = useRegistry(PersonViews);
-	const groups = useRegistry(GroupViews);
-	return useMemo(
-		() => ({ workspacePages, wide, thingPages, persons, groups }),
-		[workspacePages, wide, thingPages, persons, groups],
-	);
-}
-
-/**
- * `shown`, a view the page drew, as `views` offer it now to a target like the one it was picked for (its kind's
- * choices on the page, `workspaceChoices` and `thingChoices`; a person's or group's views): itself while its entry is
- * still offered, the entry offered for its id now where it was replaced, `undefined` where its id is offered no more
- * (another kind's view of the same id never stands in), `"loading"` while a registry it needs loads.
- */
-export function liveShown(shown: Shown, views: ViewRegistries): Shown | undefined | "loading" {
-	const id = shown.entry.id;
-	switch (shown.kind) {
-		case "workspace": {
-			const { workspacePages, wide } = views;
-			if (workspacePages === undefined || wide === undefined) return "loading";
-			const own = ownViews(workspacePages.get(shown.of)?.value.views ?? [], wide.byId, shown.of);
-			const facts = { asked: undefined, opensWith: null, kind: shown.of, wide, own };
-			const entry = workspaceChoices(facts, "page").find((each) => each.id === id);
-			return entry === shown.entry ? shown : entry && { kind: "workspace", of: shown.of, entry };
-		}
-		case "thing": {
-			if (views.thingPages === undefined) return "loading";
-			const own = views.thingPages.get(shown.of)?.value.views ?? [];
-			const entry = thingChoices({ asked: undefined, opensWith: null, own }).find((each) => each.id === id);
-			return entry === shown.entry ? shown : entry && { kind: "thing", of: shown.of, entry };
-		}
-		case "person": {
-			if (views.persons === undefined) return "loading";
-			const entry = views.persons.get(id)?.value;
-			return entry === shown.entry ? shown : entry && { kind: "person", entry };
-		}
-		case "group": {
-			if (views.groups === undefined) return "loading";
-			const entry = views.groups.get(id)?.value;
-			return entry === shown.entry ? shown : entry && { kind: "group", entry };
-		}
 	}
 }
 
