@@ -153,7 +153,7 @@ describe("a composer outside a session holding files", () => {
 		const chip = await present('[data-message] [data-chip-kind="upload"][data-upload="pending"]');
 		assert.ok(chip.textContent?.includes("notes.txt"), "its name");
 		assert.equal(chip.querySelector("[data-upload-size]")?.textContent, "10 bytes", "its size");
-		assert.equal(chip.querySelector('[role="progressbar"]'), null, "no bar: nothing uploads");
+		assert.ok(chip.querySelector('[role="progressbar"]') === null, "no bar: nothing uploads");
 		const leftOut = await present("[data-upload-left-out]");
 		assert.match(leftOut.textContent ?? "", /big\.zip is larger than 25 MB/);
 		assert.deepEqual(probe.uploaded, [], "nothing uploaded before a send");
@@ -176,8 +176,8 @@ describe("a composer outside a session holding files", () => {
 		const went = sent[0]!.went!;
 		assert.equal(went[0], "see ");
 		assert.equal(typeof went[1] === "string" ? undefined : went[1]?.label, "notes.txt", "the file as its mention");
-		await waitFor(() => assert.equal(document.querySelector("[data-upload-waiting]"), null, "the wait over"));
-		assert.equal(document.querySelector('[data-message] [data-chip-kind="upload"]'), null, "the field empty");
+		await waitFor(() => assert.ok(document.querySelector("[data-upload-waiting]") === null, "the wait over"));
+		assert.ok(document.querySelector('[data-message] [data-chip-kind="upload"]') === null, "the field empty");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -248,7 +248,7 @@ describe("a composer outside a session holding files", () => {
 		probe.land("cancel.txt");
 		await present('[data-message] [data-upload="pending"]');
 		assert.equal(sent[0]!.went, undefined, "no parts to send once the context ended");
-		assert.equal(document.querySelector("[data-upload-waiting]"), null, "the wait over");
+		assert.ok(document.querySelector("[data-upload-waiting]") === null, "the wait over");
 	});
 
 	it("cancels an attempt the host replaces (its first session gone), the second landing alone", async () => {
@@ -270,7 +270,7 @@ describe("a composer outside a session holding files", () => {
 		await waitFor(() => assert.ok(sent[0]!.went !== undefined, "sent"));
 		// The first try answering late touches nothing.
 		first.land("a.txt");
-		assert.equal(document.querySelector("[data-upload-failed]"), null, "the cancelled attempt is no failure");
+		assert.ok(document.querySelector("[data-upload-failed]") === null, "the cancelled attempt is no failure");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -369,7 +369,7 @@ describe("a composer outside a session holding files", () => {
 		made.resolve();
 		await waitFor(() => assert.equal(outcome, "refused", "an upload asked for after the composer's end is refused"));
 		await waitFor(() => assert.match(field().textContent ?? "", /save this/, "the message back in the field"));
-		assert.equal(document.querySelector("[data-upload-waiting]"), null, "no wait left");
+		assert.ok(document.querySelector("[data-upload-waiting]") === null, "no wait left");
 		assert.deepEqual(probe.uploaded, [], "nothing uploaded");
 		assert.deepEqual(page.errors, []);
 	});
