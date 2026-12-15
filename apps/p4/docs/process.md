@@ -46,7 +46,7 @@ While working, only what the change touches; every command is in [testing.md](te
 
 | When | Run |
 | --- | --- |
-| every commit | the root check (the pre-commit hook runs it: hooks stay on, never `--no-verify`), `cd apps/p4 && npm run check` (it type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the gating tests below, the test files of what you changed |
+| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes p4's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the gating tests below, the test files of what you changed |
 | every commit, the gating tests (fast, no browser) | `node --conditions=source --disable-warning=ExperimentalWarning --test test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
 | a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
