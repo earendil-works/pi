@@ -58,14 +58,13 @@
 		"release:minor": "node scripts/release.mjs minor",
 		"release:major": "node scripts/release.mjs major",
 		"release:fix-links": "node scripts/release-notes.mjs fix-github-releases",
-		"prepare": "husky"
+		"prepare": "git config core.hooksPath .husky"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",
 		"@biomejs/wasm-nodejs": "2.3.5",
 		"@types/node": "22.19.19",
 		"esbuild": "0.28.2",
-		"husky": "9.1.7",
 		"pnpm": "11.15.1",
 		"typescript": "7.1.1-rc",
 		"yaml": "2.9.0"
