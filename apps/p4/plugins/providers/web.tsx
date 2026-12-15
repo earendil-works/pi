@@ -5,13 +5,11 @@ import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4 } from "./contract.ts";
 import { ModelPicker, ModelsRow, PromptCacheSettings } from "./contract.web.ts";
-import { BUILT_IN_PROVIDERS, type BuiltInProvider } from "./kinds.ts";
+import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { modelMentionPage } from "./model-mention-web.ts";
 import { ModelPickerView } from "./model-picker.tsx";
 import {
-	CACHED_SETTINGS_READ,
-	cachedProviderSettings,
 	ModelProviderStatus,
 	ModelsRowView,
 	modelProviderSettings,
@@ -32,25 +30,17 @@ export default defineFacet((_host, self) => {
 	});
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
 		// The kinds are declared from `BUILT_IN_PROVIDERS`, in its order.
-		const provider: BuiltInProvider = BUILT_IN_PROVIDERS[at]!;
+		const { name } = BUILT_IN_PROVIDERS[at]!;
 		const flow = flowOf(Kind);
-		const parts = {
-			title: messages.message("providerText", provider.name),
+		thingPage(self, Kind, {
+			title: messages.message("providerText", name),
 			icon: KeyIcon,
 			views: [],
 			configuration: true,
-			make: { component: signInMake(flow, provider.name) },
+			make: { component: signInMake(flow, name) },
 			status: { component: ModelProviderStatus, read: STATUS_READ },
-		} as const;
-		// A provider whose models have prompt cache tiers also reads and shows its prompt cache settings.
-		if (provider.promptCache === true) {
-			thingPage(self, Kind, {
-				...parts,
-				settings: { component: cachedProviderSettings(flow), read: CACHED_SETTINGS_READ },
-			});
-		} else {
-			thingPage(self, Kind, { ...parts, settings: { component: modelProviderSettings(flow), read: SETTINGS_READ } });
-		}
+			settings: { component: modelProviderSettings(flow), read: SETTINGS_READ },
+		});
 	}
 	self.contribute(Components, [
 		componentOf(ModelPicker, ModelPickerView),

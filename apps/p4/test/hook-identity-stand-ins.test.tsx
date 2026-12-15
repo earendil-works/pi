@@ -95,7 +95,6 @@ async function identityOn(
 ): Promise<void> {
 	page = await pageStandIns(
 		{
-			answers: ({ method }) => (method === "agents" ? { rows: [], next: null } : undefined),
 			...more,
 			tree: TREE,
 			serve: [BELL],
@@ -174,7 +173,7 @@ describe("the page hooks' identity on page stand-ins", () => {
 			},
 			{
 				as: { person: anna, name: "Anna", owner: true },
-				people: [{ person: anna, name: "Anna", owner: true, machineOwner: true, roles: [], groups: [] }],
+				people: [{ person: anna, name: "Anna", owner: true, machineOwner: true, firstRole: null, roleCount: 0 }],
 				groups: [
 					{
 						info: { group: ids.group("crew"), name: "Crew", managedBy: { kind: "people" } },

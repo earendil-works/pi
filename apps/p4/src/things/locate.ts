@@ -79,8 +79,9 @@ export type LocateAnswer = Static<typeof LocateAnswer>;
  * seen from `workspace`, under `under` when it is set: live, so a revoke turns it `denied`.
  */
 export const Locate = thingsPlugin.remote("locate", {
-	// 3: a group at its home with no people row there answers `group`.
-	version: 3,
+	// 3: a group at its home with no people row there answers `group`. 4: a people row without `inherited` and
+	// `whenPrivate`, with `extrasHere` (`ShareList` 2).
+	version: 4,
 	params: { workspace: WorkspaceId, thing: ThingId, person: PersonId, group: GroupId, under: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),

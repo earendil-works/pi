@@ -1,6 +1,7 @@
 // The list's layout (pure, no DOM): each row's height and offset from the top, in a `Float64Array`.
 // Built again when the rows change (one pass), kept when only heights change (the offsets after the row update in
-// place); the rows overlapping a band of pixels are found by binary search.
+// place); the rows overlapping a band of pixels are found by binary search. It tells measured heights from estimates:
+// the measured ones' sum is kept as heights change, for the end's held room, which an estimate never holds.
 
 /** Where each row sits: its key, height and offset; the total height. */
 export class Layout {
@@ -8,17 +9,28 @@ export class Layout {
 	readonly #heights: Float64Array;
 	/** `#offsets[i]` is row i's top; `#offsets[length]` the total height. */
 	readonly #offsets: Float64Array;
+	/** 1 where a row's height was measured, 0 where it is an estimate. */
+	readonly #measured: Uint8Array;
 	readonly #index = new Map<string, number>();
 	/** The first row whose offset is stale (heights changed before it); `length + 1` when none is. */
 	#stale: number;
+	/** The measured rows' heights summed. */
+	#measuredTotal = 0;
 
-	/** The layout of rows `keys`, each `heightOf(key, i)` high. */
-	constructor(keys: readonly string[], heightOf: (key: string, index: number) => number) {
+	/** The layout of rows `keys`, each as high as `measured` keeps it, else as `estimate` says. */
+	constructor(keys: readonly string[], measured: ReadonlyMap<string, number>, estimate: (index: number) => number) {
 		this.keys = keys;
 		this.#heights = new Float64Array(keys.length);
 		this.#offsets = new Float64Array(keys.length + 1);
+		this.#measured = new Uint8Array(keys.length);
 		for (let i = 0; i < keys.length; i++) {
-			this.#heights[i] = heightOf(keys[i]!, i);
+			const kept = measured.get(keys[i]!);
+			if (kept === undefined) this.#heights[i] = estimate(i);
+			else {
+				this.#heights[i] = kept;
+				this.#measured[i] = 1;
+				this.#measuredTotal += kept;
+			}
 			this.#offsets[i + 1] = this.#offsets[i]! + this.#heights[i]!;
 			this.#index.set(keys[i]!, i);
 		}
@@ -46,14 +58,23 @@ export class Layout {
 		return this.#offsets[index]!;
 	}
 
+	/** The measured rows' total height (the rows still estimated left out). */
+	get measuredTotal(): number {
+		return this.#measuredTotal;
+	}
+
 	/** Row `index`'s height. */
 	height(index: number): number {
 		return this.#heights[index]!;
 	}
 
-	/** Sets row `index`'s height; whether it changed. */
+	/** Row `index` measured `height` high; whether that changed the layout (its height, or an estimate measured). */
 	setHeight(index: number, height: number): boolean {
-		if (this.#heights[index] === height) return false;
+		const before = this.#heights[index]!;
+		const estimated = this.#measured[index] === 0;
+		this.#measuredTotal += estimated ? height : height - before;
+		this.#measured[index] = 1;
+		if (before === height) return estimated;
 		this.#heights[index] = height;
 		this.#stale = Math.min(this.#stale, index + 1);
 		return true;
@@ -79,15 +100,15 @@ export class Layout {
 	}
 
 	/**
-	 * The height of this layout's rows that `other` only lost (by key): 0 when a row also arrived in `other`, as rows
-	 * then were replaced, not removed.
+	 * The measured height of this layout's rows that `other` only lost (by key; an estimated row's counts nothing): 0
+	 * when a row also arrived in `other`, as rows then were replaced, not removed.
 	 */
-	heightRemoved(other: Layout): number {
+	measuredRemoved(other: Layout): number {
 		let height = 0;
 		let left = 0;
 		for (let i = 0; i < this.keys.length; i++) {
 			if (other.indexOf(this.keys[i]!) !== undefined) continue;
-			height += this.#heights[i]!;
+			if (this.#measured[i] === 1) height += this.#heights[i]!;
 			left++;
 		}
 		return other.length === this.keys.length - left ? height : 0;

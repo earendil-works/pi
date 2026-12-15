@@ -530,7 +530,9 @@ export {
 	callerKeyOf,
 	GroupView,
 	ManagedBy,
+	NO_GROUP,
 	NO_KIND,
+	NO_THING,
 	OpensWith,
 	Party,
 	PersonView,
@@ -542,7 +544,14 @@ export {
 export { covers } from "../../things/declaration.ts";
 export { DefaultApp } from "../../things/default-app.ts";
 // Names sorted and matched by words, one rule on every host.
-export { compareNames, foldName, matches, matchesWords, type Named, wordsOf } from "../../things/fold.ts";
+export {
+	compareNames,
+	foldName,
+	matches,
+	matchesWords,
+	type Named,
+	wordsOf,
+} from "../../things/fold.ts";
 export { Group, GroupMember } from "../../things/group.ts";
 export type { MakeFields } from "../../things/held-make.ts";
 export {
@@ -562,19 +571,29 @@ export {
 } from "../../things/kind.ts";
 export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
 export {
+	AgentPickRow,
+	AgentsThing,
 	AllPeople,
 	ArchivedList,
 	ArchivedRow,
 	ChildPresence,
 	ChildRow,
+	InheritedRole,
+	InviteAgents,
+	InvitePreview,
 	InviteUses,
+	LinkPerson,
 	LinkRow,
 	ManagedRow,
 	ManagedThingsList,
+	PartyInherited,
+	PersonRoleRow,
 	PickerRow,
 	PiGroupRow,
 	PiLinkRow,
 	PiPersonRow,
+	PreviewedThing,
+	PrivateLeaving,
 	QUERY_MAX,
 	RolePlaceRow,
 	RolePlaces,
@@ -591,6 +610,7 @@ export { type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../thin
 export { Me, type MeValue } from "../../things/me.ts";
 // The things layer's texts (its refusals, its words), for its pages and for translations.
 export { messages as thingsMessages } from "../../things/messages.ts";
+export { MovePreview, MoveReport } from "../../things/moves.ts";
 export { Person, PersonGroup } from "../../things/person.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {

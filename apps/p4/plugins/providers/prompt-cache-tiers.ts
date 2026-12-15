@@ -1,0 +1,103 @@
+// The prompt cache tiers of a model provider's models on the server (`ModelProviderPromptCache`): read from each listed
+// model's pi-ai definition (`model.promptCache`), as the thing's kind gives it (`ModelDefinitions`), so any kind's
+// Settings part shows the prompt cache rows exactly where its models have tiers, and p4 names no provider for it.
+// Read again at each change of the models and of the kinds' definitions; a definition that can't be read leaves the
+// tiers unknown (none), reported, never a failed object.
+
+import {
+	type Api,
+	type Ctx,
+	type FacetHost,
+	type KindName,
+	type Model,
+	type P4Principal,
+	type Reference,
+	reportError,
+	type TableItem,
+} from "@earendil-works/p4/v1";
+import { Things } from "@earendil-works/p4/v1/server";
+import { type ModelDefinitionSource, ModelDefinitions } from "./contract.server.ts";
+import {
+	type ModelInfo,
+	ModelProviderPromptCache,
+	type PromptCacheRetention,
+	type PromptCacheTier,
+	type ProviderId,
+} from "./contract.ts";
+import { admitSignedIn, ProviderModelRows } from "./model-provider-models.ts";
+
+/** No tiers: none read yet, none offered, or unknown. */
+const NO_TIERS: PromptCacheTier[] = [];
+
+/** Serves `ModelProviderPromptCache` on `host`. */
+export function servePromptCacheTiers(host: FacetHost<P4Principal>): void {
+	host.serve(
+		ModelProviderPromptCache,
+		({ provider }, _principal, _admitted, self) => {
+			// The thing's models read whole, as `ModelProviderModels` reads them.
+			const models = self.list("models", self.get(ProviderModelRows, { provider }).rows).value;
+			const things = self.get(Things, {});
+			const definitions = self.registry(ModelDefinitions);
+			const tiers = self.writable(NO_TIERS);
+			/** The models last listed (`undefined`: none yet), and the newest reading's number: an older one is dropped. */
+			let rows: readonly ModelInfo[] | undefined;
+			let reading = 0;
+			/** The tiers the models listed last offer, as the thing's kind defines them, published unless overtaken. */
+			const read = async (ctx: Ctx<P4Principal>) => {
+				if (rows === undefined) return;
+				const own = ++reading;
+				const found = await tiersOf(provider, rows, things, definitions.value, ctx);
+				if (own === reading) tiers.set(found);
+			};
+			self.on(models, async ({ value }, ctx) => {
+				rows = value.rows;
+				await read(ctx);
+			});
+			self.on(definitions, async (_call, ctx) => read(ctx));
+			return { tiers: self.derive([tiers], ([now]) => now) };
+		},
+		// As `ModelProviderModels`: the tiers carry no secret and name no workspace or thing.
+		{ admit: admitSignedIn },
+	);
+}
+
+/**
+ * The tiers `listed`'s models offer, as `provider`'s kind defines them (`definitions`, by kind); none when a definition
+ * can't be read (reported).
+ */
+async function tiersOf(
+	provider: ProviderId,
+	listed: readonly ModelInfo[],
+	things: Reference<typeof Things>,
+	definitions: ReadonlyMap<KindName, TableItem<ModelDefinitionSource>>,
+	ctx: Ctx<P4Principal>,
+): Promise<PromptCacheTier[]> {
+	try {
+		const kind = await things.kindOf({ thing: provider }, ctx);
+		const source = kind === null ? undefined : definitions.get(kind)?.value;
+		if (source === undefined) return NO_TIERS;
+		const found = await Promise.all(listed.map(({ model }) => source.definition(provider, model, ctx)));
+		// A kind's definitions are pi-ai's `Model` as JSON (`modelDefinition`); a model no longer offered has none.
+		return tiersIn(found as (Pick<Model<Api>, "promptCache"> | undefined)[]);
+	} catch (error) {
+		reportError(`providers: reading the prompt cache tiers of ${provider}`, error, ctx);
+		return NO_TIERS;
+	}
+}
+
+/** The order of the retention tiers. */
+const RETENTIONS: readonly PromptCacheRetention[] = ["short", "long"];
+
+/** Each tier and lifetime `models` offer, once: short first, then by lifetime. */
+export function tiersIn(models: readonly (Pick<Model<Api>, "promptCache"> | undefined)[]): PromptCacheTier[] {
+	const tiers: PromptCacheTier[] = [];
+	for (const retention of RETENTIONS) {
+		const lifetimes = new Set<number>();
+		for (const model of models) {
+			const seconds = model?.promptCache?.[retention];
+			if (seconds !== undefined) lifetimes.add(seconds);
+		}
+		for (const seconds of [...lifetimes].sort((a, b) => a - b)) tiers.push({ retention, seconds });
+	}
+	return tiers.length === 0 ? NO_TIERS : tiers;
+}

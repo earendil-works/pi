@@ -241,9 +241,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 						by: { kind: "plugin", plugin: "test.maker" },
 						set: "editor",
 						rowHere: true,
-						inherited: null,
-						whenPrivate: "editor",
 						opens: true,
+						extrasHere: [],
 						owner: false,
 					},
 				},
@@ -251,7 +250,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					probe: "picker",
 					params: { purpose: "inviteGroup" },
 					alone: true,
-					row: { ...partyRow({ kind: "group", group: lemurs }, "Lemurs"), rank: 0 },
+					row: partyRow({ kind: "group", group: lemurs }, "Lemurs"),
 				},
 			];
 			for (const { probe, params, alone, row } of cases) {

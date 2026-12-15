@@ -1,10 +1,22 @@
 // The providers plugin's texts people see, the refusals a person can cause among them.
 
-import { formatTime } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { providersPlugin } from "./plugin.ts";
 
 /** How `refreshedAt` shows the time: one options object, so Chord keeps one formatter for it per reader's language. */
 const REFRESHED: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** How a lifetime shows each unit: one options object per unit, so Chord keeps one formatter for each. */
+const HOURS: Intl.NumberFormatOptions = { style: "unit", unit: "hour", unitDisplay: "long" };
+const MINUTES: Intl.NumberFormatOptions = { style: "unit", unit: "minute", unitDisplay: "long" };
+const SECONDS: Intl.NumberFormatOptions = { style: "unit", unit: "second", unitDisplay: "long" };
+
+/** `seconds` in the largest unit that divides it: "1 hour", "5 minutes", "90 seconds". */
+function lifetime(seconds: number): string {
+	if (seconds % 3600 === 0) return formatNumber(seconds / 3600, HOURS);
+	if (seconds % 60 === 0) return formatNumber(seconds / 60, MINUTES);
+	return formatNumber(seconds, SECONDS);
+}
 
 /** The providers plugin's texts, by key. */
 export const messages = providersPlugin.messages({
@@ -46,8 +58,13 @@ export const messages = providersPlugin.messages({
 		// The prompt cache settings.
 		promptCache: "Prompt cache",
 		cacheRetention: "Cache retention",
-		retentionShort: "5 minutes",
-		retentionLong: "1 hour",
+		/** pi-ai's prompt cache retention tiers; how long each lasts is the model's. */
+		retentionShort: "Short",
+		retentionLong: "Long",
+		/** A tier with the lifetimes its models give it: "Short (5 minutes)". */
+		retentionLifetimes: (tier: string, lifetimes: string) => `${tier} (${lifetimes})`,
+		/** A prompt cache entry's lifetime, in the largest whole unit. */
+		lifetime: (seconds: number) => lifetime(seconds),
 		keepWarm: "Keep cache warm",
 		keepWarmHint: "Refreshes a conversation's cache before it expires, while that costs less than writing it again.",
 		// The model picker.

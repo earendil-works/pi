@@ -78,7 +78,7 @@ is denied, and only the archive lists at and above its parent list it. A restore
 cuts the top line in one commit (the subtree gives nothing from then on), then `pi.things.remove` clears
 it one workspace per background commit, found by parent, deepest first.
 
-**Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Move there). The write
+**Moving a workspace** (`moveWorkspace` on the parent's `Workspace`, given by Move there; its report `MovePreview`). The write
 reads both lines at its turn (`tree.moving`), then its check decides at the commit: Move at the parent and at `to` for a
 wire caller (`moveWorkspaceCheck`), then the structure (`moveWorkspaceRefusal` in `tree.ts`: live and right below, `to`
 live and neither it nor below it, holding workspaces). The one commit removes the uses of groups whose managing
@@ -90,7 +90,7 @@ for none; one committed after sees the new path. The World follows the parent ch
 are asked again; open views at or below it are built again, those above its old or new place take only the moved row
 (`#moved` in `world-views.ts`).
 
-**The pre-move report** (`moveReport` in `store.ts`) runs the move's own check first, so it reveals nothing the move
+**The pre-move report** (`moveReport` in `store.ts`, which `MovePreview` reads, `move-preview.ts`) runs the move's own check first, so it reveals nothing the move
 wouldn't. It reads three World answers (`move-report.ts`: what the workspace's agents stop getting from above, who
 stops being present; named where the caller may see them, else counted), takes one snapshot of the subtree at its turn
 (`subtreeOf`, `thing-references.ts`) in which each plugin's `ThingReferences` contribution counts its stored
@@ -106,12 +106,12 @@ choices naming a lost thing, and flags archived lines below with one index seek 
 | Memos | `world.ts` (`#accessOf`, `#keeps`) | A workspace's access is memoized only where asked again: it has children, or something watches it. Memory follows containers and watchers, never leaves |
 | Answer watchers | `world.ts` `attach`, `admission.ts` | `Gives { workspace, callerKey }`; every kind's admission reads its caller's answer there |
 | Group views | `world.ts` `attachGroup` | `GroupAccess` (`change`, `see`, `none`) for `Group`'s admission |
-| Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `invite-links.ts`, `located.ts` | Whole lists (things, managed, the share list, invite links, picker) and keyed values (`Locate`). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
+| Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `invite-links.ts`, `located.ts` | Whole lists (things, managed, the share list, invite links, picker; the agents picker's view too, paged on the wire, found from the agents' rows on the caller's places' paths and below) and keyed values (`Locate`; a place's plugin roles, `Workspace.roles`, by `plugin-roles.ts`, the rule `setRole`'s check reads too). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
 | Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts`, `expiries.ts` | Selections (a person's or the server's), `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit; rows held through a time window re-checked as it ends (one timer queue, the World's clock) |
 | Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it |
 | Lines | `line-infos.ts` | `Workspace.info` and `Workspace.activity` per held workspace: two followers over one cached line, each told only a change of its part (a turn's facts reach no `info` follower) |
 | Archive lists | `archived-lists.ts`, `list-watches.ts` | Read from the store, only while open: the archived lines by path, each seek starting past the subtree of the last row a restore brings back; one statement for the reader's role rows at the rows and the rows naming their agents, a page at a time (a restore can make a session Private) |
-| Confirmations | `previews.ts`, `invite-links.ts`, `all-people.ts`, `move-preview.ts`, `pulses.ts`, `pulse-reads.ts` | What an open sheet shows, held only while it shows: an invite's preview and a session's agents' things, the parties Private would stop, a party's inherited role, a selected link's people, a person's roles (computed lists and a value, asked again by any presence or name change, a link's people also at its expiry); a move's report and `HasWorkspaceOfKind`, read from the store at the World's pulses (a count it raises at each change that can touch them), one read out at a time, a read a pulse overtook dropped and read again, an unchanged value not told again. Served; the page holds them with its page API (ERNDL-1789, planned) |
+| Confirmations | `previews.ts`, `invite-links.ts`, `all-people.ts`, `move-preview.ts`, `pulses.ts`, `pulse-reads.ts` | What an open sheet shows, held only while it shows: an invite's preview and a session's agents' things, the parties Private would stop, a party's inherited role, a selected link's people, a person's roles (computed lists and a value, asked again by any presence or name change, a link's people also at its expiry); a move's report and `HasWorkspaceOfKind`, read from the store at the World's pulses (a count it raises at each change that can touch them), one read out at a time, a read a pulse overtook dropped and read again, an unchanged value not told again. The page holds them: the invite sheet `InvitePreview` and `InviteAgents`, Share's Private confirm and party sheet, a link's sheet and Revoke, a person's sheet, the move dialog `MovePreview` (`useMoveRead`) |
 | Locate | `located.ts`, `locate.ts` | Path rows plus the target's row, O(depth); one identical `denied` for every case no list shows |
 | Names by id | `target-names.ts`, `target-names-view.ts` | `TargetNames`: a chunk of workspace or thing ids named for one caller, by the rules `Workspace`'s admission (`ownRole`, the paths to presence) and `ThingPlace` (`placedOf`) read, O(depth) a row (lines by key, nothing a workspace holds); the page's chunks `target-chunks.ts`; asked whole by a role row or the groups of its asker, patched by key by a line at, above or below an id, a thing's rename or move |
 | Facts, marks | `row-facts.ts`, `summaries.ts`, `marks.ts`, `my-marks.ts`, `kind-forms.ts` | `touchedAt`, `attention`, summaries (cached columns) and marks (one table) |
@@ -139,7 +139,7 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 | Links and moves to a target (`useLinks`, `Destination`), an arrival address resolved | `view-host.ts`, `destination.ts`; `page-view.ts`, `app-order.ts` (`arrivalOf`) |
 | Which view opens; which app draws; Home's default | `view-order.ts`, `use-view-order.ts`, `views.ts`; `app-order.ts`, `apps.ts`, `default-app.ts` |
 | Hosted views, route pieces, page-lifetime holds | `hosted-view.tsx`, `hosted-route.ts`, `page-holds.ts` |
-| Moving: `MoveDialog` (a workspace or a thing, `Moving`; a destination level by level, by `mayGo` in `move-read.ts`), the kinds' options (`moveOption`), `useMove` | `move-dialog.tsx`, `move-options.ts`, `move-read.ts`, `use-move.ts` |
+| Moving: `MoveDialog` (a workspace or a thing, `Moving`; a destination level by level, by `mayGo` in `move-read.ts`), the kinds' options (`moveOption`), `useMove`, the report and the offers for one destination `useMoveRead` | `move-dialog.tsx`, `move-options.ts`, `move-read.ts`, `use-move.ts` |
 | An open page following its moved target: the paths the page showed each target at; an address naming one whose rows now differ is replaced with the new path (`?view=`, a registered app's `?app=`, and the piece kept: nobody moved the page); a reload of the old path is Not available | `shown-targets.ts`, `page-view.ts` (`usePageView`, `followed`) |
 
 ## Where to look

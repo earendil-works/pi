@@ -1,26 +1,18 @@
 // The things layer's list hooks on page stand-ins (`src/things/lists-page.ts`): the agents picker's ready answer is
-// one object across a change of the page's language (its rows and `more` with it), and a refused first page's failed
-// answer, in the refusal's words, is one object while the language stays, a new one in the new language's words;
+// one object across a change of the page's language (its rows and `more` with it, its search sent once), and a broken
+// hold answers failed in its words;
 // `useLocate` answers a broken hold as failed, in its words. The hooks against the real server in a browser:
 // `plugins/things/test/lists-page.test.ts`. Run with `node --import @earendil-works/p4/v1/testing/page`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import {
-	ChordError,
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	Locate,
-	plugin,
-	Translations,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, Locate, plugin, Translations } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { type PageStandIns, pageStandIns, type StandInAgent } from "@earendil-works/p4/v1/testing/page";
 import { type PagedHold, useLocate, useMessages } from "@earendil-works/p4/v1/web";
 import { useAgentsPicker } from "@earendil-works/p4/v1/web/kit";
-import { waitFor } from "@testing-library/dom";
 import { useLayoutEffect } from "react";
-import { type AgentsPage, AgentsPicker, type PickerRow } from "../../src/things/lists.ts";
+import { type AgentPickRow, AgentsPicker } from "../../src/things/lists.ts";
 
 const pi = ids.workspace("pi");
 const probe = plugin("p4-lists-page-probe");
@@ -31,7 +23,7 @@ const messages = probe.messages({
 const facet = defineFacet((_host, self) => self.contribute(Translations, messages.translations));
 
 /** Every answer the probe's picker gave, at each commit. */
-const answers: PagedHold<PickerRow>[] = [];
+const answers: PagedHold<AgentPickRow>[] = [];
 
 /** The agents picker at Pi, its answer at each commit; a word in the page's language, to see the language change. */
 function Probe() {
@@ -43,15 +35,14 @@ function Probe() {
 	return <p data-probe="">{`${t("said")} ${answer.kind === "failed" ? answer.error : answer.kind}`}</p>;
 }
 
-/** A page in German whose picker (the stand-ins') answers its first page with `agents`. */
-function open(agents: () => Promise<AgentsPage>): Promise<PageStandIns> {
+/** A page in German whose agents picker (the stand-ins') offers `agents`. */
+function open(agents: readonly StandInAgent[] = []): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			language: "de",
 			facets: [{ name: "p4-lists-page-probe", facet }],
-			allowWarnings: "a refused first page is reported",
-			answers: (call) => (call.contract === AgentsPicker.name && call.method === "agents" ? agents() : undefined),
+			agents,
 		},
 		context,
 	);
@@ -65,41 +56,25 @@ describe("the agents picker", () => {
 	});
 
 	// Astra, milestone 2: the language's error text made the ready page anew.
-	it("answers one ready object across a change of language", async () => {
-		let asked = 0;
-		page = await open(async () => {
-			asked++;
-			return { rows: [], next: null };
-		});
+	it("answers one ready object across a change of language, searching once", async () => {
+		page = await open([{ session: ids.session("chat"), name: "Chat", touchedAt: 1 }]);
 		page.render(<Probe />);
 		await page.screen.findByText("hallo ready");
 		const ready = answers.at(-1)!;
 		page.behavior.setLanguage("en");
 		await page.screen.findByText("hello ready");
 		assert.ok(answers.at(-1) === ready, "the same answer");
-		assert.equal(asked, 1, "no page read again");
+		const searches = page.log.calls.filter(
+			({ contract, method }) => contract === AgentsPicker.name && method === "search",
+		);
+		assert.equal(searches.length, 1, "no search sent again");
 	});
 
-	it("answers one failed object per language for a refused first page, in its words", async () => {
-		page = await open(() =>
-			Promise.reject(
-				new ChordError({
-					code: "unavailable",
-					message: "picker down",
-					details: { message: messages.message("down") },
-				}),
-			),
-		);
+	it("answers a broken hold as failed, in its words", async () => {
+		page = await open();
+		page.behavior.failHolds(AgentsPicker, "The picker is down.");
 		page.render(<Probe />);
-		await page.screen.findByText("hallo Die Auswahl ist nicht erreichbar");
-		const failed = answers.at(-1)!;
-		const before = answers.length;
-		page.render(<Probe />);
-		await waitFor(() => assert.ok(answers.length > before, "the probe rendered again"));
-		assert.ok(answers.at(-1) === failed, "the same answer while the language stays");
-		page.behavior.setLanguage("en");
-		await page.screen.findByText("hello The picker is down");
-		assert.ok(answers.at(-1) !== failed, "a new answer in the new language");
+		await page.screen.findByText("hallo The picker is down.");
 	});
 });
 

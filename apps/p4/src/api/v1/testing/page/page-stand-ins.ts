@@ -33,7 +33,6 @@ import {
 	type LinkRow,
 	type P4Principal,
 	type PersonId,
-	type PiPersonRow,
 	type PluginFacet,
 	type Preference,
 	Server,
@@ -69,12 +68,15 @@ import { begin, currentCase } from "../waits.ts";
 import { WARNING_LINE } from "../warning-line.ts";
 import { type StandInAnswers, type StandInCall, StandInCalls } from "./calls.ts";
 import { recordedLink, type StandInFrames } from "./frames.ts";
+import { containerKinds } from "./kinds.ts";
 import { StandInMedia } from "./media.ts";
 import {
+	type StandInAgent,
 	type StandInFacts,
 	type StandInGroup,
 	StandInModel,
 	type StandInPerson,
+	type StandInPiPerson,
 	type StandInPlace,
 	type StandInPreference,
 	type StandInSelection,
@@ -108,9 +110,11 @@ export type PageStandInsOptions = {
 	 * The Pi's people as the owners' All people lists them (`Person` shows each, and only these: the page's own person
 	 * among them to hold theirs; by default none).
 	 */
-	readonly people?: readonly PiPersonRow[];
+	readonly people?: readonly StandInPiPerson[];
 	/** The Pi's groups, each with its members (All groups, `Group`, a person's groups, the pickers; by default none). */
 	readonly groups?: readonly StandInGroup[];
+	/** The sessions' agents the agents picker offers (`AgentsPicker`, paged by 50, searched; by default none). */
+	readonly agents?: readonly StandInAgent[];
 	/**
 	 * The test's own stand-ins served beside the things layer's: a kind's objects (`standIn`), the rows of their lists
 	 * (`standInRows`), any other contract's object (a `StandIn` of the test's own: `{ serve: (host, calls) => … }`); one
@@ -179,7 +183,7 @@ export type StandInBehavior = {
 	 * The Pi's people (All people, `Person`, the people picker; the signed-in person's own row: who `Me` says they are,
 	 * a rename or an owner made or unmade).
 	 */
-	setPiPeople(people: readonly PiPersonRow[]): void;
+	setPiPeople(people: readonly StandInPiPerson[]): void;
 	/** The Pi's groups (All groups, `Group`, a person's groups, the pickers' groups). */
 	setGroups(groups: readonly StandInGroup[]): void;
 	/** The archived places below a place, as its archive lists them. */
@@ -286,6 +290,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			defaultApp: options.defaultApp ?? null,
 			people: options.people ?? [],
 			groups: options.groups ?? [],
+			agents: options.agents ?? [],
 		});
 		const calls = new StandInCalls(options.answers ?? NO_ANSWERS);
 		const { server, host, frames } = await hosts(
@@ -421,7 +426,7 @@ async function hosts(
 			kinds: options.kinds ?? [],
 			workspaceKinds: options.workspaceKinds ?? [],
 		});
-		servePeople(serving, model, calls);
+		servePeople(serving, model, calls, containerKinds(options.workspaceKinds ?? []));
 		for (const standIn of standIns) if (standIn.session === undefined) standIn.serve(serving, calls);
 	});
 	// A session's worker reached as the server's route reaches it (`server.ts`, `host.route(Session, …)`): the worker's

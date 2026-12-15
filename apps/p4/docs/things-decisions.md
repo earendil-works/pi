@@ -2185,7 +2185,9 @@ builds it.
        conversation for the 8 shown last by the plugin's page facet (no module-level map), estimated per row kind
        before that. Following the end only until the reader's own input scrolls away (the browser's anchoring as rows
        grow is not the reader's, and the list's own scroll ending, a pin's, doesn't end the reader's move: a wheel's
-       scroll may come after it); the end holds its room while the agent writes; content above keeps the first
+       scroll may come after it); the end holds its room while the agent writes (what measured rows gave back, never
+       an estimate's change: the rows above, never drawn, are estimated anew as the estimator learns; its height
+       written outside React, by the commit and the observer alone); content above keeps the first
        visible row in place (`overflow-anchor`, or by hand where the browser lacks it); a range change back to the one
        before keeps the last (no oscillation at an edge); earlier pages load within 3 viewports of the loaded start,
        or while following with less than a viewport above.

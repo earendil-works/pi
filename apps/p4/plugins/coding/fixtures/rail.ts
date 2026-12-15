@@ -388,17 +388,17 @@ export function level(
 
 /** A present place's child row. */
 function place(workspace: WorkspaceId, name: string): ChildRow {
-	return { workspace, kind: KINDS.project, name, presence: present(0) };
+	return { workspace, kind: KINDS.project, name, leaf: false, presence: present(0) };
 }
 
 /** A present session's child row, last active at `touchedAt`. */
 function session(workspace: WorkspaceId, name: string, touchedAt: number): ChildRow {
-	return { workspace, kind: KINDS.session, name, presence: present(touchedAt) };
+	return { workspace, kind: KINDS.session, name, leaf: true, presence: present(touchedAt) };
 }
 
-/** An inert child row (on the reader's way). */
+/** An inert child row (on the reader's way: a place holding workspaces). */
 function inertRow(workspace: WorkspaceId, kind: KindName, name: string): ChildRow {
-	return { workspace, kind, name, presence: { kind: "inert" } };
+	return { workspace, kind, name, leaf: false, presence: { kind: "inert" } };
 }
 
 /** A present child's facts. */

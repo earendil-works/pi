@@ -68,13 +68,9 @@ export function invitePreview(r: ListReads, source: InvitePreviewSource): Comput
 		if (isChordError(error)) return NOTHING;
 		throw error;
 	}
-	const { things } = r.rules.invitePreview(
-		workspace,
-		{ target, role, group, agentsOn: undefined },
-		r.rules.who(asker),
-	);
+	const rows = r.rules.invitePreview(workspace, { target, role, group }, r.rules.who(asker));
 	// Not patched by key: asked again whole (`world.ts`).
-	return { rows: things, rowOf: () => undefined };
+	return { rows, rowOf: () => undefined };
 }
 
 /** The things implementing `source.agentsOn` its place's own agents work on (see the file's head), for a Share holder. */

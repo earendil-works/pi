@@ -120,7 +120,7 @@ import { servePersonsRemoved } from "./persons-removed.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { ThingRestores } from "./restores.ts";
-import { openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
+import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
@@ -361,7 +361,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
 			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
 			rows: async (source, observer) => world?.attachList(source, observer),
-			agents: async (source, after, count) => world?.agents(source, after, count),
 			value: async (source, observer) => world?.attachValue(source, observer),
 			view: async (source, observer) => world?.attachView(source, observer),
 			children: async (source, observer) => world?.attachChildren(source, observer),
@@ -782,6 +781,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							// A live workspace only (an archived one is no workspace until restored), server code's too.
 							liveRefusal(asks.reads, workspace);
 							roleRowRefusal(asks.reads, rowAt(workspace, thing), party);
+							extrasRefusal(asks, { workspace, thing }, party, extras);
 						},
 					),
 				),
@@ -842,17 +842,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),
-			invitePreview: async ({ caller, workspace, target, role, group, agentsOn }) => {
-				// Read now, as the invite's check reads at its turn: the permission first, then the structure.
-				const reads = world!.listReads();
-				const permission = permitted(caller, (c) =>
-					allOf(shareCheck({ workspace, thing: target }, c), makeCheck(group, c)),
-				);
-				if (permission !== undefined && !permission.allowed(reads.rules)) throw permission.refusal();
-				inviteRefusal(caches, { workspace, target, group });
-				const asker = caller ?? SERVER_CALLER;
-				return reads.rules.invitePreview(workspace, { target, role, group, agentsOn }, reads.rules.who(asker));
-			},
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => invites.create(tx, args),

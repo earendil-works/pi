@@ -2,10 +2,12 @@
 // and places of the ids a page keeps in its own rows (a backup's sessions, a sidebar's places), for exactly those ids,
 // as the caller may hold them, live. A workspace is named where an ordinary `Workspace` hold admits the caller
 // (present, or inert on their way to where they are present: named, never opened); a thing where `ThingPlace` admits
-// them, at the place it lives. Every other id is left out, one way for every case (missing, archived, not let in), so
-// it is no existence oracle. One object per chunk of ids (`TARGET_NAMES_CHUNK`): the page's hook (`useTargetNames`,
-// `lists-page.ts`) keeps each id in its chunk until it leaves (`target-chunks.ts`), so a list that changes asks only for
-// what changed. Served by the things layer's World (`target-names-view.ts`, `list-objects.ts`).
+// them, at the place it lives, else, with `at`, at `at` where the caller is let in on it there (a guest's session a
+// thing comes down to: the home first, the session only as the fallback). Every other id is left out, one way for every
+// case (missing, archived, not let in), so it is no existence oracle. One object per chunk of ids
+// (`TARGET_NAMES_CHUNK`): the page's hook (`useTargetNames`, `lists-page.ts`) keeps each id in its chunk until it
+// leaves (`target-chunks.ts`), so a list that changes asks only for what changed. Served by the things layer's World
+// (`target-names-view.ts`, `list-objects.ts`).
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
@@ -47,8 +49,9 @@ export const TargetWorkspace = obj({ workspace: WorkspaceId, kind: KindName, nam
 export type TargetWorkspace = Static<typeof TargetWorkspace>;
 
 /**
- * A thing by id, where it lives, for a caller let in on it there (`ThingPlace`'s rule): its id, the workspace it lives
- * in now (a link to it names that one, so it follows a move), its kind and its name.
+ * A thing by id, where it lives, for a caller let in on it there (`ThingPlace`'s rule), else at the `at` it was asked
+ * with: its id, the workspace a link to it names (where it lives now, so it follows a move; or `at`), its kind and its
+ * name.
  */
 export const TargetThing = obj({ thing: ThingId, workspace: WorkspaceId, kind: KindName, name: str() });
 
@@ -64,12 +67,19 @@ export const TargetThingOrder = ordered(TargetThing, { key: ["thing"] });
  * `TargetThing`), whole and live: a rename, a role given or taken, a move, an archive or a restore changes the rows of
  * the ids it touches. Each param is the ids of one chunk, sorted and deduped, joined by `,` (`""`: none; at most
  * `TARGET_NAMES_CHUNK` ids within `TARGET_NAMES_TEXT` characters: a longer text fails the params check, more ids are
- * refused with `targetNamesTooMany`); `useTargetNames` makes them (`target-chunks.ts`). For a person or a session's
- * agents, whoever they are (their principal, never a param).
+ * refused with `targetNamesTooMany`); `useTargetNames` makes them (`target-chunks.ts`). `at` (`""`: none) names a thing
+ * `ThingPlace` refuses where the caller's `Locate` at `at` lets them in on it, not hidden there: a session guest's
+ * things coming down to their session. For a person or a session's agents, whoever they are (their principal, never a
+ * param).
  */
 export const TargetNames = thingsPlugin.remote("target-names", {
-	version: 1,
-	params: { workspaces: str({ max: TARGET_NAMES_TEXT }), things: str({ max: TARGET_NAMES_TEXT }) },
+	// 2: `at`.
+	version: 2,
+	params: {
+		workspaces: str({ max: TARGET_NAMES_TEXT }),
+		things: str({ max: TARGET_NAMES_TEXT }),
+		at: WorkspaceId,
+	},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { workspaces: listOf(TargetWorkspace), things: listOf(TargetThing) },

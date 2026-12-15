@@ -27,6 +27,7 @@ import {
 	NO_KIND,
 	NOT_ASKED,
 	type Party,
+	type PartyKey,
 	type PersonId,
 	type Reference,
 	type Role,
@@ -39,6 +40,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { partyOf } from "../../src/things/contract.ts";
 import { inviteLinks } from "../../src/things/invite-links.ts";
 import { managedList, shareList, thingsList } from "../../src/things/list-rows.ts";
 import { locatedOf } from "../../src/things/located.ts";
@@ -714,6 +716,23 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 					detach: held.detach,
 				});
 			}
+			// The agents picker's all-at-once offer against the keyed rule (`offers`, what `setRole` checks): every agent
+			// party with a row, whose session puts in its agent.
+			const agents = latest(undefined);
+			const agentsHeld = (await engine.attachList(
+				{ list: "agents", workspace, asker: caller, query: "" },
+				agents.observer,
+			))!;
+			const firstAgents = agentsHeld.value;
+			holds.push({
+				what: `agents picker: ${what}`,
+				now: () =>
+					((agents.value() ?? firstAgents) as readonly { readonly partyKey: PartyKey }[])
+						.map(({ partyKey: key }) => key)
+						.sort(),
+				fresh: () => offeredAgentsNow(engine, caller),
+				detach: agentsHeld.detach,
+			});
 			const gives = latest(undefined);
 			const attached = (await engine.attach(workspace, caller, gives.observer))!;
 			const firstGives = attached.value;
@@ -753,7 +772,10 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 		for (const under of made.workspaces.slice(0, 2)) {
 			const told = latest(undefined);
 			const asker = caller as Caller & { kind: "person" | "agent" };
-			const attached = (await engine.attachRolePlaces({ under, asker, kinds: [] }, told.observer))!;
+			const attached = (await engine.attachRolePlaces(
+				{ under, asker, kind: undefined, containers: false },
+				told.observer,
+			))!;
 			const first = attached.value;
 			const shownNow = () =>
 				((told.value() ?? first) as readonly RolePlaceRow[])
@@ -771,6 +793,22 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 		}
 	}
 	return holds;
+}
+
+/**
+ * The agents `caller` is offered now by the keyed rule: each agent party with a row whose session puts in its agent.
+ */
+function offeredAgentsNow(engine: Engine, caller: Caller): PartyKey[] {
+	const offering = engine.rules.offering(engine.rules.who(caller));
+	const keys = new Set<PartyKey>();
+	for (const { partyKey: key } of engine.c.roles.rows()) {
+		const party = partyOf(key);
+		if (party.kind !== "agent" || keys.has(key)) continue;
+		const line = engine.c.workspaces.get({ workspace: party.session as string as WorkspaceId });
+		if (line === undefined || engine.rules.catalog().workspaceKind(line.kind)?.agent !== true) continue;
+		if (engine.rules.offers(offering, key)) keys.add(key);
+	}
+	return [...keys].sort();
 }
 
 /** How far a run got: the first mismatch after the write at `step`, or none. */

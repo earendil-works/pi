@@ -2,9 +2,9 @@
 // The interface has one part over every held model provider whatever its kind, a provider only for one held with Use;
 // pi-ai's built-in provider is loaded at the first request.
 // Prompt cache warming (`cache-warming.ts`) is the part's Durable hook; a conversation being warmed keeps the worker
-// alive.
+// alive, and its run ends at once when its provider stops warming or loses Use, or the harness closes.
 
-import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, contribute, defineFacet, type Provider, withCancel } from "@earendil-works/p4/v1";
 import { loadProvider, WorkerBusy } from "@earendil-works/p4/v1/worker";
 import {
 	type InterfaceHeld,
@@ -59,15 +59,34 @@ export default defineFacet((host, self) => {
 		object.on(settings, () => inUse.sync());
 		// One tool object for every give: an unchanged give installs nothing again.
 		const tools = [modelsTool(inUse)];
+		// The harness closing or replaced ends the runs it answered.
+		object.on(harness, () => warming.reconcile());
 		thingHarness(object, ModelProviderV4, (things, objects) => {
 			usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
 			inUse.keep(usable);
+			// A provider no longer held with Use ends its runs.
+			warming.reconcile();
 			return {
 				description: "The models this session's agents may use, with each one's provider and id.",
 				tools,
 				hooks: warming.hooks,
 				providers: usable.map((held) => inUse.provider(held)),
-				again: (refresh) => inUse.listen(refresh),
+				again: (refresh) => {
+					const stop = inUse.listen(refresh);
+					// "Keep cache warm" turned off ends the provider's runs at once, not at their next refresh.
+					const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+					for (const { ref } of usable) {
+						void ref.promptCache.watch(context).then(
+							(watch) => watch.start(async () => warming.reconcile()),
+							// Cancelled with this give: nothing to follow.
+							() => {},
+						);
+					}
+					return () => {
+						stop();
+						cancel();
+					};
+				},
 				effect: async (_h, context) => inUse.attach(objects, context),
 				ready: (context) => inUse.ready(usable, context),
 			};

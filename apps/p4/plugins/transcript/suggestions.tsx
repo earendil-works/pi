@@ -328,6 +328,13 @@ function goesOn(event: MouseEvent | KeyboardEvent): boolean {
 }
 
 /**
+ * Above or below the trigger's line, never beside it. An Elanor gap: its positioner keeps Base UI's popover fallback
+ * (`fallbackAxisSide: 'end'`): where neither above nor below fits, it opens beside the trigger, over the line being
+ * typed; Base UI's dropdown default is `'none'`.
+ */
+const ABOVE_OR_BELOW = { fallbackAxisSide: "none" } as const;
+
+/**
  * Elanor's list for `match`: `shown` (none yet: empty), "Searching…" until `done`, then "Nothing found", or why a
  * search failed (`error`); for a query holding a space, none of the three, and no list once it answered with nothing. A
  * memo: a source's report that changes nothing shown (one of several still answering) renders not the list or its rows.
@@ -368,8 +375,8 @@ const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 		>
 			<Composer.SuggestionStatus />
 			<Composer.SuggestionPortal>
-				<Composer.SuggestionPositioner>
-					<Composer.SuggestionPopup data-suggestions="">
+				<Composer.SuggestionPositioner collisionAvoidance={ABOVE_OR_BELOW}>
+					<Composer.SuggestionPopup className={styles.suggestions} data-suggestions="">
 						<Composer.SuggestionList aria-label={t("suggestions")}>
 							{(shown?.lists ?? []).map((group) => (
 								<Composer.SuggestionGroup data-suggestion-group={group.key} key={group.key}>

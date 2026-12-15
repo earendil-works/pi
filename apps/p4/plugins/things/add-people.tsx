@@ -1,8 +1,9 @@
 // Share's Add people (target §14, §18): a sheet picking one party and their role, added with one `setRole`.
 // A new search drops the pick, so Add never gives a role to someone the rows don't show. A party Share lists
-// already keeps its plugin roles: only the rung changes. A session's agents given a role outside their session make
-// that session Private in the same commit (target §11, "A setup agent"), so the sheet says so before Add; while that is
-// unknown, Add waits.
+// already keeps the plugin roles a row here may hold (`keptExtras`): only the rung changes. Add waits for Share's
+// list, whose failure or refusal it shows: only the list read can say the one picked has no row. A session's agents
+// given a role outside their session make that session Private in the same commit (target §11, "A setup agent"), so
+// the sheet says so before Add; while that is unknown, Add waits.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { PickerRow, Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -16,15 +17,18 @@ import {
 	useMessages,
 	useNarrowViewport,
 	useWorkspace,
+	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { useDialog } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
-import type { ShareTicks } from "./share-ticks.ts";
+import { keptExtras } from "./share.ts";
+import type { PluginRoles, ShareTicks } from "./share-ticks.ts";
 import { INFO } from "./workspace-info.ts";
 
 /** Add people to `workspace` (or to `thing` there, living at `home`), for Share holder `share`. */
@@ -33,13 +37,16 @@ export function AddPeople({
 	thing,
 	home,
 	share,
-	rows,
+	people,
+	roles,
 	onClose,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId | undefined;
-	/** Share's parties now (`undefined` while they load): one picked who is among them keeps their plugin roles. */
-	readonly rows: readonly ShareRow[] | undefined;
+	/** Share's parties (its list's hold): one picked who is among them keeps their plugin roles. */
+	readonly people: WholeHold<ShareRow>;
+	/** The plugin roles offered here (on the thing: its kind's), which a picked party's roles from elsewhere keep. */
+	readonly roles: PluginRoles;
 	/** Where the row sits: `workspace`, or the thing's home (where the World judges a session's agents' row). */
 	readonly home: WorkspaceId;
 	readonly share: ShareTicks;
@@ -101,6 +108,7 @@ export function AddPeople({
 							)}
 							<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
 								<ErrorLine text={action.error} />
+								<HoldError hold={people} />
 								{picked === undefined ? (
 									<Text className={makeStyles.missing} data-things-make-missing="">
 										{t("addPeopleMissing")}
@@ -108,17 +116,20 @@ export function AddPeople({
 								) : null}
 								<Button
 									data-things-add-go=""
-									disabled={picked === undefined || action.pending || privacy === "unknown"}
+									disabled={
+										picked === undefined || people.kind !== "ready" || action.pending || privacy === "unknown"
+									}
 									onClick={() =>
-										picked === undefined
+										picked === undefined || people.kind !== "ready"
 											? undefined
 											: action.run(async (ctx) => {
-													const listed = rows?.find((row) => row.partyKey === picked.partyKey);
+													const listed = people.rows.find((row) => row.partyKey === picked.partyKey);
+													const offered = picked.party.kind === "agent" ? roles.agents : roles.people;
 													await share.setRole(
 														{
 															party: picked.party,
 															role,
-															extras: listed === undefined ? [] : [...listed.extras],
+															extras: listed === undefined ? [] : keptExtras(listed, offered),
 															...(thing === undefined ? {} : { thing }),
 														},
 														ctx,

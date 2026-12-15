@@ -1,12 +1,17 @@
 // Prompt cache warming on a session's worker (`cache-warming.ts`), over a stand-in harness and `Models` on mocked
 // timers: a response of a warming provider's request arms a refresh before its cache entry expires (5 minutes: at
-// 4 min 30 s; 1 hour: at 54 min), which repeats the request with a one-token cap and without its auth, adds its spend
-// to the conversation's usage and arms the next; none for a provider not warming, a failed response, or another
-// plugin's request; a refresh is no longer sent once warming is turned off, a request is in flight, the context no
-// longer starts with the request (a reset, a compaction), the conversation idles where it isn't top-level or past
-// half an hour, or the refresh doesn't pay off; `close` ends every run (a refresh in flight aborted) and starts none
-// after, telling the host nothing. A run keeps the worker
-// alive while armed.
+// 4 min 30 s; 1 hour: at 54 min, past the half hour only while the run goes on), which repeats the request with a
+// one-token cap and without its auth, adds its spend to the conversation's usage and arms the next; none for a
+// provider not warming, a failed response, another plugin's request, or a prompt whose refresh never pays off; a
+// refresh is no longer sent once warming is turned off, a request is in flight (also one starting while the refresh
+// is prepared), the context no longer starts with the request (a reset, a compaction, an edit), the conversation idles
+// where it isn't top-level or past half an hour, its entry's safe deadline passed (a late timer), or the refresh
+// doesn't pay off; a refresh that fails ends the run, one in flight is aborted at the entry's end and by the
+// conversation's next request; every answered refresh's spend is recorded once, in the harness it started in; the
+// conversation's run ending (its live doc followed) ends a subagent's warming at once and makes a top-level one idle; a
+// run never keeps the worker past its hour, or its half hour idle; `reconcile` ends the runs whose provider stopped warming
+// or whose harness went; `close` ends every run (a refresh in flight aborted) and starts none after, telling the host
+// nothing. A run keeps the worker alive while armed.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -14,6 +19,7 @@ import { type Api, BACKGROUND_CONTEXT as context, type Model } from "@earendil-w
 import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
+	CACHE_WARMING_MAX_IDLE_AGE_MS,
 	type ConversationId,
 	type GenerationHooks,
 	type Harness,
@@ -83,12 +89,18 @@ type World = {
 	warm: boolean;
 	/** `LiveDoc` as the harness has it. */
 	live: { generation?: object; run?: object };
+	/** Sets `live` and tells the follows of it (as a commit to the conversation's live doc would). */
+	setLive(live: { generation?: object; run?: object }): void;
 	/** The conversation's owner (`undefined`: top-level). */
 	owner: string | undefined;
 	context: readonly Message[];
 	readonly refreshes: { model: Model<Api>; messages: readonly Message[]; options: SimpleStreamOptions }[];
 	readonly usage: UsageState;
 	busy: number;
+	/** The harness the host gives now (`undefined`: closing). */
+	harness: Harness | undefined;
+	/** Called during the refresh's reads (after its context is read), as something changing meanwhile. */
+	duringReads: () => void;
 	readonly warming: CacheWarming;
 	readonly models: Models;
 };
@@ -97,6 +109,8 @@ let w: World;
 
 beforeEach(() => {
 	mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+	/** The follows of the live doc: each one's listener, removed once stopped. */
+	const follows = new Set<(call: { kind: "value"; value: object }) => Promise<void>>();
 	const state = {
 		warm: true,
 		live: {},
@@ -105,17 +119,41 @@ beforeEach(() => {
 		refreshes: [],
 		usage: { models: {}, tools: {} },
 		busy: 0,
-	} as Omit<World, "warming" | "models">;
+		duringReads: () => {},
+		setLive: (live: World["live"]) => {
+			state.live = live;
+			for (const listener of follows) void listener({ kind: "value", value: live });
+		},
+	} as Omit<World, "warming" | "models" | "harness">;
 	const tx = {
 		conversation: async () => ({ owner: state.owner }),
 		doc: async () => state.usage,
 	};
 	const harness = {
 		snapshot: async () => state.live,
+		watchDoc: async (_doc: unknown, _conversation: unknown, follow: { abortSignal?: AbortSignal }) => {
+			let listener: ((call: { kind: "value"; value: object }) => Promise<void>) | undefined;
+			const stop = () => {
+				if (listener !== undefined) follows.delete(listener);
+			};
+			follow.abortSignal?.addEventListener("abort", stop);
+			return {
+				value: state.live,
+				start: (listen: (call: { kind: "value"; value: object }) => Promise<void>) => {
+					listener = listen;
+					if (follow.abortSignal?.aborted !== true) follows.add(listen);
+				},
+				stop: async () => stop(),
+			};
+		},
 		commit: async (change: (t: typeof tx) => unknown) => change(tx),
 		conversation: async () => ({
 			agent: async () => ({ model: { provider: P, modelId: "m" } }),
-			context: async () => ({ messages: state.context }),
+			context: async () => {
+				const messages = state.context;
+				state.duringReads();
+				return { messages };
+			},
 		}),
 	} as unknown as Harness;
 	const models = {
@@ -126,12 +164,12 @@ beforeEach(() => {
 	} as unknown as Models;
 	const warming = new CacheWarming({
 		warm: (provider) => provider === P && state.warm,
-		harness: () => harness,
+		harness: () => w.harness,
 		busy: (delta) => {
 			state.busy += delta;
 		},
 	});
-	w = Object.assign(state, { warming, models }) as World;
+	w = Object.assign(state, { warming, models, harness }) as World;
 });
 
 afterEach(() => {
@@ -151,6 +189,40 @@ async function answered(message: AssistantMessage, options: SimpleStreamOptions 
 async function responded(message: AssistantMessage): Promise<void> {
 	const handlers = w.warming.hooks![0]!.handlers as Partial<GenerationHooks>;
 	await handlers.afterResponse!(message, { conversationId: C, models: w.models } as unknown as HookApi, context);
+}
+
+/** Durable's `beforeRequest` hook for the conversation's next request. */
+async function requested(): Promise<void> {
+	const handlers = w.warming.hooks![0]!.handlers as Partial<GenerationHooks>;
+	await handlers.beforeRequest!(
+		{ messages: SENT },
+		{ conversationId: C, models: w.models } as unknown as HookApi,
+		context,
+	);
+}
+
+/** Makes every refresh wait until aborted (answering `aborted`), recording each one's signal. */
+function stalled(): AbortSignal[] {
+	const signals: AbortSignal[] = [];
+	w.models.completeSimple = (async (_model: Model<Api>, _context: unknown, options: SimpleStreamOptions) => {
+		signals.push(options.signal!);
+		return new Promise((resolve) =>
+			options.signal!.addEventListener("abort", () => resolve({ ...response("aborted"), usage: usage(500_000) })),
+		);
+	}) as Models["completeSimple"];
+	return signals;
+}
+
+/** Makes every refresh answer `message` (counted in `refreshes`). */
+function answering(message: AssistantMessage): void {
+	w.models.completeSimple = (async (
+		model: Model<Api>,
+		context: { messages: Message[] },
+		options: SimpleStreamOptions,
+	) => {
+		w.refreshes.push({ model, messages: context.messages, options });
+		return message;
+	}) as unknown as Models["completeSimple"];
 }
 
 /** Lets the refresh's awaits run. */
@@ -251,13 +323,13 @@ describe("warming a conversation's cache entry", () => {
 		});
 	}
 
-	it("stops idling after half an hour", async () => {
+	it("stops idling after half an hour, letting the worker go there", async () => {
 		await answered(response());
-		await after(30 * 60_000);
-		const sent = w.refreshes.length;
-		assert.ok(sent > 0);
-		await after(SHORT_DELAY);
-		assert.equal(w.refreshes.length, sent);
+		// Six refreshes, the last at 27 minutes; the next would come after the half hour.
+		for (let i = 0; i < 6; i++) await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 6);
+		await after(CACHE_WARMING_MAX_IDLE_AGE_MS - 6 * SHORT_DELAY);
+		assert.equal(w.refreshes.length, 6);
 		assert.equal(w.busy, 0);
 	});
 
@@ -265,23 +337,6 @@ describe("warming a conversation's cache entry", () => {
 		await answered({ ...response(), usage: usage(1000) });
 		await after(SHORT_DELAY);
 		assert.equal(w.refreshes.length, 0);
-	});
-
-	it("close aborts a refresh in flight without publishing to the host (its busy count is gone)", async () => {
-		const signals: AbortSignal[] = [];
-		w.models.completeSimple = (async (_model: Model<Api>, _context: unknown, options: SimpleStreamOptions) => {
-			signals.push(options.signal!);
-			return new Promise((_resolve, reject) =>
-				options.signal!.addEventListener("abort", () => reject(new Error("aborted"))),
-			);
-		}) as Models["completeSimple"];
-		await answered(response());
-		await after(SHORT_DELAY);
-		assert.equal(signals.length, 1, "the refresh is in flight");
-		w.warming.close();
-		await settled();
-		assert.equal(signals[0]!.aborted, true);
-		assert.equal(w.busy, 1, "nothing published at or after the close");
 	});
 
 	it("replaces the conversation's run with the next response's; close ends every run and starts none", async () => {
@@ -295,6 +350,204 @@ describe("warming a conversation's cache entry", () => {
 		assert.equal(w.busy, 1, "close tells the host nothing: its busy count went with the worker facet's object");
 		await answered(response());
 		assert.equal(w.busy, 1, "a response after the close starts none");
+		await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 0);
+	});
+
+	it("close aborts a refresh in flight and publishes nothing (the host's busy count went with its object)", async () => {
+		const signals = stalled();
+		await answered(response());
+		await after(SHORT_DELAY);
+		assert.equal(signals.length, 1, "the refresh is in flight");
+		w.warming.close();
+		await settled();
+		assert.equal(signals[0]!.aborted, true);
+		assert.equal(w.busy, 1, "nothing published at or after the close");
+	});
+
+	it("ends a run whose response came back twice: the request is read once", async () => {
+		const message = response();
+		await answered(message);
+		assert.equal(w.busy, 1);
+		await responded(message);
+		assert.equal(w.busy, 0, "the second hook found no request: no run");
+	});
+});
+
+describe("what a refresh costs", () => {
+	it("sends none past the entry's safe deadline: a timer firing late", async () => {
+		await answered(response());
+		await after(301_000);
+		assert.equal(w.refreshes.length, 0);
+		assert.equal(w.busy, 0);
+	});
+
+	it("ends the run when a refresh fails, with no retry after the entry expired", async () => {
+		answering({ ...response("error"), usage: usage(0) });
+		await answered(response());
+		await after(SHORT_DELAY);
+		await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 1);
+		assert.equal(w.busy, 0);
+	});
+
+	for (const reason of ["error", "aborted"] as const) {
+		it(`records the spend of a refresh that answered ${reason}`, async () => {
+			answering({ ...response(reason), usage: usage(500_000) });
+			await answered(response());
+			await after(SHORT_DELAY);
+			assert.equal(w.usage.models["anthropic/m"]?.cacheRead, 500_000);
+		});
+	}
+
+	it("records a refresh's spend once it answers after the run was replaced, and never in a replacing harness", async () => {
+		const release = Promise.withResolvers<AssistantMessage>();
+		const sent: number[] = [];
+		w.models.completeSimple = (async () => {
+			sent.push(Date.now());
+			return release.promise;
+		}) as unknown as Models["completeSimple"];
+		await answered(response());
+		await after(SHORT_DELAY);
+		assert.equal(sent.length, 1);
+		await answered(response());
+		release.resolve(response());
+		await settled();
+		assert.equal(w.usage.models["anthropic/m"]?.cacheRead, 500_000, "recorded once, in the harness it started in");
+		// A refresh answering after the harness was replaced records nothing.
+		const late = Promise.withResolvers<AssistantMessage>();
+		w.models.completeSimple = (async () => late.promise) as unknown as Models["completeSimple"];
+		await after(SHORT_DELAY);
+		w.harness = { ...w.harness } as Harness;
+		late.resolve(response());
+		await settled();
+		assert.equal(w.usage.models["anthropic/m"]?.cacheRead, 500_000);
+	});
+
+	it("aborts a refresh still in flight at its entry's end, and ends the run", async () => {
+		w.live = { run: {} };
+		const signals = stalled();
+		await answered(response());
+		await after(SHORT_DELAY);
+		assert.equal(signals.length, 1);
+		assert.equal(signals[0]!.aborted, false);
+		await after(300_000 - SHORT_DELAY);
+		assert.equal(signals[0]!.aborted, true);
+		assert.equal(w.busy, 0);
+	});
+
+	it("arms none for a prompt whose refresh doesn't pay off even while its run goes on", async () => {
+		await answered({ ...response(), usage: usage(1000) });
+		assert.equal(w.busy, 0);
+	});
+});
+
+describe("how long a run keeps the worker", () => {
+	it("an hour's entry of a conversation whose run ended: let go at once (its refresh would come past the half hour)", async () => {
+		w.setLive({ run: {} });
+		await answered(response(), { cacheRetention: "long" });
+		assert.equal(w.busy, 1);
+		w.setLive({});
+		await settled();
+		assert.equal(w.busy, 0);
+		await after(3_240_000);
+		assert.equal(w.refreshes.length, 0);
+	});
+
+	it("a subagent's conversation stops warming as soon as its run ends: nobody answers it", async () => {
+		w.owner = "task";
+		w.setLive({ run: {} });
+		await answered(response());
+		await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 1, "warmed while its run goes on");
+		w.setLive({});
+		await settled();
+		assert.equal(w.busy, 0, "agent run settled");
+		await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 1);
+	});
+
+	it("a top-level conversation goes idle when its run ends: warmed on until the half hour after its request", async () => {
+		w.setLive({ run: {} });
+		await answered(response());
+		await after(SHORT_DELAY);
+		w.setLive({});
+		await settled();
+		assert.equal(w.busy, 1, "idle, warmed on");
+		for (let i = 1; i < 6; i++) await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 6, "the last at 27 minutes");
+		assert.equal(w.busy, 0, "the next would come past the half hour");
+	});
+
+	it("an hour's entry refreshed at 54 minutes arms none past the hour", async () => {
+		w.live = { run: {} };
+		await answered(response(), { cacheRetention: "long" });
+		// At the half hour the run goes on: its timer goes on to 54 minutes.
+		await after(CACHE_WARMING_MAX_IDLE_AGE_MS);
+		assert.equal(w.busy, 1);
+		await after(3_240_000 - CACHE_WARMING_MAX_IDLE_AGE_MS);
+		assert.equal(w.refreshes.length, 1);
+		assert.equal(w.busy, 0, "the next refresh would come after the hour");
+	});
+
+	it("ends at once when warming is turned off, the provider is no longer usable, or the harness goes", async () => {
+		for (const change of [
+			() => {
+				w.warm = false;
+			},
+			() => {
+				w.harness = undefined;
+			},
+		]) {
+			const harness = w.harness;
+			await answered(response());
+			assert.equal(w.busy, 1);
+			change();
+			w.warming.reconcile();
+			assert.equal(w.busy, 0);
+			w.warm = true;
+			w.harness = harness;
+		}
+	});
+});
+
+describe("never beside a request of its conversation", () => {
+	it("the conversation's next request ends the run and aborts its refresh in flight", async () => {
+		const signals = stalled();
+		await answered(response());
+		await after(SHORT_DELAY);
+		assert.equal(signals.length, 1);
+		await requested();
+		assert.equal(signals[0]!.aborted, true);
+		assert.equal(w.busy, 0);
+	});
+
+	for (const [why, change] of [
+		[
+			"a request starts",
+			() => {
+				w.live = { generation: {}, run: {} };
+			},
+		],
+		[
+			"warming is turned off",
+			() => {
+				w.warm = false;
+			},
+		],
+	] as const) {
+		it(`sends none when ${why} while the refresh is prepared`, async () => {
+			await answered(response());
+			w.duringReads = change;
+			await after(SHORT_DELAY);
+			assert.equal(w.refreshes.length, 0);
+			assert.equal(w.busy, 0);
+		});
+	}
+
+	it("sends none once an edit keeps a message's role and time but changes it", async () => {
+		await answered(response());
+		w.context = [{ role: "user", content: "changed", timestamp: 1 }];
 		await after(SHORT_DELAY);
 		assert.equal(w.refreshes.length, 0);
 	});

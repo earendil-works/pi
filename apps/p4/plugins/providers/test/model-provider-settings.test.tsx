@@ -1,17 +1,19 @@
 // A model provider's Settings face: its own sign-in, its models' count following its models list, why they can't be
 // listed while so, and a Sign in again whose finished attempt `signInAgain` refuses says why inside its sheet, which
 // stays open; when its models were refreshed and Refresh, with Manage, for a provider with a live catalog (none for one
-// without), a refused Refresh saying why; its prompt cache settings, changed at once with Manage, unchangeable
-// without, and none for a provider whose models have no prompt cache tiers.
+// without), a refused Refresh saying why; its prompt cache settings, pi-ai's tiers named with the lifetimes the
+// provider's models give them (`ModelProviderPromptCache`), changed at once with Manage, unchangeable without, and
+// none while its models have no prompt cache tiers, whatever its kind.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, Pi, PluginError } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, Pi, PluginError } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
+	type StandIn,
 	standIn,
 	standInRows,
 	standInValue,
@@ -24,14 +26,37 @@ import {
 	DEFAULT_PROMPT_CACHE,
 	type ModelInfo,
 	type ModelProviderInfo,
+	ModelProviderPromptCache,
 	type ModelsRefreshedAt,
 	type PromptCache,
+	type PromptCacheTier,
 } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { ModelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
 
 const pi = ids.workspace("pi");
+
+/** Pi-ai's tiers of Claude's models, as the server reads them: 5 minutes and 1 hour. */
+const TIERS: PromptCacheTier[] = [
+	{ retention: "short", seconds: 300 },
+	{ retention: "long", seconds: 3600 },
+];
+
+/** No tiers (a provider whose models have none). */
+const NO_TIERS = standInValue<PromptCacheTier[]>([]);
+
+/** `ModelProviderPromptCache` as the server derives it, its tiers `tiers`. */
+function tiersOf(tiers: ReturnType<typeof standInValue<PromptCacheTier[]>>): StandIn {
+	return {
+		serve: (host) =>
+			host.serve(
+				ModelProviderPromptCache,
+				(_params, _principal, _admitted, self) => ({ tiers: tiers.watch(self) }),
+				{ admit: () => constant(allow({})) },
+			),
+	};
+}
 
 /** Models with a live catalog, never refreshed yet. */
 const NOT_YET: ModelsRefreshedAt = { kind: "never" };
@@ -92,6 +117,7 @@ describe("a Radius model provider", () => {
 				// `signInAgain` refused: no answer for it.
 				serve: [
 					models,
+					tiersOf(NO_TIERS),
 					standIn(Radius, ({ self, answer }) => ({
 						info: info.watch(self),
 						models: models.list(self, "models").value,
@@ -197,6 +223,7 @@ describe("a login following an environment variable", () => {
 				components: [componentOf(SignInForm, FinishedSignIn)],
 				serve: [
 					models,
+					tiersOf(NO_TIERS),
 					standIn(Anthropic, ({ self, answer }) => ({
 						info: constant({
 							providerType: own.providerType("anthropic"),
@@ -270,6 +297,7 @@ describe("a provider with a live catalog", () => {
 				components: [componentOf(SignInForm, FinishedSignIn)],
 				serve: [
 					models,
+					tiersOf(NO_TIERS),
 					standIn(Anthropic, ({ self, answer }) => ({
 						info: constant({
 							providerType: own.providerType("anthropic"),
@@ -353,6 +381,8 @@ describe("a provider's prompt cache settings", () => {
 	/** Its settings, as the server holds them: a change answered applies it. */
 	const promptCache = standInValue<PromptCache>(DEFAULT_PROMPT_CACHE);
 	const models = standInRows("cached-models", ModelRows, []);
+	/** The tiers the server read from the provider's models' definitions. */
+	const tiers = standInValue<PromptCacheTier[]>(TIERS);
 
 	/** The page with `kind`'s provider `thing`, its reader granted `ticks`. */
 	async function opened(
@@ -371,6 +401,7 @@ describe("a provider's prompt cache settings", () => {
 				components: [componentOf(SignInForm, FinishedSignIn)],
 				serve: [
 					models,
+					tiersOf(tiers),
 					standIn(kind, ({ self, answer }) => ({
 						info: constant({
 							providerType: own.providerType("anthropic"),
@@ -400,7 +431,10 @@ describe("a provider's prompt cache settings", () => {
 		);
 	}
 
-	beforeEach(() => promptCache.set(DEFAULT_PROMPT_CACHE));
+	beforeEach(() => {
+		promptCache.set(DEFAULT_PROMPT_CACHE);
+		tiers.set(TIERS);
+	});
 
 	afterEach(() => page.close(context));
 
@@ -413,10 +447,10 @@ describe("a provider's prompt cache settings", () => {
 	it("changes the retention and turns warming off at once, with Manage", async () => {
 		page = await opened(Anthropic, ["manage", "read"]);
 		page.render(<ThingPart part="Settings" thing={ids.thing("cached", Anthropic)} workspace={pi} />);
-		await waitFor(() => assert.match(retention(), /Cache retention\s*5 minutes/));
+		await waitFor(() => assert.match(retention(), /Cache retention\s*Short \(5 minutes\)/));
 		await page.user.click(document.querySelector<HTMLElement>("[data-providers-cache-retention]")!);
-		await page.user.click(await page.screen.findByText("1 hour"));
-		await waitFor(() => assert.match(retention(), /1 hour/));
+		await page.user.click(await page.screen.findByText("Long (1 hour)"));
+		await waitFor(() => assert.match(retention(), /Long \(1 hour\)/));
 		assert.equal(warm(), "true");
 		await page.user.click(document.querySelector<HTMLElement>("[data-providers-keep-warm]")!);
 		await waitFor(() => assert.equal(warm(), "false"));
@@ -434,7 +468,7 @@ describe("a provider's prompt cache settings", () => {
 		promptCache.set({ retention: "long", warm: false });
 		page = await opened(Anthropic, ["read"]);
 		page.render(<ThingPart part="Settings" thing={ids.thing("cached", Anthropic)} workspace={pi} />);
-		await waitFor(() => assert.match(retention(), /Cache retention\s*1 hour/));
+		await waitFor(() => assert.match(retention(), /Cache retention\s*Long \(1 hour\)/));
 		assert.equal(warm(), "false");
 		assert.ok(
 			document.querySelector("[data-providers-keep-warm]")?.hasAttribute("data-disabled"),
@@ -448,12 +482,19 @@ describe("a provider's prompt cache settings", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("shows none for a provider whose models have no prompt cache tiers", async () => {
+	it("shows them once the provider's models have tiers, and none while they have none, whatever its kind", async () => {
 		const OpenAI = builtInKindOf("openai")!;
+		tiers.set([]);
 		page = await opened(OpenAI, ["manage", "read"]);
 		page.render(<ThingPart part="Settings" thing={ids.thing("cached", OpenAI)} workspace={pi} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-providers-settings]") !== null));
 		assert.ok(page.screen.queryByText("Prompt cache") === null, "no Prompt cache row");
+		tiers.set([{ retention: "short", seconds: 300 }]);
+		await waitFor(() => assert.match(retention(), /Cache retention\s*Short \(5 minutes\)/));
+		await page.user.click(document.querySelector<HTMLElement>("[data-providers-cache-retention]")!);
+		assert.ok((await page.screen.findAllByText("Long")).length > 0, "a tier no model gives: its name alone");
+		tiers.set([]);
+		await waitFor(() => assert.ok(page.screen.queryByText("Prompt cache") === null, "gone with the tiers"));
 		assert.deepEqual(page.errors, []);
 	});
 });

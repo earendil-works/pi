@@ -1027,6 +1027,13 @@ Each conversation keeps token and cost totals in `docs["pi.usage"]`: per `provid
 const usage = await harness.usage(context); // { models: { "openai/gpt-6-sol": Usage }, tools: {...} }
 ```
 
+A host adds spend that is no entry, such as a prompt cache refresh it sends itself, with `recordUsage(tx, conversationId,
+bucket, key, usage)` in a commit of its own: the same totals, in the same keys.
+
+```typescript
+await harness.commit((tx) => recordUsage(tx, conversationId, "models", `${provider}/${model}`, usage), context);
+```
+
 ## Storage
 
 | Backend | Import | Notes |

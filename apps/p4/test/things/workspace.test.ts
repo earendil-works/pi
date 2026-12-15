@@ -17,19 +17,10 @@ describe("the Workspace contract", () => {
 		assert.deepEqual(gives, {
 			present: ["activity", "makes"],
 			make: ["makeThing", "makeWorkspace"],
-			move: ["archiveWorkspace", "moveReport", "moveThing", "moveWorkspace", "removeThing", "removeWorkspace"],
+			move: ["archiveWorkspace", "moveThing", "moveWorkspace", "removeThing", "removeWorkspace"],
 			rename: ["renameThing", "setName", "setOpensWith", "setView"],
 			hide: ["hideThing", "setShowsThings"],
-			share: [
-				"invite",
-				"invitePreview",
-				"makeGroup",
-				"removeGroup",
-				"revokeInvite",
-				"setPrivate",
-				"setRole",
-				"unsetRole",
-			],
+			share: ["invite", "makeGroup", "removeGroup", "revokeInvite", "roles", "setPrivate", "setRole", "unsetRole"],
 		});
 	});
 

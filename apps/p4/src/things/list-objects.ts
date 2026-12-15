@@ -1,11 +1,12 @@
 // The things layer's computed lists on the server (target §14): each list object of `lists.ts`, admitted for a caller
 // present in its workspace, a person or a session's agents alike (the pickers and the invite links: holding Share
 // there; the archive list: present or inert there). A whole list (things, the management listing, Share's list, the
-// invite links, the people and groups picker) is one object per question and caller: its rows a Chord list read whole (`self.list` without a page size) over the
-// ordered member of a source object per list, workspace, caller and filter, which follows the World through the handle
-// the store contributes (`AccessHandles`, as `Gives` does): the World computes the rows and tells their splices in the
-// commit that changed them (`world-rows.ts`, `list-rows.ts`), so a list comes whole and then as row diffs. The paged
-// ones keep a window: the agents' pages read now by `agents` (`picker.ts`), the archive list read from the store
+// invite links, the people and groups picker) is one object per question and caller: its rows a Chord list read whole
+// (`self.list` without a page size) over the ordered member of a source object per list, workspace, caller and filter,
+// which follows the World through the handle the store contributes (`AccessHandles`, as `Gives` does): the World
+// computes the rows and tells their splices in the commit that changed them (`world-rows.ts`, `list-rows.ts`), so a
+// list comes whole and then as row diffs. The paged ones keep a window: the agents picker over the World's view of the
+// agents offered for the query `search` set last (`picker.ts`), the archive list read from the store
 // (`archived-lists.ts`), a page at a time. And `Locate`, a keyed answer followed the same way (one source object per
 // target and caller), whose admission is its answer: denied wherever no list would show the target; `ThingPlace` the
 // same, where one thing lives for a caller let in on it there. The owners' All people also carries their acts on a
@@ -17,6 +18,7 @@ import {
 	AllPeople,
 	type ArchivedRow,
 	allow,
+	bool,
 	CallerKey,
 	type Context,
 	constant,
@@ -30,7 +32,9 @@ import {
 	Locate,
 	LocateAnswer,
 	ManagedThingsList,
+	method,
 	type OrderedRows,
+	obj,
 	oneOf,
 	type P4Principal,
 	PartyKey,
@@ -52,6 +56,8 @@ import { callerOfKey, callerOfPrincipal } from "./callers.ts";
 import { type AccessHandle, AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import {
+	type AgentPickRow,
+	AgentPickRowOrder,
 	AgentsPicker,
 	AgentsThingOrder,
 	AllGroups,
@@ -77,6 +83,7 @@ import {
 	PreviewedThingOrder,
 	PrivateLeavingOrder,
 	PrivatePreview,
+	Query,
 	RolePlaceRowOrder,
 	ShareList,
 	ShareRowOrder,
@@ -106,23 +113,36 @@ const ThingRows = thingsPlugin.local("thing-rows", {
 
 /** The parties with a role at a workspace, or on a thing there (`""`: none), as one caller sees them (`ShareList`). */
 const ShareRows = thingsPlugin.local("share-rows", {
-	version: 1,
+	// 2: rows without `inherited` and `whenPrivate`, with `extrasHere`.
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, thing: ThingId },
 	members: { rows: ShareRowOrder },
 });
 
 /** A workspace's open invite links, for one caller holding Share there (`InviteLinks`). */
 const LinkRows = thingsPlugin.local("link-rows", {
-	version: 1,
+	// 2: rows without their people.
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: LinkRowOrder },
 });
 
 /** The persons and groups a picker offers one caller in a workspace (`PickerList`), "people" or "inviteGroup". */
 const PickerRows = thingsPlugin.local("picker-rows", {
-	version: 1,
+	// 2: `PickerList` 2's rows.
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
+});
+
+/**
+ * The sessions' agents one caller is offered in a workspace, for one screen (`AgentsPicker`): the World's view of them
+ * for the query `search` set last (the input of its rows: a new query starts its windows again).
+ */
+const AgentRows = thingsPlugin.local("agent-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId, callerKey: CallerKey, screen: str() },
+	members: { rows: AgentPickRowOrder, search: method(obj({ query: Query })) },
 });
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
@@ -141,7 +161,8 @@ const ArchivedRows = thingsPlugin.local("archived-rows", {
 
 /** Every open invite link in the Pi, for one owner (`AllInviteLinks`). */
 const PiLinkRows = thingsPlugin.local("pi-link-rows", {
-	version: 1,
+	// 2: rows without their people.
+	version: 2,
 	params: { callerKey: CallerKey },
 	members: { rows: PiLinkRowOrder },
 });
@@ -155,23 +176,24 @@ const PiGroupRows = thingsPlugin.local("pi-group-rows", {
 
 /** Every person in the Pi, for one owner (`AllPeople`). */
 const PiPersonRows = thingsPlugin.local("pi-person-rows", {
-	// 2: a row's `machineOwner`.
-	version: 2,
+	// 2: a row's `machineOwner`. 3: its roles summed up, its groups gone.
+	version: 3,
 	params: { callerKey: CallerKey },
 	members: { rows: PiPersonRowOrder },
 });
 
-/** The workspaces at or below one where one caller has a role, of some kinds (`RolePlaces`). */
+/** The workspaces at or below one where one caller has a role, of a kind or holding workspaces (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
-	version: 2,
-	params: { under: WorkspaceId, callerKey: CallerKey, kinds: str(), makes: str() },
+	version: 3,
+	params: { under: WorkspaceId, callerKey: CallerKey, kind: str(), containers: bool(), makes: str() },
 	members: { rows: RolePlaceRowOrder },
 });
 
 /** The workspaces and things of one `TargetNames` chunk one caller may hold, by id (`TargetNames`). */
 const TargetNameRows = thingsPlugin.local("target-name-rows", {
-	version: 1,
-	params: { callerKey: CallerKey, workspaces: str(), things: str() },
+	// 2: `at`.
+	version: 2,
+	params: { callerKey: CallerKey, workspaces: str(), things: str(), at: WorkspaceId },
 	members: { workspaces: TargetWorkspaceOrder, things: TargetThingOrder },
 });
 
@@ -314,22 +336,36 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 		}),
 		{ admit: admitSharer },
 	);
+	host.serve(AgentRows, ({ workspace, callerKey: caller }, self) => {
+		const handles = self.registry(AccessHandles);
+		// A store object that ended (it failed) ends this source's attachment: the next store's handle attaches again.
+		self.retryOn(handles);
+		const asker = callerOfKey(caller);
+		const typed = self.writable("");
+		return {
+			rows: self.ordered(typed, (query, observer, ctx) =>
+				attachToWorld(
+					handles,
+					// The agents list's rows are `AgentPickRow`s (`rowsSpecOf`).
+					async (handle) =>
+						(await handle.rows({ list: "agents", workspace, asker, query }, observer, ctx)) as
+							| FollowAttachment<AgentPickRow[]>
+							| undefined,
+					ctx,
+				),
+			),
+			search: async ({ query }) => {
+				typed.set(query);
+				return null;
+			},
+		};
+	});
 	host.serve(
 		AgentsPicker,
-		({ workspace }, principal, _admitted, self) => {
-			const handles = self.registry(AccessHandles);
-			const caller = callerOfPrincipal(principal);
-			return {
-				// One page of the agents read now (never the whole offer, never held): from `after`, by the walk's order.
-				agents: async ({ query, after }, ctx) => {
-					const page = await attachToWorld(
-						handles,
-						(handle) => handle.agents({ workspace, caller, query }, after, PAGE, ctx),
-						ctx,
-					);
-					return { rows: page.rows, next: page.next ?? null };
-				},
-			};
+		({ workspace, screen }, principal, _admitted, self) => {
+			const source = self.get(AgentRows, { workspace, callerKey: callerKey(principal), screen });
+			const list = self.list("rows", source.rows, { first: PAGE });
+			return { list: list.value, more: (ctx) => list.more(ctx), search: (args, ctx) => source.search(args, ctx) };
 		},
 		{ admit: admitSharer },
 	);
@@ -378,15 +414,17 @@ function serveArchived(host: FacetHost<P4Principal>): void {
  * (a person or a session's agents).
  */
 function serveRolePlaces(host: FacetHost<P4Principal>): void {
-	host.serve(RolePlaceRows, ({ under, callerKey: caller, kinds, makes }, self) => {
+	host.serve(RolePlaceRows, ({ under, callerKey: caller, kind, containers, makes }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
-		// The admission lets in persons and agents only; the `,`-joined kind names the caller sent.
+		// The admission lets in persons and agents only.
 		const source = {
 			under,
 			asker: callerOfKey(caller) as PathAsker,
-			kinds: kinds === "" ? [] : (kinds.split(",") as KindName[]),
+			// The kind's name the caller sent: compared with each place's kind.
+			kind: kind === "" ? undefined : (kind as KindName),
+			containers,
 			// The kind's name the caller sent: checked against the catalog where the rows are built.
 			makes: makes === "" ? undefined : (makes as KindName),
 		};
@@ -404,9 +442,11 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 	});
 	host.serve(
 		RolePlaces,
-		({ under, kinds, makes }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kinds, makes }).rows)
-				.value,
+		({ under, kind, containers, makes }, principal, _admitted, self) => ({
+			list: self.list(
+				"rows",
+				self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kind, containers, makes }).rows,
+			).value,
 		}),
 		{
 			admit: ({ under }, principal, self) =>
@@ -417,8 +457,9 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
 const Located = thingsPlugin.local("located", {
-	// 3: its answer's `group` placement (`Locate` 3).
-	version: 3,
+	// 3: its answer's `group` placement (`Locate` 3). 4: a people row without `inherited` and `whenPrivate`, with
+	// `extrasHere` (`Locate` 4).
+	version: 4,
 	params: {
 		workspace: WorkspaceId,
 		thing: ThingId,
@@ -469,7 +510,7 @@ function serveLocate(host: FacetHost<P4Principal>): void {
  * nothing. For a person or a session's agents; a chunk of more than `TARGET_NAMES_CHUNK` ids is refused.
  */
 function serveTargetNames(host: FacetHost<P4Principal>): void {
-	host.serve(TargetNameRows, ({ callerKey: caller, workspaces, things }, self) => {
+	host.serve(TargetNameRows, ({ callerKey: caller, workspaces, things, at }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
@@ -502,14 +543,14 @@ function serveTargetNames(host: FacetHost<P4Principal>): void {
 				handle.targetWorkspaces({ asker, ids: workspaceIds }, observer, ctx),
 			),
 			things: side(thingIds, (handle, observer, ctx) =>
-				handle.targetThings({ asker, ids: thingIds }, observer, ctx),
+				handle.targetThings({ asker, ids: thingIds, at: at === "" ? undefined : at }, observer, ctx),
 			),
 		};
 	});
 	host.serve(
 		TargetNames,
-		({ workspaces, things }, principal, _admitted, self) => {
-			const source = self.get(TargetNameRows, { callerKey: callerKey(principal), workspaces, things });
+		({ workspaces, things, at }, principal, _admitted, self) => {
+			const source = self.get(TargetNameRows, { callerKey: callerKey(principal), workspaces, things, at });
 			return {
 				workspaces: self.list("workspaces", source.workspaces).value,
 				things: self.list("things", source.things).value,

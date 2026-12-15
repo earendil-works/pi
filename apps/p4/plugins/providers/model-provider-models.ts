@@ -41,7 +41,7 @@ import { providersPlugin } from "./plugin.ts";
  * One model provider thing as the server reads it, for its `ModelProviderModels`: its provider's name (from its
  * `info`), and its models as an ordered member (`rows`) the remote object lists.
  */
-const ProviderModelRows = providersPlugin.local("provider-model-rows", {
+export const ProviderModelRows = providersPlugin.local("provider-model-rows", {
 	version: 2,
 	params: { provider: ProviderId },
 	members: { providerName: str(), rows: ModelRows },
@@ -185,6 +185,10 @@ const NO_MODELS: ModelInfo[] = [];
 const ADMITTED: Admission<Record<never, never>> = allow({});
 
 /** Admits the server, sessions' workers and any signed-in person: nothing in the object is secret. */
-function admitSignedIn(_params: object, _principal: P4Principal, _self: AdmitSelf): Watchable<Admission<object>> {
+export function admitSignedIn(
+	_params: object,
+	_principal: P4Principal,
+	_self: AdmitSelf,
+): Watchable<Admission<object>> {
 	return constant(ADMITTED);
 }

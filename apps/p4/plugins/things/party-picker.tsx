@@ -1,7 +1,7 @@
 // The picker as the components show it (Share's Add people, a group's Add member).
 // The search field is bounded by the query's wire bound, so a paste never makes a call the host refuses. Persons and
 // groups come whole and are filtered on the page as typed (the server's word rule): no request per keystroke. The
-// sessions' agents are read a page at a time, the query debounced.
+// sessions' agents are read a page at a time, the query debounced. A list that failed or was refused says why.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { Context, PickerRow, WorkspaceId } from "@earendil-works/p4/v1";
@@ -21,6 +21,7 @@ import { useAgentsPicker, usePicker } from "@earendil-works/p4/v1/web/kit";
 import { memo, type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
 
@@ -147,7 +148,10 @@ function AgentRows({
 	return <Rows hold={agents} key={asked} more={agents.kind === "ready" ? agents : undefined} render={render} />;
 }
 
-/** `hold`'s rows as choices, More while a paged list's rows follow, a failed list's reason, or "Nothing matches.". */
+/**
+ * `hold`'s rows as choices, More while a paged list's rows follow, a failed or refused list's reason, or "Nothing
+ * matches.".
+ */
 function Rows({
 	hold,
 	more,
@@ -159,8 +163,8 @@ function Rows({
 }) {
 	const { t } = useMessages(page);
 	const action = useAction();
-	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	if (hold.kind !== "ready") return null;
+	// A list that failed or was refused says so (the hold's words, or Not available); nothing while it loads.
+	if (hold.kind !== "ready") return <HoldError hold={hold} />;
 	if (hold.rows.length === 0) return <RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>;
 	return (
 		<>

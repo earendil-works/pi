@@ -85,6 +85,40 @@
 	}
 }
 
+/*
+ * The suggestions' popup at most as tall as two full groups on a desktop (`PER_GROUP.desktop` rows each), as Elanor's
+ * Dropdown caps its list at ten rows: ten rows (a line and the item's block padding), two group headings (a line and
+ * their block padding) and the popup's padding (its border included). A heading's line is the popup's `1lh`: the
+ * tokens give `ui-label` and `ui-primary` the same size and line height. Shorter where the window leaves less room
+ * (Base UI's `--available-height`); Elanor's popup scrolls the rest. The scroll padding is the popup's own.
+ */
+.suggestions {
+	--row: calc(1lh + 2 * var(--semantic-dimension-space-control-padding-block-small));
+	--heading: calc(
+		1lh +
+		var(--semantic-dimension-space-padding-medium) +
+		var(--semantic-dimension-space-padding-xx-small)
+	);
+	max-block-size: min(
+		var(--available-height),
+		calc(10 * var(--row) + 2 * var(--heading) + 2 * var(--semantic-dimension-space-padding-x-small))
+	);
+	overscroll-behavior: contain;
+	scroll-padding-block: calc(
+		var(--semantic-dimension-space-padding-x-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+}
+
+/*
+ * A group's first row scrolls its heading into view with it. An Elanor gap: the popup scrolls the highlighted row in
+ * alone (`scrollIntoView`, nearest), so a key up to a group's first row left its heading above the scrolled part; its
+ * Dropdown has this rule, its suggestions not. The heading is Elanor's group label, hidden from assistive technology.
+ */
+.suggestions [role="group"] > [aria-hidden] + [role="option"] {
+	scroll-margin-block-start: var(--heading);
+}
+
 /* Elanor's item lays out its icon and name; only the icon's size and the hint's look are set here. */
 .suggestion svg {
 	flex: none;

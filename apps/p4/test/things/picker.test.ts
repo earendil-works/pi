@@ -4,13 +4,13 @@
 // see people (a guest none); an owner every person and group (live as the flag is given or taken); a workspace's own
 // groups for a put-in there, also put in nowhere; its check (`offers`, at a put-in's turn) is the same rule, read by
 // key (present at the caller's topmost places, put in where they see people, or come down to one of their places below
-// such a put-in), so a stale pick is refused there. The agents picker offers the session lines' agents a page at a time
-// read now, newest first or by name from what is searched (only those the reader may name match a name), its reads
-// counted, its orders the ordered cache indexes' own. A party's put-ins are read one at a time, the first that offers
-// it ending the walk. A party the picker never offered (no such session's agents, person or group) is refused at its
-// turn. After random commits a fresh search of every open picker equals a fresh `offeredTo` over the same caches.
-// "inviteGroup" offers the groups managed at or above the workspace whose manager check the caller passes (an owner
-// also `people`'s).
+// such a put-in), so a stale pick is refused there. The agents picker pages the World's live view of the agents offered
+// (found from the agents' rows on the caller's places' paths and below, never every session: its reads counted), newest
+// first or by name from what is searched (only those the reader may name match a name). A party's put-ins are read one
+// at a time, the first that offers it ending the walk. A party the picker never offered (no such session's agents,
+// person or group) is refused at its turn. After random commits a fresh search of every open picker equals a fresh
+// `offeredTo` over the same caches. "inviteGroup" offers the groups managed at or above the workspace whose manager
+// check the caller passes (an owner also `people`'s).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -38,14 +38,15 @@ import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import type { Who } from "../../src/things/access-rules.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { managedByKey, partyKey, partyOf, sourceKey, thingItemKey } from "../../src/things/contract.ts";
-import type { AgentsAfter } from "../../src/things/lists.ts";
+import type { AgentPickRow } from "../../src/things/lists.ts";
 import { AgentsPicker, PickerList } from "../../src/things/lists.ts";
-import { ACTIVITY_ORDER, inviteGroupRows, NAME_ORDER, type PickCursor } from "../../src/things/picker.ts";
+import { inviteGroupRows } from "../../src/things/picker.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { roleAt } from "../../src/things/role-at.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine } from "../../src/things/world.ts";
-import { TestArea, TestSession } from "./kinds.ts";
+import { collected } from "../until.ts";
+import { Board, TestArea, TestSession } from "./kinds.ts";
 import { seeded } from "./seeded.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
@@ -86,18 +87,18 @@ const give = (workspace: WorkspaceId, party: Party, role: Role) =>
 /** A picker as a page holds it: its rows now, every page loaded, and a search (answered once its rows are in). */
 type Held = {
 	readonly ref: Reference<typeof PickerList> | Reference<typeof AgentsPicker>;
-	rows(): readonly PickerRow[];
-	/** Whether more may follow (the agents' pages: a cursor to read on from; a whole list: never). */
+	rows(): readonly (PickerRow | AgentPickRow)[];
+	/** Whether more may follow (the agents' paged window: rows past its end; a whole list: never). */
 	moreAfter(): boolean;
-	all(): Promise<PickerRow[]>;
+	all(): Promise<(PickerRow | AgentPickRow)[]>;
 	search(query: string): Promise<void>;
 };
 
 /**
  * Runs `fn` as `principal` holding the picker of `workspace` (`purpose`, searched for `query`): a whole list followed,
  * filtered by the words searched and sorted by name as the page does (`matchesWords`, `compareNames`); for "agents"
- * the agents picker, its pages read by `agents` (each page read now, appended with a repeated key dropped, as the page
- * does).
+ * the agents picker, its list followed, each query sent by `search` (a new window from its first page), its later
+ * pages loaded by `more`.
  */
 function picking(
 	principal: P4Principal,
@@ -111,30 +112,28 @@ function picking(
 	return w.host.root(
 		async (ctx) => {
 			if (purpose === "agents") {
-				const ref = await ctx.get(AgentsPicker, { workspace }, { readyTimeout: 500 });
-				let pages: { query: string; rows: PickerRow[]; next: AgentsAfter | null } = {
-					query: "",
-					rows: [],
-					next: null,
-				};
+				const ref = await ctx.get(AgentsPicker, { workspace, screen: "test" });
+				(await ref.list.watch(ctx)).start(async () => {});
+				await until(ref.list, (list) => list !== undefined, within("the agents' first page", ctx));
+				// The query is the view's input: a new one starts the window again with its first page (each case's next
+				// query shows other rows); the same one changes nothing (the view is live).
+				let current = "";
 				const search = async (typed: string) => {
-					const page = await ref.agents({ query: typed }, ctx);
-					pages = { query: typed, rows: page.rows, next: page.next };
+					if (typed === current) return;
+					current = typed;
+					const before = ref.list.value;
+					await ref.search({ query: typed }, ctx);
+					await until(ref.list, (list) => list !== before, within(`the agents for "${typed}"`, ctx));
 				};
 				const all = async () => {
-					while (pages.next !== null) {
-						const page = await ref.agents({ query: pages.query, after: pages.next }, ctx);
-						const shown = new Set(pages.rows.map(({ partyKey }) => partyKey));
-						pages = {
-							...pages,
-							rows: [...pages.rows, ...page.rows.filter(({ partyKey }) => !shown.has(partyKey))],
-							next: page.next,
-						};
-					}
-					return [...pages.rows];
+					while (ref.list.value.moreAfter) await ref.more(ctx);
+					return [...ref.list.value.rows];
 				};
-				await search(query);
-				await fn({ ref, rows: () => pages.rows, moreAfter: () => pages.next !== null, all, search }, ctx);
+				if (query !== "") await search(query);
+				await fn(
+					{ ref, rows: () => ref.list.value.rows, moreAfter: () => ref.list.value.moreAfter, all, search },
+					ctx,
+				);
 				return;
 			}
 			const ref = await ctx.get(PickerList, { workspace, purpose }, { readyTimeout: 500 });
@@ -153,7 +152,7 @@ function picking(
 }
 
 /** The labels of `rows`, in their order (`""`: an unnamed agent). */
-const labels = (rows: readonly PickerRow[]) => rows.map(({ name }) => name);
+const labels = (rows: readonly (PickerRow | AgentPickRow)[]) => rows.map(({ name }) => name);
 
 describe("whom the picker offers", () => {
 	it("offers who is present where the caller is, by folded label, searched by word starts; its check agrees", async () => {
@@ -330,7 +329,7 @@ describe("the agents' picker", () => {
 		return id;
 	};
 
-	it("offers the sessions' agents a page at a time read now (`agents({ query, after })`), newest first or by name from what is searched, each next page from the last one's `next`", async () => {
+	it("pages the sessions' agents newest first or by name from what is searched (`search`), each next page at `more`", async () => {
 		const team = await plain(pi, "Team");
 		const other = await plain(pi, "Other");
 		const ann = await person("Ann", team);
@@ -339,7 +338,7 @@ describe("the agents' picker", () => {
 		await session(other, "Not here", 5000);
 		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
 			// The newest first; the session where Ann sees no people not among them.
-			assert.deepEqual(labels(held.rows()).slice(0, 3), ["S59", "S58", "S57"]);
+			assert.deepEqual(labels(held.rows()).slice(0, 3), ["S59", "S58", "S57"], "the newest first");
 			assert.equal(held.rows().length, 50);
 			assert.equal(held.moreAfter(), true);
 			const all = await held.all();
@@ -348,24 +347,59 @@ describe("the agents' picker", () => {
 				Array.from({ length: 60 }, (_, i) => `S${String(59 - i).padStart(2, "0")}`),
 			);
 			await held.search("s0");
-			assert.deepEqual(labels(held.rows()), ["S00", "S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09"]);
-			// A session renamed: found by its new name (its folded name written with it).
-			const [first] = await held.all();
-			assert.ok(first?.party.kind === "agent");
-			await store.renameWorkspace({ workspace: first.party.session, name: "Zed" }, context);
-			await held.search("ze");
-			assert.deepEqual(labels(held.rows()), ["Zed"]);
+			assert.deepEqual(
+				labels(held.rows()),
+				["S00", "S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09"],
+				"the names starting with s0",
+			);
 		});
 	});
 
-	// Opus, round 7, nit 3: the walk finds its start and cursor in the ordered cache indexes by orders of its own.
-	it("walks the session lines in its orders, the ordered cache indexes' own: ties of name and of activity by id", async () => {
+	// Page audit round 2 (base-things M1): a method's page never changed while the picker was open.
+	it("keeps the view live: a session renamed into the query, one made, one active moves up newest first", async () => {
 		const team = await plain(pi, "Team");
-		for (let i = 0; i < 12; i++) await session(team, i % 3 === 0 ? "Same" : `S${i % 5}`, i % 4);
-		const inOrder = (lines: readonly PickCursor[], order: (a: PickCursor, b: PickCursor) => number) =>
-			lines.slice(1).every((line, i) => order(lines[i]!, line) < 0);
-		assert.ok(inOrder(engine.c.workspaces.ordered("byName").rows(TestSession.name), NAME_ORDER));
-		assert.ok(inOrder(engine.c.workspaces.ordered("byActivity").rows(TestSession.name), ACTIVITY_ORDER));
+		const ann = await person("Ann", team);
+		await give(team, ann.party, "admin");
+		const first = await session(team, "Alpha", 1);
+		await session(team, "Beta", 2);
+		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held, ctx) => {
+			assert.deepEqual(labels(held.rows()), ["Beta", "Alpha"]);
+			await store.setFacts({ kind: TestSession.name, row: first, touchedAt: ids.epochMs(3) }, context);
+			await until(held.ref.list, () => labels(held.rows()).join() === "Alpha,Beta", within("Alpha active", ctx));
+			await session(team, "Gamma", 4);
+			await until(held.ref.list, () => labels(held.rows())[0] === "Gamma", within("Gamma made", ctx));
+			await held.search("ze");
+			assert.deepEqual(labels(held.rows()), []);
+			await store.renameWorkspace({ workspace: first, name: "Zed" }, context);
+			await until(held.ref.list, () => labels(held.rows()).join() === "Zed", within("Zed found by ze", ctx));
+		});
+	});
+
+	// Coordinator, piece 7: the offer stays complete without walking every session: an agent put in where the caller is,
+	// its session out of the caller's reach; one with a row above the caller's place, coming down to it.
+	it("lists an agent whose session is out of reach but who has a row here, and one with a row above", async () => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim", p);
+		await give(p, kim.party, "admin");
+		const s = await session(q, "S", 1);
+		const high = await session(q, "High", 2);
+		await session(q, "Elsewhere", 3);
+		await give(p, { kind: "agent", session: sessionOf(s) }, "viewer");
+		await give(pi, { kind: "agent", session: sessionOf(high) }, "viewer");
+		await picking(kim.principal, { workspace: p, purpose: "agents" }, async (held) => {
+			assert.deepEqual(
+				held
+					.rows()
+					.map(({ partyKey: key }) => key)
+					.sort(),
+				[
+					partyKey({ kind: "agent", session: sessionOf(high) }),
+					partyKey({ kind: "agent", session: sessionOf(s) }),
+				].sort(),
+				"S's agents through their row in P, High's from Global; Elsewhere's not",
+			);
+		});
 	});
 
 	// Astra, round 7, item 4: the walk by name read the session's own name, so an agent the reader may not name matched
@@ -391,36 +425,48 @@ describe("the agents' picker", () => {
 				],
 			);
 			await held.search("sec");
-			assert.deepEqual(labels(held.rows()), ["Second"]);
+			assert.deepEqual(labels(held.rows()), ["Second"], "an unnamed agent matches no name");
 			await held.search("secr");
-			assert.deepEqual(labels(held.rows()), []);
+			assert.deepEqual(labels(held.rows()), [], "an unnamed agent matches no name");
 		});
 	});
 
-	it("hands out a cursor naming no unnamed agent: newest first it carries the activity and the id only (Astra, round 8)", async () => {
-		const team = await plain(pi, "Team");
-		const other = await plain(pi, "Other");
-		const ann = await person("Ann", team);
-		await give(team, ann.party, "admin");
-		// Secret's agent, unnamed to Ann, ends the first page of 50; more follow.
-		for (let i = 0; i < 49; i += 1) await session(team, `S${String(i).padStart(2, "0")}`, 100 + i);
-		const secret = await session(other, "Secret", 50);
-		await store.setRole(
-			{ workspace: team, party: { kind: "agent", session: sessionOf(secret) }, role: "editor", source: BY, by: BY },
-			context,
-		);
-		for (let i = 0; i < 5; i += 1) await session(team, `T${i}`, 10 + i);
-		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held, ctx) => {
-			const agents = held.ref as Reference<typeof AgentsPicker>;
-			const page = await agents.agents({ query: "" }, ctx);
-			assert.deepEqual([page.rows.length, page.rows.at(-1)?.unnamed], [50, true]);
-			assert.deepEqual(page.next, { workspace: secret, sort: "", touchedAt: ids.epochMs(50) });
-			const rest = await agents.agents({ query: "", after: page.next! }, ctx);
-			assert.deepEqual(labels(rest.rows), ["T4", "T3", "T2", "T1", "T0"]);
+	// M2b recheck (Astra should 1): a session's activity patched every agents picker, by name ones too, its offer walked
+	// again each time.
+	it("moves an agent for its session's activity only in the pickers newest first showing it, walking for no offer", async () => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim");
+		await give(p, kim.party, "admin");
+		const hello = await session(p, "Hello", 1);
+		const beta = await session(p, "Beta", 2);
+		const other = await session(q, "Other", 3);
+		const counts = () => [w.count(thingsPlugin.id("world-patches")), w.count(thingsPlugin.id("world-role-walks"))];
+		await picking(kim.principal, { workspace: p, purpose: "agents", query: "hello" }, async (held) => {
+			const before = counts();
+			for (const [row, at] of [
+				[other, 30],
+				[beta, 31],
+				[hello, 32],
+			] as const)
+				await store.setFacts({ kind: TestSession.name, row, touchedAt: ids.epochMs(at) }, context);
+			assert.deepEqual(labels(held.rows()), ["Hello"]);
+			assert.deepEqual(counts(), before, "by name nothing moves: Other not shown, Beta not matching, Hello by name");
+		});
+		await picking(kim.principal, { workspace: p, purpose: "agents" }, async (held, ctx) => {
+			assert.deepEqual(labels(held.rows()), ["Hello", "Beta"]);
+			const [patches, walks] = counts();
+			await store.setFacts({ kind: TestSession.name, row: other, touchedAt: ids.epochMs(40) }, context);
+			assert.deepEqual(counts(), [patches, walks], "Other is shown nowhere");
+			await store.setFacts({ kind: TestSession.name, row: beta, touchedAt: ids.epochMs(50) }, context);
+			await until(held.ref.list, () => labels(held.rows()).join() === "Beta,Hello", within("Beta active", ctx));
+			await store.setFacts({ kind: TestSession.name, row: hello, touchedAt: ids.epochMs(60) }, context);
+			await until(held.ref.list, () => labels(held.rows()).join() === "Hello,Beta", within("Hello active", ctx));
+			assert.deepEqual(counts(), [patches + 2, walks], "Beta's row, then Hello's, with no offer walked again");
 		});
 	});
 
-	it("reads a page's session lines, about two per offered line where every other is offered, and none where none match", async () => {
+	it("reads only the agents' rows on the caller's places' paths and below: never a session out of their reach", async () => {
 		const team = await plain(pi, "Team");
 		const other = await plain(pi, "Other");
 		const ann = await person("Ann", team);
@@ -429,14 +475,424 @@ describe("the agents' picker", () => {
 		const reads = () => w.count(thingsPlugin.id("picker-reads"));
 		const before = reads();
 		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
-			// A page read now among the 120 newest first, every other one offered: about 100 lines read, a cursor to go
-			// on.
 			assert.deepEqual([held.rows().length, held.moreAfter()], [50, true]);
-			assert.ok(reads() - before <= 101, `${reads() - before}`);
-			const searched = reads();
-			await held.search("nothing like it");
-			assert.deepEqual([held.rows().length, reads() - searched], [0, 0]);
+			// Team's 60 sessions' agents (their rows at their sessions), none of Other's 60.
+			assert.equal(reads() - before, 60);
 		});
+	});
+});
+
+describe("what an agents offer costs", () => {
+	// M2b recheck (Astra must 4): each agent was checked at every topmost place of the caller's first (a walk each), so
+	// an Admin of N projects paid about N² walks to open the picker, and again for each query.
+	it("walks in proportion to the caller's places and the agents, to open and for a query: 16, 32 and 64 projects", async () => {
+		const kim = await person("Kim");
+		const walks = () => w.count(thingsPlugin.id("world-role-walks"));
+		const reads = () => w.count(thingsPlugin.id("picker-reads"));
+		const samples: { readonly n: number; readonly open: number; readonly query: number; readonly reads: number }[] =
+			[];
+		let first: WorkspaceId | undefined;
+		for (let n = 1; n <= 64; n++) {
+			const project = await plain(pi, `Project${n}`);
+			first ??= project;
+			await give(project, kim.party, "admin");
+			await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: project, name: `Session${n}`, input: {}, by: BY },
+				context,
+			);
+			if (n !== 16 && n !== 32 && n !== 64) continue;
+			const [walked, read] = [walks(), reads()];
+			await picking(kim.principal, { workspace: first, purpose: "agents" }, async (held) => {
+				assert.equal((await held.all()).length, n);
+				const open = walks() - walked;
+				const queried = walks();
+				await held.search("session");
+				assert.equal((await held.all()).length, n);
+				samples.push({ n, open, query: walks() - queried, reads: reads() - read });
+			});
+		}
+		// Each project adds the same work: its row of Kim's, its session's agents (once to open, once for the query).
+		const [a, b, c] = samples as [(typeof samples)[0], (typeof samples)[0], (typeof samples)[0]];
+		const step = (key: "open" | "query" | "reads") => [(b[key] - a[key]) / 16, (c[key] - b[key]) / 32];
+		for (const key of ["open", "query", "reads"] as const) {
+			const [low, high] = step(key);
+			assert.equal(high, low, `${key} per project, at 32 and at 64: ${JSON.stringify(samples)}`);
+		}
+	});
+
+	// M2b recheck (Astra must 5): the agents' cursor walk went with piece 7, but its two kind-wide orders of every
+	// session stayed in the caches: a session made active moved every session of its kind in them, no picker open.
+	it("keeps no order of every session of a kind: a session made active moves only within its own place", async () => {
+		const sessions: WorkspaceId[] = [];
+		const projects: WorkspaceId[] = [];
+		for (let i = 0; i < 8; i++) {
+			const project = await plain(pi, `Project${i}`);
+			projects.push(project);
+			const session = await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: project, name: `Session${i}`, input: {}, by: BY },
+				context,
+			);
+			sessions.push(session);
+			await store.setFacts({ kind: TestSession.name, row: session, touchedAt: ids.epochMs(i + 1) }, context);
+		}
+		const recent = engine.c.workspaces.ordered("recent");
+		const orders = () => projects.map((project) => recent.rows(project).map(({ workspace }) => workspace));
+		const before = orders();
+		await store.setFacts({ kind: TestSession.name, row: sessions[0]!, touchedAt: ids.epochMs(1000) }, context);
+		assert.deepEqual(orders(), before, "each place's sessions newest first, one each");
+		// Asked by name at run time: the caches' type names only the orders declared.
+		for (const name of ["byActivity", "byName"])
+			assert.throws(
+				() => engine.c.workspaces.ordered(name as "recent"),
+				/no ordered index/,
+				`${name}: a kind's sessions in order`,
+			);
+	});
+
+	// M2b recheck 2 (Astra must 1): Kim is Admin of N projects under a Private place; N sessions elsewhere have a row at
+	// Team, above it, which reaches none of them. Each agent was checked at every project (a walk each): N² walks to
+	// find no one.
+	it("walks in proportion behind a Private place too, to open and for a query: 16, 32 and 64 projects", async () => {
+		const kim = await person("Kim");
+		const team = await plain(pi, "Team");
+		const closed = await plain(team, "Private");
+		const elsewhere = await plain(pi, "Elsewhere");
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		const walks = () => w.count(thingsPlugin.id("world-role-walks"));
+		const reads = () => w.count(thingsPlugin.id("picker-reads"));
+		const samples: { readonly n: number; readonly open: number; readonly query: number; readonly reads: number }[] =
+			[];
+		let first: WorkspaceId | undefined;
+		for (let n = 1; n <= 64; n++) {
+			const project = await plain(closed, `Project${n}`);
+			first ??= project;
+			await give(project, kim.party, "admin");
+			const at = await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: elsewhere, name: `Session${n}`, input: {}, by: BY },
+				context,
+			);
+			await give(team, { kind: "agent", session: sessionOf(at) }, "viewer");
+			if (n !== 16 && n !== 32 && n !== 64) continue;
+			const [walked, read] = [walks(), reads()];
+			await picking(kim.principal, { workspace: first, purpose: "agents" }, async (held) => {
+				assert.deepEqual(await held.all(), [], "no session's agents reach past Private");
+				const open = walks() - walked;
+				const queried = walks();
+				// A search leaving the window empty tells nothing: the query's list attached directly.
+				const list = await engine.attachList(
+					{ list: "agents", workspace: first!, asker: kim.caller, query: "session" },
+					{ advance() {}, end() {} },
+				);
+				try {
+					assert.deepEqual(list?.value, []);
+				} finally {
+					list?.detach();
+				}
+				samples.push({ n, open, query: walks() - queried, reads: reads() - read });
+			});
+		}
+		const [a, b, c] = samples as [(typeof samples)[0], (typeof samples)[0], (typeof samples)[0]];
+		const step = (key: "open" | "query" | "reads") => [(b[key] - a[key]) / 16, (c[key] - b[key]) / 32];
+		for (const key of ["open", "query", "reads"] as const) {
+			const [low, high] = step(key);
+			assert.equal(high, low, `${key} per project behind Private, at 32 and at 64: ${JSON.stringify(samples)}`);
+		}
+	});
+
+	// M2b recheck 2 (Astra must 1): the agents list decides every agent's offer at once over the rows it found; the
+	// keyed rule (`offers`, what `setRole` checks) is its oracle, case by case: who wins over an agent's own rows.
+	it("offers an agent as the keyed rule does: Admin passes Private, a row at the Private place counts, a nearer row decides", async () => {
+		const team = await plain(pi, "Team");
+		const closed = await plain(team, "Closed");
+		const project = await plain(closed, "Project");
+		const elsewhere = await plain(pi, "Elsewhere");
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		const kim = await person("Kim");
+		await give(project, kim.party, "admin");
+		const agents = new Map<string, Party>();
+		for (const name of ["above", "admin", "atPrivate", "none below", "own below", "none only"]) {
+			const at = await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: elsewhere, name, input: {}, by: BY },
+				context,
+			);
+			agents.set(name, { kind: "agent", session: sessionOf(at) });
+		}
+		const agent = (name: string) => agents.get(name)!;
+		await give(team, agent("above"), "viewer");
+		await give(team, agent("admin"), "admin");
+		await give(closed, agent("atPrivate"), "viewer");
+		await give(closed, agent("none below"), "viewer");
+		await give(project, agent("none below"), "none");
+		await give(team, agent("own below"), "viewer");
+		await give(project, agent("own below"), "viewer");
+		await give(closed, agent("none only"), "none");
+		const list = await engine.attachList(
+			{ list: "agents", workspace: project, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			const named = new Map([...agents].map(([name, party]) => [partyKey(party), name]));
+			const listed = (list?.value as AgentPickRow[]).map(({ partyKey: key }) => named.get(key)).sort();
+			assert.deepEqual(listed, ["admin", "atPrivate", "own below"], "the agents offered past Private");
+			const offering = engine.rules.offering(engine.rules.who(kim.caller));
+			assert.deepEqual(
+				[...agents]
+					.filter(([, party]) => engine.rules.offers(offering, partyKey(party)))
+					.map(([name]) => name)
+					.sort(),
+				listed,
+				"the keyed rule agrees",
+			);
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// A nearer row of the agent's shadows only the places its own row reaches: one behind a Private place hides nothing
+	// the row above reaches elsewhere.
+	it("offers an agent whose nearer None sits behind a Private place, for a place its row reaches elsewhere", async () => {
+		const team = await plain(pi, "Team");
+		const open = await plain(team, "Open");
+		const closed = await plain(team, "Closed");
+		const behind = await plain(closed, "Behind");
+		const elsewhere = await plain(pi, "Elsewhere");
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		const kim = await person("Kim");
+		for (const at of [open, behind]) await give(at, kim.party, "admin");
+		const at = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: elsewhere, name: "S", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(at) } as const;
+		await give(team, agent, "viewer");
+		await give(behind, agent, "none");
+		const list = await engine.attachList(
+			{ list: "agents", workspace: open, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(
+				(list?.value as AgentPickRow[]).map(({ partyKey: key }) => key),
+				[partyKey(agent)],
+				"Team's row reaches Open",
+			);
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// A row is nearer only to the agent's first row above it: a row two levels below decides nothing of the top row's
+	// places beside the middle one.
+	it("offers an agent through its top row beside two nested rows of its own", async () => {
+		const team = await plain(pi, "Team");
+		const open = await plain(team, "Open");
+		const area = await plain(team, "Area");
+		const deep = await plain(area, "Deep");
+		const elsewhere = await plain(pi, "Elsewhere");
+		const kim = await person("Kim");
+		for (const at of [open, deep]) await give(at, kim.party, "admin");
+		const at = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: elsewhere, name: "S", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(at) } as const;
+		await give(team, agent, "viewer");
+		await give(area, agent, "viewer");
+		await give(deep, agent, "none");
+		const list = await engine.attachList(
+			{ list: "agents", workspace: open, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(
+				(list?.value as AgentPickRow[]).map(({ partyKey: key }) => key),
+				[partyKey(agent)],
+				"Team's row reaches Open beside Area",
+			);
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// M2b recheck 3 (Astra must 1): each of an agent's rows scanned all its rows for the nearer ones (map, filter,
+	// sort): one agent with a row at each of N teams paid about N² reads of their lines.
+	it("reads an agent's rows' lines in proportion to its rows: 16, 32 and 64 teams with a row each", async (t: TestContext) => {
+		const kim = await person("Kim");
+		const elsewhere = await plain(pi, "Elsewhere");
+		const at = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: elsewhere, name: "Setup", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(at) } as const;
+		const granted = new Set<WorkspaceId>();
+		const get = engine.c.workspaces.get.bind(engine.c.workspaces);
+		let reads = 0;
+		// Every field read of the lines of the workspaces holding the agent's rows, through a keyed lookup.
+		t.mock.method(engine.c.workspaces, "get", (key: { readonly workspace: WorkspaceId }) => {
+			const line = get(key);
+			if (line === undefined || !granted.has(line.workspace)) return line;
+			return new Proxy(line, {
+				get(row, field) {
+					reads++;
+					return Reflect.get(row, field);
+				},
+			});
+		});
+		const samples: { readonly n: number; readonly open: number; readonly query: number }[] = [];
+		let first: WorkspaceId | undefined;
+		for (let n = 1; n <= 64; n++) {
+			const team = await plain(pi, `Team${n}`);
+			const area = await plain(team, `Area${n}`);
+			const project = await plain(area, `Project${n}`);
+			first ??= project;
+			await give(project, kim.party, "admin");
+			await give(team, agent, "viewer");
+			await give(area, agent, "none");
+			granted.add(team);
+			granted.add(area);
+			if (n !== 16 && n !== 32 && n !== 64) continue;
+			const counts: number[] = [];
+			for (const query of ["", "set"]) {
+				reads = 0;
+				const list = await engine.attachList(
+					{ list: "agents", workspace: first, asker: kim.caller, query },
+					{ advance() {}, end() {} },
+				);
+				try {
+					assert.deepEqual(list?.value, [], "the None at each area keeps Setup's agents out");
+				} finally {
+					list?.detach();
+				}
+				counts.push(reads);
+			}
+			samples.push({ n, open: counts[0]!, query: counts[1]! });
+		}
+		const [a, b, c] = samples as [(typeof samples)[0], (typeof samples)[0], (typeof samples)[0]];
+		for (const key of ["open", "query"] as const) {
+			const [low, high] = [(b[key] - a[key]) / 16, (c[key] - b[key]) / 32];
+			assert.equal(high, low, `${key}: the rows' line reads per team, at 32 and at 64: ${JSON.stringify(samples)}`);
+		}
+	});
+
+	// M2b recheck 3 (Astra must 2): the list's patch function shared its computation's closure, which held the rows
+	// found and their lines: an empty picker kept every refused agent's grant lines alive while open.
+	it("keeps none of its computation's rows or lines for its patches", async () => {
+		const kim = await person("Kim");
+		const elsewhere = await plain(pi, "Elsewhere");
+		const teams: WorkspaceId[] = [];
+		let first: WorkspaceId | undefined;
+		for (let n = 0; n < 16; n++) {
+			const team = await plain(pi, `Team${n}`);
+			const area = await plain(team, `Area${n}`);
+			const project = await plain(area, `Project${n}`);
+			first ??= project;
+			await store.setPrivate({ workspace: area, private: true }, context);
+			await give(project, kim.party, "admin");
+			const at = await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: elsewhere, name: `Setup${n}`, input: {}, by: BY },
+				context,
+			);
+			await give(team, { kind: "agent", session: sessionOf(at) }, "viewer");
+			teams.push(team);
+		}
+		const lines = () => teams.map((workspace) => new WeakRef(engine.c.workspaces.get({ workspace })!));
+		/** Superseding each team's line (its facts: no list asked again), then how many old lines are still reachable. */
+		const kept = async (old: readonly WeakRef<object>[], at: number) => {
+			for (const row of teams)
+				await store.setFacts({ row, kind: TestArea.name, touchedAt: ids.epochMs(at) }, context);
+			await collected(old);
+			return old.filter((ref) => ref.deref() !== undefined).length;
+		};
+		const list = await engine.attachList(
+			{ list: "agents", workspace: first!, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(list?.value, [], "the agents' rows at the teams stop at each Private area");
+			assert.equal(await kept(lines(), 2), 0, "the old team lines kept by the empty picker");
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// M2b recheck 2 (Astra must 2): the offer read every row of each agent's by party, its maker rows on 60 boards of
+	// its session's among them, each looked up as a workspace.
+	it("reads only the workspace rows it found for an agent's offer, none of its rows elsewhere", async (t: TestContext) => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim");
+		await give(p, kim.party, "admin");
+		const s = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: q, name: "S", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(s) } as const;
+		const boards = new Set<string>();
+		for (let i = 0; i < 60; i++)
+			boards.add(
+				await store.make({ kind: Board.name, name: `Board${i}`, workspace: q, input: {}, by: agent }, context),
+			);
+		await give(p, agent, "viewer");
+		const get = engine.c.workspaces.get.bind(engine.c.workspaces);
+		let read = 0;
+		t.mock.method(engine.c.workspaces, "get", (key: { readonly workspace: WorkspaceId }) => {
+			if (boards.has(key.workspace)) read++;
+			return get(key);
+		});
+		const list = await engine.attachList(
+			{ list: "agents", workspace: p, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(
+				(list?.value as AgentPickRow[]).map(({ partyKey: key }) => key),
+				[partyKey(agent)],
+				"S's agents, through their row at P",
+			);
+			assert.equal(read, 0, "the boards looked up as workspaces");
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// M2b recheck (Astra must 4): a role row on a thing never makes its party present at a workspace (the offer's walks
+	// are a workspace's), so the candidates are read from the workspaces' role rows alone.
+	it("reads no role rows on things for its candidates", async (t: TestContext) => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim");
+		await give(p, kim.party, "admin");
+		const s = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: q, name: "S", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(s) } as const;
+		const boards = new Set<string>();
+		for (let i = 0; i < 8; i++) {
+			const thing = await store.make(
+				{ kind: Board.name, name: `Board${i}`, workspace: p, input: {}, by: BY },
+				context,
+			);
+			boards.add(thing);
+			await store.setRole({ thing, workspace: p, party: agent, role: "viewer", source: BY, by: BY }, context);
+		}
+		const here = engine.c.roles.index("here");
+		const get = here.get.bind(here);
+		let read = 0;
+		t.mock.method(here, "get", (at: string) => {
+			if (boards.has(at)) read++;
+			return get(at as never);
+		});
+		const list = await engine.attachList(
+			{ list: "agents", workspace: p, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(list?.value, [], "S's agents, on P's boards only, are not offered at P");
+			assert.equal(read, 0, "the boards' role rows");
+		} finally {
+			list?.detach();
+		}
 	});
 });
 
@@ -606,7 +1062,7 @@ describe("the groups an invite may join", () => {
 });
 
 describe("the picker's offer against a fresh one", () => {
-	for (const seed of [1, 2, 3, 4]) {
+	for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
 		it(`equals a fresh offeredTo at a search after every random commit, seed ${seed}`, (t) =>
 			randomRun(t, seed, 120));
 	}
@@ -756,6 +1212,15 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 			const agentKeys = (await agents.all()).map(({ partyKey }) => partyKey);
 			const offered = [...people, ...agentKeys].sort();
 			const of = `seed ${seed}, step ${step}, ${caller.kind === "person" ? caller.person : ""}`;
+			// The keyed rule (`offers`, what `setRole` checks) agrees with the list's all-at-once offer.
+			const offering = engine.rules.offering(engine.rules.who(caller));
+			assert.deepEqual(
+				agentKeys.toSorted(),
+				sessionAgents()
+					.filter((key) => engine.rules.offers(offering, key))
+					.sort(),
+				`${of}: the keyed offer`,
+			);
 			// The agents' picker offers the session lines' agents (the test kind's); the people's the rest.
 			assert.deepEqual(
 				offered,
@@ -786,6 +1251,14 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 	};
 	await open(0);
 	t.diagnostic(`seed ${seed}: ${workspaces.length} workspaces, ${writes} writes`);
+}
+
+/** The agent party keys of every session line (of the test session kind). */
+function sessionAgents(): PartyKey[] {
+	const keys: PartyKey[] = [];
+	for (const { workspace, kind } of engine.c.workspaces.rows())
+		if (kind === TestSession.name) keys.push(partyKey({ kind: "agent", session: sessionOf(workspace) }));
+	return keys;
 }
 
 /** Whether agent party `key`'s workspace is a session line (of the test session kind). */

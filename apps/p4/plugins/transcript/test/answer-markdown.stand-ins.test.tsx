@@ -55,6 +55,18 @@ async function answered(text: string): Promise<void> {
 const texts = (selector: string) =>
 	[...document.querySelectorAll(selector)].map((element) => element.textContent ?? "");
 
+/**
+ * The text of every element `selector` matches, in order, as it shows: each chip read by its drawn label, without the
+ * words a screen reader hears after it (", person").
+ */
+const shownTexts = (selector: string) =>
+	[...document.querySelectorAll(selector)].map((element) => {
+		const copy = element.cloneNode(true) as Element;
+		for (const chip of copy.querySelectorAll("[data-mention-open]"))
+			chip.replaceWith(chip.querySelector("[data-mention-type]")?.textContent ?? "");
+		return copy.textContent ?? "";
+	});
+
 /** The finished answer's text. */
 const answerText = () => document.querySelector('[data-transcript-answer="final"]')?.textContent ?? "";
 
@@ -95,7 +107,7 @@ describe("an answer's Markdown on stand-ins", () => {
 		await waitFor(() => assert.equal(texts(PEOPLE).length, 2, "both chips"));
 		assert.deepEqual(texts(PEOPLE), ["@Mia Rose", "@Mia Rose"], "the whole label");
 		assert.deepEqual(
-			texts('[data-transcript-answer="final"] p'),
+			shownTexts('[data-transcript-answer="final"] p'),
 			["Ask @Mia Rose first.", "Then ask @Mia Rose today."],
 			"the words around them",
 		);

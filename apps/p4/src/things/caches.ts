@@ -56,12 +56,9 @@ const WORKSPACES = {
 		attentive: byEq("parent", "attention"),
 	},
 	// A workspace's lines newest first: a view's plan walks them down to its time window's start (`within` on
-	// `touchedAt`: `now - ms`). A kind's lines by folded name and newest first: the agents' picker walks them from a
-	// prefix, or from the newest, a page at a time.
+	// `touchedAt`: `now - ms`).
 	ordered: {
 		recent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" },
-		byName: { by: byEq("kind"), order: ["sort"] },
-		byActivity: { by: byEq("kind"), order: ["touchedAt"], direction: "desc" },
 	},
 } as const;
 

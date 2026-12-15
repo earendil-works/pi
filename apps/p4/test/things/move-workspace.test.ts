@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Context,
 	callerKeyOf,
+	checkValue,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type GroupId,
@@ -34,7 +35,7 @@ import {
 import { Gives, NEW_AGENTS, type Subtree, serveThingReferences, workspaceServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { MovePreview, type MoveReport } from "../../src/things/moves.ts";
+import { MovePreview, MoveReport } from "../../src/things/moves.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { Board, Defaults, FIXED_FACET, resetFixed, TestArea, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
@@ -927,6 +928,32 @@ describe("the move's preview, held", () => {
 		});
 	});
 
+	// M2b recheck (Astra must 4): the lost party was the parent's share row less `owner`, so it kept `extrasHere`, a
+	// field its schema doesn't have.
+	it("names a lost party with its schema's fields only", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const bob = await store.createPerson({ name: "Bob", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "S");
+		for (const at of [a, b])
+			await store.setRole(
+				{ workspace: at, party: { kind: "person", person: ada }, role: "editor", source: BY, by: BY },
+				context,
+			);
+		await store.setRole(
+			{ workspace: a, party: { kind: "person", person: bob }, role: "editor", source: BY, by: BY },
+			context,
+		);
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report) => {
+			assert.deepEqual(
+				report.value.parties.map(({ name }) => name),
+				["Bob"],
+			);
+			assert.equal(checkValue(MoveReport, report.value), undefined, "the lost party's fields");
+		});
+	});
+
 	it("reads again at what comes down at the destination and at an invite below using a group from above", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const a = await make(pi, "A");
@@ -1196,5 +1223,82 @@ describe("the move's preview, held", () => {
 			context,
 		);
 		await assert.rejects(holdingPreview(ada, { parent: a, workspace: moved, to: b }, async () => {}));
+	});
+
+	// M2b review (Astra must 4): the move's check refuses every destination while the moved workspace's kind is gone; a
+	// first read refused is a start retried, which the page shows as loading, so the refusal is the admission's.
+	it("is refused in words while the moved workspace's kind is not registered, admitted once it is back", async () => {
+		const Gone = testNames.workspace("gone-kind", { leaf: false, make: { atLeast: "editor" }, input: obj({}) });
+		const gone = defineFacet((host) => workspaceServer(host, Gone, {}));
+		await w.close(context);
+		w = await world(context, [REFERENCES, FIXED_FACET, { name: "test-gone-kind", facet: gone }]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const owner = await store.machineOwner({}, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const params = { parent: a, workspace: await make(a, "W", Gone.name), to: b };
+		await w.reload(
+			"test-gone-kind",
+			context,
+			defineFacet(() => {}),
+		);
+		await assert.rejects(
+			holdingPreview(owner.person, params, async () => {}),
+			(error: unknown) =>
+				isChordError(error) && error.code === "forbidden" && /is not registered/.test(error.message),
+			"the preview of an unregistered kind's move refused in words",
+		);
+		await w.reload("test-gone-kind", context, gone);
+		await holdingPreview(owner.person, params, async (report) => {
+			assert.deepEqual(report.value.parties, [], "the preview admitted with its kind back");
+		});
+	});
+
+	// M2b recheck (Astra must 3): Up reaches the parent level whatever its kind (no child row's `leaf` rules it out),
+	// and a destination of a kind no plugin registers holds no workspaces: the move's check refuses it until the kind is
+	// back.
+	it("is refused in words at a destination holding no workspaces, for a caller with Move there too", async () => {
+		const Gone = testNames.workspace("gone-kind", { leaf: false, make: { atLeast: "editor" }, input: obj({}) });
+		const gone = defineFacet((host) => workspaceServer(host, Gone, {}));
+		await w.close(context);
+		w = await world(context, [REFERENCES, FIXED_FACET, { name: "test-gone-kind", facet: gone }]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const owner = await store.machineOwner({}, context);
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const to = await make(pi, "U", Gone.name);
+		const team = await make(to, "Team");
+		const params = { parent: team, workspace: await make(team, "S"), to };
+		await store.setRole(
+			{ workspace: team, party: { kind: "person", person: ada }, role: "admin", source: BY, by: BY },
+			context,
+		);
+		await w.reload(
+			"test-gone-kind",
+			context,
+			defineFacet(() => {}),
+		);
+		await assert.rejects(
+			holdingPreview(owner.person, params, async () => {}),
+			(error: unknown) =>
+				isChordError(error) && error.code === "forbidden" && /holds no workspaces/.test(error.message),
+			"the preview of a move to a destination holding no workspaces refused in words",
+		);
+		// Ada may move at Team but not at U: the move's check refuses her for that first, so she learns nothing of U's
+		// structure.
+		await assert.rejects(
+			holdingPreview(ada, params, async () => {}),
+			(error: unknown) => isChordError(error) && /no Move in/.test(error.message),
+			"no Move at U: refused as the move would be, not for U's structure",
+		);
+		await w.reload("test-gone-kind", context, gone);
+		await holdingPreview(owner.person, params, async (report) => {
+			assert.deepEqual(
+				report.value.parties.map(({ name }) => name),
+				["Ada"],
+				"the preview admitted with the destination's kind back: Ada's row at Team stays behind",
+			);
+		});
 	});
 });

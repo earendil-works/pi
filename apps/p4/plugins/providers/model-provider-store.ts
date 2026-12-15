@@ -103,7 +103,7 @@ export const RowsV3 = evolveTable(RowsV2, (t) =>
  * and the Radius plugin's credential, whose token is cleared here) are left without a token, which no login has: the
  * store deletes them as it opens (the Radius plugin keeps its credential itself, signed in again once).
  */
-const RowsV4 = evolveTable(RowsV3, (t) =>
+export const RowsV4 = evolveTable(RowsV3, (t) =>
 	t
 		.update({ where: (row) => gt(row.signIn, ""), set: { token: "" } })
 		.drop("linked")

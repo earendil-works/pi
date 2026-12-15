@@ -34,6 +34,7 @@ import { entriesOf, groupsOf, type PersonEntries, personOf } from "./entries.ts"
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, type Makes, makeRefusalOf, makesOf, sameCatalog } from "./makes.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { NO_ROLES, type OfferedRoles, offeredRoles } from "./plugin-roles.ts";
 import { type CallerParties, NO_ROLE, type RoleAnswer, type RoleRowView, roleAt, type WalkStep } from "./role-at.ts";
 import {
 	ABOVE_THE_ROOT,
@@ -98,18 +99,10 @@ export type InviteLink = {
 	readonly target: ThingId | undefined;
 	readonly role: Rung;
 	readonly group: GroupId | undefined;
-	/** The interface whose things a session's own agents work on the preview adds (`undefined`: none). */
-	readonly agentsOn: KindName | undefined;
 };
 
 /** A thing an invite's preview names, with the ticks the newcomer would have on it. */
 export type PreviewedThing = { readonly thing: ThingId; readonly ticks: string[] };
-
-/**
- * An invite's preview: the newcomer's ticks per thing, and the things implementing `agentsOn` the place's own agents
- * work on now (a session's; none elsewhere).
- */
-export type InvitePreview = { readonly things: PreviewedThing[]; readonly agents: ThingId[] };
 
 /** The party key the invite preview reads the newcomer's row under: no stored row has it. */
 const NEWCOMER = partyKey({ kind: "person", person: NO_PERSON });
@@ -157,6 +150,11 @@ export type Asks = {
 	 * manage; nobody here for a provider's or a plugin's. False for a group that doesn't exist.
 	 */
 	mayChange(group: GroupId, caller: Caller): boolean;
+	/**
+	 * The plugin roles offered at `workspace` (the kinds of every thing living there or coming down, hidden there too),
+	 * or on `thing` there (its own kind's): `plugin-roles.ts`.
+	 */
+	rolesAt(workspace: WorkspaceId, thing: ThingId | undefined): OfferedRoles;
 };
 
 /**
@@ -204,6 +202,22 @@ export class AccessRules implements Asks {
 	/** What workspace `workspace` has available. */
 	accessOf(workspace: WorkspaceId): WorkspaceAccess {
 		return this.#s.accessOf(workspace);
+	}
+
+	rolesAt(workspace: WorkspaceId, thing: ThingId | undefined): OfferedRoles {
+		const kinds = this.#s.kinds();
+		const info = (kind: KindName) => kinds.info(kind);
+		if (thing !== undefined) {
+			const row = this.reads.things.get({ thing });
+			return row === undefined ? NO_ROLES : offeredRoles([row.kind], info);
+		}
+		const here = new Set<KindName>();
+		for (const { kind } of this.accessOf(workspace).things.values()) here.add(kind);
+		// Hidden here (by a switch here, or a quiet place) still counts: what the workspace right above has, before this
+		// place's switches (as a Hide holder's listing reads it); what stops higher up doesn't.
+		const parent = this.#line(workspace)?.parent ?? NO_PARENT;
+		if (parent !== NO_PARENT) for (const { kind } of this.accessOf(parent).things.values()) here.add(kind);
+		return offeredRoles(here, info);
 	}
 
 	/** Who `caller` is for one question: a person's entries read once. */
@@ -438,7 +452,8 @@ export class AccessRules implements Asks {
 	 * Whether the picker offers party `key` from `offering` (target §10): present by a row of its own somewhere the
 	 * caller is present, read by key, never by walking the region: at one of the topmost places (where it comes from
 	 * above), at a workspace where it has a row and the caller is present, or at one of the caller's places below such a
-	 * workspace (where it comes down to): a party present where the caller is present is present at one of these.
+	 * workspace (where it comes down to): a party present where the caller is present is present at one of these. The
+	 * agents list decides the same for all its candidates at once (`agents-offer.ts`).
 	 */
 	offers({ who, places, roots }: Offering, key: PartyKey): boolean {
 		for (const root of roots) if (this.#partyPresentAt(root.workspace, key)) return true;
@@ -551,10 +566,9 @@ export class AccessRules implements Asks {
 	 * with one every thing here is (read through `workspace`, where the group's rows reach them). Each thing with the
 	 * people ticks it gives, things given nothing left out. It names only what the inviter is let in on (no thing they
 	 * can't open is named to them), so a thing an Admin here has their own None row on is missing from it, though the
-	 * newcomer would see it. Beside it, for a session (its own agents have their row there), the things implementing
-	 * `agentsOn` those agents work on now (a session's agent's machines); nothing elsewhere.
+	 * newcomer would see it.
 	 */
-	invitePreview(workspace: WorkspaceId, link: InviteLink, who: Who): InvitePreview {
+	invitePreview(workspace: WorkspaceId, link: InviteLink, who: Who): PreviewedThing[] {
 		const kinds = this.#s.kinds();
 		const roles = this.reads.roles;
 		const linkAt: ThingOrWorkspaceId = link.target ?? workspace;
@@ -582,10 +596,7 @@ export class AccessRules implements Asks {
 			const ticks = [...ticksAt(kinds.tableOf(given.kind), role.role, "people", role.extras)];
 			if (ticks.length > 0) previewed.push({ thing, ticks });
 		}
-		return {
-			things: previewed,
-			agents: link.agentsOn === undefined ? [] : this.agentsHere(workspace, link.agentsOn, who),
-		};
+		return previewed;
 	}
 
 	/**

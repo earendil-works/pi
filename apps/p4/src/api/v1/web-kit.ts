@@ -39,6 +39,8 @@ export {
 	type ViewPick,
 } from "../../things/contract.web.ts";
 export { useDialog } from "../../things/dialog.ts";
+// Share's and a person's sheet's rules, one with the server's: the plugin roles a kind offers, a person's roles' order.
+export { comparePersonRoles } from "../../things/fold.ts";
 export { InHostedView } from "../../things/hosted-view-scope.ts";
 export type { KindGroup } from "../../things/kind-groups.ts";
 export {
@@ -46,10 +48,14 @@ export {
 	useAllGroups,
 	useAllInviteLinks,
 	useAllPeople,
+	useInviteLink,
 	useInviteLinks,
+	usePersonRoles,
 	usePicker,
+	usePrivatePreview,
 } from "../../things/lists-page.ts";
 export { usePlaceAt } from "../../things/names.ts";
+export { pluginRolesOf } from "../../things/plugin-roles.ts";
 export { recommendedAt } from "../../things/recommended.ts";
 export type {
 	ActionRowProps,
@@ -81,7 +87,7 @@ export {
 	workspaceFaceOf,
 } from "../../things/thing-page.ts";
 export { KindMake } from "../../things/thing-part.ts";
-export { type Move, type MoveRead, useMove } from "../../things/use-move.ts";
+export { type Move, type MoveRead, useMove, useMoveRead } from "../../things/use-move.ts";
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";

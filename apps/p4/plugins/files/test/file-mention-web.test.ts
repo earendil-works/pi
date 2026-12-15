@@ -245,6 +245,113 @@ async function typeIn(w: MentionWorld, text: string): Promise<void> {
 	await w.page.browser.call("Input.insertText", { text });
 }
 
+/** The `@` list against the line it completes, in px: what `LIST_PLACE` measures. */
+type ListPlace = {
+	/** The side of the trigger it opens on. */
+	readonly side: string;
+	/** Whether it overlaps the trigger's line. */
+	readonly overlaps: boolean;
+	readonly top: number;
+	readonly bottom: number;
+	readonly height: number;
+	/** The window's height. */
+	readonly window: number;
+	/** The top of the trigger's line: the room above it. */
+	readonly lineTop: number;
+	/** Whether it holds more than it shows. */
+	readonly scrolls: boolean;
+	/** Its cap as drawn: ten rows, two group headings, and its padding and borders. */
+	readonly cap: number;
+};
+
+/** Measures `ListPlace` on the page. */
+const LIST_PLACE = `(() => {
+	const field = document.querySelector(${JSON.stringify(FIELDS.session)});
+	const popup = document.querySelector("[data-suggestions]");
+	const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+	let at = null;
+	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+		const index = node.data.lastIndexOf("@");
+		if (index >= 0) at = [node, index];
+	}
+	const range = document.createRange();
+	range.setStart(at[0], at[1]);
+	range.setEnd(at[0], at[1] + 1);
+	const line = range.getBoundingClientRect();
+	const list = popup.getBoundingClientRect();
+	const row = popup.querySelector('[role="option"]').getBoundingClientRect().height;
+	const heading = popup.querySelector('[role="group"] > [aria-hidden]').getBoundingClientRect().height;
+	const style = getComputedStyle(popup);
+	const frame = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]
+		.reduce((sum, side) => sum + parseFloat(style[side]), 0);
+	return {
+		side: popup.closest("[data-side]").getAttribute("data-side"),
+		overlaps: list.top < line.bottom && list.bottom > line.top,
+		top: list.top,
+		bottom: list.bottom,
+		height: list.height,
+		window: innerHeight,
+		lineTop: line.top,
+		scrolls: popup.scrollHeight > popup.clientHeight,
+		cap: 10 * row + 2 * heading + frame,
+	};
+})()`;
+
+/**
+ * The windows the `@` list is placed in, each with what holds there: one with less room above the line than the list's
+ * cap, where Base UI's popover fallback put the list beside the trigger, over the line being typed; one with more, where
+ * the cap holds the list.
+ */
+const SIZES: readonly {
+	readonly name: string;
+	readonly viewport: Viewport;
+	readonly claim: string;
+	holds(place: ListPlace, seen: string): void;
+}[] = [
+	{
+		name: "a short window",
+		viewport: { ...DESKTOP, height: 480 },
+		claim: "inside the window",
+		holds: (place, seen) => {
+			assert.ok(place.lineTop < place.cap, `less room above the line than the cap: ${seen}`);
+			assert.ok(place.top >= 0 && place.bottom <= place.window, `inside the window: ${seen}`);
+		},
+	},
+	{
+		name: "a tall window",
+		viewport: { ...DESKTOP, height: 900 },
+		claim: "ten rows and two headings tall, scrolling the rest",
+		holds: (place, seen) => {
+			assert.ok(place.scrolls, `scrolls: ${seen}`);
+			assert.ok(Math.abs(place.height - place.cap) <= 0.5, `as tall as its cap: ${seen}`);
+		},
+	},
+];
+
+describe("the `@` list's place", { skip: BROWSER_SKIP }, () => {
+	for (const size of SIZES)
+		it(`opens above or below the line it completes, never beside it over the line, ${size.claim} (${size.name})`, async () => {
+			const w = await mentionWorld(size.viewport);
+			try {
+				const { browser } = w.page;
+				await browser.type(w.field, "see @");
+				// Four groups answered: more rows than the cap holds.
+				await browser.wait(
+					`document.querySelectorAll("[data-suggestions]:not([data-stale]) [data-suggestion-group]").length >= 4 && !document.querySelector("[data-suggestions]").textContent.includes("Searching")`,
+				);
+				await browser.settled("[data-suggestions]");
+				const place = await browser.evaluate<ListPlace>(LIST_PLACE);
+				const seen = JSON.stringify(place);
+				assert.ok(place.side === "top" || place.side === "bottom", `opens above or below: ${seen}`);
+				assert.equal(place.overlaps, false, `clear of the line it completes: ${seen}`);
+				size.holds(place, seen);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+});
+
 describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
 	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.stand-ins.test.tsx`).
 	for (const look of [PHONE_LOOK])

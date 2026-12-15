@@ -7,20 +7,25 @@
 // (one that leaves the list holds the link until the person chooses again, never this place in its stead); Uses, one, a
 // number (its field inline) or unlimited; Valid for, an hour to 90 days, 7 days by default; Also into a group, None or
 // one of the groups an invite from here may join (`usePicker`'s `inviteGroup`), in a sheet; then What they will see, a
-// muted summary in words per thing (`invitePreview`), and one Create link. Then the link to copy (`Workspace.invite`):
-// its secret is only in its fragment and the server keeps only its hash, so it shows this once.
+// muted summary in words per thing (`InvitePreview`, held for the link as it stands, live), and one Create link. Then
+// the link to copy (`Workspace.invite`): its secret is only in its fragment and the server keeps only its hash, so it
+// shows this once.
 
 import { Button, CopyButton, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
+	type AgentsThing,
 	compareNames,
 	type GroupId,
+	InviteAgents,
+	InvitePreview,
 	type InviteUses,
+	NO_GROUP,
+	NO_THING,
 	RUNGS,
 	type Rung,
 	type ThingId,
 	type ThingListRow,
 	type WorkspaceId,
-	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import {
@@ -32,6 +37,7 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
+	useHeld,
 	useKindIcon,
 	useManagedThings,
 	useMessages,
@@ -43,8 +49,9 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useDialog, usePicker, useThingFaces } from "@earendil-works/p4/v1/web/kit";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import styles from "./invite.module.css";
 import { previewLines } from "./invite-preview.ts";
 import { useKindsData } from "./kinds-data.ts";
@@ -440,10 +447,11 @@ function linkTarget(chosen: ThingId | undefined, targets: Targets): LinkTarget |
 const PLACE: LinkTarget = { kind: "place" };
 
 /**
- * What a newcomer coming in by the link would get here, in words per thing: the World's answer
- * (`Workspace.invitePreview`, the link's rung and the group's rows by the same rules as their answers), asked again as
- * the rung, the target or the group changes (none while the target is undecided: loading, or the chosen thing gone);
- * then, for a session, the machines its own agents work on, apart from what the newcomer may use.
+ * What a newcomer coming in by the link would get here, in words per thing: the World's answer (`InvitePreview`, the
+ * link's rung and the group's rows by the same rules as their answers), held for the link as it stands and live (a
+ * group's role or a thing made here changes it; another rung, target or group holds its own; none while the target is
+ * undecided: loading, or the chosen thing gone); then, for a session, the machines its own agents work on
+ * (`InviteAgents`, the same whatever the link), apart from what the newcomer may use. Held for a Share holder only.
  */
 function Preview({
 	workspace,
@@ -464,20 +472,33 @@ function Preview({
 	const kinds = useKindsData(["kinds"])?.kinds;
 	const listed = useThings(workspace);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
-	const previewed = usePreviewed(share, role, target, group);
+	const thing = target?.kind === "thing" ? target.thing : NO_THING;
+	const previewed = useHeld(
+		InvitePreview,
+		share === undefined || target === undefined ? undefined : { workspace, thing, role, group: group ?? NO_GROUP },
+		THINGS,
+	);
+	const agents = useHeld(
+		InviteAgents,
+		share === undefined ? undefined : { workspace, agentsOn: MachineV1.name },
+		AGENTS,
+	);
+	const given = previewed.kind === "ready" ? previewed.held.data.things.rows : undefined;
 	const lines = useMemo(
 		() =>
-			kinds === undefined || rows === undefined || previewed.kind !== "ready"
+			kinds === undefined || rows === undefined || given === undefined
 				? undefined
-				: [...previewLines(rows, kinds, previewed.things)].sort((a, b) => compareNames(a.row, b.row)),
-		[kinds, rows, previewed],
+				: [...previewLines(rows, kinds, given)].sort((a, b) => compareNames(a.row, b.row)),
+		[kinds, rows, given],
 	);
+	const working = agents.kind === "ready" ? agents.held.data.agents.rows : undefined;
 	return (
 		<>
 			<RowHeading>{t("previewTitle")}</RowHeading>
 			<div className={styles.summary} data-things-invite-preview="">
-				{previewed.kind === "failed" ? <ErrorLine text={previewed.error} /> : null}
-				{listed.kind === "failed" ? <ErrorLine text={listed.error} /> : null}
+				<HoldError hold={previewed} />
+				<HoldError hold={agents} />
+				<HoldError hold={listed} />
 				{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
 				{lines === undefined
 					? null
@@ -490,86 +511,20 @@ function Preview({
 								)}
 							</p>
 						))}
-				{rows === undefined || previewed.kind !== "ready" ? null : (
-					<AgentMachines agents={previewed.agents} rows={rows} />
-				)}
+				{rows === undefined || working === undefined ? null : <AgentMachines agents={working} rows={rows} />}
 			</div>
 		</>
 	);
 }
 
-/** The World's preview of a link (see `Preview`), asked again as its settings change. */
-type Previewed =
-	| { readonly kind: "loading" }
-	| { readonly kind: "failed"; readonly error: string }
-	| {
-			readonly kind: "ready";
-			readonly things: readonly { readonly thing: ThingId; readonly ticks: readonly string[] }[];
-			readonly agents: readonly ThingId[];
-	  };
+/** What the preview's hold reads. */
+const THINGS = ["things"] as const;
+
+/** What the agents' machines' hold reads. */
+const AGENTS = ["agents"] as const;
 
 /**
- * Asks `share.invitePreview` for the link as it stands through the component's `useAction`, again when it changes (not
- * when only the language does); its answer only for the asking it answers. The agents' machines are the same whatever the link: asked until an answer brings them, then kept.
- */
-function usePreviewed(
-	share: ShareTicks | undefined,
-	role: Rung,
-	target: LinkTarget | undefined,
-	group: GroupId | undefined,
-): Previewed {
-	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
-	const agents = useRef<readonly ThingId[] | undefined>(undefined);
-	// The preview of the latest link asked: one asked while another is out goes at once, the one before aborted.
-	const action = useAction(share);
-	const ask = useEffectEvent(action.overlap);
-	// The target by value (a thing's is a new object each render): undecided, this place, or the thing.
-	const undecided = target === undefined;
-	const thing = target?.kind === "thing" ? target.thing : undefined;
-	// One object per link asked: the same link asked again after another (A, B, A) is a new one.
-	const request = useMemo(
-		(): Request | undefined => (share === undefined || undecided ? undefined : { share, role, thing, group }),
-		[share, role, undecided, thing, group],
-	);
-	useEffect(() => {
-		if (request === undefined) return;
-		const abort = new AbortController();
-		const answer = (previewed: Previewed) => {
-			if (!abort.signal.aborted) setAnswered({ request, previewed });
-		};
-		const args = {
-			role: request.role,
-			...(request.thing === undefined ? {} : { target: { thing: request.thing } }),
-			...(request.group === undefined ? {} : { group: request.group }),
-			// A session's agents' machines, shown apart.
-			...(agents.current === undefined ? { agentsOn: MachineV1.name } : {}),
-		};
-		void ask((ctx) => request.share.invitePreview(args, withAbortSignal(abort.signal, ctx))).then((preview) => {
-			if (preview.kind === "failed") return answer({ kind: "failed", error: preview.error });
-			agents.current ??= preview.value.agents;
-			answer({ kind: "ready", things: preview.value.things, agents: agents.current });
-		});
-		return () => abort.abort();
-	}, [request]);
-	// An answer shows only for the asking it answers: another link, or one asked again, is loading at once.
-	return request !== undefined && answered?.request === request ? answered.previewed : LOADING;
-}
-
-/** A preview asked: the link as it stood. */
-type Request = {
-	readonly share: ShareTicks;
-	readonly role: Rung;
-	readonly thing: ThingId | undefined;
-	readonly group: GroupId | undefined;
-};
-
-/** A preview and the asking it answers. */
-type Answered = { readonly request: Request; readonly previewed: Previewed };
-
-const LOADING: Previewed = { kind: "loading" };
-
-/**
- * For a session, the machines its own agents work on now (the World's answer, `previewed.agents`, the things
+ * For a session, the machines its own agents work on now (the World's answer, `InviteAgents`, the things
  * implementing `MachineV1` they have a tick on): what the newcomer reaches through the agent when they may send to it,
  * shown apart from their own use; nothing where no agent has a machine (outside a session no agents' rows exist).
  */
@@ -578,11 +533,11 @@ function AgentMachines({
 	agents,
 }: {
 	readonly rows: readonly ThingListRow[];
-	readonly agents: readonly ThingId[];
+	readonly agents: readonly AgentsThing[];
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const working = new Set(agents);
+	const working = new Set(agents.map(({ thing }) => thing));
 	const machines = rows
 		.filter((row) => working.has(row.thing))
 		.map((row) => names.thing(row.kind, row.name))

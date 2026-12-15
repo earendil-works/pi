@@ -36,6 +36,7 @@ export const catalog = {
 		staysPrivate: "Dies bleibt privat, solange seine Agenten außerhalb davon eine Rolle haben.",
 		ownerRow:
 			"Die Rolle eines Eigentümers in Global ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
+		roleUnknown: "Diese Rolle wird hier nicht angeboten.",
 		leafHoldsNoWorkspaces: "Dies kann keine Arbeitsbereiche enthalten.",
 		appliesOnlyBelow:
 			"Dies gilt nur für Arbeitsbereiche, die darunter erstellt werden, und dieser Ort enthält keine.",

@@ -102,6 +102,8 @@ export type WorldReads = {
 	summaryOf(row: WorkspaceLine | ThingLine): Summary | null;
 	/** Whether workspace kind `kind` is a leaf (it holds no workspaces: a session). */
 	isLeaf(kind: KindName): boolean;
+	/** Whether workspace kind `kind` holds workspaces: registered and no leaf (a move takes one into it). */
+	holdsWorkspaces(kind: KindName): boolean;
 	/** Now, by the World's clock (`expiries.ts`): what a view's time windows are measured against. */
 	now(): EpochMs;
 	/** Sets when `view`'s row `candidate` is due to be evaluated again as its time window ends (`undefined`: never). */
@@ -961,16 +963,20 @@ export class View {
 	}
 
 	/**
-	 * The row a children list shows for `line` (a children view holds lines only): present, with its facts and every
-	 * mark its viewer has on it, where its viewer sees it; else inert (it leads toward their presence), with no fact.
+	 * The row a children list shows for `line` (a children view holds lines only), with whether it holds no workspaces
+	 * by the catalog now (a catalog change builds every view again: `Views.redeclared`): present, with its facts and
+	 * every mark its viewer has on it, where its viewer sees it; else inert (it leads toward their presence), with no
+	 * fact.
 	 */
 	projectChild(line: WorkspaceLine): ChildRow {
 		const { workspace, kind, name } = line;
-		if (!this.#w.seesLine(this.state, line)) return { workspace, kind, name, presence: INERT };
+		const leaf = !this.#w.holdsWorkspaces(kind);
+		if (!this.#w.seesLine(this.state, line)) return { workspace, kind, name, leaf, presence: INERT };
 		return {
 			workspace,
 			kind,
 			name,
+			leaf,
 			presence: {
 				kind: "present",
 				touchedAt: line.touchedAt,

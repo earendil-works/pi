@@ -228,13 +228,14 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 			}, ctx);
 			return null;
 		},
-		slot: async ({ tool, what, status, output }, ctx) => {
+		slot: async ({ tool, what, status, output, thinking, text = "", startedAt }, ctx) => {
 			const id = `call-${now()}`;
 			await (await durable(ctx)).commit(async (tx) => {
 				await tx.appendEntry(AssistantEntry, MAIN, {
-					model: [answer("", now(), [{ id, name: tool, arguments: { what } }])],
+					model: [answer(text, startedAt ?? now(), [{ id, name: tool, arguments: { what } }], thinking)],
 				});
 				const live = await tx.doc(LiveDoc, MAIN);
+				if (startedAt !== undefined) delete live.generation;
 				live.run = { taskId: 1 as never, inputs: [], turns: 1 };
 				live.tools = [{ callId: id, name: tool, status: status as "running", output }];
 			}, ctx);
@@ -267,12 +268,12 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 			}, ctx);
 			return null;
 		},
-		settle: async ({ toolCall, result: output }, ctx) => {
+		settle: async ({ toolCall, result: output, goesOn = false }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
 				await result(tx, toolCall, output, false);
 				const live = await tx.doc(LiveDoc, MAIN);
 				delete live.tools;
-				delete live.run;
+				if (!goesOn) delete live.run;
 			}, ctx);
 			return null;
 		},

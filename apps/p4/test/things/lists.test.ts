@@ -23,14 +23,17 @@ import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
 import { serveLists } from "../../src/things/list-objects.ts";
 import {
+	AgentsPicker,
 	ArchivedList,
 	ArchivedRowOrder,
 	ChildRowOrder,
+	PickerList,
 	PickerRowOrder,
 	ShareList,
 	ShareRowOrder,
 	ThingRowOrder,
 } from "../../src/things/lists.ts";
+import { serveWorkspace } from "../../src/things/workspace-object.ts";
 import { TestArea } from "./kinds.ts";
 
 /** A person's party key, from their id's text. */
@@ -75,9 +78,8 @@ describe("the lists' orders", () => {
 			by: { kind: "removed" } as const,
 			set: "viewer" as const,
 			rowHere: true,
-			inherited: null,
-			whenPrivate: "viewer" as const,
 			opens: true,
+			extrasHere: [],
 			owner: false,
 		});
 		assert.deepEqual(
@@ -91,7 +93,6 @@ describe("the lists' orders", () => {
 			party: { kind: "person", person: ids.person(id) } as const,
 			name,
 			unnamed: false,
-			rank: 0,
 		});
 		assert.deepEqual(
 			[pick("z", "a"), pick("a", "z")].sort((a, b) => PickerRowOrder.compare(a, b)).map(({ partyKey }) => partyKey),
@@ -101,6 +102,7 @@ describe("the lists' orders", () => {
 			workspace: ids.workspace(id),
 			kind: TestArea.name,
 			name,
+			leaf: false,
 			presence: { kind: "inert" },
 		});
 		assert.deepEqual(
@@ -140,6 +142,7 @@ describe("the rows", () => {
 			workspace: ids.workspace("w"),
 			kind: TestArea.name,
 			name: "W",
+			leaf: false,
 			presence: { kind: "present", touchedAt: ids.epochMs(1), attention: "none", summary: null, marks: {} },
 		};
 		assert.equal(checkValue(ChildRow, present), undefined);
@@ -148,6 +151,7 @@ describe("the rows", () => {
 				workspace: ids.workspace("w"),
 				kind: TestArea.name,
 				name: "W",
+				leaf: false,
 				presence: { kind: "inert" },
 			}),
 			undefined,
@@ -156,6 +160,7 @@ describe("the rows", () => {
 			workspace: ids.workspace("w"),
 			kind: TestArea.name,
 			name: "W",
+			leaf: false,
 			presence: { kind: "inert", touchedAt: ids.epochMs(1) },
 		};
 		assert.notEqual(checkValue(ChildRow, leaked), undefined);
@@ -182,26 +187,43 @@ describe("the rows", () => {
 // 15 adds `fixed` to `make`, writing the existing column from the first commit. Version 16: `beginRestore`,
 // `endRestore`, `markRestoreStuck` and `stuckRestore`, a restore holding the things layer still; no stored member
 // changed. `Workspace` 4: a row's facts leave `info` for `activity`, given by `present`; no stored member changed.
+// `ShareList` 2 and `Locate` 4: a share row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`),
+// with `extrasHere` (what Share's write keeps). `Workspace` 5: the plugin roles offered (`roles`, given by `share`),
+// which `setRole` checks; `moveReport` and `invitePreview` leave for `MovePreview`, `InvitePreview` and `InviteAgents`
+// (the store's `invitePreview` with them, and its share rows' `extrasHere`: version 17); a child row's `leaf`; no
+// stored member changed. `AgentsPicker` 2: a paged list over the World's view, searched as its input. `PickerList` 2: a
+// row without `rank`.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
-		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
-			({ name, version, fingerprint }) => [name, version, fingerprint],
-		);
+		const pinned = [
+			ThingsList,
+			ManagedThingsList,
+			ShareList,
+			Locate,
+			Workspace,
+			ThingsStore,
+			ArchivedList,
+			PickerList,
+			AgentsPicker,
+		].map(({ name, version, fingerprint }) => [name, version, fingerprint]);
 		assert.deepEqual(pinned, [
 			["pi.things.things-list", 2, "1d1cbd22f9c92cfd"],
 			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
-			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
-			["pi.things.locate", 3, "147f015eed134267"],
-			["pi.things.workspace", 4, "c199c529415d5784"],
-			["pi.things.store", 16, "02be75f15c6705d4"],
+			["pi.things.share-list", 2, "6415a0605eaad009"],
+			["pi.things.locate", 4, "af202b5d0a005dae"],
+			["pi.things.workspace", 5, "ddefd3eb7bc7908c"],
+			["pi.things.store", 17, "e5bd28d36441b596"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
+			["pi.things.picker-list", 2, "40a8dbfe732797db"],
+			["pi.things.agents-picker", 2, "bdece31863f17fd3"],
 		]);
 	});
 });
 
 // The lists' own sources (local contracts, `list-objects.ts`) change their declaration only with their version too:
 // ERNDL-1547's row ticks changed the things lists' and `Locate`'s sources' members, so they moved to version 2; the
-// archive list's rows moved its source to version 2; `Locate`'s source moved to version 3 with its answer's `group`.
+// archive list's rows moved its source to version 2; `Locate`'s source moved to version 3 with its answer's `group`,
+// and to 4 with its share row narrowed; the picker's to 2 with its row's `rank` gone; the agents picker's is new.
 describe("the lists' sources' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const served: [string, number, string][] = [];
@@ -216,14 +238,40 @@ describe("the lists' sources' contracts", () => {
 			"pi.things.managed-rows",
 			"pi.things.located",
 			"pi.things.archived-rows",
+			"pi.things.picker-rows",
+			"pi.things.agent-rows",
 		];
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
-				["pi.things.located", 3, "eb1c3ff466e81b69"],
+				["pi.things.located", 4, "678a445d59767b9e"],
 				["pi.things.archived-rows", 2, "fdd1d5ae600e649d"],
 				["pi.things.thing-rows", 2, "758886128d6cca81"],
 				["pi.things.managed-rows", 2, "758886128d6cca81"],
+				["pi.things.picker-rows", 2, "915730a0c3e71131"],
+				["pi.things.agent-rows", 1, "12798f953ace8a08"],
+			],
+		);
+	});
+});
+
+// The `Workspace` object's own sources (local contracts, `workspace-object.ts`) likewise: the children's source moved
+// to version 2 with a row's `leaf`.
+describe("the workspace object's sources' contracts", () => {
+	it("change their declaration only with their version", () => {
+		const served: [string, number, string][] = [];
+		const host = {
+			serve: ({ name, version, fingerprint }: { name: string; version: number; fingerprint: string }) =>
+				void served.push([name, version, fingerprint]),
+		};
+		serveWorkspace(host as unknown as Parameters<typeof serveWorkspace>[0]);
+		assert.deepEqual(
+			served.filter(([name]) => name !== Workspace.name),
+			[
+				["pi.things.pi-workspace", 1, "23324de51924863e"],
+				["pi.things.workspace-line", 2, "266f6634b6cc90df"],
+				["pi.things.place-roles", 1, "0a3085388c19a3a1"],
+				["pi.things.child-rows", 2, "0cd254a9e9a06578"],
 			],
 		);
 	});

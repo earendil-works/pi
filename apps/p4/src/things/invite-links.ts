@@ -2,14 +2,15 @@
 // there that is neither used up nor expired (a revoked one is gone from the table) and whose thing, for a link to one,
 // is available there (one moved away, archived or hidden there is left out, unredeemable, until it comes back), each
 // with the rung it gives, its target (the workspace, or one thing there, named), its uses, the group it joins, its
-// expiry, who made it, and the people it brought: the persons a revoke with `removePeople` takes something from (whose
-// role rows or group memberships it wrote: the roles' and group members' caches' indexes by source) and the persons it
-// made (the persons' cache's index by maker), each saying whether such a revoke removes them from the Pi (`goes`: made
-// by the link, and nothing at a live place names them: the cleanup's rule, `givenByAnother`, over the World's live
-// rows; a role at an archived place goes with them). Whole and live: the World asks it
-// again when a link or one of its rows changes there, when what is available there changes (a place reached), when a
-// name it shows changes (a membership's change relabels its person), when a role row of a person it shows changes
-// anywhere (whether they go), and when its earliest link expires (`world.ts`). A place's links are few.
+// expiry and who made it. One open link's people are a list of their own (`InviteLink`, held while its sheet shows):
+// the persons a revoke with `removePeople` takes something from (whose role rows or group memberships it wrote: the
+// roles' and group members' caches' indexes by source) and the persons it made (the persons' cache's index by maker),
+// each saying whether such a revoke removes them from the Pi (`goes`: made by the link, and nothing at a live place
+// names them: the cleanup's rule, `givenByAnother`, over the World's live rows; a role at an archived place goes with
+// them). Whole and live: the World asks them again when a link or one of its rows changes there, when what is
+// available there changes (a place reached), when a name they show changes (a membership's change relabels its
+// person), when a role row of a person a link's people show changes anywhere (whether they go), and when a link
+// expires (`world.ts`). A place's links are few.
 
 import type { PartyKey, PersonId, SourceKey, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { InviteLine, PersonLine } from "./caches.ts";
@@ -37,18 +38,11 @@ export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSourc
 	for (const link of r.c.invites.index("here").get(workspace).values()) {
 		if (!open(link, now)) continue;
 		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
-		const row = linkRow(r, link, here);
-		rows.push(row);
-		nameIn(named, link, row);
+		rows.push(linkRow(r, link, here));
+		for (const maker of setterOf(link.by)) named.add(maker);
 	}
 	// Not patched by key: asked again whole (`world.ts`).
 	return { rows, rowOf: () => undefined, named };
-}
-
-/** Files in `named` whom link `link`'s row `row` shows: its maker (a label) and its people (their rows decide `goes`). */
-function nameIn(named: Set<PartyKey>, link: InviteLine, row: LinkRow): void {
-	for (const maker of setterOf(link.by)) named.add(maker);
-	for (const { person } of row.people) named.add(partyKey({ kind: "person", person }));
 }
 
 /** Whether `link` is still open at `now`: not expired, not used up. */
@@ -70,7 +64,6 @@ function linkRow(r: ListReads, link: InviteLine, here: Here): LinkRow {
 		group: group === undefined ? null : { group: group.group, name: group.name },
 		expiresAt: link.expiresAt,
 		by: shareByOf(r, link.by, here.who),
-		people: peopleOf(r, link, here),
 	};
 }
 
@@ -158,9 +151,8 @@ export function allInviteLinks(r: ListReads, { asker }: AllLinksSource): Compute
 		if (here === undefined || !here.own.ticks.includes("share")) continue;
 		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
 		const place = r.c.workspaces.get({ workspace: link.workspace })?.name ?? "";
-		const row = linkRow(r, link, here);
-		rows.push({ invite: link.invite, link: row, workspace: link.workspace, place });
-		nameIn(named, link, row);
+		rows.push({ invite: link.invite, link: linkRow(r, link, here), workspace: link.workspace, place });
+		for (const maker of setterOf(link.by)) named.add(maker);
 	}
 	// Not patched by key: asked again whole (`world.ts`).
 	return { rows, rowOf: () => undefined, named };

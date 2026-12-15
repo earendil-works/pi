@@ -5,11 +5,13 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
 import {
 	DEFAULT_PROMPT_CACHE,
 	type ModelInfo,
 	type ModelProviderInfo,
+	ModelProviderPromptCache,
+	type PromptCacheTier,
 	type ProviderTypeId,
 } from "@earendil-works/p4/v1/providers";
 import { ModelRows } from "@earendil-works/p4/v1/server/providers";
@@ -28,6 +30,12 @@ import { messages } from "../messages.ts";
 import radiusWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
+
+/** The prompt cache tiers of Radius's models, as the server reads them. */
+const TIERS: PromptCacheTier[] = [
+	{ retention: "short", seconds: 300 },
+	{ retention: "long", seconds: 3600 },
+];
 const account = ids.thing("account", RadiusAccount);
 const models = ids.thing("models", RadiusModels);
 
@@ -85,6 +93,13 @@ describe("Radius's models' Settings face", () => {
 				facets: [{ name: "radius", facet: radiusWeb }],
 				serve: [
 					rows,
+					{
+						// The tiers the server reads from Radius's models (Claude's): the prompt cache rows show.
+						serve: (host) =>
+							host.serve(ModelProviderPromptCache, () => ({ tiers: constant(TIERS) }), {
+								admit: () => constant(allow({})),
+							}),
+					},
 					standIn(RadiusModels, ({ self, answer }) => ({
 						info: info.watch(self),
 						models: rows.list(self, "models").value,

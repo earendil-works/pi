@@ -6,8 +6,10 @@
 // the top, so content arriving below the reader needs no correction.
 //
 // While the turn goes on, the end holds its measured room below the rows, so a row replaced by a shorter one moves
-// nothing below; an estimate never holds room, and rows removed with none arriving give their room back. Once the turn
-// is over the room closes as a disclosure does (Max's Ticker spec).
+// nothing below; an estimate never holds room (the rows above the band, never drawn, are estimated anew as the
+// estimator learns), and rows removed with none arriving give their room back. Once the turn is over the room closes as
+// a disclosure does (Max's Ticker spec). The room's height has one writer, outside React: the commit, and the observer
+// between commits (a render React made from a newer state could otherwise leave the observer's height in the DOM).
 //
 // Content changing above the reader keeps the first visible row in place: the browser's `overflow-anchor` (the spacers
 // are never anchors), else by hand (Safari): a transform of the rows while a finger is down or a fling runs, written to
@@ -114,7 +116,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		() =>
 			new Layout(
 				rows.map((row) => row.key),
-				(key, index) => heights.get(key) ?? estimate(rows[index]!),
+				heights,
+				(index) => estimate(rows[index]!),
 			),
 		[rows, heights, estimate],
 	);
@@ -136,6 +139,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		s.held = committed.held;
 		s.room = committed.room;
 		s.layout = layout;
+		if (held.current !== null) held.current.style.height = `${committed.room}px`;
 	});
 
 	/** The rows to draw for the scroll position now, and whether earlier entries are wanted. */
@@ -302,15 +306,16 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				if (take(row, entry.borderBoxSize[0]?.blockSize ?? row.offsetHeight)) changed = true;
 			}
 			// While the agent writes, the end keeps the most room the rows had, as measured: an estimate never counts (a
-			// new row's estimate held would stay as empty room below it once it measured shorter).
-			if (latest.current.holding) s.held = Math.max(s.held, layoutRef.current.total);
+			// new row's estimate held would stay as empty room below it once it measured shorter, and the rows above the
+			// band are estimated anew as the estimator learns).
+			if (latest.current.holding) s.held = Math.max(s.held, layoutRef.current.measuredTotal);
 			if (!changed) return;
 			// Follow the end (or keep the anchor) and place the rows now, before this frame paints: a redraw renders in a
 			// task after the paint, so a growing row would be painted below the viewport first. A drawn row's height
 			// moves neither spacer (they stand for the rows outside the range), so only a change of the end's held room
 			// draws again; `place` draws again itself when the range changes. The new room is written now too: followed
 			// against the old one, a row filling the room would move the rows up, and the redraw back down.
-			const room = Math.max(s.held - layoutRef.current.total, 0);
+			const room = Math.max(s.held - layoutRef.current.measuredTotal, 0);
 			if (room !== s.room) {
 				if (held.current !== null) held.current.style.height = `${room}px`;
 				s.room = room;
@@ -494,11 +499,11 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 						style={{ height: total - layout.offset(end) }}
 						data-transcript-spacer="bottom"
 					/>
-					{/* The end's held room: set at once while the turn goes on, closing once it is over. */}
+					{/* The end's held room: its height written by the commit and the observer (see the file's head), set at
+					    once while the turn goes on, closing once it is over. */}
 					<div
 						ref={held}
 						className={styles.room}
-						style={{ height: drawn.room }}
 						data-transcript-room=""
 						data-closing={props.holding ? undefined : ""}
 					/>
@@ -548,13 +553,13 @@ function drawnOf(
 	const held = holding ? state.held : 0;
 	const before = state.layout;
 	if (before === undefined || before === layout)
-		return { range: state.range, previous: state.previous, held, room: Math.max(held - layout.total, 0) };
-	const kept = held > 0 ? Math.max(held - before.heightRemoved(layout), 0) : 0;
+		return { range: state.range, previous: state.previous, held, room: Math.max(held - layout.measuredTotal, 0) };
+	const kept = held > 0 ? Math.max(held - before.measuredRemoved(layout), 0) : 0;
 	return {
 		range: remap(state.range, before, layout),
 		previous: remap(state.previous, before, layout),
 		held: kept,
-		room: Math.max(kept - layout.total, 0),
+		room: Math.max(kept - layout.measuredTotal, 0),
 	};
 }
 

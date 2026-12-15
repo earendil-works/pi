@@ -40,8 +40,8 @@ export const ChoiceCount = obj({ thing: ThingId, what: MessageSchema, count: int
 export type ChoiceCount = Static<typeof ChoiceCount>;
 
 /**
- * A party a move takes the workspace from, as the caller's share list at the parent shows it, but without `owner`: an
- * owner never loses a workspace (their Admin row at Pi holds everywhere).
+ * A party a move takes the workspace from, as the caller's share list at the parent shows it, but without `owner` (an
+ * owner never loses a workspace: their Admin row at Pi holds everywhere).
  */
 export const LostParty = obj(shareRowFields());
 
@@ -71,7 +71,8 @@ export type MoveReport = Static<typeof MoveReport>;
  * places below), so it is never a mix of two moments (`move-preview.ts`).
  */
 export const MovePreview = thingsPlugin.remote("move-preview", {
-	version: 1,
+	// 2: a lost party without `inherited` and `whenPrivate` (nothing read them).
+	version: 2,
 	params: { parent: WorkspaceId, workspace: WorkspaceId, to: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),

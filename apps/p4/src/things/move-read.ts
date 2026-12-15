@@ -1,52 +1,20 @@
-// Reading and making a move from the page (target §8, "Moving a workspace"): a move's report and the kinds' options'
-// offers for one destination, read through the parent's `Workspace` held for the call; the move itself the same way;
-// the parent's reference with its Link members; whether a report takes nothing; and where a workspace may go, the
-// dialog's picker's rule. No component, in the base's page code (`useMove`).
+// Making a move from the page (target §8, "Moving a workspace"): the move itself through the parent's `Workspace` held
+// for the call (a thing's through the destination's); the reference with its Move members; whether a report takes
+// nothing; and where a workspace may go, the dialog's picker's rule. No component, in the base's page code (`useMove`).
 
 import {
 	type Context,
 	forbidden,
 	type Host,
-	type KindName,
 	type P4Principal,
 	type Reference,
 	type ThingId,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import type { WorkspaceKindView } from "./kinds-view.ts";
 import { messages } from "./messages.ts";
-import { type MoveOffer, type MoveOption, offersOf } from "./move-options.ts";
 import type { MoveReport } from "./moves.ts";
 import { Workspace } from "./workspace.ts";
-
-/** One move: its workspace, the parent it is right below, its kind, and where it goes. */
-export type MoveTarget = {
-	readonly parent: WorkspaceId;
-	readonly workspace: WorkspaceId;
-	readonly kind: KindName;
-	readonly to: WorkspaceId;
-};
-
-/** A move's report and its options' offers, read for one destination. */
-export type ReadMove = { readonly kind: "ready"; readonly report: MoveReport; readonly offers: readonly MoveOffer[] };
-
-/** Reads a move's report through `parent`'s `Workspace` (held for the call) and the options' offers. */
-export async function readMove(
-	host: Host<P4Principal>,
-	options: readonly MoveOption[],
-	{ parent, workspace, kind, to }: MoveTarget,
-	context: Context,
-): Promise<ReadMove> {
-	const ref = await host.get(Workspace, { workspace: parent }, context);
-	try {
-		const report = await moveIn(ref).moveReport({ workspace, to }, context);
-		const offers = await offersOf(options, { workspace, kind, to, host }, context);
-		return { kind: "ready", report, offers };
-	} finally {
-		ref.release();
-	}
-}
 
 /** Moves `workspace` from right below `parent` to right below `to` through `parent`'s `Workspace`, held for it. */
 export async function moveFrom(
@@ -81,29 +49,26 @@ export async function moveThingTo(
 }
 
 /**
- * Whether a workspace of kind `moved.kind` right below `moved.parent` may go into `destination` (of kind
- * `destination.kind`, the reader holding Move there when `destination.move`), by the page's workspace kinds `kinds`:
- * its own kind registered (the server moves no workspace of a kind no plugin registers), Move there, not where it is
- * now, a kind holding workspaces. Whether the destination is the moved workspace or below it the picker answers
- * itself (the dialog's levels never enter it).
+ * Whether workspace `moved.workspace`, right below `moved.parent`, may go into `destination`, as a level's row shows
+ * it: Move there, a workspace holding workspaces (`leaf` false: the server's catalog decides, a kind no plugin
+ * registers holding none), not where it is now, never itself. Whether the destination is below the moved workspace the
+ * picker answers itself (the dialog's levels never enter it); the rest the move's own check refuses (its report says
+ * so).
  */
 export function mayGo(
-	kinds: Readonly<Record<string, Pick<WorkspaceKindView, "leaf">>>,
-	moved: { readonly kind: KindName; readonly parent: WorkspaceId },
-	destination: { readonly workspace: WorkspaceId; readonly kind: KindName; readonly move: boolean },
+	moved: { readonly workspace: WorkspaceId; readonly parent: WorkspaceId },
+	destination: { readonly workspace: WorkspaceId; readonly leaf: boolean; readonly move: boolean },
 ): boolean {
-	const holds = kinds[destination.kind];
 	return (
-		kinds[moved.kind] !== undefined &&
 		destination.move &&
+		!destination.leaf &&
 		destination.workspace !== moved.parent &&
-		holds !== undefined &&
-		!holds.leaf
+		destination.workspace !== moved.workspace
 	);
 }
 
 /**
- * `ref` with its Move members (`moveWorkspace`, `moveReport`), or the refusal the server would answer without Move
+ * `ref` with its Move members (`moveWorkspace`, `moveThing`), or the refusal the server would answer without Move
  * there: the reference grants a member only with its tick.
  */
 export function moveIn(ref: Reference<typeof Workspace>) {

@@ -116,12 +116,12 @@ export const MOVES: readonly Mutation[] = [
 		tests: ["test/things/world-views.test.ts"],
 	},
 	{
-		rule: "a workspace of a kind no plugin registers is offered no destination",
+		rule: "a destination holding no workspaces (its row's leaf) takes none (page audit)",
 		file: "src/things/move-read.ts",
-		find: "kinds[moved.kind] !== undefined &&",
+		find: "\t\t!destination.leaf &&\n",
 		replace: "",
 		tests: ["test/things/move-read.test.ts"],
-		fails: "a workspace of an unregistered kind goes nowhere",
+		fails: "a leaf holds no workspaces",
 	},
 	{
 		rule: "ERNDL-1343: a destination is never where the workspace is now",
