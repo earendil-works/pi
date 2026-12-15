@@ -1,0 +1,78 @@
+// The agents' docs tools (`docs__list`, `docs__read`), behind code mode in the namespace `docs`: each call holds the
+// server's `Docs` for its call scope (`chord`). Both are reads, so a restart runs them again.
+
+import { bool, described, int, invalid, obj, opt, str, union } from "@earendil-works/p4/v1";
+import { chord } from "@earendil-works/p4/v1/worker";
+import { answered, defineTool } from "@earendil-works/p4/v1/worker/harness";
+import { DOC_ID_MAX, type DocId, DocOutline, Docs, DocsList, DocText, SECTION_ARG_MAX } from "./own.ts";
+import { DOCS_LIST, DOCS_READ } from "./tool-names.ts";
+
+/** The namespace's one line in every request's `codemode` section. */
+export const DOCS_DESCRIPTION = "Pi Roam's documentation: how Pi Roam works, how to build a plugin.";
+
+/** How to use the docs, on demand (`api("docs")`): under code mode's 400 characters, past which it drops them. */
+export const DOCS_INSTRUCTIONS =
+	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; a plugin: pi:writing-plugins). A kind pi.notes.notes is plugin pi.notes's. A " +
+	"script's answer is cut past 40,000 " +
+	"characters: return a part's .text or what you searched out, not whole docs. Outline: outline: true.";
+
+/** The docs tools. */
+export function docsTools() {
+	return [listTool(), readTool()];
+}
+
+function listTool() {
+	return defineTool({
+		name: DOCS_LIST,
+		description:
+			"Lists Pi Roam's documentation (guides: how Pi Roam works, how to build or write a plugin): each doc's id, " +
+			"title, summary and size in tokens, and whether it is read whole or by section.",
+		parameters: obj({}),
+		structuredOutputSchema: DocsList,
+		replay: "safe",
+		execute: async (_args, _api, context) =>
+			answered(await chord(async (ctx) => (await ctx.get(Docs, {})).list({}, ctx), context)),
+	});
+}
+
+/** What `docs__read` answers: a doc's text (or a section's, or a part), or a page of its outline. */
+const ReadAnswer = union([DocText, DocOutline]);
+
+function readTool() {
+	return defineTool({
+		name: DOCS_READ,
+		description:
+			"Reads a doc (or a `section`: an outline key or a heading) as Markdown text, whole within the script; `part` " +
+			"gives the n-th of `parts` pieces of at most 30,000 characters to return to yourself; `outline: true` lists " +
+			"the headings with their keys and sizes, by `page`.",
+		parameters: obj({
+			doc: described(str<DocId>({ min: 1, max: DOC_ID_MAX }), `The doc's id, from ${DOCS_LIST} (a row's \`doc\`).`),
+			section: opt(
+				described(
+					str({ min: 1, max: SECTION_ARG_MAX }),
+					"A key from the outline (h1, h2, ...) or a heading's exact text: only that section.",
+				),
+			),
+			part: opt(described(int({ min: 1 }), "Only this piece (1 to `parts`) of the text.")),
+			outline: opt(described(bool(), "The doc's headings with their keys and sizes, instead of its text.")),
+			page: opt(described(int({ min: 1 }), "The outline's page (1 to `pages`).")),
+		}),
+		structuredOutputSchema: ReadAnswer,
+		replay: "safe",
+		execute: async ({ doc, section, part, outline, page }, _api, context) => {
+			if (outline === true) {
+				if (section !== undefined || part !== undefined)
+					throw invalid("args", `docs: an outline takes no section or part: ${DOCS_READ}({ doc, outline: true })`);
+				return answered(
+					await chord(
+						async (ctx) => (await ctx.get(Docs, {})).outline(page === undefined ? { doc } : { doc, page }, ctx),
+						context,
+					),
+				);
+			}
+			if (page !== undefined) throw invalid("args", "docs: `page` is an outline's: add outline: true");
+			const args = { doc, ...(section === undefined ? {} : { section }), ...(part === undefined ? {} : { part }) };
+			return answered(await chord(async (ctx) => (await ctx.get(Docs, {})).read(args, ctx), context));
+		},
+	});
+}

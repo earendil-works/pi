@@ -84,7 +84,21 @@
 		"src/api",
 		"src/app.ts",
 		"src/web",
-		"README.md"
+		"README.md",
+		"docs/pi-roam.md",
+		"docs/writing-plugins.md",
+		"docs/plugins.md",
+		"docs/recipes.md",
+		"docs/names.md",
+		"docs/testing.md",
+		"docs/data.md",
+		"docs/harness.md",
+		"docs/page.md",
+		"docs/apps.md",
+		"docs/things.md",
+		"docs/sessions.md",
+		"docs/target-api.md",
+		"docs/recipes"
 	],
 	"scripts": {
 		"build": "node --disable-warning=ExperimentalWarning scripts/build-release.ts",

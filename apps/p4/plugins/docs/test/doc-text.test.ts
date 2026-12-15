@@ -1,0 +1,216 @@
+// A doc's text rules (`doc-text.ts`): a head's title and summary; headings outside fenced code with their keys `h<n>`;
+// a section by key or by its one heading's text, to the next heading of its level; a section-only doc's title answering
+// only its introduction (against the real `target-api.md`, `things.md`, `sessions.md`); lossless parts (the real
+// `recipes.md`, a section of it, one 100,000-character line with surrogate pairs); outlines whose sizes add up to the
+// doc, paged within their limit, long headings cut; one short refusal for an unknown section.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { describe, it } from "node:test";
+import { isChordError } from "@earendil-works/p4/v1";
+import {
+	HEADING_CHARS,
+	headOf,
+	OUTLINE_PAGE_CHARS,
+	outlineOf,
+	PART_CHARS,
+	partOf,
+	partsOf,
+	SUMMARY_CHARS,
+	sectionOf,
+	treeOf,
+} from "../doc-text.ts";
+
+/** A doc of p4's `docs/`. */
+const doc = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
+
+/** Every part of `text`, in order. */
+function allParts(text: string): string[] {
+	const parts = partsOf(text);
+	return Array.from({ length: parts }, (_, index) => partOf(text, index + 1).text);
+}
+
+/** Whether `error` is an `invalid` refusal whose text matches `pattern`. */
+const refused = (pattern: RegExp) => (error: unknown) => isChordError(error, "invalid") && pattern.test(error.message);
+
+describe("a head", () => {
+	it("gives the title and the paragraph after it, on one line", () => {
+		assert.deepEqual(headOf("# Polls\n\nVotes people cast.\nOne per person.\n\n## More\n", "x"), {
+			title: "Polls",
+			summary: "Votes people cast. One per person.",
+		});
+	});
+
+	it("gives no summary when a list, code or a heading follows the title, and the id as the title without one", () => {
+		assert.deepEqual(headOf("# A\n\n- a list\n", "x"), { title: "A", summary: "" });
+		assert.deepEqual(headOf("# A\n\n```ts\ncode\n```\n", "x"), { title: "A", summary: "" });
+		assert.deepEqual(headOf("# A\n## B\n", "x"), { title: "A", summary: "" });
+		assert.deepEqual(headOf("No title here.\n", "pi:x"), { title: "pi:x", summary: "No title here." });
+	});
+
+	it("ends a long paragraph at a word within SUMMARY_CHARS, with an ellipsis", () => {
+		const { summary } = headOf(`# A\n\n${"word ".repeat(400)}\n`, "x");
+		assert.ok(summary.length <= SUMMARY_CHARS && summary.endsWith("word…"), summary.slice(-20));
+	});
+});
+
+describe("headings", () => {
+	it("are ATX lines outside fenced code, keyed by their index", () => {
+		const tree = treeOf(
+			"intro\n# A\n```sh\n# set the broken edit aside\n```\n~~~\n# not either\n~~~\n## B ##\n  ### C\n    # code\n#no\n",
+		);
+		assert.deepEqual(
+			tree.headings.map(({ key, level, title }) => ({ key, level, title })),
+			[
+				{ key: "h1", level: 1, title: "A" },
+				{ key: "h2", level: 2, title: "B" },
+				{ key: "h3", level: 3, title: "C" },
+			],
+		);
+	});
+
+	it("ignore developing.md's shell comments in fences", async () => {
+		const tree = treeOf(await doc("developing"));
+		assert.ok(!tree.headings.some(({ title }) => title.startsWith("set the broken edit aside")));
+	});
+});
+
+describe("a section", () => {
+	const text = "# Doc\nintro\n## h3\none\n### Tests\ndeep\n## Tests\ntwo\n# Next\nend\n";
+	const tree = treeOf(text);
+	const answered = (section: string) => {
+		const span = sectionOf(tree, section, true);
+		return text.slice(span.start, span.end);
+	};
+
+	it("by key ends at the next heading of its level or a higher one", () => {
+		assert.equal(answered("h2"), "## h3\none\n### Tests\ndeep\n");
+		assert.equal(answered("h1"), "# Doc\nintro\n## h3\none\n### Tests\ndeep\n## Tests\ntwo\n");
+	});
+
+	it("named h3 is read by its key; `h3` is always a key", () => {
+		assert.equal(answered("h3"), "### Tests\ndeep\n");
+	});
+
+	it("by text answers the one heading of that text, refuses several", () => {
+		assert.equal(answered("Next"), "# Next\nend\n");
+		assert.throws(() => answered("Tests"), refused(/2 headings read "Tests": use a key from the outline/));
+	});
+
+	it("unknown is one short refusal for any doc and any argument", () => {
+		const messages = [
+			() => sectionOf(tree, "Nope", true),
+			() => sectionOf(tree, "h99", true),
+			() => sectionOf(treeOf("plain"), "x".repeat(1000), false),
+		].map((read) => {
+			try {
+				read();
+			} catch (error) {
+				return (error as Error).message;
+			}
+			return "answered";
+		});
+		assert.equal(new Set(messages).size, 1);
+		assert.ok(messages[0]!.length < 120, messages[0]);
+	});
+});
+
+describe("a section-only doc", () => {
+	for (const name of ["target-api", "things", "sessions"])
+		it(`${name}: its title by key or text answers only the introduction, a child its span, no key the whole`, async () => {
+			const text = await doc(name);
+			const tree = treeOf(text);
+			const [title, child] = tree.headings;
+			const intro = sectionOf(tree, "h1", false);
+			assert.deepEqual(intro, { key: "h1", start: title!.at, end: child!.at });
+			assert.deepEqual(sectionOf(tree, title!.title, false), intro);
+			const outline = outlineOf(name, title!.title, tree, false, 1);
+			assert.equal(outline.headings.find(({ key }) => key === "h1")!.span, intro.end - intro.start);
+			const span = sectionOf(tree, child!.key, false);
+			assert.equal(span.start, child!.at);
+			assert.ok(span.end > span.start);
+			for (const { key } of tree.headings) {
+				const any = sectionOf(tree, key, false);
+				assert.ok(any.end - any.start < text.length, key);
+			}
+		});
+});
+
+describe("parts", () => {
+	it("of recipes.md join to the file exactly, each within PART_CHARS and ending at a line break", async () => {
+		const text = await doc("recipes");
+		const parts = allParts(text);
+		assert.ok(parts.length > 1);
+		assert.equal(parts.join(""), text);
+		for (const part of parts.slice(0, -1)) assert.ok(part.length <= PART_CHARS && part.endsWith("\n"));
+	});
+
+	it("of a section join to the section exactly", async () => {
+		const text = await doc("recipes");
+		const tree = treeOf(text);
+		const longest = tree.headings
+			.map(({ key }) => sectionOf(tree, key, true))
+			.filter(({ key }) => key !== "h1")
+			.sort((a, b) => b.end - b.start - (a.end - a.start))[0]!;
+		const section = text.slice(longest.start, longest.end);
+		assert.equal(allParts(section).join(""), section);
+	});
+
+	it("of a 100,000-character line split off surrogate pairs and join exactly", () => {
+		const line = `a${"😀".repeat(49_999)}b`;
+		const parts = allParts(line);
+		assert.equal(parts.join(""), line);
+		for (const part of parts) {
+			assert.ok(part.length <= PART_CHARS);
+			const last = part.charCodeAt(part.length - 1);
+			assert.ok(last < 0xd800 || last > 0xdbff, "no part ends inside a pair");
+		}
+	});
+
+	it("of an empty text is one empty part; a part past the last is refused", () => {
+		assert.deepEqual(partOf("", 1), { text: "", parts: 1 });
+		assert.throws(() => partOf("abc", 2), refused(/no part 2: the text makes 1 part/));
+	});
+});
+
+describe("an outline", () => {
+	it("sizes add up to the doc, the text before the first heading as h0", async () => {
+		const text = `preamble\n${await doc("recipes")}`;
+		const outline = outlineOf("pi:recipes", "Recipes", treeOf(text), true, 1);
+		assert.equal(outline.headings[0]!.key, "h0");
+		assert.equal(
+			outline.headings.reduce((sum, { own }) => sum + own, 0),
+			text.length,
+		);
+	});
+
+	it("of 5,000 headings pages within OUTLINE_PAGE_CHARS, keys complete, long headings cut", () => {
+		const long = "y".repeat(5000);
+		const text = Array.from(
+			{ length: 5000 },
+			(_, index) => `## ${index === 0 ? long : `Heading ${index}`}\ntext\n`,
+		).join("");
+		const tree = treeOf(text);
+		const first = outlineOf("x:y", "Y", tree, true, 1);
+		assert.ok(first.pages > 1);
+		const keys: string[] = [];
+		for (let page = 1; page <= first.pages; page++) {
+			const answer = outlineOf("x:y", "Y", tree, true, page);
+			assert.ok(JSON.stringify(answer).length <= OUTLINE_PAGE_CHARS, `page ${page}`);
+			keys.push(...answer.headings.map(({ key }) => key));
+		}
+		assert.deepEqual(
+			keys,
+			Array.from({ length: 5000 }, (_, index) => `h${index + 1}`),
+		);
+		assert.equal(first.headings[0]!.title.length, HEADING_CHARS);
+		assert.ok(first.headings[0]!.title.endsWith("…"));
+		assert.throws(() => outlineOf("x:y", "Y", tree, true, first.pages + 1), refused(/no page/));
+	});
+
+	it("of target-api.md is one page", async () => {
+		const text = await doc("target-api");
+		const tree = treeOf(text);
+		assert.equal(outlineOf("pi:target-api", "Target", tree, false, 1).pages, 1);
+	});
+});

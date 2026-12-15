@@ -1,0 +1,91 @@
+// The base's docs agents read (`src/shipped-docs.ts`, `pi:<topic>`) ship and stand alone: on the file list
+// `npm pack --dry-run` gives, each `SHIPPED_DOCS` file and `docs/recipes/` are packed, the developers' own docs
+// (`process.md`, `things-decisions.md`) aren't; in each shipped doc every relative link names a packed file (another
+// shipped doc or a recipe's file), every other link is a web address. Links are read outside fenced code and code
+// spans. A topic not in the list reads nothing; a listed one reads through the plugin-file reader, whole or its head.
+
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { join, normalize } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { readShippedDoc, SHIPPED_DOCS, statShippedDoc } from "../src/shipped-docs.ts";
+
+const run = promisify(execFile);
+
+/** This checkout's `apps/p4`. */
+const APP = fileURLToPath(new URL("..", import.meta.url));
+
+/** The relative targets of `text`'s Markdown links, outside fenced code and code spans. */
+function relativeLinks(text: string): string[] {
+	const prose = text.replace(/^ *(```|~~~)[^\n]*\n[\s\S]*?^ *\1[^\n]*$/gm, "").replace(/(`+)[\s\S]*?\1/g, "");
+	const links: string[] = [];
+	for (const match of prose.matchAll(/\]\(([^)#\s]+)(#[^)]*)?\)/g))
+		if (!/^[a-z][a-z0-9+.-]*:/i.test(match[1]!)) links.push(match[1]!);
+	return links;
+}
+
+/** The files `npm pack` would ship, relative to `apps/p4`. */
+async function packed(): Promise<ReadonlySet<string>> {
+	const { stdout } = await run("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+		cwd: APP,
+		timeout: 120_000,
+		maxBuffer: 64 * 1024 * 1024,
+	});
+	const [pack] = JSON.parse(stdout) as [{ files: { path: string }[] }];
+	return new Set(pack.files.map(({ path }) => path));
+}
+
+describe("the links' reading", () => {
+	it("skips fenced code and code spans, and web addresses", () => {
+		const text = [
+			"[a](a.md) and `[b](b.md)` and [c](https://x.dev/c.md)",
+			"```md",
+			"[d](d.md)",
+			"```",
+			"~~~",
+			"[e](e.md)",
+			"~~~",
+			"[f](recipes/f.ts#L1)",
+		].join("\n");
+		assert.deepEqual(relativeLinks(text), ["a.md", "recipes/f.ts"]);
+	});
+});
+
+describe("the shipped docs", () => {
+	it("are packed with the recipes, the developers' docs not, and each relative link names a packed file", async () => {
+		const files = await packed();
+		for (const { file } of SHIPPED_DOCS) assert.ok(files.has(file), `${file} is packed`);
+		assert.ok(
+			[...files].some((file) => file.startsWith("docs/recipes/")),
+			"docs/recipes is packed",
+		);
+		for (const developers of ["docs/process.md", "docs/things-decisions.md"])
+			assert.ok(!files.has(developers), `${developers} is not packed`);
+		for (const { file } of SHIPPED_DOCS) {
+			const text = await readFile(join(APP, file), "utf8");
+			for (const link of relativeLinks(text)) {
+				const target = normalize(join("docs", link)).replace(/\/$/, "");
+				const found = files.has(target) || [...files].some((packedFile) => packedFile.startsWith(`${target}/`));
+				assert.ok(found, `${file} links ${link}, which is not packed: link its repository address instead`);
+			}
+		}
+	});
+
+	it("read a listed topic through the reader, whole or its head, and nothing for any other", async () => {
+		const whole = await readShippedDoc("pi-roam", context);
+		assert.equal(whole.kind, "text");
+		assert.equal(whole.kind === "text" && whole.text, await readFile(join(APP, "docs/pi-roam.md"), "utf8"));
+		const head = await readShippedDoc("target-api", context, 100);
+		assert.ok(head.kind === "text" && head.text.length <= 100 && head.text.startsWith("# "));
+		const stat = await statShippedDoc("recipes", context);
+		assert.equal(stat.kind === "file" && stat.size, (await readFile(join(APP, "docs/recipes.md"))).length);
+		for (const topic of ["process", "things-decisions", "README", "../src/app"]) {
+			assert.deepEqual(await readShippedDoc(topic, context), { kind: "none" }, `${topic} reads nothing`);
+			assert.deepEqual(await statShippedDoc(topic, context), { kind: "none" }, `${topic} stats nothing`);
+		}
+	});
+});

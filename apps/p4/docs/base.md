@@ -31,6 +31,7 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | `api/v1/shared/ids.ts`, `api/v1/testing/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
 | `api/v1/shared/full-paths.ts` | full paths on a machine by its system's rules (POSIX's, Windows'), picked by a path's own spelling: the wire's patterns (`FULL_PATH_PATTERN`, a `TypedPath`'s; `PLACED_PATH_PATTERN`, a `FolderPath`'s: joined as its system joins one), taking a path apart and joining it, its folder, its names below a folder, its words from home, its segments in an address; the page, the server and the worker take paths apart alike |
 | `placed-folder.ts` (`placedFolder`, `/v1/server`), `api/v1/shared/ids.ts` (`mintedFolder`) | the one minting point of a placed folder: a typed path as its machine spells it, through its environment (`canonicalPath`, a folder there), joined; `FolderPath`'s only cast is `mintedFolder`'s (also the base's home, and `/v1/testing`'s `ids.folder`, a test's stand-in that asks no machine: a test realpaths its folder first); `scripts/check-machine-paths.ts` holds the code to it |
+| `shipped-docs.ts` (`SHIPPED_DOCS`, `statShippedDoc`, `readShippedDoc`, `/v1/server`) | the base's docs agents read, `pi:<topic>` (the docs plugin's tools): the overview `docs/pi-roam.md`, the plugin guides, the guides they link and the references (`target-api`, `things`, `sessions` read by section only); each file in `package.json`'s `files`, read through the plugin-file reader at p4's own folder; a topic not in the list reads nothing. A shipped doc stands alone: its relative links name shipped files only, the rest are repository addresses (`test/shipped-docs.test.ts`) |
 | `applying.ts`, `apply-records.ts`, `base-code.ts`, `observed-plugins.ts`, `plugin-failures.ts` | the apply path, its record, base-change detection, the plugins view |
 | `page-plugins.ts`, `page-plugins-server.ts`, `web/page-plugins.ts` | the owner's pages' reports of web facets that failed to load there, into the plugins view's failures |
 | `links.ts`, `route-recovery.ts`, `closing-link.ts`, `current-workers.ts` | open links per sign-in; restarts held against an unsettled start; each session's current worker |
@@ -449,7 +450,7 @@ Under `apps/p4/`:
 
 - `reportError` records on telemetry with [ERNDL-715 Telemetry](https://linear.app/earendil/issue/ERNDL-715).
 - Windows, in progress: every command says so first (`WINDOWS_IN_PROGRESS` in `src/bin.ts`), and each refusal of what
-  Windows does not have yet carries the same words, "p4 on Windows is in progress (ERNDL-1059)", so a search finds
+  Windows does not have yet carries the same words, "Pi Roam on Windows is in progress (ERNDL-1059)", so a search finds
   them all: the ssh plugin's SSH hosts (`runtime.ts`: a Unix socket broker, master connections). The secrets plugin's
   built-in key vault works there, its key unencrypted and protected only by the profile's access list
   (`file-vault.ts`, `WINDOWS_KEY_FILES`), which the same first words say; a key wrapped by the system (DPAPI) or an

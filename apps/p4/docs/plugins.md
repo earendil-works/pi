@@ -106,6 +106,13 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   Chord's names: acme-tools/packages/lint, acme-tools/packages/format
 ```
 
+- **Docs** are the plugin's `README.md` and its `docs/<topic>.md`: what its page shows people and what the agents' docs
+  tools read (`docs__list`, `docs__read`, the docs plugin's; [harness.md](harness.md) "Reading docs in Code Mode").
+  Their ids are names: the README is the plugin's name (`pi.notes`), a topic `<name>:<topic>` (`pi.notes:sharing`);
+  the plugin's summary in the agents' listing is its manifest's `description` (planned, with the manifest's rows:
+  [ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)). Each doc starts with a `# Title` line and
+  one short paragraph, which the listing shows as its summary; a section is read by its heading, so headings that
+  say what follows help agents read only what they need.
 - **Dependencies** are those of the nearest `package.json` at or above the plugin's facet files inside its repository:
   the repository's in A to D (one install for all its plugins), a workspace's own in E (`lint` its own, `format` the
   top's; installed once at the workspace top). A plugin with no `package.json` above it has none. The Plugins tab says

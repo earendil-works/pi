@@ -39,6 +39,7 @@ const BUILT_IN = [
 	"plugins/coding",
 	"plugins/providers",
 	"plugins/environments",
+	"plugins/docs",
 	"plugins/prompt",
 	"plugins/terminals",
 	"plugins/ports",
@@ -60,11 +61,16 @@ const ADDED = [
 	.map(folder)
 	.concat(TEST_PLACES);
 
-/** Every tool behind code mode, sorted: the kinds' tools, the things plugin's lookups, the terminals, the walk's gate. */
+/**
+ * Every tool behind code mode, sorted: the kinds' tools, the things plugin's lookups, the docs, the terminals, the walk's
+ * gate.
+ */
 const INVENTORY = [
 	"acme__tally__tally__add",
 	"acme__tally__tally__make",
 	"acme__tally__tally__read",
+	"docs__list",
+	"docs__read",
 	"history__read",
 	"history__search",
 	"p4_test_harness_probe__counter__add",

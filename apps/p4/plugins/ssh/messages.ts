@@ -107,6 +107,6 @@ export const messages = sshPlugin.messages({
 		details: "Details",
 		duplicateKeyType: "Two trusted keys of one type: trust the keys the host presents now.",
 		testTimedOut: "The test took too long and was stopped: test again.",
-		notOnWindows: "SSH hosts aren't available on Windows yet: p4 on Windows is in progress (ERNDL-1059).",
+		notOnWindows: "SSH hosts aren't available on Windows yet: Pi Roam on Windows is in progress (ERNDL-1059).",
 	},
 });

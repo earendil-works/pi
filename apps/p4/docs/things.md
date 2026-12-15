@@ -375,7 +375,7 @@ Not built, things-layer parts only (the other planned items are their area docs'
 
 ## Where to read next
 
-- target-api §3, §4, §7, §8, §10, §11, §14, §22; [things-decisions.md](things-decisions.md) by item
+- target-api §3, §4, §7, §8, §10, §11, §14, §22; [things-decisions.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md) by item
   number, when a head cites one.
 - Chord: design §10 "Cached tables" and plugin-authoring "Tables in memory: cached tables" (caches,
   `subscribeCommit`, `tx.check`); design §15 (jobs), §17 (registries); `src/lists.ts` (ordered sources, splices).

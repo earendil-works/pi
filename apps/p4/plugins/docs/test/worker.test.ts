@@ -1,0 +1,134 @@
+// The docs plugin on a session's worker (`worker.ts`), run by a real session's agents on a faux model (`testHarness`)
+// against a real server: every request carries the `identity` section, once in the conversation's system entries
+// since its text is fixed; code mode lists the `docs` namespace and `api("docs")` gives its instructions; scripts
+// list the docs and read Pi Roam's overview, an outline and a section by its key, a part of a long doc whole under the
+// script answer's limit, the API reference's outline in one page; an unknown doc is refused naming where the ids are.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import {
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { PART_CHARS } from "../doc-text.ts";
+import { DOCS_INSTRUCTIONS } from "../docs-tools.ts";
+import { IDENTITY_TEXT } from "../identity-section.ts";
+
+/** The docs plugin's folder: its worker facet is the session's. */
+const DOCS = fileURLToPath(new URL("../", import.meta.url));
+
+/** A doc of p4's `docs/`. */
+const doc = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
+
+let t: TestServer;
+let h: TestHarness;
+
+before(async () => {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	h = await testHarness(t, { plugins: [DOCS] }, context);
+});
+
+after(async () => {
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
+});
+
+/** Runs `code` as a script of the agents' next turn: its result's text, as the model read it. */
+async function script(code: string): Promise<string> {
+	h.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+	assert.equal((await h.ask("go", context)).status, "done");
+	return h
+		.results()
+		.filter(({ tool }) => tool === "codemode")
+		.at(-1)!.text;
+}
+
+/** What a script returned as JSON, read back from its result's text. */
+async function returned<T>(code: string): Promise<T> {
+	const text = await script(code);
+	return JSON.parse(text.slice(text.indexOf("{"))) as T;
+}
+
+describe("the agents' identity and docs", () => {
+	it("carry the identity section in every request, one system entry for two requests, and the docs namespace", async () => {
+		h.respond([fauxAssistantMessage([fauxText("hi")]), fauxAssistantMessage([fauxText("again")])]);
+		await h.ask("who are you?", context);
+		await h.ask("and now?", context);
+		assert.equal(h.sections().get("identity"), `<identity>\n${IDENTITY_TEXT}\n</identity>`);
+		assert.match(h.sections().get("codemode")!, /\bdocs\b.*Pi Roam's documentation/);
+		const root = await (await h.harness(context)).durable.root(context);
+		const entries = (await root.entries({ order: "ascending" }, 100, undefined, context)).items;
+		const identities = entries.filter(
+			({ kind, model }) =>
+				kind === "pi.system" &&
+				(model?.[0] as { sections?: Record<string, string | null> } | undefined)?.sections?.identity !== undefined,
+		);
+		assert.equal(identities.length, 1, "the identity section's text is fixed: one entry adds it");
+	});
+
+	it("explains the namespace on demand, its instructions within code mode's 400 characters", async () => {
+		assert.ok(DOCS_INSTRUCTIONS.length <= 400, `${DOCS_INSTRUCTIONS.length} characters`);
+		assert.ok((await script('return api("docs");')).includes("start: pi:pi-roam"));
+	});
+
+	it("lists the docs and reads Pi Roam's overview", async () => {
+		const read = await returned<{ listed: string[]; title: string; text: string }>(
+			"const listed = await tools.docs__list({});\n" +
+				"const read = await tools.docs__read({ doc: 'pi:pi-roam' });\n" +
+				"return { listed: listed.base.map((d) => d.doc), title: read.title, text: read.text };",
+		);
+		assert.deepEqual(read.listed.slice(0, 3), ["pi:pi-roam", "pi:writing-plugins", "pi:plugins"]);
+		assert.equal(read.title, "Pi Roam");
+		assert.equal(read.text, await doc("pi-roam"));
+	});
+
+	it("reads an outline, then a section by its key", async () => {
+		const recipes = await doc("recipes");
+		const read = await returned<{ key: string; text: string }>(
+			"const outline = await tools.docs__read({ doc: 'pi:recipes', outline: true });\n" +
+				"const heading = outline.headings.find((h) => h.level === 2);\n" +
+				"const { text } = await tools.docs__read({ doc: 'pi:recipes', section: heading.key });\n" +
+				"return { key: heading.key, text };",
+		);
+		assert.match(read.key, /^h\d+$/);
+		assert.ok(read.text.startsWith("## ") && recipes.includes(read.text));
+	});
+
+	it("returns a long doc's part whole, under the script answer's limit", async () => {
+		const text = await script("return (await tools.docs__read({ doc: 'pi:recipes', part: 1 })).text;");
+		const first = (await doc("recipes")).slice(0, PART_CHARS);
+		const lastLine = first.slice(0, first.lastIndexOf("\n")).split("\n").at(-1)!;
+		assert.ok(text.includes(lastLine), "the part's last line reached the model");
+	});
+
+	it("gives the API reference's outline in one page, and refuses it whole", async () => {
+		const read = await returned<{ pages: number; count: number; refused: string }>(
+			"const outline = await tools.docs__read({ doc: 'pi:target-api', outline: true });\n" +
+				"const refused = await tools.docs__read({ doc: 'pi:target-api' }).then(() => 'read', (e) => String(e));\n" +
+				"return { pages: outline.pages, count: outline.headings.length, refused };",
+		);
+		assert.equal(read.pages, 1);
+		assert.ok(read.count > 50);
+		assert.match(read.refused, /pi:target-api is read by section/);
+	});
+
+	it("refuses an unknown doc, naming a near id and where the ids are", async () => {
+		assert.match(
+			await script("return await tools.docs__read({ doc: 'pi.harness' });"),
+			/no doc "pi\.harness" \(did you mean "pi:harness"\?\): docs__list lists the docs/,
+		);
+	});
+});

@@ -67,7 +67,7 @@ not over HTTP, and sends no token: the trust boundary is the OS user. Every proc
 apply (the owner's programs, plugins, an agent's tools); no other user can. On Windows the socket is a named pipe,
 whose name any local user could take: there the server proves itself with a key in the data directory before the
 command asks, so another user can keep a Pi from starting but never answer as it. p4 runs on Windows, and every command
-says first that "p4 on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at once (no
+says first that "Pi Roam on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at once (no
 process groups, no graceful signals there), and SSH hosts refuse with those same words. The built-in key vault works
 there, its key unencrypted beside the data directory and protected only by the profile's access list, which the
 command says too.
@@ -143,6 +143,8 @@ first apply; a release records none, its code changes by an upgrade).
   skills on the session's machine listed in the agents' prompt and offered by `@`, by two switches, one seeded in Pi;
   prompt templates: the templates on the session's machine a person picks, by two switches, one seeded in Pi; Settings
   lists the files, the skills and the templates at the place);
+  `docs` (the agents' `identity` section, what Pi and Pi Roam are, and their `docs__list` and `docs__read` tools over
+  Pi Roam's shipped docs, `pi:<topic>`, and every plugin's README and `docs/`);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections, HTTP
   requests sent from a machine); `ssh` (the SSH host machine kind: its connections, keys, the owners' ssh aliases);
   `mcp` (the MCP server kind: a Model Context Protocol server Pi's server connects to over HTTP or as a program on This

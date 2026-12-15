@@ -4,7 +4,7 @@
 
 Node 26.3.1 or newer. In a fresh worktree, after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at
 the root: pi-ai's generated model data is gitignored, and the checks and tests need it. Some tests need `npm run
-build`. Which of these a change runs before it lands: [process.md](process.md) "Check".
+build`. Which of these a change runs before it lands: [process.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md) "Check".
 
 Tests of This device and Files need this machine's pi-env daemon (`piEnvDaemons().local`, `base.md`): on your own
 machine `npm run build:daemon` in `packages/env` (cargo); elsewhere prebuilt only, never cargo: `P4_PI_ENV_DAEMONS`
@@ -19,7 +19,7 @@ server's start itself.
 | `npm run check` | Biome and TypeScript, `bench/**` included (the root check skips `apps/`) |
 | `npm run check:doc-imports` | every name the docs' code imports from `@earendil-works/p4/v1…` type-checked against the entry points and contracts, each miss with its doc and line (`scripts/check-doc-imports.sh`; prose mentions such as "`X` (`/v1/web`)" are grepped by hand) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
-| `npm test` | the whole suite through the runner (`scripts/test.ts`, "Running the suite" below), the stand-ins included; with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too: in the background after a change to the base, `/v1*`, the things layer, the harness, Chord or Durable; not a condition for the push ([process.md](process.md) "Check"). `npm test -- <files>` runs some files the same way |
+| `npm test` | the whole suite through the runner (`scripts/test.ts`, "Running the suite" below), the stand-ins included; with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too: in the background after a change to the base, `/v1*`, the things layer, the harness, Chord or Durable; not a condition for the push ([process.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md) "Check"). `npm test -- <files>` runs some files the same way |
 | `npm run test:timings` | the whole suite, then its timings written into `test/timings.json` (commit it) |
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
 | `npm run test:page`; one file: `node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below), grouped ("Running the suite"); `npm test` runs them beside the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a browser test of its name is `<name>.stand-ins.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`); `npm run check` type-checks them all |
@@ -102,7 +102,7 @@ file whole: nothing split, grouped or moved to the slow lane; rule 9).
 ## What runs where: the tiers
 
 A plugin's tests live in `plugins/<name>/test/`; no build reads it and no release ships it. The base's own tiers are
-in [base.md](base.md). What a test may import:
+in [base.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/base.md). What a test may import:
 
 | | built-in plugin's test | third party's test |
 | --- | --- | --- |
@@ -682,7 +682,7 @@ await browser.click("[data-pane-close]");
 
 ## Performance and benches
 
-Performance work reads [performance.md](performance.md): benches, `bench:compare`, profiles, counters and the 55 MiB
+Performance work reads [performance.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/performance.md): benches, `bench:compare`, profiles, counters and the 55 MiB
 worker budget. A change's checks don't run benches: `npm run check` type-checks `bench/**`, and a change that breaks a
 bench fixes it to compile. A change about cost runs its bench against main (`bench:compare`).
 

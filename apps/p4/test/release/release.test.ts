@@ -73,6 +73,14 @@ try {
 	connection.close();
 }`;
 
+/** Prints each shipped doc's topic, how the installed reader answers it, and its first line. */
+const SHIPPED_DOCS_PROBE = `import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
+import { readShippedDoc, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
+for (const { topic } of SHIPPED_DOCS) {
+	const read = await readShippedDoc(topic, BACKGROUND_CONTEXT);
+	console.log(topic + " " + read.kind + " " + (read.kind === "text" ? read.text.split("\\n")[0] : ""));
+}`;
+
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
 		const dist = await readdir(join(PACKAGE, "dist"));
@@ -104,6 +112,17 @@ describe("the installed release", () => {
 			{ cwd: P4_RELEASE, env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
 		);
 		assert.equal(found.stdout.trim(), "contract.ts server.ts worker.ts");
+	});
+
+	it("ships the base's docs agents read, each read through the installed reader, the API reference by section", async () => {
+		const read = await run(process.execPath, ["--input-type=module", "-e", SHIPPED_DOCS_PROBE], {
+			cwd: P4_RELEASE,
+			env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+		});
+		const lines = read.stdout.trim().split("\n");
+		assert.ok(lines.length > 1 && lines.every((line) => / text # /.test(line)), read.stdout);
+		assert.ok(lines.includes("pi-roam text # Pi Roam"), read.stdout);
+		assert.ok((await readdir(join(PACKAGE, "docs", "recipes"))).length > 0, "the recipes ship with the docs");
 	});
 
 	it("starts in the background, says it runs with an owner link, and stops, also with socket paths too long", async (t) => {

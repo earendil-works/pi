@@ -339,7 +339,9 @@ A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`)
 content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
 starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
 tells it how to read the `<mention>` blocks after an input's said text, and how to name a file, a person or a thing in
-its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). A key is unique in the part and
+its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). The docs plugin's `identity`
+section (`plugins/docs/identity-section.ts`, also always installed) tells it what it is (Pi, the agent of Pi Roam, in
+its owner's Pi) and to read the docs before guessing about Pi Roam; its text is fixed, about 110 tokens. A key is unique in the part and
 `instructions` is reserved; a tagged section's key matches `^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's
 (`tag: false`) is any non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's
 section reads the request's environment:
@@ -405,6 +407,27 @@ word errors so they say the fix (`invalid(...)`).
 - A script whose calls without a result are all parked (a hook's gate, a tool that sleeps) parks too: its VM and
   thread stop and the worker may stop; the answer wakes it, and it replays and goes on (target §6, "Code mode"). A
   script with `timeout_ms` keeps the worker up until its deadline.
+
+### Reading docs in Code Mode
+
+The docs plugin's namespace `docs` (one line in the `codemode` section; `api("docs")` gives its instructions) serves
+Pi Roam's own docs, `pi:<topic>` (the base's `SHIPPED_DOCS`: `pi:pi-roam` first, the plugin guides, the references),
+and every plugin's: its `README.md` by its name (`pi.notes`), its `docs/<topic>.md` as `<name>:<topic>` (planned, with
+the plugin manifest's rows:
+[ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)). `tools.docs__list({})` lists each doc's id,
+title, summary and size. `tools.docs__read({ doc })` answers the
+text whole within the script; `section` (an outline key `h<n>` or a heading's exact text) only that section, to the next
+heading of its level; `part` the n-th of `parts` pieces of at most 30,000 characters, which joined are the text exactly
+(a script's answer is cut past 40,000 characters, so return a part or what you searched out, not a whole doc);
+`outline: true` the headings with their keys and sizes, by `page`. `pi:target-api`, `pi:things` and `pi:sessions` are
+read by section only, their title's key answering only their introduction. Paths of the files come only to a session
+whose agents hold Work on This device.
+
+```ts
+const outline = await tools.docs__read({ doc: "pi:recipes", outline: true });
+const tool = outline.headings.find((h) => h.title === "I want an agent tool for my kind");
+return (await tools.docs__read({ doc: "pi:recipes", section: tool.key })).text;
+```
 
 ### Reading history in Code Mode
 
@@ -605,7 +628,7 @@ Paths under `apps/p4/plugins/`.
   call: `tools/worker.ts` (its facet's `contribute`, `codingTool`).
 - A part with `env` and a prompt section: `environments/worker.ts` (`machinePart`, `whereSection`).
 - An always-installed extension whose tools call a server object for one call, one of them a replay-safe write that
-  outlives a restart: `control/worker.ts` (the agents' apply and restart, [developing.md](developing.md)).
+  outlives a restart: `control/worker.ts` (the agents' apply and restart, [developing.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/developing.md)).
 - Testing a part over real references: `environments/test/worker.test.ts` (`giving`); testing a kind's tools:
   `notes/test/worker.test.ts` (scripts through `testHarness`).
 - The part's types: `harness/harness-part.ts` (`HeldThing`, `HarnessTool`, `HarnessPart`), through the harness's

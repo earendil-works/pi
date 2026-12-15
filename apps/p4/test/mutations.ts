@@ -2301,6 +2301,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/selection-store.test.ts"],
 		fails: "Missing expected exception",
 	},
+	{
+		rule: "a shipped doc is read only by a topic of the list",
+		file: "src/shipped-docs.ts",
+		find: "return shipped(topic) ? readPluginFile(",
+		replace: "return true ? readPluginFile(",
+		tests: ["test/shipped-docs.test.ts"],
+		fails: "process reads nothing",
+	},
 ];
 
 await mutate(MUTATIONS);

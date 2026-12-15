@@ -69,9 +69,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the agents apply and restart only while they hold Work on This device",
-		file: `${C}/agent-plugins.ts`,
-		find: "if (!machineAvailable(agents, answer))",
-		replace: "if (false)",
+		file: `${C}/contract.server.ts`,
+		find: "return machineAvailable(agents, await machineAnswer(",
+		replace: "return true || machineAvailable(agents, await machineAnswer(",
 		tests: [`${C}/test/agent-tools.test.ts`],
 		fails: "no Work on This device: refused, saying so",
 	},

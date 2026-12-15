@@ -1,0 +1,19 @@
+// The control plugin's server contract (`@earendil-works/p4/v1/server/control`): the one check of whether a session's
+// agents may act on This device, the server's machine, for every server facet that gives them its power or its paths.
+
+import type { Ctx, P4Principal, SessionId } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { OneThing, Things } from "@earendil-works/p4/v1/server";
+import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/environments";
+
+/**
+ * Whether `session`'s agents hold Work on This device (the power of a shell there: `p4 apply`, `p4 restart`, its
+ * files' paths), asked now: a role taken back answers no at the next call.
+ */
+export async function agentsHoldWork(session: SessionId, ctx: Ctx<P4Principal>): Promise<boolean> {
+	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
+	if (device === "") return false;
+	const agents = { kind: "agent", session } as const;
+	// A session's id is its workspace's.
+	return machineAvailable(agents, await machineAnswer(await ctx.get(Things, {}), session, device, agents, ctx));
+}

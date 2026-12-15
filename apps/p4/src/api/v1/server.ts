@@ -179,6 +179,8 @@ export {
 	statPluginFile,
 	type TopicEntry,
 } from "../../plugin-files.ts";
+// The base's docs agents read (`pi:<topic>`), for the docs plugin.
+export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {

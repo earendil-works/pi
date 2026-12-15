@@ -186,6 +186,15 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `writing-plugins.md` | 3.1k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 97k | why the things layer is as it is, by item number |
+| `pi-roam.md` | 1.5k | what Pi and Pi Roam are, for agents in every Pi: the overview the docs tools start with |
+
+**Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is
+`SHIPPED_DOCS` in `src/shipped-docs.ts`): `pi-roam.md`, `writing-plugins.md`, `plugins.md`, `recipes.md` (with `recipes/`), `names.md`,
+`testing.md`, `data.md`, `harness.md`, `page.md`, `apps.md`, and by section `things.md`, `sessions.md`,
+`target-api.md`. They ship in p4's package and must stand alone: a link between them names another shipped doc
+(`[plugins.md](plugins.md)`, read as `pi:plugins`) or a recipe's file; a link to any other doc of this folder is its
+repository address (`https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md`).
+`test/shipped-docs.test.ts` holds both on the packed files.
 
 ### The code
 
