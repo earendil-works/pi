@@ -81,11 +81,13 @@ describe("useSheet's open", () => {
 			let open: Sheet["open"] | undefined;
 			let end: (() => void) | undefined;
 			let ending = false;
+			let setups = 0;
 			const left = Promise.withResolvers<void>();
 			function Owner() {
 				const sheet = useSheet();
 				useLayoutEffect(() => {
 					open = sheet.open;
+					setups += 1;
 					// The unmount's layout cleanup, not StrictMode's replayed one at the mount.
 					return () => {
 						if (ending) left.resolve();
@@ -99,7 +101,8 @@ describe("useSheet's open", () => {
 				return shown ? <Owner /> : null;
 			}
 			page.render(<Host />);
-			await waitFor(() => assert.ok(open !== undefined));
+			// Once StrictMode replayed the mount (a turn after its passive effects): its layout cleanup is no unmount's.
+			await waitFor(() => assert.equal(setups, 2));
 			const moves = page.log.moves.length;
 			let ended = 0;
 			ending = true;

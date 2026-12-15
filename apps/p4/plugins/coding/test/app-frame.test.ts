@@ -336,6 +336,8 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate('void (document.documentElement.style.fontSize = "200%")');
 			const width = (await browser.box(SIDEBAR)).width;
 			await collapse(browser);
+			// From the collapse control: past the title bar's command menu button, the person, then the gear.
+			await tab(browser);
 			await tab(browser);
 			await tab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");

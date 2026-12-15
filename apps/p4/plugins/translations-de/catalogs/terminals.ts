@@ -18,6 +18,7 @@ export const catalog = {
 		exitedShort: (code: number) => `beendet ${code}`,
 		endedShort: "beendet",
 		newTerminal: "Neues Terminal",
+		openTerminal: "Terminal öffnen",
 		resizeList: "Größe der Terminalliste ändern",
 		newTerminalAt: (where: string) => `Neues Terminal: ${where}`,
 		newTerminalOn: "Neues Terminal auf…",
@@ -65,6 +66,7 @@ export const catalog = {
 		left: "Links",
 		right: "Rechts",
 		paste: "Einfügen",
+		pasteCommand: "Ins Terminal einfügen",
 		pasteTouch: "Die Zwischenablage kann nicht gelesen werden. Halte das Terminal lange gedrückt, um einzufügen.",
 		pasteKey: (key: string) =>
 			`Die Zwischenablage kann nicht gelesen werden. Drücke ${key} im Terminal, um einzufügen.`,

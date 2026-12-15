@@ -217,6 +217,12 @@ export { SessionAccess } from "./shared/session-access.ts";
 
 /** The server's process values, for plugins: what only the base has. */
 export type ServerRuntime = {
+	/**
+	 * The Pi's config directory: what a person writes, `pi.json`, the plugin root `plugins/` and a plugin's own file there
+	 * (the commands plugin's `keybindings.json`). Plugins read it, never write it. A stopgap until the configuration
+	 * work's `configFile` reads such files for plugins.
+	 */
+	readonly configDir: string;
 	/** The Pi's data directory (a real path, private): its stores, sign-ins and sockets. */
 	readonly dataDir: string;
 	/** The Pi's state directory (a real path, private): the background server's log. */

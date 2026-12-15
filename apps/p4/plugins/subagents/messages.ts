@@ -31,6 +31,12 @@ export const messages = subagentsPlugin.messages({
 		archive: "Archive",
 		restore: "Restore",
 		unavailable: "Not available",
+		// The command menu's conversation commands (`conversation-commands.tsx`).
+		switchConversation: "Switch conversation…",
+		backToMain: "Back to main conversation",
+		archiveSubagent: "Archive subagent",
+		conversations: "Conversations",
+		mainConversation: "Main conversation",
 		// A subagent's breadcrumb, the title of a session view bound to it.
 		back: "Back to the main conversation",
 		// The subagent tool's card.

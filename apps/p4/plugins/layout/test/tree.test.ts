@@ -23,6 +23,7 @@ import {
 	MIN_SHARE,
 	markPending,
 	movePane,
+	neighbourOf,
 	openPane,
 	openPending,
 	type PaneEdit,
@@ -36,6 +37,8 @@ import {
 	parsePaneTree,
 	splitPane,
 	splitRange,
+	zoomedGroup,
+	zoomPane,
 } from "../tree.ts";
 
 /** A test's pane ids and group ids, made here as a host and the tree make theirs. */
@@ -456,6 +459,89 @@ describe("splitRange", () => {
 		assert.deepEqual([small.min, small.max, small.fixed], [0.05, 0.05, true]);
 		const uneven = splitRange(0.05, 0.4);
 		assert.deepEqual([uneven.min, Math.round(uneven.max * 100)], [0.05, 40]);
+	});
+});
+
+describe("zooming", () => {
+	it("zooms the group of a pane, one at most, and none again; an unknown pane changes nothing", () => {
+		const zoomed = applyPaneEdit(TWO, { kind: "zoom", pane: CANVAS });
+		assert.equal(zoomedGroup(zoomed)?.paneGroup, G2);
+		const moved = applyPaneEdit(zoomed, { kind: "zoom", pane: TRANSCRIPT });
+		assert.deepEqual(
+			groupsOf(moved).map((each) => [each.paneGroup, each.zoomed === true]),
+			[
+				[G1, true],
+				[G2, false],
+			],
+			"the other group no longer zoomed",
+		);
+		assert.equal(zoomedGroup(applyPaneEdit(moved, { kind: "zoom", pane: null })), undefined);
+		assert.equal(zoomPane(TWO, pane("gone")), TWO);
+		assert.equal(zoomPane(zoomed, CANVAS), zoomed, "zoomed already: the tree itself");
+	});
+
+	it("keeps the zoom across other edits, drops it with its group, and reads it back from JSON", () => {
+		const zoomed = zoomPane(TWO, NOTES);
+		assert.equal(zoomedGroup(applyPaneEdit(zoomed, { kind: "activate", pane: NOTES }))?.paneGroup, G2);
+		assert.equal(zoomedGroup(closePanes(zoomed, [NOTES, CANVAS], undefined).tree), undefined);
+		assert.equal(zoomedGroup(parsePaneTree(JSON.parse(JSON.stringify(zoomed)))!)?.paneGroup, G2);
+		assert.equal(zoomedGroup(parsePaneTree(JSON.parse(JSON.stringify(TWO)))!), undefined, "stored before zoom");
+	});
+});
+
+describe("neighbours", () => {
+	/** A row: g1 left; then a column of g2 above g3 on the right. */
+	const L: PaneNode = {
+		kind: "split",
+		direction: "row",
+		sizes: [0.5, 0.5],
+		children: [
+			{ kind: "group", paneGroup: G1, tabs: [A], active: A, pending: null },
+			{
+				kind: "split",
+				direction: "column",
+				sizes: [0.5, 0.5],
+				children: [
+					{ kind: "group", paneGroup: G2, tabs: [B], active: B, pending: null },
+					{ kind: "group", paneGroup: G3, tabs: [C, D], active: C, pending: null },
+				],
+			},
+		],
+	};
+
+	it("finds the group beside a pane's in each direction, none at the tree's edge", () => {
+		assert.equal(neighbourOf(L, A, "right")?.paneGroup, G2, "of two on the right, the first in the tree's order");
+		assert.equal(neighbourOf(L, A, "left"), undefined);
+		assert.equal(neighbourOf(L, A, "up"), undefined);
+		assert.equal(neighbourOf(L, B, "down")?.paneGroup, G3);
+		assert.equal(neighbourOf(L, D, "up")?.paneGroup, G2, "any tab of the group");
+		assert.equal(neighbourOf(L, C, "left")?.paneGroup, G1);
+		assert.equal(neighbourOf(L, C, "down"), undefined);
+		assert.equal(neighbourOf(L, pane("gone"), "left"), undefined);
+		assert.equal(neighbourOf(paneTree([A]), A, "right"), undefined, "a lone group");
+	});
+
+	it("takes the group sharing most of the edge, by the shares", () => {
+		// A column on the left (g1 the top 0.8, g2 the bottom 0.2) beside g3: from g3 leftwards, g1.
+		const tree: PaneNode = {
+			kind: "split",
+			direction: "row",
+			sizes: [0.5, 0.5],
+			children: [
+				{
+					kind: "split",
+					direction: "column",
+					sizes: [0.8, 0.2],
+					children: [
+						{ kind: "group", paneGroup: G1, tabs: [A], active: A, pending: null },
+						{ kind: "group", paneGroup: G2, tabs: [B], active: B, pending: null },
+					],
+				},
+				{ kind: "group", paneGroup: G3, tabs: [C], active: C, pending: null },
+			],
+		};
+		assert.equal(neighbourOf(tree, C, "left")?.paneGroup, G1);
+		assert.equal(neighbourOf(tree, B, "right")?.paneGroup, G3);
 	});
 });
 

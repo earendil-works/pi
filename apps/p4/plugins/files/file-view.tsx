@@ -5,12 +5,13 @@
 // In the File pane (`pane`) flat, no card around it (its tab names it): the whole file, the viewer shown before a newly
 // chosen one kept until that one is ready, and at the pane's foot, staying in sight, its size and the type its name
 // says (`FileTypes`), its viewers' menu and Download, one height whatever the file has.
-import { Button, FileCard, IconButton, Menu, Text } from "@earendil-works/elanor-react";
+import { Button, FileCard, IconButton, Text } from "@earendil-works/elanor-react";
 import {
 	CheckIcon,
 	DescriptionIcon,
 	DownloadIcon,
 	ExpandMoreIcon,
+	Menu,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
@@ -187,7 +188,7 @@ function ViewerMenu({ showing }: { readonly showing: FileShowing }) {
 	const { viewers, viewer, choose } = showing;
 	if (viewers.length < 2) return null;
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root popup={popup}>
 			<Menu.Trigger
 				render={
 					<Button

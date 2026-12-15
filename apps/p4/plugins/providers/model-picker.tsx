@@ -41,8 +41,8 @@ import { providersWeb } from "./web-plugin.ts";
 /** A thinking level (the harness's). */
 type ThinkingLevel = ModelChoice["thinking"];
 
-/** The level a model picked starts with when the choice had none. */
-const DEFAULT_LEVEL: ThinkingLevel = "medium";
+/** The level a model picked starts with when the choice had none (the menu's Change model… too). */
+export const DEFAULT_LEVEL: ThinkingLevel = "medium";
 
 /** The picker: see the file's head (the component behind `ModelPicker`'s token). */
 export function ModelPickerView({
@@ -298,7 +298,7 @@ function markOf(variant: ModelPickerVariant, icon: ReactNode): ReactNode {
 }
 
 /** Whether a choice has a thinking level to show: its model reasons, or is not offered (nothing says it doesn't). */
-function levelsShown(chosen: OfferedModel | undefined): boolean {
+export function levelsShown(chosen: OfferedModel | undefined): boolean {
 	return chosen === undefined || chosen.model.reasoning;
 }
 
@@ -490,8 +490,11 @@ type Shown = {
 	readonly searching: boolean;
 };
 
-/** When a model of each provider was last chosen (ms) by the person on this device, by provider id. */
-const RecentProviders = providersWeb.pageSlot("recent-providers", {
+/**
+ * When a model of each provider was last chosen (ms) by the person on this device, by provider id: the picker's and the
+ * menu's Change model… picks.
+ */
+export const RecentProviders = providersWeb.pageSlot("recent-providers", {
 	initial: {},
 	stored: { version: 1, schema: map(num()) },
 });
@@ -556,7 +559,7 @@ function useModelList(
 }
 
 /** `RecentProviders`' value as `groupedModels` reads it. */
-function recentOf(chosen: Readonly<Record<string, number>>): ReadonlyMap<ProviderId, number> {
+export function recentOf(chosen: Readonly<Record<string, number>>): ReadonlyMap<ProviderId, number> {
 	// The keys were written as provider ids by a pick; one that no longer names a provider matches none.
 	return new Map(Object.entries(chosen) as [ProviderId, number][]);
 }

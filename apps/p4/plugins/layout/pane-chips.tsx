@@ -12,10 +12,19 @@
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useRef } from "react";
+import { CommandScopeProvider, useDefaultCommandScope, useKeyedCommandScopes } from "@earendil-works/p4/v1/web/kit";
+import {
+	type PointerEvent as ReactPointerEvent,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import type { PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-chips.module.css";
+import { SelectAllCommand } from "./pane-commands.tsx";
 import { Unseen } from "./tab-bar.tsx";
 import { groupsOf, type PaneId, panesOf } from "./tree.ts";
 
@@ -31,6 +40,22 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 	const index = shown === undefined ? -1 : open.indexOf(shown);
 	const chips = useRef<HTMLDivElement>(null);
 	const shownPane = shown?.pane;
+	// The shown pane's command scope, its header's and its content's alike.
+	const scopeOf = useKeyedCommandScopes(
+		"pane",
+		open.map((pane) => pane.pane),
+	);
+	// The pane shown is where a press with nothing focused inside the layout goes.
+	useDefaultCommandScope(shownPane === undefined ? undefined : scopeOf(shownPane));
+	// The shown pane's body, marked as its scope's, and what Select all looks in.
+	const [shownBody, setShownBody] = useState<HTMLElement | null>(null);
+	const bodyRef = useCallback(
+		(element: HTMLElement | null) => {
+			setShownBody(element);
+			return shownPane === undefined ? undefined : scopeOf(shownPane).ref(element);
+		},
+		[shownPane, scopeOf],
+	);
 	useEffect(() => {
 		if (shownPane !== undefined)
 			chips.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -83,9 +108,14 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 				))}
 			</div>
 			{shown?.header === undefined ? null : (
-				// Keyed by its pane, as the body: another pane's header is another mount.
-				<div className={styles.header} data-pane-header={shown.pane} key={shown.pane}>
-					{shown.header}
+				// Keyed by its pane, as the body (apart from its key): another pane's header is another mount.
+				<div
+					className={styles.header}
+					data-pane-header={shown.pane}
+					key={`header ${shown.pane}`}
+					ref={scopeOf(shown.pane).ref}
+				>
+					<CommandScopeProvider scope={scopeOf(shown.pane)}>{shown.header}</CommandScopeProvider>
 				</div>
 			)}
 			{open.map((pane) =>
@@ -99,13 +129,17 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 						onPointerCancel={swipe.cancel}
 						onPointerDown={swipe.down}
 						onPointerUp={swipe.up}
+						ref={bodyRef}
 					>
-						{pane.content}
+						<CommandScopeProvider scope={scopeOf(pane.pane)}>
+							{pane.content}
+							{shownBody === null ? null : <SelectAllCommand pane={shownBody} />}
+						</CommandScopeProvider>
 					</div>
 				) : pane.keepMounted === true ? (
 					// Kept mounted, hidden; a class of its own, so the chrome's scroll keeping counts only the shown body's place.
 					<div className={styles.kept} data-pane-kept={pane.pane} key={pane.pane}>
-						{pane.content}
+						<CommandScopeProvider scope={scopeOf(pane.pane)}>{pane.content}</CommandScopeProvider>
 					</div>
 				) : null,
 			)}

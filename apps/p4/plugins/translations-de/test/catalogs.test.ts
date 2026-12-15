@@ -22,6 +22,7 @@ import {
 import { messages as auth } from "@earendil-works/p4/v1/auth";
 import { messages as backup } from "@earendil-works/p4/v1/backup";
 import { messages as coding } from "@earendil-works/p4/v1/coding";
+import { messages as commands } from "@earendil-works/p4/v1/commands";
 import { messages as control } from "@earendil-works/p4/v1/control";
 import { messages as documents } from "@earendil-works/p4/v1/documents";
 import { messages as environments } from "@earendil-works/p4/v1/environments";
@@ -58,6 +59,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"backup/messages.ts": backup,
 	"chrome/messages.ts": chrome,
 	"coding/messages.ts": coding,
+	"commands/messages.ts": commands,
 	"control/messages.ts": control,
 	"documents/messages.ts": documents,
 	"environments/messages.ts": environments,

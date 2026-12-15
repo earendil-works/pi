@@ -75,6 +75,8 @@ export const catalog = {
 		modelGone: (model: string) =>
 			`${model} wird hier nicht mehr angeboten: Nachrichten erhalten keine Antwort, bis ein anderes Modell ausgewählt ist.`,
 		thinkingLevel: "Denkstufe",
+		changeModel: "Modell wechseln…",
+		thinkingLevelCommand: "Denkstufe…",
 		thinking: "Denken",
 		pickedModel: (name: string, provider: string) => `Modell: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Denkstufe: ${level}`,

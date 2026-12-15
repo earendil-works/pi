@@ -4,15 +4,17 @@
 // closes; closed, it holds nothing. A call answering after its menu closed closes no menu opened since. The menus are
 // the ones its `RailRowView` was given, never the app frame's: a view over a fixture has its menus too.
 
-import { ContextMenu, IconButton, Menu, Text } from "@earendil-works/elanor-react";
+import { IconButton, Text } from "@earendil-works/elanor-react";
 import {
 	ActionRow,
 	AddIcon,
 	ArchiveIcon,
+	ContextMenu,
 	DeleteIcon,
 	EditIcon,
 	ErrorLine,
 	LinkIcon,
+	Menu,
 	MoreHorizIcon,
 	MoveUpIcon,
 	PersonAddIcon,
@@ -125,10 +127,10 @@ function DesktopActions({
 		return back;
 	};
 	return (
-		<ContextMenu.Root {...context}>
+		<ContextMenu.Root popup={context}>
 			<ContextMenu.Trigger render={<div className={styles.line} />}>
 				{children}
-				<Menu.Root {...menu}>
+				<Menu.Root popup={menu}>
 					<Menu.Trigger
 						render={
 							<IconButton

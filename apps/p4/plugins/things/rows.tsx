@@ -1,13 +1,14 @@
 // The rows a settings list is made of, on one grid: what the tokens of `row-tokens.ts` (`/v1/web`) draw.
 // The things plugin's own views draw these directly, and `FoldRow`, which has no token.
 
-import { Checkbox, IconButton, Input, Menu, Switch } from "@earendil-works/elanor-react";
+import { Checkbox, IconButton, Input, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	ChevronRightIcon,
 	ExpandLessIcon,
 	ExpandMoreIcon,
+	Menu,
 	MoreHorizIcon,
 	useNarrowViewport,
 	usePopup,
@@ -251,7 +252,7 @@ function PickMenuRow<V extends string>({ label, options, value, onPick, shown, d
 	const popup = usePopup();
 	return (
 		<li className={styles.item}>
-			<Menu.Root {...popup}>
+			<Menu.Root popup={popup}>
 				<Menu.Trigger render={<button className={styles.row} data-iconless="" type="button" {...data} />}>
 					<PickFace label={label} shown={shown} />
 				</Menu.Trigger>

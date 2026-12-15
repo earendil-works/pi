@@ -28,12 +28,14 @@ import {
 	AppCannotShow,
 	type AppProps,
 	appView,
+	type Command,
 	FolderIcon,
 	HostedView,
 	type OnPiece,
 	type RouteShape,
 	Settings,
 	type Target,
+	useCommand,
 	useLinks,
 	usePageSlot,
 	useSheet,
@@ -216,6 +218,19 @@ function KioskApp(props: AppProps<string | undefined>) {
 	return said === "shown" || said === "hidden" ? <SaysChrome visible={said === "shown"}>{probe}</SaysChrome> : probe;
 }
 
+/** The own app's command, handled by a title bar item's button at its piece `command`. */
+export const OwnCommand: Command = { id: testAppPlugin.id("own-command"), title: messages.message("own") };
+
+/** A title bar item's button handling `OwnCommand`. */
+function ItemCommand() {
+	useCommand(OwnCommand, () => undefined);
+	return (
+		<button type="button" data-own-command="">
+			command
+		</button>
+	);
+}
+
 /** A title and a subtitle longer than any bar. */
 const LONG = "A rather long name for a screen, ".repeat(8);
 
@@ -236,6 +251,11 @@ function OwnBar(props: AppProps<string | undefined>) {
 				{props.route.value === "extra" ? <span data-own-extra="">extra</span> : null}
 			</TitleBarItem>
 			<ChromeMenu />
+			{props.route.value === "command" ? (
+				<TitleBarItem>
+					<ItemCommand />
+				</TitleBarItem>
+			) : null}
 			<TitleBarTitle
 				subtitle={<span data-own-subtitle="">{props.route.value === "long" ? LONG : "sub"}</span>}
 				title={<span data-own-title="">{props.route.value === "long" ? LONG : "Own"}</span>}
@@ -529,7 +549,12 @@ function Items({ workspace, route }: WorkspaceViewProps<readonly [], string | un
 		title: pane,
 		icon: pane === "p1" ? FolderIcon : undefined,
 		closable: true,
-		content: <p data-item={pane} />,
+		// Each item's text a selectable region (Select all's), its selection opted in as content's is.
+		content: (
+			<p data-item={pane} data-selectable="" style={{ WebkitUserSelect: "text", userSelect: "text" }}>
+				text of {pane}
+			</p>
+		),
 	}));
 	// The address's piece names one of the items: a pane's id, read back as one.
 	const focused = route.value as PaneId | undefined;

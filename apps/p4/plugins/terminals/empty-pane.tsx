@@ -2,8 +2,8 @@
 // over what the pane says, with New terminal and, when the person may use another machine, "On another machine…".
 // Where New opens is the footer's (`OpensFooter`), as a terminal's place is.
 
-import { Button, EmptyState, Menu } from "@earendil-works/elanor-react";
-import { AddIcon, TerminalIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { Button, EmptyState } from "@earendil-works/elanor-react";
+import { AddIcon, Menu, TerminalIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { MachineItems, openHere } from "./new-terminal.tsx";
 import styles from "./pane.module.css";
@@ -49,7 +49,7 @@ export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 								</Button>
 							) : null}
 							{offersOthers ? (
-								<Menu.Root {...popup}>
+								<Menu.Root popup={popup}>
 									<Menu.Trigger
 										render={
 											<Button

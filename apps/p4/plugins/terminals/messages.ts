@@ -22,6 +22,8 @@ export const messages = terminalsPlugin.messages({
 		exitedShort: (code: number) => `exited ${code}`,
 		endedShort: "ended",
 		newTerminal: "New terminal",
+		/** Open terminal, the command (`commands.ts`). */
+		openTerminal: "Open terminal",
 		/** The splitter between the terminal and the desktop's list of terminals. */
 		resizeList: "Resize the list of terminals",
 		/** New's tooltip: where the terminal opens ("This device · ~/webshop"). */
@@ -81,6 +83,8 @@ export const messages = terminalsPlugin.messages({
 		left: "Left",
 		right: "Right",
 		paste: "Paste",
+		/** The command menu's Paste (target §21, "Commands and keys"). */
+		pasteCommand: "Paste into terminal",
 		/** Reading the clipboard was refused: how to paste anyway. */
 		pasteTouch: "The clipboard can't be read. Long-press the terminal to paste.",
 		pasteKey: (key: string) => `The clipboard can't be read. Press ${key} in the terminal to paste.`,

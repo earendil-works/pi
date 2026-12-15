@@ -16,6 +16,8 @@ export type KeyboardSink = {
 	readonly send: (bytes: Uint8Array) => void;
 	/** The key row's modifiers for this key; asking takes them (they apply once). */
 	readonly modifiers: () => StickyModifiers;
+	/** Whether a command takes `event` from the field (`useCommandTakes`): the field then leaves it to the dispatcher. */
+	readonly takes: (event: KeyboardEvent) => boolean;
 };
 
 /** A long line in the field starts over once nothing is composed, so the field stays small. */
@@ -144,6 +146,9 @@ export class KeyboardInput {
 		const ctrl = event.ctrlKey || sticky.ctrl;
 		// Plain characters arrive as text input, which also covers on-screen keyboards and input methods.
 		if (!named && !ctrl && !alt) return;
+		// A key a command takes (Cmd+K's Ctrl+Shift+K, a key the person bound to the terminal's own commands) is the
+		// dispatcher's: left alone, it runs the command, and the program never sees it.
+		if (this.#sink.takes(event)) return;
 		const bytes = this.#sink.encodeKey({
 			code: event.code,
 			key: event.key,

@@ -321,6 +321,13 @@
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
+/* The command menu's button at the drawer head's end. */
+.railSearch {
+	display: inline-flex;
+	flex: none;
+	margin-inline-start: auto;
+}
+
 .sidebar:not([data-collapsed]) {
 	--rail-row-end: var(--semantic-dimension-space-padding-x-small);
 	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));

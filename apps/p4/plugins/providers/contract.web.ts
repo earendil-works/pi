@@ -5,7 +5,14 @@
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
-import { plugin, type ReadData, useHeld, useHeldEach, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	type CommandResult,
+	plugin,
+	type ReadData,
+	useHeld,
+	useHeldEach,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { type Ref as ReactRef, useMemo, useState } from "react";
 import {
 	type ListedProvider,
@@ -80,6 +87,42 @@ export type ModelPickerHandle = {
  * and never makes a field's one control; in a toolbar (`"ghost"`), the toolbar's own parts (see `variant`).
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
+
+/**
+ * What `ModelCommands` takes: the choice its holder can change (`value`), the models (`undefined` while loading), and
+ * how the holder takes a change (`onChange`, as the picker's: the composer's shows at once).
+ */
+export type ModelCommandsProps = {
+	readonly models: readonly ProviderRows[] | undefined;
+	readonly value: ModelChoice | null;
+	readonly onChange: (choice: ModelChoice) => void;
+};
+
+/**
+ * The menu's Change model… and Thinking level… (target §21, "Commands and keys") for a model choice its holder can
+ * change, rendered where the choice is held while it can be changed (a session's composer with Configure, the start
+ * screen), handled in the holder's command scope: each a page of the choices the picker offers, the current one
+ * checked, a pick going to `onChange`; Thinking level… only while the model reasons. Draws nothing.
+ */
+export const ModelCommands = providersWeb.component<ModelCommandsProps>("model-commands");
+
+/**
+ * What `ModelChoices` takes: the models, the choice to check, and what a pick of another model does (its choice keeping
+ * `value`'s thinking level, else the picker's first one), answering as a menu pick does (a call's promise: its refusal
+ * reaches the base's failure notice).
+ */
+export type ModelChoicesProps = {
+	readonly models: readonly ProviderRows[];
+	readonly value: ModelChoice | null;
+	readonly onPick: (choice: ModelChoice) => CommandResult;
+};
+
+/**
+ * The models as a command menu page's choices (`CommandGroup`s of `CommandItem`s, filtered by the menu's query):
+ * grouped and ordered as the picker's list before anything is typed, ranked as its search while the query has words,
+ * the current one checked.
+ */
+export const ModelChoices = providersWeb.component<ModelChoicesProps>("model-choices");
 
 /** What `ModelsRow` takes: a model provider's models (its `models` list's rows) and its provider's name. */
 export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly providerName: string };

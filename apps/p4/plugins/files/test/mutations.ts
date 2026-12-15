@@ -681,8 +681,8 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-710: a step's group shows more entries",
-		file: "plugins/transcript/suggestions.tsx",
-		find: "const limit = answered.some(({ step }) => step === true) ? limits.step : limits.group;",
+		file: "plugins/mentions/reported-list.ts",
+		find: "const limit = reported.some(({ step }) => step === true) ? limits.step : limits.group;",
 		replace: "const limit = limits.group;",
 		tests: PATHS,
 		fails: "a step's entries shown",

@@ -188,14 +188,16 @@ An app fills it: a screen's title, `TitleBarTitle`; each of its buttons a `Title
 the title in tree order (the app frame's first, then the screen's) and folds what doesn't fit into ⋯ from the end, the
 same rule at both widths.
 
-The chrome adds its own items: π and the switcher first, the Plugins chip, the connection and the account last; they
-never fold. `appView`'s `frame` changes that (target §21):
+The chrome adds its own items: π and the switcher first, the Plugins chip, the connection, the command menu's button
+(the commands plugin's `CommandMenuButton`; on a phone the frame's first item instead, folding into ⋯ last) and the
+account last; they never fold. `appView`'s `frame` changes that (target §21):
 
 - `frame: "own"`: the app places `AppSwitcher`, `ChromeMenu` (the statuses) and `Account` itself and the chrome adds
   none; its main area has no padding, so the app insets what it draws. Its first item in tree order leads the bar
-  where the chrome's start items go, never folded; `ChromeMenu`, declared anywhere, shows at the bar's end. The coding
-  app's first item is the switcher and the sidebar's control on a desktop, ☰ on a phone (the switcher at its drawer's
-  head), and the person is at its rail's foot (`Account`'s `variant="compact"` in a collapsed sidebar).
+  where the chrome's start items go, never folded; `ChromeMenu`, declared anywhere, shows at the bar's end (with the
+  command menu's button on a desktop). The coding app's first item is the switcher and the sidebar's control on a
+  desktop, ☰ on a phone (the switcher and the command menu's button at its drawer's head), and the person is at its
+  rail's foot (`Account`'s `variant="compact"` in a collapsed sidebar).
 - `frame: "app"`: the app decides at run time with `useChrome(visible)` whether the chrome, bar included, shows (the
   game lab hides it from a child).
 

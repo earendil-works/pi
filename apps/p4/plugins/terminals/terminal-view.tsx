@@ -4,8 +4,18 @@
 
 import { Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
-import { ErrorLine, type PlainAccess, useAction, useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	CommandScope,
+	ErrorLine,
+	type PlainAccess,
+	useAction,
+	useCommand,
+	useCommandTakes,
+	useErrorText,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PasteInTerminal } from "./commands.ts";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { messages } from "./messages.ts";
@@ -46,8 +56,12 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 	// The run of the language now, for an attach the connection loop asks later.
 	const action = useAction(terminals);
 	const latestRun = useRef(action.overlap);
+	// Whether a command takes a key, as the dispatcher decides now: the session asks at each key the field gets.
+	const takes = useCommandTakes();
+	const latestTakes = useRef(takes);
 	useLayoutEffect(() => {
 		latestRun.current = action.overlap;
+		latestTakes.current = takes;
 	});
 	useEffect(() => {
 		const started = new TerminalSession({
@@ -64,6 +78,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 				}
 				return now;
 			},
+			takes: (event) => latestTakes.current(event),
 			onState: (next) => {
 				setState(next);
 				onState(terminal, next);
@@ -97,44 +112,53 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 		);
 	}, [t, touch]);
 	return (
-		<div
-			className={styles.terminal}
-			data-terminal={terminal}
-			data-terminal-state={run.kind === "ended" ? "ended" : failure === undefined ? state : "failed"}
-		>
-			<div className={styles.screen} ref={area}>
-				<div className={styles.content} data-terminal-screen="" ref={content} />
-				<textarea
-					aria-label={t("input")}
-					autoCapitalize="off"
-					autoComplete="off"
-					autoCorrect="off"
-					className={styles.field}
-					data-terminal-input=""
-					ref={field}
-					spellCheck={false}
-				/>
+		<CommandScope keeps="ctrl">
+			<TerminalCommands paste={run.kind === "running" ? paste : undefined} />
+			<div
+				className={styles.terminal}
+				data-terminal={terminal}
+				data-terminal-state={run.kind === "ended" ? "ended" : failure === undefined ? state : "failed"}
+			>
+				<div className={styles.screen} ref={area}>
+					<div className={styles.content} data-terminal-screen="" ref={content} />
+					<textarea
+						aria-label={t("input")}
+						autoCapitalize="off"
+						autoComplete="off"
+						autoCorrect="off"
+						className={styles.field}
+						data-terminal-input=""
+						ref={field}
+						spellCheck={false}
+					/>
+				</div>
+				<ErrorLine text={failure === undefined ? undefined : errorText(failure.error)} />
+				{pasteNote === undefined ? null : (
+					<Text className={styles.line} data-terminal-paste-note="" role="status">
+						{pasteNote}
+					</Text>
+				)}
+				{touch && run.kind === "running" ? (
+					<KeyRow
+						modifiers={modifiers}
+						onKey={(input) => session.current?.key(input)}
+						onModifiers={(next) => {
+							held.current = next;
+							setModifiers(next);
+						}}
+						onPaste={paste}
+					/>
+				) : null}
 			</div>
-			<ErrorLine text={failure === undefined ? undefined : errorText(failure.error)} />
-			{pasteNote === undefined ? null : (
-				<Text className={styles.line} data-terminal-paste-note="" role="status">
-					{pasteNote}
-				</Text>
-			)}
-			{touch && run.kind === "running" ? (
-				<KeyRow
-					modifiers={modifiers}
-					onKey={(input) => session.current?.key(input)}
-					onModifiers={(next) => {
-						held.current = next;
-						setModifiers(next);
-					}}
-					onPaste={paste}
-				/>
-			) : null}
-		</div>
+		</CommandScope>
 	);
 });
+
+/** The terminal's own commands, in its scope: Paste into terminal while its program runs. */
+function TerminalCommands({ paste }: { readonly paste: (() => void) | undefined }) {
+	useCommand(PasteInTerminal, paste);
+	return null;
+}
 
 /**
  * A tap or click on the screen focuses the field, unless it selected text or put the field under a finger for its Paste

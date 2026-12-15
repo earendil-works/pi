@@ -59,6 +59,7 @@ import { type PageEngines, pageEngines } from "../../../../web/engines.ts";
 import { pageFacet } from "../../../../web/page-facet.ts";
 import { WEB_MODULES } from "../../../../web/web-modules.ts";
 import { CodeTokenizerContext } from "../../web/code-colors.ts";
+import { PageCommandScope } from "../../web/command-scope.ts";
 import { heldStoreOf } from "../../web/held-store.ts";
 import type { HistoryWindow } from "../../web/page-history.ts";
 import { startHistoryOf } from "../../web/route.ts";
@@ -535,8 +536,8 @@ const CONNECTED = { now: () => "connected" as const, follow: () => {} };
 const NO_ANSWERS: StandInAnswers = () => undefined;
 
 /**
- * `node` as the page's content: under React's StrictMode, `host`, its `engines` (Markdown's, the code colors') and the
- * page's holds (the chrome's frame's). StrictMode renders every component twice and replays each mount (its effects run,
+ * `node` as the page's content: under React's StrictMode, `host`, its `engines` (Markdown's, the code colors'), the
+ * page-level command scope (the page's entry's) and the page's holds (the chrome's frame's). StrictMode renders every component twice and replays each mount (its effects run,
  * clean up and run again), so a write during render, a side effect run twice and an effect that doesn't clean up show
  * in the case; the renders counted stay one per commit (`renders.ts`).
  */
@@ -550,7 +551,11 @@ function page(host: Host<P4Principal>, engines: PageEngines, node: ReactNode): R
 			createElement(
 				MarkdownEnginesProvider,
 				{ engines: engines.markdown },
-				createElement(CodeTokenizerContext, { value: engines.code }, createElement(Holds), node),
+				createElement(
+					CodeTokenizerContext,
+					{ value: engines.code },
+					createElement(PageCommandScope, null, createElement(Holds), node),
+				),
 			),
 		),
 	);

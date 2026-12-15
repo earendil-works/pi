@@ -69,7 +69,7 @@ export function LanguagePicker() {
 }
 
 /** The languages `locales` offer (the preference contract's), each named in its own words. */
-function offeredLanguages(locales: readonly string[]): { readonly value: string; readonly label: string }[] {
+export function offeredLanguages(locales: readonly string[]): { readonly value: string; readonly label: string }[] {
 	const items: { readonly value: string; readonly label: string }[] = [];
 	for (const value of locales) {
 		// Catalog contributions can offer tags beyond the preference contract's bound, or tags that have no display name.

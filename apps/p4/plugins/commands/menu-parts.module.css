@@ -1,0 +1,85 @@
+/*
+ * The command menu's parts: a group's heading over its rows, and a row as one line (Elanor's result stacks its parts;
+ * a command is a line: its icon, title, hint, keys). Elanor's tokens only.
+ */
+
+.group {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.heading {
+	padding-block: var(--semantic-dimension-space-gap-x-small) 0;
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A button in a result's place: the result's highlight, none of a button's own look. */
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	inline-size: 100%;
+	min-inline-size: 0;
+	border: 0;
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+/* Elanor's styles sit in a layer, below this module's: the highlight's fill is the result's own, so only an unhighlighted
+ * row clears a button's. */
+.row:not([data-highlighted]) {
+	background: none;
+}
+
+.icon {
+	display: inline-flex;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.icon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* The title keeps its whole width (cut only where it alone is wider than the row): the hint gives way. */
+.title {
+	flex: none;
+	max-inline-size: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.hint {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+}
+
+.end {
+	display: inline-flex;
+	flex: none;
+	margin-inline-start: auto;
+	color: var(--semantic-color-text-secondary);
+}
+
+.end:empty {
+	display: none;
+}
+
+/* A phone's touch target: at least 48 px. */
+@media (width < 48rem) {
+	.row {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}

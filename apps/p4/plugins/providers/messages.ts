@@ -85,6 +85,9 @@ export const messages = providersPlugin.messages({
 		modelGone: (model: string) =>
 			`${model} isn't offered here any more: messages get no answer until another model is chosen.`,
 		thinkingLevel: "Thinking level",
+		// The command menu's model commands (`model-commands.tsx`).
+		changeModel: "Change model…",
+		thinkingLevelCommand: "Thinking level…",
 		thinking: "Thinking",
 		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Thinking level: ${level}`,

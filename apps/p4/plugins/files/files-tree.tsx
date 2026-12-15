@@ -13,13 +13,14 @@
 // renders its card alone (`UploadStates`), not the tree. A failed listing is a row saying why; a tap on it reads the
 // folder again (`refresh`).
 
-import { FileTree, IconButton, Menu, Text } from "@earendil-works/elanor-react";
+import { FileTree, IconButton, Text } from "@earendil-works/elanor-react";
 import { appendedPath, pathBelow, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { mentionPart } from "@earendil-works/p4/v1/mentions";
 import {
 	FolderIcon,
 	LinkIcon,
+	Menu,
 	MoreHorizIcon,
 	UploadFileIcon,
 	useAction,
@@ -420,7 +421,7 @@ export function FolderMenu({
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root popup={popup}>
 			<Menu.Trigger
 				render={
 					<IconButton
@@ -429,9 +430,13 @@ export function FolderMenu({
 						data-files-folder-menu={folder}
 						density="compact"
 						hierarchy="tertiary"
-						// A press or a key on the menu is not one on its row: the row neither expands nor takes it.
+						// A press or a key on the menu is not one on its row: the row neither expands nor takes it. The tree
+						// takes only plain keys (Enter, Space, the arrows, a letter), so only those stop here: a chord goes on to
+						// the page's commands (target §21, "Commands and keys").
 						onClick={(event) => event.stopPropagation()}
-						onKeyDown={(event) => event.stopPropagation()}
+						onKeyDown={(event) => {
+							if (!event.altKey && !event.ctrlKey && !event.metaKey) event.stopPropagation();
+						}}
 					/>
 				}
 			>

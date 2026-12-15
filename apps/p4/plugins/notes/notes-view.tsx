@@ -46,7 +46,7 @@ export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NO
 			{list.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : (
-				<ul className={styles.rows}>
+				<ul className={styles.rows} data-selectable="">
 					{list.rows.map((note) => {
 						// Named only to a reader present in the session: an inert crumb names the place, never its agent as
 						// an author (target §8, "Hidden names").

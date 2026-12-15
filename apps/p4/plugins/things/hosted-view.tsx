@@ -7,9 +7,17 @@
 import type { OnPiece, Target } from "@earendil-works/p4/v1/web";
 // Through `/v1/web`, not by path: the page's one context, which the title bar's items read.
 import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
-import { type HostedViewProps, InHostedView, type Shown, targetKey, useViewOrder } from "@earendil-works/p4/v1/web/kit";
+import {
+	type HostedViewProps,
+	InHostedView,
+	NamedCommandScope,
+	type Shown,
+	targetKey,
+	useViewOrder,
+} from "@earendil-works/p4/v1/web/kit";
 import { ErrorLine } from "./error-line.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
+import { TargetCommandsView } from "./target-commands.tsx";
 
 /** A registered view of `target`, hosted with its piece (see the file's head), marked as hosted. */
 export function HostedViewPart(props: HostedViewProps) {
@@ -47,7 +55,7 @@ function Hosted({ target, view, piece, onPiece }: HostedViewProps) {
 	}
 }
 
-/** The view `shown` of `target`, with its route over `piece`. */
+/** The view `shown` of `target`, with its route over `piece`, in a command scope of its own named by the view. */
 export function HostedShown({
 	target,
 	shown,
@@ -60,22 +68,41 @@ export function HostedShown({
 	readonly onPiece: OnPiece;
 }) {
 	const route = useHostedRoute(shown.entry.route, piece, onPiece);
-	// Keyed by the target: another target is another mount, so no state of the view's carries over to it.
+	// Keyed by the target: another target is another mount, so no state of the view's carries over to it, and another
+	// command scope, so no handler of the view's either.
 	const key = targetKey(target);
+	return (
+		<NamedCommandScope key={key} name={`view ${shown.entry.id}`}>
+			<ShownView target={target} shown={shown} route={route} />
+			<TargetCommandsView target={target} />
+		</NamedCommandScope>
+	);
+}
+
+/** The view `shown` of `target`, given its route. */
+function ShownView({
+	target,
+	shown,
+	route,
+}: {
+	readonly target: Target;
+	readonly shown: Shown;
+	readonly route: ReturnType<typeof useHostedRoute>;
+}) {
 	switch (shown.kind) {
 		case "workspace":
-			return <shown.entry.component key={key} workspace={target.workspace} route={route} />;
+			return <shown.entry.component workspace={target.workspace} route={route} />;
 		case "thing":
 			return target.kind === "thing" ? (
-				<shown.entry.component key={key} workspace={target.workspace} thing={target.thing} route={route} />
+				<shown.entry.component workspace={target.workspace} thing={target.thing} route={route} />
 			) : null;
 		case "person":
 			return target.kind === "person" ? (
-				<shown.entry.component key={key} workspace={target.workspace} person={target.person} route={route} />
+				<shown.entry.component workspace={target.workspace} person={target.person} route={route} />
 			) : null;
 		case "group":
 			return target.kind === "group" ? (
-				<shown.entry.component key={key} workspace={target.workspace} group={target.group} route={route} />
+				<shown.entry.component workspace={target.workspace} group={target.group} route={route} />
 			) : null;
 	}
 }

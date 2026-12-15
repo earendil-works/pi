@@ -20,6 +20,12 @@
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
 import {
+	CommandScopeProvider,
+	type ElementCommandScope,
+	useDefaultCommandScope,
+	useKeyedCommandScopes,
+} from "@earendil-works/p4/v1/web/kit";
+import {
 	Fragment,
 	type PointerEvent as ReactPointerEvent,
 	type RefObject,
@@ -30,6 +36,7 @@ import {
 } from "react";
 import type { Pane, PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { SelectAllCommand } from "./pane-commands.tsx";
 import {
 	ACCEPTS,
 	DROP,
@@ -50,12 +57,14 @@ import {
 	groupsOf,
 	type PaneEdit,
 	type PaneGroup,
+	type PaneGroupId,
 	type PaneId,
 	type PaneNode,
 	type PaneSplit,
 	pairShare,
 	type ResizeEdit,
 	splitRange,
+	zoomedGroup,
 } from "./tree.ts";
 
 /** What every node of the layout reads: the layout's props (the latest too), its panes by id, and the drag. */
@@ -67,10 +76,14 @@ type Shared = {
 	readonly startDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 	/** Each mounted pane's own element, which its group's body holds and its content is portalled into. */
 	readonly bodyOf: (pane: PaneId) => HTMLElement;
+	/** Each active pane's command scope, its header's and its content's alike. */
+	readonly scopeOf: (pane: PaneId) => ElementCommandScope;
 	/** Shows the divider drag's `edit` applied to the host's tree (`undefined`: the host's tree as it is). */
 	readonly resizing: (edit: ResizeEdit | undefined) => void;
 	/** Follows a drag the layout began (`followDrag`), stopped without a call when the layout unmounts. */
 	readonly follow: typeof followDrag;
+	/** The zoomed group, where it shows: drawn alone, the others kept mounted out of sight. */
+	readonly zoomed: PaneGroupId | undefined;
 };
 
 /** The split form of the layout, `root` being the layout's root element (its drops' scope). */
@@ -139,7 +152,17 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	const tree = resized === undefined ? props.tree : applyPaneEdit(props.tree, resized);
 	const ghost = drag?.ghost ?? outside.ghost;
 	const mounted = groupsOf(tree).flatMap((group) => mountedIn(group, panes));
+	const active = groupsOf(tree).flatMap((group) => {
+		const shown = shownActive(group, panes);
+		return shown === undefined ? [] : [shown];
+	});
 	const bodyOf = usePaneBodies(mounted);
+	const scopeOf = useKeyedCommandScopes("pane", mounted);
+	// The host's focused pane, where shown, is where a press with nothing focused inside the layout goes.
+	const { focused } = props;
+	useDefaultCommandScope(focused !== undefined && active.includes(focused) ? scopeOf(focused) : undefined);
+	const zoomedNow = zoomedGroup(tree);
+	const zoomed = zoomedNow !== undefined && shows(zoomedNow, panes) ? zoomedNow.paneGroup : undefined;
 	const shared: Shared = {
 		props,
 		latest,
@@ -147,18 +170,33 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 		target: drag?.target ?? outside.target,
 		startDrag,
 		bodyOf,
+		scopeOf,
 		resizing: setResized,
 		follow,
+		zoomed,
 	};
 	return (
-		<div className={styles.root} data-dragging={drag === undefined ? undefined : ""}>
+		<div
+			className={styles.root}
+			data-dragging={drag === undefined ? undefined : ""}
+			data-zoomed={zoomed === undefined ? undefined : ""}
+		>
 			{/* A tree with no tab at all is its one empty group (an outside drop may land there); one whose panes are all
 			hidden draws nothing. */}
 			{shows(tree, panes) || (tree.kind === "group" && tree.tabs.length === 0) ? (
 				<NodeView node={tree} path={[]} shared={shared} />
 			) : null}
 			{/* After the tree: a group's body holds its panes' elements before the panes' own effects run. */}
-			{mounted.map((id) => createPortal(panes.get(id)!.content, bodyOf(id), id))}
+			{mounted.map((id) =>
+				createPortal(
+					<CommandScopeProvider scope={scopeOf(id)}>
+						{panes.get(id)!.content}
+						<SelectAllCommand pane={bodyOf(id)} />
+					</CommandScopeProvider>,
+					bodyOf(id),
+					id,
+				),
+			)}
 			{ghost === undefined ? null : (
 				<Chip.Root
 					className={styles.ghost}
@@ -301,14 +339,18 @@ function SplitView(props: { readonly split: PaneSplit; readonly path: readonly n
 	// The shown children's room: each is drawn at its share of it (grow factors under 1 in all would leave the rest of
 	// the split blank), and a divider's move is a share of it.
 	const room = shown.reduce((sum, index) => sum + split.sizes[index]!, 0);
+	const { zoomed } = shared;
 	return (
 		<div className={styles.split} data-direction={split.direction}>
 			{shown.map((index, at) => {
 				const child = split.children[index]!;
+				// Zoomed: the child holding the zoomed group takes the whole split, the others stay mounted out of sight
+				// (their views keep their state) and no divider shows.
+				const out = zoomed !== undefined && !groupsOf(child).some((group) => group.paneGroup === zoomed);
 				return (
 					// A child keeps its identity by its first group while the tree around it changes.
 					<Fragment key={groupsOf(child)[0]!.paneGroup}>
-						{at === 0 ? null : (
+						{at === 0 || zoomed !== undefined ? null : (
 							<Divider
 								first={shown[at - 1]!}
 								second={index}
@@ -321,7 +363,13 @@ function SplitView(props: { readonly split: PaneSplit; readonly path: readonly n
 						<div
 							className={styles.cell}
 							data-share={split.sizes[index]!.toFixed(3)}
-							style={{ flexGrow: split.sizes[index]! / room }}
+							style={
+								zoomed === undefined
+									? { flexGrow: split.sizes[index]! / room }
+									: out
+										? { display: "none" }
+										: { flexGrow: 1 }
+							}
 						>
 							<NodeView node={child} path={[...path, index]} shared={shared} />
 						</div>
@@ -444,6 +492,20 @@ const CONTROLS = [
 const NOT_A_PRESS = ["[data-pane-tabs]", "[data-pane-divider]", CONTROLS].join(", ");
 
 /**
+ * What takes the focus itself on a press (a press on anything else focuses its pane's body): a field, an editable
+ * element, a control, an element with a tab index of its own (a file tree's row); not a pane's body.
+ */
+const FOCUSABLE = [
+	"a[href]",
+	"button",
+	"input",
+	"select",
+	"textarea",
+	"[contenteditable]:not([contenteditable='false'])",
+	"[tabindex]:not([data-pane-body])",
+].join(", ");
+
+/**
  * The focus calls of the groups a press is in, gathered as it passes them from the outside in (the capture phase) and
  * made by the innermost, innermost first.
  */
@@ -465,7 +527,7 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 	};
 	// The body holds its mounted panes' elements (each pane's content is portalled into its own from the layout's root).
 	const body = useRef<HTMLDivElement>(null);
-	const { bodyOf } = shared;
+	const { bodyOf, scopeOf } = shared;
 	const mounted = mountedIn(group, shared.panes);
 	// At every render, cheap where nothing changed: an element already in this body stays where it is, as moving an
 	// iframe in the document loads it anew. One no longer this group's leaves (another group's layout effect may have
@@ -484,6 +546,18 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 			if (child.hasAttribute(PANE_ELEMENT) && !elements.has(child)) child.remove();
 		}
 	});
+	// The active pane's element and the body are the pane's scope: the body takes the DOM's focus on a press on nothing
+	// focusable (below), and a key then starts in the pane's scope, as one pressed in its content does.
+	useLayoutEffect(() => {
+		if (activePane === undefined) return;
+		const scope = scopeOf(activePane);
+		const unmarkElement = scope.ref(bodyOf(activePane));
+		const unmarkBody = scope.ref(body.current);
+		return () => {
+			unmarkElement?.();
+			unmarkBody?.();
+		};
+	}, [activePane, bodyOf, scopeOf]);
 	// A press in the active pane (its header or body, a layout nested in it included) focuses it in place (`by: "press"`:
 	// the host moves no history step). A native listener in the capture phase: the pane's view is portalled from the
 	// layout's root, so its React events never pass this group, and a view stopping a press must not keep its pane from
@@ -494,6 +568,12 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 	// an open's step the only one, whenever the open lands (target §21).
 	const section = useRef<HTMLElement>(null);
 	const header = useRef<HTMLDivElement>(null);
+	// The header is the pane's scope too: a press in it starts where one in the pane's content does.
+	const hasHeader = active?.header !== undefined;
+	useLayoutEffect(() => {
+		if (activePane === undefined || !hasHeader) return;
+		return scopeOf(activePane).ref(header.current);
+	}, [activePane, hasHeader, scopeOf]);
 	useEffect(() => {
 		const press = (event: PointerEvent) => {
 			// Only the primary button presses: a middle press (a link to a new tab) or a right one (a menu) moves no
@@ -518,6 +598,10 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 			if (part !== body.current && part !== header.current) return;
 			pressed.delete(event);
 			for (const focus of focuses.reverse()) focus();
+			// The DOM's focus follows the press to the pane's body where it lands on nothing taking the focus itself (a
+			// field, the composer, a control, a terminal's screen focusing its own field on the click): the keys and the
+			// scrolling keys then act on the pane pressed.
+			if (activePane !== undefined && at.closest(FOCUSABLE) === null) body.current!.focus({ preventScroll: true });
 		};
 		const element = section.current!;
 		element.addEventListener("pointerdown", press, { capture: true });
@@ -528,6 +612,7 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 			className={styles.group}
 			data-focused={focused ? "" : undefined}
 			data-pane-group={group.paneGroup}
+			data-zoomed={group.paneGroup === shared.zoomed ? "" : undefined}
 			ref={section}
 		>
 			<TabBar
@@ -544,10 +629,10 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 			{active?.header === undefined ? null : (
 				// Keyed by its pane: another pane's header is another mount, so no header's state reaches the next pane.
 				<div className={styles.header} data-pane-header={active.pane} key={active.pane} ref={header}>
-					{active.header}
+					<CommandScopeProvider scope={scopeOf(active.pane)}>{active.header}</CommandScopeProvider>
 				</div>
 			)}
-			<div className={styles.body} data-pane={active?.pane} data-pane-body="" ref={body}>
+			<div className={styles.body} data-pane={active?.pane} data-pane-body="" ref={body} tabIndex={-1}>
 				{target?.kind === "body" ? <div className={styles.drop} data-drop={target.edge} /> : null}
 			</div>
 		</section>

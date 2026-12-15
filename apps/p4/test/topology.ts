@@ -165,6 +165,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const used = usedRunner(server, context);
 	const dirs = inOneDirectory(dataDir);
 	const runtime: ServerRuntime = {
+		configDir: dirs.config,
 		dataDir,
 		stateDir: dirs.state,
 		cacheDir: dirs.cache,

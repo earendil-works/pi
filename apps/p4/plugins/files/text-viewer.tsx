@@ -39,7 +39,7 @@ function NumberedText({ text, language }: { readonly text: string; readonly lang
 			<pre aria-hidden="true" className={styles.gutter} data-files-gutter="">
 				{numbers}
 			</pre>
-			<pre className={styles.text} data-files-text="">
+			<pre className={styles.text} data-files-text="" data-selectable="">
 				<CodeText code={text} language={language} />
 			</pre>
 		</div>

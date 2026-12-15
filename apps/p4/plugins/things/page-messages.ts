@@ -115,6 +115,12 @@ export const page = thingsPlugin.messages(
 			copy: "Copy",
 			// Share (target §11, §18): its people, role menus, Why?, Add people, the links, Private.
 			share: "Share",
+			// The commands on a hosted view's target (`target-commands.tsx`).
+			copyLink: "Copy link",
+			shareCommand: "Share…",
+			copyInviteLink: "Copy invite link…",
+			inviteAs: "Copy a link that invites as",
+			inviteDefaults: "one person, valid 7 days",
 			shareOf: (name: string) => `Share ${name}`,
 			addPeople: "Add people",
 			addPeoplePeople: "People and groups",

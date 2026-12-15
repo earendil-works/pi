@@ -220,8 +220,8 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a late report for an older query, or from a retired source, is dropped",
-		file: "plugins/transcript/suggestions.tsx",
-		find: "\t\t\tif (found.query !== match.query || !sources.includes(source))\n\t\t\t\treturn seen === before.seen ? before : { ...before, seen };\n",
+		file: `${M}/reported-list.ts`,
+		find: "\t\t\tif (report.query !== query || !sources.includes(source)) return before;\n",
 		replace: "",
 		tests: PAGE,
 		fails: `shows('[data-suggestion="X now"]')`,

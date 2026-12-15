@@ -2,8 +2,9 @@
 // The status mark's component is the web facet's, so a live apply changes it on every open page. A list draws the
 // mark's token per row: each reads the components' registry the page has, in its first render.
 
-import type { MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
+import type { KindName, MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import type { SessionStatus } from "./status.ts";
@@ -12,6 +13,8 @@ import type { SessionStatus } from "./status.ts";
 export { useConversationLocation } from "./conversation-location.ts";
 /** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
 export { type NearestDefaults, useNearestDefaults } from "./nearest-defaults.ts";
+/** What the reader may do to a place from the command menu (`place-acts.ts`). */
+export { type PlaceActs, usePlaceActs } from "./place-acts.ts";
 /** A session's agent thing and its main conversation on the page (`session-agent.ts`). */
 export {
 	type MainConversation,
@@ -90,3 +93,71 @@ export const SessionLocation = sessionsWeb.component<{
 	readonly session: SessionId;
 	readonly conversation?: ConversationKey | undefined;
 }>("session-location");
+
+/**
+ * The session's commands in the view showing session `session` (`session-commands.tsx`): Rename session, Archive
+ * session, Move to project… and Switch session…, each handled in the view's scope only where the reader may do it.
+ * Draws nothing.
+ */
+export const SessionPlaceCommands = sessionsWeb.component<{ readonly session: SessionId }>("session-commands");
+
+/**
+ * What a page over a place does: rename, archive or delete `place` (a handler answers it only where the reader may:
+ * `usePlaceActs`), or list the archived workspaces of `kind` below Global for a restore, `shown` first.
+ */
+export type PlacePageProps =
+	| { readonly action: "rename" | "archive" | "delete"; readonly place: WorkspaceId }
+	| { readonly action: "restore"; readonly kind: KindName; readonly shown?: WorkspaceId | undefined };
+
+/**
+ * A command menu's page over a place (`place-pages.tsx`), for a handler to answer (`{ page: <PlacePage … /> }`):
+ * Rename (the query the new name), Archive, Delete (its confirm once the menu closed) and Restore (a pick restoring and
+ * opening one), each through the calls the coding rail's menu makes.
+ */
+export const PlacePage = sessionsWeb.component<PlacePageProps>("place-page");
+
+/**
+ * What `MakeDefaultCommand` takes: where new sessions' defaults are read (a session: those above it; the start screen:
+ * its Where), the model choice its holder shows (none yet: `null` or `undefined`), and the models (naming it).
+ */
+export type MakeDefaultCommandProps = {
+	readonly workspace: WorkspaceId;
+	readonly value: ModelChoice | null | undefined;
+	readonly models: readonly ProviderRows[] | undefined;
+};
+
+/**
+ * The command menu's Set current model as default for a holder of a model choice (a session's composer, the start
+ * screen), handled in its command scope while it shows one and the reader may write the nearest session defaults there:
+ * a page with that choice, whose pick writes it into them (`setFields`, Edit's). Draws nothing.
+ */
+export const MakeDefaultCommand = sessionsWeb.component<MakeDefaultCommandProps>("make-default-command");
+
+/**
+ * What `LocationCommand` takes: a conversation of a session, whose location it reads and moves itself (the main one's
+ * moves the session's default with it, as the header's picker; Configure on the session's agent thing), or the start
+ * screen's location of the session about to start (`value`, `null` for This device's home; how a pick changes it:
+ * `onChange`).
+ */
+export type LocationCommandProps =
+	| { readonly kind: "conversation"; readonly session: SessionId; readonly conversation: ConversationKey }
+	| {
+			readonly kind: "start";
+			readonly workspace: WorkspaceId;
+			readonly value: Location | null;
+			readonly onChange: (location: Location) => void;
+	  };
+
+/**
+ * The command menu's Change location… for a location its holder can change (a session's composer with Configure, the
+ * start screen), handled in its command scope: two pages, the machines the person may use there, then a picked one's
+ * folders (its home, the person's recent folders there, a typed path); a pick changes the location. Draws nothing.
+ */
+export const LocationCommand = sessionsWeb.component<LocationCommandProps>("location-command");
+
+/**
+ * The command menu's Set default model… and Change default location… at `place` (its nearest session defaults: at a
+ * session, those above it), handled in the command scope it is rendered in while the reader may write them: a view
+ * showing a place renders it (the session's commands; the coding app's project screen). Draws nothing.
+ */
+export const PlaceDefaultsCommands = sessionsWeb.component<{ readonly place: WorkspaceId }>("place-defaults-commands");

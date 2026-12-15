@@ -16,8 +16,8 @@ import {
 	type ViewRoute,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { SessionLocation, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
-import { SubagentsBar, SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
+import { SessionLocation, SessionPlaceCommands, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
+import { ConversationCommands, SubagentsBar, SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import {
 	AttachDrop,
@@ -91,6 +91,8 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<readonly 
 							<SessionComposer conversation={shown} key={shown} ref={composer} session={session} />
 						) : null}
 					</TranscriptDock>
+					<SessionPlaceCommands session={session} />
+					<ConversationCommands conversation={shown} session={session} />
 				</div>
 			</AttachDrop>
 		</OpenConversationProvider>

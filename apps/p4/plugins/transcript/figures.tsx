@@ -4,8 +4,8 @@
 // answer further back. A narrow composer (a phone's) leaves the window's size out, so the model picker beside them
 // keeps room.
 
-import { Meter, Popover, Skeleton } from "@earendil-works/elanor-react";
-import { useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { Meter, Skeleton } from "@earendil-works/elanor-react";
+import { Popover, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useSyncExternalStore } from "react";
 import { cacheHitRate, promptOf, spentOf, transcriptFigures, type Usage } from "./conversation-figures.ts";
 import type { ConversationModel } from "./conversation-model.ts";
@@ -125,7 +125,7 @@ function Figure({
 }) {
 	const popup = usePopup();
 	return (
-		<Popover.Root {...popup}>
+		<Popover.Root popup={popup}>
 			<Popover.Trigger aria-label={name} className={styles.figure} data-figure={kind}>
 				{children}
 			</Popover.Trigger>

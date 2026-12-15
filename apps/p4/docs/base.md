@@ -33,7 +33,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `links.ts`, `route-recovery.ts`, `closing-link.ts`, `current-workers.ts` | open links per sign-in; restarts held against an unsettled start; each session's current worker |
 | `install.ts`, `codemode-worker.ts` | checkout or release layout, the worker's entry and V8 flags |
 | `daemons.ts` | pi-env's daemons (`piEnvDaemons`, through `/v1/server` and `/v1/worker`): `P4_PI_ENV_DAEMONS` (a directory laid out as pi-env's `bin/`), the only place when set (set but naming no directory, or empty, throws); else this machine's own is a checkout's cargo build (`npm run build:daemon` in `packages/env`: release, then debug), then the installed pi-env's `bin/`, which a release carries for every supported system. Another system's daemon (`for(system)`, an SSH host's once its system is detected) comes from the variable's directory when set, else the installed `bin/` (a checkout's build only for this machine's system). A daemon is a regular file, through valid links. Resolved at each call, so a facet's setup can read it |
-| `api/v1/`, `web/` | the API (below); the page base ([page.md](page.md)): one slot, `PageRoot`, the chrome fills; its page facet serves `PageRoot`, `Components`, `PageConnection` and `LinkBase` (the host bridge contributes a framing host's link base), and contributes `pi.follow-links`: one `click` listener on the document (`followLinks(base)`, `api/v1/web/links.ts`) moving the page in place at a plain click on a link to its own address (`ownAddress`, with `LinkBase` and `useLinkHref`, in the same file), the link base read at each click |
+| `api/v1/`, `web/` | the API (below); the page base ([page.md](page.md)): one slot, `PageRoot`, the chrome fills, inside the page-level command scope (`PageCommandScope`); its page facet serves `PageRoot`, `Components`, `PageConnection`, `LinkBase` (the host bridge contributes a framing host's link base), and the commands' `Commands`, `KeyRules`, `CommandMenu` and `KeyLog`, and contributes `pi.follow-links`: one `click` listener on the document (`followLinks(base)`, `api/v1/web/links.ts`) moving the page in place at a plain click on a link to its own address (`ownAddress`, with `LinkBase` and `useLinkHref`, in the same file), the link base read at each click; and `pi.command-keys`: the one `keydown` listener on the window (`dispatchKeys`, `api/v1/web/key-dispatch.ts`; target-api §21, "Commands and keys"), the registries read at each press |
 | `installable.ts`, `web/public/` | the installable app: the manifest, the Pi mark's icons and the service worker, served to anyone with the page's fonts and tokens (`pageAssets`, read once at the start: an edit applies with a restart, and no apply names it), the head's tags and the CSP they need ([page.md](page.md), "Installable and offline") |
 
 **Principals are identity only:** `{ kind: "person", person, name, signIn? }` (a `PersonId`), `{ kind: "worker",
@@ -46,7 +46,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 
 ## The command, its sockets, a Pi's directories
 
-- **A Pi's directories** (`files.ts`): config (`pi.json`, the owner's plugin root), data (stores, sign-ins, sockets:
+- **A Pi's directories** (`files.ts`): config (`pi.json`, the owner's plugin root, the commands plugin's `keybindings.json`: `ServerRuntime.configDir`, a
+  stopgap until the configuration work's `configFile` lands), data (stores, sign-ins, sockets:
   `ServerRuntime.dataDir`), state (the log: `stateDir`), cache (`cacheDir`), each where the platform puts that kind
   (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
   in `pi/pis/<name>`), or one directory with `--dir`, and its plugin roots, resolved once (`PiDirs.plugins`): its
@@ -440,4 +441,5 @@ Under `apps/p4/`:
 | the harness | `src/api/v1/testing.ts` and `src/api/v1/testing/`, `test/{topology,support,until,copied,mutate,mutations}.ts` |
 | page stand-ins | `src/api/v1/testing-page.ts`, `src/api/v1/testing/page/` (`page-stand-ins.ts`, then `model.ts`, `objects.ts`), `test/page-stand-ins.test.tsx` |
 | the page base | [page.md](page.md); `src/web/page.tsx`, `page-facet.ts`; `src/api/v1/web/{route,links,page-history,sheet,popup,viewport,held}.ts` |
+| commands and keys | target-api §21 "Commands and keys"; `src/api/v1/web/{commands,scope-walk,command-scope,key-bindings,key-dispatch,key-events,pending-key,popup,overlay-wrappers}.ts`, `src/api/v1/shared/key-names.ts`; `test/key-dispatch.stand-ins.test.tsx` on `test/plugins/commands-probe/` |
 | Chord's routes, workers, reload | Chord `docs/design.md` §23 and §21, `docs/http-workers/book.md` |

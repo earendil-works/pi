@@ -53,6 +53,7 @@ import {
 import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
+import { TargetCommands } from "./contract.web.ts";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
 import { GroupScreen } from "./group-view.tsx";
@@ -73,6 +74,7 @@ import { SettingsPath as SettingsPathView } from "./settings-path.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
+import { TargetCommandsView, targetCommands } from "./target-commands.tsx";
 import { ThingTitle as ThingTitleView, WorkspaceTitle as WorkspaceTitleView } from "./thing-title.tsx";
 import { TitleRow as TitleRowView } from "./title-row.tsx";
 import { HereRowsView } from "./workspace-settings.tsx";
@@ -118,9 +120,11 @@ export default defineFacet((_host, self) => {
 		componentOf(ActionRow, rows.ActionRow),
 		componentOf(ChoiceRow, rows.ChoiceRow),
 		componentOf(SearchField, rows.SearchField),
+		componentOf(TargetCommands, TargetCommandsView),
 	]);
 	personView(self, { id: PersonView, title: page.message("personView"), component: PersonScreen });
 	groupView(self, { id: GroupView, title: page.message("groupView"), component: GroupScreen });
+	targetCommands(self);
 });
 
 /** `Share`: the Settings faces' Share rows, without their heading (the sheet that shows them is titled Share). */

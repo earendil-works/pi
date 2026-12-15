@@ -213,10 +213,14 @@ export { type Action, type Result, useAction } from "./web/action.ts";
 export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";
 export { codeLanguage } from "./web/code-language.ts";
 export { CodeLines, CodeText } from "./web/code-lines.ts";
+export { useCommandKeys, useCommandTakes, useKeyMatch } from "./web/command-hooks.ts";
+export { CommandScope, useCommand, usePageCommands } from "./web/command-scope.ts";
+export { type Command, type CommandResult, command, type KeyBinding } from "./web/commands.ts";
 export { Components, componentOf, useComponent } from "./web/component-tokens.ts";
 export { type Hold, useHeld, useHeldEach } from "./web/held.ts";
 export { LinkBase, useLinkHref } from "./web/links.ts";
 export { namedContext } from "./web/named.ts";
+export { ContextMenu, Menu, Popover, type PopupRootProps } from "./web/overlay-wrappers.ts";
 export {
 	type PageSlot,
 	type PageSlotOptions,

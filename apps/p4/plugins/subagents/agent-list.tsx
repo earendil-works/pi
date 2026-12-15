@@ -3,7 +3,7 @@
 // ones' fold holds A's `archivedSubagents` only while it is open. Stopping is the subagent's own composer's, as for the
 // main one.
 
-import { Collapsible, IconButton, Menu } from "@earendil-works/elanor-react";
+import { Collapsible, IconButton } from "@earendil-works/elanor-react";
 import { matchesWords, NO_TIME, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
@@ -11,6 +11,7 @@ import type { ConversationInfo } from "@earendil-works/p4/v1/sessions";
 import {
 	ChevronRightIcon,
 	ErrorLine,
+	Menu,
 	MoreHorizIcon,
 	NotAvailable,
 	SearchField,
@@ -230,7 +231,7 @@ export const ArchiveMenu = memo(function ArchiveMenu({
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root popup={popup}>
 			<Menu.Trigger
 				render={<IconButton aria-label={t("more", name)} data-subagents-more={name} hierarchy="tertiary" />}
 			>

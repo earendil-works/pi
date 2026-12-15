@@ -5,34 +5,35 @@
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useThing, useThings } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { type SessionDefaults, SessionDefaultsKind } from "./contract.ts";
+import { type SessionDefaults, type SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 
 /**
  * The nearest defaults as the page has them: loading; failed (the place's list or the defaults' hold); ready with their
- * values, `undefined` when there are none at or above the place or none the reader may read (a person let in on a
- * defaults thing reads it: Read, or Edit with it; one not let in gets no values; nor does one refused the place's list).
+ * values and the thing holding them (where they are changed: the command menu's default model and location),
+ * `undefined` when there are none at or above the place or none the reader may read (a person let in on a defaults
+ * thing reads it: Read, or Edit with it; one not let in gets no values; nor does one refused the place's list).
  */
 export type NearestDefaults =
 	| { readonly kind: "loading" }
 	| { readonly kind: "failed"; readonly error: string }
-	| { readonly kind: "ready"; readonly defaults: SessionDefaults | undefined };
+	| {
+			readonly kind: "ready";
+			readonly defaults: SessionDefaults | undefined;
+			readonly thing: SessionDefaultsId | undefined;
+	  };
 
 /** What the nearest defaults are read for: their values (Read's). */
 const DEFAULTS = ["defaults"] as const;
 
 const LOADING = { kind: "loading" } as const;
-const NONE = { kind: "ready", defaults: undefined } as const;
+const NONE = { kind: "ready", defaults: undefined, thing: undefined } as const;
 
 /** The nearest defaults at or above `workspace` (see `NearestDefaults`). */
 export function useNearestDefaults(workspace: WorkspaceId): NearestDefaults {
 	const listed = useThings(workspace, { kind: SessionDefaultsKind });
 	const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidden) : undefined;
-	const hold = useThing(
-		SessionDefaultsKind,
-		workspace,
-		row === undefined ? undefined : idOf(SessionDefaultsKind, row),
-		DEFAULTS,
-	);
+	const thing = row === undefined ? undefined : idOf(SessionDefaultsKind, row);
+	const hold = useThing(SessionDefaultsKind, workspace, thing, DEFAULTS);
 	const defaults = hold.kind === "ready" ? hold.held.data.defaults : undefined;
 	const waiting = hold.kind === "ready" ? undefined : hold;
 	// The list's state but ready: a ready list's change of other rows changes no answer.
@@ -47,8 +48,8 @@ export function useNearestDefaults(workspace: WorkspaceId): NearestDefaults {
 			case "failed":
 				return listing;
 		}
-		if (row === undefined) return NONE;
-		if (waiting === undefined) return { kind: "ready", defaults };
+		if (thing === undefined) return NONE;
+		if (waiting === undefined) return { kind: "ready", defaults, thing };
 		switch (waiting.kind) {
 			case "loading":
 				return LOADING;
@@ -58,5 +59,5 @@ export function useNearestDefaults(workspace: WorkspaceId): NearestDefaults {
 			case "unavailable":
 				return NONE;
 		}
-	}, [listing, row, waiting, defaults]);
+	}, [listing, thing, waiting, defaults]);
 }

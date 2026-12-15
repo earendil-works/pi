@@ -4,13 +4,22 @@
 
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { Components, componentOf, ForumIcon, pluginTitle, StepsIcon, workspaceView } from "@earendil-works/p4/v1/web";
+import {
+	Components,
+	componentOf,
+	ForumIcon,
+	pageHold,
+	pluginTitle,
+	StepsIcon,
+	workspaceView,
+} from "@earendil-works/p4/v1/web";
 import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { PathChipPart } from "./answer-chips.tsx";
 import { AttachDropZone } from "./attach-drop.tsx";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
 import { MessageComposer } from "./composer.tsx";
+import { composerKeys } from "./composer-keys.ts";
 import { composerParts } from "./composer-parts.ts";
 import { SessionView } from "./contract.ts";
 import {
@@ -22,6 +31,7 @@ import {
 	MessageMention,
 	PathChip,
 	SenderLine,
+	SessionCommands,
 	SessionComposer,
 	type SessionComposerProps,
 	SessionParts,
@@ -44,10 +54,12 @@ import { RowEstimator } from "./list/estimate.ts";
 import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
 import { MessageMentionPart } from "./mention-chip.tsx";
+import { DetailCommandHold, menuCommands } from "./menu-commands.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
 import { transcriptPlugin } from "./plugin.ts";
 import { ScriptDetail } from "./script-detail.tsx";
+import { SessionCommandsView } from "./session-commands.tsx";
 import { SessionComposerView } from "./session-composer.tsx";
 import { composedSessionParts } from "./session-parts.ts";
 import { SessionScreen, sessionRoute } from "./session-view.tsx";
@@ -74,6 +86,7 @@ export default defineFacet((host, self) => {
 		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),
 		componentOf(AttachDrop, AttachDropZone),
+		componentOf(SessionCommands, SessionCommandsView),
 		componentOf(PathChip, PathChipPart),
 		componentOf(MessageMention, MessageMentionPart),
 	]);
@@ -96,5 +109,8 @@ export default defineFacet((host, self) => {
 		kinds: [SessionWorkspace],
 	});
 	self.contribute(Translations, messages.translations);
+	composerKeys(self);
+	menuCommands(self);
+	pageHold(self, DetailCommandHold);
 	preferenceView(self, { preference: DetailLevel, title: messages.message("detail"), component: DetailPicker });
 });

@@ -18,5 +18,22 @@ export const messages = layoutPlugin.messages({
 		tabs: "Tabs",
 		// The ⋯ at a group's band's end: the close menu of the tab in use.
 		groupMenu: "Tab actions",
+		// The pane commands (`pane-commands.tsx`).
+		focusLeft: "Focus the pane to the left",
+		focusRight: "Focus the pane to the right",
+		focusUp: "Focus the pane above",
+		focusDown: "Focus the pane below",
+		moveLeft: "Move the pane left",
+		moveRight: "Move the pane right",
+		moveUp: "Move the pane up",
+		moveDown: "Move the pane down",
+		splitRight: "Split the pane to the right",
+		splitDown: "Split the pane down",
+		closePane: "Close the pane",
+		zoomPane: "Zoom the pane",
+		previousTab: "Previous tab",
+		nextTab: "Next tab",
+		goToTab: "Go to tab…",
+		selectAll: "Select all",
 	},
 });

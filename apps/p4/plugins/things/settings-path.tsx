@@ -2,11 +2,12 @@
 // above the target the reader can visit, then the target's name, renamed in place. The path comes from the host, so
 // neither the links nor their overflow menu need a hold per ancestor.
 
-import { IconButton, Menu } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import { type PathRow, Pi } from "@earendil-works/p4/v1";
 import {
 	ChevronRightIcon,
 	locatedThing,
+	Menu,
 	MoreHorizIcon,
 	type SettingsTarget,
 	useKindIcon,
@@ -113,7 +114,7 @@ function Ancestors({ parents }: { readonly parents: readonly PathRow[] }) {
 			</span>
 			{fold === "folded" ? (
 				<span className={styles.menu} ref={menu}>
-					<Menu.Root {...popup}>
+					<Menu.Root popup={popup}>
 						<Menu.Trigger
 							render={
 								<IconButton

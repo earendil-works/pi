@@ -2,7 +2,8 @@
 // use, apart from the author's index (`/v1/web`). The things and chrome plugins implement the base's tokens and the
 // page host with it (the registries of kinds' pages, faces and headings and the face rule a replaced Settings face
 // decides by, `thingFaceOf`; the page host's parts; the view choices; the pickers' and the owners' lists; the things
-// plugin's own dialogs and moves; the tokens' props types), and a third party replacing a token imports what that
+// plugin's own dialogs and moves; the tokens' props types; the scopes the base's parts draw and what the commands plugin
+// builds the command menu and the key log on), and a third party replacing a token imports what that
 // token's implementation needs. A plugin drawing its own pages never needs it. One instance per page, beside `/v1/web`
 // (a host package of the web kind). Browser only.
 
@@ -91,8 +92,64 @@ export { type Move, type MoveRead, useMove, useMoveRead } from "../../things/use
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";
+export {
+	CommandScopeMark,
+	CommandScopeProvider,
+	type ElementCommandScope,
+	NamedCommandScope,
+	useCommandScopeMark,
+	useCommandsVersion,
+	useDefaultCommandScope,
+	useKeyedCommandScopes,
+	useMainCommandScope,
+	useOverlayCommandScope,
+} from "./web/command-scope.ts";
+export {
+	CommandMenu,
+	type CommandMenuValue,
+	Commands,
+	type DeclaredCommands,
+	type KeyChange,
+	KeyLog,
+	type KeyLogValue,
+	KeyRules,
+	type KeyRulesValue,
+} from "./web/commands.ts";
 export type { ComponentEntry, ComponentToken } from "./web/component-tokens.ts";
+export {
+	type Bindings,
+	type BoundKey,
+	bindingsOf,
+	type IndexedKey,
+	type KeyLayer,
+	type KeyProblem,
+} from "./web/key-bindings.ts";
+export {
+	isTextField,
+	type KeyDecision,
+	type KeyPress,
+	type Refusal,
+	runCommand,
+	takeResult,
+} from "./web/key-dispatch.ts";
+export {
+	appleDevice,
+	isModifierKey,
+	keyLabel,
+	type Pressed,
+	pressedOf,
+	pressedStep,
+	stepIndexKey,
+} from "./web/key-events.ts";
+export type { Pending } from "./web/pending-key.ts";
 export { type AppChoice, type Route, useRoute } from "./web/route.ts";
+export {
+	commandsAt,
+	type HandledCommand,
+	type Handler,
+	type Scope,
+	type ScopeKind,
+} from "./web/scope-walk.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the

@@ -61,7 +61,7 @@ export type PaneSetup = {
 export type Busy = { readonly terminal: TerminalId; readonly program: string };
 
 /** The size a terminal opens at when the pane can't be measured (a viewer's resize follows at once). */
-const DEFAULT_SIZE = { cols: 80, rows: 24 };
+export const DEFAULT_SIZE = { cols: 80, rows: 24 };
 
 /**
  * The pane's actions over `setup` (one object while what they act on and whether one is under way stay, so the parts

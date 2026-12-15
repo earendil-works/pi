@@ -23,12 +23,13 @@ import {
 } from "@earendil-works/p4/v1/sessions";
 import { type Access, ErrorLine, type Held, useHeld, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import {
+	ModelCommands,
 	ModelPicker,
 	type ModelPickerHandle,
 	useModelNotice,
 	useSessionModels,
 } from "@earendil-works/p4/v1/web/providers";
-import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
+import { LocationCommand, MakeDefaultCommand, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import {
 	type ReactNode,
 	type RefObject,
@@ -50,6 +51,7 @@ import { useConversationHold } from "./conversation-hold.ts";
 import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 import { conversationDraft } from "./draft.ts";
 import { ConversationFigures } from "./figures.tsx";
+import { useStopRun } from "./menu-commands.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { useTakenBack } from "./taken-back.ts";
@@ -186,6 +188,7 @@ function Wired(
 	const where = useMemo<MentionWhere>(() => ({ workspace: session, session, conversation }), [session, conversation]);
 	// Stop's `abort`: the reference's own method, one function while Stop stays.
 	const stop = feed.can.stop?.abort;
+	useStopRun(busy ? stop : undefined);
 	const reader = useMe();
 	// The reader's own queued messages a Stop withdrew come back into this draft.
 	const draft = conversationDraft(session, conversation);
@@ -197,18 +200,27 @@ function Wired(
 	// Both held first: the field never shows before what the reader may do there is known (Configure, Archive).
 	if (hold.kind !== "ready" || restore === undefined) return null;
 	return (
-		<Composer
-			draft={draft}
-			where={where}
-			send={send}
-			check={check}
-			stop={busy ? stop : undefined}
-			footer={footer}
-			notice={choice.notice}
-			placeholder={name === undefined ? undefined : t("placeholderTo", name)}
-			header={header}
-			ref={field}
-		/>
+		<>
+			{setter === undefined ? null : (
+				<ModelCommands models={shownModels} onChange={choice.choose} value={choice.chosen ?? null} />
+			)}
+			<MakeDefaultCommand models={shownModels} value={choice.chosen} workspace={session} />
+			{configure === undefined ? null : (
+				<LocationCommand conversation={conversation} kind="conversation" session={session} />
+			)}
+			<Composer
+				draft={draft}
+				where={where}
+				send={send}
+				check={check}
+				stop={busy ? stop : undefined}
+				footer={footer}
+				notice={choice.notice}
+				placeholder={name === undefined ? undefined : t("placeholderTo", name)}
+				header={header}
+				ref={field}
+			/>
+		</>
 	);
 }
 

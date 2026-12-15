@@ -1,8 +1,7 @@
 // New at the top of the Terminals pane's list: + opens a terminal where the session works; when the person may use
 // another machine, its menu offers every place a terminal may open.
 
-import { Menu } from "@earendil-works/elanor-react";
-import { AddIcon, KeyboardArrowDownIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { AddIcon, KeyboardArrowDownIcon, Menu, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { memo } from "react";
 import { HOME_WORDS, type MachineRows, type PlaceWords, useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
@@ -29,7 +28,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 				</PaneButton>
 			)}
 			{others === undefined || others.length === 0 ? null : (
-				<Menu.Root {...popup}>
+				<Menu.Root popup={popup}>
 					<Menu.Trigger
 						render={
 							<PaneIconButton

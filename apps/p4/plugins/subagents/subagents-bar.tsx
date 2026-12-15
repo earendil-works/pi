@@ -3,11 +3,11 @@
 // reads A's subagents list alone (`agents.ts`), so the main conversation's activity renders none of it. All of it is
 // A's, read on the server: the bar never wakes the session's worker.
 
-import { Chip, Popover } from "@earendil-works/elanor-react";
+import { Chip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { SubagentRow } from "@earendil-works/p4/v1/sessions";
-import { useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { Popover, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { SessionMark, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { type OpenConversation, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
 import { memo, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -77,14 +77,9 @@ function More({
 		[onOpenChange, open],
 	);
 	return (
-		<Popover.Root
-			onOpenChange={(next) => {
-				if (next) setOpening((value) => value + 1);
-				onOpenChange(next);
-			}}
-			open={popup.open}
-		>
+		<Popover.Root popup={popup}>
 			<Popover.Trigger
+				onClick={() => setOpening((value) => value + 1)}
 				render={
 					<button
 						aria-label={t("moreSubagents", hidden)}

@@ -50,10 +50,17 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
-import { ModelPicker, type SessionModelsHold, useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import {
+	ModelCommands,
+	ModelPicker,
+	type SessionModelsHold,
+	useSessionModels,
+} from "@earendil-works/p4/v1/web/providers";
 import {
 	FirstLogin,
+	LocationCommand,
 	LocationPicker,
+	MakeDefaultCommand,
 	type NearestDefaults,
 	useMainConversation,
 	useNearestDefaults,
@@ -378,6 +385,16 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		<>
 			<AttachDrop to={composer}>
 				<div className={styles.startComposer} data-coding-start-composer={place}>
+					<ModelCommands models={models} onChange={setModel} value={shownModel ?? null} />
+					<MakeDefaultCommand models={models} value={shownModel} workspace={where} />
+					{kept.kind !== "none" || shownLocation === undefined ? null : (
+						<LocationCommand
+							kind="start"
+							onChange={(next) => setPicked({ at: where, location: next })}
+							value={shownLocation}
+							workspace={where}
+						/>
+					)}
 					<div className={styles.startHead}>
 						<PiMark size={52} />
 						<Heading level={2}>{t("whatToDo")}</Heading>

@@ -1,8 +1,8 @@
 // The composer's completions (target §18, "Completions"): every `suggestions` entry of `ComposerParts`.
 // One `useSuggestionMatch` over every contributed trigger: Elanor allows one list per root.
 //
-// A report for another query than the current one (a late answer) or from a source no longer rendered (one from before
-// a reload) is dropped. The list answers the current query once every source has reported for it, and keeps the last
+// The list is the mentions plugin's (`useReportedList`, which the command menu's Go to shares): a report for another
+// query than the current one (a late answer) or from a source no longer rendered (one from before a reload) is dropped. The list answers the current query once every source has reported for it, and keeps the last
 // list until then. A group that arrives late joins below the groups shown, so it never moves what Enter picks.
 // "Searching…" shows while a source still searches, so Escape can close it. A query holding a space says neither it nor
 // "Nothing found": without items the list closes, so words typed after a trigger not picked from keep no list open.
@@ -25,7 +25,17 @@ import {
 	useNarrowViewport,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { byRank, type Found, type MentionTypeEntry, MentionTypes } from "@earendil-works/p4/v1/web/mentions";
+import {
+	type Found,
+	groupOrder,
+	groupRank,
+	type ListLimits,
+	type ListReport,
+	type MentionTypeEntry,
+	MentionTypes,
+	type ShownGroup,
+	useReportedList,
+} from "@earendil-works/p4/v1/web/mentions";
 import {
 	type ComponentType,
 	memo,
@@ -175,19 +185,8 @@ type Item =
 			readonly score: number;
 	  };
 
-/** What a source reported for a query, either kind's items made list items. */
-type Reported = {
-	readonly query: string;
-	readonly items: readonly Item[];
-	readonly done: boolean;
-	/** One step of a path: its group shows more (`PER_STEP`). */
-	readonly step?: boolean | undefined;
-	/** Why the search failed, said instead of "Nothing found". */
-	readonly error?: string | undefined;
-};
-
-/** How many items a group shows: a plain one, one answering a path's step. */
-type Limits = { readonly group: number; readonly step: number };
+/** What a source reported for a query, either kind's items made list items (`step`: a path's, its group longer). */
+type Reported = ListReport<Item>;
 
 /** The suggestions while `match` holds: its parts' groups, their sources rendered, the list from their reports. */
 function Matching(props: {
@@ -204,17 +203,33 @@ function Matching(props: {
 	const { match, parts, where, scopes, onClosed } = props;
 	const groups = useMemo(() => groupsOf(parts, types, text, scopes), [parts, types, text, scopes]);
 	const limits = narrow ? PHONE_LIMITS : DESKTOP_LIMITS;
-	const list = useSuggestionList(match, groups, limits);
+	// Every mention item reported while the trigger was typed, late answers too: a late answer still names what exists.
+	const [seen, see] = useReducer(
+		(before: Seen<MentionItem>, report: ListReport<Item>) => seenWith(before, report.items.filter(isMention)),
+		undefined,
+		noneSeen<MentionItem>,
+	);
+	const list = useReportedList(match, groups, limits, see);
+	const shown = useMemo<ShownList | undefined>(
+		() =>
+			list.shown === undefined
+				? undefined
+				: {
+						results: { match: list.shown.asked, items: list.shown.groups.flatMap((group) => group.items) },
+						lists: list.shown.groups,
+					},
+		[list.shown],
+	);
 	const { insert } = Composer.useActions<MessageChip>();
 	const { character, query } = match;
 	const { start, end } = match.range;
-	const spaced = namedAtSpace(list.seen, query);
+	const spaced = namedAtSpace(seen, query);
 	useEffect(() => {
 		if (spaced === undefined) return;
 		// The trigger, the text that names it and the space typed after them: the chip and the space, the caret after it.
 		insert([chipOf(spaced), " "], { at: { start, end }, reason: "imperative-action" });
 	}, [spaced, start, end, insert]);
-	const atSend = query === "" || query.endsWith(" ") ? undefined : namedBy(list.seen, query);
+	const atSend = query === "" || query.endsWith(" ") ? undefined : namedBy(seen, query);
 	const { named } = props;
 	// No cleanup: the match ends when the field loses its focus, also to a press on Send, which still sends it.
 	useLayoutEffect(() => {
@@ -232,82 +247,19 @@ function Matching(props: {
 					report={list.reporterOf(source)}
 				/>
 			))}
-			<SuggestionsPopup done={list.done} error={list.error} match={match} onClosed={onClosed} shown={list.shown} />
+			<SuggestionsPopup done={list.done} error={list.error} match={match} onClosed={onClosed} shown={shown} />
 		</>
 	);
 }
 
-const PHONE_LIMITS: Limits = { group: PER_GROUP.phone, step: PER_STEP.phone };
-const DESKTOP_LIMITS: Limits = { group: PER_GROUP.desktop, step: PER_STEP.desktop };
+const PHONE_LIMITS: ListLimits = { group: PER_GROUP.phone, step: PER_STEP.phone };
+const DESKTOP_LIMITS: ListLimits = { group: PER_GROUP.desktop, step: PER_STEP.desktop };
 
-/**
- * The list's state: each source's last report (by source key), the groups' order for a query, the list shown, and every
- * mention item reported while the trigger was typed (`seen`, late answers too).
- */
-type ListState = {
-	readonly reports: ReadonlyMap<string, Reported>;
-	readonly order: ListOrder;
-	readonly shown: ShownList | undefined;
-	readonly seen: Seen<MentionItem>;
+/** What the list shows: Elanor's results (the match the list answered, its items) and the groups. */
+type ShownList = {
+	readonly results: { readonly match: ComposerSuggestionMatch; readonly items: readonly Item[] };
+	readonly lists: readonly ShownGroup<Item, string>[];
 };
-
-/** The order groups first showed in for `query`, by group key. */
-type ListOrder = { readonly query: string; readonly keys: readonly string[] };
-
-/** What the list shows: Elanor's results and the groups. */
-type ShownList = ReturnType<typeof listOf>["shown"];
-
-const EMPTY_LIST: ListState = {
-	reports: new Map(),
-	order: { query: "", keys: [] },
-	shown: undefined,
-	seen: noneSeen(),
-};
-
-/**
- * The list of `groups`' sources' reports for `match`, `limit` per group: their sources, a reporter per source (the same
- * function for the same source), the list shown (the last one answered: stale until every source reported for the
- * current query) and whether every source is done with it.
- */
-function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Group[], limits: Limits) {
-	const sources = useMemo(() => groups.flatMap((group) => group.sources), [groups]);
-	// Declared here, it reads this render's query and sources (React runs a queued report with the latest reducer).
-	const [state, dispatch] = useReducer(
-		(before: ListState, { source, found }: { readonly source: Source; readonly found: Reported }): ListState => {
-			// A late answer still says what exists: it names items too.
-			const seen = seenWith(before.seen, found.items.filter(isMention));
-			// Obsolete: a late answer for an older query, or a source retired since (a reload's new one replaced it).
-			if (found.query !== match.query || !sources.includes(source))
-				return seen === before.seen ? before : { ...before, seen };
-			const reports = new Map(before.reports).set(source.key, found);
-			if (!sources.every((each) => reports.get(each.key)?.query === match.query))
-				return { ...before, reports, seen };
-			return { reports, seen, ...listOf(match, groups, reports, before.order, limits) };
-		},
-		EMPTY_LIST,
-	);
-	const [reporters] = useState(() => new WeakMap<Source, (found: Reported) => void>());
-	const reporterOf = useCallback(
-		(source: Source) => {
-			let reporter = reporters.get(source);
-			if (reporter === undefined) {
-				reporter = (found) => dispatch({ source, found });
-				reporters.set(source, reporter);
-			}
-			return reporter;
-		},
-		[reporters],
-	);
-	const done = sources.every((source) => {
-		const reported = state.reports.get(source.key);
-		return reported?.query === match.query && reported.done;
-	});
-	// A failed search's why, said when nothing is found.
-	const error = sources
-		.map((source) => state.reports.get(source.key))
-		.find((reported) => reported?.query === match.query && reported.error !== undefined)?.error;
-	return { sources, reporterOf, seen: state.seen, shown: state.shown, done, error };
-}
 
 /** A mention item of the list. */
 type MentionItem = Extract<Item, { readonly kind: "mention" }>;
@@ -399,56 +351,6 @@ const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 	);
 });
 
-/** A group as the list shows it: its heading and items. */
-type ShownGroup = { readonly key: string; readonly title: string; readonly items: readonly Item[] };
-
-/**
- * The list for `match` from `reports`: each group's items reported for its query, by rank, `limit` per group, and the
- * groups' order after it. The groups keep the order they first showed in for this query (`before`); a group with items
- * for the first time joins below them.
- */
-function listOf(
-	match: ComposerSuggestionMatch,
-	groups: readonly Group[],
-	reports: ReadonlyMap<string, Reported>,
-	before: ListOrder,
-	limits: Limits,
-) {
-	const keys = before.query === match.query ? [...before.keys] : [];
-	const lists = new Map<string, ShownGroup>();
-	for (const group of groups) {
-		const answered = group.sources.flatMap((source) => {
-			const reported = reports.get(source.key);
-			return reported?.query === match.query ? [reported] : [];
-		});
-		const limit = answered.some(({ step }) => step === true) ? limits.step : limits.group;
-		const items = onceEach(answered.flatMap((reported) => reported.items).sort(byRank)).slice(0, limit);
-		if (items.length === 0) continue;
-		lists.set(group.key, { key: group.key, title: group.title, items });
-		if (!keys.includes(group.key)) keys.push(group.key);
-	}
-	const shown = keys.flatMap((key) => {
-		const list = lists.get(key);
-		return list === undefined ? [] : [list];
-	});
-	return {
-		order: { query: match.query, keys },
-		shown: { results: { match, items: shown.flatMap((group) => group.items) }, lists: shown },
-	};
-}
-
-/** `items` with an item two places found kept once, the first (the best ranked: `items` come sorted). */
-function onceEach(items: readonly Item[]): Item[] {
-	const seen = new Set<string>();
-	const once: Item[] = [];
-	for (const item of items) {
-		if (seen.has(item.key)) continue;
-		seen.add(item.key);
-		once.push(item);
-	}
-	return once;
-}
-
 /**
  * The groups of `parts`: for a mentions entry, people and agents, things here (every opted-in kind's source in one
  * group) and each other type with a source its own, each mention source once per place in `scopes`; for a plain
@@ -470,7 +372,7 @@ function groupsOf(
 	for (const { value: part, plugin } of parts) {
 		const completes = part.completes;
 		if (completes.kind === "text") {
-			add(part.part, 2, text(completes.title), plugin, {
+			add(part.part, groupRank("own"), text(completes.title), plugin, {
 				kind: "text",
 				key: part.part,
 				Source: completes.source,
@@ -485,15 +387,13 @@ function groupsOf(
 			for (const [at, scope] of scopes.entries()) {
 				const key = `${entry.type.name} ${scopeKey(scope)}`;
 				const source: Source = { kind: "mention", key, entry, scope, base: at === 0 };
-				if (entry.group === "people") add("people", 0, title, owner, source);
-				else if (entry.group === "things") add("things", 1, title, owner, source);
-				else add(entry.type.name, 2, title, owner, source);
+				if (entry.group === "people") add("people", groupRank("people"), title, owner, source);
+				else if (entry.group === "things") add("things", groupRank("things"), title, owner, source);
+				else add(entry.type.name, groupRank("own"), title, owner, source);
 			}
 		}
 	}
-	return [...groups.values()].sort(
-		(a, b) => a.rank - b.rank || (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0),
-	);
+	return [...groups.values()].sort(groupOrder);
 }
 
 /** A place's part of a source's key: its workspace and location, as the composer tells places apart. */

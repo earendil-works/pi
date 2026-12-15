@@ -13,12 +13,14 @@ import {
 	homePath,
 	MakeElsewhere,
 	navigate,
+	pageHold,
 	pluginTitle,
 	Recommended,
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
 import { codingRoute, SETTINGS } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
+import { codingCommands, NewSessionHold } from "./commands.tsx";
 import { CodingApp, Project, ProjectView } from "./contract.ts";
 import {
 	CodingRailActions,
@@ -30,6 +32,7 @@ import {
 	StartComposer,
 } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { paneCommands } from "./pane-commands.tsx";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
@@ -87,5 +90,8 @@ export default defineFacet((host, self) => {
 			open: (place) => navigate(homePath(["~new", place], CodingApp)),
 		},
 	]);
+	codingCommands(self);
+	paneCommands(self);
+	pageHold(self, NewSessionHold);
 	self.contribute(Translations, messages.translations);
 });

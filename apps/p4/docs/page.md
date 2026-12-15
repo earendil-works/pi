@@ -11,6 +11,7 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
 | `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address, an arrival address resolved; links and moves to a target (`useLinks`) |
 | `src/api/v1/web/{held,held-store,access,action,read-tracker,page-slot,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds and the page's store of references, their snapshots (`read`, `can`, `plain`), actions on a hold (`useAction`), the read-but-never-used check, page slots, the address, the link base and the links' listener, sheets, history, menus, the phone form |
+| `src/api/v1/web/{commands,command-scope,scope-walk,command-hooks,key-bindings,key-dispatch,key-events,pending-key,overlay-wrappers}.ts` (base) | commands and their keys: declarations, scopes and handlers, the walk, the bindings, the one key dispatcher and its pending step, the popup wrappers ("Commands and keys" below) |
 
 - `/v1/web` is the author's index: all a plugin's pages need. `/v1/web/kit` beside it holds what only the things and
   chrome plugins use (the page host's parts, the view order, the faces' registries, the tokens' props types) and a
@@ -527,7 +528,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 ## The look: Elanor, tokens, Max's specs
 
 - Controls are Elanor's (`Button`, `IconButton`, `TextArea`, `Field`, `SideNavigation`, `Modal`, `Drawer`,
-  `EmptyState`, `Menu`), never hand-rolled.
+  `EmptyState`), never hand-rolled; menus and popovers are `/v1/web`'s wrappers of Elanor's (`Menu`, `ContextMenu`,
+  `Popover`: "Commands and keys").
 - The base's kit pieces (`/v1/web`, target §18) are the one look of their part; use them, never a copy: the settings
   rows (`RowList`, `ValueRow`, `PickRow`, `SwitchRow`, ...; a Settings part draws only these), a row's sheet
   (`RowSheet`), the one confirm (`ConfirmSheet`), a Settings screen's title (`SettingsPath`), the title row of a screen
@@ -554,6 +556,14 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   A control inside content that must not be copied turns selection off in its own module (the transcript's picture
   grid, a command's `$`). **New content text opts in in the change that adds it** (pinned by "selects what was said and
   answered…" in `plugins/transcript/test/transcript-view.test.ts`).
+- **Select all takes a pane's region** (`data-selectable`): Cmd+A (Ctrl+A) outside a field selects the focused pane's
+  selectable content alone, never the whole page, through the layout's Select all (`pi.layout.select-all`, target
+  §21). A view marks the element holding what Select all should take with `data-selectable` (the transcript's rows,
+  `list/virtual-list.tsx`, the rows drawn; a notebook's notes; a file viewer's text), the one region of its content a
+  person would copy whole, its selection opted in as above. Each pane handles the command in its own scope while it
+  holds a region (`SelectAllCommand`, `plugins/layout/pane-commands.tsx`), taking the region around the focus, else its
+  first (a pane's body takes the focus from a press on nothing focusable); in a pane without one, and in a field, the
+  key stays the browser's. A terminal's screen is no region: it selects as the terminal does.
 - Design desktop and phone before building; Max's specs are the target:
   [Message](https://radius.earendil.com/artifact/01m8eyjht2e1d8anth59tfaf6c),
   [Chip](https://radius.earendil.com/artifact/01m8965m20evav64f0kaxyznek),
@@ -641,7 +651,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   pixels from the content's top, as `scrollTop` counts), again as its layout changes, and drops it once
   `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
   Without an answer the chrome scrolls to the pixel position on the way, and a row not loaded leaves the list there.
-- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every dismissal
+- Sheets draw in `SheetFrame { title: string, onClose, children, size? }` (modal from 48rem, drawer below; `size:
+  "wide"` for an editor that needs the room: a modal up to 72rem wide and a fixed 85% of the window's height, the
+  commands plugin's keys editor); every dismissal
   calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
   (`plugins/things/sheet-frame.tsx`). A question before an act is the one confirm, `ConfirmSheet { title, text, act,
   danger?, onConfirm, onClose }`, rendered while it asks (it opens as it mounts, its own history entry; Cancel
@@ -717,7 +729,8 @@ const sheet = useSheet();
   connects again, so a replay keeps them open. An `open` an async continuation makes after its component went shows
   nothing (its `ended` runs).
 - From a sheet, navigate while it is open: the page takes the sheet's entry. From `ended` it goes back, then pushes.
-- A menu's root takes `usePopup()`, so it closes on Back and Forward.
+- A menu or a popover is `/v1/web`'s `Menu`, `ContextMenu` or `Popover` (Elanor's, its root taking `usePopup()`), so it
+  closes on Back and Forward and is an overlay the view under it gets no commands through ("Commands and keys").
 - A link to a target is `<a href={links.href(target, to?)}>` (`useLinks()`, "The address and links" below); a link to
   another address of the page's own (home, `/me`) is `<a href={href(path)}>` (`useLinkHref()`); either `href` on
   Elanor's link parts, and nothing else: no `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
@@ -794,6 +807,57 @@ const links = useLinks(); // one object while the drawing app, the link base and
   the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. Its `format` writes no segment `""`, `.` or `..`
   (no address carries one back: the address's formatters throw for it). A view hosting others passes `route.inner` on. A
   `PageView` replacement maps its page's piece changes with `usePageStep(page, current)` (`/v1/web/kit`).
+
+## Commands and keys
+
+A command is a named action Cmd+K and the keys editor list and a key, the menu or a button runs (target-api §21,
+"Commands and keys"). Declare it once, as a constant every importer names by its id, and register it from your web
+facet; implement it with `useCommand` in the view that knows its target:
+
+```tsx
+// contract.web.ts: the declaration (other plugins name it too)
+export const NewTerminal: Command = {
+	id: terminalsPlugin.id("new-terminal"),
+	title: messages.message("newTerminal"),
+	icon: TerminalIcon,
+	keys: ["mod+shift+t"],
+};
+// web.tsx, in the facet
+command(self, NewTerminal);
+// the session's view: the handler captures its session; nothing for a reader who can't
+const create = useAction(terminals);
+useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ at: workspace }, ctx)) : undefined);
+```
+
+- **The handler lives in the component that knows its target**, never in a plugin-level function: it captures its
+  objects and state, and its calls go through `useAction` as any. It runs only while that component is mounted on the
+  focus's path (a hidden tab's view keeps its handler but holds no focus), so a command of a view nobody shows does
+  nothing and the key goes on to the browser. A handler that asks first answers `{ page: <MovePage … /> }`: Cmd+K opens
+  on that page, which draws its choices with the commands plugin's `CommandGroup` and `CommandItem` (`/v1/web/commands`;
+  a choice's `onPick` answers as a handler does, another `{ page }` going deeper, Escape back up) and filters them by
+  `useCommandMenuQuery()`.
+- **A narrower part** (a list whose Backspace deletes the selected row) wraps itself in `<CommandScope>`; the base and
+  the built-ins draw every other scope (the page, the main area, each hosted view and pane, the sheets and popups, and
+  what a title bar item or a drawer portals out of its scope). A command taking args declares their schema (`args`,
+  required by the type); its keys hand them. A view whose content needs its Ctrl chords (a terminal, a code editor) is `<CommandScope keeps="ctrl">`, and
+  its own key handling asks `useCommandTakes()` before taking a key, leaving one a command takes alone.
+- **A field's own keys** (the composer's Send: its meaning depends on its state) are commands too, so the person can
+  change them; the field listens itself with `useKeyMatch(Send)` in its `onKeyDown` and calls `preventDefault()` on a
+  match: the dispatcher leaves a handled key alone.
+- **On a key you handle, `preventDefault()`, never `stopPropagation()`:** a stopped press never reaches the window, so
+  no command runs for it (Cmd+K with the focus on your control). Where a parent widget would take a key from your
+  element too, stop only the plain keys it takes, never a chord (`plugins/files/files-tree.tsx`, the folder menu's
+  trigger). The one exception: a field recording a key (`plugins/commands/key-recorder.tsx`) stops every press it
+  records, chords included, in its capture phase: the press is the new key's text, never a command's.
+- **A command's keys on a button:** `useCommandKeys(Command)` ("⇧⌘T"), `null` for none.
+- **Menus and popovers** are `/v1/web`'s `Menu`, `ContextMenu` and `Popover`, never Elanor's own: their root takes
+  `usePopup` (closed on Back) and their popup is a modal scope, so a key pressed inside goes to the page-level commands
+  and never to the view under it. To open and close one yourself, pass your `usePopup()` answer as the root's `popup`
+  (no `open` or `onOpenChange` beside it). A sheet's `SheetFrame` and the small sheets are modal scopes already.
+- **No `keydown` listener on `window` or `document`:** the base's dispatcher is the one. A gesture's own key on an element
+  it holds (Escape during a drag) stays the element's.
+- An app keeping the reader in (`frame: "app"` without `useChrome(true)`) gets no page-level commands: the chrome's frame
+  calls `usePageCommands(false)` for it.
 
 ## Browser tests
 
@@ -948,15 +1012,26 @@ page twice.
 <a href={href(path)}> // right
 ```
 
-**A menu that survives Back.**
+**A menu that survives Back, or lets keys through to the view under it.**
 
 ```tsx
-<Menu.Root> // wrong
-<Menu.Root {...usePopup()}> // right
+import { Menu } from "@earendil-works/elanor-react"; // wrong: Elanor's own
+<Menu.Root>
+import { Menu } from "@earendil-works/p4/v1/web"; // right: its root takes `usePopup`, its popup is a modal scope
+<Menu.Root>
 ```
 
 **An answer or a context value made afresh in render**, then reflected up: renders without end (the wrong and right
 code: "Identity").
+
+**A command handler's answer:** a handler answers nothing, a promise, or `{ page }`; an arrow returning another value
+is ignored (TypeScript lets a `() => void` handler return anything, so the base takes only an object holding a `page`
+as a page).
+
+```tsx
+useCommand(Pin, () => slot.set(true)); // answers `true`: ignored, as nothing
+useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); // the menu opens on this page
+```
 
 **A focus thief.**
 
@@ -980,7 +1055,9 @@ code: "Identity").
 | Whole and paged list hooks | `src/things/lists-page.ts` (`useThings`, `useWhole`; `usePicker`, `usePagedHold`) |
 | What still draws while the next address loads: one pure rule the frame follows (for its bar and the page it gives `PageView`) and the view host's binding, the very page back where nothing changed | `src/things/page-view.ts` (`drawnPage`, `useDrawnPage`) |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx` (`PhoneCorner`), `plugins/chrome/page-sheets.tsx` (`AppsSheet`), `plugins/things/sheet-frame.tsx` (`FramedSheet`) |
-| `usePopup` on a menu | `plugins/chrome/account-menu.tsx` (`AccountPopup`), `plugins/things/rows.tsx` (`PickMenuRow`) |
+| A popover from `/v1/web`'s wrapper, its open state the caller's (`popup`) | `plugins/things/picker-shell.tsx` (`PickerShell`) |
+| A menu from `/v1/web`'s wrapper on the caller's `usePopup`; a context menu noting its change in the same event (a copy of the answer, its link kept) | `plugins/chrome/account-menu.tsx` (`AccountPopup`), `plugins/transcript/send-menu.tsx` |
+| A sheet's frame as a modal command scope on its popup's element | `plugins/things/sheet-frame.tsx` (`FramedSheet`: `useOverlayCommandScope`) |
 | A link: each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `usePageStep`) |
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`), `src/api/v1/web/component-tokens.ts` (`defineComponent`), `plugins/chrome/contract.web.ts` |

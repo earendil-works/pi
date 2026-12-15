@@ -13,6 +13,8 @@
 // query container of the view in it (a view's `@container` rule follows its pane, in both forms). A tab's icon, its
 // close menu and a middle press, and the band's ⋯ closing through the host: `pane-layout.stand-ins.test.tsx`
 // (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The pane commands' keys: behind `mod+;` an arrow focuses the pane beside, the DOM's focus following; Select all
+// (`mod+a`) selects the focused pane's region alone.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -239,6 +241,46 @@ describe("a group's band", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-items] [data-pane-body][data-pane='p2']");
 			await focused("p2");
 			await moved(["replaceState", "traverseTo"], "a press onto the entry below's address");
+		});
+	});
+});
+
+/** Presses `key` (its DevTools description) with `modifiers` (Alt 1, Ctrl 2, Meta 4, Shift 8). */
+async function press(
+	page: OpenedPage,
+	key: { readonly key: string; readonly code: string; readonly keyCode: number },
+	modifiers = 0,
+): Promise<void> {
+	const event = { key: key.key, code: key.code, windowsVirtualKeyCode: key.keyCode, modifiers };
+	await page.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event });
+	await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+}
+
+/** `mod` as the page reads it: Meta on a Mac (where headless Chromium may say it runs), Ctrl elsewhere. */
+async function modOf(page: OpenedPage): Promise<number> {
+	return (await page.browser.evaluate<boolean>("/Mac|iPhone|iPad/.test(navigator.platform)")) ? 4 : 2;
+}
+
+const SEMICOLON = { key: ";", code: "Semicolon", keyCode: 186 };
+const RIGHT = { key: "ArrowRight", code: "ArrowRight", keyCode: 39 };
+const KEY_A = { key: "a", code: "KeyA", keyCode: 65 };
+
+describe("the pane commands' keys", { skip: BROWSER_SKIP }, () => {
+	it("focus the pane to the right behind mod+;, and Select all takes the focused pane's region alone", async () => {
+		await nested(async (page) => {
+			await splitOff(page);
+			const mod = await modOf(page);
+			// A press on p1's text focuses its body: the keys act on that pane.
+			await page.browser.click("[data-items] [data-item='p1']");
+			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p1"`);
+			await page.browser.wait(`document.activeElement?.closest("[data-pane-body]")?.dataset.pane === "p1"`);
+			await press(page, SEMICOLON, mod);
+			await press(page, RIGHT);
+			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p2"`);
+			await page.browser.wait(`document.activeElement?.closest("[data-pane-body]")?.dataset.pane === "p2"`);
+			await press(page, KEY_A, mod);
+			await page.browser.wait(`getSelection().toString().trim() === "text of p2"`);
+			assert.deepEqual(page.browser.errors, []);
 		});
 	});
 });

@@ -481,7 +481,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				onScroll={onScroll}
 				style={byHand ? { overflowAnchor: "none" } : undefined}
 			>
-				<div ref={content} className={`${styles.content} ${column.column}`}>
+				{/* Select all's region (`data-selectable`): the rows drawn, the list being virtual. */}
+				<div ref={content} className={`${styles.content} ${column.column}`} data-selectable="">
 					<div className={styles.spacer} style={{ height: layout.offset(first) }} data-transcript-spacer="top" />
 					{rows.slice(first, end).map((row) => (
 						<div

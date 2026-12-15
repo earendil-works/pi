@@ -9,6 +9,8 @@ export const messages = filesPlugin.messages({
 		title: "Files",
 		/** The File pane's name: one file shown by its viewers. */
 		fileTitle: "File",
+		/** Browse files, the command (`files-commands.tsx`). */
+		browseFiles: "Browse files",
 		/** The File pane without a file (an address naming none). */
 		noFile: "No file is open.",
 		/** The File pane at a folder (a folder's mention), and how it opens it in the Files pane. */

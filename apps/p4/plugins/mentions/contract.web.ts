@@ -1,5 +1,6 @@
 // The mentions plugin's web contract (`@earendil-works/p4/v1/web/mentions`): how the page finds, shows, opens mentions.
-// A `Source` is a component rendered while a query is typed: it reports what it found per query, never returns it.
+// A `Source` is a component rendered while a query is typed: it reports what it found per query, never returns it; the
+// list of their reports as the composer's `@` and the command menu's Go to show it (`useReportedList`).
 
 import {
 	arr,
@@ -37,6 +38,18 @@ export {
 } from "./mention-drag.ts";
 export { useMentionSearch } from "./mention-search.ts";
 export { byRank } from "./rank.ts";
+export {
+	groupOrder,
+	groupRank,
+	type ListGroup,
+	type ListItem,
+	type ListLimits,
+	type ListReport,
+	type ReportedList,
+	type ShownGroup,
+	type ShownList,
+	useReportedList,
+} from "./reported-list.ts";
 export { type ThingMentionPage, thingMention } from "./things-web.ts";
 
 /** A type's page side: how `@` and cmd+K find it, how a mention of it looks, where a click on one goes. */

@@ -299,8 +299,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "on a touch screen Enter adds a line",
 		file: `${T}/composer.tsx`,
-		find: 'submitShortcut={props.touch ? "mod-enter" : "enter"}',
-		replace: 'submitShortcut="enter"',
+		find: "if (queue || (!touch && isSend(native))) {",
+		replace: "if (queue || isSend(native)) {",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "Enter sent nothing on a phone",
 	},
@@ -464,11 +464,11 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the read mark at 1000000",
 	},
 	{
-		// The view's host keys it by its target: the session view keeps no key of its own.
+		// The view's host keys its command scope, and so the view, by its target: the session view keeps no key of its own.
 		rule: "the session view starts over with the workspace",
 		file: "plugins/things/hosted-view.tsx",
-		find: "return <shown.entry.component key={key} workspace={target.workspace} route={route} />;",
-		replace: "return <shown.entry.component workspace={target.workspace} route={route} />;",
+		find: `<NamedCommandScope key={key} name={\`view \${shown.entry.id}\`}>`,
+		replace: `<NamedCommandScope name={\`view \${shown.entry.id}\`}>`,
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "A's refusal shows on B",
 	},

@@ -2,11 +2,12 @@
 // The frame mounts the menu or the phone's sheet by the viewport, so the sheet's history entry goes with the phone's
 // button when the viewport widens (no sheet stays open unseen).
 
-import { IconButton, Menu } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
 	Apps,
 	CheckIcon,
 	homePath,
+	Menu,
 	MenuIcon,
 	PiMark,
 	useAction,
@@ -57,7 +58,7 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const drawing = page.kind === "app" ? page.app.id : undefined;
 	return (
 		<div className={styles.corner}>
-			<Menu.Root {...popup}>
+			<Menu.Root popup={popup}>
 				<Menu.Trigger
 					data-corner-button="desktop"
 					render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}

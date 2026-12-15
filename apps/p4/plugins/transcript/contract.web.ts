@@ -71,6 +71,16 @@ export type SessionComposerProps = {
 	readonly ref?: Ref<SessionComposerHandle> | undefined;
 };
 
+/** What `SessionCommands` takes: the session, and the conversation the view is bound to. */
+export type SessionCommandsProps = { readonly session: SessionId; readonly conversation: ConversationKey };
+
+/**
+ * The command menu's commands of a session view's side entries (`sidePart`'s `commands`: Browse files, Open terminal,
+ * New terminal), for a host with a side area: placed inside its `SessionSideProvider`, their handlers sit in the host's
+ * command scope and act on its area. Draws nothing; nothing outside an area (`useSessionSide()` none).
+ */
+export const SessionCommands = transcriptWeb.component<SessionCommandsProps>("session-commands");
+
 /** What a placing view can do with the session's composer it placed: the field's handle, and its model picker. */
 export type SessionComposerHandle = ComposerHandle & {
 	/** Opens the footer's model list, as a press of its trigger does; nothing while the reader can't change it. */
@@ -591,7 +601,26 @@ export type SessionPart =
 			readonly tabs: SideTabs;
 			/** The title of the entry's tab at `piece`: its own (an open file's name), `undefined` for the entry's `title`. */
 			readonly tabTitle: (piece: readonly string[]) => string | undefined;
+			/** The entry's command menu handlers, which a host with a side area mounts (`SessionCommands`). */
+			readonly commands?: ComponentType<SideCommandsHostProps> | undefined;
 	  };
+
+/**
+ * What a side entry's commands get (`sidePart`'s `commands`): the session, the conversation the view is bound to, and
+ * `open`, which opens the entry in that view's area at `value` (none: where it was, else its start).
+ */
+export type SideCommandsProps<V> = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly open: (value?: V, options?: SideOpenOptions) => void;
+};
+
+/** What a host renders a side entry's commands with: as `SideCommandsProps`, the area's opener in place of `open`. */
+type SideCommandsHostProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly side: SessionSide;
+};
 
 /**
  * How many tabs a side entry has: `one`, its piece moving inside it (the Files pane at its folder), or `each`, a tab per
@@ -627,6 +656,11 @@ type SideEntry<V> = {
 	readonly opens?: SideOpens;
 	readonly tabs?: SideTabs;
 	readonly tabTitle?: (value: V) => string | undefined;
+	/**
+	 * Its command menu handlers (Browse files, Open terminal), mounted while a view with a side area shows the session
+	 * (`SessionCommands`): a component drawing nothing, calling `useCommand`.
+	 */
+	readonly commands?: ComponentType<SideCommandsProps<V>>;
 };
 
 /**
@@ -636,7 +670,7 @@ type SideEntry<V> = {
 export function sidePart<V>(entry: SideEntry<V> & { readonly route: RouteShape<V> }): SessionPart;
 export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
 export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<V> }): SessionPart {
-	const { component: Entry, route: shape } = entry;
+	const { component: Entry, route: shape, commands: Commands, token } = entry;
 	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function; an entry has no
 	// shape only where `V` is `undefined` (the overloads).
 	const Hosted = ({ session, conversation, piece, onPiece }: SideHostProps) =>
@@ -645,6 +679,16 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 			conversation,
 			route: useHostedRoute(shape, piece, onPiece) as ViewRoute<V>,
 		});
+	// Its commands open it through the area's opener, typed by this entry's own token.
+	const HostedCommands =
+		Commands === undefined
+			? undefined
+			: ({ session, conversation, side }: SideCommandsHostProps) =>
+					createElement(Commands, {
+						session,
+						conversation,
+						open: (value?: V, options?: SideOpenOptions) => side.open(token, value, options),
+					});
 	return {
 		slot: "side",
 		part: entry.token.part,
@@ -662,6 +706,7 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 			const parsed = shape.parse(piece);
 			return parsed === undefined ? undefined : title(parsed.value);
 		},
+		commands: HostedCommands,
 	};
 }
 

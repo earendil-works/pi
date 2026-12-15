@@ -2,6 +2,8 @@
 // The page host is asked once (`usePageView`), so the frame knows the view's area before the view renders. The view
 // keeps one place in the tree whatever the frame shows around it, so it keeps its state. When an app's own view fails,
 // the chrome puts its own items back, the account among them, so the way Home stays with the app's controls gone.
+// The command menu's button is among the chrome's end items on a desktop (`TopBarActions`); on a phone, where those
+// leave the title only its least room, it is the frame's first item in the bar, folding into ⋯ after every screen's.
 // A page no app draws gets its title (`TargetTitle`, shown in the bar) and view in one `ThingTitleScope`, so a thing's
 // Settings face's Rename row starts the title's edit. The page's holds (`pageHold`) render here, outside every view,
 // for the page's life.
@@ -12,14 +14,24 @@ import {
 	PageView,
 	useMessages,
 	useNarrowViewport,
+	usePageCommands,
 	usePageView,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { PageHolds, type PageShown, useDrawnPage, useRoute } from "@earendil-works/p4/v1/web/kit";
+import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
+import {
+	CommandScopeProvider,
+	PageHolds,
+	type PageShown,
+	useDrawnPage,
+	useMainCommandScope,
+	useRoute,
+} from "@earendil-works/p4/v1/web/kit";
 import { ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppSwitcherPart } from "./app-switcher.tsx";
 import { ChromeChoice } from "./chrome-choice.ts";
+import { PageCommands } from "./commands.tsx";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import { useEntryScroll } from "./entry-scroll.ts";
 import styles from "./frame.module.css";
@@ -31,6 +43,7 @@ import { usePluginsChip } from "./plugins-chip.tsx";
 import { OwnBar, ShownPage } from "./shown-page.ts";
 import { TargetTitle } from "./target-title.tsx";
 import { TitleBar, TitleBarProvider } from "./title-bar.tsx";
+import { TitleBarItemPart } from "./title-bar-items.tsx";
 import { TopBarActions } from "./top-bar.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
@@ -73,8 +86,25 @@ function Chrome() {
 	// sheet) stays.
 	const [decided, setDecided] = useState(false);
 	if (!decided && page.kind !== "loading") setDecided(true);
-	const bare =
-		(page.kind === "loading" && !decided) || (page.kind === "app" && page.app.frame === "app" && said !== true);
+	const keptIn = page.kind === "app" && page.app.frame === "app" && said !== true;
+	const bare = (page.kind === "loading" && !decided) || keptIn;
+	// An app keeping the reader in (no chrome) gets no page-level commands either: no Cmd+K, no text size.
+	usePageCommands(!keptIn);
+	// The main area is the main command scope, on its own element: where a press starts with nothing focused (or with
+	// the focus on the main area, which takes it where the page arrives with none), whatever it shows.
+	const mainScope = useMainCommandScope();
+	// A ref callback answering a cleanup is never called with `null`: the cleanup lets the element go.
+	const mainRef = useCallback(
+		(element: HTMLElement | null) => {
+			main.current = element;
+			const unmark = mainScope.ref(element);
+			return () => {
+				if (main.current === element) main.current = null;
+				unmark?.();
+			};
+		},
+		[mainScope],
+	);
 	const whole = (page.kind === "target" && page.area === "page") || bare;
 	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
 	// Whether the page's view failed (`ViewBoundary`): an app that places the chrome's items itself placed them in that
@@ -93,6 +123,8 @@ function Chrome() {
 			};
 	return (
 		<ShownPage.Provider value={page}>
+			{/* Outside the main area: the page-level commands that read the shown page (Switch app). */}
+			<PageCommands page={page} />
 			<Layout.Root
 				className={styles.frame}
 				data-area={whole ? "page" : "main"}
@@ -100,22 +132,31 @@ function Chrome() {
 				data-frame={page.kind}
 			>
 				{whole ? null : <TitleBar chrome={items} form={narrow ? "phone" : "desktop"} />}
-				<Layout.Main className={styles.main} ref={main}>
-					<ChromeChoice.Provider value={setSaid}>
-						<OwnBar.Provider value={own ? ownBar : undefined}>
-							<TitleScope>
-								{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
-								<ViewBoundary
-									code={[route, codeOf(page), components]}
-									details={t("details")}
-									onFailed={setFailed}
-									title={t("stopped")}
-								>
-									<Shown current={page === next} page={page} />
-								</ViewBoundary>
-							</TitleScope>
-						</OwnBar.Provider>
-					</ChromeChoice.Provider>
+				<Layout.Main className={styles.main} ref={mainRef}>
+					<CommandScopeProvider scope={mainScope}>
+						<ChromeChoice.Provider value={setSaid}>
+							<OwnBar.Provider value={own ? ownBar : undefined}>
+								{/* A phone's end items have no room left beside the title: there the command menu's button is the
+								frame's first item, before the screen's, so it folds into ⋯ last. */}
+								{narrow && !own ? (
+									<TitleBarItemPart>
+										<CommandMenuButton />
+									</TitleBarItemPart>
+								) : null}
+								<TitleScope>
+									{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
+									<ViewBoundary
+										code={[route, codeOf(page), components]}
+										details={t("details")}
+										onFailed={setFailed}
+										title={t("stopped")}
+									>
+										<Shown current={page === next} page={page} />
+									</ViewBoundary>
+								</TitleScope>
+							</OwnBar.Provider>
+						</ChromeChoice.Provider>
+					</CommandScopeProvider>
 				</Layout.Main>
 				{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
 			</Layout.Root>

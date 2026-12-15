@@ -20,6 +20,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
+import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
 import { FocusHeader } from "./focus-header.tsx";
 import { RailRootProvider, StartPlaceProvider, useRailModel } from "./rail-data.tsx";
@@ -96,6 +97,7 @@ function Frame({
 				<StartOpener.Provider value={openStart}>
 					<StartPlaceProvider value={setStartPlace}>
 						<AppFrame foot={foot} rail={rail}>
+							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
 							{children}
 						</AppFrame>
 					</StartPlaceProvider>

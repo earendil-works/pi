@@ -9,9 +9,12 @@ import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
 import { MenuIcon, useMessages, useNarrowViewport, usePageSlot, useSheet } from "@earendil-works/p4/v1/web";
 import { AppSwitcher, ChromeMenu, type ChromeVariant, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
+import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
+import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { SidebarCommands } from "./pane-commands.tsx";
 import { useRailSwipe } from "./rail-swipe.ts";
 import { useRailWidth } from "./rail-width.ts";
 import { codingWeb } from "./web-plugin.ts";
@@ -46,7 +49,8 @@ export function AppFrame({
 	useEffect(() => {
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
-	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: () => sheet.open("rail") });
+	const openDrawer = useCallback(() => sheet.open("rail"), [sheet]);
+	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: openDrawer });
 	// Opening the drawer (☰ or a swipe) takes the focus from the main area: a field there keeping it (the
 	// composer) leaves a phone's text caret handle floating over the drawer. Closing it gives the focus nothing back.
 	const opening = drawerOpen || swipe.swiping;
@@ -59,6 +63,13 @@ export function AppFrame({
 	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
 		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
+			<SidebarCommands
+				collapsed={collapsed}
+				drawerOpen={drawerOpen}
+				narrow={narrow}
+				openDrawer={openDrawer}
+				setCollapsed={setCollapsed}
+			/>
 			{narrow ? null : (
 				<DesktopSidebar
 					collapsed={collapsed}
@@ -103,12 +114,18 @@ export function AppFrame({
 								initialFocus={swipe.swiping ? false : undefined}
 								ref={swipe.popup}
 							>
-								<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
-								<div className={styles.railHead} data-coding-rail-head="">
-									<AppSwitcher />
-								</div>
-								<div className={styles.railScroll}>{rail}</div>
-								{foot("default", sheet.close)}
+								{/* Marked with the frame's command scope: the rail it shows is the app's (target §21). */}
+								<CommandScopeMark>
+									<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
+									<div className={styles.railHead} data-coding-rail-head="">
+										<AppSwitcher />
+										<span className={styles.railSearch}>
+											<CommandMenuButton onPress={sheet.close} />
+										</span>
+									</div>
+									<div className={styles.railScroll}>{rail}</div>
+									{foot("default", sheet.close)}
+								</CommandScopeMark>
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>

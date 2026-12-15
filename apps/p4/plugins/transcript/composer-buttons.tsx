@@ -3,10 +3,17 @@
 // caret stays where it was (`keepFocus` around each entry, `keepFocusOnControls` around the composer's notices, whose
 // words still select; the field's own controls have Elanor's): the More menu takes no focus either.
 
-import { Composer, IconButton, Popover } from "@earendil-works/elanor-react";
+import { Composer, IconButton } from "@earendil-works/elanor-react";
 import type { TableItem } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { MoreHorizIcon, useMessages, useNarrowViewport, usePopup, useRegistry } from "@earendil-works/p4/v1/web";
+import {
+	MoreHorizIcon,
+	Popover,
+	useMessages,
+	useNarrowViewport,
+	usePopup,
+	useRegistry,
+} from "@earendil-works/p4/v1/web";
 import { type MouseEvent, useMemo } from "react";
 import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
@@ -94,7 +101,7 @@ function MoreButtons(props: { readonly buttons: readonly ButtonPart[]; readonly 
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	return (
-		<Popover.Root {...popup}>
+		<Popover.Root popup={popup}>
 			<Popover.Trigger data-composer-more="" render={<IconButton aria-label={t("more")} hierarchy="tertiary" />}>
 				<MoreHorizIcon />
 			</Popover.Trigger>

@@ -9,6 +9,7 @@ export const catalog = {
 	messages: {
 		title: "Dateien",
 		fileTitle: "Datei",
+		browseFiles: "Dateien durchsuchen",
 		noFile: "Keine Datei geöffnet.",
 		isFolder: "Dies ist ein Ordner.",
 		openFolder: "In Dateien öffnen",

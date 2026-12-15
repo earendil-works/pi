@@ -1,0 +1,129 @@
+// The coding app's command menu commands (target §21, "Commands and keys"; §20), but the sidebar's and the side panel's
+// (`pane-commands.tsx`). The app's frame handles New session, Settings and Restore project… for the place it shows
+// (`AppCommands`, in the main area's scope, so a focus anywhere in the app reaches them). New session: the app's start
+// screen with its Where preset to the place shown (the rail's focus; in a session, the place it is in; with nothing
+// focused, the rail's root), as the app's own "new session" opens it (the piece `~new/<place>`); a place that makes
+// none for the reader says so under Where. Outside the app the page hold (`NewSessionHold`) handles it at the page
+// level: the app's start at home, whose Where is Global. Settings: the shown place's or thing's Settings face in the
+// app (`~settings`), as the rail's ⚙ opens it. Restore project…: the archived projects below Global (the sessions
+// plugin's page over a place, `PlacePage`). A project's screen handles Rename project…, Archive project and Delete
+// project… for its project (`ProjectCommands`, in its view's scope), each the sessions plugin's page over a place,
+// only where the reader may (`usePlaceActs`: Rename, the parent's Move), and the commands on its session defaults
+// (`PlaceDefaultsCommands`). The rail orders projects by name, with no order of the person's: no Move up or Move down.
+// No default keys: Cmd+N and Cmd+, are the browser's own.
+
+import type { FacetSelf, PathRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import {
+	AddIcon,
+	ArchiveIcon,
+	type Command,
+	command,
+	DeleteIcon,
+	EditIcon,
+	homePath,
+	navigate,
+	SettingsIcon,
+	type Target,
+	UnarchiveIcon,
+	useCommand,
+	type ViewRoute,
+} from "@earendil-works/p4/v1/web";
+import { PlaceDefaultsCommands, PlacePage, usePlaceActs } from "@earendil-works/p4/v1/web/sessions";
+import { type CodingRoute, SETTINGS } from "./app-route.ts";
+import { Project } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { CodingApp, codingPlugin } from "./plugin.ts";
+
+/** New session: the app's start screen at the place shown. */
+export const NewSession: Command = {
+	id: codingPlugin.id("new-session"),
+	title: messages.message("newSession"),
+	icon: AddIcon,
+};
+
+/** Settings: the shown place's or thing's Settings face. */
+export const OpenPlaceSettings: Command = {
+	id: codingPlugin.id("settings"),
+	title: messages.message("openSettings"),
+	icon: SettingsIcon,
+};
+
+/** Rename project…: a page whose query is the new name. */
+export const RenameProject: Command = {
+	id: codingPlugin.id("rename-project"),
+	title: messages.message("renameProject"),
+	icon: EditIcon,
+};
+
+/** Archive project: a page of its one choice. */
+export const ArchiveProject: Command = {
+	id: codingPlugin.id("archive-project"),
+	title: messages.message("archiveProject"),
+	icon: ArchiveIcon,
+};
+
+/** Delete project…: a page of its one choice, then the confirm. */
+export const DeleteProject: Command = {
+	id: codingPlugin.id("delete-project"),
+	title: messages.message("deleteProject"),
+	icon: DeleteIcon,
+};
+
+/** Restore project…: a page of the archived projects below Global. */
+export const RestoreProject: Command = {
+	id: codingPlugin.id("restore-project"),
+	title: messages.message("restoreProject"),
+	icon: UnarchiveIcon,
+};
+
+/** Declares the coding app's commands (see the file's head) from its web facet. */
+export function codingCommands(self: FacetSelf): void {
+	for (const each of [NewSession, OpenPlaceSettings, RenameProject, ArchiveProject, DeleteProject, RestoreProject])
+		command(self, each);
+}
+
+/** The app frame's handlers for the place it shows (see the file's head). */
+export function AppCommands({
+	railRoot,
+	path,
+	focus,
+	route,
+}: {
+	readonly railRoot: WorkspaceId;
+	readonly path: readonly PathRow[];
+	readonly focus: Target | null;
+	readonly route: ViewRoute<CodingRoute>;
+}) {
+	// The place a new session is made in: the nearest row of the path that is no session, else the rail's root.
+	const place = path.findLast((row) => row.kind !== SessionWorkspace.name)?.workspace ?? railRoot;
+	const settled = focus === null || focus.kind === "workspace" || focus.kind === "thing";
+	useCommand(NewSession, () => route.go({ kind: "start", place }));
+	useCommand(OpenPlaceSettings, settled ? () => route.go(SETTINGS) : undefined);
+	useCommand(RestoreProject, () => ({ page: <PlacePage action="restore" kind={Project.name} /> }));
+	return null;
+}
+
+/** The page hold: New session outside the app, the app's start at home. */
+export function NewSessionHold() {
+	useCommand(NewSession, () => navigate(homePath([], CodingApp)));
+	return null;
+}
+
+/** A project screen's handlers for its project (see the file's head). */
+export function ProjectCommands({ project }: { readonly project: WorkspaceId }) {
+	const acts = usePlaceActs(project);
+	useCommand(
+		RenameProject,
+		acts?.rename ? () => ({ page: <PlacePage action="rename" place={acts.workspace} /> }) : undefined,
+	);
+	useCommand(
+		ArchiveProject,
+		acts?.move ? () => ({ page: <PlacePage action="archive" place={acts.workspace} /> }) : undefined,
+	);
+	useCommand(
+		DeleteProject,
+		acts?.move ? () => ({ page: <PlacePage action="delete" place={acts.workspace} /> }) : undefined,
+	);
+	return <PlaceDefaultsCommands place={project} />;
+}

@@ -17,9 +17,10 @@ import {
 import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { useAction, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useAction, useKeyMatch, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
+	type KeyboardEvent,
 	memo,
 	type ReactNode,
 	type RefObject,
@@ -51,6 +52,7 @@ import {
 } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
+import { Queue, Send, Stop } from "./composer-keys.ts";
 import {
 	type Attach,
 	type AttachReport,
@@ -119,7 +121,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		(value: Message, details: ComposerSubmitDetails) => {
 			const at = named.current;
 			named.current = undefined;
-			const whenBusy = picked.current ?? whenBusyOf(details.event);
+			// Elanor sends on no key of its own (`onPromptKey`): a press of Send and a form's submit steer.
+			const whenBusy = picked.current ?? "steer";
 			const message = (at === undefined ? undefined : withChipAt(value, at.at, at.chip)) ?? value;
 			// Enter submits even when the send button is disabled: drop an empty message here. A file is something sent,
 			// whatever its name (its chip reads as its name until it lands).
@@ -183,6 +186,26 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			picked.current = undefined;
 		}
 	}, []);
+	const isSend = useKeyMatch(Send);
+	const isQueue = useKeyMatch(Queue);
+	// The field's own keys, the person's to change: Queue queues, Send steers (not on a touch screen, where Enter adds a
+	// line and only the send button sends). Elanor's own key (`submitShortcut`, mod+Enter) is held back when it is
+	// neither, so only the person's keys send; any other key goes on to Elanor's editor (a line, a chip's Backspace).
+	const onPromptKey = useCallback(
+		(event: KeyboardEvent<HTMLDivElement>) => {
+			const native = event.nativeEvent;
+			// An input method's keys are its own, and an open list at the caret takes Enter first.
+			if (native.isComposing || event.defaultPrevented || event.currentTarget.hasAttribute("data-popup-open"))
+				return;
+			const queue = isQueue(native);
+			if (queue || (!touch && isSend(native))) {
+				event.preventDefault();
+				sendAs(queue ? "followUp" : "steer");
+			} else if (native.key === "Enter" && !native.shiftKey && (native.metaKey || native.ctrlKey))
+				event.preventDefault();
+		},
+		[isSend, isQueue, touch, sendAs],
+	);
 	// Not on a touch screen: the focus would raise the keyboard unasked.
 	const focusText = useCallback(() => {
 		if (!touch) actions.current?.focus({ at: "caret" });
@@ -261,7 +284,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const field = useMemo(
 		() => (
 			<Composer.InputGroup data-composer-field="">
-				<Composer.Prompt aria-label={t("message")} data-message="" placeholder={placeholder ?? t("placeholder")} />
+				<Composer.Prompt
+					aria-label={t("message")}
+					data-message=""
+					onKeyDown={onPromptKey}
+					placeholder={placeholder ?? t("placeholder")}
+				/>
 				<Composer.Controls className={styles.controls}>
 					{attachable ? (
 						<Composer.Attach
@@ -276,7 +304,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop, where, controls, placeholder, attachable, menu],
+		[t, stoppable, stop, where, controls, placeholder, attachable, menu, onPromptKey],
 	);
 	// The completions look in the composer's place and in the places the draft's chips add.
 	const { location } = props;
@@ -429,8 +457,9 @@ const DraftRoot = memo(function DraftRoot(props: {
 					onSubmit={props.onSubmit}
 					onValueChange={store.edit}
 					renderChip={renderChip}
-					// On a touch screen Enter adds a line; only the send button sends.
-					submitShortcut={props.touch ? "mod-enter" : "enter"}
+					// Elanor's own key, which the field holds back unless it is Send or Queue (`onPromptKey`): Enter adds a line
+					// unless the person's Send is Enter.
+					submitShortcut="mod-enter"
 					toText={toText}
 					value={value}
 				>
@@ -457,6 +486,7 @@ function StoppingPanel({
 	readonly children: ReactNode;
 }) {
 	const { empty } = Composer.useStatus();
+	const isStop = useKeyMatch(Stop);
 	return (
 		<Composer.Panel
 			className={styles.panel}
@@ -466,7 +496,7 @@ function StoppingPanel({
 				if (!event.currentTarget.contains(event.relatedTarget)) onFocus();
 			}}
 			onKeyDown={(event) => {
-				if (event.key !== "Escape" || event.nativeEvent.isComposing || event.defaultPrevented) return;
+				if (!isStop(event.nativeEvent) || event.nativeEvent.isComposing || event.defaultPrevented) return;
 				if (stop === undefined || !empty) return;
 				event.preventDefault();
 				stop();
@@ -497,11 +527,6 @@ function SendOrStop({
 	) : (
 		<SendMenu disabled={empty} key="send" sendAs={sendAs} />
 	);
-}
-
-/** How a send by `event` goes: Alt+Enter queues it as a follow-up; Enter, a press of Send and a form's submit steer. */
-function whenBusyOf(event: Event | undefined): WhenBusy {
-	return event instanceof KeyboardEvent && event.altKey ? "followUp" : "steer";
 }
 
 /** The notices above the field for draft `store`: the draft not saved (a state, no ×), the last failure. */

@@ -24,6 +24,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
+	command,
 	type Held,
 	PageConnection,
 	SettingsIcon,
@@ -44,7 +45,7 @@ import {
 import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BellKind, messages, PARTIAL } from "./contract.ts";
-import { FreshProbe, IdentityProbe, LoopsProbe } from "./identity.tsx";
+import { FreshProbe, IdentityProbe, LoopsProbe, Ring } from "./identity.tsx";
 import { hooksProbePlugin } from "./plugin.ts";
 
 /** A hold reading no member. */
@@ -74,6 +75,7 @@ const seen = {
 Object.assign(globalThis, { hooksProbe: seen });
 
 export default defineFacet((_host, self) => {
+	command(self, Ring);
 	self.contribute(PageRoot, HooksProbe);
 	thingPage(self, BellKind, {
 		title: messages.message("kindTitle"),

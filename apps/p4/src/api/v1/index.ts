@@ -537,6 +537,7 @@ export {
 	Party,
 	PersonView,
 	partyKey,
+	pluginPathOf,
 	Source,
 	sessionOf,
 	sourceKey,
@@ -706,6 +707,18 @@ export {
 	WorkspaceId,
 	WorkspacePath,
 } from "./shared/ids.ts";
+// Key names as commands' keys write them (target §21, "Commands and keys"): read, written back, a plain key.
+export {
+	isPlainStep,
+	type KeyCap,
+	type KeyModifiers,
+	type KeyStep,
+	type KeySteps,
+	keyText,
+	type ParsedKey,
+	parseKey,
+	stepText,
+} from "./shared/key-names.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
 export { type Plugin, type Preference, plugin } from "./shared/plugin.ts";
 // The base's plugin state as data: its apply records, failures, discovery rows and marks (target §21).

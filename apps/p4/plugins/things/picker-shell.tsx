@@ -3,8 +3,7 @@
 // sheet when the viewport widens, so the person never loses their place; a popover closes when it narrows. A press on
 // an element the choices replaced at that press (a step's row) is inside, not outside: the popover stays.
 
-import { Popover } from "@earendil-works/elanor-react";
-import { SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
+import { Popover, SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
 import type { PickerShellProps } from "@earendil-works/p4/v1/web/kit";
 import { cloneElement, useState } from "react";
 import styles from "./picker-shell.module.css";
@@ -45,14 +44,8 @@ export function PickerShell({ trigger, title, align = "start", data, children }:
 			</>
 		);
 	return (
-		<Popover.Root
-			onOpenChange={(open, details) => {
-				if (open) setOpening((count) => count + 1);
-				if (open || !pressedReplaced(details)) popup.onOpenChange(open);
-			}}
-			open={popup.open}
-		>
-			<Popover.Trigger render={trigger} />
+		<Popover.Root popup={popup}>
+			<Popover.Trigger onClick={() => setOpening((count) => count + 1)} render={trigger} />
 			<Popover.Portal>
 				<Popover.Positioner align={align} sideOffset={4}>
 					<Popover.Popup aria-label={title} className={styles.popup} key={opening} {...data}>
@@ -61,14 +54,6 @@ export function PickerShell({ trigger, title, align = "start", data, children }:
 				</Popover.Positioner>
 			</Popover.Portal>
 		</Popover.Root>
-	);
-}
-
-/** Whether a close is a press "outside" on an element gone from the page (see the file's head). */
-function pressedReplaced(details: { readonly reason: string; readonly event: Event }): boolean {
-	// A DOM event's target: a trust boundary of the browser's.
-	return (
-		details.reason === "outside-press" && details.event.target instanceof Node && !details.event.target.isConnected
 	);
 }
 

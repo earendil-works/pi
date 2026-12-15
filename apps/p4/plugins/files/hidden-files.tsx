@@ -4,9 +4,10 @@
 // others; changed by an item of a listing's "…" menu (`ShowHiddenItem`: the Files pane's folder menu on a desktop;
 // `HiddenMenu` on a phone, where "Upload here…" is a row, and in the pickers).
 
-import { IconButton, Menu } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
 import {
+	Menu,
 	MoreHorizIcon,
 	useMessages,
 	usePageSlot,
@@ -40,7 +41,7 @@ export function HiddenMenu({ name }: { readonly name: string }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root popup={popup}>
 			<Menu.Trigger
 				render={
 					<IconButton

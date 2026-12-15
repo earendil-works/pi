@@ -9,11 +9,12 @@
 // a row opens (a Settings face) goes to the host around the list (`useLinks().open`). Settings' Here stays the place to
 // manage them.
 
-import { Button, Popover } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import type { ManagedRow, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	HereRows,
+	Popover,
 	RowList,
 	SheetFrame,
 	useLinks,
@@ -120,7 +121,7 @@ export function SessionThings({ session, things }: { readonly session: SessionId
 			</>
 		);
 	return (
-		<Popover.Root {...popup}>
+		<Popover.Root popup={popup}>
 			<Popover.Trigger render={trigger} />
 			<Popover.Portal>
 				<Popover.Positioner align="end" sideOffset={4}>

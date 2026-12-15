@@ -25,8 +25,10 @@ export {
 	keepPane,
 	keepPanes,
 	markPending,
+	neighbourOf,
 	openPane,
 	openPending,
+	type PaneDirection,
 	type PaneEdge,
 	type PaneEdit,
 	type PaneGroup,
@@ -39,6 +41,8 @@ export {
 	parsePaneTree,
 	replacePane,
 	splitPane,
+	zoomedGroup,
+	zoomPane,
 } from "./tree.ts";
 
 /**

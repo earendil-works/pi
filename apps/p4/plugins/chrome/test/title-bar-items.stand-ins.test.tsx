@@ -12,8 +12,10 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { commandsAt } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { TestOwnApp } from "../../../test/plugins/test-app/contract.ts";
+import { OwnCommand } from "../../../test/plugins/test-app/web.tsx";
 import { A, chromeStandIns, PI } from "./chrome-stand-ins.tsx";
 
 /** Whether something matches `selector`. */
@@ -70,6 +72,13 @@ describe("the title bar's items on stand-ins", () => {
 		assert.equal(slotOf("[data-own-account]"), "items", "the other items after the title");
 		assert.ok(has("[data-title-bar] h1 [data-own-title]"), "the title a heading");
 		assert.ok(has("[data-title-bar] [data-own-subtitle]"), "its subtitle");
+	});
+
+	it("runs a command an item's content handles for a press in the bar: the item is marked with its screen's scope", async () => {
+		page = await chromeStandIns({ address: `/-/command?app=${TestOwnApp}` }, context);
+		await drawn("[data-title-bar] [data-own-command]");
+		const handled = commandsAt(document.querySelector("[data-own-command]")).map(({ command }) => command);
+		assert.ok(handled.includes(OwnCommand.id), "the item's command is on the walk from the bar");
 	});
 
 	it("shows the items in tree order: one mounted later before those declared after it", async () => {

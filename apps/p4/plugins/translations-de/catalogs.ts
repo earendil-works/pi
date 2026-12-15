@@ -4,6 +4,7 @@ import { catalog as auth } from "./catalogs/auth.ts";
 import { catalog as backup } from "./catalogs/backup.ts";
 import { catalog as chrome } from "./catalogs/chrome.ts";
 import { catalog as coding } from "./catalogs/coding.ts";
+import { catalog as commands } from "./catalogs/commands.ts";
 import { catalog as control } from "./catalogs/control.ts";
 import { catalog as documents } from "./catalogs/documents.ts";
 import { catalog as environments } from "./catalogs/environments.ts";
@@ -37,6 +38,7 @@ export const catalogs = [
 	backup,
 	chrome,
 	coding,
+	commands,
 	control,
 	documents,
 	environments,

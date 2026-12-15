@@ -30,6 +30,8 @@ export type TerminalSessionOptions = {
 	readonly field: HTMLTextAreaElement;
 	/** The key row's sticky modifiers; asking takes them. */
 	readonly modifiers: () => StickyModifiers;
+	/** Whether a command takes a key pressed in the field (the view's `useCommandTakes`). */
+	readonly takes: (event: KeyboardEvent) => boolean;
 	/** The connection as the view shows it: `connected` once the socket's snapshot is in the terminal. */
 	readonly onState: (state: ConnectionState) => void;
 	/**
@@ -107,6 +109,7 @@ export class TerminalSession {
 			encodePaste: (text) => this.#vt?.encodePaste(text),
 			send,
 			modifiers: options.modifiers,
+			takes: options.takes,
 		});
 		this.#pointer = new PointerInput(options.area, {
 			vt: () => this.#vt,

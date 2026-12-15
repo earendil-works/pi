@@ -124,6 +124,11 @@ export const catalog = {
 		steer: "Steuern",
 		queue: "Einreihen",
 		stop: "Stoppen",
+		sendCommand: "Nachricht senden",
+		queueCommand: "Nachricht einreihen",
+		stopCommand: "Agent stoppen",
+		stopRun: "Lauf stoppen",
+		detailCommand: "Detailgrad…",
 		close: "Schließen",
 		draftNotSaved:
 			"Dieser Entwurf kann auf diesem Gerät nicht gespeichert werden: Der Browserspeicher ist voll oder deaktiviert.",

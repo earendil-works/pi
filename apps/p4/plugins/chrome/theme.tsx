@@ -37,7 +37,8 @@ export function AppearanceHold() {
 /** What the theme's hold reads: its current value. */
 const CURRENT = ["current"] as const;
 
-const THEMES = ["system", "light", "dark"] as const;
+/** The theme's choices, in the order they are offered. */
+export const THEMES = ["system", "light", "dark"] as const;
 
 /** Edits the theme for all of this person's pages. */
 export function ThemePicker() {

@@ -10,7 +10,13 @@
 import { Button, Drawer, IconButton, Modal } from "@earendil-works/elanor-react";
 import { thingsMessages as messages, NAME_MAX, withAbortSignal } from "@earendil-works/p4/v1";
 import { CloseIcon, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import { type ConfirmSheetProps, type RowSheetProps, useDialog } from "@earendil-works/p4/v1/web/kit";
+import {
+	CommandScopeProvider,
+	type ConfirmSheetProps,
+	type RowSheetProps,
+	useDialog,
+	useOverlayCommandScope,
+} from "@earendil-works/p4/v1/web/kit";
 import {
 	type ComponentType,
 	type KeyboardEvent,
@@ -52,10 +58,33 @@ export function SmallSheet({
 	readonly busy?: boolean;
 	readonly children: (close: () => void, Title: FrameTitle, narrow: boolean) => ReactNode;
 }) {
-	const narrow = useNarrowViewport();
 	const { sheet, open } = useDialog(onClose);
 	if (!open) return null;
-	const close = () => sheet.close();
+	return (
+		<OpenSheet busy={busy} close={() => sheet.close()} data={data} focus={focus} kind={kind}>
+			{children}
+		</OpenSheet>
+	);
+}
+
+/** An open small sheet, a modal command scope on its popup (target §21, "Commands and keys"). */
+function OpenSheet({
+	close,
+	data,
+	kind,
+	focus,
+	busy,
+	children,
+}: {
+	readonly close: () => void;
+	readonly data: Data | undefined;
+	readonly focus: RefObject<HTMLInputElement | null> | undefined;
+	readonly kind: "row" | "confirm";
+	readonly busy: boolean;
+	readonly children: (close: () => void, Title: FrameTitle, narrow: boolean) => ReactNode;
+}) {
+	const narrow = useNarrowViewport();
+	const scope = useOverlayCommandScope();
 	const dismissed = (opened: boolean) => {
 		if (!opened && !busy) close();
 	};
@@ -65,9 +94,9 @@ export function SmallSheet({
 				<Drawer.Portal>
 					<Drawer.Backdrop />
 					<Drawer.Viewport>
-						<Drawer.Popup className={styles.sheet} initialFocus={focus} {...data}>
+						<Drawer.Popup className={styles.sheet} initialFocus={focus} ref={scope.ref} {...data}>
 							<span aria-hidden className={styles.handle} />
-							{children(close, Drawer.Title, true)}
+							<CommandScopeProvider scope={scope}>{children(close, Drawer.Title, true)}</CommandScopeProvider>
 						</Drawer.Popup>
 					</Drawer.Viewport>
 				</Drawer.Portal>
@@ -81,9 +110,10 @@ export function SmallSheet({
 					<Modal.Popup
 						className={kind === "row" ? styles.modal : styles.confirmModal}
 						initialFocus={focus}
+						ref={scope.ref}
 						{...data}
 					>
-						{children(close, Modal.Title, false)}
+						<CommandScopeProvider scope={scope}>{children(close, Modal.Title, false)}</CommandScopeProvider>
 					</Modal.Popup>
 				</Modal.Viewport>
 			</Modal.Portal>

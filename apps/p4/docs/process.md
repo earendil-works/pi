@@ -46,7 +46,10 @@ While working, only what the change touches; every command is in [testing.md](te
 
 | When | Run |
 | --- | --- |
-| every commit | the root check (the pre-commit hook runs it), `cd apps/p4 && npm run check` (it type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the test files of what you changed |
+| every commit | the root check (the pre-commit hook runs it: hooks stay on, never `--no-verify`), `cd apps/p4 && npm run check` (it type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the gating tests below, the test files of what you changed |
+| every commit, the gating tests (fast, no browser) | `node --conditions=source --disable-warning=ExperimentalWarning --test test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, every text translated |
+| an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
+| a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
 | a doc's code imports or an API name changed (renamed, moved, removed) | `npm run check:doc-imports`, and a grep of the docs' prose for the name |
 | a page or a view changed | its browser tests (`P4_BROWSER_TESTS=1 CHROMIUM_BIN=…`), at phone and desktop |
 | a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) |

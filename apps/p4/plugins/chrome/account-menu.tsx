@@ -2,12 +2,13 @@
 // Only what is about the person: Pi's settings are reached as any place's. A failed Sign out (the server down or
 // refusing) shows under Sign out; the page stays signed in and Sign out stays offered.
 
-import { Button, Menu } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import {
 	type Action,
 	ErrorLine,
 	KeyboardArrowDownIcon,
 	LogoutIcon,
+	Menu,
 	PersonIcon,
 	type Sheet,
 	useAction,
@@ -142,7 +143,7 @@ function AccountPopup({
 	const action = useAction();
 	const popup = usePopup();
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root popup={popup}>
 			<CompactTip label={name} shown={variant === "compact"}>
 				<Menu.Trigger data-account-menu="" render={trigger}>
 					{children}

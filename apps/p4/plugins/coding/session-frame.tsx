@@ -15,6 +15,7 @@ import {
 	ErrorLine,
 	NotAvailable,
 	slotOf,
+	type Target,
 	useHeld,
 	useHost,
 	useHostedRoute,
@@ -23,13 +24,15 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
-import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
+import { SessionPlaceCommands, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
+import { ConversationCommands, SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
+import { TargetCommands } from "@earendil-works/p4/v1/web/things";
 import {
 	AttachDrop,
 	type OpenConversation,
 	OpenConversationProvider,
 	type Quote,
+	SessionCommands,
 	SessionComposer,
 	type SessionComposerHandle,
 	SessionParts,
@@ -45,6 +48,7 @@ import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import type { SessionFrameProps } from "./contract.web.ts";
 import { HeaderPlace } from "./main-header.tsx";
+import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
@@ -164,6 +168,8 @@ function FrameBody({
 	);
 	const { onShown, error: markError } = useMarkRead(session);
 	const composer = useRef<SessionComposerHandle>(null);
+	// The session as the things plugin's commands on a target take it (Copy link, Share…).
+	const target = useMemo<Target>(() => ({ kind: "workspace", workspace: session }), [session]);
 	// The conversation shown: the subagent's the view is bound to, else the main one.
 	const shown = bound ?? main;
 	const subagent = bound !== null;
@@ -233,6 +239,11 @@ function FrameBody({
 						stripEnd={thingsButton}
 						transcript={conversation}
 					/>
+					<SessionPlaceCommands session={session} />
+					<ConversationCommands conversation={shown} session={session} />
+					{shown === undefined ? null : <SessionCommands conversation={shown} session={session} />}
+					<SidePanelCommand moves={moves} />
+					<TargetCommands target={target} />
 				</div>
 			</SessionSideProvider>
 		</OpenConversationProvider>

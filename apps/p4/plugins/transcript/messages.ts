@@ -144,6 +144,13 @@ export const messages = transcriptPlugin.messages({
 		steer: "Steer",
 		queue: "Queue",
 		stop: "Stop",
+		/** The composer's keys as the keys editor lists them (`composer-keys.ts`). */
+		sendCommand: "Send message",
+		queueCommand: "Queue message",
+		stopCommand: "Stop the agent",
+		// The command menu's commands (`menu-commands.tsx`).
+		stopRun: "Stop run",
+		detailCommand: "Detail level…",
 		close: "Close",
 		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
 		suggestions: "Suggestions",

@@ -5,6 +5,7 @@
 import { defineFacet, PI_WORKSPACE, Translations } from "@earendil-works/p4/v1";
 import {
 	Components,
+	command,
 	componentOf,
 	MenuIcon,
 	PiSettings,
@@ -19,6 +20,7 @@ import { AccountPart } from "./account-menu.tsx";
 import { PlacedSwitcher } from "./app-switcher.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeMenuPart } from "./chrome-menu.tsx";
+import { ChromeCommandsHold, chromeCommands } from "./commands.tsx";
 import {
 	Account,
 	AppSwitcher,
@@ -36,9 +38,10 @@ import { messages } from "./messages.ts";
 import { PersonInitialPart } from "./person-initial.tsx";
 import { chromePlugin } from "./plugin.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
+import { PluginsCommandsHold, pluginsCommands } from "./plugins-commands.tsx";
 import { PluginsPage as PluginsPagePart, PluginsSettingRow } from "./plugins-page.tsx";
 import { Theme } from "./preferences.ts";
-import { TextSizeHold } from "./text-size.tsx";
+import { TextBigger, TextReset, TextSizeHold, TextSmaller } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
 import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
 
@@ -62,6 +65,13 @@ export default defineFacet((_host, self) => {
 	pageHold(self, OwnerPluginsHold);
 	pageHold(self, AppearanceHold);
 	pageHold(self, TextSizeHold);
+	command(self, TextBigger);
+	command(self, TextSmaller);
+	command(self, TextReset);
+	chromeCommands(self);
+	pageHold(self, ChromeCommandsHold);
+	pluginsCommands(self);
+	pageHold(self, PluginsCommandsHold);
 	preferenceView(self, { preference: Theme, title: messages.message("theme"), component: ThemePicker });
 	preferenceView(self, { preference: Language, title: messages.message("language"), component: LanguagePicker });
 });

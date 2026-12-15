@@ -219,6 +219,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, h
 	const failures = new PluginFailures();
 	const used = usedRunner(host, context);
 	const runtime: ServerRuntime = {
+		configDir: dirs.config,
 		dataDir: dirs.data,
 		stateDir: dirs.state,
 		cacheDir: dirs.cache,

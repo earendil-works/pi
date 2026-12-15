@@ -1778,8 +1778,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "the page host renders an app again only for its props",
 		file: "plugins/things/page-view.tsx",
-		find: "[View, focus, path, root, route]);",
-		replace: "[View, focus, path, root, route, Math.random()]);",
+		find: "[name, View, focus, path, root, route],",
+		replace: "[name, View, focus, path, root, route, Math.random()],",
 		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
 		fails: "the frame's renders draw the app not",
 	},

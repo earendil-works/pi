@@ -6,7 +6,7 @@
 
 import { Heading } from "@earendil-works/elanor-react";
 import { createPortal } from "@earendil-works/p4/v1/web";
-import { useHostedView } from "@earendil-works/p4/v1/web/kit";
+import { useCommandScopeMark, useHostedView } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import styles from "./title-bar.module.css";
 import { useTitleBar } from "./title-bar.tsx";
@@ -15,6 +15,7 @@ import { useTitleBar } from "./title-bar.tsx";
 export function TitleBarItemPart({ children }: { readonly children: ReactNode }) {
 	const { targets, mountItem } = useTitleBar();
 	const hosted = useHostedView();
+	const mark = useCommandScopeMark();
 	const drawn = !hosted && targets.row !== null;
 	// One container for the item's life: the bar moves it between its row and ⋯, its content staying mounted.
 	const [container] = useState(itemContainer);
@@ -23,11 +24,14 @@ export function TitleBarItemPart({ children }: { readonly children: ReactNode })
 		const at = marker.current;
 		if (!drawn || at === null) return;
 		const unmount = mountItem({ marker: at, container });
+		// The container is drawn in the bar, apart from its screen: a key pressed in it walks from the screen's scope.
+		const unmark = mark(container);
 		return () => {
+			unmark?.();
 			unmount();
 			container.remove();
 		};
-	}, [drawn, mountItem, container]);
+	}, [drawn, mountItem, container, mark]);
 	if (!drawn) return null;
 	return (
 		<>

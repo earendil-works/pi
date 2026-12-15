@@ -39,6 +39,7 @@ export type PaneGroup = {
 	readonly tabs: readonly PaneId[];
 	readonly active: PaneId | null;
 	readonly pending: PaneId | null;
+	readonly zoomed?: true;
 };
 
 /** A node of a pane layout's tree. */
@@ -53,13 +54,15 @@ export type PaneEdge = "left" | "right" | "top" | "bottom";
  * double tap on its chip); a pane moved into a group's band before tab `before`
  * (`null`: last); a pane split off into a new group at `edge` of a group; the boundary between two neighbours of a
  * split moved (`resize`: the split is the lowest one holding group `first` on one side and group `second` on the
- * other, in that order, along `direction`; `share` is the first side's part of the two's room).
+ * other, in that order, along `direction`; `share` is the first side's part of the two's room); the group of `pane`
+ * zoomed (`zoom`; `null`: none).
  */
 export type PaneEdit =
 	| { readonly kind: "activate"; readonly pane: PaneId }
 	| { readonly kind: "keep"; readonly pane: PaneId }
 	| { readonly kind: "move"; readonly pane: PaneId; readonly paneGroup: PaneGroupId; readonly before: PaneId | null }
 	| { readonly kind: "split"; readonly pane: PaneId; readonly paneGroup: PaneGroupId; readonly edge: PaneEdge }
+	| { readonly kind: "zoom"; readonly pane: PaneId | null }
 	| ResizeEdit;
 
 /** A `PaneEdit` moving a split's boundary (see there). */
@@ -117,7 +120,90 @@ export function applyPaneEdit(tree: PaneNode, edit: PaneEdit): PaneNode {
 			return splitPane(tree, edit.pane, edit.paneGroup, edit.edge);
 		case "resize":
 			return resizeBetween(tree, edit);
+		case "zoom":
+			return zoomPane(tree, edit.pane);
 	}
+}
+
+/**
+ * `tree` with the group of `pane` zoomed and no other (`null`: none zoomed); `tree` itself when that changes nothing,
+ * or no group holds `pane`.
+ */
+export function zoomPane(tree: PaneNode, pane: PaneId | null): PaneNode {
+	const target = pane === null ? undefined : groupOf(tree, pane)?.paneGroup;
+	if (pane !== null && target === undefined) return tree;
+	if (zoomedGroup(tree)?.paneGroup === target) return tree;
+	return mapGroups(tree, (group) => {
+		if (group.paneGroup === target) return { ...group, zoomed: true };
+		if (group.zoomed === undefined) return group;
+		const { zoomed: _zoomed, ...rest } = group;
+		return rest;
+	});
+}
+
+/** The zoomed group of `tree`, if any. */
+export function zoomedGroup(tree: PaneNode): PaneGroup | undefined {
+	return groupsOf(tree).find((group) => group.zoomed === true);
+}
+
+/** A direction to a neighbouring group. */
+export type PaneDirection = "left" | "right" | "up" | "down";
+
+/**
+ * The group beside the group of `pane` in `direction`, as the tree's shares lay its groups out (each group a box of the
+ * unit square): of those whose facing edge meets this one's, the one sharing most of it, the first in the tree's order
+ * among equals; `undefined` at the tree's edge, or when no group holds `pane`. A host or layout leaves out the groups
+ * it doesn't draw first (`keepPanes`), so a hidden group is never the neighbour.
+ */
+export function neighbourOf(tree: PaneNode, pane: PaneId, direction: PaneDirection): PaneGroup | undefined {
+	const boxes = boxesOf(tree, { x: 0, y: 0, width: 1, height: 1 });
+	const from = boxes.find(({ group }) => group.tabs.includes(pane));
+	if (from === undefined) return undefined;
+	let best: { readonly group: PaneGroup; readonly shared: number } | undefined;
+	for (const { group, box } of boxes) {
+		if (group === from.group) continue;
+		const shared = facing(from.box, box, direction);
+		if (shared > EPSILON && (best === undefined || shared > best.shared + EPSILON)) best = { group, shared };
+	}
+	return best?.group;
+}
+
+/** A group's box in the unit square. */
+type Box = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+
+/** Below it, two edges meet and two spans overlap by nothing: shares are sums of products of floats. */
+const EPSILON = 1e-9;
+
+/** Each group of `node` with its box, laid out inside `box` by the splits' shares, in the tree's order. */
+function boxesOf(node: PaneNode, box: Box): { readonly group: PaneGroup; readonly box: Box }[] {
+	if (node.kind === "group") return [{ group: node, box }];
+	const row = node.direction === "row";
+	let at = row ? box.x : box.y;
+	return node.children.flatMap((child, index) => {
+		const size = (row ? box.width : box.height) * node.sizes[index]!;
+		const part = row ? { ...box, x: at, width: size } : { ...box, y: at, height: size };
+		at += size;
+		return boxesOf(child, part);
+	});
+}
+
+/**
+ * How much of `from`'s edge facing `direction` box `to` shares, where `to`'s opposite edge meets it; 0 where they
+ * don't meet.
+ */
+function facing(from: Box, to: Box, direction: PaneDirection): number {
+	const meets =
+		direction === "left"
+			? Math.abs(to.x + to.width - from.x)
+			: direction === "right"
+				? Math.abs(from.x + from.width - to.x)
+				: direction === "up"
+					? Math.abs(to.y + to.height - from.y)
+					: Math.abs(from.y + from.height - to.y);
+	if (meets > EPSILON) return 0;
+	return direction === "left" || direction === "right"
+		? Math.min(from.y + from.height, to.y + to.height) - Math.max(from.y, to.y)
+		: Math.min(from.x + from.width, to.x + to.width) - Math.max(from.x, to.x);
 }
 
 /** `tree` with `pane` active in its group (unchanged when no group holds it). */
@@ -355,7 +441,9 @@ export function parsePaneTree(value: unknown): PaneNode | undefined {
 	if (new Set(groups).size !== groups.length) return undefined;
 	const panes = panesOf(node);
 	if (new Set(panes).size !== panes.length) return undefined;
-	return tidy(node) ?? { kind: "group", paneGroup: FIRST_GROUP, tabs: [], active: null, pending: null };
+	const zoomed = zoomedGroup(node)?.active ?? null;
+	const tidied = tidy(node) ?? { kind: "group", paneGroup: FIRST_GROUP, tabs: [], active: null, pending: null };
+	return zoomed === null ? tidied : zoomPane(zoomPane(tidied, null), zoomed);
 }
 
 /** One node of `value`, checked (see `parsePaneTree`). */
@@ -373,7 +461,14 @@ function parsedNode(value: unknown): PaneNode | undefined {
 			typeof active === "string" && panes.includes(active as PaneId) ? (active as PaneId) : (panes[0] ?? null);
 		// A stored tree may have no `pending`: its group has no pending tab.
 		const previewed = typeof pending === "string" && panes.includes(pending as PaneId) ? (pending as PaneId) : null;
-		return { kind: "group", paneGroup: paneGroup as PaneGroupId, tabs: panes, active: shown, pending: previewed };
+		const group: PaneGroup = {
+			kind: "group",
+			paneGroup: paneGroup as PaneGroupId,
+			tabs: panes,
+			active: shown,
+			pending: previewed,
+		};
+		return node.zoomed === true ? { ...group, zoomed: true } : group;
 	}
 	if (node.kind === "split") {
 		const { direction, children, sizes } = node;

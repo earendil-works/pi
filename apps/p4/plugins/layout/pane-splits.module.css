@@ -112,6 +112,11 @@
 	position: relative;
 }
 
+/* Focused by a press (it takes no tab stop): its group's band already marks the focused pane. */
+.body:focus {
+	outline: none;
+}
+
 .drop {
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 	border: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-information);

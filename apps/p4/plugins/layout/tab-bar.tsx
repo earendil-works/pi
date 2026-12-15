@@ -11,8 +11,16 @@
 // "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host (`onClose`), which closes them
 // and moves the history; the menus close when the page traverses (`usePopup`).
 
-import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
-import { CloseIcon, ExpandMoreIcon, MoreHorizIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
+import {
+	CloseIcon,
+	ContextMenu,
+	ExpandMoreIcon,
+	Menu,
+	MoreHorizIcon,
+	useMessages,
+	usePopup,
+} from "@earendil-works/p4/v1/web";
 import { Fragment, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Pane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -126,7 +134,7 @@ function PaneTab({
 	const popup = usePopup();
 	const tab = panes.get(pane)!;
 	return (
-		<ContextMenu.Root {...popup}>
+		<ContextMenu.Root popup={popup}>
 			<ContextMenu.Trigger
 				render={
 					<span
@@ -213,7 +221,7 @@ function GroupMenu(props: {
 	const popup = usePopup();
 	const { pane, index, shown, panes, closesRight, onClose } = props;
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root popup={popup}>
 			<Menu.Trigger
 				render={
 					<IconButton aria-label={t("groupMenu")} className={styles.menu} data-pane-group-menu="">
@@ -287,7 +295,7 @@ function HiddenTabs(props: { readonly hidden: readonly Pane[]; readonly onShow: 
 	const popup = usePopup();
 	const { hidden } = props;
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root popup={popup}>
 			<Menu.Trigger
 				render={
 					<Button

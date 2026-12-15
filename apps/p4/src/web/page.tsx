@@ -23,6 +23,7 @@ import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
 import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
+import { PageCommandScope } from "../api/v1/web/command-scope.ts";
 import { startPageHistory } from "../api/v1/web/route.ts";
 import {
 	forgetSignIn,
@@ -151,7 +152,9 @@ function start(token: string): void {
 		render: (host) => {
 			show(
 				<HostProvider host={host}>
-					<Root />
+					<PageCommandScope>
+						<Root />
+					</PageCommandScope>
 				</HostProvider>,
 			);
 		},

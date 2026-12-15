@@ -14,6 +14,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { PageRoot } from "@earendil-works/p4/v1/web/kit";
+import { piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import framingHost from "../../../test/plugins/framing-host/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
@@ -92,7 +93,10 @@ export function Root() {
 	return Frame === undefined ? null : <Frame />;
 }
 
-/** The chrome's page for `who` at `address`, the test app and `plugins` beside it, at `viewport`, drawn. */
+/**
+ * The chrome's page for `who` at `address`, the test app, `plugins` and the case's own `facets` beside it, at
+ * `viewport`, drawn.
+ */
 export async function chromeStandIns(
 	options: {
 		readonly who?: Who;
@@ -102,6 +106,10 @@ export async function chromeStandIns(
 		/** The things in `A`, and the stand-ins serving their kinds' objects. */
 		readonly inA?: readonly StandInThing[];
 		readonly serve?: readonly StandIn[];
+		/** Facets of the case's own beside them (a contribution a case makes: the person's key changes). */
+		readonly facets?: readonly PluginFacet<P4Principal>[];
+		/** The commands plugin loaded too (the Pi's keys served): the command menu, for a case running commands from it. */
+		readonly commands?: true;
 	},
 	context: Context,
 ): Promise<PageStandIns> {
@@ -109,13 +117,14 @@ export async function chromeStandIns(
 	const facets: PluginFacet<P4Principal>[] = [
 		{ name: "test-app", facet: testApp },
 		...(options.plugins ?? []).map((name) => ({ name, facet: PLUGINS[name] })),
+		...(options.facets ?? []),
 	];
 	const page = await pageStandIns(
 		{
 			as: { person: ids.person(who), name: who[0]!.toUpperCase() + who.slice(1) },
 			tree: tree(who, options.inA ?? []),
-			serve: options.serve ?? [],
-			builtIns: ["chrome", "things", "layout", "preferences"],
+			serve: [...(options.serve ?? []), ...(options.commands ? [piKeysStandIn()] : [])],
+			builtIns: ["chrome", ...(options.commands ? ["commands"] : []), "things", "layout", "preferences"],
 			facets,
 			address: options.address,
 			...(options.viewport === undefined ? {} : { viewport: options.viewport }),

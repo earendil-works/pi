@@ -7,14 +7,17 @@
 import { Drawer, IconButton, Modal, Stack } from "@earendil-works/elanor-react";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";
 import { CloseIcon, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import type { SheetFrameProps } from "@earendil-works/p4/v1/web/kit";
+import { CommandScopeProvider, type SheetFrameProps, useOverlayCommandScope } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import styles from "./sheet-frame.module.css";
 
 /** A sheet's frame: a modal on a wide viewport, a full-screen drawer on a phone. */
-export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
+export function FramedSheet({ title, onClose, children, size }: SheetFrameProps) {
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
+	// The sheet is a modal command scope on its popup: a press inside walks on to the page-level scope, never into the
+	// view under it, and while it is open a press whose focus is elsewhere starts here.
+	const scope = useOverlayCommandScope();
 	const dismissed = (open: boolean) => {
 		if (!open) onClose();
 	};
@@ -23,11 +26,13 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 		<>
 			<Stack align="center" direction="row" gap="auto">
 				<Title>{title}</Title>
-				<Close render={<IconButton aria-label={close} data-sheet-close="" />}>
+				<Close render={<IconButton aria-label={close} className={styles.close} data-sheet-close="" />}>
 					<CloseIcon />
 				</Close>
 			</Stack>
-			<div className={styles.body}>{children}</div>
+			<div className={styles.body}>
+				<CommandScopeProvider scope={scope}>{children}</CommandScopeProvider>
+			</div>
 		</>
 	);
 	if (narrow)
@@ -36,7 +41,7 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 				<Drawer.Portal>
 					<Drawer.Backdrop />
 					<Drawer.Viewport>
-						<Drawer.Popup className={styles.drawer} data-sheet-frame="drawer">
+						<Drawer.Popup className={styles.drawer} data-sheet-frame="drawer" ref={scope.ref}>
 							{content(Drawer.Title, Drawer.Close)}
 						</Drawer.Popup>
 					</Drawer.Viewport>
@@ -48,7 +53,11 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 			<Modal.Portal>
 				<Modal.Backdrop />
 				<Modal.Viewport>
-					<Modal.Popup className={styles.modal} data-sheet-frame="modal">
+					<Modal.Popup
+						className={size === "wide" ? `${styles.modal} ${styles.wide}` : styles.modal}
+						data-sheet-frame="modal"
+						ref={scope.ref}
+					>
 						{content(Modal.Title, Modal.Close)}
 					</Modal.Popup>
 				</Modal.Viewport>

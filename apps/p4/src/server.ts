@@ -403,6 +403,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		answering.applying = applying;
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
+			configDir: dirs.config,
 			dataDir,
 			stateDir: dirs.state,
 			cacheDir: dirs.cache,

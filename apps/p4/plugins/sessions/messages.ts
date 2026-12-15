@@ -83,5 +83,36 @@ export const messages = sessionsPlugin.messages({
 		mayNotConfigure: "You may not configure this session's agents.",
 		modelAndFolder: "Model and folder",
 		modelAndFolderLine: "What new sessions here start with. Sessions already running keep theirs.",
+		// The command menu's session commands (`session-commands.tsx`), their pages over a place (`place-pages.tsx`) and
+		// Move to project… (`move-session.tsx`).
+		renameSession: "Rename session",
+		archiveSession: "Archive session",
+		restoreSession: "Restore session…",
+		switchSession: "Switch session…",
+		moveSession: "Move to project…",
+		sessionsHere: "Sessions here",
+		renameNamed: (name: string) => `New name for “${name}”`,
+		renameTo: (name: string) => `Rename to “${name}”`,
+		archiveHeading: "Archive",
+		archiveNamed: (name: string) => `Archive “${name}”`,
+		deleteHeading: "Delete",
+		deleteNamed: (name: string) => `Delete “${name}”…`,
+		deleteTitle: (name: string) => `Delete “${name}”?`,
+		deleteText:
+			"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
+		deleteAct: "Delete",
+		archivedHeading: "Archived",
+		nothingArchived: "Nothing archived.",
+		archivedIn: (place: string) => `in ${place}`,
+		// The command menu's commands on locations and the session defaults (`change-location.tsx`,
+		// `defaults-commands.tsx`).
+		changeLocation: "Change location…",
+		usePath: (path: string) => `Use ${path}`,
+		makeDefault: "Set current model as default",
+		defaultModel: "Set default model…",
+		defaultLocation: "Change default location…",
+		defaultForNew: "Default for new sessions here",
+		/** A failure's words as they came, the heading of a page that couldn't list. */
+		errorText: (text: string) => `${text}`,
 	},
 });

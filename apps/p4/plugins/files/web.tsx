@@ -26,6 +26,7 @@ import { fileMentionPage } from "./file-mention-web.tsx";
 import { FilePaneView } from "./file-pane.tsx";
 import { FilePreviewPart } from "./file-preview.tsx";
 import { KNOWN_TYPES } from "./file-type.ts";
+import { FilesCommands, filesCommands } from "./files-commands.tsx";
 import { FilesPane as FilesPaneView } from "./files-pane.tsx";
 import { MARKDOWN_VIEWER } from "./markdown-viewer.tsx";
 import { SOUND_VIEWER, VIDEO_VIEWER } from "./media-viewer.tsx";
@@ -53,6 +54,7 @@ export default defineFacet((host, self) => {
 			icon: FolderIcon,
 			component: FilesPaneView,
 			route: filesRoute,
+			commands: FilesCommands,
 		}),
 		sidePart({
 			token: FilePane,
@@ -72,6 +74,7 @@ export default defineFacet((host, self) => {
 		componentOf(FilePicker, FilePickerSheet),
 	]);
 	fileMentionPage(self);
+	filesCommands(self);
 	attachPart(self);
 	self.contribute(Translations, messages.translations);
 });

@@ -3,11 +3,11 @@
 // `@Anna` without a mention stay words. Who sent it is the input entry's author, never its text. Another agent's
 // message of this session is agent output, drawn as Markdown as an answer's.
 
-import { IconButton, Menu, Message } from "@earendil-works/elanor-react";
+import { IconButton, Message } from "@earendil-works/elanor-react";
 import type { EpochMs } from "@earendil-works/p4/v1";
 import type { SentMention } from "@earendil-works/p4/v1/harness";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { type EntryRecord, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { type EntryRecord, Menu, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useMemo } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { imagesOf, saidOf, sentAtOf, textOf } from "../content.ts";
@@ -163,7 +163,7 @@ function WithActions(props: { readonly actions: readonly MessageAction[]; readon
 function BubbleMenu(props: { readonly actions: readonly MessageAction[]; readonly children: ReactNode }) {
 	const popup = usePopup();
 	return (
-		<Menu.Root {...popup}>
+		<Menu.Root popup={popup}>
 			{/* A `div` as the bubble is, never a `button`: the bubble holds blocks (paragraphs, quotes). */}
 			<Message.Bubble data-transcript-bubble-menu="" render={<Menu.Trigger nativeButton={false} render={<div />} />}>
 				{props.children}

@@ -184,10 +184,17 @@ export type SheetFrameProps = {
 	/** A dismissal (Escape, the close button, the backdrop, a swipe): the owner closes its sheet, `sheet.close()`. */
 	readonly onClose: () => void;
 	readonly children: ReactNode;
+	/**
+	 * `"wide"`: a modal as wide as 72rem and a fixed 85% of the window's height, for an editor that needs the room (a
+	 * list with columns, the keys editor); left out, the 40rem one that grows with its content. A phone's drawer is
+	 * the full screen either way.
+	 */
+	readonly size?: "wide";
 };
 
 /**
- * The frame every sheet and dialog draws in: Elanor's modal from 48rem of the viewport, a full-screen drawer below
+ * The frame every sheet and dialog draws in: Elanor's modal from 48rem of the viewport (`size: "wide"`, a wider and
+ * taller one), a full-screen drawer below
  * (target §18). Its owner opens and closes it through `useSheet` and renders it while its sheet is open.
  */
 export const SheetFrame = thingsWeb.component<SheetFrameProps>("sheet-frame");

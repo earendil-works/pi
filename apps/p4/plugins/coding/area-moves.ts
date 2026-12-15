@@ -113,6 +113,7 @@ export function useAreaMoves(
 		grid,
 		focused,
 		pending: undefined,
+		closed: undefined,
 		route,
 		screen,
 		conversation,
@@ -127,12 +128,14 @@ export function useAreaMoves(
 		const acted = latest.current.grid !== committed.current && latest.current.grid !== stored;
 		const kept = latest.current.pending;
 		const pending = kept?.route === route && kept.screen === screen ? kept : undefined;
-		const now = acted ? latest.current.grid : grid;
-		latest.current = { grid: now, focused, pending, route, screen, conversation, setStored, narrow, entries };
+		// The focused view the actions closed, while the address still focuses it: the stored grid without it holds.
+		const closed = latest.current.closed === focused ? focused : undefined;
+		const now = acted ? latest.current.grid : closed === undefined ? grid : stored;
+		latest.current = { grid: now, focused, pending, closed, route, screen, conversation, setStored, narrow, entries };
 		committed.current = now;
 		// The focused view's stored state follows the address: written once it differs (a write per change, not per
-		// render), and never over a grid an action changed since.
-		if (!acted && grid !== stored) setStored(grid);
+		// render), and never over a grid an action changed since, nor with a view the actions closed put back.
+		if (!acted && closed === undefined && grid !== stored) setStored(grid);
 	});
 	const act = useMemo(() => areaActions(latest), []);
 	// The area's key, once for its life (`SessionSide.area`).
@@ -164,6 +167,11 @@ type Latest = {
 	readonly focused: PaneId;
 	/** The view the actions last moved the focus to, from the route and the history entry then (see `useAreaMoves`). */
 	pending: { readonly pane: PaneId; readonly route: ViewRoute<CodingRoute>; readonly screen: string } | undefined;
+	/**
+	 * The focused view the actions closed, while the address still focuses it: its move away (a replace) lands a render
+	 * after the close's write, and meanwhile the address's focus must not put the view back into the stored grid.
+	 */
+	closed: PaneId | undefined;
 	readonly route: ViewRoute<CodingRoute>;
 	/** The history entry's key (`useScreenId`). */
 	readonly screen: string;
@@ -195,6 +203,7 @@ function areaActions(latest: { current: Latest }): AreaActions {
 			const closed = closeViews(grid, panes, focused);
 			write(() => closed.grid);
 			if (closed.focus === focused) return;
+			latest.current.closed = focused;
 			// On a phone closing the shown view shows Chat, as Back from any view does.
 			const view = closed.focus === TRANSCRIPT || narrow ? undefined : closed.grid.views[closed.focus];
 			moveTo(latest.current, view, "replace");

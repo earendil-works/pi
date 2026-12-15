@@ -27,3 +27,18 @@ export const SubagentTitle = subagentsWeb.component<{
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 }>("title");
+
+/** What `ConversationCommands` takes: the session, and the conversation its host shows. */
+export type ConversationCommandsProps = {
+	readonly session: SessionId;
+	/** The conversation shown: a subagent's, or the main one (`undefined` while the host doesn't know it yet). */
+	readonly conversation: ConversationKey | undefined;
+};
+
+/**
+ * The command menu's conversation commands of a view showing a session's conversations (target §21, "Commands and
+ * keys"), handled in the command scope the host renders it in: Switch conversation… while the session has subagents,
+ * Back to main conversation and Archive subagent while a subagent's is shown. They go through the host's
+ * `useOpenConversation`, so the host renders it inside its opener. Draws nothing.
+ */
+export const ConversationCommands = subagentsWeb.component<ConversationCommandsProps>("conversation-commands");

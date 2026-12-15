@@ -19,9 +19,12 @@ import { exportedHooks } from "./web-hooks.ts";
 /** The exported hooks with no fixture, and why. */
 const EXEMPT: Readonly<Record<string, string>> = {
 	useChrome: "answers nothing",
+	useCommand: "answers nothing",
+	useDefaultCommandScope: "answers nothing",
 	useEvents: "answers nothing",
 	useMakeState: "answers nothing",
 	useMentionSearch: "answers nothing",
+	usePageCommands: "answers nothing",
 	useWarmCodeColors: "answers nothing",
 };
 

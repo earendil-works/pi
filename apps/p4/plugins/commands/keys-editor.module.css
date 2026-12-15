@@ -1,0 +1,104 @@
+/* The keys editor: its search row, a command's keys (each key, its source, ×; the removed ones; +, Reset), the phone's
+ * rows, the forms and the file tools. */
+
+.editor {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.search {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.field {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/* A command's keys: one line a key. */
+.keys {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.key {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+}
+
+.source,
+.muted,
+.detail {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* "Also on: …": its own line under the key. */
+.also {
+	flex-basis: 100%;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A phone row's label: the command over its plugin. */
+.lines {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.title,
+.detail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A phone row's keys: every key's caps side by side, wrapping where the row is short of room. */
+.caps {
+	display: inline-flex;
+	flex-wrap: wrap;
+	justify-content: end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.acts {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.form .acts {
+	justify-content: end;
+}
+
+.tools {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* Import's file field: picked through its button, never shown. */
+.file {
+	display: none;
+}
+
+/* A control the editor draws itself, on a phone: a full touch target (48 px, Elanor's x-large size). */
+@media (width < 48rem) {
+	.touch {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+}

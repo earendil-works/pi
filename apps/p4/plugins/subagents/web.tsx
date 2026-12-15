@@ -5,7 +5,8 @@ import { Components, componentOf, pluginTitle, SmartToyIcon, thingPage } from "@
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { subagentCard } from "./card.tsx";
 import { SubagentToolsKind } from "./contract.ts";
-import { SubagentsBar, SubagentTitle } from "./contract.web.ts";
+import { ConversationCommands, SubagentsBar, SubagentTitle } from "./contract.web.ts";
+import { ConversationCommandsView, conversationCommands } from "./conversation-commands.tsx";
 import { messages } from "./messages.ts";
 import { SUBAGENT_TOOL } from "./names.ts";
 import { subagentsPlugin } from "./plugin.ts";
@@ -24,7 +25,9 @@ export default defineFacet((_host, self) => {
 	self.contribute(Components, [
 		componentOf(SubagentsBar, SubagentsBarView),
 		componentOf(SubagentTitle, SubagentTitleView),
+		componentOf(ConversationCommands, ConversationCommandsView),
 	]);
+	conversationCommands(self);
 	toolCard(self, SUBAGENT_TOOL, subagentCard);
 	self.contribute(Translations, messages.translations);
 });

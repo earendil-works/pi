@@ -2,15 +2,25 @@
 // target's view; the generic Settings face for a thing whose order ends there (a kind with no view of its own); "Not
 // available" for a target the reader isn't present at; nothing while the order loads; a failed hold's words, for a
 // workspace and a bare row's workspace alike; the Settings face keyed by its target; with a view id asked that isn't
-// offered, "Not available" as before. Run with `node --import @earendil-works/p4/v1/testing/page`.
+// offered, "Not available" as before; the view drawn in a command scope of its own named by the view, another target
+// another scope. Run with `node --import @earendil-works/p4/v1/testing/page`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, plugin, type ThingId, Workspace } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { componentOf, HostedView, Settings, type Target, useLocate, workspaceView } from "@earendil-works/p4/v1/web";
-import type { ComponentEntry } from "@earendil-works/p4/v1/web/kit";
+import {
+	type Command,
+	componentOf,
+	HostedView,
+	Settings,
+	type Target,
+	useCommand,
+	useLocate,
+	workspaceView,
+} from "@earendil-works/p4/v1/web";
+import { type ComponentEntry, commandsAt } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { type ComponentProps, useState } from "react";
 
@@ -25,9 +35,13 @@ const probe = plugin("p4-hosted-probe");
 const probeMessages = probe.messages({ en: { view: "Probe" } });
 const PROBE_VIEW = probe.view("probe");
 
-/** The workspace's probe view: its id, drawn. */
-function ProbeView() {
-	return <p data-probe-view="" />;
+/** A command the probe view handles. */
+const ProbeCommand: Command = { id: probe.id("command"), title: probeMessages.message("view") };
+
+/** The workspace's probe view: its workspace, drawn; it handles `ProbeCommand`. */
+function ProbeView({ workspace }: { readonly workspace: string }) {
+	useCommand(ProbeCommand, () => undefined);
+	return <p data-probe-view={workspace} />;
 }
 
 const facet = defineFacet((_host, self) => {
@@ -83,6 +97,22 @@ describe("HostedView without a view id", () => {
 		page.behavior.setTicks(team, "none");
 		await waitFor(() => assert.ok(document.querySelector("[data-things-not-available]") !== null));
 		assert.ok(document.querySelector("[data-probe-view]") === null);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("draws the view in a command scope of its own named by the view, another target another scope", async () => {
+		page = await open();
+		page.render(
+			<>
+				<Hosted target={{ kind: "workspace", workspace: team }} />
+				<Hosted target={{ kind: "workspace", workspace: pi }} />
+			</>,
+		);
+		const scopeAt = (workspace: string) =>
+			commandsAt(document.querySelector(`[data-probe-view="${workspace}"]`))[0]?.scope;
+		await waitFor(() => assert.ok(scopeAt(team) !== undefined && scopeAt(pi) !== undefined, "both drawn"));
+		assert.equal(scopeAt(team)?.name, `view ${PROBE_VIEW}`);
+		assert.ok(scopeAt(team) !== scopeAt(pi), "another target, another scope");
 		assert.deepEqual(page.errors, []);
 	});
 

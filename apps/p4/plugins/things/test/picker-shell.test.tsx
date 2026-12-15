@@ -1,12 +1,14 @@
 // `PickerShell` (`picker-shell.tsx`) on page stand-ins (page audit round 2, things-b P7): a popover open on a wide
-// viewport closes when the viewport narrows to the phone's form, so widening again doesn't open it unasked.
+// viewport closes when the viewport narrows to the phone's form, so widening again doesn't open it unasked; the popover
+// is a modal command scope while open (a press from outside it starts there), its choices afresh at each opening.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { PickerShell } from "@earendil-works/p4/v1/web";
+import { type Command, PickerShell, plugin, useCommand } from "@earendil-works/p4/v1/web";
+import { commandsAt } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 
 /** Whether the choices show. */
@@ -47,4 +49,43 @@ describe("PickerShell", () => {
 		assert.ok(!shows(), "no popover opened unasked");
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("is a modal command scope while its popover is open", async () => {
+		page.render(
+			<PickerShell
+				data={{ "data-test-choices": "" }}
+				title="Where"
+				trigger={
+					<button data-test-trigger="" type="button">
+						Where
+					</button>
+				}
+			>
+				{() => <Choice />}
+			</PickerShell>,
+		);
+		await waitFor(() => assert.ok(document.querySelector("[data-test-trigger]") !== null));
+		await page.user.click(document.querySelector("[data-test-trigger]")!);
+		await waitFor(() => assert.ok(shows(), "the popover opens"));
+		const handled = () => commandsAt(document.querySelector("[data-test-trigger]")).map(({ scope }) => scope.name);
+		assert.deepEqual(handled(), ["overlay"], "a press from outside starts at the popover");
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(!shows(), "closed"));
+		assert.deepEqual(handled(), [], "nothing of it is left");
+		assert.deepEqual(page.errors, []);
+	});
 });
+
+/** A command a choice handles. */
+const Pick: Command = {
+	id: "p4-test-picker.pick",
+	title: plugin("p4-test-picker")
+		.messages({ en: { pick: "Pick" } })
+		.message("pick"),
+};
+
+/** A choice, handling `Pick`. */
+function Choice() {
+	useCommand(Pick, () => undefined);
+	return <p>a choice</p>;
+}
