@@ -200,8 +200,7 @@ const LEFT_OUT = new Set([
 
 /**
  * The check of each file of the p4 piece: refuses a native file (a `.node` addon, Mach-O, ELF or PE: one platform's)
- * and a file naming one of `folders` (the release's folder: the install's lock names its temporary tarballs, as
- * apps/p4-mac/scripts/payload.sh checks).
+ * and a file naming one of `folders` (the release's folder: the install's lock names its temporary tarballs).
  */
 export function p4FileCheck(folders: readonly string[]): (entry: TarEntry, bytes: Buffer) => void {
 	const named = folders.map((folder) => Buffer.from(folder));
@@ -386,7 +385,7 @@ async function p4Piece(
 	work: string,
 	files: string,
 ): Promise<Piece> {
-	// The whole archive, so the build's npm is the pinned Node's too (as apps/p4-mac/scripts/payload.sh builds).
+	// The whole archive, so the build's npm is the pinned Node's too.
 	const folder = join(work, "host-node");
 	await unpack(await nodeArchive(host.pins, host.platform), folder);
 	const bin = join(folder, `node-${host.pins.version}-${host.platform}`, "bin");
@@ -454,6 +453,9 @@ async function prepareChannel(out: string, force: boolean): Promise<string> {
 }
 
 if (import.meta.main) {
+	// The modes the pins and the pieces give, whatever the caller's umask: tar makes a folder an archive does not list
+	// (the pi-env package's bin/) with this process's umask, and pi-env-daemons.txt pins `folder 755 bin/`.
+	process.umask(0o022);
 	const { values } = parseArgs({
 		options: {
 			out: { type: "string" },
@@ -478,8 +480,9 @@ if (import.meta.main) {
 	};
 	const build = git(["log", "-1", "--format=%cd", "--date=format-local:%Y%m%d%H%M"]);
 	// A build of uncommitted changes says so, as the Mac app's build.json does: release:p4:local builds the working tree.
-	const dirty = git(["status", "--porcelain", "--untracked-files=normal"]) !== "";
-	const sha = `${git(["rev-parse", "HEAD"])}${dirty ? "-dirty" : ""}`;
+	const changed = (): boolean => git(["status", "--porcelain", "--untracked-files=normal"]) !== "";
+	const head = git(["rev-parse", "HEAD"]);
+	const changedBefore = changed();
 	const out = await prepareChannel(values.out, values.force);
 	const files = join(out, "files");
 	const work = await mkdtemp(join(tmpdir(), "p4-pieces-"));
@@ -497,6 +500,8 @@ if (import.meta.main) {
 			work,
 			files,
 		);
+		// Asked again after the build: one that changed the checkout did not build the commit either.
+		const sha = `${head}${changedBefore || changed() ? "-dirty" : ""}`;
 		const manifest: Manifest = {
 			build,
 			sha,
