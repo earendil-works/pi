@@ -191,7 +191,8 @@ const step = (count: number): number => count + 1;
  * apply ended (a restarted object's contributions may follow it), re-renders it twice, each in a commit of its own:
  * React keeps a component's previous render (its alternate: hook state, effects, the children it removed) until it
  * rendered twice more, and a retired plugin's code in it would keep that generation. Driven by the component's own
- * commits (no timers); refs move only in effects, so an aborted render or StrictMode's second run changes nothing.
+ * commits (no timers); refs move only in effects, so an aborted render or StrictMode's second run changes nothing, and
+ * its effect runs only when the value, the host or the revision changed, or a settling commit came.
  * Chord's readers (`useWatch`, `useRegistry`, `useMessages`, `usePageState`) call it; an app's own reader of a host
  * value that may carry plugin code (a language, a composed registry value) calls it with the value it rendered: the
  * stable snapshot itself (what `useSyncExternalStore` returned), never a wrapper made per render, which (compared with
@@ -202,8 +203,10 @@ export function useSettled(value: unknown): void {
 	const host = useContext(HostContext);
 	// The revision `value` was rendered at: a mount's effect may run after an apply moved it.
 	const rendered = host === undefined ? undefined : reloadState(host).read().revision;
-	const [, settle] = useReducer(step, 0);
+	const [ticks, settle] = useReducer(step, 0);
 	const seen = useRef<Seen | undefined>(undefined);
+	// Only after a new value, host or revision, or a settling commit (`ticks`): every branch that acts follows one.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `ticks` runs it after each settling commit, for the next.
 	useEffect(() => {
 		if (host === undefined || rendered === undefined) return;
 		const reloads = reloadState(host).read();
@@ -225,5 +228,5 @@ export function useSettled(value: unknown): void {
 			last.owed -= 1;
 			settle();
 		}
-	});
+	}, [host, value, rendered, ticks]);
 }

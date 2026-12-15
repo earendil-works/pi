@@ -3908,26 +3908,27 @@ type ReloadReport = {
   closure of a replaced plugin script keeps that script's whole module scope, so nothing the client keeps may hold one
   past the apply. The client takes the scripts its page started with out of the bootstrap once (`chordPage.queued`
   emptied, no copy kept in its options, loop or updates; a static client keeps none) and keeps a plugin's script only
-  while it runs. Its host's **reload state** is page state (`reloadState(host)`, key `chord.reloads`:
-  `{ revision, applying }`): the revision moves when the client starts applying a set and again once the reload
-  settled, `applying` in between; apps read and follow it (p4's held references drain at each move), only the client
-  moves it. React keeps a component's previous render (its alternate fiber: hook state, effects, the children it
-  removed) until the component rendered twice more, so a reader holding a replaced registry value or language keeps
-  the old code: each Chord reader (`useWatch`, `useRegistry`, `useMessages`, `usePageState`; an app's own through
-  `useSettled(value)`, given the stable snapshot, never a wrapper made per render) that commits a new value (by
-  `Object.is`, as React compares snapshots) while an apply is under way, or first after one ended, renders itself
-  twice more, each time in a commit of its own, driven by its own passive effect (no timers, nothing global; a render
-  that never committed and StrictMode's second run change nothing; a reader moved to another host starts over). A
-  value change outside applies costs nothing more. `t` and `t.render` read the host's language at each call
-  (`t.reading`), so a translator kept past a change (a mount's callback) keeps no `Language`. **Not covered:** a
-  reader's change after the apply ended that a restarted object's successor brings (its contributions replace the old
-  attempt's once it is live) settles only when it is that reader's first change since the apply; after an unrelated
-  change of the same reader, the previous value stays in its alternate until it renders twice more. Its sibling: UI
-  the old attempt still contributes after the reload resolved (until its successor is live) is drawn from the retired
-  generation and can take references then, after the apply's last move; an app's linger keeps those as long as it
-  keeps any released reference (p4's held store: at most 30 s), then lets go: bounded, no growth. A memoized
-  subtree is the app's: what it renders of another plugin is resolved by id inside a component that reads it, not kept
-  in props; a component under React's `<Activity mode="hidden">` runs no effects, so it settles when shown.
+  while it runs. Its host's **reload state** is page state (`reloadState(host)`, key `chord.reloads`: `{ revision,
+  applying }`): the revision moves when the client starts applying a set and again once the reload settled, `applying`
+  in between; apps read and follow it (`read`, `subscribe`; an app's held references, p4's, drain at each move); only
+  the client moves it (`applying(host, apply)` from `chord/surfaces`, also for tests that reload a page host themselves).
+  React keeps a component's previous render (its alternate fiber: hook state, effects, the children it removed) until
+  the component rendered twice more, so a reader holding a replaced registry value or language keeps the old code: each
+  Chord reader (`useWatch`, `useRegistry`, `useMessages`, `usePageState`; an app's own through `useSettled(value)`,
+  given the stable snapshot, never a wrapper made per render) that commits a new value (by `Object.is`, as React
+  compares snapshots) while an apply is under way, or first after one ended, renders itself twice more, each time in a
+  commit of its own, driven by its own passive effect (no timers, nothing global; a render that never committed and
+  StrictMode's second run change nothing; a reader moved to another host starts over). A value change outside applies
+  costs nothing more. `t` and `t.render` read the host's language at each call (`t.reading`), so a translator kept past
+  a change (a mount's callback) keeps no `Language`. **Not covered:** a reader's change after the apply ended that a
+  restarted object's successor brings (its contributions replace the old attempt's once it is live) settles only when it
+  is that reader's first change since the apply; after an unrelated change of the same reader, the previous value stays
+  in its alternate until it renders twice more. Its sibling: UI the old attempt still contributes after the reload
+  resolved (until its successor is live) is drawn from the retired generation and can take references then, after the
+  apply's last move; an app's linger keeps those as long as it keeps any released reference (p4's held store: at most 30
+  s), then lets go: bounded, no growth. A memoized subtree is the app's: what it renders of another plugin is resolved
+  by id inside a component that reads it, not kept in props; a component under React's `<Activity mode="hidden">` runs
+  no effects, so it settles when shown.
 - **No factory trial, no migrate dry run, no consumer contract check during staging:** staging records declarations;
   incompatible consumers wait at bind (`failed { waiting }`, `contract_mismatch`); a reference joining a held remote
   object (§7) is not checked against the provider's new contract while the old attempt still serves its hold. The
@@ -4030,17 +4031,17 @@ Order: the server, then every running worker by the same rules, then the clients
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet
   kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
-  `vm.Script` under a stable filename per (plugin, kind, digest); no module map: old generations are reclaimed by the
-  GC once nothing holds a closure of theirs (a page's: "UI on client hosts", §21); V8's compilation cache turned off when the component is created. `pluginFile(path)` resolves a file of the calling
-  facet's own plugin, so a facet is bound to its plugin's directory: the runtime that loads shipped scripts on a host
-  (`createPluginRuntime`, a worker's) keeps a loaded facet at a reload only when the plugin's script has the same digest
-  and comes from the same directory (`plugin.dir`; decision "A facet is bound to its plugin's directory"): the same
-  script shipped from another root (the root that won the plugin's path lost its copy) is evaluated again, a changed
-  plugin, so `pluginFile` names the new directory. The content digest stays the script's own (no checkout path in it).
-  The runtime reports what the host runs, `runs(host)`: each loaded plugin's script digest and directory as of its last
-  settled load or reload, never a reload still pending (§23, decision "A worker says what it runs"). A plugin's
-  dependencies are those of the nearest `package.json` at or above its facet files inside its repository, installed
-  once at its install top
+  `vm.Script` under a stable filename per (plugin, kind, digest); no module map: old generations are reclaimed by the GC
+  once nothing holds a closure of theirs (a page's: "UI on client hosts", §21); V8's compilation cache turned off when
+  the component is created. `pluginFile(path)` resolves a file of the calling facet's own plugin, so a facet is bound to
+  its plugin's directory: the runtime that loads shipped scripts on a host (`createPluginRuntime`, a worker's) keeps a
+  loaded facet at a reload only when the plugin's script has the same digest and comes from the same directory
+  (`plugin.dir`; decision "A facet is bound to its plugin's directory"): the same script shipped from another root (the
+  root that won the plugin's path lost its copy) is evaluated again, a changed plugin, so `pluginFile` names the new
+  directory. The content digest stays the script's own (no checkout path in it). The runtime reports what the host runs,
+  `runs(host)`: each loaded plugin's script digest and directory as of its last settled load or reload, never a reload
+  still pending (§23, decision "A worker says what it runs"). A plugin's dependencies are those of the nearest
+  `package.json` at or above its facet files inside its repository, installed once at its install top
   (`installDependencies`, as coding-agent does: `--omit=dev --legacy-peer-deps --ignore-scripts`; the install top is the
   workspace top listing that `package.json`, matched as npm matches `workspaces`, else its own folder), so plugins
   sharing a `package.json` share one install. What is installed for a plugin is its package's hash (its bytes, with its
@@ -4945,20 +4946,20 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   relative to the plugin, as a script's map names its files, so the same files build the same stylesheet, and the same
   content-hashed name, in any checkout.
 - `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value
-  usable when the component renders is there in its first render, read with `host.usableRegistry`, one commit;
-  otherwise it comes once usable, through `host.registry`; a value read for another registry or host is never shown
-  after `R` or the host changes), `useRefState`,
-  `useEvents(member, listener)` (an event member subscribed while mounted, below "Channels"), and
-  `usePageState(key, initial)`: `useState`'s pair kept by the page's host under a key, so a component remounted by a
-  plugin reload (a new function) keeps it (§21, "UI on client hosts"), and `useSettled(value)`: the settle every Chord
-  reader runs after a client reload (§21), for an app's own reader of a host value that may carry plugin code. `useWatch` of an ended or denied reference's
-  member gives its last value (§7, "A reference that goes away"); `useLive` says it is gone. `useLive(ref)` (slice 15
-  §1.5): the reference while it is live, and while it loads again after it last settled live (a rebind for another
-  `granted`, a link drop: the tools stay up, calls park; the reference's own history, not what a render read),
-  `undefined` otherwise (no reference, its first load, failed or denied, ended); it re-renders when that changes and
-  when its `granted` changes, so given members come and go in the same render as the grant (a held reference binds after
-  the first render, an admission's other allowed value rebinds it while the component is mounted, §6). The terminal's is
-  `TuiScope.live(ref)`, a reader. `useWatch(undefined)` and `useEvents(undefined, …)` do nothing.
+  usable when the component renders is there in its first render, read with `host.usableRegistry`, one commit; otherwise
+  it comes once usable, through `host.registry`; a value read for another registry or host is never shown after `R` or
+  the host changes), `useRefState`, `useEvents(member, listener)` (an event member subscribed while mounted, below
+  "Channels"), and `usePageState(key, initial)`: `useState`'s pair kept by the page's host under a key, so a component
+  remounted by a plugin reload (a new function) keeps it (§21, "UI on client hosts"), and `useSettled(value)`: the
+  settle every Chord reader runs after a client reload (§21), for an app's own reader of a host value that may carry
+  plugin code. `useWatch` of an ended or denied reference's member gives its last value (§7, "A reference that goes
+  away"); `useLive` says it is gone. `useLive(ref)` (slice 15 §1.5): the reference while it is live, and while it loads
+  again after it last settled live (a rebind for another `granted`, a link drop: the tools stay up, calls park; the
+  reference's own history, not what a render read), `undefined` otherwise (no reference, its first load, failed or
+  denied, ended); it re-renders when that changes and when its `granted` changes, so given members come and go in the
+  same render as the grant (a held reference binds after the first render, an admission's other allowed value rebinds it
+  while the component is mounted, §6). The terminal's is `TuiScope.live(ref)`, a reader. `useWatch(undefined)` and
+  `useEvents(undefined, …)` do nothing.
 - `chord/tui/launcher`: a Node client connecting with a token, always running the downloaded code (the app's terminal
   entry on `chord/tui`) in a sandbox (decision "The terminal's sandbox is a child process": a child process on pipes
   with an empty environment, `--permission` granting nothing and no SQLite; the builtin allowlist and a frozen
@@ -5004,13 +5005,13 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
   with the literal (about 7 µs more than before the cache: its `WeakMap` entry, accepted). Outside a render nothing is
   kept (no hot path, and the platform's default locale can change, a browser's).
 - **`t` is per host** (refinement (3)): `useMessages(t)` returns `{ t, locale }` bound to the `HostProvider`'s host,
-  `scope.messages(t)` a `t` bound to the scope's: both read the host's language at each call (`t.reading(read)`, a
-  `t` reading the language `read` returns), so one kept past a change renders the current language and keeps none
-  (§21, "UI on client hosts"); `useMessages` gives a new `t` with each language (memoized children see the change),
-  `scope.messages` calls `changed`; `t.in(language)` binds to any `Language`. The plain `t(key, ...args)` renders in the language of the
-  render under way (a **render scope**: synchronous, set while a bound `t` calls a message function, so a nested plain
-  `t` or `formatTime` follows it), and outside one in the first catalog (servers, tests, logs). No module-level current
-  language: one process runs many hosts, and a server renders per recipient.
+  `scope.messages(t)` a `t` bound to the scope's: both read the host's language at each call (`t.reading(read)`, a `t`
+  reading the language `read` returns), so one kept past a change renders the current language and keeps none (§21, "UI
+  on client hosts"); `useMessages` gives a new `t` with each language (memoized children see the change),
+  `scope.messages` calls `changed`; `t.in(language)` binds to any `Language`. The plain `t(key, ...args)` renders in the
+  language of the render under way (a **render scope**: synchronous, set while a bound `t` calls a message function, so
+  a nested plain `t` or `formatTime` follows it), and outside one in the first catalog (servers, tests, logs). No
+  module-level current language: one process runs many hosts, and a server renders per recipient.
 - **Rendering a key:** down the language's chain (`pt-BR`, `pt`): the host's `Translations` catalog for the namespace
   and locale, else the plugin's own; else the first catalog. Each key found further down is reported (`fallback`), a
   contributed message that throws is reported (`failed`, naming its plugin) and the chain goes on (use sites guard

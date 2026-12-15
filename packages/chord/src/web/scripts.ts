@@ -20,6 +20,15 @@ export type PageBootstrap = {
 	readonly queued: (readonly [string, string, FacetFunction])[];
 };
 
+/**
+ * Takes the scripts the combined file registered out of `bootstrap`, once, after `PageScripts` took registration over
+ * (nothing queues after it): the client evaluates them, and nothing of the page keeps them, so a replaced plugin's
+ * first script goes with its generation.
+ */
+export function takeQueued(bootstrap: PageBootstrap): RegisteredScript[] {
+	return bootstrap.queued.splice(0).map(([plugin, digest, run]) => ({ plugin, digest, run }));
+}
+
 /** The page's plugin scripts: fetches of those after the ones it started with. */
 export class PageScripts {
 	/** Fetches waiting for their script to register, by plugin and digest. */
@@ -30,15 +39,6 @@ export class PageScripts {
 		(globalThis as Record<string, unknown>)[REGISTER] = (plugin: string, digest: string, run: FacetFunction) => {
 			this.#waiting.get(`${plugin}\0${digest}`)?.({ plugin, digest, run });
 		};
-	}
-
-	/**
-	 * Takes the scripts the combined file registered out of `bootstrap`, once, after this registration took over
-	 * (nothing queues after it): the client evaluates them, and nothing of the page keeps them, so a replaced plugin's
-	 * first script goes with its generation.
-	 */
-	static takeQueued(bootstrap: PageBootstrap): RegisteredScript[] {
-		return bootstrap.queued.splice(0).map(([plugin, digest, run]) => ({ plugin, digest, run }));
 	}
 
 	/** Loads `entry`'s script with a `<script src>`; resolves once it registered, rejects when it does not load. */

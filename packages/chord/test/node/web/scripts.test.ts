@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { type FacetFunction, REGISTER } from "../../../src/surfaces/index.ts";
-import { type PageBootstrap, PageScripts } from "../../../src/web/scripts.ts";
+import { type PageBootstrap, PageScripts, takeQueued } from "../../../src/web/scripts.ts";
 import { expectCollected } from "../../support.ts";
 
 /** The globals a page's bootstrap writes. */
@@ -36,13 +36,13 @@ describe("the bootstrap's scripts", () => {
 		const bootstrap = bootstrapOf([]);
 		const queued = register("@test/a");
 		new PageScripts();
-		const taken = PageScripts.takeQueued(bootstrap);
+		const taken = takeQueued(bootstrap);
 		expect(taken.map(({ plugin, digest }) => `${plugin} ${digest}`)).toEqual(["@test/a d1"]);
 		expect(bootstrap.queued).toEqual([]);
 		// A script registering now is the page's (a fetch's), never queued in the bootstrap.
 		register("@test/b");
 		expect(bootstrap.queued).toEqual([]);
-		expect(PageScripts.takeQueued(bootstrap)).toEqual([]);
+		expect(takeQueued(bootstrap)).toEqual([]);
 		taken.length = 0;
 		await expectCollected(queued);
 		expect(scope.chordPage).toBe(bootstrap);

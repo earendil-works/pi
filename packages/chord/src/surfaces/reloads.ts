@@ -20,17 +20,19 @@ const RELOADS = "chord.reloads";
 /** No apply yet. */
 const NONE: ReloadState = { revision: 0, applying: false };
 
-/** `host`'s reloads (see `ReloadState`), kept as its page state: read and subscribe; only the client sets it. */
-export function reloadState<P extends Principal>(host: Host<P>): PageState<ReloadState> {
+/** `host`'s reloads (see `ReloadState`), kept as its page state: read and followed; only the client moves them. */
+export function reloadState<P extends Principal>(host: Host<P>): Pick<PageState<ReloadState>, "read" | "subscribe"> {
 	return pageState<ReloadState, P>(host, RELOADS, NONE);
 }
 
 /**
  * Runs `apply` (a reload of `host`'s plugins) inside an apply: the revision moves before it and once it settled. One at
- * a time: the client's updates apply one after another.
+ * a time: the client's updates apply one after another. For code that performs reloads on a client host (the client
+ * itself, Chord's tests, an app's tests reloading a page host as its client would; `@earendil-works/chord/surfaces`),
+ * never for an app's plugins, which only read the state.
  */
 export async function applying<T, P extends Principal>(host: Host<P>, apply: () => Promise<T>): Promise<T> {
-	const state = reloadState(host);
+	const state = pageState<ReloadState, P>(host, RELOADS, NONE);
 	state.set({ revision: state.read().revision + 1, applying: true });
 	try {
 		return await apply();

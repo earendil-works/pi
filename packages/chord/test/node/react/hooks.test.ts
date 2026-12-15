@@ -7,7 +7,7 @@
 // follows a member change and stops at unmount, `useLive` follows a reference's grant while mounted. `useRegistry` has
 // a usable value in its first render, one commit, and otherwise the value once usable, never another registry's or
 // host's, across a plugin reload (ERNDL-1744); the first render alone also in Node (server rendering, no browser).
-// After a client reload (hot swap; React DOM on jsdom, run with NODE_ENV=production too): a reader that committed a new
+// After a client reload (hot swap; React DOM on jsdom, driven by `act`, so React's development build): a reader that committed a new
 // value during the apply, or first after it, renders twice more in commits of its own, so a retired generation's
 // component, removed child or language is collected (old and new children, deletion only, a hidden pane, back-to-back
 // applies, StrictMode, a render that never committed); nothing more outside an apply, nor for a stable `NaN`; `t` kept from a first render
@@ -17,6 +17,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import {
+	act,
 	createElement as h,
 	type ReactNode,
 	StrictMode,
@@ -43,7 +44,6 @@ import {
 	local,
 	method,
 	type PluginFacet,
-	reloadState,
 	str,
 } from "../../../src/index.ts";
 import { HostProvider, useMessages, usePageState, useRegistry } from "../../../src/react/index.ts";
@@ -392,16 +392,15 @@ function PartsReader(props: { readonly commits: Map<string, number> }) {
 	);
 }
 
-/** Runs pending work (React's scheduler, Chord's deliveries) until `check` holds: bounded, no fixed wait. */
-async function until(check: () => boolean): Promise<void> {
-	for (let round = 0; round < 500 && !check(); round++) await new Promise((resolve) => setImmediate(resolve));
-	expect(check()).toBe(true);
+/** Runs `work`, then everything React and Chord's deliveries schedule from it, until nothing is left (`act`). */
+async function flushed(work: () => unknown = () => {}): Promise<void> {
+	await act(async () => {
+		await work();
+	});
 }
 
-/** Runs pending work for `rounds` rounds: what a settle could still do shows by then. */
-async function drain(rounds = 50): Promise<void> {
-	for (let round = 0; round < rounds; round++) await new Promise((resolve) => setImmediate(resolve));
-}
+/** The text the page shows. */
+const shownText = (): string | null => document.getElementById("root")!.textContent;
 
 describe("readers after a client reload (hot swap)", () => {
 	let dom: JSDOM;
@@ -409,25 +408,23 @@ describe("readers after a client reload (hot swap)", () => {
 
 	beforeEach(() => {
 		dom = new JSDOM('<div id="root"></div>');
-		Object.assign(globalThis, { window: dom.window, document: dom.window.document });
+		Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
 	});
 
 	afterEach(async () => {
 		if (page !== undefined) {
-			page.root.unmount();
-			// The unmount's passive work runs on React's scheduler, which still needs the window.
-			await drain();
-			await page.host.close(context);
+			const { root, host } = page;
+			await flushed(() => root.unmount());
+			await host.close(context);
 			page = undefined;
 		}
 		dom.window.close();
-		Reflect.deleteProperty(globalThis, "window");
-		Reflect.deleteProperty(globalThis, "document");
+		for (const name of ["window", "document", "IS_REACT_ACT_ENVIRONMENT"]) Reflect.deleteProperty(globalThis, name);
 	});
 
 	/**
-	 * A client host loaded with the provider and `plugins`, rendering `content` (wrapped by `wrap`) once mounted;
-	 * `prepare` runs on the host before.
+	 * A client host loaded with the provider and `plugins`, rendering `content` (wrapped by `wrap`), mounted and
+	 * settled; `prepare` runs on the host before.
 	 */
 	async function mount(
 		plugins: readonly PluginFacet[],
@@ -440,24 +437,32 @@ describe("readers after a client reload (hot swap)", () => {
 		const wrap = more.wrap ?? ((node: ReactNode) => node);
 		const root = createRoot(document.getElementById("root")!);
 		const commits = new Map<string, number>();
-		root.render(wrap(h(HostProvider, { host }, content(commits))));
 		page = { host, root, commits };
-		await until(() => (commits.get("reader") ?? 0) > 0);
+		await flushed(() => root.render(wrap(h(HostProvider, { host }, content(commits)))));
 		return page;
 	}
 
 	/** `page`'s reader's commits now. */
 	const readerCommits = (page: Page): number => page.commits.get("reader") ?? 0;
 
+	/** An apply on `page`'s host held open until the returned end is called (and flushed). */
+	function openApply(page: Page): () => Promise<void> {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		const applied = applying(page.host, () => promise);
+		return () =>
+			flushed(async () => {
+				resolve();
+				await applied;
+			});
+	}
+
 	it("renders a reader that changed during an apply twice more: the replaced generation is collected", async () => {
 		const tokens = new Map<number, WeakRef<object>>();
 		const shown = await mount([partsPlugin(0, tokens)], (commits) => h(PartsReader, { commits }));
 		const before = readerCommits(shown);
-		await apply(shown, [partsPlugin(1, tokens)]);
-		await until(() => document.getElementById("root")!.textContent === "part 1");
+		await flushed(() => apply(shown, [partsPlugin(1, tokens)]));
+		expect(shownText()).toBe("part 1");
 		// Its change, then two settling commits, then nothing more.
-		await until(() => readerCommits(shown) - before >= 3);
-		await drain();
 		expect(readerCommits(shown) - before).toBe(3);
 		await expectCollected(tokens.get(0)!);
 		expect(tokens.get(1)!.deref()).toBeDefined();
@@ -468,18 +473,20 @@ describe("readers after a client reload (hot swap)", () => {
 		const shown = await mount([partsPlugin(0, tokens)], (commits) =>
 			h("section", { hidden: true }, h(PartsReader, { commits })),
 		);
-		await apply(shown, []);
-		await until(() => document.getElementById("root")!.textContent === "");
+		await flushed(() => apply(shown, []));
+		expect(shownText()).toBe("");
 		await expectCollected(tokens.get(0)!);
 	});
 
 	it("settles back-to-back applies: only the newest generation stays", async () => {
 		const tokens = new Map<number, WeakRef<object>>();
 		const shown = await mount([partsPlugin(0, tokens)], (commits) => h(PartsReader, { commits }));
-		await apply(shown, [partsPlugin(1, tokens)]);
-		await apply(shown, [partsPlugin(2, tokens)]);
-		await apply(shown, [partsPlugin(3, tokens)]);
-		await until(() => document.getElementById("root")!.textContent === "part 3");
+		await flushed(async () => {
+			await apply(shown, [partsPlugin(1, tokens)]);
+			await apply(shown, [partsPlugin(2, tokens)]);
+			await apply(shown, [partsPlugin(3, tokens)]);
+		});
+		expect(shownText()).toBe("part 3");
 		await expectCollected(tokens.get(0)!, tokens.get(1)!, tokens.get(2)!);
 		expect(tokens.get(3)!.deref()).toBeDefined();
 	});
@@ -489,17 +496,17 @@ describe("readers after a client reload (hot swap)", () => {
 		const shown = await mount([partsPlugin(0, tokens)], (commits) => h(PartsReader, { commits }), {
 			wrap: (node) => h(StrictMode, null, node),
 		});
-		await apply(shown, [partsPlugin(1, tokens)]);
-		await until(() => document.getElementById("root")!.textContent === "part 1");
+		const before = readerCommits(shown);
+		await flushed(() => apply(shown, [partsPlugin(1, tokens)]));
+		expect(shownText()).toBe("part 1");
+		expect(readerCommits(shown) - before).toBe(3);
 		await expectCollected(tokens.get(0)!);
-		const settled = readerCommits(shown);
-		await drain();
-		expect(readerCommits(shown)).toBe(settled);
 	});
 
 	it("settles after a render that never committed (a suspended transition) as after any", async () => {
 		const tokens = new Map<number, WeakRef<object>>();
 		let suspend: (() => void) | undefined;
+		let rendered = 0;
 		const never = new Promise<never>(() => {});
 		/** Suspends forever once asked: a transition rendering it never commits. */
 		function Suspender(props: { readonly suspended: boolean }): ReactNode {
@@ -509,17 +516,17 @@ describe("readers after a client reload (hot swap)", () => {
 		/** The reader beside a child a transition suspends. */
 		function Pane(props: { readonly commits: Map<string, number> }) {
 			const [suspended, setSuspended] = useState(false);
+			rendered++;
 			suspend = () => startTransition(() => setSuspended(true));
 			return h(Suspense, { fallback: "loading" }, h(PartsReader, props), h(Suspender, { suspended }));
 		}
 		const shown = await mount([partsPlugin(0, tokens)], (commits) => h(Pane, { commits }));
-		const before = readerCommits(shown);
-		suspend!();
-		await drain();
-		// The transition rendered the reader and was thrown away: nothing committed.
-		expect(readerCommits(shown)).toBe(before);
-		await apply(shown, [partsPlugin(1, tokens)]);
-		await until(() => document.getElementById("root")!.textContent === "part 1");
+		const before = { commits: readerCommits(shown), rendered };
+		await flushed(() => suspend!());
+		// The transition rendered and was thrown away: nothing committed.
+		expect([readerCommits(shown), rendered > before.rendered]).toEqual([before.commits, true]);
+		await flushed(() => apply(shown, [partsPlugin(1, tokens)]));
+		expect(shownText()).toBe("part 1");
 		await expectCollected(tokens.get(0)!);
 	});
 
@@ -533,44 +540,44 @@ describe("readers after a client reload (hot swap)", () => {
 		const shown = await mount([], (commits) => h(Note, { commits }));
 		const committed = async (text: string): Promise<number> => {
 			const before = readerCommits(shown);
-			pageState(shown.host, "note", "").set(text);
-			await until(() => document.getElementById("root")!.textContent === text);
-			await drain();
+			await flushed(() => pageState(shown.host, "note", "").set(text));
+			expect(shownText()).toBe(text);
 			return readerCommits(shown) - before;
 		};
 		// No apply yet: one commit per change.
 		expect(await committed("a")).toBe(1);
-		await apply(shown, []);
+		await flushed(() => apply(shown, []));
 		// The first change after an apply ended settles (a restarted object's contributions may come then); the next
 		// does not.
 		expect(await committed("b")).toBe(3);
 		expect(await committed("c")).toBe(1);
 		// During an apply every change settles.
-		const state = reloadState(shown.host);
-		state.set({ revision: state.read().revision + 1, applying: true });
+		const end = openApply(shown);
 		expect(await committed("d")).toBe(3);
 		expect(await committed("e")).toBe(3);
+		await end();
 	});
 
 	it("takes a stable NaN as unchanged: no settle loop while an apply is under way", async () => {
+		let end: (() => Promise<void>) | undefined;
 		/** Reads a page state of `NaN`, legal page data. */
 		function Reader(props: { readonly commits: Map<string, number> }) {
 			usePageState("number", Number.NaN);
 			useCommits(props.commits, "reader");
 			// A guard for the test itself: a loop would end the apply here instead of running forever.
 			useLayoutEffect(() => {
-				if (readerCommits(page!) === 20) reloadState(page!.host).set({ revision: 2, applying: false });
+				if (readerCommits(page!) === 20) void end?.();
 			});
 			return null;
 		}
 		const shown = await mount([], (commits) => h(Reader, { commits }));
-		const state = reloadState(shown.host);
-		state.set({ revision: 1, applying: true });
+		end = openApply(shown);
 		// The reader renders again during the apply, its value the same.
-		shown.root.render(h(HostProvider, { host: shown.host }, h(Reader, { commits: shown.commits })));
-		await until(() => readerCommits(shown) >= 2);
-		await drain();
+		await flushed(() =>
+			shown.root.render(h(HostProvider, { host: shown.host }, h(Reader, { commits: shown.commits }))),
+		);
 		expect(readerCommits(shown)).toBe(2);
+		await end();
 	});
 
 	it("renders the current language with a t kept from the first render, and keeps no earlier language", async () => {
@@ -591,9 +598,9 @@ describe("readers after a client reload (hot swap)", () => {
 			return h("p", { "data-locale": locale }, t("hello"));
 		}
 		const shown = await mount([], (commits) => h(Greeting, { commits }), { prepare: (host) => set(host, "en") });
-		expect(document.getElementById("root")!.textContent).toBe("Hello");
-		await applying(shown.host, async () => set(shown.host, "de"));
-		await until(() => document.getElementById("root")!.textContent === "Hallo");
+		expect(shownText()).toBe("Hello");
+		await flushed(() => applying(shown.host, async () => set(shown.host, "de")));
+		expect(shownText()).toBe("Hallo");
 		expect(kept!("hello")).toBe("Hallo");
 		await expectCollected(languages.get("en")!);
 	});

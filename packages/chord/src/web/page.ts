@@ -22,7 +22,7 @@ import {
 import { sendPageTelemetry, TelemetryRecorder, type TelemetrySender } from "../telemetry-ingest/index.ts";
 import { pageEnvironment } from "./environment.ts";
 import { followLanguage } from "./language.ts";
-import { type PageBootstrap, PageScripts } from "./scripts.ts";
+import { type PageBootstrap, PageScripts, takeQueued } from "./scripts.ts";
 import { PageStyles } from "./styles.ts";
 import { followThemes } from "./themes.ts";
 
@@ -93,7 +93,7 @@ export async function startPage<P extends Principal>(options: PageOptions<P>): P
 	const client = await startClient<P>({
 		scripts: WebScripts,
 		base: bootstrap.base,
-		initial: PageScripts.takeQueued(bootstrap),
+		initial: takeQueued(bootstrap),
 		modules: options.modules,
 		core,
 		open: (events) => {

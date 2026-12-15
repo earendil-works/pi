@@ -5881,8 +5881,9 @@ Refines "References share one wire hold".
     updates at all.
   - `t` and `t.render` read the host's language at each call: `Messages.reading(read)`, which `useMessages` and
     `TuiScope.messages` use; hooks keep value snapshots (a new `t` per language, so memoized children re-render).
-  - A client host's reload state is page state, `reloadState(host)` (`chord.reloads`, `{ revision, applying }`): the
-    client moves the revision before it reloads its host with a new set and again once the reload settled. Each Chord
+  - A client host's reload state is page state, `reloadState(host)` (read and subscribe; `chord.reloads`,
+    `{ revision, applying }`): the client moves the revision before it reloads its host with a new set and again once
+    the reload settled. Each Chord
     reader (`useWatch`, so `useRegistry` and `useRefState`; `useMessages`; `usePageState`; apps through `useSettled`)
     that commits a new value while an apply is under way, or first after one ended, re-renders itself twice, each in
     a commit of its own, from its own passive effect; its bookkeeping moves only in effects, so a render that never
@@ -5907,5 +5908,8 @@ Refines "References share one wire hold".
   snapshots in `useSyncExternalStore` in place of values (a tearing risk, and they still leave the deletions); a
   remount of the page (loses the state the reload exists to keep); walking React's fibers (internals).
 - **Cost:** per apply, two extra renders of each reader whose value changed during it (or first after it); outside
-  applies one effect per reader commit (a read of the page state and a comparison).
+  applies one effect per value change of a reader (a read of the page state and a comparison): its effect depends on
+  the value, the host, the revision rendered at and its own settling ticks, so a commit that changed none runs nothing.
+- **Read-only for apps:** `reloadState` returns `read` and `subscribe` only; the client moves the state through its own
+  writer, so no plugin can make every reader settle, or none.
 - (Design §21 "UI on client hosts", §23 "Web and TUI" and "Messages and languages".)
