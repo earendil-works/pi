@@ -613,10 +613,10 @@ use (a list open, a worker running), in a test.
 **An apply leaves nothing of the old code.** An apply replaces a plugin's facets while the page, the server and the
 workers run on; the old generation is collected only once nothing reaches any of it, and one closure of it kept
 anywhere keeps its whole script (every module-level value of it). What the platform holds it lets go of by itself:
-registries and their contributions, references and contracts, the language, page state and React's state. A
-component that reads a registry, the language or a held object renders again after the apply, and `t` and
-`useMessageText` read the language at each call, so keeping them in a render is fine. What follows is about what your
-code keeps itself:
+registries and their contributions, references and contracts, the language, page state, and what Chord's and p4's
+hooks keep. A component that reads a registry, the language or a held object renders again when what it reads
+changes, and `t` and `useMessageText` read the language at each call, so keeping them in a render is fine. Memoized
+props, callbacks and refs of your own are yours. What follows is about what your code keeps itself:
 - Nothing at a facet's module level starts or subscribes (a listener, a timer, a hold, a subscription): the module
   runs once per generation and nothing stops what it started. Start it in an effect (page) or an attempt
   (`self.open`, `onLive`: server, worker), which stops it.
@@ -636,11 +636,11 @@ code keeps itself:
 - Heavyweight resources (a socket, a worker, a blob URL) are released explicitly, not left to collection.
 - Global registrations that can't be undone (a `customElements.define`, a prototype patch) are never made in a facet.
 
-The check is the hot-swap probe, `hotSwapProbe` in `/v1/testing`: it applies your plugin's facets anew and names what
-keeps a generation that should be gone. A case of your own can do the same: a token in the facet script's scope held by
-a `WeakRef` (any closure of that generation kept keeps it), collected after the apply (in a page, DevTools'
-`HeapProfiler.collectGarbage`), as `plugins/coding/test/session-area-swap.test.ts` and
-`plugins/chrome/test/entry-scrollers-swap.test.ts` do.
+The check is the hot-swap probe, `hotSwapProbe` from `/v1/testing` ([testing.md](testing.md), "Hot swap"): it
+applies your plugin's facets anew and names what keeps a generation that should be gone. A case of your own can do the
+same: a token in the facet script's scope held by a `WeakRef` (any closure of that generation kept keeps it), collected
+after the apply (in a page, DevTools' `HeapProfiler.collectGarbage`), as `plugins/coding/test/session-area-swap.test.ts`
+and `plugins/chrome/test/entry-scrollers-swap.test.ts` do.
 
 **State is read-only.** Values handed to Chord (state, admissions, params, arguments, results) and values read from
 it are shared and immutable by contract (nothing enforces it): never change one, never copy one to protect it; make a
