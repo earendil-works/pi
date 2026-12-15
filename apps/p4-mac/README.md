@@ -430,11 +430,11 @@ Each window shows one Pi and can be switched to another in place:
   Mac's Pis). The app's open windows (`OpenWindows.swift`, values only) and `openPi` (`OpenPiAction.swift`) open a Pi in
   a new window, or bring forward the window showing it.
 - **The menus**: one SwiftUI view of the Pis (`PiMenuContent.swift`: a section per source, a line while it loads or
-  failed, each Pi's state dot and name) in the switcher (`PiSwitcher.swift`: a menu in the title bar after the window
-  buttons and Back and Forward, the window's Pi checked; the page gets it as the region `pi-switcher`, its titlebar area
-  after it), in File › New Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's Pi) and in the
-  Dock's menu (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else opens one). ⌥ held
-  as a Pi is picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`). A Pi's dot
+  failed, each Pi's state dot and name) in the switcher (`PiSwitcher.swift`: a toolbar menu after the window buttons and
+  Back and Forward, the window's Pi checked; the page gets it as the region `pi-switcher`, its titlebar area after it),
+  in File › New Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's Pi) and in the Dock's
+  menu (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else opens one). ⌥ held as a
+  Pi is picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`). A Pi's dot
   (`PiStateDot.swift`) is solid and told by its colour: green while it runs, also while it starts (then pulsing in the
   switcher, steady with Reduce Motion on and in the menus), amber while it does not answer, grey while it is stopped or
   unknown; VoiceOver says its state's words, which tell starting from running.
@@ -444,16 +444,16 @@ Each window shows one Pi and can be switched to another in place:
 
 ## History: Back, Forward and Home
 
-The title bar's first control, after the window buttons and before the switcher, is Back and Forward, as Finder's and
-Safari's: one glass capsule of two buttons (`PageHistory.swift`, with the History menu and the mouse's side buttons),
-always shown and disabled where there is nowhere to go. They move the window's page through its history inside its Pi,
-the person's Back that a browser's button gives, which p4's page already follows (an open sheet closes first): WebKit's
-back-forward list, one item at a time as WebKit's own Back, but only to a page of the Pi on its origin now
-(`PageHistory.swift`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list, which never says
-`ready`: Back stops there, as what lies behind is a sign-in before's (a Pi started again on another port, or a
-signed-out document that WebKit's back-forward cache would bring back still signed out). Only while the page is shown:
-covered (signing in, signed out, the fallback, a new document loading after a Back across documents) both are disabled.
-A window switched to another Pi starts its page, and its history, anew: Back never switches Pi.
+The bar's first item, after the window buttons and before the switcher, is Back and Forward, as Finder's and Safari's:
+one group of two buttons (`PageHistory.swift`, with the History menu and the mouse's side buttons), always shown and
+disabled where there is nowhere to go. They move the window's page through its history inside its Pi, the person's Back
+that a browser's button gives, which p4's page already follows (an open sheet closes first): WebKit's back-forward list,
+one item at a time as WebKit's own Back, but only to a page of the Pi on its origin now (`PageHistory.swift`,
+`PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list, which never says `ready`: Back stops
+there, as what lies behind is a sign-in before's (a Pi started again on another port, or a signed-out document that
+WebKit's back-forward cache would bring back still signed out). Only while the page is shown: covered (signing in,
+signed out, the fallback, a new document loading after a Back across documents) both are disabled. A window switched to
+another Pi starts its page, and its history, anew: Back never switches Pi.
 
 When they change: WebKit's list is read as it is, but `WebPage.backForwardList` tells no change and makes its items anew
 at each read (measured). So the window finds them again at each change of its state (a new document), of the page's
@@ -470,7 +470,7 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
 - **The trackpad's swipe** (WebKit's, two fingers) while the page is shown.
 - **The mouse's side buttons** over the window and its full-screen bar, the fourth Back, the fifth Forward; the page no
   longer gets them as its own mouse events.
-- **The page keeps clear** of the group as of the switcher (`TitleBarControl.swift`): the region `back-forward`, the
+- **The page keeps clear** of the group as of the switcher (`ToolbarControl.swift`): the region `back-forward`, the
   titlebar area after the last control.
 - No history menu on a long press yet: p4's documents are all titled "Pi", so a list of them would say nothing.
 
@@ -502,15 +502,11 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
   (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,
   and the window does not move. The answer is a frame and its way to the app old: a control the page paints in that time
   under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the window.
-- The window has no toolbar, for the smaller corner macOS gives such a window. The app lays out the title bar itself
-  (`TitleBarLayout.swift`): it makes it 52 points tall, centres the window buttons in it and hosts Back and Forward and
-  the switcher after them, again each time AppKit lays the title bar out. That relies on the title bar's view
-  structure, which AppKit does not document: a macOS that changes it leaves the buttons at AppKit's place, 16 points
-  from the top, and the controls out of the window. In full screen the bar with the window buttons and the controls
-  shows only while the menu bar does.
 - The trackpad's swipe is WebKit's, offered wherever WebKit's list has an item that way: on the first page after a
   sign-in, where Back is disabled, a swipe back is offered all the same, and the page swipes back to where it was (the
   sign-in's document is refused, `PageNavigation.swift`).
+- The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
+  the page gets no context menu there.
 - In full screen with the transparent bar, the bar's window lies over the page's top bar: the app passes its presses
   and scrolls on to the page, but neither the pointer's moves (WebKit drops a move made for its window while another
   window is under the pointer), so the page's top bar shows no hover, tooltip or cursor of its own there, nor gestures
@@ -541,5 +537,5 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
 - The bundle identifier is `com.earendil.pi.dev`, so it never collides with an installed app (`com.earendil.pi`).
 - **Debug › Full-Screen Bar** switches how the bar with the window buttons behaves over a full-screen window, kept as
   the user default `fullScreenBar`: `transparent` (the default; the page keeps its top bar in the bar's row, the app
-  passes the clicks and scrolls there on to the page; hiding the bar's background uses a macOS internal, a
+  passes the clicks and scrolls there on to the page; hiding the bar's background is the one use of a macOS internal, a
   view's class name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).

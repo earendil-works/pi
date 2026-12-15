@@ -22,7 +22,7 @@ struct SafeAreas: Equatable, Encodable {
 
 	/// One native control's rectangle: where, never what.
 	struct Region: Equatable, Encodable {
-		/// What the control is: `window-controls` (the window buttons), or a title bar control's (TitleBarControl.swift):
+		/// What the control is: `window-controls` (the window buttons), or a toolbar control's (ToolbarControl.swift):
 		/// `back-forward`, `pi-switcher`.
 		var id: String
 		var rect: CGRect
@@ -57,7 +57,7 @@ struct SafeAreas: Equatable, Encodable {
 
 	private enum Keys: String, CodingKey { case insets, titlebarArea, titlebarAreaInsetRight, regions }
 
-	/// The gap between the app's controls in the bar (the window buttons, the title bar's controls) and the titlebar area
+	/// The gap between the app's controls in the bar (the window buttons, its toolbar controls) and the titlebar area
 	/// the page gets.
 	static let gap: CGFloat = 8
 
@@ -71,14 +71,14 @@ struct SafeAreas: Equatable, Encodable {
 	}
 
 	/// The safe areas of a viewport of `viewport` whose top bar (`bar`, none while no bar is on screen) holds, from its
-	/// `leading` edge, the window buttons (`buttons`, drawn `shown` opaque, from 0 to 1) and the title bar's controls
-	/// (`controls`, each hosting view's rectangle by its region id, in the bar's order), the page keeping its top bar in
+	/// `leading` edge, the window buttons (`buttons`, drawn `shown` opaque, from 0 to 1) and the toolbar's controls
+	/// (`controls`, each toolbar item's rectangle by its region id, in the bar's order), the page keeping its top bar in
 	/// the bar's row.
 	///
 	/// The titlebar area starts after all of them, from the leading edge (told by each one's midpoint, a wide switcher
 	/// would count as the other edge's): after the buttons as far as they are shown (as macOS fades them in over a
 	/// full-screen window, the page's top bar makes room for them in step, as a browser's toolbar does), after each
-	/// control wholly (never faded). Each control in the viewport is a region, the buttons first.
+	/// toolbar control wholly (a toolbar item, never faded). Each control in the viewport is a region, the buttons first.
 	static func measured(
 		viewport: CGSize, bar: CGRect?, buttons: CGRect?, shown: CGFloat, controls: [Region],
 		leading edge: Leading

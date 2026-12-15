@@ -54,7 +54,7 @@ struct PiStateDot: View {
 	var body: some View {
 		let pulses = Self.pulses(state, where: pulsing, reduceMotion: reduceMotion)
 		// The animation is scoped to the opacity: an animation over the whole view, started as it appears, also caught
-		// the bar placing it, and the dot slid into place, for ever.
+		// the toolbar placing it, and the dot slid into place, for ever.
 		Image(nsImage: state.dot)
 			.animation(pulses ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .default) { dot in
 				dot.opacity(pulses && dim ? 0.35 : 1)

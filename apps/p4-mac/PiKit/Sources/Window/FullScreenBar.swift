@@ -2,12 +2,12 @@
 // kept as a user default (owner, 2026-11-27, ERNDL-1084: a deliberate exception to the rule against test modes,
 // README's "How the tests are written", to compare both on real pages). Windowed, both are the same: the title bar is
 // part of the page's window, see-through, and its empty parts pass clicks to the page. In full screen AppKit moves the
-// bar into a window of its own above the page, shown while the menu bar is (the window has no toolbar, whose bar would
-// stay), which takes every click in its row (measured):
+// bar into a window of its own above the page, which stays (its window buttons shown while the menu bar is) and takes
+// every click in its row (measured):
 //
 // - transparent (default): the bar stays see-through and the page keeps its top bar in the bar's row, as windowed.
-//   Hiding the bar's background depends on macOS internals (FullScreenBackground.swift); the clicks on the page's
-//   part of the row are passed on to the page (`FullScreenClickForwarder`, public API).
+//   Hiding the bar's background is the one dependency on macOS internals (FullScreenBackground.swift); the clicks on
+//   the page's part of the row are passed on to the page (`FullScreenClickForwarder`, public API).
 // - opaque: macOS's own bar, public API only. The page gets the bar's height as its top inset and no titlebar area, so
 //   it lays its top bar out below the bar.
 

@@ -11,10 +11,10 @@
 // cache would bring back as it was, still signed out. All of it works only while the page is shown; a window switched
 // to another Pi starts that Pi's page, and its history, anew.
 //
-// - The bar (`BackForwardControl`): as Finder's and Safari's, the first control in the title bar, after the window
-//   buttons and before the Pi switcher (TitleBarLayout.swift), one glass capsule of two buttons with the system's
-//   chevrons, always shown and disabled where there is nowhere to go, so the bar keeps its layout. The page learns the group's
-//   rectangle as the region `back-forward` (TitleBarControl.swift).
+// - The bar (`BackForwardControl`): as Finder's and Safari's, the first item at the bar's leading edge, after the
+//   window buttons and before the Pi switcher (PiWindow.swift), one group of two buttons with the system's chevrons,
+//   always shown and disabled where there is nowhere to go, so the bar keeps its layout. The page learns the group's
+//   rectangle as the region `back-forward` (ToolbarControl.swift).
 // - The History menu (`HistoryCommands`), as Safari's: Home (⇧⌘H) takes the page to the Pi's home, as a window
 //   switched to the Pi shows it (`PiWindowModel.goHome`); Back (⌘[) and Forward (⌘]) as the bar's buttons, disabled as
 //   they are. All three act on the window in front, which tells the menu bar its page (`windowPage`, PiWindow.swift).
@@ -52,34 +52,24 @@ struct BackForwardControl: View {
 	let windowPage: WindowPage
 
 	var body: some View {
-		HStack(spacing: 0) {
+		ControlGroup {
 			button(.back)
 			button(.forward)
 		}
-		.padding(.horizontal, 4)
-		// Drawn as the switcher is, as a toolbar's group would be: a glass capsule as tall as a toolbar item's.
-		.frame(height: 34)
-		.glassEffect(.regular.interactive(), in: .capsule)
+		.controlGroupStyle(.navigation)
+		.toolbarControl(.backForward)
 	}
 
-	/// The button going `direction`: the system's chevron, its title for accessibility and help.
+	/// The button going `direction`.
 	private func button(_ direction: PageHistory.Direction) -> some View {
-		let title =
-			switch direction {
-			case .back: LocalizedStringResource("Back", bundle: #bundle)
-			case .forward: LocalizedStringResource("Forward", bundle: #bundle)
-			}
-		return Button {
+		Button {
 			windowPage.model?.go(direction)
 		} label: {
-			Label(title, systemImage: direction == .back ? "chevron.backward" : "chevron.forward")
-				.labelStyle(.iconOnly)
-				.font(.body.weight(.medium))
-				.frame(width: 30, height: 30)
-				.contentShape(.rect)
+			switch direction {
+			case .back: Label(LocalizedStringResource("Back", bundle: #bundle), systemImage: "chevron.backward")
+			case .forward: Label(LocalizedStringResource("Forward", bundle: #bundle), systemImage: "chevron.forward")
+			}
 		}
-		.buttonStyle(.plain)
-		.help(Text(title))
 		.disabled(windowPage.model?.step(direction) == nil)
 	}
 }

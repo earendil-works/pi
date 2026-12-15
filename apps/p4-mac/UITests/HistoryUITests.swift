@@ -38,8 +38,8 @@ final class HistoryUITests: XCTestCase {
 	}
 
 	private var window: XCUIElement { app.windows.firstMatch }
-	private var back: XCUIElement { window.buttons["Back"] }
-	private var forward: XCUIElement { window.buttons["Forward"] }
+	private var back: XCUIElement { window.toolbars.buttons["Back"] }
+	private var forward: XCUIElement { window.toolbars.buttons["Forward"] }
 	private var historyMenu: XCUIElement { app.menuBars.menuBarItems["History"] }
 
 	func testBackAndForwardLeadTheBarAndTheyAndHomeMoveThePageByButtonAndByKey() throws {

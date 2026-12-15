@@ -1,11 +1,11 @@
 // The window's page of one Pi: the page fills all of the window, in SwiftUI's `WebView`, under the window's transparent
 // bar (PiWindow.swift, which holds the bar, the Pi switcher and the window's Pi, and makes a new page for each Pi the
 // window switches to), whose window buttons float over the page (the page learns where through the safe areas). In full
-// screen macOS shows the bar, its window buttons and the switcher, only while the menu bar shows, and the page's top
-// bar makes room for them in step (ChromeTracker.swift). Until the page is ready, the cover in the page's background
-// colour covers it (WindowCover.swift), saying the window's state; the page is out of the accessibility tree then, and
-// out of the keyboard (PageKeyboard.swift). The window drags from the parts of the titlebar area the page marks for
-// dragging and answers free (TitlebarDrag.swift).
+// screen the bar stays, as a browser's toolbar does (as Safari's); macOS reveals its window buttons in place while the
+// menu bar shows, and the page's top bar makes room for them in step (ChromeTracker.swift). Until the page is ready,
+// the cover in the page's background colour covers it (WindowCover.swift), saying the window's state; the page is out
+// of the accessibility tree then, and out of the keyboard (PageKeyboard.swift). The window drags from the parts of the
+// titlebar area the page marks for dragging and answers free (TitlebarDrag.swift).
 //
 // The page reaches its Pi by the best route the directory of Pis knows (PiDirectory.swift), else where p4 keeps a Pi of
 // that name; the default Pi's start (LocalPi.swift) on its cover. As it goes (the window switching away), it tells the
