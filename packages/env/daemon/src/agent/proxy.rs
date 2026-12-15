@@ -517,7 +517,7 @@ fn connect_local(port: u16) -> std::io::Result<TcpStream> {
         SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
         SocketAddr::from((Ipv6Addr::LOCALHOST, port)),
     ];
-    net::connect_any(&addresses, LOCAL_TIMEOUT)
+    net::connect_any(&addresses, super::scaled(LOCAL_TIMEOUT))
 }
 
 /// The request's headers for the local server (see the module comment); `Host` and framing are added by the caller.
