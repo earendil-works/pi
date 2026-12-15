@@ -1,10 +1,7 @@
-// What the Terminals pane's parts (its list or switcher, its empty state, its footer) act through: the pane's actions
-// over the session's `Terminals` (`usePaneControls`), and what the parts need to say where a new terminal opens. A new
-// terminal opens sized to the pane and in the page's light or dark, at the place the part names (New: the session's
-// location as the pane shows it; a machine's home; an ended terminal's place), and shows (a step) unless the person
-// showed another terminal (or left the pane) while it opened; Kill answers `busy` while a job runs in front of the
-// shell, which the pane then asks about (only while the person is still where they asked from); a Kill of the shown
-// terminal leaves the route naming none, so the pane shows the next one, not "gone".
+// What the Terminals pane's parts act through: the pane's actions over the session's `Terminals` (`usePaneControls`).
+// A new terminal shows unless the person showed another terminal (or left the pane) while it opened. Kill's `busy` is
+// asked about only while the person is still where they asked from. A Kill of the shown terminal leaves the route
+// naming none, so the pane shows the next one, not "gone".
 
 import type { Context, SessionId } from "@earendil-works/p4/v1";
 import type { Action, PlainAccess, ViewRoute } from "@earendil-works/p4/v1/web";
@@ -46,8 +43,8 @@ export const PANE_READ = ["terminals", "screens"] as const;
 export type PaneTerminals = PlainAccess<typeof Terminals>;
 
 /**
- * What the pane's actions act on: the session's `Terminals` and their calls' state (`useAction` of the pane's hold), the
- * pane's route and body, where the session works.
+ * What the pane's actions act on: the session's `Terminals` and their calls' state (`useAction` of the pane's hold),
+ * the pane's route and body, where the session works.
  */
 export type PaneSetup = {
 	readonly session: SessionId;

@@ -1,8 +1,5 @@
-// What a failed SSH connection says to a person: in plain words with what to do (a refused sign-in naming the methods
-// the host offers, a changed or untrusted host key, a missing daemon or agent, a master gone to the background), and
-// ssh's, pi-env's or the agent's own words as the details the person may expand or copy. Never "exited N" as the
-// message: an unknown failure says it couldn't connect, its words in the details. Used by Settings' last problem and
-// by Test connection's failed steps.
+// What a failed SSH connection says to a person: plain words with what to do, ssh's own words as the details.
+// Never "exited N" as the message: an unknown failure says it couldn't connect, its words in the details.
 
 import { isChordError, type MessageData, type Problem } from "@earendil-works/p4/v1";
 import { MasterBackgrounded } from "./master.ts";

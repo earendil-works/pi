@@ -2,10 +2,10 @@
 // and the page's one slot showing one hook, chosen by the address's `?probe=`: `view` (thing `t` in `w` through
 // `ThingPart` with `part=`: its kind's registered view as its holder draws it, the kind from `Locate`), `thing`
 // (`useThing` of the bell `t` in `w`), `workspace` (`useWorkspace(w)`), `names` (`useNames`), `agent` (`n` components
-// naming session `s` with `useAgentName`, and with `watch` that session's `useWorkspace` beside them), `action`
+// naming session `s` through its own hold, `useWorkspace(s)`, "an agent" until it is ready), `action`
 // (`useAction` on the bell), `texts` (`useMessageText` and `useErrorText`), `events` (`useEvents` on the bell's
 // `rang`: a listener that can re-render and unmount, and a control that stays), and the identity probes `identity`,
-// `loops` and `fresh` (`identity.tsx`, with the bell `t` in `w`; `identity` with the session `s` and the box `b` too). With `lazy` the hook mounts only on a
+// `loops` and `fresh` (`identity.tsx`, with the bell `t` in `w`; `identity` with the session `s` too). With `lazy` the hook mounts only on a
 // click (`[data-mount]`), so a test can hold back the page's link frames first. What a test counts is kept in
 // `globalThis.hooksProbe`. Test code: plain elements.
 
@@ -26,24 +26,22 @@ import {
 import {
 	type Held,
 	PageConnection,
-	PageRoot,
 	SettingsIcon,
 	ThingPart,
 	type ThingViewProps,
 	thingPage,
 	useAction,
-	useAgentName,
 	useErrorText,
 	useEvents,
 	useMessages,
 	useMessageText,
 	useNames,
 	useRegistry,
-	useRoute,
 	useThing,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BellKind, messages, PARTIAL } from "./contract.ts";
 import { FreshProbe, IdentityProbe, LoopsProbe } from "./identity.tsx";
@@ -59,7 +57,7 @@ const INFO = ["info"] as const;
 const seen = {
 	/** The bell view's mounts. */
 	mounts: 0,
-	/** Each connection (or state) the bell view's hold passed through, in order. */
+	/** Each answer the bell view's hold gave (its kind), in order: a new entry per new answer object. */
 	states: [] as string[],
 	/** The page's connection states, in order. */
 	connections: [] as string[],
@@ -125,13 +123,7 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 		case "names":
 			return <NamesProbe />;
 		case "agent":
-			return (
-				<AgentProbe
-					session={(query.get("s") ?? "") as SessionId}
-					count={Number(query.get("n") ?? "1")}
-					watch={query.has("watch")}
-				/>
-			);
+			return <AgentProbe session={(query.get("s") ?? "") as SessionId} count={Number(query.get("n") ?? "1")} />;
 		case "action":
 			return <HeldBell workspace={w} thing={t} render={(ref) => <ActionProbe bell={ref} />} />;
 		case "texts":
@@ -139,7 +131,7 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 		case "events":
 			return <HeldBell workspace={w} thing={t} render={(ref) => <EventsProbe bell={ref} />} />;
 		case "identity":
-			return <IdentityProbe w={w} t={t} s={query.get("s")} b={query.get("b")} />;
+			return <IdentityProbe w={w} t={t} s={query.get("s")} />;
 		case "loops":
 			return <LoopsProbe w={w} t={t} />;
 		case "fresh":
@@ -150,18 +142,17 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 }
 
 /**
- * The bell's view: its count and a Ring button; it counts its mounts and the connections its hold passed through (its
- * own `useThing` of the bell, the page's one reference).
+ * The bell's view: its count and a Ring button; it counts its mounts and the answers its hold gave (its own `useThing`
+ * of the bell, the page's one reference).
  */
 function BellView({ workspace, thing, held }: ThingViewProps<typeof BellKind>) {
 	const hold = useThing(BellKind, workspace, thing, NO_READ);
-	const state = hold.kind === "ready" ? hold.connection : hold.kind;
 	useEffect(() => {
 		seen.mounts += 1;
 	}, []);
 	useEffect(() => {
-		seen.states.push(state);
-	}, [state]);
+		seen.states.push(hold.kind);
+	}, [hold]);
 	const rings = useWatch(held.can.hear?.rings);
 	const ring = held.can.pull;
 	return (
@@ -211,16 +202,8 @@ function NamesProbe() {
 	return <p data-names={JSON.stringify(shown)} />;
 }
 
-/** `count` components naming session `session`, one fewer on a click; with `watch` its `useWorkspace` beside them. */
-function AgentProbe({
-	session,
-	count,
-	watch,
-}: {
-	readonly session: SessionId;
-	readonly count: number;
-	readonly watch: boolean;
-}) {
+/** `count` components naming session `session`, one fewer on a click. */
+function AgentProbe({ session, count }: { readonly session: SessionId; readonly count: number }) {
 	const [shown, setShown] = useState(count);
 	return (
 		<section data-agents={shown}>
@@ -231,14 +214,14 @@ function AgentProbe({
 				// biome-ignore lint/suspicious/noArrayIndexKey: the components are alike; the last goes first.
 				<AgentName key={i} session={session} />
 			))}
-			{watch && <WorkspaceState workspace={session} />}
 		</section>
 	);
 }
 
-/** One component naming an agent. */
+/** One component naming an agent: its session's name through the session's hold, "an agent" until it is ready. */
 function AgentName({ session }: { readonly session: SessionId }) {
-	return <span data-agent>{useAgentName(session)}</span>;
+	const hold = useWorkspace(session, INFO);
+	return <span data-agent>{hold.kind === "ready" ? hold.held.data.info.name : "an agent"}</span>;
 }
 
 /** `render` with the bell held (`useThing`) once it is ready. */

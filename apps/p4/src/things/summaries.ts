@@ -1,18 +1,11 @@
-// The summary in use of each kind (target §14, "Row facts, summaries and marks"), and the summaries lists read. A
-// kind's declared summary is judged against the form recorded for the kind (`pi.things.kind-forms`: the
-// version and the schema's fingerprint its stored summaries were written in, a cached table), synchronously, when its
-// registry tells it (the store's handlers) or when a fact write of the kind comes first (`setFacts`): no record or the
-// same form follows; a higher version follows, and the store records it (`kind-forms.ts`: one ordinary commit, queued
-// before any write that comes after the judgment); a lower version, or the same version with another shape, is refused
-// and reported, and the one in use before stays (none after a restart: the kind's rows show no summary and take none
-// until a registration that follows the recorded form). A kind gone, or declaring no summary, has none in use; its
-// recorded form stays, the stored rows' history. A fact write's own check (`row-facts.ts`) asks that the declaration it
-// was staged for is still in use and its form recorded, at the write's turn.
+// The summary in use of each kind (target §14, "Row facts, summaries and marks"), and the summaries lists read.
+// A declared summary is judged synchronously against the kind's recorded form. A higher version is recorded in one
+// commit, queued before any write that comes after the judgment. A lower version, or the same with another shape, is
+// refused and reported; the one in use before stays (none after a restart: the kind's rows show no summary until a
+// registration follows the recorded form). A kind gone keeps its recorded form, the stored rows' history.
 //
-// Stored summaries are never migrated by a job: a row keeps the summary and the version it was written at, and
-// `summaryOf` reads it in the shape in use, the kind's `migrate` applied once per record and declaration (a changed
-// row is a new record, a new declaration another memo; both let go with them). A row is stored in the shape in use when
-// its summary is next written.
+// Stored summaries are never migrated by a job: a row is read in the shape in use, `migrate` applied once per record
+// and declaration (memos let go with them), and stored in that shape when its summary is next written.
 
 import { type CachedRead, type Context, type KindName, reportError } from "@earendil-works/p4/v1";
 import type { KindForm } from "./kind-forms.ts";

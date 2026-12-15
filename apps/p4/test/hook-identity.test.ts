@@ -2,9 +2,10 @@
 // (`test/plugins/hooks-probe/identity.tsx`): every hook `/v1/web` and the built-in page contracts export
 // (`test/web-hooks.ts`) has a fixture there or an exemption here naming why; each fixture's answer is the same object
 // over five re-renders that change nothing, on a target page, an app page, with a list's rows ready (a Selection's and
-// a thing held as an interface too), with holds denied, and for the machine's owner with the pickers, the "all" lists
-// and a session's hooks ready; and the pattern that loops on an unstable answer (a value memoized on it, reflected into a parent's state by
-// an effect) reflects nothing on a re-render. A real change giving the next answer: `hook-fresh.test.ts`.
+// a thing held as an interface too), with holds denied, and for the machine's owner with the pickers, the "all" lists,
+// a person's roles, Private's preview and a session's hooks ready; and the pattern that loops on an unstable answer (a
+// value memoized on it, reflected into a parent's state by an effect) reflects nothing on a re-render. A real change
+// giving the next answer: `hook-fresh.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -23,12 +24,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
 	useMentionSearch: "answers nothing",
 	useWarmCodeColors: "answers nothing",
 };
-
-/** The probe with a kind implementing an interface: the box, for `useThingAs`. */
-const THING_AS = "test/plugins/thing-as-probe";
-
-/** The box's kind (`thing-as-probe`'s `Box`). */
-const BOX = ids.kind("p4-test-thing-as-probe.box");
 
 /** The identity probe's counts (`identityCounts.identity`). */
 type IdentityCounts = {
@@ -87,29 +82,20 @@ function assertSame(counts: IdentityCounts): void {
 	);
 }
 
-/** Makes a box (a thing implementing the gauge) in Team, as server code. */
-function box(w: HooksWorld): Promise<ThingId> {
-	return w.store(async (s, ctx) =>
-		ids.thing(await s.make({ kind: BOX, name: "Box", workspace: w.team, input: {}, by: BY }, ctx)),
-	);
-}
-
 describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 	let w: HooksWorld;
 	let bell: ThingId;
-	let b: ThingId;
 
 	beforeEach(async () => {
-		w = await hooksWorld({ plugins: [THING_AS] });
+		w = await hooksWorld();
 		// Editor on the bell: Hear and Pull, so `useThing` holds it ready.
 		bell = ids.thing(await w.bell({ role: "editor" }));
-		b = await box(w);
 	});
 
 	afterEach(() => closeChecked(w));
 
 	it("every exported hook answering something has a fixture, every other an exemption", async () => {
-		await w.probe("identity", { w: w.team, t: bell, b });
+		await w.probe("identity", { w: w.team, t: bell });
 		await w.shows("[data-identity-bump]");
 		const fixtures = new Set(await w.value<string[]>("identityCounts.identity.names"));
 		const exported = exportedHooks();
@@ -123,7 +109,7 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.pi}/${w.team}/t/${bell}`,
-			{ view: "p4-test-hooks-probe.bell", w: w.team, t: bell, b },
+			{ view: "p4-test-hooks-probe.bell", w: w.team, t: bell },
 			{ usePageView: "target", useThing: "ready", useThings: "ready", useWorkspace: "ready", useMe: "person" },
 		);
 		assertSame(counts);
@@ -133,7 +119,7 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.pi}/${w.team}`,
-			{ app: "pi.coding.app", w: w.team, t: bell, b },
+			{ app: "pi.coding.app", w: w.team, t: bell },
 			{ usePageView: "app", useThing: "ready", useThings: "ready", useWorkspace: "ready", useMe: "person" },
 		);
 		assertSame(counts);
@@ -143,14 +129,13 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.team}`,
-			{ w: w.team, t: bell, b },
+			{ w: w.team, t: bell },
 			{
 				useThings: "ready",
 				usePeople: "ready",
 				useArchived: "ready",
 				useManagedThings: "ready",
 				useSelection: "ready",
-				useThingAs: "ready",
 				useMe: "person",
 			},
 		);
@@ -161,8 +146,8 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.team}`,
-			{ w: w.secret, t: bell, b },
-			{ useWorkspace: "unavailable", useThings: "denied", useThing: "unavailable", useMe: "person" },
+			{ w: w.secret, t: bell },
+			{ useWorkspace: "unavailable", useThings: "unavailable", useThing: "unavailable", useMe: "person" },
 		);
 		assertSame(counts);
 	});
@@ -196,14 +181,12 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => {
 	let w: HooksWorld;
 	let bell: ThingId;
-	let b: ThingId;
 	let session: SessionId;
 
 	beforeEach(async () => {
 		// The machine's owner: every picker and the "all" lists answer, the agents picker reads its pages.
-		w = await hooksWorld({ plugins: [THING_AS], owner: true });
+		w = await hooksWorld({ owner: true });
 		bell = ids.thing(await w.bell());
-		b = await box(w);
 		session = sessionOf(
 			await w.store((s, ctx) =>
 				s.makeWorkspace({ kind: SessionWorkspace.name, workspace: w.team, name: "Deploy", input: {}, by: BY }, ctx),
@@ -217,7 +200,7 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 		const counts = await identityAt(
 			w,
 			`/w/${w.team}`,
-			{ w: w.team, t: bell, b, s: session },
+			{ w: w.team, t: bell, s: session },
 			{
 				useAgentsPicker: "ready",
 				usePicker: "ready",
@@ -227,10 +210,11 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 				useAllInviteLinks: "ready",
 				useRolePlaces: "ready",
 				useSelection: "ready",
-				useThingAs: "ready",
 				useSessionAgent: "ready",
 				useMainConversation: "ready",
 				useConversationLocation: "ready",
+				usePersonRoles: "ready",
+				usePrivatePreview: "ready",
 				useMe: "person",
 			},
 		);

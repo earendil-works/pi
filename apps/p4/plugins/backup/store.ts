@@ -1,8 +1,7 @@
-// The backup plugin's store, once per server, and the only writer of its data: whether the Pi is backed up, where
-// backups go, and each session's backup state at the chosen target with how many sessions are in each state. The
-// backup thing and the plugin's remotes (`server.ts`) are doors to it. A session's state belongs to one target: a state
-// reported for another target, or before another one was chosen, says nothing of this one (a new target's sessions are
-// not backed up there yet), so it is neither counted nor listed, and a late report of the target before is dropped.
+// The backup plugin's store, once per server, and the only writer of its data: the Pi's backup and sessions' states.
+// A session's state belongs to one target: a state reported for another target, or before another one was chosen, says
+// nothing of this one (a new target's sessions are not backed up there yet), so it is neither counted nor listed, and a
+// late report of the target before is dropped.
 
 import {
 	and,
@@ -177,8 +176,8 @@ export const Sessions = evolveTable(SessionsV1, (t) =>
  */
 export const StateCounts = backupPlugin.document("counts", {
 	schema: Counts,
-	// 2: the chosen target's sessions only. Version 1 counted every row whatever its target; those rows are nobody's
-	// now (the sessions table's version 2), so its counts start again from none.
+	// 2: the chosen target's sessions only. Version 1's counts (every row whatever its target) migrate to none: its
+	// rows are no target's at the sessions table's version 2.
 	version: 2,
 	migrate: () => ({ ...NONE_COUNTED }),
 	initial: () => ({ ...NONE_COUNTED }),

@@ -1,10 +1,8 @@
-// Scroll positions per history entry (`entry-scroll.ts`: the main area's, and the scrollers' inside it, `scrollers.ts`),
-// kept in the tab's session storage so a reload or an apply of the chrome finds them. One record for the tab and kind, read and written whole at each step: the frames of one
-// origin in the tab (two p4 frames in a framing shell) share it, each writing its own entries into what is there. It
-// keeps the latest positions only, as a browser keeps a tab's latest entries; it is never pruned to the entries the
-// page sees, since a document sees only its own run of the tab's history (an entry before another origin's is still
-// reachable by Back). Where storage refuses or is full, a position lives in the frame's memory instead, lost to a
-// reload or an apply of the chrome.
+// Scroll positions per history entry, kept in the tab's session storage for a reload or an apply of the chrome.
+// One record for the tab and kind, read and written whole at each step: the frames of one origin in the tab share it,
+// each writing its own entries into what is there. Never pruned to the entries the page sees: a document sees only its
+// own run of the tab's history (an entry before another origin's is still reachable by Back). Where storage refuses or
+// is full, a position lives in the frame's memory instead, lost to a reload or an apply of the chrome.
 
 import { chromePlugin } from "./plugin.ts";
 

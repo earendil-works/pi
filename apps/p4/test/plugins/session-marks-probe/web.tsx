@@ -4,7 +4,8 @@
 // elements.
 
 import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
-import { PageRoot, useRoute, useSelection, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useSelection, useWorkspace } from "@earendil-works/p4/v1/web";
+import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { markOf, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { AllSessions } from "./views.ts";
 

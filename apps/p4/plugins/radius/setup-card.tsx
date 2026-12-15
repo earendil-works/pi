@@ -1,8 +1,7 @@
 // Home's Radius card for the owner: sign this Pi in, then offer remote access, then show its page at Radius.
-// Each step can wait until later on this device, though not while its act is under way. A sign-in that needs renewing
-// says why and offers the same sign-in form as Global → Radius. A read the card needs that fails (Pi's info, the Radius
-// thing's listing or hold) says why on the card, to the owner only. The card reads the sign-in (`account`) through its
-// hold; only the signed-in step watches remote access, and only its last step the link's status.
+// A step can wait until later on this device, though not while its act is under way. A failed read says why on the
+// card, to the owner only. It reads the sign-in through its hold; only the signed-in step watches remote access, and
+// only its last step the link's status.
 
 import { Button, ButtonLink, Card, Heading, Link, Notice, Stack, Text } from "@earendil-works/elanor-react";
 import { type IdOf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -54,11 +53,11 @@ export function RadiusSetupCard() {
 const INFO = ["info"] as const;
 
 /** The card saying why a read it needs failed (`error`). */
-function Failed({ error }: { readonly error: unknown }) {
+function Failed({ error }: { readonly error: string }) {
 	const { t } = useMessages(messages);
 	return (
 		<StepCard step="failed" title={t("setupTitle")}>
-			<ErrorLine failure={error} />
+			<ErrorLine text={error} />
 		</StepCard>
 	);
 }
@@ -68,7 +67,7 @@ function InPi({ pi }: { readonly pi: WorkspaceId }) {
 	const listed = useThings(pi, { kind: RadiusAccount });
 	switch (listed.kind) {
 		case "loading":
-		case "denied":
+		case "unavailable":
 			return null;
 		case "failed":
 			return <Failed error={listed.error} />;
@@ -280,7 +279,7 @@ function SignInAgain({
 	const { t } = useMessages(messages);
 	return (
 		<StepCard step={`sign-in-again-${account.why}`} title={t("setupTitle")}>
-			<Notice.Root live={false} semantic="warning">
+			<Notice.Root className={styles.notice} live={false} semantic="warning">
 				<Notice.Icon />
 				<Notice.Title>{t(account.why)}</Notice.Title>
 			</Notice.Root>

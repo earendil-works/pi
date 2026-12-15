@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # The zip Pi.app travels in between CI's jobs (ERNDL-1089) and to the notary service: `ditto -c -k --keepParent`, as
 # Apple's "Customizing the notarization workflow" makes it, which keeps file modes (GitHub's own artifact zips do not),
 # and with `--norsrc`: no extended attributes, so nothing but files and their modes travels (a signature is never one:
@@ -7,9 +7,9 @@
 # Packing prints the zip's sha256, which the next job checks before it unpacks: the job that holds the keys unpacks
 # another job's artifact. Unpacking checks that hash and that every name stays inside Pi.app/ (relative, no `..`
 # component), then unpacks into a fresh folder of its own and moves Pi.app into place, so nothing lands elsewhere. Links
-# travel (Sparkle's framework needs its own, ERNDL-1383): sign-app.sh allows exactly scripts/bundle-links.txt's, and
-# no special file. Not bounded: the zip's size or its entries' count. A build job that made a huge one makes the release
-# job fail (a full disk), and no key is exposed by that.
+# travel (Sparkle's framework needs its own, ERNDL-1383): sign-app.sh allows exactly scripts/pins/bundle-links.txt's,
+# and no special file. Not bounded: the zip's size or its entries' count. A build job that made a huge one makes the
+# release job fail (a full disk), and no key is exposed by that.
 #
 #   ./scripts/app-zip.sh pack <Pi.app> <zip>                 → prints the zip's sha256; the zip must not exist
 #   ./scripts/app-zip.sh unpack <zip> <sha256> <folder>      → prints <folder>/Pi.app; the folder must not exist

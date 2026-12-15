@@ -5,14 +5,14 @@ use crate::decode::StreamDecoder;
 use crate::errors::Failure;
 use crate::frame::{EVENT, Frame};
 use crate::output::{Gate, Output};
-use crate::sys;
+use crate::sys::{self, Child, Input, Launch};
 use crate::window::{Pending, Window};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -23,51 +23,56 @@ const EXIT_STDIO_GRACE: Duration = Duration::from_millis(100);
 /// How often a delivery waiting for the link to drain looks again.
 const UNSENT_POLL: Duration = Duration::from_millis(20);
 
-/// Commands this daemon started and has not reaped, by pid, each with the token of its registration (a pid names
-/// another process once reaped, which another command may register): killed when the connection ends.
-pub type Groups = Arc<Mutex<HashMap<u32, u64>>>;
+/// The groups of the commands this daemon started and has not reaped, by registration: ended when the connection ends.
+pub type Groups = Arc<Mutex<HashMap<u64, sys::Group>>>;
 
-/// The next registration's token.
+/// The next registration's key.
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
-/// One command's registration in `Groups`: only it removes or signals that entry, never a later command's with the
-/// same pid.
+/// One command's registration in `Groups`, its key there: a later command, even one with the same pid once this one is
+/// reaped, gets an entry of its own.
 #[derive(Clone, Copy)]
 pub struct Registered {
-    pub pid: u32,
     token: u64,
 }
 
-/// Registers the command `pid` just started in `groups`.
-pub fn register(groups: &Groups, pid: u32) -> Registered {
+/// Registers the group of a command just started.
+pub fn register(groups: &Groups, group: sys::Group) -> Registered {
     let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-    groups.lock().unwrap().insert(pid, token);
-    Registered { pid, token }
+    groups.lock().unwrap().insert(token, group);
+    Registered { token }
 }
 
 impl Registered {
-    /// Removes this registration, if it still stands (a later command with the same pid keeps its own).
-    pub fn forget(&self, groups: &Groups) {
-        let mut groups = groups.lock().unwrap();
-        if groups.get(&self.pid) == Some(&self.token) {
-            groups.remove(&self.pid);
-        }
-    }
-
-    /// Kills the command's group while this registration stands: the waiter forgets it under the same lock before it
-    /// reaps the command, so the pid names no other process here.
+    /// Ends the command's group while it is registered: whoever reaps the command forgets it first, so on Unix its pid
+    /// names no other process here.
     pub fn kill(&self, groups: &Groups) {
-        self.kill_with(groups, kill_group);
+        if let Some(group) = groups.lock().unwrap().get(&self.token) {
+            group.end();
+        }
     }
 
-    /// `kill` with the signal `signal` sends to the pid: whether this registration stood (and `signal` was called).
-    fn kill_with(&self, groups: &Groups, signal: impl FnOnce(u32)) -> bool {
-        let groups = groups.lock().unwrap();
-        let stands = groups.get(&self.pid) == Some(&self.token);
-        if stands {
-            signal(self.pid);
+    /// Removes this registration, if it is still there, and hands back its group. Dropping a group closes it: on Windows
+    /// that ends what is left in its job unless it was released.
+    pub fn forget(&self, groups: &Groups) -> Option<sys::Group> {
+        groups.lock().unwrap().remove(&self.token)
+    }
+
+    /// Ends the command's group and forgets this registration, before the command is reaped, so that no kill looking in
+    /// `groups` reaches a reused pid. Under the registry's lock: a `kill_all` meanwhile waits for it, so a daemon that
+    /// exits right after does not cut it short.
+    pub fn end(&self, groups: &Groups) {
+        let mut groups = groups.lock().unwrap();
+        if let Some(group) = groups.remove(&self.token) {
+            group.end();
         }
-        stands
+    }
+}
+
+/// Ends the groups of every registered command.
+pub fn kill_all(groups: &Groups) {
+    for group in groups.lock().unwrap().values() {
+        group.end();
     }
 }
 
@@ -153,10 +158,6 @@ impl ExecRequest {
     }
 }
 
-pub fn kill_group(pid: u32) {
-    sys::kill_tree(pid);
-}
-
 fn random_uuid() -> String {
     let mut bytes = sys::random_bytes();
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -234,36 +235,8 @@ impl Spill {
     }
 }
 
-/// Where and with which environment a program starts.
-pub struct Launch<'a> {
-    pub cwd: &'a str,
-    pub env: &'a Map<String, Value>,
-    pub inherit_env: bool,
-}
-
-/// Start `program` with piped stdout and stderr, in a process group of its own, as libuv starts commands.
-pub fn spawn(
-    program: &str,
-    args: &[String],
-    launch: &Launch,
-    stdin: Stdio,
-) -> std::io::Result<Child> {
-    let mut command = Command::new(program);
-    command
-        .current_dir(launch.cwd)
-        .stdin(stdin)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    sys::configure(&mut command, args, launch.env, launch.inherit_env);
-    let child = command.spawn()?;
-    sys::after_spawn(&child);
-    Ok(child)
-}
-
-/// A `process` or `pty` program's group, killed once the program exits, and its registration in the daemon's groups,
-/// forgotten before it is reaped.
+/// The registration of a `process` or `pty` program, whose group is ended once the program exits, before it is reaped.
 pub struct Ending {
-    pub group: sys::Group,
     pub groups: Groups,
     pub registered: Registered,
 }
@@ -285,11 +258,9 @@ pub fn start_waiter(
         let status = match &ending {
             None => child.wait(),
             Some(ending) => {
+                let exited = sys::wait_for_exit(&mut child);
                 // After a failed wait, ending the group kills the program, so the reap below still returns.
-                let exited = ending.group.wait_for_exit(&mut child);
-                ending.group.end();
-                // Forgotten before it is reaped: a kill that checks `groups` under its lock never reaches a reused pid.
-                ending.registered.forget(&ending.groups);
+                ending.registered.end(&ending.groups);
                 exited.and(child.wait())
             }
         };
@@ -440,17 +411,17 @@ pub fn run(
         inherit_env: request.inherit_env,
     };
     let stdin = if stdin_command.is_some() {
-        Stdio::piped()
+        Input::Pipe
     } else {
-        Stdio::null()
+        Input::Null
     };
-    let mut child = spawn(&program, &args, &launch, stdin)
+    let (mut child, group) = sys::spawn(&program, &args, &launch, stdin)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
     if let (Some(command), Some(mut stdin)) = (stdin_command, child.stdin.take()) {
-        let _ = stdin.write_all(command.as_bytes());
+        // Written whole before the command's output is read, as before; closing stdin ends the command's input.
+        sys::write_pipe(&mut stdin, command.as_bytes(), &AtomicBool::new(false));
     }
-    let pid = child.id();
-    let registered = register(groups, pid);
+    let registered = register(groups, group);
     let deadline = request.timeout.map(|timeout| Instant::now() + timeout);
     let stop = Arc::new(AtomicBool::new(false));
     // Without a window, output is not coalesced; reading then waits for the link.
@@ -463,11 +434,7 @@ pub fn run(
     // already running see `stop` within 100 ms.
     let abandon = |mut child: Child, error: std::io::Error| {
         stop.store(true, Ordering::SeqCst);
-        kill_group(pid);
-        // On Windows the group kill spawns taskkill, which can fail under the same limit; kill the child directly.
-        let _ = child.kill();
-        // Forgotten before it is reaped: then its pid may name another program, which a shutdown must not reach.
-        registered.forget(groups);
+        registered.end(groups);
         let _ = child.wait();
         Failure::new("spawn_error", error.to_string())
     };
@@ -524,7 +491,7 @@ pub fn run(
     let kill = |killed: &mut bool| {
         if !*killed {
             *killed = true;
-            kill_group(pid);
+            registered.kill(groups);
         }
     };
     if control.killed.load(Ordering::SeqCst) {
@@ -604,7 +571,11 @@ pub fn run(
     // Like Node destroying its streams: readers stop within 100 ms, so the pipes close even if a descendant still holds
     // them.
     stop.store(true, Ordering::SeqCst);
-    registered.forget(groups);
+    // What the command left running in the background (`server &`, `start /b server`) keeps running once it settled, as
+    // Node leaves it; only a kill while it runs reaches it.
+    if let Some(group) = registered.forget(groups) {
+        group.release();
+    }
     emit(&mut pending, 0, decoders[0].decode(&[], true));
     emit(&mut pending, 1, decoders[1].decode(&[], true));
     if let Some(pending) = &mut pending
@@ -649,23 +620,301 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frame::read_frame;
+
+    /// Run `argv` in `cwd` as `exec` request 1 until it settles: its result and its stdout.
+    fn exec(
+        argv: &[&str],
+        cwd: &str,
+        timeout: Option<Duration>,
+        control: &Control,
+    ) -> (Result<Value, Failure>, String) {
+        let output = Arc::new(Output::default());
+        let writer = {
+            let output = output.clone();
+            thread::spawn(move || {
+                let mut bytes = Vec::new();
+                output.run(&mut bytes);
+                bytes
+            })
+        };
+        let request = ExecRequest {
+            command: None,
+            argv: Some(argv.iter().map(|arg| arg.to_string()).collect()),
+            cwd: cwd.into(),
+            env: Map::new(),
+            inherit_env: true,
+            shell_path: None,
+            timeout,
+            spill: None,
+            window: None,
+        };
+        let groups: Groups = Arc::new(Mutex::new(HashMap::new()));
+        let result = run(1, request, &sys::tmpdir(), &output, control, &groups);
+        output.close();
+        let bytes = writer.join().unwrap();
+        let mut frames = bytes.as_slice();
+        let mut stdout = String::new();
+        while let Some(frame) = read_frame(&mut frames).unwrap() {
+            if frame.json["stream"] == "stdout" {
+                stdout.push_str(&String::from_utf8(frame.payload).unwrap());
+            }
+        }
+        (result, stdout)
+    }
 
     #[test]
-    fn a_registration_never_touches_a_later_one_with_the_same_pid() {
-        // A pid no process has (above Linux's largest), so a wrong kill signals nothing.
-        let pid = 99_999_999;
+    fn a_command_reports_its_exit_code_and_output() {
+        let argv: &[&str] = if cfg!(windows) {
+            &["cmd.exe", "/c", "echo out& exit 3"]
+        } else {
+            &["sh", "-c", "echo out; exit 3"]
+        };
+        let (result, stdout) = exec(argv, &sys::tmpdir(), None, &Control::default());
+        assert_eq!(result.unwrap()["exitCode"], 3);
+        assert_eq!(stdout.trim(), "out");
+    }
+
+    /// Start a program that runs for half a minute, in its group.
+    fn long_running() -> (Child, sys::Group) {
+        let tmpdir = sys::tmpdir();
+        let launch = Launch {
+            cwd: &tmpdir,
+            env: &Map::new(),
+            inherit_env: true,
+        };
+        let (program, args) = if cfg!(windows) {
+            ("cmd.exe", ["/c", "ping -n 30 127.0.0.1 >nul"].as_slice())
+        } else {
+            ("sleep", ["30"].as_slice())
+        };
+        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        sys::spawn(program, &args, &launch, Input::Null).unwrap()
+    }
+
+    #[test]
+    fn a_registration_ends_and_forgets_only_its_own_group() {
         let groups: Groups = Arc::new(Mutex::new(HashMap::new()));
-        let first = register(&groups, pid);
-        // The first command was reaped and its pid reused: a later command registers it.
-        let second = register(&groups, pid);
-        first.forget(&groups);
-        let mut signalled = Vec::new();
-        assert!(!first.kill_with(&groups, |pid| signalled.push(pid)));
-        assert!(signalled.is_empty(), "the first command signals nothing");
-        assert_eq!(groups.lock().unwrap().get(&pid), Some(&second.token));
-        assert!(second.kill_with(&groups, |pid| signalled.push(pid)));
-        assert_eq!(signalled, [pid], "the later command signals its own");
-        second.forget(&groups);
+        let (mut first_child, group) = long_running();
+        let first = register(&groups, group);
+        let (mut second_child, group) = long_running();
+        let second = register(&groups, group);
+        first.end(&groups);
+        first_child.wait().unwrap();
+        // Forgotten, the first registration reaches nothing, also once its pid names another program.
+        first.kill(&groups);
+        thread::sleep(Duration::from_millis(200));
+        assert!(
+            second_child.try_wait().unwrap().is_none(),
+            "the second command runs"
+        );
+        assert_eq!(groups.lock().unwrap().len(), 1);
+        kill_all(&groups);
+        second_child.wait().unwrap();
+        assert!(second.forget(&groups).is_some());
         assert!(groups.lock().unwrap().is_empty());
+    }
+
+    /// Commands whose grandchild outlives its parent, which a walk of the process tree from the command's pid misses.
+    #[cfg(windows)]
+    mod orphans {
+        use super::*;
+        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use std::process::{Command, Stdio};
+        use windows_sys::Win32::Foundation::{FALSE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess,
+            WaitForSingleObject,
+        };
+
+        /// The environment variable naming the file `grandchild_process` writes its pid to.
+        const PID_FILE: &str = "PI_ENV_TEST_GRANDCHILD_PID";
+
+        /// Not a test: the grandchild the commands below start, this test binary run again. It writes its pid to the
+        /// file `PID_FILE` names, then sleeps for a minute. A script interpreter would be slower to start: Windows
+        /// PowerShell took over 20 s on CI's ARM runner, past the deadlines of these tests.
+        #[test]
+        #[ignore = "started by the other tests of this module"]
+        fn grandchild_process() {
+            let Ok(path) = std::env::var(PID_FILE) else {
+                return;
+            };
+            // Renamed into place, so a reader never sees it half written.
+            let draft = format!("{path}.tmp");
+            std::fs::write(&draft, std::process::id().to_string()).unwrap();
+            std::fs::rename(&draft, &path).unwrap();
+            thread::sleep(Duration::from_secs(60));
+        }
+
+        /// Starts the grandchild through a `cmd` that exits at once, so its parent is gone.
+        const ORPHAN: &str = "cmd /c start \"\" /b %GRANDCHILD%\r\n";
+
+        /// Starts the grandchild as a child of the command.
+        const CHILD: &str = "start \"\" /b %GRANDCHILD%\r\n";
+
+        /// Keeps the command running for a minute.
+        const WAIT: &str = "ping -n 60 127.0.0.1 >nul\r\n";
+
+        /// A folder with `command.cmd`, which runs `lines`; `%GRANDCHILD%` in them starts `grandchild_process`, which
+        /// writes its pid to `pid` in the folder.
+        fn scripts(lines: &str) -> String {
+            let prefix = std::env::temp_dir().join("pi-env-orphans-");
+            let folder = sys::mkdtemp(&prefix.to_string_lossy()).unwrap();
+            let binary = std::env::current_exe().unwrap();
+            let grandchild = format!(
+                "\"{}\" --ignored --exact exec::tests::orphans::grandchild_process",
+                binary.display()
+            );
+            std::fs::write(
+                Path::new(&folder).join("command.cmd"),
+                format!(
+                    "@echo off\r\nset \"{PID_FILE}=%~dp0pid\"\r\nset GRANDCHILD={grandchild}\r\n{lines}"
+                ),
+            )
+            .unwrap();
+            folder
+        }
+
+        fn command(folder: &str) -> String {
+            format!("{folder}\\command.cmd")
+        }
+
+        /// The running grandchild, once it wrote its pid.
+        fn grandchild(folder: &str) -> OwnedHandle {
+            let path = Path::new(folder).join("pid");
+            let deadline = Instant::now() + Duration::from_secs(30);
+            loop {
+                if let Some(pid) = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|text| text.trim().parse::<u32>().ok())
+                {
+                    // SAFETY: a plain process query; the handle is owned from here.
+                    let handle =
+                        unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pid) };
+                    assert!(!handle.is_null(), "the grandchild runs");
+                    // SAFETY: a valid process handle this function owns.
+                    return unsafe { OwnedHandle::from_raw_handle(handle as _) };
+                }
+                assert!(Instant::now() < deadline, "the grandchild did not start");
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+
+        /// Whether `process` has ended within `wait`; one still running is killed, so no test leaves it behind.
+        fn ended(process: &OwnedHandle, wait: Duration) -> bool {
+            let handle = process.as_raw_handle() as _;
+            // SAFETY: a valid process handle.
+            let waited = unsafe { WaitForSingleObject(handle, wait.as_millis() as u32) };
+            if waited == WAIT_TIMEOUT {
+                // SAFETY: as above.
+                unsafe {
+                    TerminateProcess(handle, 1);
+                    WaitForSingleObject(handle, 5000);
+                }
+            }
+            waited == WAIT_OBJECT_0
+        }
+
+        #[test]
+        fn an_abort_kills_what_the_command_started_also_after_its_parent_exited() {
+            let folder = scripts(&format!("{ORPHAN}{WAIT}"));
+            let control = Arc::new(Control::default());
+            let running = {
+                let (folder, control) = (folder.clone(), control.clone());
+                thread::spawn(move || {
+                    exec(
+                        &["cmd.exe", "/c", command(&folder).as_str()],
+                        &folder,
+                        None,
+                        &control,
+                    )
+                    .0
+                })
+            };
+            let grandchild = grandchild(&folder);
+            control.cancel(false);
+            assert_eq!(running.join().unwrap().unwrap_err().code, "aborted");
+            assert!(ended(&grandchild, Duration::from_secs(5)));
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+
+        #[test]
+        fn a_timeout_kills_what_the_command_started_also_after_its_parent_exited() {
+            let folder = scripts(&format!("{ORPHAN}{WAIT}"));
+            let running = {
+                let folder = folder.clone();
+                thread::spawn(move || {
+                    let timeout = Some(Duration::from_secs(10));
+                    let control = Control::default();
+                    exec(
+                        &["cmd.exe", "/c", command(&folder).as_str()],
+                        &folder,
+                        timeout,
+                        &control,
+                    )
+                    .0
+                })
+            };
+            let grandchild = grandchild(&folder);
+            assert_eq!(running.join().unwrap().unwrap_err().code, "timeout");
+            assert!(ended(&grandchild, Duration::from_secs(5)));
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+
+        #[test]
+        fn what_a_command_leaves_in_the_background_keeps_running() {
+            let folder = scripts(ORPHAN);
+            let command = command(&folder);
+            let argv = ["cmd.exe", "/c", command.as_str()];
+            let (result, _) = exec(&argv, &folder, None, &Control::default());
+            assert_eq!(result.unwrap()["exitCode"], 0);
+            // It starts after the command settled: one killed with the command's job never writes its pid.
+            let grandchild = grandchild(&folder);
+            assert!(!ended(&grandchild, Duration::from_millis(500)));
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+
+        #[test]
+        fn a_running_command_ends_with_the_daemon() {
+            let folder = scripts(&format!("{ORPHAN}{WAIT}"));
+            let launch = Launch {
+                cwd: &folder,
+                env: &Map::new(),
+                inherit_env: true,
+            };
+            let (mut child, group) = sys::spawn(
+                "cmd.exe",
+                &["/c".into(), command(&folder)],
+                &launch,
+                Input::Null,
+            )
+            .unwrap();
+            let grandchild = grandchild(&folder);
+            // The daemon's handle closes when it ends, however it ends.
+            drop(group);
+            assert!(ended(&grandchild, Duration::from_secs(5)));
+            child.wait().unwrap();
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+
+        #[test]
+        fn ending_a_group_kills_the_programs_children_outside_its_job() {
+            // A child outside the job, as a packaged (MSIX) program's are: here one started before the assignment.
+            let folder = scripts(&format!("{CHILD}{WAIT}"));
+            let mut child = Command::new("cmd.exe")
+                .args(["/c", &command(&folder)])
+                .current_dir(&folder)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let grandchild = grandchild(&folder);
+            let group = sys::group(&child).unwrap();
+            group.end();
+            assert!(ended(&grandchild, Duration::from_secs(5)));
+            child.wait().unwrap();
+            let _ = std::fs::remove_dir_all(&folder);
+        }
     }
 }

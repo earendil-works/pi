@@ -70,12 +70,12 @@
 	flex: 1;
 }
 
-/* A group of things' name (rail-sections.tsx): drawn as a place's link, it folds instead of opening (no href). */
+/* A fold line's name (rail-sections.tsx `FoldLine`: a group of things, older sessions, the Archive): drawn as a place's link, it folds instead of opening (no href). */
 .groupName {
 	cursor: pointer;
 }
 
-/* A rail row that is no place or thing ("+ New", Archive): the side navigation link's box (its padding, gap and icon
+/* A rail row that is no place, thing or fold ("+ New"): the side navigation link's box (its padding, gap and icon
  * size), so its icon and name stand in the same columns as every row's. */
 .plainRow {
 	display: flex;

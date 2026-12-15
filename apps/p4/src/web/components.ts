@@ -1,11 +1,10 @@
-// The rule of the page's `Components` registry (target §18, "A component's token is a component"): per token, the
-// first entry contributed with `replaces` in plugin order, else the first plain one. One override beside the plain
-// entries reports nothing; a second override of a token is reported, the first kept, as a second plain entry is. So a
-// plugin swaps a built-in's component by declaring it (`componentOf(token, component, { replaces: true })`), whatever
-// its place in plugin order, and a report means two plugins collide by accident.
+// The rule of the page's `Components` registry (target §18): per token, the first entry contributed with `replaces` in
+// plugin order, else the first plain one. One override reports nothing; a second override of a token is reported (the
+// first kept), as a second plain entry is. So a plugin swaps a built-in's component whatever its place in plugin
+// order, and a report means two plugins collide by accident.
 
 import { type ComposeContext, keyedEntries, type RegistryTable, type TableItem } from "@earendil-works/p4/v1";
-import type { ComponentEntry } from "@earendil-works/p4/v1/web";
+import type { ComponentEntry } from "@earendil-works/p4/v1/web/kit";
 
 /** `Components`' value: each token's implementation by its name, by the rule of the file's head. */
 export function composedComponents(

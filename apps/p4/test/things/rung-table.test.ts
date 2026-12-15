@@ -206,7 +206,13 @@ const MATRIX: readonly {
 			["archive", "configure", "read", "send", "stop"],
 		],
 		// Archive is for all from Participant: the session's own agents archive their subagents through their Editor role.
-		agents: [["read"], ["archive", "read"], ["archive", "configure", "read"], ["archive", "configure", "read"]],
+		// Spawn is the agents' only, at Editor: the session's own agents register subagents and choose their tools.
+		agents: [
+			["read"],
+			["archive", "read"],
+			["archive", "configure", "read", "spawn"],
+			["archive", "configure", "read", "spawn"],
+		],
 	},
 	{
 		kind: SessionDefaultsKind,

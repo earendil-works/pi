@@ -1,10 +1,9 @@
-// The agents' port forward tools (`pi__ports__forwards__list`, `__open`, `__close`, behind code mode), given while the
-// nearest port forwards thing the session holds grants the agents Use (`worker.ts`). Each acts on the machine the
-// calling conversation works on (its location, read from the open harness at the call), through the held thing's Use
-// methods, which the server checks again: Use at the call, the agents' Work on that machine (the machine rule), its
-// kind's carrier (none: refused, saying so). Open and close go by port and are idempotent (one forward per port), so a
-// call a restart cut off runs again (replay safe) and keeps the answer of its first run (`api.memo`, per call task):
-// its rerun answers that instead of asking again.
+// The agents' port forward tools (`pi__ports__forwards__list`, `__open`, `__close`, behind code mode).
+// Each acts on the machine the calling conversation works on, read from the open harness at the call, through the held
+// thing's Use methods, which the server checks again: Use, the agents' Work on that machine (the machine rule), its
+// kind's carrier.
+// Open and close go by port and are idempotent (one forward per port), so a call a restart cut off runs again and keeps
+// its first run's answer (`api.memo`, per call task).
 
 import {
 	bool,

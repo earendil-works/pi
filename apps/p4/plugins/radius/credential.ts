@@ -1,13 +1,13 @@
-// The Pi's own Radius credential (`RadiusCredential`): the opaque Secrets token of the credential the Pi signed in to
-// Radius with, kept under the Radius thing in this plugin's store, and one request's auth from it, refreshed through
-// pi-ai under the row's lease as a model provider's is (`authorizeStored`, `/v1/server/providers`). The sign-in
-// (`account-sign-in.ts`) serializes its choices and gives each a fresh `signIn` id: only that choice's authorization is
-// answered. As it opens, every secret of the Radius thing but the selected one goes (a replacement or a sign-in a stop
-// interrupted put one); with none selected, the sign-in removes them all. Server code of this plugin only, after the
-// owner's check; `current` never carries a token, and only a restore's carry-over reads the credential itself
-// (`credential`, and `credentialHeld` after the restore's pull: no refresh may rotate the grant it carries away).
+// The Pi's own Radius credential (`RadiusCredential`): the Secrets token the Pi signed in to Radius with, and one
+// request's auth from it, refreshed through pi-ai under the row's lease as a model provider's is.
+// The sign-in serializes its choices and gives each a fresh `signIn` id: only that choice's authorization is answered.
+// As it opens, every secret of the Radius thing but the selected one goes (a replacement or an interrupted sign-in put
+// one); with none selected, the sign-in removes them all. Server code of this plugin only, after the owner's check;
+// `current` never carries a token.
+// A restore's carry-over alone reads the credential itself (`credential`; `credentialHeld` after its pull).
 
 import {
+	type Api,
 	BACKGROUND_CONTEXT,
 	bool,
 	type Context,
@@ -15,6 +15,7 @@ import {
 	eq,
 	type FacetHost,
 	invalid,
+	type Model,
 	method,
 	NO_TIME,
 	nul,
@@ -84,6 +85,9 @@ const Credentials = radiusPlugin.table("credential", {
 /** The one row's slot. */
 const PI_SLOT = "pi";
 
+/** No models; never changed. */
+const NO_MODELS: readonly Model<Api>[] = [];
+
 /** How long `credentialHeld` holds the credential's line: well past a staged restore's restart. */
 const CARRIED_HOLD_MS = 30_000;
 
@@ -142,6 +146,8 @@ export function serveCredential(host: FacetHost<P4Principal>): void {
 							async (ctx) => (await ctx.get(RadiusCredential, {})).settle({ token, change }, ctx),
 							BACKGROUND_CONTEXT,
 						),
+					// Its row keeps no cut (`step` writes none): nothing to cut from.
+					models: async () => NO_MODELS,
 				};
 			};
 			// One at a time: a refresh is never asked twice of one credential here, and the credential is never read while

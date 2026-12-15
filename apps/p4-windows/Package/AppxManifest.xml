@@ -6,9 +6,10 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap10 rescap">
+  IgnorableNamespaces="uap uap5 uap10 rescap">
   <Identity Name="Earendil.PiDev" Publisher="CN=set by pack.ps1" Version="0.0.0.0" ProcessorArchitecture="neutral" />
   <Properties>
     <DisplayName>Pi</DisplayName>
@@ -26,6 +27,15 @@
     <Application Id="Pi" Executable="Pi.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
       <uap:VisualElements DisplayName="Pi" Description="Pi" BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <!-- A command that starts the app with a command line (Start gives it none), so `pi-app` with p4's options
+           chooses its Pi (Pi.Core/PiChoice.cs). Not `pi.exe`: that is the coding agent's command on Windows. -->
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="pi-app.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>

@@ -1,6 +1,5 @@
-// What the agents' terminal tools tell the model: each answer as short text, the window and its state first, then the
-// output (scripts get the same answer as a value). As the tools eval read them: `window 1 · running npm`, what was
-// left out, the output, and on a timeout what still runs.
+// What the agents' terminal tools tell the model: each answer as short text (scripts get the same answer as a value),
+// in the form the tools eval reads.
 
 import type { Static } from "@earendil-works/p4/v1";
 import type { ToolRead, ToolWindow } from "./own.ts";

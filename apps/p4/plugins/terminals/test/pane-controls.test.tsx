@@ -53,12 +53,19 @@ const row = (terminal: TerminalId, number: number): TerminalRow => ({
 	run: { kind: "running" },
 });
 
-/** A call that never answers: it ends only with its context (the page's close). */
-function untilAborted(ctx: Context): Promise<never> {
-	return new Promise((_answer, refuse) =>
-		ctx.abortSignal?.addEventListener("abort", () => refuse(ctx.abortSignal?.reason), { once: true }),
-	);
+/**
+ * A call the test answers through `asked`'s answer, or that ends with its context (the page's close): one left
+ * unanswered never holds the close's drain.
+ */
+function answeredOrAborted<T>(ctx: Context, asked: (answer: (value: T) => void) => void): Promise<T> {
+	return new Promise((answer, refuse) => {
+		asked(answer);
+		ctx.abortSignal?.addEventListener("abort", () => refuse(ctx.abortSignal?.reason), { once: true });
+	});
 }
+
+/** A call that never answers: it ends only with its context (the page's close). */
+const untilAborted = (ctx: Context): Promise<never> => answeredOrAborted(ctx, () => {});
 
 /** Each `open` asked: its arguments and how the test answers it. */
 let opens: { readonly args: unknown; answer(terminal: TerminalId): void }[] = [];
@@ -106,13 +113,13 @@ describe("the Terminals pane's actions", () => {
 					(_params, _principal, _admitted, self) => ({
 						terminals: rows.list(self, "terminals").value as never,
 						screens: screens.list(self, "screens").value as never,
-						open: (args) =>
-							new Promise((answer) => {
+						open: (args, ctx) =>
+							answeredOrAborted(ctx, (answer) => {
 								opens.push({ args, answer: (terminal) => answer({ terminal }) });
 							}),
 						attach: (_args, ctx) => untilAborted(ctx),
-						close: ({ terminal }) =>
-							new Promise((answer) => {
+						close: ({ terminal }, ctx) =>
+							answeredOrAborted(ctx, (answer) => {
 								closes.push({ terminal, answer });
 							}),
 						rename: (_args, ctx) => untilAborted(ctx),
@@ -142,7 +149,8 @@ describe("the Terminals pane's actions", () => {
 					served,
 					standIn(AgentKind, ({ answer }) => ({
 						conversations: constant({ rows: [] }) as never,
-						archivedConversations: constant({ rows: [] }) as never,
+						subagents: constant({ rows: [], moreAfter: false }),
+						archivedSubagents: constant({ rows: [], moreAfter: false }),
 						settings: constant({ rows: [] }) as never,
 						model: constant(null),
 						location: constant(where),

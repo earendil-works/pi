@@ -1,12 +1,6 @@
-// How the prompt plugin's composer completions rank what is found where the composer's agent works, skills
-// (`matchingSkills`, the `@` source) and prompt templates (`matchingTemplates`, the `/` source) alike: each ranks by its
-// name, and by its description where a word, a prefix or a part of it matches (`rankLabel`), never by letters merely in
-// order (a long description has most letters in some order); a bare query lists all, in the order found. Only those the
-// switches in effect offer are listed (`offered.ts`: one per name, after the switches). Each item is labelled by its
-// name; a skill's hint is its description, a template's its argument hint before its description. A skill whose name
-// no mention takes, or a template whose name `/` can't type, is never offered. What is offered is worked out once per
-// list and switches (`offeredSkills`, `offeredTemplates`), the matching per query. Pure: the page's sources and their
-// tests call it.
+// How the prompt plugin's composer completions rank found skills (the `@` source) and prompt templates (`/`).
+// A description matches by a word, a prefix or a part of it, never by letters merely in order: a long description has
+// most letters in some order. What is offered is worked out once per list and switches, the matching per query.
 
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import type { SourceItem } from "@earendil-works/p4/v1/web/mentions";

@@ -1,21 +1,11 @@
-// Who has a session open now (target §9, "Who is here"), served on the server: `SessionPresence { session }`, held by
-// every page showing the session, says how many people hold it and the first few by name; `SessionHere { session }`,
-// held only while someone looks at the list, gives everyone by name, one whole list. It is Chord's presence (design
-// §19): the host's list of the references to `SessionPresence` objects (`host.references`), one entry per tab from the
-// moment its hold is allowed until it is released, its link drops or its admission turns to a denial (a revoked
-// invite, a removal: the session's `SessionAccess` answer gone). Nothing is stored, sent or timed. One host-wide object
-// (`Presences`) groups that list by session once per change, a person once per session however many tabs, by name;
-// each session's views read their session's row, kept as the same array while it is unchanged, so a change elsewhere
-// tells their holders nothing, and a join tells a `SessionPresence` holder a count (its `first` only when the first
-// ones change): never the whole list.
+// Who has a session open now (target §9, "Who is here"), served on the server: `SessionPresence` and `SessionHere`.
+// It is Chord's presence (`host.references`): one entry per tab while its hold is allowed. Nothing is stored, sent or
+// timed. One host-wide object (`Presences`) groups the list by session once per change; a session's row stays the same
+// array while unchanged, so a change elsewhere tells its holders nothing, and a join tells a `SessionPresence` holder
+// a count (its `first` only when the first ones change), never the whole list.
 
 import {
-	type Admission,
-	type Admit,
-	allow,
 	arr,
-	constant,
-	deny,
 	type FacetHost,
 	map,
 	ordered,
@@ -24,9 +14,9 @@ import {
 	SessionId,
 	sortedSplices,
 } from "@earendil-works/p4/v1";
-import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { FIRST_HERE, PresentPerson, SessionHere, SessionPresence } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
+import { admitLetIn } from "./session-access.ts";
 
 /** Every session's people here now (see the file's head), for `SessionPresence`'s views. */
 const Presences = sessionsPlugin.local("presences", {
@@ -73,7 +63,7 @@ export function servePresence(host: FacetHost<P4Principal>): void {
 				first: self.derive([all], ([by]) => (by[session] ?? NOBODY).slice(0, FIRST_HERE)),
 			};
 		},
-		{ admit: admitted },
+		{ admit: admitLetIn },
 	);
 	host.serve(HereRows, ({ session }, self) => {
 		const { bySession: all } = self.get(Presences, {});
@@ -106,29 +96,11 @@ export function servePresence(host: FacetHost<P4Principal>): void {
 			// Whole: the people here are at most the people let in, and its one screen shows them all.
 			return { list: self.list("here", self.get(HereRows, { session }).rows).value };
 		},
-		{ admit: admitted },
+		{ admit: admitLetIn },
 	);
 }
 
-/** Who may hold a session's presence or its list: a person let in on its agent thing (live), the server; no worker. */
-const admitted: Admit<typeof SessionPresence | typeof SessionHere, P4Principal> = ({ session }, principal, self) => {
-	switch (principal.kind) {
-		case "server":
-			return constant(HERE);
-		case "worker":
-			return constant(NOT_HERE);
-		case "person": {
-			const { answer } = self.get(SessionAccess, { session, callerKey: callerKey(principal) });
-			return self.derive([answer], ([given]) => (given === null ? NOT_HERE : HERE));
-		}
-	}
-};
-
 const NOBODY: PresentPerson[] = [];
-
-const HERE: Admission<Record<string, never>> = allow({});
-
-const NOT_HERE: Admission<never> = deny("sessions: no access to this session");
 
 /**
  * The people holding `SessionPresence` (`references`: people only; a server's or a worker's hold names nobody), by

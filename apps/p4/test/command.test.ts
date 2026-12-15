@@ -5,14 +5,14 @@
 // cases include what a crash leaves behind, a server or a session worker that does not stop (each holder killed right
 // after its own answer), a server or supervisor that does not answer, a stop during a start, the stop's answer on the
 // socket, a held take guard (the supervisor's named in the log), a store that fails, two starts at once and the
-// supervisor's waits (a stop after a crash, none after a restart the server asked for). The cases run at once: each has
-// its own home, so nothing but the machine is shared.
+// supervisor's waits (a stop after a crash, none after a restart the server asked for), and `p4 list` as text and as
+// the JSON programs read. The cases run at once: each has its own home, so nothing but the machine is shared.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { access, chmod, cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
 import { promisify } from "node:util";
@@ -26,10 +26,21 @@ import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime, Things
 import { testServer, within } from "@earendil-works/p4/v1/testing";
 import { RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
+import { pipeOf } from "../src/local-pipe.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
-import { alive, envWithHome, launchPi, PROBE, piDirsIn, pisDirsIn, startOf, temporaryHome } from "./support.ts";
+import {
+	alive,
+	envWithHome,
+	launchPi,
+	PROBE,
+	piDirsIn,
+	pisDirsIn,
+	startOf,
+	temporaryHome,
+	written,
+} from "./support.ts";
 import { eventually } from "./until.ts";
 
 const run = promisify(execFile);
@@ -358,6 +369,68 @@ describe("the p4 command", { concurrency: true }, () => {
 		}
 	});
 
+	it("loads the plugins of its own plugin root and of the family folder's, a plugin of one name from its own", async (t) => {
+		const { home, p4, dataDir } = await homeOf(t);
+		// Spelled out, not taken from `PiDirs.plugins`: their order is what this case checks.
+		const own = join(piDirsIn(home).config, "plugins");
+		const family = join(home, ".config", "pi", "plugins");
+		// A plugin `<folder>` answering `where` to its command `<folder>.where`, in the plugin root `root`.
+		const plugin = (root: string, folder: string, where: string) =>
+			written(
+				join(root, folder, "server.ts"),
+				`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("p4-test-${folder}").id("where"), (self) => {
+		self.contribute(ServerCommands, { name: "${folder}.where", run: async () => "${where}" });
+	});
+});
+`,
+			);
+		await plugin(own, "both", "own");
+		await plugin(family, "both", "family");
+		await plugin(family, "family", "family");
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		const answers: Record<string, unknown> = {};
+		for (const folder of ["both", "family"]) {
+			const reply = await askServer(dataDir, { kind: "command", name: `${folder}.where` }, ASK_MS);
+			assert.ok(
+				reply.kind === "answered" && reply.answer.kind === "answer",
+				`${folder}.where unserved: ${JSON.stringify(reply)}`,
+			);
+			answers[folder] = reply.answer.value;
+		}
+		const expected = { both: "own", family: "family" };
+		assert.deepEqual(answers, expected, "each command answers from the most specific folder holding its plugin");
+		// The Pi's own copy gone, an apply loads the family folder's in its place.
+		await rm(join(own, "both"), { recursive: true });
+		const applied = await p4("apply");
+		assert.equal(applied.code, 0, applied.out);
+		const after = await askServer(dataDir, { kind: "command", name: "both.where" }, ASK_MS);
+		assert.deepEqual(after, { kind: "answered", answer: { kind: "answer", value: "family" } });
+	});
+
+	// Astra, review of the config paths: under umask 000 the server made the shared plugin root 0777, and every other
+	// Pi's start then refused it.
+	it("makes a missing plugin root private, whatever the umask", async (t) => {
+		const { home, p4, env } = await homeOf(t);
+		const started = await run(
+			"/bin/sh",
+			["-c", 'umask 000; exec "$0" "$@"', process.execPath, ...COMMAND, "--port", "0"],
+			{
+				env,
+				timeout: 60_000,
+			},
+		);
+		assert.match(started.stdout, /port \d+/);
+		const family = join(home, ".config", "pi", "plugins");
+		assert.equal((await stat(family)).mode & 0o777, 0o700, "the made plugin root is private");
+		assert.equal((await p4("--pi", "other", "--port", "0")).code, 0, "another Pi starts beside it");
+		await p4("stop", "--pi", "other");
+	});
+
 	it("lists a Pi that runs also when its config is not where this shell looks", async (t) => {
 		const { p4, configDir } = await homeOf(t);
 		const started = await p4("--port", "0");
@@ -370,6 +443,120 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.match((await p4("list")).out, /^no Pi yet/m);
 	});
 
+	it("lists the Pis as one JSON object: the text's Pis in its order, their states and ports, none never started", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const running = await p4("--port", "0");
+		assert.equal(running.code, 0, running.out);
+		const port = Number(/port (\d+)\. Open \S+$/m.exec(running.out)?.[1]);
+		const two = await p4("--pi", "two");
+		assert.equal(two.code, 0, two.out);
+		// The server keeps its port a moment after it answers that it runs; stopped, the list reads it from there.
+		const kept = await eventually(
+			async () =>
+				JSON.parse(await readFile(join(piDirsIn(home, "two").config, "pi.json"), "utf8")) as { port?: number },
+			({ port }) => port !== undefined,
+		);
+		assert.equal((await p4("stop", "--pi", "two")).out.trim(), "stopped");
+		// A data directory with no config and nothing holding its sockets: a Pi that never started.
+		await mkdir(join(pisDirsIn(home).data, "never"), { recursive: true, mode: 0o700 });
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		assert.deepEqual(JSON.parse(json.out), {
+			v: 1,
+			pis: [
+				{ name: "default", state: "running", port, dataDir: piDirsIn(home).data },
+				{ name: "two", state: "stopped", port: kept.port, dataDir: piDirsIn(home, "two").data },
+			],
+		});
+		const width = Math.max(String(port).length, String(kept.port).length);
+		assert.equal(
+			(await p4("list")).out,
+			[
+				`default  running  ${String(port).padEnd(width)}  ${piDirsIn(home).data}`,
+				`two      stopped  ${String(kept.port).padEnd(width)}  ${piDirsIn(home, "two").data}`,
+				"",
+			].join("\n"),
+		);
+	});
+
+	it("gives a Pi's data directory as its real path once it was accepted, else as built", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		// The Pis' data folder, a link to a folder elsewhere. "two" is accepted; "bad" too, then fails on its malformed
+		// pi.json; "loose" resolves and is refused (not private), its error naming the real path.
+		const folder = pisDirsIn(home).data;
+		const real = join(home, "real");
+		for (const name of ["bad", "loose", "two"]) await mkdir(join(real, name), { recursive: true, mode: 0o700 });
+		await chmod(join(real, "loose"), 0o755);
+		await mkdir(dirname(folder), { recursive: true, mode: 0o700 });
+		await symlink(real, folder);
+		for (const [name, text] of [
+			["two", JSON.stringify({ port: 51234 })],
+			["bad", "{"],
+		] as const) {
+			const config = piDirsIn(home, name).config;
+			await mkdir(config, { recursive: true, mode: 0o700 });
+			await writeFile(join(config, "pi.json"), text);
+		}
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		const listed = JSON.parse(json.out) as {
+			pis: { name: string; state: string; dataDir: string; error?: string }[];
+		};
+		assert.deepEqual(
+			listed.pis.map(({ name, state, dataDir }) => [name, state, dataDir]),
+			[
+				["bad", "unknown", join(real, "bad")],
+				["loose", "unknown", join(folder, "loose")],
+				["two", "stopped", join(real, "two")],
+			],
+		);
+		const refused = listed.pis[1]?.error ?? "";
+		assert.ok(refused.includes(`the data directory ${join(real, "loose")} is not private`), refused);
+	});
+
+	// An empty list reads as every Pi gone: only a missing folder is no Pi. A file where the folder goes fails on every
+	// account (root reads a folder it may not).
+	it("fails the list when it cannot read the Pis' folder, never saying there is no Pi", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const folder = pisDirsIn(home).data;
+		await mkdir(dirname(folder), { recursive: true, mode: 0o700 });
+		await writeFile(folder, "");
+		for (const args of [["list", "--json"], ["list"]]) {
+			const failed = await p4(...args);
+			assert.equal(failed.code, 1, failed.out);
+			assert.match(failed.out, /^p4: cannot list the Pis in .*ENOTDIR/m);
+			assert.doesNotMatch(failed.out, /"pis"|no Pi yet/);
+		}
+	});
+
+	// Valid JSON has no lone surrogate: a strict parser (Swift's JSONDecoder) refuses it, and with it the whole list.
+	it("gives a diagnostic cut inside a character as well-formed JSON", async (t) => {
+		const { p4, dataDir } = await homeOf(t);
+		await mkdir(dataDir, { recursive: true, mode: 0o700 });
+		// An answer p4 does not understand, quoted in its error cut at 200 UTF-16 units: between the emoji's halves.
+		const head = '{"kind":"odd","text":"';
+		const answer = { kind: "odd", text: `${"a".repeat(199 - head.length)}\u{1F600} and more` };
+		assert.equal(JSON.stringify(answer).charCodeAt(199), 0xd83d);
+		const odd = await takeSocket(serverSocket(dataDir), context, async () => answer);
+		t.after(() => (odd.kind === "taken" ? odd.socket.release() : undefined));
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		assert.doesNotMatch(json.out, /\\ud83d/i);
+		const error = `p4: ${serverSocket(dataDir)} answered ${JSON.stringify(answer).slice(0, 199)}\ufffd`;
+		assert.deepEqual(JSON.parse(json.out), {
+			v: 1,
+			pis: [{ name: "default", state: "unknown", dataDir, error }],
+		});
+		assert.equal((await p4("list")).out, `default  unknown  -  ${error}\n`);
+	});
+
+	it("lists no Pi as an empty JSON list", async (t) => {
+		const { p4 } = await homeOf(t);
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		assert.equal(json.out, '{"v":1,"pis":[]}\n');
+	});
+
 	it("refuses a command line it does not understand", async (t) => {
 		const { p4 } = await homeOf(t);
 		assert.equal((await p4("bogus")).code, 2);
@@ -377,24 +564,31 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal((await p4("status", "--port", "1")).code, 2);
 		assert.equal((await p4("status", "--wait", "1")).code, 2);
 		assert.equal((await p4("status", "--json")).code, 2);
+		assert.equal((await p4("list", "--json", "--pi", "two")).code, 2);
 	});
 
-	it("says where a Pi keeps its files, as lines and as JSON, and makes none of them", async (t) => {
+	it("says where a Pi keeps its files and its plugin roots, as lines and as JSON, and makes none of them", async (t) => {
 		const { home, p4 } = await homeOf(t);
-		const work = piDirsIn(home, "work");
-		const all = { ...work, log: serverLog(work.state) };
+		const { config, plugins, data, state, cache } = piDirsIn(home, "work");
+		const log = serverLog(state);
 		const json = await p4("paths", "--pi", "work", "--json");
 		assert.equal(json.code, 0, json.out);
-		assert.deepEqual(JSON.parse(json.out), all);
+		assert.deepEqual(JSON.parse(json.out), { config, plugins, data, state, cache, log });
 		const lines = await p4("paths", "--pi", "work");
-		assert.deepEqual(
-			lines.out.trim().split("\n"),
-			Object.entries(all).map(([kind, path]) => `${kind.padEnd(6)}  ${path}`),
-		);
+		assert.deepEqual(lines.out.trim().split("\n"), [
+			`config   ${config}`,
+			`plugins  ${plugins[0]}`,
+			`plugins  ${plugins[1]}`,
+			`data     ${data}`,
+			`state    ${state}`,
+			`cache    ${cache}`,
+			`log      ${log}`,
+		]);
 		const dir = join(home, "one");
 		const one = JSON.parse((await p4("paths", "--dir", dir, "--json")).out) as unknown;
 		assert.deepEqual(one, {
 			config: dir,
+			plugins: [join(dir, "plugins")],
 			data: dir,
 			state: dir,
 			cache: join(dir, "cache"),
@@ -578,9 +772,15 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal(stopped.code, 1, stopped.out);
 		assert.match(stopped.out, /does not answer.*it was not stopped/);
 		assert.ok(alive(server.pid));
-		const [status, list, start] = await Promise.all([home.p4("status"), home.p4("list"), home.p4()]);
+		const [status, list, json, start] = await Promise.all([
+			home.p4("status"),
+			home.p4("list"),
+			home.p4("list", "--json"),
+			home.p4(),
+		]);
 		assert.deepEqual([status.code, status.out.split("\n")[0]], [1, "not answering"]);
 		assert.match(list.out, /^default\s+not answering\s/m);
+		assert.equal((JSON.parse(json.out) as { pis: { state: string }[] }).pis[0]?.state, "notAnswering");
 		// A start says so at once, not after its start time with "see the log" (Opus N4, Fable nit 3, review round 3).
 		assert.equal(start.code, 1, start.out);
 		assert.match(start.out, /the server on .* does not answer/);
@@ -657,10 +857,47 @@ describe("the p4 command", { concurrency: true }, () => {
 		// Held, answering nothing: as a hung supervisor.
 		const silent = await takeSocket(supervisorSocket(dataDir), context);
 		t.after(() => (silent.kind === "taken" ? silent.socket.release() : undefined));
-		const [status, list] = await Promise.all([p4("status"), p4("list")]);
+		const [status, list, json] = await Promise.all([p4("status"), p4("list"), p4("list", "--json")]);
 		assert.deepEqual([status.code, status.out.split("\n")[0]], [1, "supervisor not answering"]);
 		assert.match(list.out, /^default\s+supervisor not answering\s/m);
+		// The JSON's state is a code programs match, apart from the text's label.
+		const listed = JSON.parse(json.out) as { pis: { name: string; state: string }[] };
+		assert.deepEqual(
+			listed.pis.map(({ name, state }) => ({ name, state })),
+			[{ name: "default", state: "supervisorNotAnswering" }],
+		);
 	});
+
+	// Windows only: there another process may hold a channel's pipe name (local-pipe.ts); a POSIX socket is proven by
+	// its file.
+	it(
+		"says a holder that could not prove it is this Pi's by its code in the JSON, its label in the text",
+		{
+			skip: process.platform !== "win32",
+		},
+		async (t) => {
+			const { p4, dataDir, configDir } = await homeOf(t);
+			await mkdir(dataDir, { recursive: true, mode: 0o700 });
+			await mkdir(configDir, { recursive: true, mode: 0o700 });
+			await writeFile(join(configDir, "pi.json"), "{}");
+			const said = async () => {
+				const [list, json] = await Promise.all([p4("list"), p4("list", "--json")]);
+				const listed = JSON.parse(json.out) as { pis: { name: string; state: string }[] };
+				return { text: list.out, codes: listed.pis.map(({ name, state }) => ({ name, state })) };
+			};
+			await unprovenHolder(t, supervisorSocket(dataDir));
+			const supervisor = await said();
+			assert.match(
+				supervisor.text,
+				/^default\s+supervisor's pipe held by a process that could not prove it is this Pi's\s/m,
+			);
+			assert.deepEqual(supervisor.codes, [{ name: "default", state: "supervisorUnproven" }]);
+			await unprovenHolder(t, serverSocket(dataDir));
+			const server = await said();
+			assert.match(server.text, /^default\s+held by a process that could not prove it is this Pi's server\s/m);
+			assert.deepEqual(server.codes, [{ name: "default", state: "unproven" }]);
+		},
+	);
 
 	// Opus, review round 3 (S2): on Linux any local user can hold the abstract socket that guards a take; a start then
 	// waited for ever, silently, and every `p4` left a supervisor behind.
@@ -904,3 +1141,22 @@ describe("the p4 command", { concurrency: true }, () => {
 		}
 	});
 });
+
+/**
+ * Another process's hold of the pipe of the channel `path` (Windows), until the case ends: it answers each nonce with a
+ * proof made of no key, beside a key file it did not write, so it never proves it is this Pi's.
+ */
+async function unprovenHolder(t: TestContext, path: string): Promise<void> {
+	const sockets = new Set<Socket>();
+	const server = createServer((socket) => {
+		sockets.add(socket);
+		socket.setEncoding("utf8");
+		socket.on("data", () => socket.write(`${"0".repeat(64)}\n`));
+	});
+	await new Promise<void>((resolve) => server.listen(pipeOf(path), resolve));
+	await writeFile(join(dirname(path), `${basename(path, ".sock")}.key`), "a".repeat(64));
+	t.after(() => {
+		for (const socket of sockets) socket.destroy();
+		return new Promise<void>((resolve) => server.close(() => resolve()));
+	});
+}

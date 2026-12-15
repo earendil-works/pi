@@ -1,16 +1,11 @@
-// Mentions carried by a drag (target §18, "Mentions on the page"): a page part a person drags something from (a file's
-// row in the Files pane, a sent chip, a thing's row) puts mentions of it on the drag (`dragMentions`: each a
-// `MentionPart` as a send carries it, made typed by `mentionPart`; the workspace the drag starts in, where whatever
-// reads a mention's bytes for it reads them, as a host taking files out of the page does; the text other targets take),
-// and a drop target that takes mentions (a conversation's view, its composer) reads them back (`droppedMentions`).
-// They travel as a type of the page's own, `application/x-pi-mentions+json`, beside the plain text other targets take
-// (a field, a terminal, another app): a browser shows a page's own type only to pages of the same origin (Safari), or
-// to any page (Chromium), so the data names the origin it was dragged from and a page of another origin (another Pi)
-// reads none. While the drag is over a target only its types can be read, never its data: so each mention type on it
-// is a type of its own too (`application/x-pi-mention.<type>`), and a target taking only some mention types (a folder
-// taking files) asks for them (`carriesMentions(data, types)`). Its data is read only at the drop (and by the page
-// itself in `dragstart`), a trust boundary: checked against its schema, each subject later against its type's where
-// it is used, as a draft's chips are.
+// Mentions carried by a drag (target §18, "Mentions on the page"): put on by `dragMentions`, read by `droppedMentions`.
+// They travel as the page's own type, `application/x-pi-mentions+json`, beside plain text for other targets. A browser
+// shows a page's own type only to same-origin pages (Safari) or to any page (Chromium), so the data names its origin
+// and a page of another origin (another Pi) reads none. Over a target only the types can be read, never the data, so
+// each mention type is a type of its own too (`application/x-pi-mention.<type>`) for targets taking only some.
+//
+// The data is read only at the drop, a trust boundary: checked against its schema, each subject later against its type
+// where it is used, as a draft's chips are.
 
 import { arr, checkValue, obj, str, WorkspaceId } from "@earendil-works/p4/v1";
 import { MENTIONS_MAX, MentionPart, type MentionTypeName } from "./contract.ts";

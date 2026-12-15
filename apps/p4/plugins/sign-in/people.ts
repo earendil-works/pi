@@ -1,6 +1,4 @@
-// `PeopleSignIns` (`contract.ts`): every person's sign-ins counted for the owners (This Pi's All people), a whole list
-// over `SignIns.people` (one row per person, a sign-in's use changing its person's row alone: `people-rows.ts`). And an
-// owner's End sign-ins of a person who is no owner. Owners only.
+// `PeopleSignIns` on the server: every person's sign-ins counted, and ending a non-owner's sign-ins. Owners only.
 
 import { type FacetHost, invalid, type P4Principal } from "@earendil-works/p4/v1";
 import { admitOwner, callerKey, OwnerAccess } from "@earendil-works/p4/v1/server";

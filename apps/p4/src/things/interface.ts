@@ -1,15 +1,8 @@
-// Interfaces (target §7): what several kinds share, declared once as data. `defineInterface` declares an interface's
-// state, methods, events and ticks (each with its label, whom it is for and the lowest rung that has it); a kind
-// implements exactly one (`defineThing({ implements })`, `kind.ts`), merged into its own contract, and is held as
-// itself (`thingAs`), admitted by its own ticks. An interface is no served object: its Chord contract
-// (`Interface.contract`) is declared to version and fingerprint its members and ticks, never served. Its next version
-// is `evolveInterface(prev, edit, mappings, data?)`: Chord's own edits on the contract, recorded (`InterfaceStep.ops`)
-// so a kind moving to that version replays them onto its own contract (`Kind.evolve(edit, { implements })`), applied to
-// the declaration data a kind born on that version merges, with the step's down-mappings in the shape of Chord's
-// `accepts` (checked here; composed per kind version by `interface-accepts.ts`). An interface's identity is its name,
-// version and fingerprint: Chord's fingerprint of its contract with whom each tick is for (`InterfaceIdentity`; not its
-// ticks' rungs, the things layer's live data); copies
-// bundled by several importers are compared by it, never by `===`. Data only: contract files import it, on every host.
+// Interfaces (target §7): what several kinds share, declared once as data.
+// An interface is no served object: its Chord contract is declared only to version and fingerprint its members and
+// ticks. Its steps record Chord's edits, so a kind moving to that version replays them onto its own contract. Its
+// identity is its name, version and fingerprint (not its ticks' rungs, the things layer's live data): copies bundled by
+// several importers are compared by it, never by `===`. Data only: contract files import it, on every host.
 
 import {
 	type AcceptsTable,
@@ -160,8 +153,8 @@ export type ThingInterface<C extends Contract = Contract> = {
 };
 
 /**
- * An interface's tick as declared: its label, whom it is for (`all` when left out), the lowest rung that has it (Admin's
- * when left out) and what it gives.
+ * An interface's tick as declared: its label, whom it is for (`all` when left out), the lowest rung that has it
+ * (Admin's when left out) and what it gives.
  */
 export type InterfaceTickDeclaration = {
 	readonly label: MessageData;
@@ -211,8 +204,8 @@ export type InterfaceDeclaration<
 /**
  * Declares interface `name` (`<plugin>.<name>`, made by `plugin(...).interface` with Chord's `remote`, which `/v1`
  * doesn't export): its members (`state`, `methods`, `events`; `name` is on every reference and may not be declared),
- * and its `ticks` (each a label, whom it is for, the lowest rung that has it, what it gives). Keyed, `queries` and ordered members are refused: they exist only in local contracts,
- * and a kind's contract is remote.
+ * and its `ticks` (each a label, whom it is for, the lowest rung that has it, what it gives). Keyed, `queries` and
+ * ordered members are refused: they exist only in local contracts, and a kind's contract is remote.
  */
 export function defineInterface<
 	const N extends string,
@@ -421,8 +414,9 @@ function interfaceOf<C extends Contract>(
 /**
  * The identity fingerprint of interface `contract` with `data`: Chord's fingerprint of a local declaration holding the
  * contract's fingerprint (its members and ticks with what they give, in Chord's normal form) and whom each tick is for,
- * so two copies of one wire shape whose ticks' audiences differ are two identities. Labels and each tick's `atLeast` are left out: a consumer relies on none of them (a rung is the things layer's live data, read from
- * the kind its plugin registered).
+ * so two copies of one wire shape whose ticks' audiences differ are two identities. Labels and each tick's `atLeast`
+ * are left out: a consumer relies on none of them (a rung is the things layer's live data, read from the kind its
+ * plugin registered).
  */
 function identityFingerprint(contract: Contract, data: InterfaceData): string {
 	const audiences = Object.fromEntries(Object.entries(data.ticks).map(([tick, { for: of }]) => [tick, lit(of)]));

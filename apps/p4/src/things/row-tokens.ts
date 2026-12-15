@@ -4,30 +4,36 @@
 // - `RowList`: the list a group of rows sits in; `RowHeading`, a group's small heading ("Share", "Manage").
 // - `SwitchRow`: a label (a muted line under it with `description`) and a switch at the end; read only without
 //   `onChange`.
-// - `CheckRow`: a label after its icon and a checkbox at the end (a make step's "Start with").
+// - `CheckRow`: a label and a checkbox at the end (a make step's "Start with").
 // - `ValueRow`: a label and its value at the end; with `onChoose`, the whole row its button with a › (it opens a
-//   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger); with
-//   `more`, a ⋯ of its own at the end (its one sheet) beside the row's press, which then has no ›.
+//   picker, a sheet), with `href` its link; with `control`, a control of the caller's at the end instead (a model
+//   picker's trigger); with `more`, a ⋯ of its own at the end (its one sheet) beside the row's press, which then has
+//   no ›.
 // - `PickRow`: a `ValueRow` whose press opens the values (the chosen one checked): a menu on a wide viewport, a small
 //   sheet of choices on a phone (its own history entry); `onPick` applies one.
 // - `InputRow`: a label (a muted line under it with `description`) and a text field at the end, typed in place; Enter
 //   hands its text on (a sign-in's code, an invite's note).
 // - `TextRow`: a text of up to two lines (all of it with `whole`), muted, the whole row opening its editor (›).
 // - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour; `plain`: the text's, for a
-//   row that opens a step of its own, Move…), the whole row its button.
+//   row that opens a step of its own, Move…), the whole row its button, or its link with `href`.
 // - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
 // - `SearchField`: the one search above a list (the add sheet's, a picker's, a long list's): full width, its
 //   placeholder its name, bounded by the query's wire bound, focused on open where a keyboard is (not on a phone, whose
 //   keyboard would cover the list).
-// - `ChoiceRow` in a `ChoiceList`: a choice among others (the add sheet's kinds, a picker's places, a sheet's entries):
+// - `ChoiceRow` in a `RowList`: a choice among others (the add sheet's kinds, a picker's places, a sheet's entries):
 //   the whole row its control, its name at the start, a muted end (a plugin, "Override here", ✓); `href` makes it a
 //   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks
 //   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button, `more` adds a ⋯ of
 //   its own at the end (its one sheet).
+// A pressed row is a link or an action, never both: `href` (as `useLinks().href` or `useLinkHref()` answers it, a
+// plain click the page follows) or `onChoose` (which `disabled` holds). Their props say so: a link carries no press
+// running beside the page following it, nor a `disabled` a link can't honour. A `ValueRow` or `ChoiceRow` with
+// neither is inert (a value shown, the current choice); an `ActionRow` has one.
 // Tokens only, in the base's page code (`/v1/web`); the rows behind them are the things plugin's
 // (`plugins/things/rows.tsx`), so a live apply of that plugin changes them on every open page.
 
-import { type ComponentToken, plugin } from "@earendil-works/p4/v1/web";
+import { plugin } from "@earendil-works/p4/v1/web";
+import type { ComponentToken } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentType, ReactNode } from "react";
 
 /** The things layer's names on the page: its row tokens. */
@@ -77,11 +83,10 @@ export type CheckRowProps = {
 	readonly label: ReactNode;
 	readonly checked: boolean;
 	readonly onChange: (checked: boolean) => void;
-	readonly Icon?: ComponentType;
 	readonly data?: RowData;
 };
 
-/** A label after its icon and a checkbox at the end; the whole row its label. */
+/** A label and a checkbox at the end; the whole row its label. */
 export const CheckRow = thingsWeb.component<CheckRowProps>("check-row");
 
 /**
@@ -91,13 +96,13 @@ export const CheckRow = thingsWeb.component<CheckRowProps>("check-row");
 export type More = { readonly label: string; readonly onChoose: () => void; readonly data?: RowData };
 
 /** What a `ValueRow` takes. */
-export type ValueRowProps = {
+export type ValueRowProps = (
+	| { readonly href?: string; readonly onChoose?: never }
+	| { readonly href?: never; readonly onChoose?: () => void }
+) & {
 	readonly label: ReactNode;
 	readonly value?: ReactNode;
 	readonly control?: ReactNode;
-	readonly onChoose?: () => void;
-	/** The row a link to a target, its `href` as `useLinks().href` answers it (a plain click the page follows). */
-	readonly href?: string;
 	/** A ⋯ of its own at its end (its one sheet) beside the row's press, which then has no ›. */
 	readonly more?: More;
 	readonly Icon?: ComponentType;
@@ -106,7 +111,8 @@ export type ValueRowProps = {
 
 /**
  * A label and its value: with `onChoose` the whole row is its button and ends with ›, with `href` its link (Copy link,
- * a new tab: a real link) ending with ›; with `control`, the caller's control stands at its end in the value's place.
+ * a new tab: a real link) ending with ›, never both; without either, a value shown; with `control`, the caller's
+ * control stands at its end in the value's place.
  */
 export const ValueRow = thingsWeb.component<ValueRowProps>("value-row");
 
@@ -145,7 +151,6 @@ export type InputRowProps = {
 	readonly secret?: boolean;
 	readonly autoFocus?: boolean;
 	readonly end?: ReactNode;
-	readonly Icon?: ComponentType;
 	readonly data?: RowData;
 };
 
@@ -172,16 +177,14 @@ export type TextRowProps = {
 export const TextRow = thingsWeb.component<TextRowProps>("text-row");
 
 /** What an `ActionRow` takes. */
-export type ActionRowProps = {
+export type ActionRowProps = (
+	| { readonly href: string; readonly onChoose?: never; readonly disabled?: never }
+	| { readonly href?: never; readonly onChoose: () => void; readonly disabled?: boolean }
+) & {
 	readonly label: ReactNode;
 	readonly Icon?: ComponentType;
-	/** What a press does; or, with `href`, besides following the link. */
-	readonly onChoose?: () => void;
-	/** The row a link to a target, its `href` as `useLinks().href` answers it (a plain click the page follows). */
-	readonly href?: string;
 	readonly danger?: boolean;
 	readonly plain?: boolean;
-	readonly disabled?: boolean;
 	readonly data?: RowData;
 };
 
@@ -191,20 +194,16 @@ export type ActionRowProps = {
  */
 export const ActionRow = thingsWeb.component<ActionRowProps>("action-row");
 
-/** A list of `ChoiceRow`s: a `RowList`. */
-export const ChoiceList = thingsWeb.component<{ readonly children: ReactNode }>("choice-list");
-
 /** What a `ChoiceRow` takes. */
-export type ChoiceRowProps = {
+export type ChoiceRowProps = (
+	| { readonly href?: string; readonly onChoose?: never; readonly disabled?: never }
+	| { readonly href?: never; readonly onChoose?: () => void; readonly disabled?: boolean }
+) & {
 	readonly Icon: ComponentType | undefined;
 	readonly name: ReactNode;
 	readonly end?: ReactNode;
-	readonly onChoose?: () => void;
-	/** The row a link, its `href` under the link base (`useLinks().href`, `useLinkHref()` of a path). */
-	readonly href?: string;
 	readonly current?: boolean;
 	readonly depth?: number;
-	readonly disabled?: boolean;
 	/** A ⋯ of its own at its end (its one sheet). */
 	readonly more?: More;
 	readonly data?: RowData;

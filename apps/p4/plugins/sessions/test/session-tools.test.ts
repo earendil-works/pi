@@ -373,17 +373,14 @@ const THIRD = "3" as ConversationKey;
 describe("editing the session on stand-ins", () => {
 	const running = { model: { provider: "p1", modelId: "m1" }, thinkingLevel: "medium" };
 
-	it("writes the main conversation's own choice and the session's, the part left out as it runs now", async () => {
+	it("writes the main conversation's choice in one write, the part left out as it runs now", async () => {
 		const edit = stubbedEdit(1, running);
 		await edit.run({ thinking: "high" });
 		const choice = { provider: "p1", model: "m1", thinking: "high" };
 		assert.deepEqual(
 			edit.written,
-			[
-				["setModel", { model: choice }],
-				["setModel", { conversation: ROOT_CONVERSATION, model: choice }],
-			],
-			"the session's default and the calling conversation's own, the model it runs on kept",
+			[["setModel", { conversation: ROOT_CONVERSATION, model: choice }]],
+			"the calling conversation's own, one write (the store sets the session's default with main's), the model it runs on kept",
 		);
 	});
 
@@ -417,8 +414,8 @@ describe("editing the session on stand-ins", () => {
 		];
 		assert.deepEqual(
 			wholes.map((whole) => models.filter((model) => isDeepStrictEqual(model, whole)).length),
-			[2, 2],
-			"each edit wrote the whole choice, twice: the session's and the main conversation's",
+			[1, 1],
+			"each edit wrote the whole choice once: the main conversation's, the session's with it in the store's one write",
 		);
 	});
 
@@ -429,7 +426,6 @@ describe("editing the session on stand-ins", () => {
 		assert.deepEqual(
 			edit.written,
 			[
-				["setModel", { model: choice }],
 				["setModel", { conversation: THIRD, model: choice }],
 				["setName", { name: "Moved" }],
 			],

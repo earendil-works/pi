@@ -16,6 +16,7 @@ export {
 	type PluginRoot,
 } from "./discover.ts";
 export { type BuiltScript, type EvaluateOptions, evaluateFacet, type HostPackages, pluginFile } from "./evaluate.ts";
+export { FacetCache, type FacetCacheOptions } from "./facet-cache.ts";
 export {
 	type InstallOptions,
 	type InstallPluginOptions,

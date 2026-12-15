@@ -1,7 +1,5 @@
-// The mcp plugin's web facet: the MCP server's look (its title and icon, in a place's Settings, the add sheet and its
-// Settings face; no view of its own), its Make form (`server-make.tsx`), its status line and Settings part
-// (`server-settings.tsx`); the MCP files' look, its make form and Settings part (`files-settings.tsx`: the switches,
-// and in a session the servers of `mcp.json` files with their status); and the plugin's texts.
+// The mcp plugin's web facet: the MCP server's and MCP files' looks, make forms and Settings parts, and its texts.
+// The MCP server has no view of its own.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DataObjectIcon, LanIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";

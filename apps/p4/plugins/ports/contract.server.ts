@@ -1,10 +1,6 @@
 // The ports plugin's contract for server code (`@earendil-works/p4/v1/server/ports`): the forward carriers, by machine
-// kind (`ForwardCarriers`). A carrier keeps the forwards of the machines of its kind (where they live: its own store,
-// the machine itself) and reaches them (a relay): for one machine it says whether it can forward now, follows and reads
-// its forwards, and opens, makes public or private, and closes one. One forward per port per machine: opening a port
-// already forwarded changes the name or `public` given and answers that forward, keeping how it was opened. The ports
-// plugin owns the rest (the kind, the agents' tools, Settings); a machine kind without a carrier (an SSH host) can't
-// forward.
+// kind. One forward per port per machine: opening a port already forwarded changes the name or `public` given and keeps
+// how it was opened. A machine kind without a carrier (an SSH host) can't forward.
 
 import type { Context, FollowAttachment, FollowObserver, KindName, TableItem } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

@@ -1,13 +1,5 @@
-// A thing row's sheet on a place's Settings face (target §20; the one rule for every row, groups mock 10, 11, 15): the
-// row's ⋯ opens it (its tap opens the thing's Settings face), shown only where the sheet holds an action for the
-// reader (`row-actions.ts`, the rule its rows are drawn by). Open is a separate action for content, also used in a
-// session's Things list.
-// - A thing living here: Open, Rename (its name in place, Rename's tick), Move… and Delete (Move's tick, behind a
-//   question); a fixed thing (This device, the vault) no Move or Delete, its line saying why.
-// - A thing from above: Open, Override here (an override kind `makes` offers the reader here: the add sheet on its form,
-//   starting from this one; none where it can't be made, as session defaults in a session),
-//   Hide here (Hide's tick: hidden here and below; it stays where it lives; for an override kind none of the kind
-//   from above applies here and below, its note in the kind's words: `thingPage`'s `hiddenLine`).
+// A thing row's sheet on a place's Settings face (target §20): the row's ⋯ opens it, its tap the thing's Settings face.
+// The ⋯ shows only where the sheet holds an action for the reader (`row-actions.ts`, the rule its rows are drawn by).
 
 import type { KindName, ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -20,18 +12,16 @@ import {
 	MoveUpIcon,
 	RowList,
 	RowSheet,
-	ThingPages,
 	useAction,
 	useKindIcon,
 	useMessages,
 	useMessageText,
 	useNames,
-	useOpenThing,
 	useRegistry,
 	useWorkspace,
 	VisibilityOffIcon,
-	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
+import { ThingPages, useOpenThing, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";

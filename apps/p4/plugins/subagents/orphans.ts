@@ -1,8 +1,7 @@
-// The anchors no subagent is: a spawn makes the Durable conversation, its anchor and the anchor's carrier first, then
-// the subagent's row on the agent thing; cut off between the two (a crash), it leaves an idle conversation, its anchor
-// (`completing` while the conversation lives, or not run yet) and a carrier waiting for a registration that never comes.
-// When the harness opens, each such anchor is aborted (its conversation and its carrier with it). Anchors are a
-// session's subagents: few, read a page at a time.
+// The anchors no subagent is, aborted when the harness opens (their conversation and carrier with them).
+// A spawn makes the Durable conversation, its anchor and the anchor's carrier first, then the subagent's row on the
+// agent thing; a crash between the two leaves an idle conversation, its anchor and a carrier waiting for a registration
+// that never comes. Anchors are a session's subagents: few, read a page at a time.
 
 import type { Context } from "@earendil-works/p4/v1";
 import { conversationKey } from "@earendil-works/p4/v1/harness";

@@ -1,27 +1,16 @@
-// The backup's catch-up (ERNDL-1158): a session's worker uploads its store only while it runs, so a session nobody
-// opens after backup is turned on would never be uploaded. The catch-up starts the worker of every session backed up
-// (the Pi's backup on: every live session) that is not caught up with the current target, as the sessions plugin's
-// start pass does: it holds the session's `SessionStart` until the worker reports a settled state, then lets go, two at
-// a time, so a Pi with thousands of sessions catches up in the background. Its first upload is one full copy. The
-// sessions come from a Selection the backup registers (`LiveSessions`: every session line in Pi, in id order), held as
-// the server for the run and paged with `more`: an archived session is no row of the World, so it is never woken, as
-// no route starts an archived session's worker (target §9); once restored, a session is pending again. A session made
-// during a run is woken by it if its id sorts after the rows walked, else by a later run (as a cursor walk did). The
-// run's list keeps every row it paged through until the run ends (a Chord list keeps what `more` loaded): bounded by
-// the live sessions, about 0.5 KiB a row.
+// The backup's catch-up: starts the worker of every backed-up session not caught up with the current target, since a
+// worker uploads its store only while it runs and a session nobody opens would never be uploaded. Two at a time, each
+// held until its worker settles, so thousands of sessions catch up in the background; a first upload is a full copy.
+// Archived sessions are no rows of the World, so they are never woken (target §9). A session made during a run is woken
+// by it only if its id sorts after the rows walked, else by a later run. The run's list keeps every row it paged until
+// the run ends: bounded by the live sessions, about 0.5 KiB a row.
 //
-// A session is caught up once its worker reports `synced` for the current target
-// (`pi.backup.caught-up`, one row per session: a new target means a new catch-up). Nothing is kept in
-// memory only: a run cut off (the server's restart) goes on with the sessions not caught up, and waking one twice costs
-// a worker start, its upload finding nothing new. It runs when the server starts, when the target changes and when
-// backup is turned on, and again every 30 minutes while sessions are left:
-// - `retrying` (the target unreachable) ends the run: every other session would wait out its bound too;
-// - a session that fails (`stopped`, its worker not starting or not settling within 2 minutes) is reported and tried
-//   again after 30 minutes, then 1 hour, 2, 4, ..., at most once a day. After 7 days of failing it is given up: its
-//   backup state becomes `stopped` (`catch_up_failed`, with the last error), which the owner's overview counts and
-//   lists (backup tools retry, then list the error: Backblaze, Arq). A session given up is tried again only when
-//   something changes: the server starts (a Pi update may fix the cause), the target changes (its rows count as none),
-//   or the session is opened (its worker uploads; `synced` replaces the state and catches it up).
+// Caught up is a stored row per session and target (a new target means a new catch-up); nothing is in memory only, so a
+// run cut off goes on with the rest, and waking one twice costs only a worker start. `retrying` (the target
+// unreachable) ends the run: every other session would wait out its bound too. A failing session is retried with
+// backoff (30 minutes doubling, at most once a day); after 7 days it is given up as `stopped` (`catch_up_failed`), as
+// backup tools retry then list the error, and tried again only when the server starts (an update may fix the cause),
+// the target changes, or the session is opened.
 
 import {
 	and,
@@ -80,7 +69,7 @@ const LiveSessions = backupPlugin.selection("live-sessions", {
 
 /** The catch-up's own data and its wait for a session's report, for the server's door and its loop. */
 export const CatchUp = backupPlugin.local("catch-up", {
-	// 3: a report's state says why as a problem (`BackupState` version 2).
+	// A report's state says why as a problem (`BackupState` version 2).
 	version: 3,
 	params: {},
 	members: {
@@ -130,11 +119,11 @@ export const CaughtUpV1 = backupPlugin.table("caught-up", {
 });
 
 /**
- * The catch-up rows (see version 1 above), version 2: every session caught up before is due again, once. The backup
- * store's states became a target's (its sessions table's version 2), and the states version 1 stored name no target,
- * so the overview counts none of them; a session's next `synced` report gives its state its target again, and the
- * catch-up's wake is what brings it for sessions nobody opens (a worker start each, two at a time, its upload finding
- * nothing new).
+ * The catch-up rows (see version 1 above), version 2: a version 1 row caught up is due again, once. The backup store's
+ * states are a target's (its sessions table's version 2), and the states its version 1 stores name no target, so the
+ * overview counts none of them; a session's next `synced` report gives its state its target again, and the catch-up's
+ * wake is what brings it for sessions nobody opens (a worker start each, two at a time, its upload finding nothing
+ * new).
  */
 export const CaughtUp = evolveTable(CaughtUpV1, (t) => t.update({ set: { done: false } }));
 

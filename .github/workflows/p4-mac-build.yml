@@ -2,7 +2,7 @@
 # (ERNDL-1375): the build both p4-mac-ci.yml and p4-mac-release.yml run, called by them as a job.
 #
 #   build  payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents report and diff
-#          against the newest signed nightly (scripts/contents.sh) before it is uploaded, then the app as
+#          against the last signed build, any channel (scripts/contents.sh) before it is uploaded, then the app as
 #          scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them), uploaded as it is
 #          (`archive: false`).
 #          No key, no environment, no secret.
@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      actions: read # the newest signed nightly's contents report
+      actions: read # the last signed build's contents report
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
@@ -69,7 +69,7 @@ jobs:
       - name: Read the payload's Node version
         id: node
         run: |
-          source scripts/node.env
+          source scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
@@ -84,12 +84,12 @@ jobs:
           npm ci --ignore-scripts
           npm run hydrate:model-data
 
-      # pi-env's daemons, which p4's release ships: those of the released pi-env that scripts/pi-env-daemons.txt pins,
-      # every file by sha256 and mode, which payload.sh and sign-app.sh check (ERNDL-1375, decision 7).
+      # pi-env's daemons, which p4's release ships: those of the released pi-env that scripts/pins/pi-env-daemons.txt
+      # pins, every file by sha256 and mode, which payload.sh and sign-app.sh check.
       - name: Get pi-env's daemons
         working-directory: .
         run: |
-          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pi-env-daemons.txt)"
+          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pins/pi-env-daemons.txt)"
           mkdir "$RUNNER_TEMP/pi-env"
           npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
           tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"
@@ -106,16 +106,17 @@ jobs:
           PI_SPARKLE_PUBLIC_KEY: ${{ inputs.public-key }}
         run: ./scripts/build-app.sh
 
-      # The unsigned app's contents and their diff against the newest signed nightly's build report, before anything
-      # of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or uploads it.
+      # The unsigned app's contents and their diff against the last signed build's Pi-contents-build report, before
+      # anything of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or
+      # uploads it.
       - name: Report the contents
         id: contents
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/contents.sh build/Pi.app "$RUNNER_TEMP/contents" Pi-contents-build
 
-      # Also when the report failed, so it can be read. It holds no app. A signed nightly's is the next build's
-      # baseline (scripts/previous-contents.sh), so every build's is kept 90 days.
+      # Also when the report failed, so it can be read. It holds no app. Kept 90 days: a successful p4-mac-release.yml
+      # run's report is a later build's baseline (scripts/previous-contents.sh).
       - name: Upload the contents report
         if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,9 +1,6 @@
-// Reading a machine's paths on the server, for the lists of what a location holds (`agents-files-found.ts`,
-// `skills-found.ts`, `templates-found.ts`): only an absence (not found, no folder, no permission) means "nothing
-// there"; any other failure (a lost connection) is the machine's and fails the whole look, so a machine that can't
-// answer never shows as one with less on it. A folder's entries, in name order, each of the kind it is through a link
-// (a link with its target, for a watch to cover);
-// and a folder's ancestors, each a full path as the machine writes it.
+// Reading a machine's paths on the server, for the prompt plugin's lists of what a location holds.
+// Only an absence (not found, no folder, no permission) means "nothing there"; any other failure (a lost connection)
+// fails the whole look, so a machine that can't answer never shows as one with less on it.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { ExecutionEnv, FileError, Result } from "@earendil-works/p4/v1/server";

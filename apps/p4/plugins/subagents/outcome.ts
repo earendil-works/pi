@@ -1,8 +1,5 @@
-// What a message to a subagent came to (target §9, "Subagents"), from its settled submission, read in a commit: its
-// final answer verbatim (and a one-shot subagent's reply, the value its `reply` tool took), what ended the run in full
-// (the settlement's reason and detail: a generation's or compaction's error with the provider's status and message, a
-// turn limit, a fault; for a missing model, the model the conversation's `pi.live` names), or a person's Stop. A tool's
-// error never ends a run, so it is never an outcome.
+// What a message to a subagent came to (target §9, "Subagents"), from its settled submission, read in a commit.
+// A tool's error never ends a run, so it is never an outcome.
 
 import { AssistantEntry, type JsonValue } from "@earendil-works/p4/v1";
 import { conversationKey, type InputAuthor } from "@earendil-works/p4/v1/harness";

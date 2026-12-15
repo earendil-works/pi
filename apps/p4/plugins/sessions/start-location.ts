@@ -1,13 +1,7 @@
-// Where a new session starts (R41, target §9): an explicit location if the maker may use its machine (else the make is
-// refused), placed there (`placedLocation`: the folder as the machine spells it; a missing one refuses the make); a
-// preset from the defaults (a location, on a machine that still exists and the maker may use); else This device's home
-// if the maker may use This device (an asked or stored `null` included); else nowhere. Server code making a session
-// takes the location it gives (placed too: a machine not there refuses), else the preset if its machine still exists,
-// else This device's home. "May use" is the machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an
-// agent Work), judged in the parent, and the make's commit checks it again (`requires`): a maker who lost it meanwhile
-// makes nothing. The home is the machine's own (`machineHome`, through the keeper's connection), resolved here, at the
-// make: a connect that fails refuses the make rather than start a session nowhere; This device's kind with no connector
-// on the server (no home to reach) starts it nowhere, as with no machine.
+// Where a new session starts (target §9): an explicit location, else a preset from the defaults, else This device's
+// home, else nowhere. "May use" a machine is judged in the parent and checked again at the make's commit (`requires`):
+// a maker who lost it meanwhile makes nothing. The home is resolved at the make: a connect that fails refuses the make
+// rather than start a session nowhere.
 
 import type { Caller, Ctx, IdOf, P4Principal, Source, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -37,7 +31,7 @@ export type Started = { readonly location: StartLocation; readonly requires: rea
 /** Starting nowhere: no machine the maker may use, so nothing to require. */
 const NOWHERE: Started = { location: { kind: "nowhere" }, requires: [] };
 
-/** Resolves where a session made in `parent` by `by` starts (see the file's head), as R41's table says. */
+/** Resolves where a session made in `parent` by `by` starts (see the file's head). */
 export async function startLocation(
 	{ parent, asked, preset, by }: StartAsked,
 	ctx: Ctx<P4Principal>,

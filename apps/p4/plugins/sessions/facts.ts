@@ -1,15 +1,12 @@
-// The session's row facts (target §9, "The session's row facts"; §14): what every list shows of a session, derived from
-// its agent thing's row and published to the World after A's own commits (`setRowFacts`: its own commit, idempotent).
-// One object publishes them (`FactsPublisher`): after each applied report, and once at its start for every row (the
-// start pass), so a crash between a report's commit and its publication leaves no stale row past the next start.
+// The session's row facts (target §9, §14): what every list shows of a session, published to the World from A's row.
+// Published after each applied report and once at start for every row, so a crash between a report's commit and its
+// publication leaves no stale row past the next start.
 //
-// The rule (one source of truth, no order to keep across callers): a session's publications run one at a time, and each
-// reads, at its own turn, A's row as committed now and the World's facts of the session, and writes only when they
-// differ. So the last publication of a session always shows its newest committed row: a start pass that compared an
-// older row can never write that row's facts over a report's, a publication that failed is made by the next one (it
-// still differs), and a change the World already shows (a subagent's activity) writes nothing. Nothing is recorded per
-// publication: a report costs one keyed read of A's row and a read of the World's memory, and a things commit only when
-// the facts changed.
+// A session's publications run one at a time; each reads, at its turn, A's row as committed now and the World's facts,
+// and writes only when they differ. So the last publication always shows the newest committed row: a start pass that
+// compared an older row never writes over a report's, a failed publication is made by the next one, and a change the
+// World already shows writes nothing. Nothing is recorded per publication: a report costs one keyed read of A's row and
+// a read of the World's memory, and a things commit only when the facts changed.
 
 import {
 	type Attention,

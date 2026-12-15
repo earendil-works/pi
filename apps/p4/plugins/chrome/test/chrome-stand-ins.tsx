@@ -12,7 +12,8 @@ import {
 	type StandInPlace,
 	type StandInThing,
 } from "@earendil-works/p4/v1/testing/page";
-import { PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import { useRegistry } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import framingHost from "../../../test/plugins/framing-host/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";

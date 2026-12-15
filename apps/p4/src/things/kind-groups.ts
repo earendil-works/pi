@@ -1,9 +1,5 @@
-// How a place's things group by kind (target §18 `HereRows`, §20 "A place's Settings" and "The rail"): each kind its
-// own group, or, for the kinds implementing an interface whose owner gives a heading (`interfaceHeading`), one group
-// under that heading, as the add sheet groups them ("Model provider", "Machines"); the groups ordered `override` kinds
-// first, then the rest, each by title. Pure over plain data (`kindGrouping`, `groupRows`), so a place's Settings face
-// and the coding rail's headless model group alike; `useKindGrouping` builds the page's grouping from its registries
-// and the kinds' data.
+// How a place's things group by kind (target §18, §20): each kind its own group, or one per interface heading.
+// Pure over plain data, so a place's Settings face and the coding rail's headless model group alike.
 
 import type { KindName, MessageData } from "@earendil-works/p4/v1";
 import { useHeld } from "@earendil-works/p4/v1/web";

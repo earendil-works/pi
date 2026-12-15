@@ -1,6 +1,5 @@
-// The handshake both pages' bridges speak (`spec/README.md`, "The handshake"): one visit per document shown, the host's
-// numbers, the `ready` owed after each host `hello`, and one paint rule for when it goes. A bridge adds what its page
-// does with the host's messages through `HandshakeHooks`.
+// The handshake both pages' bridges speak (`spec/README.md`, "The handshake"), with one paint rule for when `ready`
+// goes. A bridge adds what its page does with the host's messages through `HandshakeHooks`.
 
 import { afterFrames, whenShown } from "./frames.ts";
 import type { Appearance, PageMessage } from "./spec/schemas.ts";

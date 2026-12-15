@@ -1,25 +1,20 @@
-// The session's settings in Durable (target §9; the sessions plugin publishes the server's agent row as
-// `SessionSettings`): the row is the desired state, each conversation's agent in Durable the applied one, and the
-// follower makes the one match the other with `configure`, which Durable applies from the next request, also in a run
-// under way. A new top-level conversation is made with the session's model as it is then (Durable's
-// `conversationCreated`, every creation path); a task-owned one keeps the copy of its owner's agent Durable made, a
-// fork its parent's. The session's model and location are the main conversation's (the settings' `main`: the agent
-// thing names it), read where they are used. Each follow reconciles against what Durable holds, not against an earlier row: in one commit it
-// reads each conversation's agent, works out what the current row and models want (an offered own model, an own
-// compaction or its explicit clear; a main conversation without a model, the session's) and configures that, Durable recording
-// nothing for a value it holds already. A model is written only once the composed models have it: Durable doesn't wait
-// for a model it doesn't know, it ends the run `no_model` (its inputs `unanswered`); until then the conversation keeps
-// the model it has, and the next follow on new models looks again; only the model a new conversation (not the root)
-// was made with waits in memory. The commit ends by checking that the settings and models it started from are still
-// the latest, so a superseded follow writes nothing and the next one starts from Durable's state. The harness's
-// readiness waits until a follow committed with the current pair (`applied`), so a submit runs on them. Submits and
-// resumes configure nothing. A conversation works at its own location, else its owner conversation's, else the
-// session's, as it is when one of its runs starts: a run's first call for its environment pins the location for the
-// rest of that run (`runLocation`; in memory, by the run's first entry, until the run ends: one `pi.live` observer per
-// running conversation), so a move applies from the next run (a subagent following its owner takes the owner's at its
-// own next run). A worker restart mid-run takes the location as it is then for the rest of that run (accepted: rare).
-// The pins are published at each change (`pinsChanged`): with the settings they make where each conversation works
-// (`locationsOf`, the harness's `locations`).
+// The session's settings in Durable (target §9): makes each conversation's agent match the `SessionSettings` row.
+// The row is the desired state, each conversation's agent in Durable the applied one; `configure` applies from the next
+// request, also in a run under way. A new top-level conversation takes the session's model as it is then; a task-owned
+// one keeps the copy of its owner's agent Durable made, a fork its parent's. The session's model and location are the
+// main conversation's (the settings' `main`).
+//
+// Each follow reconciles against what Durable holds, not against an earlier row, in one commit; Durable records nothing
+// for a value it holds already. A model is written only once the composed models have it: Durable doesn't wait for a
+// model it doesn't know, it ends the run `no_model`. Until then the conversation keeps its model and the next follow on
+// new models looks again; only a new conversation's (not the root's) model waits in memory. The commit ends by checking
+// that its settings and models are still the latest, so a superseded follow writes nothing. Readiness waits until a
+// follow committed with the current pair (`applied`), so a submit runs on them; submits and resumes configure nothing.
+//
+// A conversation works at its own location, else its owner's, else the session's, as it is when a run starts: the
+// run's first call for its environment pins it for the rest of the run (in memory, one `pi.live` observer per running
+// conversation), so a move applies from the next run. A worker restart mid-run takes the location as it is then for
+// the rest of that run (accepted: rare).
 
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
 import {
@@ -137,15 +132,14 @@ export class ConversationSettings {
 	};
 
 	/**
-	 * Makes Durable's agents match the current settings and models (the harness calls it on each change of either, one
-	 * call at a time), in one commit: each entry's own model if the models have it and its compaction (an object set,
-	 * an explicit `null` cleared, an absent one left: a fork's or a subagent's may be inherited; a model none or absent
+	 * Makes Durable's agents match the current settings and models, in one commit (the harness calls it on each change
+	 * of either, one call at a time): each entry's own model if the models have it and its compaction (an object set, an
+	 * explicit `null` cleared, an absent one left: a fork's or a subagent's may be inherited; a model none or absent
 	 * leaves the agent's); the session's model into the main conversation (the settings') when it has neither its own
-	 * nor any; each waiting model a new
-	 * conversation was made with, once offered, into one that still has none (`#reconcile`). The commit ends by checking
-	 * that the settings and models are still the ones the call started from; else Durable discards what it staged and
-	 * the call ends unfinished (the change makes the next call). The entries are skipped when they and the models are
-	 * those of the last finished call, which made Durable match them.
+	 * nor any; each waiting model a new conversation was made with, once offered, into one that still has none. The
+	 * commit ends by checking that the settings and models are still the ones the call started from; else Durable
+	 * discards what it staged and the call ends unfinished (the change makes the next call). The entries are skipped
+	 * when they and the models are those of the last finished call, which made Durable match them.
 	 */
 	async follow(context: Context): Promise<void> {
 		const settings = this.#sources.settings();
@@ -181,10 +175,9 @@ export class ConversationSettings {
 	}
 
 	/**
-	 * A follow's commit in `tx`: reads what each conversation wants of `from` (its `entries`, the root, the `waiting`
-	 * models new conversations were made with, the main conversation) and what its agent holds, stages the changes,
-	 * then throws `SUPERSEDED`
-	 * if `from` is no longer the latest.
+	 * A follow's commit in `tx`: stages what each conversation wants of `from` (its `entries`, the root, the `waiting`
+	 * models new conversations were made with, the main conversation) against what its agent holds; once all is staged,
+	 * throws `SUPERSEDED` if `from` is no longer the latest.
 	 */
 	async #reconcile(
 		tx: Tx,
@@ -322,8 +315,8 @@ export class ConversationSettings {
 		const settings = this.#sources.settings();
 		const own = settings?.conversations.get(conversationKey(conversation));
 		if (own?.location !== undefined) return own.location ?? undefined;
-		// The owner read from the conversation's record each time (nothing kept per conversation); Durable's root never has
-		// one (whether or not it is main).
+		// The owner read from the conversation's record each time (nothing kept per conversation); Durable's root never
+		// has one (whether or not it is main).
 		const owner =
 			conversation === ROOT_CONVERSATION_ID
 				? undefined
@@ -334,11 +327,11 @@ export class ConversationSettings {
 	};
 
 	/**
-	 * What conversation `key`'s own choices `own` want of its agent with `from`'s models and installed tools: its model
-	 * if they have it (with its thinking level; cleared, its owner's agent's model, `inherited`), its compaction if given (`null`: cleared, back to the run settings), its
-	 * tools allowlist as Durable's filter if given (`allowedTools`; `null`: cleared), and its extension selection when it
-	 * has an allowlist or a reply: its reply extension added, code mode's left out for an empty allowlist; `undefined`:
-	 * nothing.
+	 * What conversation `key`'s own choices `own` want of its agent with `from`'s models and installed tools: its
+	 * model if they have it (with its thinking level; cleared, its owner's agent's model, `inherited`), its compaction
+	 * if given (`null`: cleared, back to the run settings), its tools allowlist as Durable's filter if given
+	 * (`allowedTools`; `null`: cleared), and its extension selection when it has an allowlist or a reply: its reply
+	 * extension added, code mode's left out for an empty allowlist; `undefined`: nothing.
 	 */
 	#wanted(key: ConversationKey, own: Own, from: Pair, inherited: AgentChange | undefined): AgentChange | undefined {
 		const model = own.model ?? undefined;
@@ -393,7 +386,9 @@ export class ConversationSettings {
 		}
 	}
 
-	/** Whether the registry changes now because the follower installs reply extensions (the follow under way takes them). */
+	/**
+	 * Whether the registry changes now because the follower installs reply extensions (the follow under way takes them).
+	 */
 	installing(): boolean {
 		return this.#installing;
 	}
@@ -440,7 +435,10 @@ function changeOf(choice: ModelChoice): AgentChange {
 	return { model: { provider: choice.provider, modelId: choice.model }, thinkingLevel: choice.thinking };
 }
 
-/** Whether a conversation with choices `own` answers through a reply tool: a one-shot subagent with a schema, not archived. */
+/**
+ * Whether a conversation with choices `own` answers through a reply tool: a one-shot subagent with a schema, not
+ * archived.
+ */
 function replies(own: Own | undefined): boolean {
 	return own?.reply !== undefined && own.archived !== true;
 }

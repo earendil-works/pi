@@ -1,11 +1,9 @@
-// The SSH host's address fields, in the order a person thinks of them: Host, Port (empty: 22), User. For an owner,
-// Host suggests the aliases of this machine's `~/.ssh/config` (`SshConfigHosts`, owners only), and picking one fills
-// in its port and user. Shared by the Make form and Settings' Connection section.
+// The SSH host's address fields (Host, Port, User), shared by the Make form and Settings' Connection section.
+// Host suggests the aliases of this machine's `~/.ssh/config` to owners only (`SshConfigHosts`).
 
 import { Field, Input, Stack } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
-import { useHeld, useMe, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useId, useState } from "react";
+import { useAction, useHeld, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { messages } from "./messages.ts";
 import { SshConfigHosts } from "./own.ts";
 
@@ -108,19 +106,19 @@ export function AddressFields({
 function useAliases(owner: boolean): readonly Alias[] {
 	const hold = useHeld(SshConfigHosts, owner ? {} : undefined, NO_READ);
 	const hosts = hold.kind === "ready" ? hold.held.plain : undefined;
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	const [found, setFound] = useState<{ readonly of: object; readonly aliases: readonly Alias[] } | undefined>(
 		undefined,
 	);
+	// The run of the language now: the aliases are asked again for other hosts only.
+	const list = useEffectEvent((from: NonNullable<typeof hosts>) => action.overlap((ctx) => from.list(ctx)));
 	useEffect(() => {
 		if (hosts === undefined) return;
 		let shown = true;
-		// Asked once, not under an action: a failure leaves no suggestions, nothing to report.
-		hosts
-			.list(BACKGROUND_CONTEXT)
-			.then((aliases) => {
-				if (shown) setFound({ of: hosts, aliases });
-			})
-			.catch(() => {});
+		// Asked once: a failure leaves no suggestions, nothing to report.
+		void list(hosts).then((answer) => {
+			if (shown && answer.kind === "done") setFound({ of: hosts, aliases: answer.value });
+		});
 		return () => {
 			shown = false;
 		};

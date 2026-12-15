@@ -1,29 +1,21 @@
-// The main area at each history entry (frame.tsx): its scroll position, and the keyboard's scrolling. The frame's main
-// area scrolls, not the document (frame.module.css: no scrollbar may run under an app's window controls), so the
-// browser's own restoration, which keeps the document's position per entry, no longer applies; the frame keeps the main
-// area's as the browser kept the document's. An entry is its Navigation API entry's `id`, new with a replace (its `key`
-// stays), so a restore still waiting never carries over to another page put in its place; a replace keeping what draws
-// the main area (the address but its piece: a view writing its route in place) hands the entry's position and its
-// restore on. An entry's position is taken when the page leaves it (the `navigate` event, before the next page is
-// drawn, but for a replace, whose entry is gone; `pagehide` for a reload or a closed tab; the frame's unmount for an
-// apply of the chrome), if its page was drawn in the main area: a page still loading, or a whole-page view (no
-// scroller), has no position of its own. The positions are kept in the tab's session storage (`entry-positions.ts`). A
-// push or a replace leaves the main area where it is, as `pushState` left the document; after a whole-page view it
-// starts at the top (the offset the main area kept from before would come back, where the document's was clamped).
-// Arriving at an entry with a position (Back, Forward, a reload, the chrome applied anew) puts the main area there once
-// the page drew it, and again as its content grows (a list's rows, a hold's answer coming after the page drew, an
-// element placed further, an image loaded) or shrinks, until the position is reached, the content has not grown for a
-// while (`restore.ts`'s `QUIET_MS`, our stand-in for the browser's load event: the main area then stays where the
-// content allows), the person acts on the main area, something else scrolls it (a view's own scroll, which is then the
-// entry's position), or the page moves on; an entry left before that keeps the position it waited for. The browser's
-// scroll anchoring is off meanwhile: it would move the main area as content comes above. At an arrival at a view in the
-// main area with nothing focused, the main area takes the focus, so the keyboard's scrolling keys scroll it (the
-// document, which they scrolled before, no longer does); where the page's document lacks the focus then (a host's
-// control or a framing page has the keyboard), once it gets it, unless a press in the main area brought it. It is
-// focusable only until another element takes the focus or the person presses in it (a press in a view's own pane then
-// lets the keys scroll that pane). The scrollers inside the main area (a view's own panes) are kept and put back with
-// the main area's position, at the same moments (`scrollers.ts`). The page only reads its navigation here: the history
-// owner (`page-history.ts`) moves it.
+// The main area at each history entry: its scroll position, and the keyboard's scrolling.
+// The main area scrolls, not the document (no scrollbar may run under an app's window controls), so the browser's own
+// restoration doesn't apply; the frame keeps the main area's position per entry as the browser kept the document's.
+//
+// An entry is its Navigation API entry's `id`, new with a replace (its `key` stays), so a restore still waiting never
+// carries over to another page put in its place. A position is taken when the page leaves the entry, only if its page
+// was drawn in the main area: a page still loading, or a whole-page view, has no position of its own. After a
+// whole-page view the main area starts at the top: the offset it kept from before would come back, where the
+// document's was clamped.
+//
+// Arriving at an entry with a position, the main area is put there once the page drew it and again as its content
+// grows or shrinks, until the position is reached, the content is quiet for a while (`QUIET_MS`, our stand-in for the
+// browser's load event), the person acts on it, something else scrolls it, or the page moves on. The browser's scroll
+// anchoring is off meanwhile: it would move the main area as content comes above.
+//
+// At an arrival with nothing focused, the main area takes the focus, so the scrolling keys scroll it (the document
+// doesn't). It is focusable only until another element takes the focus or the person presses in it, so a press in a
+// view's own pane lets the keys scroll that pane. The page only reads its navigation here: `page-history.ts` moves it.
 
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EntryPositions, tabStorage } from "./entry-positions.ts";
@@ -53,11 +45,12 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 	const arrival = useRef<Arrival | undefined>(undefined);
 	// Whether the main area last showed a whole-page view: its offset from before is kept, out of use, until set again.
 	const clipped = useRef(false);
-	// Whether the main area takes the focus once the page's document gets it: an arrival's, the document lacking it then.
+	// Whether the main area takes the focus once the page's document gets it: an arrival's, the document lacking it
+	// then.
 	const owed = useRef(false);
-	// Whether the body holds the focus, focused by a script that made it focusable: the active element also where nothing
-	// is focused, it says neither by itself, nor by `:focus` at the window's focus event (the browser gives the element
-	// that has the focus its own focus events, and `:focus`, only after the window's: measured in Chrome).
+	// Whether the body holds the focus, focused by a script that made it focusable: the active element also where
+	// nothing is focused, it says neither by itself, nor by `:focus` at the window's focus event (the browser gives the
+	// element that has the focus its own focus events, and `:focus`, only after the window's: measured in Chrome).
 	const bodyHeld = useRef(false);
 	// The entry the focus was decided at in this arrival: once per arrival at an entry drawn in the main area, also the
 	// entry a replace handed the arrival on to.
@@ -86,10 +79,10 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (event.navigationType !== "replace") leave();
 		};
 		// A replace keeping what draws the main area (the address but its piece: a view writing its route in place, as
-		// one may on mount) hands the entry's position and its arrival (a restore
-		// waiting goes on) to the new entry at once, before a step in the same task can leave it, also before the frame
-		// drew the replaced entry (a view writing its piece from a layout effect); a replace putting another target, app
-		// or view in place hands nothing on.
+		// one may on mount) hands the entry's position and its arrival (a restore waiting goes on) to the new entry at
+		// once, before a step in the same task can leave it, also before the frame drew the replaced entry (a view
+		// writing its piece from a layout effect); a replace putting another target, app or view in place hands nothing
+		// on.
 		const replaced = (event: NavigationCurrentEntryChangeEvent) => {
 			const now = navigation.currentEntry;
 			if (event.navigationType !== "replace" || now === null) return;
@@ -106,9 +99,9 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (!focusHeld(bodyHeld.current)) takeFocus(element);
 		};
 		// Another element took the focus (also one focused with the window away: it gets its focus events once the
-		// window is back): the main area is focusable no more. Only then: the main area that lost the focus to nothing (the
-		// window away, a host that made the document inert, the Windows app's cover, which gives it back) stays so. Heard
-		// in the capture phase: before a view's own handlers, which may stop it or take the control away.
+		// window is back): the main area is focusable no more. Only then: the main area that lost the focus to nothing
+		// (the window away, a host that made the document inert, the Windows app's cover, which gives it back) stays so.
+		// Heard in the capture phase: before a view's own handlers, which may stop it or take the control away.
 		const focused = (event: FocusEvent) => {
 			bodyHeld.current = event.target === document.body;
 			if (event.target !== element) element.removeAttribute("tabindex");
@@ -123,9 +116,9 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (document.hasFocus()) element.removeAttribute("tabindex");
 		};
 		// A press in the main area: it is focusable no more, so the press focuses what it would without the chrome, and
-		// the keyboard's scrolling keys scroll the pressed node's scroller (a view's own pane), not the main area; a focus
-		// owed is given up with it (the press brought the window's focus back to a framed page). Heard in the capture
-		// phase, before the browser moves the focus.
+		// the keyboard's scrolling keys scroll the pressed node's scroller (a view's own pane), not the main area; a
+		// focus owed is given up with it (the press brought the window's focus back to a framed page). Heard in the
+		// capture phase, before the browser moves the focus.
 		const pressed = () => {
 			owed.current = false;
 			element.removeAttribute("tabindex");
@@ -154,7 +147,7 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 	}, [main, positions, kept]);
 	// A layout effect: the entry's page is drawn, not yet painted. Not while it loads: the main area's position set then
 	// would be clamped to the loading page's height. A known limit: a page going back to loading on the same entry is
-	// clamped so and not put back when its view draws again (the arrival is drawn already); no action was found that
+	// clamped so and not put back when its view draws again (the arrival is drawn already); no known action
 	// does it.
 	useLayoutEffect(() => {
 		const element = main.current!;
@@ -177,12 +170,16 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			const restored =
 				position === undefined
 					? REACHED
-					: restore(element, position, () => {
-							// Its entry now, also after a replace that handed it on.
-							const now = arrival.current;
-							if (now?.kind === "restoring" && now.restore === restored)
-								arrival.current = { kind: "drawn", entry: now.entry };
-						});
+					: restore(
+							element,
+							() => ({ position, final: true }),
+							() => {
+								// Its entry now, also after a replace that handed it on.
+								const now = arrival.current;
+								if (now?.kind === "restoring" && now.restore === restored)
+									arrival.current = { kind: "drawn", entry: now.entry };
+							},
+						);
 			arrival.current =
 				restored.kind === "waiting" ? { kind: "restoring", entry, restore: restored } : { kind: "drawn", entry };
 		}
@@ -235,10 +232,19 @@ function drawingPath(pathname: string): readonly string[] | undefined {
 	return piece === -1 ? segments : segments.slice(0, piece);
 }
 
-/** Subscribes `changed` to the current entry's changes. */
+/**
+ * Subscribes `changed` to the current entry's changes: the Navigation API's, and `popstate` too, which alone tells a
+ * traversal where the browser withholds the entry change (WebKit's Back in a cross-origin frame); a traversal between
+ * entries of one address (off a sheet's entry, a jump to an earlier one, a redirect onto the entry below) renders the
+ * frame no other way.
+ */
 function subscribe(changed: () => void): () => void {
 	navigation.addEventListener("currententrychange", changed);
-	return () => navigation.removeEventListener("currententrychange", changed);
+	window.addEventListener("popstate", changed);
+	return () => {
+		navigation.removeEventListener("currententrychange", changed);
+		window.removeEventListener("popstate", changed);
+	};
 }
 
 /** The current entry's id (`""` before the page has one: an opaque origin). */

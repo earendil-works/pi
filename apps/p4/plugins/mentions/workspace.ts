@@ -1,10 +1,6 @@
-// Workspaces on the session's worker (target §6, "Mentions"): a workspace's mention, read as the session's agents, never
-// as the sender. Readable while the agents have a role there (its `Locate` as them answers its path: present at the
-// place); else unavailable, saying a person can give them one. Its block carries the workspace's id, kind (in agent
-// form), name and path from the root (stored names: the root reads "Root"); its content what a session working there
-// gets: the session defaults in effect there (`inEffectAt`: the location as its machine's name and id and its folder,
-// the model), how to work in its folder (`pi__sessions__session__edit` with that location) and where its things are
-// listed. Nothing is held: each call opens what it reads for its own scope, released when it settles.
+// Workspaces on the session's worker (target §6, "Mentions"): a workspace's mention, read as the agents.
+// Never read as the sender. Readable while the agents have a role there; else unavailable, saying a person can give
+// them one. Nothing is held: each call opens what it reads for its own scope, released when it settles.
 
 import {
 	agentKind,
@@ -133,7 +129,9 @@ async function defaultsText(workspace: WorkspaceId, at: DefaultsAt, ctx: Ctx<P4P
 	];
 }
 
-/** The name of `machine` among the machines the agents are let in on at `workspace`; `undefined` when not among them. */
+/**
+ * The name of `machine` among the machines the agents are let in on at `workspace`; `undefined` when not among them.
+ */
 async function machineName(
 	workspace: WorkspaceId,
 	machine: string,

@@ -1,23 +1,11 @@
-// The app switcher's entries (target §21 "The chrome"): every listed app (`appView`'s `listed`), in plugin order, named
-// by its title, the home launcher among them (Pi's settings are reached as any place's: its ⚙; the start app is Pi's
-// settings' own; Home itself is the switcher's π). Each entry carries its link's `href`: the shown target in that app
-// (`useLinks().href(target, { kind: "app", app })`, resolved on arrival to the current path with `?app=`; with no
-// target, as on a denied or loading page or at home, home with `?app=`), whatever Opens with says on the path: this
-// place in that app (a move from it stays in that app unless it
-// reaches a workspace opening with another, `appOfLink`). The trigger names only an app: the one drawing the page by
-// its title, Home at home with no app, else "Apps" (a page no app draws): `switcherLabel`, the switcher's own. Each
-// reader takes the `Apps` registry once and gives it to `useSwitcherEntries` (the entries are links, nothing else: a
-// menu draws them as link items). What it reads are page-wide holds (the `Apps` registry): opening it fetches nothing.
+// The app switcher's entries and trigger label (target §21 "The chrome"): every listed app, in plugin order.
+// Each entry links to the shown target in that app, whatever Opens with says on the path. The trigger names only an
+// app: the one drawing the page, Home at home with no app, else "Apps". It reads page-wide holds (the `Apps`
+// registry): opening it fetches nothing.
 
 import type { MessageData } from "@earendil-works/p4/v1";
-import {
-	homePath,
-	type PageShown,
-	type RegisteredApp,
-	type RegisteredApps,
-	useLinkHref,
-	useLinks,
-} from "@earendil-works/p4/v1/web";
+import { homePath, type RegisteredApp, type RegisteredApps, useLinkHref, useLinks } from "@earendil-works/p4/v1/web";
+import type { PageShown } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 
 /** One entry: an app and `href`, its link's (under the host's link base). */
@@ -50,9 +38,7 @@ export function useSwitcherEntries(page: PageShown, apps: RegisteredApps | undef
 			apps === undefined
 				? NO_ENTRIES
 				: entriesOf(apps, (app) =>
-						target === undefined
-							? based(homePath([], { kind: "app", app }))
-							: links.href(target, { kind: "app", app }),
+						target === undefined ? based(homePath([], app)) : links.href(target, { kind: "app", app }),
 					),
 		[apps, links, based, target],
 	);

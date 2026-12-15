@@ -1,12 +1,6 @@
-// The owner's login import card (`ImportLogins`): "Look for logins" asks the server to read the logins where it runs
-// (`LoginImport.find`); it answers rows naming where each was, never a secret: a key in an environment variable named
-// by its variable ("Anthropic · From ANTHROPIC_OAUTH_TOKEN": it may hold a long-lived token, not only an API key), its
-// login following the variable of the login shell; one only in the environment Pi was started with ("From
-// OPENAI_API_KEY in Pi's environment") and a key in pi's auth.json (an API key), each a copy. Every row comes ticked
-// (each look the same); the owner unticks what not to use; "Import selected" holds the picks as the owner's finished
-// sign-ins (`hold`) and makes each login with its attempt, as the add dialog does after a sign-in. A login imported
-// before is offered again (the card can't tell a credential in Pi's vault without opening it): importing it twice makes
-// a second login. Nothing for anyone else.
+// The owner's login import card (`ImportLogins`): finds the logins where the server runs and imports the picked ones.
+// Rows name where each key was, never a secret. A login imported before is offered again (the card can't tell a
+// credential in Pi's vault without opening it): importing it twice makes a second login.
 
 import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";

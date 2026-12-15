@@ -256,9 +256,7 @@ const FlowChoice = obj({
  * credential stays on the server, with the person who signed in, until then.
  */
 export const CredentialSignIn = authPlugin.remote("credential-sign-in", {
-	// 2: an attempt's `thing` (a sign-in its kind started for it); 3: a choice's `default`, a method's `browser`; 4:
-	// `start`'s `way`, an attempt's `chose`, its texts said by the server (`Said`), an ended one's `failure`. A page from
-	// before reloads.
+	// A page of an older version reloads.
 	version: 4,
 	params: {},
 	hostAddress: () => Server(),

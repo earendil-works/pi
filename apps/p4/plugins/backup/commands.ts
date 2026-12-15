@@ -1,10 +1,6 @@
-// The backup's server commands (`ServerCommands`: the owner's, over the data directory's socket, for `p4 restore`):
-// `backup-machines` names the machines the owner may use in Pi (the machine picker's list, `Machines`, read as the
-// owner), `backup-list` names the Pis' backups at a place, `backup-restore` restores one of them into this new Pi,
-// which then restarts into it, over the onboarding's `backupsIn` and `restore` as the page's restore card calls them.
-// The place is the command line's: a folder on a machine (This device's when it names none) or the owner's Radius
-// account, which this Pi reads through its own Radius sign-in. A refusal answers its text, the backup's own message in
-// English, for the command to print.
+// The backup's server commands for `p4 restore` (the owner's, over the data directory's socket), over the onboarding's
+// `backupsIn` and `restore` as the page's restore card calls them. The owner's Radius account is read through this
+// Pi's own Radius sign-in.
 
 import {
 	type Context,

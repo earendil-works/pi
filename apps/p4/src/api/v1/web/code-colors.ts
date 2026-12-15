@@ -1,17 +1,12 @@
-// Code colored for the page (target §18): `useCodeColors` colors the lines of code on screen by its language with the
-// page's Shiki in Elanor's code theme, the one Markdown's code blocks use (`src/web/engines.ts`). Shiki and each grammar
-// load at their first use, or before it once a view showing code mounted (`useWarmCodeColors`); code shows plain until
-// then, in a language Shiki doesn't color, after a failed load (reported; the next use loads again) and outside the
-// page's provider (every page and the page stand-ins provide it).
+// Code colored for the page (`useCodeColors`, target §18) with the page's Shiki in Elanor's code theme.
+// Shiki and each grammar load at first use (or once a view showing code mounted); code shows plain until then.
 //
 // Only the lines on screen are colored: a megabyte of code colored whole is a quarter of a million spans (measured in
-// Chromium: 480 MB of the page's DOM, every later layout of the text 0.2 s on a desktop and over a second on a phone),
-// so `CodeLines` (`code-lines.ts`) tells which of its blocks show and keeps the colors' spans to them. Getting there
-// still tokenizes every line above (a grammar reads code from its start), with where the grammar stood kept every
-// `BLOCK_LINES` lines, so a later window starts from the nearest one above it, also in code that grew since above that
-// line. The work runs about `TASK_MS` of each page task, shared by every code on the page, then the page gets its turn;
-// only the first block of code new to it whose grammar is loaded colors at once, before the page paints, so a step
-// opened or mounted again shows no plain frame.
+// Chromium: 480 MB of DOM, every later layout 0.2 s on a desktop, over a second on a phone). A grammar still reads
+// every line above, so its state is kept every `BLOCK_LINES` lines and a later window starts from the nearest one. The
+// work runs about `TASK_MS` per page task, shared by all code on the page, then the page gets its turn; only the first
+// new block whose grammar is loaded colors at once, before paint, so a step opened or mounted again shows no plain
+// frame.
 
 import type { HighlightedLines } from "@earendil-works/elanor-react";
 import { createContext, use, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";

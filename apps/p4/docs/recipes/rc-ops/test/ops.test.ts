@@ -14,6 +14,7 @@ import {
 	type FolderPath,
 	INVITE_PATH,
 	idOf,
+	MovePreview,
 	type P4Principal,
 	type SessionId,
 	type ThingOrWorkspaceId,
@@ -180,10 +181,11 @@ describe("move, remove and archive", () => {
 				.workspace;
 		});
 		const parent = await as(owner, async (ctx) => {
-			const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
-			const report = await move.moveReport({ workspace: work, to: away }, ctx); // nothing written
+			// The report, live while held (Move on the parent); nothing written.
+			const preview = await ctx.get(MovePreview, { parent: home, workspace: work, to: away });
 			// What comes down from Home now and won't below Away: the notebook and the model provider.
-			assert.deepEqual(report.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
+			assert.deepEqual(preview.report.value.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
+			const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
 			await move.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
 			const info = (await ctx.get(Workspace, { workspace: work })).info.value;
 			return info.present ? info.parent : undefined;

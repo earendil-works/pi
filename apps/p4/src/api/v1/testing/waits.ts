@@ -1,8 +1,6 @@
-// Waits in tests, named (`/v1/testing`'s `within`; `eventually` for p4's own tests, `test/until.ts`). `within(what, ctx)`
-// is a context naming a wait: `until(member, done, within("the rename", ctx))` (`until` of `/v1`: after a call on the
-// same reference the value is there already). `eventually(probe, done)` polls what no watchable shows (a process's exit,
-// a file). No wait has a deadline of its own: a deadline races the machine's speed; the case's timeout is the hang
-// guard, and a case that times out prints the waits it began, the last one where it stopped.
+// Waits in tests, named (`/v1/testing`'s `within`; `eventually` for p4's own tests).
+// No wait has a deadline of its own: a deadline races the machine's speed. The case's timeout is the hang guard, and a
+// case that times out prints the waits it began, the last one where it stopped.
 
 import { afterEach, beforeEach, type TestContext } from "node:test";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";

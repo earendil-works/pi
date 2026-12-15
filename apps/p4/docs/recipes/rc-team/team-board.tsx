@@ -5,6 +5,7 @@ import { ButtonLink, IconButton, Stack, Text } from "@earendil-works/elanor-reac
 import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
+	ErrorLine,
 	SettingsIcon,
 	useLinks,
 	useMessages,
@@ -17,9 +18,10 @@ import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
+import { Unavailable } from "./unavailable.tsx";
 
 /** The board: the notebooks linked here or coming down, that the reader is let in on. */
-export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
+export function TeamBoard({ workspace }: WorkspaceViewProps) {
 	const notebooks = useThings(workspace, { kind: NotesKind });
 	const narrow = useNarrowViewport();
 	const links = useLinks();
@@ -39,8 +41,10 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 					<SettingsIcon />
 				</IconButton>
 			</Stack>
-			{notebooks.kind === "denied" || notebooks.kind === "failed" ? (
-				<Text>{t("denied")}</Text>
+			{notebooks.kind === "unavailable" ? (
+				<Unavailable why={notebooks.why} />
+			) : notebooks.kind === "failed" ? (
+				<ErrorLine text={notebooks.error} />
 			) : notebooks.kind === "loading" ? (
 				<Text>{t("loading")}</Text>
 			) : (

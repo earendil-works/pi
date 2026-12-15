@@ -1,6 +1,5 @@
-// The backup plugin's web contract (`@earendil-works/p4/v1/web/backup`, target §18): the component it offers others, as
-// a token; its implementation comes with the plugin's web facet (`Components`). `RestoreBackup`: the owner's card
-// restoring a new Pi from a backup (the home app shows it first; a first-run screen embeds it).
+// The backup plugin's web contract (`@earendil-works/p4/v1/web/backup`, target §18): the component it offers others.
+// A token only: its implementation comes with the plugin's web facet.
 
 import { plugin } from "@earendil-works/p4/v1/web";
 

@@ -1,9 +1,6 @@
-// The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius as Manage shows it, over the sign-in
-// (`account-sign-in.ts`), the owner's machines at Radius with where each is in Pi, over the sync (`sync.ts`), enrolling
-// one at Radius (`radius-api.ts`, the sync woken to list it at once), the switches keeping Radius's models and MCP
-// server in Pi, and the remote access switch with how it stands, over the registration (`remote.ts`). Signing in,
-// signing out, turning any switch on or off, enrolling a machine and adding one to Pi are an owner's (the sign-in is
-// the owner's); anyone else with Manage sees it all.
+// The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius, its machines and switches as Manage shows
+// them. Every change (signing in or out, a switch, enrolling or adding a machine) is an owner's, since the sign-in is
+// the owner's; anyone else with Manage sees it all.
 
 import { type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";

@@ -5,19 +5,26 @@
 // offer) and the merged rows filtered by a search; of a workspace that is no session it lists none. `agents: "new"`
 // lists what a new session's agents there would get, for anyone present there. Each listed provider is named by its
 // thing ("Personal Anthropic"; `names` and the rows' `name`), its pi-ai provider's name beside it, so two logins of one
-// provider are told apart. `ModelProviderModels` names the provider, never the thing, and lists no models of a thing
+// provider are told apart. `ModelProviderModels` names the provider, never the thing, follows the thing's own `models`
+// list row by row (an unchanged model keeping its row; the session's list follows it), and lists no models of a thing
 // removed while followed, reporting no failure.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	arr,
 	type Contract,
 	type Ctx,
+	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	followMembers,
+	invalid,
+	method,
+	obj,
 	type P4Principal,
 	type ParamsOf,
+	plugin,
 	type Reference,
 	type SessionId,
 	until,
@@ -26,9 +33,17 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { FauxModelProvider, fauxServer } from "../../../test/faux-model-provider.ts";
 import { collected } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	DEFAULT_PROMPT_CACHE,
+	ModelInfo,
+	ModelProviderV2,
+	SessionModels,
+} from "../contract.ts";
+import { ModelRows, modelRows } from "../model-rows.ts";
 import { SessionModelSet } from "../own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
+import { drivenProvider } from "./driven-provider.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -109,7 +124,7 @@ describe("SessionModels", () => {
 			const notOffered = (error: { readonly code?: unknown }) => error.code === NOT_OFFERED;
 			await assert.rejects(ref.definition!({ provider: near, model: own.model("no-such-model") }, ctx), notOffered);
 			await assert.rejects(
-				ref.definition!({ provider: ids.thing("elsewhere", ModelProviderV1), model }, ctx),
+				ref.definition!({ provider: ids.thing("elsewhere", ModelProviderV2), model }, ctx),
 				notOffered,
 			);
 		});
@@ -226,6 +241,43 @@ describe("a model provider whose object fails", () => {
 			assert.deepEqual(await completed(ref, "the list without the broken one"), [near]);
 		});
 	});
+
+	it("leaves the list once its rows fail after it was listed, and comes back once they work again", async () => {
+		await s.close();
+		const driven = drivenProvider("rows");
+		s = await providersServer([], [driven.facet]);
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const thing = await testModelProvider(s, { workspace: s1, by: ann }, context);
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
+			assert.deepEqual(await completed(ref, "the list"), [thing]);
+			driven.fail();
+			await until(ref.providers, (now) => now.length === 0, within("the failing provider left out", context));
+			assert.equal(ref.complete.value, true, "the list doesn't wait for it");
+			driven.heal();
+			await until(ref.providers, (now) => now.includes(thing), within("the provider back", context));
+		});
+	});
+});
+
+describe("a model provider whose models can't be listed", () => {
+	it("is listed with none and its words, and the session's list doesn't wait for it", async () => {
+		await s.close();
+		s = await providersServer([], [drivenProvider("unlisted").facet]);
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const near = await s.make(ann, s1, Anthropic, "Near");
+		const unlisted = await testModelProvider(s, { workspace: s1, by: ann }, context);
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref, ctx) => {
+			const providers = await completed(ref, "the list with both");
+			assert.deepEqual(providers.toSorted(), [near, unlisted].toSorted());
+			const rows = await ref.list!({}, ctx);
+			assert.deepEqual(rows.find(({ provider }) => provider === unlisted)?.models, []);
+		});
+		await holding(ann, FauxModelProvider.contract, { workspace: s1, thing: unlisted }, async (ref) => {
+			assert.equal(ref.info.value.catalog.kind, "failed");
+		});
+	});
 });
 
 describe("SessionModels of a new session's agents", () => {
@@ -276,6 +328,96 @@ describe("SessionModels' names", () => {
 				[personal],
 			);
 			assert.equal((await ref.list!({ query: "anthropic" }, ctx)).length, 2);
+		});
+	});
+});
+
+/** A model's summary, named `name`. */
+const model = (name: string): ModelInfo => ({
+	model: own.model(name),
+	name,
+	reasoning: false,
+	contextWindow: 1000,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+});
+
+/** The test model provider's models as a test sets them (`set`): every thing of its kind lists them. */
+const ChangingModels = plugin("pi.test-model-provider").local("test-changing-models", {
+	version: 1,
+	params: {},
+	members: { rows: ModelRows, set: method(obj({ models: arr(ModelInfo) })) },
+});
+
+/** The test model provider kind, its models `ChangingModels`' (first model "a"). */
+const changingProvider = defineFacet((host) => {
+	host.serve(ChangingModels, (_params, self) => {
+		const models = self.writable<ModelInfo[]>([model("a")]);
+		return {
+			rows: modelRows(
+				self,
+				self.derive([models], ([now]) => now),
+			),
+			set: async ({ models: next }) => {
+				models.set(next);
+				return null;
+			},
+		};
+	});
+	thingServer(host, FauxModelProvider, {
+		implement: ({ self }) => ({
+			info: constant({
+				providerType: own.providerType("faux"),
+				providerName: "Changing",
+				method: "api_key" as const,
+				status: "signedIn" as const,
+				catalog: { kind: "listed" as const },
+			}),
+			models: self.list("models", self.get(ChangingModels, {}).rows).value,
+			authorize: async () => ({ auth: { apiKey: "test" } }),
+			signInAgain: async () => {
+				throw invalid("args", "nothing to sign in to");
+			},
+			modelsRefreshedAt: constant({ kind: "none" as const }),
+			refreshModels: async () => {
+				throw invalid("args", "nothing to refresh");
+			},
+			promptCache: constant(DEFAULT_PROMPT_CACHE),
+			setPromptCache: async () => {
+				throw invalid("args", "its prompt cache settings are fixed");
+			},
+		}),
+	});
+});
+
+describe("a model provider whose models change", () => {
+	it("changes its ModelProviderModels row by row, and the session's list follows", async () => {
+		await s.close();
+		s = await providersServer([], [{ name: "pi.test-model-provider", facet: changingProvider }]);
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const thing = await testModelProvider(s, { workspace: s1, by: ann }, context);
+		const names = (rows: readonly ModelInfo[]) => rows.map(({ name }) => name);
+		await holding({ kind: "server" }, ModelProviderModels, { provider: thing }, async (ref, ctx) => {
+			const watch = await ref.models.watch(ctx);
+			const [a] = (await until(ref.models, ({ rows }) => rows.length === 1, within("its model", ctx))).rows;
+			const frames: unknown[] = [];
+			watch.start(async (call) => void frames.push(call.kind === "value" ? call.ops : call.kind));
+			await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (session, ctx) => {
+				assert.deepEqual(await completed(session, "the list"), [thing]);
+				const listed = async () => names((await session.list!({}, ctx))[0]!.models);
+				assert.deepEqual(await listed(), ["a"]);
+				const models = await ctx.get(ChangingModels, {});
+				await models.set({ models: [model("a"), model("b")] }, ctx);
+				const { rows } = await until(ref.models, ({ rows }) => rows.length === 2, within("its new model", ctx));
+				assert.deepEqual(names(rows), ["a", "b"]);
+				assert.equal(rows[0], a, "the unchanged model keeps its row");
+				// One frame: the new model put in after it, nothing else sent.
+				assert.deepEqual(frames, [[["p", ["rows"], 1, 0, [rows[1]]]]]);
+				const set = (await ctx.get(SessionModelSet, { workspace: s1, agents: "own" })).set;
+				await until(set, (now) => now.rows[0]?.models.length === 2, within("the session's list", ctx));
+				assert.deepEqual(await listed(), ["a", "b"]);
+			});
+			await watch.stop();
 		});
 	});
 });

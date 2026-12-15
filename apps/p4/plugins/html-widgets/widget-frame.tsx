@@ -1,0 +1,153 @@
+// A version of a widget in its sandboxed frame, as the widget view draws it.
+// The one-time address is asked again for each version shown; a refused one shows its words, never another version's
+// frame. The bridge's messages are taken from that frame alone and are untrusted (`bridge-message.ts`). Each reported
+// text goes once per frame, in batches. The frame loaded now is linked to the server while it is open (`open-frame.ts`);
+// a value the widget sends (`pi.send`) goes to the widget's `send`, and the bridge is told whether it was delivered.
+
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { reportError } from "@earendil-works/p4/v1";
+import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { bridgeMessage, withinSend } from "./bridge-message.ts";
+import { ERRORS_MAX, type ErrorReport, type WidgetId, type WidgetKind } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { useOpenFrame } from "./open-frame.ts";
+import { BRIDGE_CHANNEL, type ViewMessage } from "./own.ts";
+import styles from "./widgets.module.css";
+
+/** What a framed widget gets: where it is seen from, the widget, its Read, and the version to show. */
+export type FramedWidgetProps = {
+	readonly workspace: WorkspaceId;
+	readonly widget: WidgetId;
+	readonly read: Access<typeof WidgetKind.contract, "read">;
+	readonly version: number;
+	readonly className?: string;
+};
+
+/** How long a frame gathers errors before it reports them: a widget failing in a loop sends one call a second. */
+const REPORT_MS = 1_000;
+
+/** One ask of a version's address: a new object for each read and version shown, so a return to a version asks anew. */
+type Request = { readonly read: FramedWidgetProps["read"]; readonly version: number };
+
+/** What a frame's address answered, for the request it was asked by: the address, or why there is none. */
+type Loaded = {
+	readonly request: Request;
+	readonly answer:
+		| { readonly kind: "url"; readonly url: string }
+		| { readonly kind: "failed"; readonly error: string };
+};
+
+/**
+ * Version `version` of a widget in its sandboxed frame: nothing while its address is asked, its words where the address
+ * was refused (never another version's frame under this version's label).
+ */
+export function FramedWidget({ workspace, widget, read, version, className }: FramedWidgetProps) {
+	const { t } = useMessages(messages);
+	const frame = useRef<HTMLIFrameElement>(null);
+	const [loaded, setLoaded] = useState<Loaded>();
+	// Of the widget: held while an address or a report is out. A new version's address is asked at once, the one before
+	// dropped, and each report goes (`overlap`).
+	const action = useAction(read);
+	const run = useEffectEvent(action.overlap);
+	// A version's one-time address, asked again whenever the version shown changes, also back to one shown before (its
+	// address was used). `read` is one snapshot per grant.
+	const request = useMemo((): Request => ({ read, version }), [read, version]);
+	useEffect(() => {
+		let current = true;
+		void run((ctx) => request.read.frame({ version: request.version }, ctx)).then((answer) => {
+			if (!current) return;
+			setLoaded({ request, answer: answer.kind === "done" ? { kind: "url", url: answer.value.url } : answer });
+		});
+		return () => {
+			current = false;
+		};
+	}, [request]);
+	// The answer to the request asked now; an earlier request's, also for this same version, stays undrawn.
+	const answer = loaded?.request === request ? loaded.answer : undefined;
+	const url = answer?.kind === "url" ? answer.url : undefined;
+	// Whether the bridge of the frame loaded now listens: asks wait for it.
+	const [listening, setListening] = useState<string>();
+	const answered = useOpenFrame({
+		workspace,
+		widget,
+		version,
+		url,
+		element: frame,
+		listening: url !== undefined && listening === url,
+	});
+	const post = (message: ViewMessage) => frame.current?.contentWindow?.postMessage(message, "*");
+	// A send goes to the widget; the bridge hears whether it was delivered.
+	const deliver = useEffectEvent((id: string, json: string) => {
+		if (!withinSend(json)) {
+			post({ channel: BRIDGE_CHANNEL, kind: "sent", id, ok: false, error: "html-widgets: the value is too long" });
+			return;
+		}
+		void run((ctx) => read.send({ version, json, requestId: id }, ctx)).then((done) => {
+			post(
+				done.kind === "done"
+					? { channel: BRIDGE_CHANNEL, kind: "sent", id, ok: true }
+					: { channel: BRIDGE_CHANNEL, kind: "sent", id, ok: false, error: done.error },
+			);
+		});
+	});
+	// The bridge: messages from this frame's window only, reported for the version it loaded.
+	useEffect(() => {
+		if (url === undefined) return;
+		const sent = new Set<string>();
+		let queued: ErrorReport[] = [];
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const flush = () => {
+			timer = undefined;
+			const errors = queued.slice(0, ERRORS_MAX);
+			queued = [];
+			void run((ctx) => read.report({ version, errors }, ctx)).then((reported) => {
+				if (reported.kind === "failed")
+					reportError("html-widgets: a widget's errors were not reported", reported.error);
+			});
+		};
+		const heard = (event: MessageEvent) => {
+			if (event.source === null || event.source !== frame.current?.contentWindow) return;
+			const message = bridgeMessage(event.data);
+			switch (message?.kind) {
+				case undefined:
+					return;
+				case "ready":
+					setListening(url);
+					return;
+				case "answer":
+					answered(message.answer);
+					return;
+				case "send":
+					deliver(message.id, message.json);
+					return;
+				case "error":
+					if (sent.has(message.report.text) || sent.size >= ERRORS_MAX) return;
+					sent.add(message.report.text);
+					queued.push(message.report);
+					timer ??= setTimeout(flush, REPORT_MS);
+			}
+		};
+		window.addEventListener("message", heard);
+		return () => {
+			window.removeEventListener("message", heard);
+			if (timer !== undefined) clearTimeout(timer);
+		};
+	}, [read, version, url, answered]);
+	if (answer === undefined)
+		return <div className={`${styles.frame} ${className ?? ""}`} data-html-widgets-loading="" />;
+	if (answer.kind === "failed") return <ErrorLine text={answer.error} />;
+	return (
+		<iframe
+			className={`${styles.frame} ${className ?? ""}`}
+			data-html-widgets-frame={version}
+			key={answer.url}
+			ref={frame}
+			referrerPolicy="no-referrer"
+			// The route's CSP sandboxes it too; the attribute keeps it sandboxed should a proxy drop the header.
+			sandbox="allow-scripts allow-modals"
+			src={answer.url}
+			title={t("frameTitle")}
+		/>
+	);
+}

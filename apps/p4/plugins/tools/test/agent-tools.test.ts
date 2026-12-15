@@ -226,7 +226,8 @@ describe("the coding tools' tools", () => {
 		assert.deepEqual([read, max, after], [{ disabled: [] }, 1, 1]);
 	});
 
-	it("say a make at an ancestor overridden by the session's own, and not yet one a quiet session hides", async () => {
+	/** The session's own coding tools, the session moved below Pi › P › Q, its agents Admin of P and Q. */
+	async function ownBelowAncestors(): Promise<{ readonly p: WorkspaceId; readonly q: WorkspaceId }> {
 		await fresh("editor");
 		await t.host.root(
 			async (ctx) =>
@@ -238,17 +239,26 @@ describe("the coding tools' tools", () => {
 				),
 			context,
 		);
-		// Pi › P › Q › the session: the agents Admin of P and Q.
 		const p = await placeBelow(pi, "P");
 		const q = await placeBelow(p, "Q");
 		await store.moveWorkspace({ parent: pi, workspace: h.workspace, to: q }, context);
 		for (const at of [p, q])
 			await store.setRole({ workspace: at, party: agents(), role: "admin", source: by, by }, context);
+		return { p, q };
+	}
+
+	it("say a make at an ancestor overridden by the session's own", async () => {
+		const { p } = await ownBelowAncestors();
 		// The session's own coding tools are nearer than P's.
 		const overridden = (await script(`return await tools.pi__tools__coding__make({ workspace: "${p}" });`)) as {
 			applies: string;
 		};
 		assert.equal(overridden.applies, "overridden");
+	});
+
+	// Waits out the harness's bound on a give (10 s): a slow case, every gate runs it in a lane of its own.
+	it("say not yet for a make a quiet session hides: never given, past the harness's bound (slow)", async () => {
+		const { q } = await ownBelowAncestors();
 		// A quiet session: nothing from above shows, Q's never given (the harness's bound passes).
 		await store.setDefaults({ workspace: h.workspace, showsThings: false }, context);
 		const notYet = (await script(`return await tools.pi__tools__coding__make({ workspace: "${q}" });`)) as {

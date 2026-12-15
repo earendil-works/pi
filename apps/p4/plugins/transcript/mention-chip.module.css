@@ -35,11 +35,18 @@
 	white-space: pre-wrap;
 }
 
-.at {
+.at,
+.after {
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+
+/* What a type's own chip that opens says after its words (what it is): heard, never seen nor copied. */
+.after {
+	-webkit-user-select: none;
+	user-select: none;
 }

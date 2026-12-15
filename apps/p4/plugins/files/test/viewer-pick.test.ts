@@ -13,7 +13,7 @@ const title = { namespace: "test", key: "viewer", params: [] };
 
 /** A viewer named `viewer` listing `extensions`, holding `holds`. */
 function viewer(name: string, extensions: readonly string[], holds: FileViewer["holds"]): FileViewer {
-	return { viewer: name, title, extensions, holds, component: Viewer };
+	return { viewer: name, title, extensions, holds, previews: true, component: Viewer };
 }
 
 const TEXT = viewer("pi.files.text", [], "text");

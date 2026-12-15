@@ -1,25 +1,15 @@
-// The archive list of a workspace W (target §14, "Archive list"; `useArchived`): an archived workspace is no row of
-// the World's (the caches keep live rows), so the list reads the store, judged by the same rule as every list
-// (`roleAt`). It lists the archived workspaces below W whose parent is live: what a restore brings back (one inside
-// an archived workspace comes back with it, or is reached by restoring through it). A row is shown to whom a restore
-// would give a role there and who is present or inert at its parent now (that parent's name is theirs to see, and
-// Restore is asked there): what each live workspace at or below W would show of its archived children, as one list.
-// What a restore would give is judged as the restore decides it: the walk from the row (its own rows, as archived,
-// and its Private flag as the restore leaves it) up through its parent's live lines. A restore makes a session
-// Private when a row naming its agents comes back live outside it (`closesSession`, `archive.ts`), so the rows
-// naming the rows' agents are read too, and where they sit is what the list depends on besides (an archive, a
-// restore or a removal there moves such a row into or out of the row's archive: `list-watches.ts` asks the list
-// then).
+// The archive list of a workspace W (target §14, "Archive list"; `useArchived`), read from the store.
+// An archived workspace is no row of the World's (the caches keep live rows), so the list reads the store, judged by
+// the same rule as every list (`roleAt`), and what a restore would give as the restore decides it. A row is shown to
+// whom a restore would give a role there and who is present or inert at its parent now (that parent's name is theirs
+// to see, and Restore is asked there). A restore makes a
+// session Private when a row naming its agents comes back live outside it, so the rows naming the rows' agents are
+// read too, and where they sit is what the list depends on besides.
 //
-// One read at the store's turn. Finding them never walks the subtree: index `archived_paths` (`archived`,
-// `pathText`) reads the archived lines under W in path order, a few at a time, each seek a range from where the last
-// ended to the end of W's subtree; in path order a line's subtree is one range right after it, so once that line (or
-// a removed line above it, its subtree still being cleared) is met, the rest of its subtree is passed over and the
-// next seek starts past it. The lines read are the rows and at most one seek's worth per archived or removed
-// subtree, however much each holds. Then one statement for the reader's parties' role rows at the rows found (the
-// keys), and the rows naming the rows' agents (index `archived_party`) read a page at a time, with a keyed read of
-// each one's place. Read while the list is open: at its opening and whenever a change reaches it
-// (`list-watches.ts`), never while it is closed.
+// One read at the store's turn that never walks the subtree: index `archived_paths` reads the archived lines under W in
+// path order, a few at a time; in path order a line's subtree is one range right after it, so once an archived (or
+// removed) line is met, the next seek starts past its subtree. The lines read are the rows and at most one seek's worth
+// per archived or removed subtree, however much each holds. Read only while the list is open (`list-watches.ts`).
 import {
 	and,
 	eq,

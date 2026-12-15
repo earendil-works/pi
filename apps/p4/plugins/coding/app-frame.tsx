@@ -1,11 +1,9 @@
-// The coding frame keeps the main area mounted across desktop and phone layouts. The desktop sidebar collapses in
-// place; the phone drawer is a sheet, so Back closes it before leaving the screen. The rail stays mounted at both
-// widths: collapsed, the sidebar only hides it; closed, the drawer keeps it (`keepMounted`, hidden and inert), so what
-// the rail holds, its folds and its scroll position wait for its return and reopening sends nothing. The app places the
-// chrome's items itself (`frame: "own"`): on a desktop the chrome's switcher, its statuses and the collapse control
-// lead the window's title bar, the same whether the sidebar is expanded or collapsed; on a phone ☰ leads the bar, the
-// switcher is at the drawer's head and the statuses at the end of each screen's items (`MainHeader`). The person is at
-// the rail's foot.
+// The coding frame: keeps the main area mounted across desktop and phone layouts.
+// The rail stays mounted at both widths (collapsed, the sidebar only hides it; closed, the drawer keeps it, hidden and
+// inert), so what it holds, its folds and its scroll position wait for its return and reopening sends nothing. The
+// phone drawer is a sheet, so Back closes it before leaving the screen. The app places the chrome's items itself: its
+// first title bar item, declared before the screen's, leads the bar (☰ on a phone; the switcher and the sidebar's
+// control on a desktop), and the chrome's statuses (`ChromeMenu`) show at the bar's end.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
@@ -49,7 +47,7 @@ export function AppFrame({
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
 	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: () => sheet.open("rail") });
-	// Opening the drawer (☰ or a swipe) takes the focus from the main area, as p2 does: a field there keeping it (the
+	// Opening the drawer (☰ or a swipe) takes the focus from the main area: a field there keeping it (the
 	// composer) leaves a phone's text caret handle floating over the drawer. Closing it gives the focus nothing back.
 	const opening = drawerOpen || swipe.swiping;
 	useEffect(() => {
@@ -69,8 +67,9 @@ export function AppFrame({
 					foot={foot(collapsed ? "compact" : "default")}
 				/>
 			)}
+			<ChromeMenu />
 			{narrow ? (
-				<TitleBarItem slot="leading">
+				<TitleBarItem>
 					<IconButton
 						aria-label={t("openRail")}
 						className={styles.railOpen}
@@ -145,10 +144,9 @@ function DesktopSidebar({
 			>
 				{/* Inside the sidebar, so the control is the sidebar's; drawn in the window's title bar, the same in both
 				    states, so the focus stays on it. */}
-				<TitleBarItem slot="leading">
+				<TitleBarItem>
 					<span className={styles.barRail} data-coding-rail-head="">
 						<AppSwitcher />
-						<ChromeMenu />
 						<Sidebar.Trigger
 							aria-expanded={!collapsed}
 							aria-label={t(collapsed ? "expandRail" : "collapseRail")}

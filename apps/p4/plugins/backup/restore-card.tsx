@@ -1,24 +1,16 @@
-// The owner's restore card (`RestoreBackup`), on a new Pi only (`isNew`): where the backup is, a folder on one of the
-// Pi's machines (the settings' `LocationPicker`) or the owner's Radius account (the Pi signed in to it first: the target
-// refuses otherwise, and the card says why); then whose backup, the Pis found there newest first, each by the machine
-// it ran on, when it last backed up (today and yesterday by the time of day) and how many sessions a restore of it
-// takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
-// then, with the old Pi's recovery key typed when the owner has it (optional, a note says why; hidden as a credential's
-// field is, with Show; forgotten when the owner leaves the step; checked before anything is marked: a key that opens
-// none of the backup's logins refuses the restore, and without one the logins are not kept), Restore
-// (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
-// is (`restoring`: how many of the sessions are in), that changes made elsewhere meanwhile are not kept, and Cancel
-// (`cancelRestore`). The restore runs on the server whether or not the page stays: its Cancel, a reload of the backup
-// plugin, or the process ending stop it before it is staged. A failed or stopped restore says why above the steps,
-// the Pi still new; a stuck one (its mark couldn't be removed) says so with no steps: the Pi's next start may become
-// the restored Pi. Once staged the
-// card waits for the page's connection to go and come back (`PageConnection`: the server restarted, as the restored
-// Pi) and reloads the page into it. Nothing
-// for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
-// (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only. A backup folder is on one of
-// the Pi's machines, so where the backup is also lists the machines connected and adds one (the add sheet narrowed to the
-// environments plugin's `MachineV1`): a folder on a machine skipped in the first start's Machines step needs that
-// machine first, and the card says so, pointing at Add a machine while This device is the only one.
+// The owner's restore card (`RestoreBackup`), on a new Pi only: where the backup is, whose, then Restore, with the old
+// Pi's recovery key typed when the owner has it (optional, hidden as a credential's field is, with Show; forgotten when
+// the owner leaves the step; a key that opens none of the backup's logins refuses the restore).
+// The Pis found are shown by the machine each ran on, when it last backed up and how many sessions a restore takes:
+// what a person tells two Pis of one machine apart by, where a device id would be a random string.
+//
+// The restore runs on the server whether or not the page stays. A stuck one (its mark couldn't be removed) says so: the
+// Pi's next start may become the restored Pi. Once staged, the card waits for the page's connection to go and come back
+// (the server restarted as the restored Pi) and reloads the page. Nothing once the Pi is in use: a restore replaces the
+// Pi whole.
+//
+// A backup folder is on one of the Pi's machines, so the card also lists and adds machines: a folder on a machine
+// skipped in the first start's Machines step needs that machine first.
 
 import { Button, Card, Heading, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
@@ -69,7 +61,7 @@ export function RestoreCard() {
 }
 
 /** The card saying why a read it needs failed (`error`). */
-function Failed({ error }: { readonly error: unknown }) {
+function Failed({ error }: { readonly error: string }) {
 	const { t } = useMessages(messages);
 	return (
 		<Card data-backup-restore="">
@@ -77,7 +69,7 @@ function Failed({ error }: { readonly error: unknown }) {
 				<Heading level={2} size={4}>
 					{t("restoreTitle")}
 				</Heading>
-				<ErrorLine failure={error} />
+				<ErrorLine text={error} />
 			</Stack>
 		</Card>
 	);
@@ -96,7 +88,7 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 	const listed = useThings(pi, { kind: BackupKind });
 	switch (listed.kind) {
 		case "loading":
-		case "denied":
+		case "unavailable":
 			return null;
 		case "failed":
 			return <Failed error={listed.error} />;
@@ -140,7 +132,7 @@ function Steps({
 	// and its answer, refusal or pending dropped: only the latest pick's backups are offered.
 	const looking = useAction(held);
 	const latestLook = useRef<AbortController | undefined>(undefined);
-	const { run } = action;
+	const { overlap } = action;
 	const [isNew, setIsNew] = useState<boolean>();
 	const [step, setStepTo] = useState<Step>({ kind: "where" });
 	// The old Pi's recovery key, typed before Restore (empty: none), hidden unless shown, as a credential's field is.
@@ -153,13 +145,28 @@ function Steps({
 		setStepTo(next);
 	};
 	// Asked once per grant: whether the Pi is new does not change while the card shows (a session made elsewhere is
-	// caught by `restore`, which asks again).
+	// caught by `restore`, which asks again). A read, not a press: one asked again while the last is out (a new grant,
+	// StrictMode's replayed effect) overlaps it (`run` would answer busy), the earlier one aborted at its effect's
+	// cleanup, as the looks are: its call ends at once, before the later one's answer, and its refusal is dropped, so
+	// only the latest read is shown.
 	useEffect(() => {
 		if (manage === undefined) return;
-		void run((ctx) => manage.isNew({}, ctx)).then((asked) => {
-			if (asked.kind === "done") setIsNew(asked.value);
+		const asking = new AbortController();
+		void overlap(async (ctx) => {
+			try {
+				return await manage.isNew({}, withAbortSignal(asking.signal, ctx));
+			} catch (error) {
+				// Overtaken by a later read (aborted: its call ends at once): its refusal is no one's to read, and it
+				// answers `undefined` (no answer), which sets nothing below.
+				if (asking.signal.aborted) return undefined;
+				throw error;
+			}
+		}).then((asked) => {
+			// `undefined`: the read was overtaken (above).
+			if (asked.kind === "done" && asked.value !== undefined) setIsNew(asked.value);
 		});
-	}, [manage, run]);
+		return () => asking.abort();
+	}, [manage, overlap]);
 	if (manage === undefined || isNew !== true) return null;
 	if (progress.kind === "pulling") return <Pulling done={progress.done} manage={manage} total={progress.total} />;
 	if (progress.kind === "staged") return <Restored />;

@@ -1,7 +1,5 @@
-// The picture viewer: a picture (`file-type.ts`'s raster formats) as an image, its bytes fetched once through a
-// single-use download address (typed by the route) and shown from a blob URL released when the viewer leaves; the page
-// CSP's `img-src blob:` (`server.ts`) lets it show. A picture whose bytes the route refused, or that doesn't decode,
-// says it can't be shown.
+// The picture viewer: a picture as an image, its bytes fetched once through a single-use download address.
+// They show from a blob URL released when the viewer leaves; the page CSP's `img-src blob:` lets it show.
 
 import type { Context } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -17,6 +15,7 @@ export const PICTURE_VIEWER: FileViewer = {
 	title: messages.message("viewerPicture"),
 	extensions: mediaExtensions("image"),
 	holds: "bytes",
+	previews: true,
 	component: PictureViewer,
 };
 

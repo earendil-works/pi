@@ -1,18 +1,9 @@
-// One stdio server of an `mcp.json` file running at one location (`FileServerRun`), on a session's worker: its
-// attempts, one after another from `start` until `stop`. An attempt asks the harness for the environment at the
-// location just before (`OpenHarness.env`: none while the machine doesn't let the agents work there), in the server's
-// `cwd` when it has one (relative to the location's folder, `~` that machine's home), and starts the program there
-// through the machine part's starter (`MachineProcesses`, which refuses it once the machine no longer lets the agents
-// work there), never around it; then speaks MCP over the program's pipes (`PipeTransport`), lists its tools and lists
-// them again at each change it announces (`mcp-session.ts`). A program that ends, a lost connection to its machine
-// (its end rejects), a failed check or a failed start ends the attempt; the next one starts after a pause (1 s,
-// doubling to 60 s; from 1 s again after a minute connected), its tools kept meanwhile. An attempt that ends closes its
-// client, which closes the program's input, lets it end for 2 s, then kills it with its process group, and waits for a
-// start still under way, so no program outlives its attempt; `stop` waits for the last attempt's end. The status says
-// what the person sees (connecting, connected, failed with the problem in plain words and the end of the program's
-// error output); the tools and the status are told to the run's owner (`FileServerEvents`), the tools also when its
-// first attempt fails: it is `starting` no longer, its tools are not coming. Calls go to the program while it is
-// connected; one during a connect waits for its end.
+// One stdio server of an `mcp.json` file running at one location on a session's worker (`FileServerRun`).
+// The program starts through the machine part's starter (`MachineProcesses`, which refuses it once the machine no
+// longer lets the agents work there), never around it. An attempt that ends is followed by the next after a pause (1 s,
+// doubling to 60 s; from 1 s again after a minute connected), its tools kept meanwhile. An attempt that ends closes the
+// program's input, lets it end for 2 s, then kills its process group, and waits for a start still under way, so no
+// program outlives its attempt. The tools are told also when the first attempt fails: they are not coming.
 
 import { awaitWithContext, type Context, invalid, type Problem, withCancel } from "@earendil-works/p4/v1";
 import type { Location } from "@earendil-works/p4/v1/harness";

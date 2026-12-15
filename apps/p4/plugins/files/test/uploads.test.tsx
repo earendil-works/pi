@@ -8,7 +8,6 @@ import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { useEffect } from "react";
 import type { FilesAccess } from "../machine-files.ts";
 import { type Uploads, useUploads } from "../uploads.ts";
 
@@ -44,22 +43,28 @@ function machine(): { files: FilesAccess; uploads: Asked[] } {
 	return { files, uploads };
 }
 
-/** The uploads of `files`, each upload's name and state drawn; `files` picked into `/r` once drawn. */
+/**
+ * The uploads of `files`, each upload's name and state drawn; Pick picks `files` into `/r`, as the pane's picker does
+ * (a person's act, never an effect: StrictMode would run an effect's start twice).
+ */
 function Uploading({ files, picked }: { readonly files: FilesAccess; readonly picked: readonly File[] }) {
 	const uploads: Uploads = useUploads(files);
-	const { start } = uploads;
-	useEffect(() => start(picked, "/r"), [start, picked]);
 	return (
-		<ul>
-			{uploads.uploads.map((upload) => (
-				<li data-state={uploads.states.get(upload.id)?.kind} key={upload.id}>
-					{upload.name}
-					<button onClick={() => uploads.replace(upload.id)} type="button">
-						Replace {upload.id}
-					</button>
-				</li>
-			))}
-		</ul>
+		<>
+			<button onClick={() => uploads.start(picked, "/r")} type="button">
+				Pick
+			</button>
+			<ul>
+				{uploads.uploads.map((upload) => (
+					<li data-state={uploads.states.get(upload.id)?.kind} key={upload.id}>
+						{upload.name}
+						<button onClick={() => uploads.replace(upload.id)} type="button">
+							Replace {upload.id}
+						</button>
+					</li>
+				))}
+			</ul>
+		</>
 	);
 }
 
@@ -82,6 +87,7 @@ describe("the Files pane's uploads", () => {
 		const { files, uploads } = machine();
 		const picked = [new File(["a"], "same.txt"), new File(["b"], "same.txt")];
 		page.render(<Uploading files={files} picked={picked} />);
+		await page.user.click(await page.screen.findByText("Pick"));
 		await waitFor(() => assert.deepEqual(states(), ["sending", "asking"]));
 		await new Promise((turn) => setTimeout(turn, 50));
 		assert.deepEqual(
@@ -96,6 +102,7 @@ describe("the Files pane's uploads", () => {
 		const { files, uploads } = machine();
 		const picked = [new File(["a"], "same.txt"), new File(["b"], "same.txt")];
 		page.render(<Uploading files={files} picked={picked} />);
+		await page.user.click(await page.screen.findByText("Pick"));
 		await waitFor(() => assert.deepEqual(states(), ["sending", "asking"]));
 		await page.user.click(page.screen.getByText("Replace 1"));
 		await new Promise((turn) => setTimeout(turn, 50));
@@ -116,6 +123,7 @@ describe("the Files pane's uploads", () => {
 		const { files, uploads } = machine();
 		const picked = [new File(["a"], "one.txt"), new File(["b"], "two.txt")];
 		page.render(<Uploading files={files} picked={picked} />);
+		await page.user.click(await page.screen.findByText("Pick"));
 		await waitFor(() => assert.equal(uploads.length, 2));
 		assert.ok(uploads.every(({ signal }) => signal?.aborted === false));
 		page.render(null);

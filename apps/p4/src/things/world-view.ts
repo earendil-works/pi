@@ -63,15 +63,15 @@ export type Candidate =
 	| { readonly table: "line"; readonly workspace: WorkspaceId }
 	| { readonly table: "thing"; readonly thing: ThingId };
 
+/** A viewer's key: its party's key (`person/<id>`, `group/<id>`, `agent/<session>`), or `server`. */
+export type ViewerKey = PartyKey | "server";
+
 /**
  * A viewer as the views keep it while one of its views is open: its key (its party key: `person/<id>`, `group/<id>`,
  * `agent/<session>`; or `server`), its spec form, whether it is the owner, the party keys presence is read for, its
  * marks the open views read (by mark, by row: what a comparison reads instead of the cache), and the place names of the
  * containers its views ordered rows by, as it may read them (`WorldReads.pathNames`).
  */
-/** A viewer's key: its party's key (`person/<id>`, `group/<id>`, `agent/<session>`), or `server`. */
-export type ViewerKey = PartyKey | "server";
-
 export type ViewerState = {
 	readonly key: ViewerKey;
 	readonly viewer: ViewSpec["viewer"];
@@ -102,6 +102,8 @@ export type WorldReads = {
 	summaryOf(row: WorkspaceLine | ThingLine): Summary | null;
 	/** Whether workspace kind `kind` is a leaf (it holds no workspaces: a session). */
 	isLeaf(kind: KindName): boolean;
+	/** Whether workspace kind `kind` holds workspaces: registered and no leaf (a move takes one into it). */
+	holdsWorkspaces(kind: KindName): boolean;
 	/** Now, by the World's clock (`expiries.ts`): what a view's time windows are measured against. */
 	now(): EpochMs;
 	/** Sets when `view`'s row `candidate` is due to be evaluated again as its time window ends (`undefined`: never). */
@@ -961,16 +963,20 @@ export class View {
 	}
 
 	/**
-	 * The row a children list shows for `line` (a children view holds lines only): present, with its facts and every
-	 * mark its viewer has on it, where its viewer sees it; else inert (it leads toward their presence), with no fact.
+	 * The row a children list shows for `line` (a children view holds lines only), with whether it holds no workspaces
+	 * by the catalog now (a catalog change builds every view again: `Views.redeclared`): present, with its facts and
+	 * every mark its viewer has on it, where its viewer sees it; else inert (it leads toward their presence), with no
+	 * fact.
 	 */
 	projectChild(line: WorkspaceLine): ChildRow {
 		const { workspace, kind, name } = line;
-		if (!this.#w.seesLine(this.state, line)) return { workspace, kind, name, presence: INERT };
+		const leaf = !this.#w.holdsWorkspaces(kind);
+		if (!this.#w.seesLine(this.state, line)) return { workspace, kind, name, leaf, presence: INERT };
 		return {
 			workspace,
 			kind,
 			name,
+			leaf,
 			presence: {
 				kind: "present",
 				touchedAt: line.touchedAt,

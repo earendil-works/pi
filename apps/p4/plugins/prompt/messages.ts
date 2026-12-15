@@ -1,5 +1,4 @@
-// The prompt plugin's texts people see: the plugin's and the kinds' titles, the ticks' labels, the Settings parts'
-// texts and the skill mention's. Imported by the kinds and the web facet.
+// The prompt plugin's texts people see.
 
 import { promptPlugin } from "./plugin.ts";
 

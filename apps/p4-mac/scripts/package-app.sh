@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Builds Pi.app as it ships, locally (ERNDL-1375): the payload, the unsigned app, its signature from the inside out and
 # the smoke test, one script each, in the order CI's jobs run them (ERNDL-1089); then the app starting its own Pi end to
 # end (the PackagedApp test plan, AppTests/LaunchTests.swift's start test, ERNDL-1198: it takes the screen briefly).

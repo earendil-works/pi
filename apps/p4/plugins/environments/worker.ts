@@ -1,19 +1,11 @@
-// The environments plugin on a session's worker: the machine kinds' environments (`MachineEnvs`, composed here by
-// kind), This device's registration and its entry (an environment in the location's folder and programs started there:
-// the worker runs on the device the server runs on; in the mode the setup decided, `local-mode.ts`, on one daemon
-// connection per worker where the mode has one, closed with the entry's object), the owner's interface-wide harness
-// part over the held machines of every kind, and its starter of programs (`MachineProcesses`): a program starts where
-// an environment the part gave runs, through its machine kind's entry, while that machine still lets the agents work
-// there (its reference live with Work at the start, as for the environment), so no other plugin checks the machine
-// rule or names a kind.
-// The part gives the execution environment at a location on a machine the agent holds with Work, from that machine's
-// kind's entry (its published grant offers it, its reference decides at the call), and a prompt section saying where
-// tools run: the machine and folder of the request's own environment; while the machine the conversation works on is
-// held but its reference still loads (a cold worker's first request), the line the model read last stays, never "no
-// machine" and then the real line (a section changed back and forth costs the prompt cache). It never names a kind: a held machine whose kind
-// has no entry here (its plugin has no worker side) gives no environment, and the prompt says so. A location
-// on a machine not held (deleted, hidden, Work withheld: no tick, not held) has none either, and nothing falls back
-// (things-decisions 116).
+// The environments plugin on a session's worker: the machine kinds' environments, This device, the harness part.
+// This device's entry runs here because the worker runs on the device the server runs on: one daemon connection per
+// worker where the mode has one. A program starts only while its machine still lets the agents work there (its
+// reference live with Work at the start), so no other plugin checks the machine rule or names a kind.
+//
+// While the machine the conversation works on is held but its reference still loads (a cold worker's first request),
+// the prompt keeps the line the model read last, never "no machine" and then the real line: a section changed back and
+// forth costs the prompt cache. A location on a machine not held has no environment, and nothing falls back.
 
 import {
 	type ComposeContext,
@@ -80,8 +72,8 @@ export default defineFacet((host, self) => {
 			},
 		]);
 	});
-	// The part reads `MachineEnvs`: a registry is read from an object's `self` (a facet's setup only contributes), so the
-	// part comes from a host-lifetime object of its own.
+	// The part reads `MachineEnvs`: a registry is read from an object's `self` (a facet's setup only contributes), so
+	// the part comes from a host-lifetime object of its own.
 	contribute(host, environmentsPlugin.id("machine-part"), (part) => {
 		const envs = part.registry(MachineEnvs);
 		const harness = part.registry(SessionHarness);
@@ -115,9 +107,10 @@ type Entries = { readonly value: ReadonlyMap<KindName, MachineEnvironment> };
 
 /**
  * The part over `things`: the prompt section always (with no machine it says commands cannot run; `locationOf` tells
- * a machine still loading from none), and with a machine held, `env`. A held machine works for a location when its grant as published has Work and its kind has an entry in
- * `envs` now (what the part offers); its reference decides at the call (live, with Work now: a grant taken back since,
- * or the reference withdrawn, gives none; a call already running finishes).
+ * a machine still loading from none), and with a machine held, `env`. A held machine works for a location when its
+ * grant as published has Work and its kind has an entry in `envs` now (what the part offers); its reference decides
+ * at the call (live, with Work now: a grant taken back since, or the reference withdrawn, gives none; a call already
+ * running finishes).
  */
 function machinePart(
 	things: readonly Machine[],
@@ -155,7 +148,7 @@ function worksNow(held: Machine): boolean {
 
 /**
  * A program started at `location` on held machine `held` through its kind's entry now: refused once the machine no
- * longer lets the agents work there, or its kind has no entry on this worker any more.
+ * longer lets the agents work there, or its kind has no entry on this worker now.
  */
 async function startOn(
 	held: Machine,

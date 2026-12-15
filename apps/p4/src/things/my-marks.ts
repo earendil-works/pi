@@ -1,8 +1,6 @@
-// Marks on the server (target §14, "Marks"): `serveMarks`, through which a plugin declares its marks (`ThingMarks`,
-// one contributor object per mark, `<mark>.mark`), `MyMarks` served for a person (their own marks only), and the
-// store's write of one mark (`MarkWrites.set`), checked against the declared mark: a value its schema refuses is
-// refused, its fallback deletes the stored row (no row is a mark at its fallback), a rising mark's value below the
-// stored one is refused at the write's turn and one equal to it writes nothing.
+// Marks on the server (target §14, "Marks"): their declarations, `MyMarks`, and the store's write of one mark.
+// A write of the fallback deletes the stored row (no row is a mark at its fallback); a rising mark's value below the
+// stored one is refused at the write's turn, one equal to it writes nothing.
 
 import {
 	allow,

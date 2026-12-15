@@ -1,10 +1,7 @@
-// Which of a session's terminals changed while the pane showed another: new output from a running one, or its end. The
-// pane marks them on its switcher so a hidden terminal isn't forgotten (the agent's dev server printing, a job ending).
-// "Last looked" is the pane's memory alone, nothing stored: per terminal the server's time of its last change the pane
-// saw while it was shown, or when the pane first saw it. Changes compare in server times; the page's clock only
+// Which of a session's terminals changed while the pane showed another, so a hidden terminal isn't forgotten.
+// "Last looked" is the pane's memory alone, nothing stored. Changes compare in server times; the page's clock only
 // measures the grace after the person switched away, while the output they saw arrives (`outputAt` is published at
-// most once a second, so the command just typed would otherwise mark the terminal left). Pure: the pane's
-// `useUnseen` (`pane-screens.ts`) keeps the memory and calls these.
+// most once a second, so the command just typed would otherwise mark the terminal left).
 
 import type { EpochMs } from "@earendil-works/p4/v1";
 import type { TerminalId } from "./contract.ts";

@@ -1,12 +1,8 @@
-// The file servers' report on a session's worker (`file-status.ts`): an object of its own holds the session's
-// `McpFileReport` on the server for the worker's whole life (that hold is how the server knows the worker runs; a hold
-// the worker makes is no reference to the worker, so it never keeps it up) and sends it each place the file servers
-// keep (`FileServers.places`) with its servers' status and tools, and the nearest MCP files thing the agents hold (the
-// last of its slot in `HeldThings`, the one the part takes the switches from): `reading` as soon as the server answers
-// (a new worker's report is missing there), so a new worker shows as running, then anew at every change the servers
-// tell (a place opened, read or closed, a server's status or listing) and every change of what the agents hold, and
-// again whenever the server says its report is `missing` (lost to a reload of the plugin there). One report at a time:
-// changes made meanwhile send the newest status once more.
+// The file servers' report on a session's worker: it holds the session's `McpFileReport` and reports to it.
+// The hold lasts the worker's whole life: it is how the server knows the worker runs, and a hold the worker makes is no
+// reference to the worker, so it never keeps it up. It reports `reading` as soon as the server answers, so a new worker
+// shows as running, and again whenever the server says its report is `missing` (lost to a reload of the plugin there).
+// One report at a time: changes made meanwhile send the newest status once more.
 
 import {
 	type Context,

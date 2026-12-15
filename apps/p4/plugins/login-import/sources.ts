@@ -1,13 +1,10 @@
-// Reading the logins of the machine the server runs on (`readLogins`): each provider's API key in an environment
-// variable, pi-ai's names per provider as pi takes them (`apiKeyVariables`), from the login shell there (the shell
-// environment plugin's read: what a terminal the owner opens has, so a Pi started as an app finds them too), then
-// from the server's own `process.env`; and pi's API keys in its `auth.json` (in `$PI_CODING_AGENT_DIR`, else
-// `~/.pi/agent`, as pi finds it). Each is pi-ai's API key; where it was says what its login is: one from the login
-// shell's variable follows it there; one from the server's own environment is a copy (the login shell is started with
-// a minimal environment, so it never sees what was exported where Pi started, and following would hand the login the
-// shell's value, another key, or none); one from `auth.json` is a copy. Only API keys are read: a subscription in
-// `auth.json` is left where it is. Every other variable is never kept. Nothing is logged: a shell or a file that can't
-// be read gives no candidates, never an error with its content.
+// Reading the API keys of the machine the server runs on (`readLogins`): environment variables and pi's `auth.json`.
+// The login shell is read first (what a terminal the owner opens has, so a Pi started as an app finds them too). A key
+// from the server's own environment is a copy: the login shell starts with a minimal environment, so it never sees what
+// was exported where Pi started, and following would hand the login the shell's value, another key, or none.
+//
+// Only API keys are read: a subscription in `auth.json` is left where it is; every other variable is never kept.
+// Nothing is logged: a shell or a file that can't be read gives no candidates, never an error with its content.
 
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";

@@ -1,13 +1,11 @@
-// One thing the Radius plugin keeps in Pi while the Pi is signed in to Radius (`keepOne`): Radius's MCP server
-// (`mcp-sync.ts`) and Radius's models (`provider-sync.ts`). While signed in and its switch is on, exactly one such
-// thing made by the plugin lives in Pi: made at a sign-in, when the switch is turned on, and at the start when it is
-// missing. Turned off, the plugin deletes the one it made; on again, it makes one again. A deletion the things layer
-// refuses (the thing lives in an archived place) leaves it the plugin's and the switch on, the call failing with the
-// reason; one that didn't finish (a stop meanwhile) is tried again by the next pass. Deleted by hand, it is remembered
-// by turning the switch off, so it isn't made again; each pass checks the thing it names is still there (a deletion it
-// didn't hear of counts the same). Moved by an owner (into a project, to narrow who gets it), it stays the plugin's.
-// Signed out, it stays. Only the plugin's own one is tracked: one an owner made by hand is left alone. Passes run one
-// after another. Server code of this plugin only.
+// One thing the Radius plugin keeps in Pi while signed in to Radius (`keepOne`): Radius's MCP server or its models.
+// While signed in and its switch is on, exactly one such thing made by the plugin lives in Pi: made at a sign-in, when
+// the switch turns on, and at the start when missing. Turned off, the plugin deletes the one it made.
+// A deletion the things layer refuses (the thing is in an archived place) leaves it the plugin's and the switch on, the
+// call failing with the reason; one a stop interrupted is tried again by the next pass. Deleted by hand, it is
+// remembered by turning the switch off, so it isn't made again; each pass checks the thing it names is still there.
+// Moved by an owner (to narrow who gets it), it stays the plugin's; signed out, it stays. One an owner made by hand is
+// left alone. Passes run one after another. Server code of this plugin only.
 
 import {
 	bool,

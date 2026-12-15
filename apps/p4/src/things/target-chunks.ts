@@ -1,20 +1,18 @@
-// Which `TargetNames` chunk holds which id, for one side of one `useTargetNames` call (`lists-page.ts`; target §14,
-// "Names by id"): stable membership, so a page's list changing asks only for what changed. An immutable value
-// (`Chunks`) and the pure functions that make the next one (`nextChunks`, `releasedChunks`): a hook keeps it in React
-// state. An id keeps its chunk until it leaves; a chunk left empty is dropped first; new ids then fill the chunks' free
-// room, smallest chunk first (ties: the older first), then open chunks of up to `TARGET_NAMES_CHUNK`; the order ids come
-// in means nothing (a reorder changes no chunk). While there are more chunks than `ceil(n / TARGET_NAMES_CHUNK) + 1` for
-// n ids, the smallest is dissolved into the others' free room, smallest first (the others always have the room:
-// (k − 1) · 50 > n), so the count stays bounded however ids come and go. One smallest-first queue serves a whole change,
-// so a change costs O(n + k log k) for n ids in k chunks. A chunk whose ids change gets a new text (its ids sorted, one
-// `,` between them), so a new object; its old text is kept (`retiring`) until every chunk now holding its ids has
-// settled, so the page answers from the old object meanwhile and no name is absent while its new object loads
-// (make-before-break). An id that holds a `,` names no stored target (the things layer's ids are UUIDs) and would split
-// into others in the text: it is left out.
+// Which `TargetNames` chunk holds which id, for one side of one `useTargetNames` call (target §14, "Names by id").
+// Membership is stable, so a page's list changing asks only for what changed: an id keeps its chunk until it leaves,
+// and the order ids come in means nothing. Beyond `ceil(n / TARGET_NAMES_CHUNK) + 1` chunks for n ids the smallest is
+// dissolved into the others' free room (they always have it), so the count stays bounded; one smallest-first queue
+// serves a whole change: O(n + k log k) for n ids in k chunks.
+//
+// A changed chunk's old text is kept (`retiring`) until every chunk now holding its ids has settled, so no name is
+// absent while its new object loads (make-before-break). An id holding a `,` names no stored target (ids are UUIDs)
+// and would split into others in the text: it is left out.
 
 import { TARGET_NAMES_CHUNK } from "./target-names.ts";
 
-/** Where a chunk's object stands: loading (no answer yet), ready, or settled otherwise (refused, failed, unavailable). */
+/**
+ * Where a chunk's object stands: loading (no answer yet), ready, or settled otherwise (refused, failed, unavailable).
+ */
 export type ChunkState = "loading" | "ready" | "settled";
 
 /** One chunk: its ids, their text, and when it was made (the tie-break of the smallest-first order). */
@@ -62,7 +60,8 @@ function idsOf(chunk: Working): ReadonlySet<string> {
 
 /**
  * The chunks after the ids asked become `ids` (any order, repeats allowed): `previous` itself when they are the same
- * ids, one by one, or when no chunk changes; else the next value, sharing every chunk, map and array that didn't change.
+ * ids, one by one, or when no chunk changes; else the next value, sharing every chunk, map and array that didn't
+ * change.
  */
 export function nextChunks(previous: Chunks, ids: readonly string[]): Chunks {
 	const asked = previous.asked;

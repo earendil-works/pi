@@ -1,7 +1,7 @@
 // This device's home, the server option `home` (`src/server.ts`): the option's folder as a real path, handed to plugins
-// through `ServerRuntime` (version 2: `home` replaced `workRoot`; version 3 added `stateDir` and `cacheDir`, so a reader
-// of an older version waits, never bound); a home
-// that is no folder refuses the start.
+// through `ServerRuntime` (version 2: `home` replaced `workRoot`; version 3 added `stateDir` and `cacheDir`, version 4
+// `modelCatalogOrigin`, so a reader of an older version waits, never bound); a home that is no folder refuses the
+// start.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -41,6 +41,7 @@ describe("This device's home (the server option `home`)", () => {
 				worker: WORKER,
 				onStop: () => {},
 				supervised: false,
+				modelCatalogOrigin: null,
 				onError: () => {},
 			},
 			context,
@@ -49,12 +50,15 @@ describe("This device's home (the server option `home`)", () => {
 	});
 
 	// Astra, round 1: a plugin built against version 1 (`workRoot`) bound and read `undefined`.
-	it("is in `ServerRuntime` version 3: a reader of version 1 (`workRoot`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 4: a reader of version 1 (`workRoot`) waits, never bound", (t) =>
 		oldReaderWaits(1, t));
 
 	// Astra, review of the platform paths: a runner applied before the base's restart read no `cacheDir`.
-	it("is in `ServerRuntime` version 3: a reader of version 2 (no `stateDir`, `cacheDir`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 4: a reader of version 2 (no `stateDir`, `cacheDir`) waits, never bound", (t) =>
 		oldReaderWaits(2, t));
+
+	it("is in `ServerRuntime` version 4: a reader of version 3 (no `modelCatalogOrigin`) waits, never bound", (t) =>
+		oldReaderWaits(3, t));
 });
 
 /** Asserts that a plugin reading `ServerRuntime` at the old `version` waits for it, never bound to this one. */

@@ -6703,8 +6703,14 @@ const resumed = await conversation.watch(context, transcript.resume);
 
 A window whose `before` lies past the newest entry the client has does not
 continue it: after a stall, an overflow, or a reconnect, the entries in between
-become a gap. While the client keeps up there is never one: the window only
-appends, and its splice removes entries the client already holds.
+become a gap, one per run of missing entries (a gap that ends at the newest
+known ID widens). While the client keeps up there is never one: the window only
+appends, and its splice removes entries the client already holds. An empty
+window only says that entries reach its `before`: past `newest` it opens or
+widens the gap up to it; at or before `newest` it changes nothing, since it may
+be an older value after which entries came. A window's `before` also shows that
+no entry lies between it and the window's first entry, so a gap keeps no IDs a
+window showed to hold none.
 `fillGap()` loads `pageSize` entries from the gap's start and shrinks it, or
 removes it once nothing is missing; `loadEarlier()` loads the page before the
 oldest entry held, and the `earlier` item disappears once a page reaches the
@@ -6714,12 +6720,19 @@ the entry after it.
 
 `items` is a plain array. A merge costs O(items), never re-sorts or
 re-fetches, and one that adds nothing returns the previous `items` array; with
-the same `docs` and `conversation` it returns the previous view itself.
-Concurrent `loadEarlier()` calls, and concurrent `fillGap()` calls for one gap,
-share one load, also when one passes a gap descriptor that has shrunk since; a
-load that rejects, or whose loader throws, is not kept, so the next call loads
+the same `docs` and `conversation` it returns the previous view itself. An item
+that stays keeps its object (an entry, the `earlier` marker, a gap whose bounds
+stay), so a renderer may key a gap's state by its item.
+Concurrent `loadEarlier()` calls share one load. Concurrent `fillGap()` calls
+resolving to the same start (the gap's `after`; a stale descriptor resolves to
+the gap it became) share one load, even if a window changed the gap's upper
+bound while the load was under way (what a widened gap misses past that page
+stays a gap, loaded next); a gap whose start moved loads on its own. A stale
+descriptor loads only a gap that overlaps what it stood for, never a neighbour.
+A load that
+rejects, or whose loader throws, is not kept, so the next call loads
 again. A page without a next cursor, or without items, ends the range: the gap
-closes, or the transcript's start is reached. An empty window adds nothing.
+closes, or the transcript's start is reached. An empty window adds no entries.
 `loadEarlier()` before the first merge rejects; after the start is reached, and
 `fillGap()` for a gap that is gone, return the current view.
 Keeping the scroll position when items are inserted above is the renderer's

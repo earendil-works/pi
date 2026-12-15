@@ -20,7 +20,6 @@ import {
 	ArrowDownwardIcon,
 	ArrowUpwardIcon,
 	AutoAwesomeIcon,
-	AutorenewIcon,
 	ChatBubbleIcon,
 	CloseSmallIcon,
 	CompressIcon,
@@ -30,7 +29,6 @@ import {
 	ForumIcon,
 	LanIcon,
 	MoveUpIcon,
-	PageRoot,
 	ReplyIcon,
 	RestartAltIcon,
 	ShapesIcon,
@@ -39,6 +37,7 @@ import {
 	UploadFileIcon,
 	createPortal as webPortal,
 } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { lexer } from "marked";
 import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
@@ -53,7 +52,6 @@ const ICONS = {
 	ArrowDownwardIcon,
 	ArrowUpwardIcon,
 	AutoAwesomeIcon,
-	AutorenewIcon,
 	ChatBubbleIcon,
 	CloseSmallIcon,
 	CompressIcon,

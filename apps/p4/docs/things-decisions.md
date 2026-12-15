@@ -863,7 +863,8 @@ problem and recommendation.
        workspace's id, so a card holds a live thing with `useThing(Kind, call.session, id)` without the tool repeating it
        in `details`; no conversation field (a card renders inside one conversation's transcript).
      - **`useThing` and `useWorkspace`** answer `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`,
-       like the lists.
+       like the lists (since ERNDL-1789: `unavailable { why }` and `failed { error }` in place of `denied`, the lists
+       alike).
      - **Marking read from page code:** `useSessionRows`' ready answer carries `markRead(session, conversation,
        through, ctx)`, calling the held `SessionRows`' `markRead` with the rail's checks, so a third-party sidebar marks
        read as the coding rail does.
@@ -895,7 +896,7 @@ problem and recommendation.
        there is no `notHeld` answer.
      - **Agent author names:** `useNames().agent(session)` is the session's name for readers present in that session,
        else "an agent" (decision 96; was "an agent from another session"; `useAgentName(session)` since T1's polish,
-       item 178).
+       item 178; `useTargetNames` over the authors' sessions since ERNDL-1789).
      - **Reference items:** what no tutorial chapter teaches is marked *(reference)* in the doc's tables, nothing else
        changes.
      - **Still open, linked:** a remote machine's worker part ([ERNDL-731 pi-env and devices](https://linear.app/earendil/issue/ERNDL-731)),
@@ -1093,7 +1094,8 @@ problem and recommendation.
      request, in the transaction that writes what the check makes due (its last use at most once a minute, or its end:
      concurrent uses write once; first kept in memory by id: T1's polish dropped the mirror); the owner provider's route
      sits under `/_p4/sign-in/owner/`; an agent is named by `useAgentName(session)`, a plain hold of the session's
-     `Workspace` (first a page cache of holds behind `useNames().agent`); an admission builds its decision as it is,
+     `Workspace` (first a page cache of holds behind `useNames().agent`; since ERNDL-1789 by `useTargetNames` over the
+     authors' sessions, one hold for a view); an admission builds its decision as it is,
      with no cache per answer (Chord reads an equal decision as equal and rebuilds nothing; the cost, measured in
      performance.md, is a new decision per holder on a rare event such as a member's uninstall); main's list probes,
      `@open`, settings and `ticksVersion` are not carried; `Group.members` lists one row per source that put a person
@@ -1358,8 +1360,8 @@ problem and recommendation.
        interface's part. Everything else is an ordinary kind: its own store (its data, which its Settings view shows
        some or all of), views, part, Make and ticks. Rejected: a facade object over the kinds (a second admission and
        forwarding), and a strict split where kind ticks give only kind members (it forbade Edit including Use).
-     - **Holding through the interface** (`thingAs`; `useThingAs` on the page; the worker's holding) takes the kind
-       from an authority, selects the newest version the server binds that implements exactly the requested identity,
+     - **Holding through the interface** (`thingAs`; the worker's holding; the page's hook went with ERNDL-1789,
+       unused) takes the kind from an authority, selects the newest version the server binds that implements exactly the requested identity,
        and holds the real object at that version: no cast, no waiting on a mismatch, a `PluginError` naming the party
        to update (`not_on_this_host`, `uninstalled`, `interface_version`, `interface_mismatch`).
      - **Versioning is the kinds' own:** each interface step (`evolveInterface`) carries Chord `accepts` mappings for
@@ -1782,9 +1784,10 @@ builds it.
      destination replaces with another of its kind is not lost), who loses the workspace (named where the caller sees
      people), the group uses, and the stored choices naming a lost thing in its live sessions and the things linked
      there (a Defaults), counted by each plugin's own index (`ThingReferences`); archived sessions are left out of the
-     counts and the report says so. On the page, `MoveDialog`, one drop rule (`useMoveDrop`: a move that takes nothing
-     and no option is on for moves at once with an Undo), a drag helper (`useWorkspaceDrag`) and a kind's options
-     (`moveOption`, data with an `offer`, so the drop rule knows the default without rendering); a page that showed a
+     counts and the report says so. On the page, `MoveDialog` and a kind's options (`moveOption`, data with an
+     `offer`); the drop rule (`useMoveDrop`, a move at once with an Undo) and the drag helper (`useWorkspaceDrag`) it
+     added went with the page API's narrowing (ERNDL-1789: one recipe used them; a row's Move to opens the dialog); a
+     page that showed a
      target at a path follows its new path in place (`?app=` kept only while its root kind is on the new path or the app
      is global), Back too, for the document's life; cold links to an old path stay not available. The views a move
      reaches are only those at, above or below its old and new places, and a paged window it leaves with no row asks its
@@ -2182,7 +2185,9 @@ builds it.
        conversation for the 8 shown last by the plugin's page facet (no module-level map), estimated per row kind
        before that. Following the end only until the reader's own input scrolls away (the browser's anchoring as rows
        grow is not the reader's, and the list's own scroll ending, a pin's, doesn't end the reader's move: a wheel's
-       scroll may come after it); the end holds its room while the agent writes; content above keeps the first
+       scroll may come after it); the end holds its room while the agent writes (what measured rows gave back, never
+       an estimate's change: the rows above, never drawn, are estimated anew as the estimator learns; its height
+       written outside React, by the commit and the observer alone); content above keeps the first
        visible row in place (`overflow-anchor`, or by hand where the browser lacks it); a range change back to the one
        before keeps the last (no oscillation at an edge); earlier pages load within 3 viewports of the loaded start,
        or while following with less than a viewport above.
@@ -2205,7 +2210,7 @@ builds it.
        in its folder); starter things people may remove (a project without its own defaults has no folder).
      - **The first-login ask is the page's:** where a session is about to be made (the app's start, a project's screen,
        the new-session sheet) and no model reaches a new session there, a notice with Sign in (the add dialog over
-       `ModelProviderV1`). Rejected: work after Coding's make (a request nobody asked for; a login needs a sign-in no
+       `ModelProviderV2`). Rejected: work after Coding's make (a request nobody asked for; a login needs a sign-in no
        commit can do).
      - **An app holds what its persistent chrome shows, at its root, for the app's whole life:** the coding app's frame
        holds the rail's levels, their expansion and its Selection (on the app's own screen); the rail, sidebar or phone
@@ -2497,11 +2502,11 @@ builds it.
        everything before its last dot), never Chord's name of the plugin. Two brands: `PluginName` (declared:
        `plugin().name`, `pluginOfName`; stored sources, kind views, plugin titles) and `PluginPath` (Chord's: its
        folder's path in its root; the Plugins tab, marks, reports; never stored). `pluginTitle` takes the declared name.
-     - **Diagnostics name a plugin as it declares itself:** a binding refusal (`thingAs`, `useThingAs`) and an
-       interface load report say which plugin to update by its declared name (`pluginOfName` of the kind or interface,
-       server and page alike); Chord's name of the folder appears only where it locates one (a load report's
-       parenthesis, the Plugins tab). The things store's index reaches admissions as the one contribution to
-       `AccessHandles` (server code is trusted: no mark tells it apart).
+     - **Diagnostics name a plugin as it declares itself:** a binding refusal (`thingAs`; `useThingAs` on the page,
+       which went with ERNDL-1789) and an interface load report say which plugin to update by its declared name
+       (`pluginOfName` of the kind or interface, server and page alike); Chord's name of the folder appears only where
+       it locates one (a load report's parenthesis, the Plugins tab). The things store's index reaches admissions as the
+       one contribution to `AccessHandles` (server code is trusted: no mark tells it apart).
      - **Plugin order is Chord's** (Mario, 2026-12-06, withdrawing a declared-name order: the built-ins keep their
        order, third parties sort alike under both names): orders and picks across plugins (a registry's first
        contribution winning, the View menu's views, apps and home's first global app, a coding session's parts, move
@@ -2815,7 +2820,7 @@ builds it.
      more (no switcher entry, tile, Opens with or account menu item). The owner's Plugins page is the chrome's
      `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open. Kept as
      extension points for other apps: the layout plugin's pane grid (`PaneLayout`, `useStoredGrid`, the tree helpers,
-     `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop`, `appView`'s
+     `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop` (since gone, ERNDL-1789), `appView`'s
      `listed: false`, and the owner flag on Pi's owner row (the control plugin's admission). Stored data: none on the
      server (the plugin had no server facet or table); its grids in the browser (`useStoredGrid` records under its
      name) stay, evicted least recently used first when storage runs short; an install default naming its app is passed over (home draws
@@ -3134,7 +3139,8 @@ builds it.
 254. DECIDED (the main session on Mario's behalf, ERNDL-1704): **`appView`'s `frame?: "own" | "app"`** replaces an
      app's three chrome flags: `"own"` the app draws the page's top bar and the account; `"app"` the app says whether
      the chrome shows, with `useChrome(visible)`. An own bar without the own account (only test apps used it) is gone.
-     `ChromeChoice` and `useChrome` are the chrome's (`/v1/web/chrome`, a named context).
+     `useChrome` is the chrome's (`/v1/web/chrome`); the context it reaches the frame through, `ChromeChoice`, the
+     chrome plugin's own (a named context, not exported; ERNDL-1789).
 255. DECIDED (the main session on Mario's behalf, ERNDL-1704): **the invite address is the base's:** `INVITE_PATH`,
      `/_p4/invite/` in `/v1` (beside `SIGN_OUT_PATH`), the page behind it served by the sign-in plugin, whose `invite`
      provider keeps only its title. Links made under the old address stop working (no redirect: links expire, and

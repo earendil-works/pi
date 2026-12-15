@@ -1,26 +1,13 @@
-// The AGENTS.md files the agents' conversations work with, kept per location (as p2's watched prompt loads): one
-// load per location (a machine and a folder) a conversation of the session works at now (the harness's `locations`: a
-// running run's pinned place, else the wanted one), opened as the location appears (a move warms the new folder) and
-// closed as it goes (the old folder's watchers stop), all closed at the worker's end. A load watches before it reads:
-// the candidate files through the location's environment (the global folder and every folder from `/` down to the
-// working one) and the server's global file (one watcher for all the loads, each report marking every load), so a
-// change made during a read is never missed. It reads once at its
-// opening, again at once after a watcher's report (in the background, every switch on: one read at a time, one more
-// when a report came during it), so the keys change before the next request, and at a request whose switches differ
-// from the last read's; between them a request reads nothing (one during a read joins it). Where an environment can't watch (or its watcher
-// failed), the load reads at every request instead (no timers). A request reads through its own environment (the
-// harness's for that request): one with none at its location (Work withdrawn, the machine gone) gets only the server's
-// file, and the load lets the location's watchers and read go, watching and reading again at the next request with one.
-// A request of a conversation whose location is not known (no harness yet) or nowhere reads through the request's
-// environment, as before the loads. The loads know the files' keys (`keys`, one AGENTS.md section each): those of
-// every load's files, merged in prompt order, and of the reads outside a load; a read with every switch on gives a
-// load's (or the outside reads') keys anew, one with fewer adds what it found. A change of that set is told (`onKeys`),
-// so the part is given again with a section more or less: a file created anywhere adds one, a file gone from every
-// location (or its location left) drops one. A file on another machine is keyed with that machine's name, read at
-// each read from what the agents hold (`attachHolding`: the machine they work on is held). Work several callers share
-// (a read, a watch's start) runs under the loads' own context, ended at their close (a load's own close only stops its
-// watchers: a read under way still answers): each caller only waits on it with its own, so one leaving ends it for no
-// other.
+// The AGENTS.md files the agents' conversations work with, kept per location: one load per location in use now.
+// A load watches before it reads, so a change made during a read is never missed; the server's global file has one
+// watcher for all the loads. A load reads at its opening and again at once after a watcher's report (one read at a
+// time, one more when a report came during it), so the keys change before the next request; between them a request
+// reads nothing unless its switches differ from the last read's (one during a read joins it). Where an environment
+// can't watch, the load reads at every request instead (no timers).
+//
+// Work several callers share (a read, a watch's start) runs under the loads' own context, ended at their close (a
+// load's own close only stops its watchers: a read under way still answers): each caller only waits on it with its
+// own, so one leaving ends it for no other.
 
 import {
 	awaitWithContext,
@@ -78,7 +65,7 @@ export class AgentsLoads {
 		this.#held = held;
 	}
 
-	/** Opens a load for each location of `locations` without one, closes those no conversation works at any more. */
+	/** Opens a load for each location of `locations` without one, closes those no conversation works at now. */
 	sync(locations: Readonly<Record<ConversationKey, Location>>): void {
 		const wanted = new Map<string, Location>();
 		for (const location of Object.values(locations)) wanted.set(locationKey(location), location);
@@ -142,7 +129,7 @@ export class AgentsLoads {
 		switches: AgentsFilesSwitches,
 		context: Context,
 	): Promise<readonly ContextFile[]> {
-		// Closed (the worker's end), nothing is watched any more: a late caller reads once, opening no load.
+		// Closed (the worker's end), nothing is watched: a late caller reads once, opening no load.
 		if (location === undefined || this.#closed) {
 			const files = await projectContextFiles(switches, this.#server, env, context);
 			this.#outside = knownAfter(this.#outside, files, switches);
@@ -150,7 +137,8 @@ export class AgentsLoads {
 			return files;
 		}
 		const key = locationKey(location);
-		// A location the loads haven't heard of yet (`locations` comes after a run's pin): opened now, kept by the next sync.
+		// A location the loads haven't heard of yet (`locations` comes after a run's pin): opened now, kept by the next
+		// sync.
 		const load = this.#loads.get(key) ?? this.#open(key, location);
 		return load.files(switches, env, context);
 	}
@@ -240,7 +228,7 @@ export class AgentsLoads {
 					own,
 				),
 			);
-			// A caller that left no longer waits on it: its failure is never unhandled (the next caller meets it).
+			// A caller that left doesn't wait on it: its failure is never unhandled (the next caller meets it).
 			this.#serverWatch.catch(() => {});
 		}
 		return (await awaitWithContext(this.#serverWatch, context)) && !this.#serverWatching.failed;
@@ -343,7 +331,9 @@ class Load {
 		this.#told = told;
 	}
 
-	/** The keys of the files this load knows: those of its last read with every switch on, and what later reads found. */
+	/**
+	 * The keys of the files this load knows: those of its last read with every switch on, and what later reads found.
+	 */
 	get known(): readonly string[] {
 		return this.#known;
 	}
@@ -465,7 +455,7 @@ class Load {
 					own,
 				),
 			);
-			// A caller that left no longer waits on it: its failure is never unhandled (the next caller meets it).
+			// A caller that left doesn't wait on it: its failure is never unhandled (the next caller meets it).
 			watching.catch(() => {});
 			this.#binding = { env, into, watching };
 			// What was read before had no environment: it lacks the location's files.

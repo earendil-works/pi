@@ -1,54 +1,68 @@
 // The things layer's lists on the page (target §14, §18): one hook per list object of `lists.ts`, `useSelection` for a
 // registered Selection (one generic hook, `SelectionList`), `useLocate`, and `useTargetNames` (workspaces and things by
-// id, a chunk of ids per object). A workspace's children are its hold's
-// (`useWorkspace(id).ref.children`). Each holds its object through `useHeld` (the page's one reference per params) and
-// answers loading, failed (the hold itself refused), denied (not present there; for the pickers, no Share there), or
-// ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the people and groups
-// picker) with every row, one object for every component and screen asking it; a
-// paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archive list, one object per screen,
-// `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
-// (a window told with no row while more follow asks its next page itself). The page sorts and filters whole lists
-// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only, in the
-// base's page code (`/v1/web`).
+// id, a chunk of ids per object). A workspace's children are its hold's (`useWorkspace(id, ["children"])`, ready
+// `held.data.children`). Each holds its object through `useHeld` (the page's one reference per params) and answers in
+// the hold's words: loading, unavailable (not present there; for the pickers, no Share there), failed (the hold itself
+// refused, its words), or ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the
+// people and groups picker) with every row, one object for every component and screen asking it; a paged one
+// (`PagedHold`: the agents picker, a Selection and the archive list, one object per screen, `useScreenId` or the
+// `screen` a page-wide caller names; the agents picker's window over the query it sends) with the rows loaded so far,
+// whether more follow and `more` (a window told with no row while more follow asks its next page itself). The page
+// sorts and filters whole lists itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their
+// names. Hooks only, in the base's page code (`/v1/web`).
 
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
-	type GroupId,
+	type Contract,
 	type KindName,
+	NO_THING,
 	type ParamsOf,
 	type PersonId,
-	type Reference,
-	reportError,
 	type SelectionRowKey,
 	type ThingId,
 	type WorkspaceId,
-	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { type Hold, type Read, useHeld, useHeldEach, useHost, useScreenId } from "@earendil-works/p4/v1/web";
+import {
+	type Hold,
+	PageConnection,
+	type Read,
+	type Target,
+	useHeld,
+	useHeldEach,
+	useHost,
+	useRegistry,
+	useScreenId,
+} from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
-import { NO_READ } from "../api/v1/web/access.ts";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
-import { NO_KIND } from "./contract.ts";
+import { LOADING, UNAVAILABLE } from "../api/v1/web/held.ts";
+import { NO_KIND, NO_WORKSPACE } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
 import {
-	type AgentsAfter,
+	type AgentPickRow,
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
 	AllPeople,
 	ArchivedList,
 	type ArchivedRow,
+	InviteLink,
 	InviteLinks,
+	type LinkPerson,
 	type LinkRow,
 	type ManagedRow,
 	ManagedThingsList,
+	type PersonRoleRow,
+	PersonRoles,
 	PickerList,
 	type PickerRow,
 	type PiGroupRow,
 	type PiLinkRow,
 	type PiPersonRow,
+	type PrivateLeaving,
+	PrivatePreview,
 	type RolePlaceRow,
 	RolePlaces,
 	SelectionList,
@@ -58,18 +72,22 @@ import {
 	ThingsList,
 } from "./lists.ts";
 import { Locate, type LocateAnswer, NOT_ASKED } from "./locate.ts";
+import type { InviteId } from "./people.ts";
 import type { Selection, SelectionRow } from "./selection-spec.ts";
 import { type ChunkState, type Chunks, NO_CHUNKS, nextChunks, releasedChunks } from "./target-chunks.ts";
 import { TargetNames, type TargetThing, type TargetWorkspace } from "./target-names.ts";
+import { useErrorText } from "./texts.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
-/** A whole list as a hook answers it: loading, denied, failed (the host refused the hold), or ready with every row. */
-export type WholeHold<R> =
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
-	/** The host refused to hold the list (its params refused): `error` says why; the page goes on. */
-	| { readonly kind: "failed"; readonly error: unknown }
-	| { readonly kind: "ready"; readonly rows: readonly R[] };
+/**
+ * A whole list as a hook answers it, in a hold's words: loading, unavailable (`why`, the host's words where it gave
+ * some), failed (`error`, in the reader's words: the host refused the hold, its params refused), or ready with every
+ * row.
+ */
+export type WholeHold<R> = NotReady | { readonly kind: "ready"; readonly rows: readonly R[] };
+
+/** What a list or a lookup answers before it is ready: a hold's own non-ready states, word for word. */
+export type NotReady = Exclude<Hold<Contract>, { readonly kind: "ready" }>;
 
 /**
  * A paged list as a hook answers it: a whole list's states, but ready with its rows so far, whether more follow, and
@@ -140,7 +158,7 @@ export function useManagedThings(
  * list and Share's, whole.
  */
 export function usePeople(workspace: WorkspaceId, options: { readonly thing?: ThingId } = {}): WholeHold<ShareRow> {
-	return useWhole<ShareRow, typeof ShareList>(ShareList, { workspace, thing: options.thing ?? ("" as ThingId) });
+	return useWhole<ShareRow, typeof ShareList>(ShareList, { workspace, thing: options.thing ?? NO_THING });
 }
 
 /** Every open invite link in the Pi (`AllInviteLinks`), whole, for its owners: This Pi's All invite links. */
@@ -164,25 +182,66 @@ export function useInviteLinks(workspace: WorkspaceId): WholeHold<LinkRow> {
 }
 
 /**
- * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), of `kinds` (none: any), and with
- * `makes` only where they may make that kind (its make rule over their role there, inherited or their own), whole, by
- * key (a page sorts them by path): the start screen's Where, the places a session can be made in.
+ * The people open link `invite` of `workspace` brought (`InviteLink`), whole and live, for its Admins: a link's sheet
+ * and its Revoke (whether a revoke removes each from the Pi, `goes`).
+ */
+export function useInviteLink(workspace: WorkspaceId, invite: InviteId): WholeHold<LinkPerson> {
+	return useWholeMember<LinkPerson, typeof InviteLink>(InviteLink, { workspace, invite }, PEOPLE);
+}
+
+/** Every role row naming `person` at a live place (`PersonRoles`), whole and live, for the owners: a person's sheet. */
+export function usePersonRoles(person: PersonId): WholeHold<PersonRoleRow> {
+	return useWholeMember<PersonRoleRow, typeof PersonRoles>(PersonRoles, { person }, ROLES);
+}
+
+/**
+ * The parties Private would stop coming in at `workspace` (`PrivatePreview`), whole and live, for its Share holders:
+ * Share's Private confirm, held while it asks.
+ */
+export function usePrivatePreview(workspace: WorkspaceId): WholeHold<PrivateLeaving> {
+	return useWholeMember<PrivateLeaving, typeof PrivatePreview>(PrivatePreview, { workspace }, LEAVING);
+}
+
+/** The objects held whole by the one list member they have besides `list` (a confirmation's, a selected row's). */
+type MemberContract = typeof InviteLink | typeof PersonRoles | typeof PrivatePreview;
+
+/** What those objects' holds read: their one list member (a constant, the same read set at every render). */
+const PEOPLE = ["people"] as const;
+const ROLES = ["roles"] as const;
+const LEAVING = ["leaving"] as const;
+
+/**
+ * `Type(params)` held as a whole list of `R` by its one list member, `read` (its first answer carries it). Through
+ * `unknown`: a generic `C`'s read set and data map to no member TypeScript knows; each caller names `Type`'s own member
+ * and row.
+ */
+function useWholeMember<R, C extends MemberContract>(
+	Type: C,
+	params: ParamsOf<C>,
+	read: readonly [string],
+): WholeHold<R> {
+	const hold = useHeld(Type, params, read as unknown as Read<C>);
+	if (hold.kind !== "ready") return hold;
+	const data = hold.held.data as unknown as Readonly<Record<string, { readonly rows: readonly unknown[] }>>;
+	return wholeOf(data[read[0]]!) as WholeHold<R>;
+}
+
+/**
+ * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), with `containers` only those of a
+ * kind holding workspaces (the server's catalog decides), and with `makes` only where they may make that kind (its make
+ * rule over their role there, inherited or their own), whole, by key (a page sorts them by path): the start screen's
+ * Where, the places a session can be made in, the places a mention names.
  */
 export function useRolePlaces(
 	under: WorkspaceId,
-	filter: { readonly kinds?: readonly Pick<WorkspaceKind, "name">[]; readonly makes?: { readonly name: KindName } },
+	filter: { readonly containers?: true; readonly makes?: { readonly name: KindName } },
 ): WholeHold<RolePlaceRow> {
-	// One text for the set, joined by `,` (no kind's name holds one), made again only when the set changes (a source's
-	// identity, never a comparison).
-	const kinds = useMemo(
-		() =>
-			(filter.kinds ?? [])
-				.map(({ name }) => name)
-				.sort()
-				.join(","),
-		[filter.kinds],
-	);
-	return useWhole<RolePlaceRow, typeof RolePlaces>(RolePlaces, { under, kinds, makes: filter.makes?.name ?? "" });
+	return useWhole<RolePlaceRow, typeof RolePlaces>(RolePlaces, {
+		under,
+		kind: "",
+		containers: filter.containers === true,
+		makes: filter.makes?.name ?? "",
+	});
 }
 
 /**
@@ -197,12 +256,32 @@ export function usePicker(
 }
 
 /**
- * The sessions' agents the picker offers in `workspace` (`AgentsPicker`), never a whole list: the newest first, or by
- * name from `query` (the page debounces it), read a page at a time by its `agents` (its first page at each query and
- * at each hold that goes live, the next at `more`; a repeated key dropped).
+ * The sessions' agents the picker offers in `workspace` (`AgentsPicker`, one per screen), never a whole list: a paged
+ * window over the server's live view of them, the newest first, or by name from `query` (the page debounces it), sent
+ * as the view's input (`search`) at each query and each time the page's connection is up again (a new reference's
+ * input starts empty); the rows of the last query stay shown until the new query's first page is in.
  */
-export function useAgentsPicker(workspace: WorkspaceId, filter: { readonly query: string }): PagedHold<PickerRow> {
-	return useAgentPages(useHeld(AgentsPicker, { workspace }, NO_READ), filter.query);
+export function useAgentsPicker(
+	workspace: WorkspaceId,
+	filter: { readonly query: string } & ListScreen,
+): PagedHold<AgentPickRow> {
+	const screen = useView(filter);
+	const hold = useHeld(AgentsPicker, { workspace, screen }, LIST);
+	const search = hold.kind === "ready" ? hold.held.plain.search : undefined;
+	const connected = useRegistry(PageConnection) === "connected";
+	const [refused, setRefused] = useState<{ readonly search: unknown; readonly error: unknown } | undefined>();
+	const errorText = useErrorText();
+	const { query } = filter;
+	useEffect(() => {
+		if (search === undefined || !connected) return;
+		// Never cancelled: the input set last wins (the source reads the writable's value), whatever the page does.
+		search({ query }, BACKGROUND_CONTEXT).then(
+			() => setRefused(undefined),
+			(error: unknown) => setRefused({ search, error }),
+		);
+	}, [search, connected, query]);
+	const paged = usePagedHold<AgentPickRow>(hold);
+	return refused !== undefined && refused.search === search ? failedOf(refused, errorText) : paged;
 }
 
 /**
@@ -231,41 +310,30 @@ export function useSelection<K extends SelectionRowKey>(
 }
 
 /**
- * Where one target sits, by id (`Locate`): `thing`, `person` or `group` (at most one) as seen from `workspace`, or the
- * workspace itself; under `under` when it is given. Loading, or the answer: one `denied` for every case no list would
- * show. No target: nothing held, loading (for a component that locates only some of what it shows).
+ * Where `target` sits, by its ids (`Locate`): a thing, a person or a group as seen from its workspace, or the workspace
+ * itself; the path rows from Pi down to its workspace and its row. In a hold's words: loading, unavailable (one answer,
+ * naming nothing, for every case no list would show), failed (the hold refused, its words), or where it sits. No
+ * target: nothing held, loading (for a component that locates only some of what it shows).
  */
-export function useLocate(
-	target:
-		| {
-				readonly workspace: WorkspaceId;
-				readonly thing?: ThingId;
-				readonly person?: PersonId;
-				readonly group?: GroupId;
-				readonly under?: WorkspaceId;
-		  }
-		| undefined,
-): { readonly kind: "loading" } | LocateAnswer {
-	const params =
-		target === undefined
-			? undefined
-			: {
-					workspace: target.workspace,
-					thing: target.thing ?? NOT_ASKED.thing,
-					person: target.person ?? NOT_ASKED.person,
-					group: target.group ?? NOT_ASKED.group,
-					under: target.under ?? NOT_ASKED.under,
-				};
-	const hold = useHeld(Locate, params, LOCATED);
-	switch (hold.kind) {
-		case "loading":
-			return LOADING;
-		// A refusal of the hold (reported) is no answer either: as denied.
-		case "unavailable":
-		case "failed":
-			return DENIED;
-		case "ready":
-			return hold.held.data.located;
+export function useLocate(target: Target | undefined): NotReady | Extract<LocateAnswer, { readonly kind: "ready" }> {
+	const hold = useHeld(Locate, target === undefined ? undefined : locateParams(target), LOCATED);
+	if (hold.kind !== "ready") return hold;
+	const { located } = hold.held.data;
+	// `Locate`'s one denial for every case no list would show: unavailable, naming nothing.
+	return located.kind === "denied" ? UNAVAILABLE : located;
+}
+
+/** What `Locate` is asked for `target`: its workspace and its own id, nothing else named. */
+function locateParams(target: Target): ParamsOf<typeof Locate> {
+	switch (target.kind) {
+		case "workspace":
+			return { ...NOT_ASKED, workspace: target.workspace };
+		case "thing":
+			return { ...NOT_ASKED, workspace: target.workspace, thing: target.thing };
+		case "person":
+			return { ...NOT_ASKED, workspace: target.workspace, person: target.person };
+		case "group":
+			return { ...NOT_ASKED, workspace: target.workspace, group: target.group };
 	}
 }
 
@@ -282,31 +350,35 @@ export type TargetNamesAnswer = {
 /**
  * The workspaces of `asked.workspaces` and the things of `asked.things` the caller may hold, by id (`TargetNames`):
  * each workspace's kind, name and whether they are present there (else inert: named, never opened); each thing's place,
- * kind and name. Live and whole. The ids are held in chunks of up to `TARGET_NAMES_CHUNK`, one object each
- * (`target-chunks.ts`): an id keeps its chunk until it leaves, new ids fill free room first, order means nothing, the
- * count stays near `ceil(n / 50)`; the chunks a commit showed are React state of this page's host (an abandoned render
- * leaves nothing, another host starts from none). A chunk whose ids change is a new object, and its old one is kept
- * until the new one has settled (make-before-break): its ids keep their names meanwhile, from a live hold. A caller may
- * pass a new array each render; the same ids, one by one, change nothing. The same answer while it shows the same (each
- * id's row object, `loading`), a release included.
+ * kind and name, or, for a thing the caller isn't let in on at home, `asked.at` where they are let in on it (a session
+ * a guest's things come down to; changing `at` asks the things again). Live and whole. The ids are held in chunks of up
+ * to `TARGET_NAMES_CHUNK`, one object each (`target-chunks.ts`): an id keeps its chunk until it leaves, new ids fill
+ * free room first, order means nothing, the count stays near `ceil(n / 50)`; the chunks a commit showed are React state
+ * of this page's host (an abandoned render leaves nothing, another host starts from none). A chunk whose ids change is
+ * a new object, and its old one is kept until the new one has settled (make-before-break): its ids keep their names
+ * meanwhile, from a live hold. A caller may pass a new array each render; the same ids, one by one, change nothing. The
+ * same answer while it shows the same (each id's row object, `loading`), a release included.
  */
 export function useTargetNames(asked: {
 	readonly workspaces?: readonly WorkspaceId[];
 	readonly things?: readonly ThingId[];
+	readonly at?: WorkspaceId;
 }): TargetNamesAnswer {
 	const host = useHost();
 	const workspaceIds = asked.workspaces ?? NO_IDS;
 	const thingIds = asked.things ?? NO_IDS;
+	const at = asked.at ?? NO_WORKSPACE;
+	const thingsSide = useMemo(() => thingsAt(at), [at]);
 	// The chunks this page committed are state; each render derives the chunks of the ids asked now from them (a pure
-	// step, `nextChunks`), and a commit stores what it showed. A render React abandons stores nothing, so no hold is ever
-	// taken for its ids. Another host starts from none: its params are never another host's.
+	// step, `nextChunks`), and a commit stores what it showed. A render React abandons stores nothing, so no hold is
+	// ever taken for its ids. Another host starts from none: its params are never another host's.
 	const [committed, commit] = useState<Sides | undefined>(undefined);
 	const sides = sidesFor(host, workspaceIds, thingIds, committed);
 	useEffect(() => {
 		if (sides !== committed) commit(sides);
 	}, [sides, committed]);
 	const workspaceHolds = useChunkHolds(sides.workspaces, WORKSPACES);
-	const thingHolds = useChunkHolds(sides.things, THINGS);
+	const thingHolds = useChunkHolds(sides.things, thingsSide);
 	// Once a replacement has settled, the object it replaced goes: its key leaves the holds, and `useHeldEach` gives
 	// back only that one.
 	useEffect(() => {
@@ -378,35 +450,45 @@ function sameRows<K, R>(a: ReadonlyMap<K, R>, b: ReadonlyMap<K, R>): boolean {
 	return true;
 }
 
-/** A side of `TargetNames`: how its chunks' params are made, and what its holds read. */
-type Side = {
+/** What one side of `TargetNames` reads: its workspaces' names, or its things'. */
+type SideRead = readonly ["workspaces"] | readonly ["things"];
+
+/** A side of `TargetNames`: how its chunks' params are made, and what its holds read (`S`). */
+type Side<S extends SideRead> = {
 	readonly params: (text: string) => ParamsOf<typeof TargetNames>;
-	readonly read: readonly ["workspaces"] | readonly ["things"];
+	readonly read: S;
 };
 
-const WORKSPACES: Side = { params: (text) => ({ workspaces: text, things: "" }), read: ["workspaces"] };
-const THINGS: Side = { params: (text) => ({ workspaces: "", things: text }), read: ["things"] };
+const WORKSPACES: Side<readonly ["workspaces"]> = {
+	params: (text) => ({ workspaces: text, things: "", at: NO_WORKSPACE }),
+	read: ["workspaces"],
+};
 
-/** A `TargetNames` chunk's hold, as `useTargetNames` reads it. */
-type NamesHold = Hold<typeof TargetNames, readonly ["workspaces"] | readonly ["things"]>;
+/** The things side asked with `at` (`NO_WORKSPACE`: none). */
+function thingsAt(at: WorkspaceId): Side<readonly ["things"]> {
+	return { params: (text) => ({ workspaces: "", things: text, at }), read: ["things"] };
+}
 
-/** What a ready chunk's hold has (of the side it reads). */
-type NamesData = Extract<NamesHold, { readonly kind: "ready" }>["held"]["data"];
+/** A `TargetNames` chunk's hold of side `S`, as `useTargetNames` reads it. */
+type NamesHold<S extends SideRead> = Hold<typeof TargetNames, S>;
+
+/** What a ready chunk's hold of side `S` has. */
+type NamesData<S extends SideRead> = Extract<NamesHold<S>, { readonly kind: "ready" }>["held"]["data"];
 
 /** No ids asked. */
 const NO_IDS: readonly never[] = [];
 
 /** The holds of one side's chunks, current and retiring, by their text. */
-function useChunkHolds(chunks: Chunks, side: Side): ReadonlyMap<string, NamesHold> {
+function useChunkHolds<S extends SideRead>(chunks: Chunks, side: Side<S>): ReadonlyMap<string, NamesHold<S>> {
 	const { current, retiringTexts } = chunks;
 	const texts = useMemo(() => [...current, ...retiringTexts], [current, retiringTexts]);
 	const params = useMemo(() => texts.map(side.params), [texts, side]);
-	const holds: readonly NamesHold[] = useHeldEach(TargetNames, params, side.read);
+	const holds: readonly NamesHold<S>[] = useHeldEach(TargetNames, params, side.read);
 	return useMemo(() => new Map(texts.map((text, at) => [text, holds[at]!])), [texts, holds]);
 }
 
 /** Where a chunk's hold stands, as the chunks read it (none yet: loading). */
-function stateOf(hold: NamesHold | undefined): ChunkState {
+function stateOf<S extends SideRead>(hold: NamesHold<S> | undefined): ChunkState {
 	if (hold === undefined || hold.kind === "loading") return "loading";
 	return hold.kind === "ready" ? "ready" : "settled";
 }
@@ -421,10 +503,10 @@ const rowThing = (row: TargetThing): ThingId => row.thing;
  * One side's rows by id, and whether one of its chunks still loads: each id's row from its chunk's object once that
  * answered (none: not the caller's to see), else from a retiring object that held it and is ready (make-before-break).
  */
-function shown<K extends string, R>(
+function shown<K extends string, R, S extends SideRead>(
 	chunks: Chunks,
-	byText: ReadonlyMap<string, NamesHold>,
-	rowsOf: (data: NamesData) => readonly R[],
+	byText: ReadonlyMap<string, NamesHold<S>>,
+	rowsOf: (data: NamesData<S>) => readonly R[],
 	idOf: (row: R) => K,
 ): { readonly loading: boolean; readonly rows: ReadonlyMap<K, R> } {
 	const rows = new Map<K, R>();
@@ -453,10 +535,6 @@ export function useView({ screen }: ListScreen): string {
 	return screen ?? entry;
 }
 
-const LOADING = { kind: "loading" } as const;
-
-const DENIED = { kind: "denied" } as const;
-
 /** Every list object's hold reads its rows: the first answer carries them (one round trip, not hold then follow). */
 const LIST = ["list"] as const;
 
@@ -479,19 +557,11 @@ type WholeContract =
 function useWhole<R, C extends WholeContract = WholeContract>(Type: C, params: ParamsOf<C>): WholeHold<R> {
 	// Every whole list object has its `list` (`lists.ts`), which TypeScript can't see of the union's generic member.
 	const hold = useHeld(Type, params, LIST as unknown as Read<C>);
-	switch (hold.kind) {
-		case "loading":
-			return LOADING;
-		case "unavailable":
-			return DENIED;
-		case "failed":
-			return failedOf(hold);
-		case "ready":
-			// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
-			return wholeOf(
-				(hold.held.data as { readonly list: { readonly rows: readonly unknown[] } }).list,
-			) as WholeHold<R>;
-	}
+	if (hold.kind !== "ready") return hold;
+	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which. Through
+	// `unknown`: a generic `C`'s `Read<C>` maps to no member TypeScript knows (`ReadData` distributes over it).
+	const data = hold.held.data as unknown as { readonly list: { readonly rows: readonly unknown[] } };
+	return wholeOf(data.list) as WholeHold<R>;
 }
 
 /** A list object's read set, as code over any list object takes it. */
@@ -505,9 +575,12 @@ const wholeOf = answerCache(
 	}),
 );
 
-/** A refusal (a hold's, a `more`'s) as a list answers it: one answer per refusal. */
+/** A refused call (a `more`, an agents page) as a list answers it, in the reader's words: one answer per refusal and language. */
 const failedOf = answerCache(
-	(refusal: { readonly error: unknown }) => ({ kind: "failed", error: refusal.error }) as const,
+	(refusal: { readonly error: unknown }, errorText: (error: unknown) => string): NotReady => ({
+		kind: "failed",
+		error: errorText(refusal.error),
+	}),
 );
 
 /** A paged list's value as its hold's `list` member tells it. */
@@ -521,23 +594,26 @@ type PagedValue = { readonly rows: readonly unknown[]; readonly moreAfter: boole
  * `failed` until the list tells its next value.
  */
 function usePagedHold<R>(
-	hold: Hold<typeof ArchivedList, ReadList> | Hold<typeof SelectionList, ReadList>,
+	hold:
+		| Hold<typeof ArchivedList, ReadList>
+		| Hold<typeof SelectionList, ReadList>
+		| Hold<typeof AgentsPicker, ReadList>,
 ): PagedHold<R> {
 	const held = hold.kind === "ready" ? hold.held : undefined;
-	// Both paged list objects have a plain `more` and their `list` (`lists.ts`).
+	// Every paged list object has a plain `more` and its `list` (`lists.ts`).
 	const more = held?.plain.more as ((context: Context) => Promise<null>) | undefined;
 	const list = held?.data.list as PagedValue | undefined;
 	const empty = list !== undefined && list.rows.length === 0 && list.moreAfter;
 	const [refused, setRefused] = useState<{ readonly list: PagedValue; readonly error: unknown } | undefined>();
+	const errorText = useErrorText();
 	useEffect(() => {
 		if (more === undefined || list === undefined || !empty) return;
 		// Never cancelled: a page asked is the list's next whatever the page does meanwhile; its value is told.
 		more(BACKGROUND_CONTEXT).catch((error: unknown) => setRefused({ list, error }));
 	}, [more, list, empty]);
-	if (hold.kind === "failed") return failedOf(hold);
-	if (hold.kind === "unavailable") return DENIED;
+	if (hold.kind !== "ready") return hold;
 	if (more === undefined || list === undefined) return LOADING;
-	if (refused?.list === list) return failedOf(refused);
+	if (refused?.list === list) return failedOf(refused, errorText);
 	if (empty) return LOADING;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
 	return pagedOf(list, more) as PagedHold<R>;
@@ -552,67 +628,3 @@ const pagedOf = answerCache(
 		more,
 	}),
 );
-
-/**
- * The agents' pages read so far for one query, by the picker reference whose `agents` read them: their rows (each key
- * once) and where the next page reads on.
- */
-type AgentPages = {
-	readonly agents: AgentsOf;
-	readonly query: string;
-	readonly rows: readonly PickerRow[];
-	readonly next: AgentsAfter | null;
-};
-
-/** The picker's `agents`, as a hold's `plain` has it. */
-type AgentsOf = Reference<typeof AgentsPicker>["agents"];
-
-/**
- * The agents the picker offers for `query`, a page at a time through the held object's `agents`: its first page at
- * each query and each time the hold's connection is current again (a reconnect, a rebind), the next at `more`, rows
- * appended with a repeated key dropped (a session moved across the cursor between pages). The rows of the last query
- * stay shown until the new query's first page is in; those of another picker (another workspace) never show.
- */
-function useAgentPages(hold: Hold<typeof AgentsPicker>, query: string): PagedHold<PickerRow> {
-	const agents = hold.kind === "ready" ? hold.held.plain.agents : undefined;
-	const current = hold.kind === "ready" && hold.connection === "current";
-	const [pages, setPages] = useState<AgentPages | undefined>(undefined);
-	useEffect(() => {
-		if (agents === undefined || !current) return;
-		const abort = new AbortController();
-		agents({ query }, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
-			(page) => {
-				if (!abort.signal.aborted) setPages({ agents, query, rows: page.rows, next: page.next });
-			},
-			(error: unknown) => {
-				if (!abort.signal.aborted) reportError("things: the agents' page failed", error, BACKGROUND_CONTEXT);
-			},
-		);
-		return () => abort.abort();
-	}, [agents, current, query]);
-	const ready = useMemo((): PagedHold<PickerRow> | undefined => {
-		if (agents === undefined || pages?.agents !== agents) return undefined;
-		return {
-			kind: "ready",
-			rows: pages.rows,
-			moreAfter: pages.next !== null,
-			more: async (ctx) => {
-				if (pages.next === null) return null;
-				const page = await agents({ query: pages.query, after: pages.next }, ctx);
-				setPages((now) =>
-					now === pages ? { ...pages, rows: appended(pages.rows, page.rows), next: page.next } : now,
-				);
-				return null;
-			},
-		};
-	}, [agents, pages]);
-	if (hold.kind === "failed") return failedOf(hold);
-	if (hold.kind === "unavailable") return DENIED;
-	return ready ?? LOADING;
-}
-
-/** `rows` with `more` after them, a key already shown dropped. */
-function appended(rows: readonly PickerRow[], more: readonly PickerRow[]): PickerRow[] {
-	const shown = new Set(rows.map(({ partyKey }) => partyKey));
-	return [...rows, ...more.filter(({ partyKey }) => !shown.has(partyKey))];
-}

@@ -1,16 +1,19 @@
 // Measures what the window's native controls cover and turns it into the page's safe areas (SafeAreas.swift).
 //
 // The controls are the system's own: the window buttons in the title bar, which the page fills (a full-size content
-// view with a transparent title bar). The system lays them out and animates them (full screen, the menu bar sliding in
-// over a full-screen window, the window buttons fading in and out there), so the tracker never computes positions: it
-// reads the frames AppKit ended up with, in screen coordinates, because in full screen the title bar lives in a window
-// of its own that moves down with the menu bar, and how opaque the buttons are drawn this frame, so the page's top bar
-// makes room for them as they fade in and takes it back as they fade out (`SafeAreas.measured`).
+// view with a transparent title bar), and the Pi switcher beside them (PiSwitcher.swift: `NSWindow.piSwitcher`).
+// The title bar's layout places them (TitleBarLayout.swift), and the system lays them out and animates them too (full
+// screen, the menu bar sliding in over a full-screen window, the window buttons fading in and out there), so the
+// tracker never computes positions: it reads the frames they ended up with, in screen coordinates, because in full
+// screen the title bar lives in a window of its own that moves down with the menu bar, and how opaque the buttons are
+// drawn this frame, so the page's top bar makes room for them as they fade in and takes it back as they fade out
+// (`SafeAreas.measured`).
 //
-// Timing: a resize (also of the content's layout) and full-screen transitions arrive as notifications, the Debug
-// menu's mode as a defaults change. Nothing announces the menu bar sliding in over a full-screen window, nor the end of
-// a fade, so while in full screen (or on the way), and while the window buttons fade, a display link reads the frames
-// on every frame and the page follows the system's own animation. A change is reported once.
+// Timing: a resize (also of the content's layout), full-screen transitions and each layout of the title bar arrive as
+// notifications, the Debug menu's mode as a defaults change, the switcher's own frame (its width follows the Pi's name)
+// as its view's frame changes. Nothing announces the menu bar sliding in over a full-screen window, nor the end of a
+// fade, so while in full screen (or on the way), and while the window buttons fade, a display link reads the frames on
+// every frame and the page follows the system's own animation. A change is reported once.
 
 import AppKit
 import QuartzCore
@@ -22,6 +25,10 @@ final class ChromeTracker: NSObject {
 	private var displayLink: CADisplayLink?
 	private var transitioning = false
 	private let background = FullScreenBackground()
+	/// The switcher's view whose frame changes are followed.
+	private weak var switcher: NSView?
+	/// Its frame's changes, followed: replaced with each new switcher view.
+	private var switcherFrame: Observers<ChromeTracker>?
 	/// The safe areas reported last.
 	private(set) var current: SafeAreas?
 
@@ -42,6 +49,8 @@ final class ChromeTracker: NSObject {
 		observers.observe(UserDefaults.didChangeNotification, object: nil) { $0.update() }
 		// The title bar's height changes without a resize (a toolbar added, full screen).
 		observers.observe(\.contentLayoutRect, of: window) { $0.update() }
+		// The window buttons and the switcher placed anew.
+		observers.observe(.titleBarLaidOut, object: window) { $0.update() }
 		update()
 	}
 
@@ -51,6 +60,8 @@ final class ChromeTracker: NSObject {
 	/// its first measurement is a change, also at the same size.
 	func detach() {
 		observers.removeAll()
+		switcher = nil
+		switcherFrame = nil
 		transitioning = false
 		followFrames(false)
 		window = nil
@@ -93,15 +104,29 @@ final class ChromeTracker: NSObject {
 		// The bar the buttons sit in: their container, the title bar view.
 		let bar = local(buttonViews.first?.superview, in: window, content: content)
 		let shown = buttonViews.first?.drawnOpacity ?? 0
+		// The one followed while it is in a window, else the title bar's (a look through its views, not each frame).
+		let switcherView = switcher?.window != nil ? switcher : window.piSwitcher
+		if let switcherView, switcherView !== switcher { follow(switcherView) }
 		// A fade under way is followed to its end, also after the last event, which may come mid-fade (opus, review
 		// round 6).
 		followFrames(transitioning || fullScreen || buttonViews.first?.isFading == true)
 		let measured = SafeAreas.measured(
-			viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons, shown: shown)
+			viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons, shown: shown,
+			switcher: local(switcherView, in: window, content: content),
+			leading: window.windowTitlebarLayoutDirection == .rightToLeft ? .right : .left)
 		let areas = fullScreen && mode == .opaque ? measured.underOpaqueBar(width: content.bounds.width) : measured
 		guard areas != current else { return }
 		current = areas
 		onChange?(areas)
+	}
+
+	/// Follows the frame of the switcher's `view`: the first one and each new one, instead of the one before.
+	private func follow(_ view: NSView) {
+		switcher = view
+		view.postsFrameChangedNotifications = true
+		let frame = Observers(self)
+		frame.observe(NSView.frameDidChangeNotification, object: view) { $0.update() }
+		switcherFrame = frame
 	}
 
 	/// The frame of `view` in the content view's top-left coordinates, while it is shown (more than 1% opaque on

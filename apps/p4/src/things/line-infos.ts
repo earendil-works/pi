@@ -1,10 +1,7 @@
-// The workspaces' lines as `Workspace` shows them (target §8), followed per workspace by the holds of it, in two parts
-// over the same cached line: `info`'s (a line's name, kind, parent, Opens with and its two defaults) and `activity`'s
-// (its row's facts: when last touched, what it asks of its viewers, its summary in its kind's summary in use). Each
-// part tells its followers only a change of what it shows: a turn's facts tell no follower of `info`, a rename no
-// follower of `activity`. Read from the World's line cache: a commit changing a held line tells its holders in that
-// commit (one keyed lookup per changed line and part), and a kind whose summary in use changed tells the followers of
-// its workspaces' activity; a line nobody holds costs nothing.
+// The workspaces' lines as `Workspace` shows them (target §8), in two parts (`info`, `activity`) over one cached line.
+// Each part tells its followers only a change of what it shows: a turn's facts tell no follower of `info`, a rename no
+// follower of `activity`. A commit tells a held line's holders with one keyed lookup per changed line and part; a line
+// nobody holds costs nothing.
 
 import {
 	bool,

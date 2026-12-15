@@ -1,29 +1,14 @@
-// The sign-in form (its token is `SignInForm` from `/v1/web/auth`): one flow's sign-in on the person's own page, over
-// `CredentialSignIn`, as rows. It picks the method (one choice row per method the form offers, the chosen one checked)
-// and starts nothing until the person presses Sign in (a button, or a row among rows). The press starts the person's
-// attempt over the page's link (one for no thing through `CredentialSignIn`, one for a thing through the thing; the
-// server reads the page's origin from Chord's admission of the link, so a browser sign-in comes back to Pi itself) and,
-// for a browser method, opens the provider's page in a new tab (`provider-tab.ts`). The flow's choice of way (pi-ai's
-// "browser or a code") is answered by the start's way (`SignInWay`, on the server as the flow asks it, so no page
-// answers it however many show the attempt): by its default (the press), by an option ("Doesn't work?"'s other way,
-// `doesnt-work.tsx`; Try again after a failure the same way may survive, an old or wrong paste or time running out,
-// repeating the way the attempt was answered, its `chose`), or asked of the person (Try again after any other failure,
-// and Sign in another way). Where this browser comes back to the flow's address
-// (`browser-return.ts`: Pi's page on a loopback origin for a loopback-only flow, or the address on the page's own
-// origin), the return finishes it and "Doesn't work?" also takes the address the browser ended on; where it can't (a
-// phone or another computer sent to its own `localhost`), pasting that address is a numbered step of its own from the
-// start. Whatever is pasted for an address (the address, its query, `code#state`, a bare code) goes to the flow as that
-// address. The steps (`attempt-steps.tsx`) show what the flow sends, its texts as the server said them (`Said`);
-// Cancel ends a running attempt. It resumes the person's running attempt of this flow and thing by a method it offers
-// (after a reload or on another device; one by another method its press replaces), and hands the finished attempt's id
-// on. Leaving the form while the attempt runs cancels it. The credential is never in the page.
+// The sign-in form (`SignInForm` from `/v1/web/auth`): one flow's sign-in on the person's own page, as rows.
+// It starts nothing until the person presses Sign in. The server reads the page's origin from Chord's admission of the
+// link, so a browser sign-in comes back to Pi itself. The flow's choice of way is answered on the server by the start's
+// way (`SignInWay`), so no page answers it however many show the attempt. Leaving the form while the attempt runs
+// cancels it. The credential is never in the page.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
-	ChoiceList,
 	ChoiceRow,
 	ErrorLine,
 	NotAvailable,
@@ -187,7 +172,7 @@ export function SignInFormView({
 	return (
 		<div className={styles.form} data-providers-sign-in={flow}>
 			{methods.length > 1 && chosen !== undefined ? (
-				<ChoiceList>
+				<RowList>
 					{methods.map(({ method: id, label: name }) => (
 						<ChoiceRow
 							current={id === chosen}
@@ -203,7 +188,7 @@ export function SignInFormView({
 							}}
 						/>
 					))}
-				</ChoiceList>
+				</RowList>
 			) : null}
 			{shown === undefined || chosen === undefined ? null : (
 				<AttemptSteps

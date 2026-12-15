@@ -1,12 +1,8 @@
-// The MCP server kind on the server (`thingServer`): its object over the store (how it is reached, under Edit) and its
-// connection (`McpConnection`, shared by every holder: status and tools under Read, input schemas and `call` under
-// Use, `reconnect` under Edit), and its hooks. A make and `setTransport` store the transport: an address that parses;
-// a stdio one runs a program on This device, so a person must pass the machine rule there, in the place they make or
-// change it, as the session they start would (`checkMachine`): Use of This device (server code may), and its folder is
-// placed there (`placedLocation`: This device's spelling is what is stored; a missing folder refuses). `signIn` adopts the
-// caller's finished sign-in of the MCP server flow (`sign-in-flow.ts`) that `startSignIn` started for this server, and
-// keeps it (`McpSignIns`, the store's one writer, with Secrets); `signOut` drops it. `deleted` drops the stored data
-// (Secrets drops the thing's secrets); the connection ends with its last holder.
+// The MCP server kind on the server (`thingServer`): its object over the store, its connection and its hooks.
+// A stdio transport runs a program on This device, so making or changing one passes the machine rule there, as the
+// session it starts would (`checkMachine`): Use of This device (server code may), and its folder placed there (This
+// device's spelling is stored; a missing folder refuses). `signIn` adopts only the caller's finished sign-in that
+// `startSignIn` started for this server. The connection is shared by every holder and ends with its last holder.
 
 import {
 	type Caller,

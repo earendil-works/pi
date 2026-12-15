@@ -31,6 +31,13 @@ export type ConversationTranscriptOptions = {
 type Gap = Extract<TranscriptItem, { kind: "gap" }>;
 type EntryItem = Extract<TranscriptItem, { kind: "entry" }>;
 
+/**
+ * A gap as the transcript keeps it: entries may be missing at IDs in (`item.after`, `last`]; the IDs after `last` and
+ * before `item.upTo` hold none (a window's `before` showed it). `item` is what `items` shows. `last` drops in place
+ * when a window shows that fewer IDs may be missing while the item stays.
+ */
+type Missing = { readonly item: Gap; last: number };
+
 const EARLIER: TranscriptItem = Object.freeze({ kind: "earlier" });
 
 /**
@@ -40,12 +47,15 @@ const EARLIER: TranscriptItem = Object.freeze({ kind: "earlier" });
  * so the transcript only grows; a window that dropped its oldest entries keeps them here.
  *
  * A window whose `before` lies past the newest entry the client has does not continue it, after a stall, an overflow,
- * or a reconnect: the entries in between become a gap. Nothing counts entries or computes ranges from entry IDs, which
- * have holes; only exclusive bounds are turned into the inclusive bounds of `EntryQuery`. After a drop, a new watch
- * with `resume` as its window continues the transcript.
+ * or a reconnect: the entries in between become a gap, one per run of missing entries. An empty window only says that
+ * entries reach its `before`: one past `newest` opens or widens the gap up to it, any other changes nothing (it may be
+ * an older value). Nothing counts entries or computes ranges from entry IDs, which have holes; only exclusive bounds
+ * are turned into the inclusive bounds of `EntryQuery`. After a drop, a new watch with `resume` as its window continues
+ * the transcript.
  *
  * A merge costs O(items) and never re-sorts or re-fetches; a merge, `loadEarlier()`, or `fillGap()` that adds nothing
- * returns the previous `items` array. Concurrent calls of `loadEarlier()`, or of `fillGap()` for the same gap, share one
+ * returns the previous `items` array, and an item that stays (an entry, the `earlier` marker, a gap whose bounds stay)
+ * keeps its object. Concurrent calls of `loadEarlier()`, or of `fillGap()` resolving to the same gap start, share one
  * load, so a placeholder that stays visible does not fetch twice.
  */
 export class ConversationTranscript {
@@ -54,8 +64,8 @@ export class ConversationTranscript {
 	/** Every entry held, in ID order, as items. */
 	#entries: EntryItem[] = [];
 	readonly #ids = new Set<EntryId>();
-	/** Gaps in ID order; each is an immutable item, replaced when it shrinks. */
-	#gaps: Gap[] = [];
+	/** Gaps in ID order, a held entry between each two; a gap's item is replaced only when its bounds change. */
+	#gaps: Missing[] = [];
 	/** Whether anything was merged yet. */
 	#started = false;
 	/** Exclusive lower bound of the known range: entries at or below it are not loaded; `-Infinity` at the start. */
@@ -66,7 +76,8 @@ export class ConversationTranscript {
 	#last: ConversationView | undefined;
 	#view: TranscriptView | undefined;
 	#earlier: Promise<TranscriptView> | undefined;
-	readonly #filling = new Map<string, Promise<TranscriptView>>();
+	/** The loads of gaps under way, by the ID the gap starts after. */
+	readonly #filling = new Map<number, Promise<TranscriptView>>();
 
 	constructor(load: EntryLoader, options?: ConversationTranscriptOptions) {
 		const pageSize = options?.pageSize ?? 50;
@@ -100,8 +111,10 @@ export class ConversationTranscript {
 	merge(view: ConversationView): TranscriptView {
 		this.#last = view;
 		const { entries, before } = view;
-		const hi = entries.at(-1)?.id ?? before ?? Number.NEGATIVE_INFINITY;
-		this.#cover(before ?? Number.NEGATIVE_INFINITY, hi, entries);
+		const lo = before ?? Number.NEGATIVE_INFINITY;
+		// An empty window only says that entries reach its `before`, as of its value: past `newest` that is news (a gap up
+		// to it); otherwise it may be an older value, after which entries came, so it tells nothing.
+		if (entries.length > 0 || !this.#started || lo > this.#tail) this.#cover(lo, entries.at(-1)?.id ?? lo, entries);
 		return this.#result();
 	}
 
@@ -136,68 +149,76 @@ export class ConversationTranscript {
 	 * missing. A gap that has shrunk since loads the gap it became; one that is no longer there returns the current view.
 	 */
 	fillGap(gap: Gap, context: Context): Promise<TranscriptView> {
+		// The gap itself, else the one whose missing IDs meet those the stale descriptor's query would ask for.
 		const current =
-			this.#gaps.find((each) => each.after === gap.after && each.upTo === gap.upTo) ??
-			this.#gaps.find((each) => each.after < gap.upTo && gap.after < each.upTo);
+			this.#gaps.find((each) => each.item === gap) ??
+			this.#gaps.find((each) => Math.max(each.item.after, gap.after) + 1 <= Math.min(each.last, gap.upTo - 1));
 		if (current === undefined) {
 			const last = this.#last;
 			if (last === undefined) return Promise.reject(new Error("ConversationTranscript: merge a view first"));
 			return Promise.resolve(this.#result());
 		}
-		// Keyed by the gap the call resolved to, so a stale descriptor and the current one share the load.
-		const key = `${current.after}:${current.upTo}`;
-		const running = this.#filling.get(key);
+		const after = current.item.after;
+		const last = current.last;
+		// A load from the same start serves this gap, also once a window shrank or widened it: its page is the gap's first
+		// either way, and what a widened gap misses past it stays a gap to load next.
+		const running = this.#filling.get(after);
 		if (running !== undefined) return running;
-		const filling = Promise.resolve().then(async () => {
+		const loading = Promise.resolve().then(async () => {
 			const query = {
-				minEntryId: idFromNumber<EntryId>(current.after + 1),
-				maxEntryId: idFromNumber<EntryId>(current.upTo - 1),
+				minEntryId: idFromNumber<EntryId>(after + 1),
+				maxEntryId: idFromNumber<EntryId>(last),
 				order: "ascending",
 			} as const;
 			const page = await this.#load(query, this.#pageSize, context);
 			const newest = page.items.at(-1);
 			// No next page, or an empty one: nothing else is missing.
-			if (page.next === undefined || newest === undefined) this.#cover(current.after, current.upTo - 1, page.items);
-			else this.#cover(current.after, newest.id, page.items);
+			if (page.next === undefined || newest === undefined) this.#cover(after, last, page.items);
+			else this.#cover(after, newest.id, page.items);
 			return this.#result();
 		});
-		this.#filling.set(key, filling);
+		this.#filling.set(after, loading);
 		const settled = (): void => {
-			if (this.#filling.get(key) === filling) this.#filling.delete(key);
+			if (this.#filling.get(after) === loading) this.#filling.delete(after);
 		};
-		filling.then(settled, settled);
-		return filling;
+		loading.then(settled, settled);
+		return loading;
 	}
 
 	/**
 	 * Record that every entry with an ID in (`lo`, `hi`] is known, `added` being those entries in ID order: hold the new
-	 * ones, shrink the gaps they fill, extend the known range, and open a gap where the range does not continue it.
+	 * ones, shrink the gaps they fill, extend the known range, and open a gap where the range does not continue it (up to
+	 * `lo`, a window's `before`, which is an entry the client lacks).
 	 */
 	#cover(lo: number, hi: number, added: readonly EntryRecord[]): void {
 		const fresh = added.filter((entry) => !this.#ids.has(entry.id));
 		for (const entry of fresh) this.#ids.add(entry.id);
 		const held = this.#entries;
-		// New entries past every held one: the items grow at their end.
-		const appended = fresh.length === 0 || held.length === 0 || fresh[0]!.id > held.at(-1)!.entry.id;
+		const pastHeld = fresh.length === 0 || held.length === 0 || fresh[0]!.id > held.at(-1)!.entry.id;
 		const items = fresh.map((entry): EntryItem => ({ kind: "entry", entry }));
-		if (items.length > 0) this.#entries = appended ? held.concat(items) : mergeById(held, items);
+		if (items.length > 0) this.#entries = pastHeld ? held.concat(items) : mergeById(held, items);
 		let rebuild = false;
 		if (!this.#started || (held.length === 0 && this.#gaps.length === 0 && lo >= this.#tail)) {
-			// The first range, or one after an empty transcript: it is all the client knows.
-			rebuild = !this.#started || lo !== this.#low;
+			// The first range, or one after an empty transcript: it is all the client knows. It rebuilds the items only when
+			// the `earlier` marker comes or goes; new entries are appended.
+			rebuild = !this.#started || (lo === Number.NEGATIVE_INFINITY) !== (this.#low === Number.NEGATIVE_INFINITY);
 			this.#started = true;
 			this.#low = lo;
 			this.#tail = Math.max(this.#tail, hi);
 		} else if (lo > this.#tail) {
-			// Past the newest known ID: what lies between is missing.
+			// Past the newest known ID: entries up to `lo` are missing. A gap ending at the newest known ID (an empty
+			// window's `before`, no entry held after it) widens: one run of missing entries, one gap.
+			const trailing = this.#gaps.at(-1);
 			const upTo = added[0]?.id ?? lo + 1;
-			this.#gaps = [...this.#gaps, gapOf(this.#tail, upTo)];
+			this.#gaps =
+				trailing?.last === this.#tail
+					? [...this.#gaps.slice(0, -1), missing(trailing.item.after, lo, upTo)]
+					: [...this.#gaps, missing(this.#tail, lo, upTo)];
 			this.#tail = hi;
 			rebuild = true;
-		} else if (hi !== Number.NEGATIVE_INFINITY && hi < this.#low) {
-			// Below the oldest known ID: what lies between is missing.
-			const upTo = held.find((item) => item.entry.id > hi)?.entry.id ?? this.#low + 1;
-			this.#gaps = [gapOf(hi, upTo), ...this.#gaps];
+		} else if (hi < this.#low) {
+			// Below the oldest known ID: entries up to it are missing.
+			this.#gaps = [missing(hi, this.#low, held[0]?.entry.id ?? this.#low + 1), ...this.#gaps];
 			this.#low = lo;
 			rebuild = true;
 		} else {
@@ -207,32 +228,46 @@ export class ConversationTranscript {
 				rebuild = true;
 			}
 			if (lo < this.#low) {
+				// A lower start changes the items only at the transcript's start, where the `earlier` marker goes; new
+				// entries are merged in below.
+				if (lo === Number.NEGATIVE_INFINITY) rebuild = true;
 				this.#low = lo;
-				rebuild = true;
 			}
 			if (hi > this.#tail) this.#tail = hi;
 		}
-		if (rebuild || !appended) this.#items = this.#build();
+		// New entries past every held one lie past every gap, or fill one, which changes the gaps: the items grow at their
+		// end.
+		if (rebuild || !pastHeld) this.#items = this.#build();
 		else if (items.length > 0) this.#items = this.#items.concat(items);
 	}
 
-	/** The gaps without (`lo`, `hi`]; the same array when none changes, as when the range is empty. */
-	#subtract(lo: number, hi: number): Gap[] {
+	/**
+	 * The gaps without (`lo`, `hi`]; a gap whose item stays keeps it, and the array stays the same when no item changes,
+	 * as when the range is empty.
+	 */
+	#subtract(lo: number, hi: number): Missing[] {
 		if (hi <= lo) return this.#gaps;
 		let changed = false;
-		const gaps: Gap[] = [];
+		const gaps: Missing[] = [];
 		for (const gap of this.#gaps) {
-			// Missing: IDs in (after, upTo); known now: IDs in (lo, hi].
-			if (hi <= gap.after || lo + 1 >= gap.upTo) {
+			if (hi <= gap.item.after || lo >= gap.last) {
+				gaps.push(gap);
+				continue;
+			}
+			// What stays missing below the range, shown up to the first entry held past it (right after it without one);
+			// and what stays above it.
+			const upTo =
+				lo > gap.item.after ? (this.#entries.find((item) => item.entry.id > lo)?.entry.id ?? lo + 1) : undefined;
+			if (upTo === gap.item.upTo && hi >= gap.last) {
+				// The range only shows that the IDs after `lo` hold none (a window whose `before` lies in the gap, its first
+				// entry the one the gap shows up to): fewer IDs may be missing, the item stays.
+				gap.last = lo;
 				gaps.push(gap);
 				continue;
 			}
 			changed = true;
-			if (lo > gap.after) {
-				const firstKnown = this.#entries.find((item) => item.entry.id > lo)?.entry.id ?? lo + 1;
-				gaps.push(gapOf(gap.after, Math.min(gap.upTo, firstKnown)));
-			}
-			if (hi + 1 < gap.upTo) gaps.push(gapOf(hi, gap.upTo));
+			if (upTo !== undefined) gaps.push(missing(gap.item.after, lo, upTo));
+			if (hi < gap.last) gaps.push(missing(hi, gap.last, gap.item.upTo));
 		}
 		return changed ? gaps : this.#gaps;
 	}
@@ -243,10 +278,10 @@ export class ConversationTranscript {
 		const gaps = this.#gaps;
 		let next = 0;
 		for (const item of this.#entries) {
-			while (next < gaps.length && gaps[next]!.after < item.entry.id) items.push(gaps[next++]!);
+			while (next < gaps.length && gaps[next]!.item.after < item.entry.id) items.push(gaps[next++]!.item);
 			items.push(item);
 		}
-		while (next < gaps.length) items.push(gaps[next++]!);
+		while (next < gaps.length) items.push(gaps[next++]!.item);
 		return items;
 	}
 
@@ -265,6 +300,11 @@ export class ConversationTranscript {
 		this.#view = { conversation: last.conversation, docs: last.docs, items: this.#items };
 		return this.#view;
 	}
+}
+
+/** A gap missing entries at IDs in (`after`, `last`], shown up to `upTo`. */
+function missing(after: number, last: number, upTo: number): Missing {
+	return { item: gapOf(after, upTo), last };
 }
 
 function gapOf(after: number, upTo: number): Gap {

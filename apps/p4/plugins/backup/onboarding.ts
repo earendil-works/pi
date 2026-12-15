@@ -1,36 +1,22 @@
-// Restoring a new Pi from a backup, the onboarding's "Restore from a backup": the owner chooses a target (a folder) and
-// whose backup in it, and this Pi becomes that one. Offered at the very start of a Pi's first use, and done only on a new
-// Pi (`isNew`: no session anywhere, archived ones too), since a restore replaces the Pi whole. The session is the
-// workspace kind people make (the sessions plugin's `SessionWorkspace`): a project with no session in it isn't seen.
-// The server cannot replace its own open stores: the restore writes the Pi into the data directory's staging folder
-// (`stagedDir`), marks it complete (`completeStaged`), and restarts the server (`ServerRuntime.restart`), which takes the
-// staged data before it opens anything. A restore cut off leaves no mark: its staged data is dropped at the next start,
-// and the Pi stays the new one it was. One restore at a time, and none once one is staged: the staging folder is one.
-// Only a supervised server restores (`p4 start`): a foreground one (`p4 server`) would only stop at the restart.
+// Restoring a new Pi from a backup, the onboarding's "Restore from a backup" (target §20). Only on a new Pi (no session
+// anywhere, archived ones too), since a restore replaces the Pi whole.
 //
-// Nothing runs during a restore (target §20, "The backup restores only a new Pi"): the restore puts the Pi in a restore
-// first (`Things.beginRestore`, on the things store's line), so from then on the things layer takes no change, and only
-// then checks the Pi is new: a session made before it is seen, none can be made after it. The restore runs on its own
-// lifetime, not the caller's: references of its own from the host's root, under no caller's cancellation, with the
-// host and the data directory read before it begins, so a page going away stops waiting, never the restore. Its Cancel
-// (`cancelRestore`), a reload of the plugin, or the process ending stop it before it is staged; its mark is written in
-// a committing phase no stop reaches; a reload's stop is told to the restore's caller (`restoreReloaded`). A restore
-// failed or stopped before its mark drops what it staged and ends the gate (`Things.endRestore`) on every path,
-// whatever the removal did; one that failed while or after its mark was written takes the mark off first (durably,
-// `unmarkStaged`), and if that fails is stuck: the Pi stays held, as its next start may take the staged Pi, and why is
-// kept with the things layer's gate (`Things.markRestoreStuck`), so this plugin's code shows it whenever it runs, one a
-// reload ran since included. A refused begin is only its own refusal and touches nothing. How it stands is
-// `restoring` (pulling with how far it is, staged, failed with why, stuck); a reload ends the object, which then hears
-// nothing more of a restore it started, but for its being stuck.
+// The server cannot replace its own open stores: the restore writes the Pi into the staging folder, marks it complete
+// and restarts the server, which takes the staged data before it opens anything. A restore cut off leaves no mark, so
+// its staged data is dropped at the next start. One restore at a time, none once one is staged: the staging folder is
+// one. Only a supervised server (`p4 start`) restores: a foreground one would only stop at the restart.
 //
-// What the new Pi's first start set up before the restore is read and sealed first, once the Pi is held and known new
-// and before anything is pulled, staged with the pulled Pi, and applied on top of the restored Pi after the restart
-// (`carry-over.ts`). As the last step before the mark, the recovery key typed on the restore card is checked against
-// the pulled Pi's primary vault and its values and written beside the data directory, the decision staged with it
-// (`stageKey`, the secrets plugin's): its logins are kept; one that does not open them refuses the restore, nothing
-// staged; without one the logins are dropped after the restart. A
-// restore that fails before its mark removes the key file it wrote with what it staged; a stuck one keeps it, as its
-// next start may take the staged Pi.
+// Nothing runs during a restore: it first puts the Pi in a restore (`Things.beginRestore`), so the things layer takes
+// no change, and only then checks the Pi is new: no session can be made after the check. It runs on its own lifetime,
+// not the caller's, so a page going away stops waiting, never the restore. Cancel, a reload or the process ending stop
+// it before it is staged; its mark is written in a committing phase no stop reaches. One failed while or after its mark
+// was written takes the mark off durably first; if that fails it is stuck: the Pi stays held, as its next start may
+// take the staged Pi, and why is kept with the things layer's gate, so this plugin shows it even after a reload.
+// What the new Pi's first start set up is sealed before the pull and applied after the restart (`carry-over.ts`).
+// The old Pi's recovery key, typed on the restore card, is checked against the pulled Pi's primary vault and written
+// beside the data directory as the last step before the mark, the decision staged with it (`stageKey`, the secrets
+// plugin's): its logins are kept; a key that does not open them refuses the restore; without one they are dropped
+// after the restart. A restore failed before its mark removes the key file it wrote; a stuck one keeps it.
 
 import { rm } from "node:fs/promises";
 import {
@@ -188,8 +174,8 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 						BACKGROUND_CONTEXT,
 					)
 					.then(() => {
-						// Staged: the server restarts into it, whether or not anyone still waits (the caller first hears it went
-						// through).
+						// Staged: the server restarts into it, whether or not anyone still waits (the caller first hears it
+						// went through).
 						setTimeout(() => restart(), RESTART_AFTER_MS);
 					});
 				// A caller gone meanwhile hears nothing; the restore's outcome is `restoring`'s.

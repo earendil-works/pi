@@ -1,8 +1,6 @@
-// A location in plain words (the folder picker's trigger, a read-only row, the choices' recent folders): the machine
-// and the folder, the folder as `~/…` below the machine's home once that home is known (`Files`' followed `home`: the
-// files plugin's server object, as the person holds it, reaches the machine; one reference per page); a home that
-// can't be had leaves full paths, and says so where a choice depends on it. Split by its system's separator (`~\code`
-// on Windows: `full-paths.ts`).
+// A location in plain words: the machine and the folder, as `~/…` below the machine's home once that home is known.
+// The home is `Files`' followed `home` (it reaches the machine as the person holds it; one reference per page); a home
+// that can't be had leaves full paths, and says so where a choice depends on it.
 
 import { type FolderPath, fromHome, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";

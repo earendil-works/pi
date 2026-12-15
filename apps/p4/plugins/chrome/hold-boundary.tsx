@@ -1,7 +1,7 @@
 // The boundary around one page hold (`pageHold`): a hold that throws renders nothing more and is reported, and the
 // frame and every other hold go on; new code for it (an apply's new component) tries it again.
 
-import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
+import { reportError } from "@earendil-works/p4/v1";
 import { Component, type ComponentType, type ReactNode } from "react";
 
 type HoldProps = { readonly plugin: string; readonly Hold: ComponentType };
@@ -27,7 +27,7 @@ export class HoldBoundary extends Component<HoldProps, HoldState> {
 
 	/** Reported once per failure, naming its plugin. */
 	componentDidCatch(error: unknown): void {
-		reportError(`chrome: a page hold of ${this.props.plugin} failed`, error, BACKGROUND_CONTEXT);
+		reportError(`chrome: a page hold of ${this.props.plugin} failed`, error);
 	}
 
 	render(): ReactNode {

@@ -1,16 +1,5 @@
-// Which app draws the main area (target §21, "Which app draws"): a pure function of the address's face, the target's
-// path rows and the registered apps, so each step is one test. A target, first match: `?view=`, which means no app;
-// `?app=` naming a registered app; the path's app (the deepest path row, present or inert, whose Opens with names a
-// registered app: an app Opens with holds below, a view Opens with is only its workspace's own); else no app (the view
-// order decides). An app's root is the top of the run of rows naming it that reaches down to the target (rows naming
-// nothing, a view or an unregistered app pass; a row naming another registered app ends it), so a place below that
-// also names it keeps the root; an app named only by the address, with no such run, has none. An app no plugin
-// registers, in the address or an Opens with, is passed over as if absent; the page host then writes what was picked
-// into the address. A link or a move to a target from a page an app draws goes, on arrival (`arrivalOf`), to the app a
-// workspace's own Opens with names, else stays in the app (`appOfLink`: a thing, a person, a group stay too; a Settings
-// face stays where the app declares its Settings piece; a piece is the app's own); with no app drawing, it names none.
-// Home: `?app=` naming a registered app, the install's default where registered, the first app by plugin name, else
-// none. Data only.
+// Which app draws the main area, at home and where a link arrives (target §21, "Which app draws").
+// A pure function of the address's face, the target's path rows and the registered apps, so each step is one test.
 
 import type { OpensWith, PathRow, WorkspaceId } from "@earendil-works/p4/v1";
 import type { AppChoice, Face, RouteOf, Target } from "../api/v1/web/route.ts";

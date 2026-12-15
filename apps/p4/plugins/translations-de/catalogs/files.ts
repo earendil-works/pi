@@ -1,10 +1,7 @@
 // German catalog for pi.files.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatBytes, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/files";
-
-/** A size's number: at most one decimal. */
-const ONE_DECIMAL: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
 
 export const catalog = {
 	namespace: "pi.files",
@@ -22,8 +19,8 @@ export const catalog = {
 		folder: "Ordner",
 		replaceShort: "Bereits vorhanden",
 		replaceYes: "Ersetzen",
-		sentOf: (sent: string, size: string) => `${sent} von ${size}`,
-		size: (value: number, unit: string) => `${formatNumber(value, ONE_DECIMAL)} ${unit}`,
+		sentOf: (sent: number, size: number) => `${formatBytes(sent)} von ${formatBytes(size)}`,
+		size: (bytes: number) => formatBytes(bytes),
 		uploadProgress: (name: string) => `${name} wird hochgeladen`,
 		cancelUpload: (name: string) => `Upload von ${name} abbrechen`,
 		dismissUpload: (name: string) => `Upload von ${name} ausblenden`,
@@ -33,10 +30,12 @@ export const catalog = {
 		downloadFile: (name: string) => `${name} herunterladen`,
 		showMore: "Mehr anzeigen",
 		showLess: "Weniger anzeigen",
+		sizeAndType: (size: string, type: string) => `${size} · ${type}`,
 		failedRetry: (why: string) => `${why} · Erneut versuchen`,
 		uploadRefused: "Du darfst hier nichts hochladen.",
 		uploadFailed: "Upload fehlgeschlagen.",
 		attachRefused: "du darfst auf diese Maschine nichts hochladen",
+		attachNowhere: "keine Maschine zum Hochladen",
 		attachLost: "Verbindung verloren",
 		attachAnswered: (status: number) => `die Maschine antwortete ${status}`,
 		tooLarge: "Diese Datei kann hier nicht angezeigt werden.",
@@ -44,13 +43,15 @@ export const catalog = {
 		loadFailed: "Diese Datei kann nicht geladen werden.",
 		mediaFailed: "Diese Datei kann hier nicht abgespielt werden.",
 		noPdfViewer: "Dieser Browser kann PDFs hier nicht anzeigen. Lade die Datei herunter, um sie zu lesen.",
-		viewerText: "Text",
+		viewerText: "Quelltext",
+		viewerMarkdown: "Gerendert",
 		viewerPicture: "Bild",
 		viewerSound: "Ton",
 		viewerVideo: "Video",
 		viewerPdf: "PDF",
 		viewerPage: "Seite",
 		viewers: "Anzeigen als",
+		viewersOf: (shown: string) => `Anzeigen als: ${shown}`,
 		notFound: "Diese Datei oder dieser Ordner ist hier nicht vorhanden.",
 		notFolder: "Dies ist kein Ordner.",
 		notFile: "Dies ist keine Datei.",
@@ -65,8 +66,13 @@ export const catalog = {
 		filter: "Filtern",
 		retry: "Erneut versuchen",
 		noFolders: "Hier gibt es keine Ordner.",
-		browse: "Durchsuchen",
+		showHidden: "Versteckte Dateien zeigen",
+		hideHidden: "Versteckte Dateien ausblenden",
 		fileMention: "Datei",
+		chipPath: (path: string) => `, ${path}`,
+		uploadPlace: "Upload",
+		unavailable: "Pi kann dies nicht lesen",
+		notRead: "Pi konnte dies nicht lesen",
 		mentionFolder: "Diesen Ordner erwähnen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

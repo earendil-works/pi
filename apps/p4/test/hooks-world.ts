@@ -1,14 +1,14 @@
-// The page hooks' browser tests' world (`thing-page.test.ts`, `names.test.ts`, `texts.test.ts`, `contract.web.test.ts`,
-// `test/web.test.ts`, `hook-identity.test.ts`, `hook-fresh.test.ts`, the notes rows in
-// `plugins/notes/test/notes-view.test.ts`): a test server with the hooks probe (`test/plugins/hooks-probe/`), the chrome
-// left out; a workspace Team right below Pi where Anna is an Editor, and Secret beside it, where she has no role; the
-// page signed in as Anna, or as the machine's owner (`owner`); the things the cases make there are the real store's,
-// which the World serves (`Locate` for `ThingPart`: where Anna sees a thing, its kind). It records every frame the page's links
-// send, from the first document on, with `page-world.ts`'s recorder, whose gate holds back the frames from the first
-// one naming a text until the test lets them go (`gate`, `release`): a hold so held stays loading on the page for as
-// long as the test needs, with no timing of its own. With `scheduleLongTimers` the page's long
-// timers (10 s and more: a lingering reference's release) wait for the test to fire them. The hooks are logic, so the
-// world runs at one look (DESKTOP, light) unless a case names another (testing.md, "UI tests").
+// The page hooks' browser tests' world (`thing-page.test.ts`, `names.test.ts`, `texts.test.ts`, `test/web.test.ts`,
+// `hook-identity.test.ts`, `hook-fresh.test.ts`, the notes rows in `plugins/notes/test/notes-view.test.ts`): a test
+// server with the hooks probe (`test/plugins/hooks-probe/`), the chrome left out; a workspace Team right below Pi where
+// Anna is an Editor, and Secret beside it, where she has no role; the page signed in as Anna, or as the machine's owner
+// (`owner`); the things the cases make there are the real store's, which the World serves (`Locate` for `ThingPart`:
+// where Anna sees a thing, its kind). It records every frame the page's links send, from the first document on, with
+// `page-world.ts`'s recorder, whose gate holds back the frames from the first one naming a text until the test lets
+// them go (`gate`, `release`): a hold so held stays loading on the page for as long as the test needs, with no timing
+// of its own. With `scheduleLongTimers` the page's long timers (10 s and more: a lingering reference's release) wait
+// for the test to fire them. The hooks are logic, so the world runs at one look (DESKTOP, light) unless a case names
+// another (testing.md, "UI tests").
 
 import assert from "node:assert/strict";
 import {

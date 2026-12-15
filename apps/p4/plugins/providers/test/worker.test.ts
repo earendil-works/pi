@@ -2,7 +2,7 @@
 // built-in kind registered (no part of its own) with its request code (`ModelProviderCode`); the interface's one part
 // gives a provider per held model provider with Use whose kind has request code, under its thing's id (none without
 // Use, none for a kind without code), the interface's namespace with its models tool (the same tool object for every give),
-// `again`, `effect` and `ready`.
+// prompt cache warming's hooks (the same for every give), `again`, `effect` and `ready`.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -12,24 +12,29 @@ import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testin
 import {
 	type HeldThing,
 	InterfaceHarnessParts,
+	SessionHarness,
 	type SessionObjects,
 	SessionSettings,
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
 import { serveHarnessParts } from "../../../test/harness-parts.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2 } from "../contract.ts";
 import { ModelProviderCode } from "../contract.worker.ts";
 
 /** The providers plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-/** What the harness plugin gives the worker's other plugins: the kinds' parts' registries, the session's settings (none). */
+/**
+ * What the harness plugin gives the worker's other plugins: the kinds' parts' registries, the session's settings and
+ * harness (none).
+ */
 const STUBS: readonly PluginFacet<P4Principal>[] = [
 	{
 		name: "pi.harness",
 		facet: defineFacet((host) => {
 			serveHarnessParts(host);
 			host.serve(SessionSettings, { compose: () => null });
+			host.serve(SessionHarness, { compose: () => undefined });
 		}),
 	},
 ];
@@ -52,7 +57,7 @@ const held = (thing: string, kind: string, granted: readonly string[]): HeldThin
 		workspace: "s1",
 		depth: 0,
 		kind,
-		implements: ModelProviderV1.name,
+		implements: ModelProviderV2.name,
 		ref: { info: { value: { providerName: "Anthropic" } } },
 		granted: new Set(granted),
 	}) as unknown as HeldThing;
@@ -72,7 +77,7 @@ describe("the providers plugin on a worker", () => {
 	});
 
 	it("gives a provider per held model provider with Use whose kind has request code, under its thing's id", async () => {
-		const parts = (await tested.host.registry(InterfaceHarnessParts, context)).value.get(ModelProviderV1.name);
+		const parts = (await tested.host.registry(InterfaceHarnessParts, context)).value.get(ModelProviderV2.name);
 		assert.equal(parts?.length, 1);
 		const part = parts![0]!.value.part;
 		const things = [
@@ -92,8 +97,10 @@ describe("the providers plugin on a worker", () => {
 			["pi__providers__model_provider__models"],
 		);
 		assert.ok(first.again !== undefined && first.effect !== undefined && first.ready !== undefined);
+		assert.equal(first.hooks?.length, 2, "prompt cache warming's hooks: the generation's and the compaction's");
 		const second = part(things as never, OBJECTS);
 		assert.equal(second.tools?.[0], first.tools?.[0]);
+		assert.equal(second.hooks, first.hooks);
 		assert.equal(second.providers?.[0], first.providers?.[0]);
 	});
 });

@@ -3,17 +3,17 @@
 // `info`), Archive with Move in the parent (archived, it and what is below it are unreadable until restored: the page's
 // hold denied, let in again at the restore); a thing's own face: one living here with Rename and Delete, no Opens with
 // for a kind of one view (the confirm ending on the workspace's Settings), one from above with only its Hide switch and where it comes from, a
-// bare row with its reader's actions only; every role at both widths, light and dark. The face's rows and their sheets:
+// bare row with its reader's actions only; one run per role. The face's rows and their sheets:
 // `settings-rows.test.ts`; Opens with: `settings-opens-with.test.ts`; Delete, This Pi and what the face holds:
 // `settings-manage.test.ts`; a fixed thing: `settings-fixed.test.ts`; what a kind's face and its host show, and the
-// way up: `settings-kind-face.test.ts` (files of their own, each within the mutation
+// way up: `settings-kind-face.stand-ins.test.tsx` (files of their own, each within the mutation
 // check's limit per file). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
-import { onEveryPage, press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { EVERY_ROLE, onPages, press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE, inPi, renameIn } from "./share-page.ts";
 
 describe("the Settings view", { skip: BROWSER_SKIP }, () => {
@@ -97,7 +97,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the Settings view on every page", { skip: BROWSER_SKIP }, () => {
-	onEveryPage("settings", async (w, role) => {
+	onPages("settings", EVERY_ROLE, async (w, role) => {
 		await w.probe("settings");
 		await w.shows(`${FACE} [data-things-head] [data-things-name]`);
 		// Rename on Team is its own, from Editor up (the owner is Admin at Pi); a guest (a Viewer) sees the name only.

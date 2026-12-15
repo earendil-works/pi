@@ -1,18 +1,7 @@
-// Where a session runs (`SessionLocation`, `/v1/web`; the line by a session's title in the coding app's header): its
-// main conversation's chosen location (its own, else the session's: what a move set, by anyone, the agent's own tool
-// included), or with `conversation` a subagent's (its own, else the main conversation's, which it follows), live, read from the session's agent thing through the hold its composer has too (one reference per page,
-// `useHeld`, the same read). Its words are the folder picker's (`location-words.tsx`): the folder as `~` or
-// `~/…` below the machine's home once that home is known (`Files`' `home`, `useHome`; a full path until then, or for
-// a reader the machine rule keeps out), and before it the machine's name ("slayer · ~/code/webshop"), on This device the
-// folder alone; one line, truncating. With Configure on the agent thing it is the folder picker (`look: "line"`): a
-// pick moves the session's default and its main conversation (`moveLocation`, the server's checks; a person's recent
-// folder), a subagent's conversation alone, from the next run, so while a run under way still works elsewhere (the
-// conversation busy, its reported location another, or none), a muted "from the next run" follows it; a refused move
-// says why under it, for the conversation it moved only. Without
-// Configure a press opens it whole, read only, in the one picker frame (`PickerShell`: its title, a popover on a
-// desktop, a sheet on a phone that Back closes first): the machine and the folder as settings rows, the full path
-// under them. Nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing; a
-// failed read says why.
+// Where a session runs (`SessionLocation`, `/v1/web`): the line by a session's title in the coding app's header.
+// Read from the session's agent thing through the hold its composer has too (one reference per page, the same read).
+// With Configure it is the folder picker: a pick applies from the next run, so while a run under way still works
+// elsewhere, a muted "from the next run" follows it. Without Configure a press opens it read only.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";

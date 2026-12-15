@@ -1,15 +1,10 @@
-// Which AGENTS.md files there are for one location, found on the server by asking the machines about each candidate,
-// never reading one (`AgentsFilesList`'s source, `agents-files-object.ts`). The candidates are the prompt's
-// (`project-context.ts`): the server's global folder (`~/.pi/p4` on the server's machine), the location machine's global
-// folder when that is another machine than the server's, and every folder from `/` down to the location's folder, each
-// with its switch. A folder's file is the first of pi's names that is a file (a link followed); a file of size zero gives
-// its folder nothing. A folder reached twice on one machine (the global folder reached again by the walk, or through a
-// link) is listed at each place, marked as one file (`same`): the holder applies the switches first, then keeps the
-// first one of a file, as the prompt's read does, and the file is asked about once. This answers as the prompt's read does but
-// for two files nobody writes on purpose: one that can't be read, and one holding only a byte-order mark, both listed
-// here and left out of the prompt. Only an absence (not found, no folder, no permission) means "no file": any other
-// failure (a lost connection) fails the whole look (`machine-paths.ts`), so a machine that can't answer never shows as
-// one with fewer files. Each path is full, as the prompt names the file.
+// Which AGENTS.md files there are for one location, found on the server by asking the machines, never reading one.
+// A folder reached twice on one machine (the global folder again, or through a link) is listed at each place, marked as
+// one file (`same`): the holder applies the switches first, then keeps the first, as the prompt's read does, and the
+// file is asked about once.
+// This answers as the prompt's read does but for two files nobody writes on purpose: one that can't be read and one
+// holding only a byte-order mark are listed here, left out of the prompt. Only an absence means "no file": any other
+// failure fails the whole look, so a machine that can't answer never shows as one with fewer files.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";

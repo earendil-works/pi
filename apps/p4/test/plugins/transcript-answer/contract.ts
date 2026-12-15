@@ -19,7 +19,7 @@ import {
 	SessionId,
 	str,
 } from "@earendil-works/p4/v1";
-import { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
+import { ConversationKey, ExpandedMention, InputAuthor } from "@earendil-works/p4/v1/harness";
 import { transcriptAnswerPlugin } from "./plugin.ts";
 
 /** The answer writer on a session's worker (anyone may hold it: a test's). */
@@ -43,9 +43,18 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 		branch: method(obj({}), ConversationKey),
 		/**
 		 * Appends an input saying `text` by `author` to `conversation` (Durable's root without), as the harness places
-		 * one: a subagent's report or an agent's message of the session.
+		 * one: a subagent's report, an agent's message of the session, or a message with `mentions` (each with its
+		 * expansion, as the harness places a send's); written at `at` (now without).
 		 */
-		input: method(obj({ text: str(), author: InputAuthor, conversation: opt(ConversationKey) })),
+		input: method(
+			obj({
+				text: str(),
+				author: InputAuthor,
+				conversation: opt(ConversationKey),
+				mentions: opt(arr(ExpandedMention)),
+				at: opt(int({ min: 0 })),
+			}),
+		),
 		/**
 		 * Starts (`running`) or ends a run of `conversation` with no work shown, as Durable's live state has one: the
 		 * worker reports the conversation busy, then idle.

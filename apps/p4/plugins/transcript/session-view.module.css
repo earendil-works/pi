@@ -20,3 +20,9 @@
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	font: var(--semantic-typography-ui-primary);
 }
+
+/* A refused read mark's notice above the transcript: its words select. */
+.notice {
+	-webkit-user-select: text;
+	user-select: text;
+}

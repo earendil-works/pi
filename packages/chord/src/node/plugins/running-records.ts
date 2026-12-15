@@ -10,12 +10,12 @@
 // a change, for the facets that read the path only. Plugin folders never nest (discovery refuses overlapping plugins),
 // so a folder's files are its plugin's alone.
 
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { type FileChanges, filesIn, type Layout } from "../files/file-snapshot.ts";
-import { ignored, joinPath, sameSet } from "../files/file-targets.ts";
+import { ignored, joinPath, type ScanTarget, sameSet } from "../files/file-targets.ts";
 import type { FileWatcher } from "../files/file-watcher.ts";
 import type { BuiltFacet } from "./build.ts";
-import type { Plugin } from "./discover.ts";
+import { type Plugin, within } from "./discover.ts";
 
 /**
  * What a record compares, as its build saw it: its folder's files, the listings of the directories its copied files lie
@@ -62,7 +62,9 @@ export function viewOf(
 	end: Layout,
 ): BuildView {
 	const listings = new Map<string, ReadonlySet<string> | undefined>();
-	for (const dir of directoriesOf(built.copied)) {
+	// Its plugin's test folder is no part of its folder's view: a build that read from it lists it whole instead.
+	const tests = readsTests(plugin, built) ? directoriesUnder(start, testsOf(plugin)) : [];
+	for (const dir of [...directoriesOf(built.copied), ...tests]) {
 		// One the layout has no entry for, at the start or the end (after the end's rescan), lies outside every target:
 		// never watched (the app's API package elsewhere), so no part of the view, as `node_modules` is not.
 		if (!start.names.has(dir) && !end.names.has(dir)) continue;
@@ -77,10 +79,55 @@ export function viewOf(
 	return { folder: folderOf(plugin, start, end), listings, targets };
 }
 
-/** The paths `viewOf` looks at for `built` of `plugin`: its folder, the directories its copied files lie in, its links. */
-export function viewedPaths(plugin: Plugin, built: Extract<BuiltFacet, { kind: "script" }>): string[] {
-	const folder = hasFolder(plugin) ? [plugin.dir] : [];
-	return [...folder, ...directoriesOf(built.copied), ...watchedLinks(built)];
+/**
+ * What `viewOf` looks at for `built` of `plugin`, as a rescan takes it: its folder's subtree, the entries of each
+ * directory its copied files lie in, each link it went through.
+ */
+export function viewedParts(plugin: Plugin, built: Extract<BuiltFacet, { kind: "script" }>): ScanTarget[] {
+	const folder: ScanTarget[] = hasFolder(plugin) ? [{ kind: "tree", path: plugin.dir }] : [];
+	const tests: ScanTarget[] = readsTests(plugin, built) ? [{ kind: "tree", path: testsOf(plugin) }] : [];
+	const entries = [...directoriesOf(built.copied), ...watchedLinks(built)];
+	return [...folder, ...tests, ...entries.map((path): ScanTarget => ({ kind: "directory", path }))];
+}
+
+/** A directory plugin's `test/` folder holds its tests: no part of its folder's view, and the watcher skips it. */
+const TEST_FOLDER = "test";
+
+/** `plugin`'s test folder. */
+export function testsOf(plugin: Plugin): string {
+	return join(plugin.dir, TEST_FOLDER);
+}
+
+/** Whether `built` of `plugin` read a file in, or went through a link in (or at), its plugin's test folder. */
+function readsTests(plugin: Plugin, built: Extract<BuiltFacet, { kind: "script" }>): boolean {
+	return hasFolder(plugin) && testFoldersRead(built, new Set([testsOf(plugin)])).length > 0;
+}
+
+/** The folders of `folders` `built` read a file in or went through a link in (the link itself among them). */
+export function testFoldersRead(
+	built: Extract<BuiltFacet, { kind: "script" }>,
+	folders: ReadonlySet<string>,
+): string[] {
+	const found = new Set<string>();
+	for (const path of [...built.inputs.map(({ file }) => file), ...built.links])
+		for (let at = path; at !== dirname(at); at = dirname(at))
+			if (folders.has(at)) {
+				found.add(at);
+				break;
+			}
+	return [...found];
+}
+
+/** Directory `dir` and every directory beneath it, as `layout` lists them; none when it is not listed. */
+function directoriesUnder(layout: Layout, dir: string): string[] {
+	const dirs: string[] = [];
+	const walk = (at: string): void => {
+		if (!layout.names.has(at)) return;
+		dirs.push(at);
+		for (const name of layout.names.get(at) ?? []) walk(joinPath(at, name));
+	};
+	walk(dir);
+	return dirs;
 }
 
 /** A record held, with what differs now. */
@@ -251,7 +298,7 @@ export class RunningRecords {
 		}
 		if (folder !== undefined) {
 			const seen = view.folder.kind === "seen" ? view.folder.files : undefined;
-			toggle(held.differing, folder, seen === undefined || !sameSet(seen, filesIn(layout, folder)));
+			toggle(held.differing, folder, seen === undefined || !sameSet(seen, folderFiles(layout, held.record.plugin)));
 		}
 	}
 
@@ -314,17 +361,27 @@ function hasFolder(plugin: Plugin): boolean {
  */
 function folderOf(plugin: Plugin, start: Layout, end: Layout): BuildView["folder"] {
 	if (!hasFolder(plugin)) return { kind: "none" };
-	if (start.names.get(plugin.dir) === undefined || !sameListings(start, end, plugin.dir)) return { kind: "unseen" };
-	return { kind: "seen", files: filesIn(start, plugin.dir) };
+	const tests = testsOf(plugin);
+	if (start.names.get(plugin.dir) === undefined || !sameListings(start, end, plugin.dir, tests))
+		return { kind: "unseen" };
+	return { kind: "seen", files: folderFiles(start, plugin) };
 }
 
-/** Whether every listing at and under directory `dir` is the very same in `start` and `end`. */
-function sameListings(start: Layout, end: Layout, dir: string): boolean {
+/** The files of `plugin`'s folder in `layout` (`filesIn`) but its test folder's. */
+function folderFiles(layout: Layout, plugin: Plugin): Set<string> {
+	const tests = testsOf(plugin);
+	const files = filesIn(layout, plugin.dir);
+	for (const file of files) if (within(tests, file)) files.delete(file);
+	return files;
+}
+
+/** Whether every listing at and under directory `dir` (but `except`'s) is the very same in `start` and `end`. */
+function sameListings(start: Layout, end: Layout, dir: string, except: string): boolean {
 	const names = start.names.get(dir);
 	if (names !== end.names.get(dir)) return false;
 	for (const name of names ?? []) {
 		const path = joinPath(dir, name);
-		if (start.names.has(path) && !sameListings(start, end, path)) return false;
+		if (path !== except && start.names.has(path) && !sameListings(start, end, path, except)) return false;
 	}
 	return true;
 }

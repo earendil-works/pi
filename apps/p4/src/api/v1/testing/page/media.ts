@@ -1,10 +1,7 @@
-// The page stand-ins' media queries (`matchMedia`, which jsdom lacks): answered from the viewport the page stand-in
-// gives (`PHONE`, `DESKTOP`, or any width) and its colour scheme, telling a list's listeners when a change crosses its
-// query (`setViewport`). One for the process, as the page's own narrow query is (`useNarrowViewport` makes its list
-// once per process, `src/api/v1/web/viewport.ts`): the lists listened to are kept while they have listeners, so a page
-// stand-in's change reaches a list an earlier one made; a page stand-in's end lets go of every listener (`end`). The
-// features a page reads: `width` (`<`, `<=`, `>`, `>=`, `min-width`, `max-width`, in `px` or `rem` of 16 px),
-// `prefers-color-scheme`, `pointer` and `hover` (a phone's coarse pointer without hover); any other answers `false`.
+// The page stand-ins' media queries (`matchMedia`, which jsdom lacks), from the stand-in's viewport and colour scheme.
+// One for the process, as the page's own narrow query is (`useNarrowViewport` makes its list once per process): the
+// lists listened to are kept while they have listeners, so a page stand-in's change reaches a list an earlier one made;
+// a page stand-in's end lets go of every listener.
 
 import type { Viewport } from "../browser.ts";
 

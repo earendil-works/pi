@@ -1,7 +1,5 @@
-// The notes store on the server (`NotesStore`, target §24): every notebook's notes and its order, keyed by the
-// notebook's thing id (the thing itself, its name and where it is linked are the things layer's), their named queries,
-// and every write. A notebook's notes and order live as long as its thing: the kind's `deleted` clears them. Server
-// code of this plugin only: it checks no caller (the things layer admits them).
+// The notes store on the server (`NotesStore`, target §24): each notebook's notes and order, keyed by its thing id.
+// They live as long as the thing (the kind's `deleted` clears them). It checks no caller: the things layer admits them.
 
 import {
 	Caller,
@@ -119,7 +117,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				},
 			),
 			add: async ({ notebook, text, author }, ctx) => {
-				// A note's id is made here.
 				const note = uuidv7() as NoteId;
 				await self.tx(async (tx) => {
 					tx.put(rows, { notebook, note, text, writtenAt: await nextAt(tx, notebook), author });

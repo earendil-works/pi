@@ -1,8 +1,5 @@
-// The server-only API for storing and replacing secret bytes for things by opaque token (`Secrets`), sealing bytes kept
-// outside it (`seal`, `unseal`: a restore's carry-over across the restart), which refusals say a value is not to be
-// had here (`valueUnavailable`, `valueDamaged`), and what a vault kind's plugin implements: the key custody of a kind
-// implementing `VaultV1` (`VaultBackend`, contributed to `VaultBackends`; its stable errors through `secretError`;
-// `vaultBackendCases` in `/v1/testing` checks one).
+// The server-only `Secrets` API (secret bytes for things, by opaque token) and the key custody vault kinds implement.
+// `seal` and `unseal` keep bytes outside it, sealed with the vault's key (a restore's carry-over across the restart).
 
 import {
 	arr,

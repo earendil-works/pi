@@ -1,13 +1,6 @@
-// The account menu (target §21 "The chrome"): who is signed in, their own page (`/me`) and Sign out: only what is
-// about the person (Pi's settings are reached as any place's; the start app is Pi's settings' own). Signing out ends
-// the page's sign-in on the server and loads the page signed out (`signingOut`); a failure (the server down or
-// refusing) shows in the menu under Sign out, the page stays signed in and Sign out stays offered. A wide viewport's
-// bar: its trigger the person's name, at most a sidebar's width and truncating when the bar is short of room (a phone
-// has the account sheet, `page-sheets.tsx`). `Account` (`AccountPart`) is the person for an app that places the
-// account itself (the coding app's rail foot): their initial and name, the menu opening upward on a desktop, the
-// account sheet on a phone; compact (a collapsed sidebar's) the initial alone, the same button named by the name, which
-// a tooltip shows (`CompactTip`).
-// `AccountItems` are the menu's entries, which the corner button's menu shows too.
+// The account menu (target §21 "The chrome"): who is signed in, their own page (`/me`) and Sign out.
+// Only what is about the person: Pi's settings are reached as any place's. A failed Sign out (the server down or
+// refusing) shows under Sign out; the page stays signed in and Sign out stays offered.
 
 import { Button, Menu } from "@earendil-works/elanor-react";
 import {
@@ -120,7 +113,10 @@ function PhoneAccount({
 	);
 }
 
-/** The account sheet while open: only then does it read the plugins' state its rows say (a drawer kept mounted reads none). */
+/**
+ * The account sheet while open: only then does it read the plugins' state its rows say (a drawer kept mounted reads
+ * none).
+ */
 function OpenAccountSheet({ sheet }: { readonly sheet: Sheet }) {
 	return <AccountSheet chip={usePluginsChip()} sheet={sheet} />;
 }
@@ -167,9 +163,9 @@ function AccountPopup({
 }
 
 /**
- * The account's entries in a menu: the person's own page (a link item) and Sign out through `action`. Sign out leaves the menu open
- * (a success loads the page anew), so its failure shows under it, whole, with Sign out beside it to try again;
- * reopened, the menu still shows it.
+ * The account's entries in a menu: the person's own page (a link item) and Sign out through `action`. Sign out leaves
+ * the menu open (a success loads the page anew), so its failure shows under it, whole, with Sign out beside it to try
+ * again; reopened, the menu still shows it.
  */
 export function AccountItems({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);

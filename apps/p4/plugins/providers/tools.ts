@@ -1,17 +1,16 @@
-// The models tool on a session's worker (`pi__providers__model_provider__models`, in the model provider interface's
-// namespace, behind code mode): the models the session's agent may use, as `SessionModels.list` answers them (merged
-// and filtered on the server). One tool whatever the number of model provider kinds.
+// The models tool on a session's worker: the models the session's agent may use, as `SessionModels.list` answers them.
+// One tool whatever the number of model provider kinds.
 
 import { agentTool, arr, obj, opt, PluginError, str } from "@earendil-works/p4/v1";
 import { defineTool } from "@earendil-works/p4/v1/worker/harness";
-import { ModelProviderV1, ProviderRows } from "./contract.ts";
+import { ModelProviderV2, ProviderRows } from "./contract.ts";
 import type { ModelsInUse } from "./models-in-use.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** The models tool: the session's model providers with their models, filtered by `query`. */
 export function modelsTool(inUse: ModelsInUse) {
 	return defineTool({
-		name: agentTool(ModelProviderV1.name, "models"),
+		name: agentTool(ModelProviderV2.name, "models"),
 		description:
 			"The models this session's agents may use, with each one's provider and id. Grouped by model provider: each " +
 			"provider's id (`provider`) and `providerName` and its models (`model`, `name`, `reasoning`, `contextWindow`, " +

@@ -10,6 +10,8 @@ extension Logger {
 	static let bridge = Logger(subsystem: piSubsystem, category: "bridge")
 	/// The app's start of the Pi it shows (LocalPi.swift).
 	static let localPi = Logger(subsystem: piSubsystem, category: "local-pi")
+	/// The app's directory of Pis and its sources (PiDirectory.swift, ThisMacSource.swift).
+	static let pis = Logger(subsystem: piSubsystem, category: "pis")
 	/// The window's states (PiWindowModel.swift).
 	static let window = Logger(subsystem: piSubsystem, category: "window")
 	/// The app's updates (Updater.swift).

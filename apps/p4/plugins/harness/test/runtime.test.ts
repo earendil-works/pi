@@ -30,7 +30,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
@@ -107,7 +107,7 @@ type Own = NonNullable<ReturnType<KnownSettings["conversations"]["get"]>>;
 const CALLER = createContextKey<object>("test caller");
 
 /** A model provider the models get later (its thing's id is its provider's name). */
-const LATE = ids.thing("late-1", ModelProviderV1);
+const LATE = ids.thing("late-1", ModelProviderV2);
 
 /** Whether Durable's scheduling runs (work resumed). */
 const scheduling = async (w: HarnessWorld) => (await (await w.harness(context)).durable.inspect(context)).scheduling;
@@ -1023,31 +1023,36 @@ describe("a send's mentions", () => {
 		);
 	});
 
-	it("with no holding in time: expanded at the deadline, with no session to read", { timeout: 30_000 }, async () => {
-		const reported = mock.method(console, "error", () => {});
-		try {
-			world = await harnessWorld(context, { settings: SETTINGS });
-			const harness = await world.harness(context);
-			const seen: { late: boolean; session: boolean }[] = [];
-			await harness.submit(
-				undefined,
-				{
-					text: "@Plan",
-					requestId: "r-absent",
-					author: SENDER,
-					mentions: async (deadline) => {
-						seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
-						return { text: "@Plan", mentions: [expansionOf("Plan", [{ type: "text", text: "nothing" }])] };
+	// Waits out `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
+	it(
+		"with no holding in time: expanded at the deadline, with no session to read (slow)",
+		{ timeout: 30_000 },
+		async () => {
+			const reported = mock.method(console, "error", () => {});
+			try {
+				world = await harnessWorld(context, { settings: SETTINGS });
+				const harness = await world.harness(context);
+				const seen: { late: boolean; session: boolean }[] = [];
+				await harness.submit(
+					undefined,
+					{
+						text: "@Plan",
+						requestId: "r-absent",
+						author: SENDER,
+						mentions: async (deadline) => {
+							seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
+							return { text: "@Plan", mentions: [expansionOf("Plan", [{ type: "text", text: "nothing" }])] };
+						},
 					},
-				},
-				context,
-			);
-			assert.deepEqual(seen, [{ late: true, session: false }]);
-			assert.ok(reported.mock.callCount() > 0, "the missing holding is reported");
-		} finally {
-			mock.restoreAll();
-		}
-	});
+					context,
+				);
+				assert.deepEqual(seen, [{ late: true, session: false }]);
+				assert.ok(reported.mock.callCount() > 0, "the missing holding is reported");
+			} finally {
+				mock.restoreAll();
+			}
+		},
+	);
 
 	it("a cancelled send places nothing: the expansion's context ends with it", async () => {
 		world = await harnessWorld(context, {
@@ -1907,8 +1912,9 @@ describe("deadlines at a restart", () => {
 });
 
 describe("the ready bound", () => {
+	// Waits out `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
 	it(
-		"bounds the whole wait: past READY_MS work resumes and a submit goes on, reported",
+		"bounds the whole wait: past READY_MS work resumes and a submit goes on, reported (slow)",
 		{ timeout: 30_000 },
 		async () => {
 			const reported: string[] = [];

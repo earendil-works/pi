@@ -1,6 +1,5 @@
-// The agents' terminal tools' answers as scripts get them: the contract's shapes (`ToolRead`, `ToolWindow`, the
-// list's and the close's results) with each field described for the model (code mode shows the text beside the
-// field's type in what `api("terminal")` answers). The values are the server's answers as they come.
+// The agents' terminal tools' answers as scripts get them: the contract's shapes with each field described for the
+// model (code mode shows the text beside the field's type in what `api("terminal")` answers).
 
 import { arr, bool, described, int, obj, oneOf, opt, str } from "@earendil-works/p4/v1";
 import { Location } from "@earendil-works/p4/v1/harness";

@@ -1,6 +1,5 @@
-// The environments plugin's page contract (`@earendil-works/p4/v1/web/environments`, target §14): the machine picker's
-// hook for web facets of any plugin: the machines the person is let in on in a workspace, as `Machines { workspace }`
-// answers them (a list by folded name, then id), held once per page (`useHeld`), with the hold's states.
+// The environments plugin's page contract (`@earendil-works/p4/v1/web/environments`): the machine picker's hook.
+// `Machines { workspace }` is held once per page (`useHeld`).
 
 import type { Static, WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld } from "@earendil-works/p4/v1/web";

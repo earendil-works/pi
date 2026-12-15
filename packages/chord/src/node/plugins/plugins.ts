@@ -33,6 +33,7 @@ import {
 	samePlugin,
 } from "./discover.ts";
 import type { HostPackages } from "./evaluate.ts";
+import type { FacetCache } from "./facet-cache.ts";
 import { type InstallOptions, installDependencies, installPlugin, type PluginSource } from "./install.ts";
 import { createPluginRuntime, PluginError, type PluginRuntime, type PluginScript } from "./runtime.ts";
 import { type PluginsState, PluginWatcher } from "./watcher.ts";
@@ -67,6 +68,11 @@ export type PluginsOptions = {
 	readonly publicPath?: string;
 	/** How `installDependencies` runs npm. */
 	readonly install?: InstallOptions;
+	/**
+	 * A test harness's facet build cache (`FacetCache`): a facet one of the run's processes built is taken from it while
+	 * it fits. Production passes none.
+	 */
+	readonly cache?: FacetCache;
 	/** The watcher cannot watch (reported once), and the marks' watch listeners that threw. */
 	readonly onError: (error: PluginsError) => void;
 };
@@ -714,7 +720,8 @@ class PluginsComponent implements Plugins {
 	 * Builds `plugin`'s facet of `kind`. While it is the latest build started of that facet, the watcher learns what it
 	 * used and saw (`PluginWatcher.built`, which looks at the build's paths again) and it is kept as the latest; built
 	 * against a discovery that changed meanwhile, it is marked dirty when it copied a file of a plugin that discovery no
-	 * longer has. A superseded or forgotten build only returns its result.
+	 * longer has. A build that read from a test folder the watcher skipped is made again once that folder is listed. A
+	 * superseded or forgotten build only returns its result.
 	 */
 	async #buildOne(plugin: Plugin, kind: string, context: Context): Promise<BuiltFacet> {
 		const { kinds, publicPath, api } = this.#options;
@@ -731,10 +738,17 @@ class PluginsComponent implements Plugins {
 		const build = ++this.#builds;
 		this.#latest.set(key, build);
 		const discovery = this.#discovery;
-		const start = await this.#watcher.building(plugin, context);
-		const built = await buildFacet(plugin, kind, options, context);
-		if (this.#latest.get(key) !== build) return built;
-		await this.#watcher.built(plugin, built, start, context);
+		const cache = this.#options.cache;
+		let built: BuiltFacet;
+		// Once more when it read from a test folder the watcher skipped: built again with that folder listed.
+		for (;;) {
+			const start = await this.#watcher.building(plugin, context);
+			built = await (cache === undefined
+				? buildFacet(plugin, kind, options, context)
+				: cache.facet(plugin, kind, options, context));
+			if (this.#latest.get(key) !== build) return built;
+			if ((await this.#watcher.built(plugin, built, start, context)) === "kept") break;
+		}
 		// A newer build may have started while the watcher looked again.
 		if (this.#latest.get(key) !== build) return built;
 		this.#built.set(key, built);

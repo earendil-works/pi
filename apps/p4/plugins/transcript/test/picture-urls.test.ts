@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { actionOverlap } from "../../../test/action-overlap.ts";
 import { PictureUrls } from "../picture-urls.ts";
 
 /** A picture's reference, `n` its part. */
@@ -60,8 +61,8 @@ describe("a transcript's pictures' URLs", () => {
 		const grid = [a, b];
 		let told = 0;
 		urls.subscribe(() => told++);
-		const release = urls.hold(grid);
-		urls.hold([a]);
+		const release = urls.hold(grid, actionOverlap);
+		urls.hold([a], actionOverlap);
 		assert.equal(bytes.asked(), 2, "once per picture");
 		const before = urls.statesOf(grid);
 		assert.equal(urls.statesOf(grid), before, "the same array while nothing changed");
@@ -81,13 +82,13 @@ describe("a transcript's pictures' URLs", () => {
 		const bytes = feed();
 		const urls = new PictureUrls(bytes);
 		const grid = [image(0)];
-		const first = urls.hold(grid);
+		const first = urls.hold(grid, actionOverlap);
 		bytes.answer();
 		await settle();
 		const state = urls.state(grid[0]!);
 		// A grid drawn again: released and held in one commit.
 		first();
-		const second = urls.hold(grid);
+		const second = urls.hold(grid, actionOverlap);
 		await settle();
 		assert.equal(urls.state(grid[0]!), state, "kept");
 		assert.deepEqual(revoked, []);
@@ -103,14 +104,14 @@ describe("a transcript's pictures' URLs", () => {
 		const bytes = feed();
 		const urls = new PictureUrls(bytes);
 		const gallery = [image(0)];
-		const grid = urls.hold(gallery);
+		const grid = urls.hold(gallery, actionOverlap);
 		bytes.answer();
 		await settle();
-		urls.showing(gallery);
+		urls.showing(gallery, actionOverlap);
 		grid();
 		await settle();
 		assert.deepEqual(revoked, [], "the viewer still holds it");
-		urls.showing(undefined);
+		urls.closeGallery();
 		await settle();
 		assert.equal(revoked.length, 1, "let go once the viewer closed");
 		urls.close();
@@ -120,7 +121,7 @@ describe("a transcript's pictures' URLs", () => {
 		const bytes = feed();
 		const urls = new PictureUrls(bytes);
 		const grid = [image(0), image(1), image(2)];
-		urls.hold(grid);
+		urls.hold(grid, actionOverlap);
 		bytes.answer();
 		bytes.fail();
 		await settle();
@@ -141,13 +142,13 @@ describe("a transcript's pictures' URLs", () => {
 		const bytes = feed();
 		const urls = new PictureUrls(bytes);
 		const a = image(0);
-		const release = urls.hold([a]);
+		const release = urls.hold([a], actionOverlap);
 		bytes.fail();
 		await settle();
 		assert.equal(urls.state(a).kind, "failed");
 		let heard = 0;
 		urls.subscribe(() => heard++);
-		urls.retry(a);
+		urls.retry(a, actionOverlap);
 		assert.equal(urls.state(a).kind, "loading");
 		assert.equal(heard, 1);
 		assert.equal(bytes.asked(), 2);

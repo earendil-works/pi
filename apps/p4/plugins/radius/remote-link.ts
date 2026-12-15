@@ -1,22 +1,17 @@
-// The host link: this Pi as a server at Radius's relay (relay protocol v5, `remote-protocol.ts`), one outbound
-// WebSocket at a time to `wss://<gateway>/v1/servers/<server id>/connect` with the owner's bearer (fresh at each
-// connect), its name and `bridge=pi-host`, kept up until its context aborts (the switch turned off, a sign-out, a
-// sign-in to another account). Each loss closes its channels and is retried after 1 s, doubling to 30 s (reset once
-// a connect held); a refused handshake says why from its status (401 the bearer, 403 the account lacks Radius's
-// `pi_shell`, 409 another host holds the server, 429 too many connects: retried after its `Retry-After`). It connects
-// replacing a host left behind (`replace=1`: the relay keeps a lost host until its own heartbeat expires, and refuses
-// another meanwhile), except after another host with this server id replaced it (1012 "Server host replaced"): then it
-// connects without, refused with 409 while that one is there, and replaces again only once it held the server itself,
-// so two Pis of one registration never take it from each other in turn, and the one started last keeps it. The link
-// keeps its own heartbeat on the wall clock (a machine that slept finds its socket stale at once): a ping after 20 s
-// without a message from the relay, the socket given up after 60 s. Channels: the owner's to p4's own page, an HTTP
-// one on the host socket (`remote-http.ts`), a WebSocket one on a socket of its own (`remote-socket.ts`), both to p4 on
-// loopback marked as relayed (`remote-mark.ts`); one naming a forward of this device, to that forward's program as
-// `remote-forward.ts` says (the owner's, a public forward's visitors'), a visitor's ended once its forward is closed or
-// no longer public; every other is refused with 1008 (the browser sees 403): anyone else (a member, a guest) on p4's
-// page, a stream, and a Pi client's channel (no request). The relay's upgrade answer names the forwards' origins
-// (`relay-origins.ts`), read at each connect. `channel_tickets=1` asks for a single-use ticket on each WebSocket
-// channel, so pairing it need not authenticate the owner again.
+// The host link: this Pi as a server at Radius's relay (relay protocol v5), one outbound WebSocket at a time.
+// The owner's bearer is fresh at each connect.
+//
+// It connects with `replace=1`: the relay keeps a lost host until its own heartbeat expires, and refuses another
+// meanwhile. After another host with this server id replaced it (1012) it connects without, and replaces again only
+// once it held the server itself, so two Pis of one registration never take it from each other in turn, and the one
+// started last keeps it.
+//
+// Its heartbeat runs on the wall clock, so a machine that slept finds its socket stale at once.
+//
+// Channels: the owner's to p4's own page, marked as relayed (`remote-mark.ts`); one naming a forward of this device to
+// that forward's program, a visitor's ended once the forward is closed or private; every other is refused
+// with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
+// pairing it need not authenticate the owner again.
 
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Context, type Problem, reportError, type Watchable, withAbortSignal } from "@earendil-works/p4/v1";

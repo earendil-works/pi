@@ -1,14 +1,4 @@
-// The things layer on the server: the store with its World (`store.ts`), `Gives` (what every thing's admission derives
-// from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with `GroupAccess`, what its
-// admission derives from), `Me`, `DefaultApp` (the install's default app), `OwnerAccess` (what `admitOwner` derives
-// from), every kind's data for workers and pages (`ThingKindsView`: with the versions each kind binds, and every
-// installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each kind's
-// data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner
-// registration), `AccessHandles` (the store's index, decision 84), `PersonsRemoved` (the plugins' steps for removed
-// persons), `ThingCleanups` (the records' owners' steps for a deleted thing), `ThingValueWriters` (each thing
-// value's owner's writer, `thing-value.ts`), `ThingCalls` (the process's one count of running calls, `calls.ts`) and
-// `ThingRestores` (its one restore gate, `restores.ts`);
-// and the things layer's workspace kind `pi.things.pi`, the root.
+// The things layer on the server: its store and World, its objects, the registries kinds and admissions meet in.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
@@ -31,6 +21,7 @@ import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
 import { serveLists } from "./list-objects.ts";
 import { serveMe } from "./me-object.ts";
+import { serveMovePreview } from "./move-preview.ts";
 import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
@@ -108,6 +99,7 @@ export default defineFacet((host) => {
 	serveInterfaceReports(host);
 	serveGives(host);
 	serveLists(host);
+	serveMovePreview(host);
 	serveSelectionList(host);
 	serveOne(host);
 	serveThingsObjects(host);

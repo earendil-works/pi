@@ -46,7 +46,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { Gives, ServerRuntime, type Subtree, serveSelections, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -237,7 +237,7 @@ const choice = (agentThing: string, session: SessionId, machine: ThingId, provid
 		{
 			agentThing: ids.thing(agentThing, AgentKind),
 			session,
-			model: { provider: ids.thing(provider, ModelProviderV1), model: ids.model("m"), thinking: "off" },
+			model: { provider: ids.thing(provider, ModelProviderV2), model: ids.model("m"), thinking: "off" },
 			location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/work") },
 			standIn: "",
 		},

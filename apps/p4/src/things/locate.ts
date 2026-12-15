@@ -79,8 +79,9 @@ export type LocateAnswer = Static<typeof LocateAnswer>;
  * seen from `workspace`, under `under` when it is set: live, so a revoke turns it `denied`.
  */
 export const Locate = thingsPlugin.remote("locate", {
-	// 3: a group at its home with no people row there answers `group`.
-	version: 3,
+	// 3: a group at its home with no people row there answers `group`. 4: a people row without `inherited` and
+	// `whenPrivate`, with `extrasHere` (`ShareList` 2).
+	version: 4,
 	params: { workspace: WorkspaceId, thing: ThingId, person: PersonId, group: GroupId, under: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -95,8 +96,10 @@ export const NOT_ASKED = {
 	under: "" as WorkspaceId,
 } as const;
 
-/** The thing row `answer` locates (`undefined`: denied, or a person, a group or the workspace itself). */
-export function locatedThing(answer: LocateAnswer | { readonly kind: "loading" }): ManagedRow | undefined {
+/** The thing row `answer` locates (`undefined`: not located, or a person, a group or the workspace itself). */
+export function locatedThing(
+	answer: LocateAnswer | { readonly kind: "loading" | "unavailable" | "failed" },
+): ManagedRow | undefined {
 	if (answer.kind !== "ready") return undefined;
 	return answer.placement === "here" || answer.placement === "above" || answer.placement === "hidden"
 		? answer.row

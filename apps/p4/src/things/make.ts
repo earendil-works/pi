@@ -1,30 +1,13 @@
-// The make path (target §4, §8): what `makeThing`, `Workspace.makeThing`, `Workspace.makeWorkspace` and a kind's one
-// thing go through. A make is of a thing kind or of a workspace kind, each looked up in its own registry (`ThingKinds`,
-// `WorkspaceKinds`), its hooks contribution taken with it: the registration the whole make keeps to. The input is
-// checked against the registered kind's `input`, a trust boundary; for a caller over the wire, the kind it asks for is
-// checked against its `makes` (each kind's `make` against their rung there, `makes.ts`) before anything is written; a
-// new id; the make is written down (`pending-makes.ts`, phase `making`) when the kind has a `making` hook and the part
-// has something to clear if the make doesn't stand (its kind has a `deleted`, or it is a thing, whose `making` may
-// write secrets: a workspace part whose kind's `making` has no `deleted` has none); `making` runs if the registration
-// is still the one the input was checked by (a throw makes nothing). A thing kind's `making` may answer its view. A
-// workspace kind's gets the new workspace and its parent and resolves its one input inside itself; it may answer
-// whether it is Private, whether things from above show, what it opens with, the things it is made with and its
-// requirements. Each thing a workspace is made with (target §8: a thing kind registered now, one per kind, fixed or a
-// starter thing) gets a new id, its kind's data and hooks read with its input's check, all before the first of their
-// `making`; then each kind's `making` runs in turn, each part written down as the workspace was. Then one commit writes
-// the thing (or the workspace's line), its place, the maker's row (and a session's own agents'), every thing the
-// workspace is made with (its place in the new workspace, marked `fixed` when it is fixed, the maker's row on it), and
-// the `made` job of every part whose kind has a `made` (a workspace kind's with no input: the make stores none). The
-// commit is checked first: for a caller over the wire, that `makes` still offers the kind there (their rung still
-// reaching its `make`); for every caller, that every part's registration is still that one (an uninstall, a reinstall
-// or a reload of its plugin refuses it; another plugin's reload doesn't), the tree's rules (the parent and every
-// workspace above it there, a leaf holds no workspaces nor a thing of a kind that only shapes workspaces made below
-// (`appliesOnlyBelow`), one `override` thing per workspace) and the workspace kind's requirements (`requires.ts`); a
-// leaf is made with no thing of such a kind either (checked with the kinds, before any `making`). When a
-// `making` throws or the commit is refused, every part whose `making` started has its kind's `deleted` run as the
-// lifecycle's `pi.things.retire` job (started under the store's own context, so a cancelled call still clears what it
-// prepared); a part whose `making` never started clears nothing, and no `made` runs. A thing server code keeps with a
-// key comes with its derived id instead of a new one (`keyed-make.ts`).
+// The make path (target §4, §8): what `makeThing`, `Workspace.makeThing` and `Workspace.makeWorkspace` go through.
+// The whole make keeps to the kind's registration it looked up: the input is checked against its `input` (a trust
+// boundary), and the commit is refused when a part's registration is no longer that one (an uninstall, a reinstall or a
+// reload of its plugin; another plugin's reload doesn't). For a caller over the wire, `makes` is checked before
+// anything is written and again at the commit. Every part's kind and input are checked before the first `making`.
+//
+// A part is written down (`pending-makes.ts`) before its `making` when it has something to clear if the make doesn't
+// stand: its kind has a `deleted`, or it is a thing, whose `making` may write secrets. When a `making` throws or the
+// commit is refused, every part whose `making` started has its kind's `deleted` run as the `pi.things.retire` job,
+// started under the store's own context so a cancelled call still clears what it prepared; no `made` runs.
 
 import {
 	type Ctx,

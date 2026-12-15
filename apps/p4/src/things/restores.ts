@@ -1,14 +1,9 @@
-// A restore of the Pi under way (target §20, "The backup restores only a new Pi"): from the moment a restore begins until
-// it ends, the things layer takes no change, so the Pi a restore replaces at its restart is the one it checked. Refused
-// meanwhile (`refuseWrite`): every write of the things store, the records plugins bind to things included (makes,
-// removes, moves, renames, roles, people, marks, facts, records), and a make before its preparation runs; and
-// (`refuseCall`) every method of a thing but those of the restoring kind (the backup thing: its progress and its
-// cancel), also one that only reads, also an older holder's replacement of a removed method. State and lists stay
-// readable. Not refused: the store's own bookkeeping of what plugins register (a kind's recorded forms) and the cleanup
-// of work begun before the restore. One restore at a time, in memory: a restore that ends in a restart never ends it
-// here, the process goes with it. The things store begins one on its transaction line (`ThingsStore.beginRestore`), so
-// every write before it has committed and every one after it is refused; its facet holds the one gate of the process
-// and serves it base-internal (`ThingRestores`).
+// A restore of the Pi under way (target §20): while it runs the things layer takes no change.
+// Refused: every write, and every method call but the restoring kind's (the backup thing's), so the Pi a restore
+// replaces at its restart is the one it checked. State and lists stay readable; the store's own bookkeeping of what
+// plugins register and the cleanup of work begun before are not refused. One restore at a time, in memory: one that
+// ends in a restart never ends here. It begins on the store's transaction line, so every write before it has committed
+// and every one after is refused.
 
 import { ChordError, isChordError, type KindName, uuidv7 } from "@earendil-works/p4/v1";
 import type { RestoreId } from "./contract.server.ts";
@@ -31,7 +26,6 @@ export class RestoreGate {
 				details: { message: messages.message("restoreUnderway") },
 			});
 		}
-		// A restore's id is made here.
 		const restore = uuidv7() as RestoreId;
 		this.#under = { restore, kind };
 		return restore;

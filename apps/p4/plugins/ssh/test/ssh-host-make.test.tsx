@@ -43,7 +43,7 @@ async function opened(
  * The form as a make step renders it, under StrictMode, opened by "Add" once the person's draft is held already (its
  * effects mount twice with the draft there, as when its hold comes back after a failure).
  */
-function Form() {
+function Form({ onState = () => {} }: { readonly onState?: (state: MakeState<SshHostInput>) => void }) {
 	const held = useHeld(SshDraft, { workspace, machine: "" }, NO_READ);
 	const [open, setOpen] = useState(false);
 	if (!open)
@@ -54,7 +54,7 @@ function Form() {
 		);
 	return (
 		<StrictMode>
-			<SshHostMake blocked={false} onState={() => {}} suggestName={() => {}} workspace={workspace} />
+			<SshHostMake blocked={false} onState={onState} workspace={workspace} />
 		</StrictMode>
 	);
 }
@@ -118,7 +118,6 @@ function Alone({
 			onState={(state) => {
 				states.push(state);
 			}}
-			suggestName={() => {}}
 			workspace={workspace}
 		/>
 	);
@@ -147,7 +146,11 @@ describe("the make form's draft", () => {
 			assert.equal(document.querySelector("[data-error-line]")?.textContent, "You may not add SSH hosts here."),
 		);
 		const last = states.at(-1);
-		assert.deepEqual(last, { kind: "missing", line: "You may not add SSH hosts here." }, "Make waits for no test");
+		assert.deepEqual(
+			last,
+			{ kind: "missing", line: "You may not add SSH hosts here.", name: "" },
+			"Make waits for no test",
+		);
 		assert.deepEqual(on.errors, []);
 	});
 });
@@ -212,5 +215,26 @@ describe("while the frame makes the host", () => {
 		assert.equal((await field("[data-ssh-host]")).disabled, true, "Host frozen");
 		assert.equal((await field("[data-ssh-user]")).disabled, true, "User frozen");
 		assert.deepEqual(on.errors, []);
+	});
+});
+
+describe("the name the make form proposes", () => {
+	it("is the host with its user, as the frame shows it until the person names it", async () => {
+		const { on } = await opened();
+		const names: (string | undefined)[] = [];
+		on.render(
+			<Form
+				onState={(state) => {
+					names.push(state.name);
+				}}
+			/>,
+		);
+		await open(on);
+		await waitFor(() => assert.ok(document.querySelector("[data-ssh-user]") !== null, "the form shows"));
+		assert.equal(names.at(-1), "");
+		// The user first: leaving Host would start the host-key check.
+		await on.user.type(document.querySelector<HTMLInputElement>("[data-ssh-user]")!, "anna");
+		await on.user.type(document.querySelector<HTMLInputElement>("[data-ssh-host]")!, "example.com");
+		await waitFor(() => assert.equal(names.at(-1), "anna@example.com"));
 	});
 });

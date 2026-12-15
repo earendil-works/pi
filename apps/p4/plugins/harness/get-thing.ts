@@ -1,10 +1,8 @@
-// A thing for one call on a session's worker (target §6, `getThing`): a kind's tool opens what it acts on by id, as the
-// session's agents, for its call scope only (the references go with the scope; nothing stays held). It is opened
-// through the session, where it lives in it or comes down to it (rule (c): through the session never below the rung at
-// its place), else at its place (`ThingPlace`), where the agents' role there holds. The things layer's no-access denial
-// (`notGiven`) at a step goes on to the next; every other failure (`catchingUp`, a broken binding, a deadline, the
-// transport, a cancellation) is thrown as it came. Unreachable is one refusal whatever the cause (gone, of another
-// kind, no role where it is, hidden in the session and no role at its place), naming no place: no existence oracle.
+// A thing for one call on a session's worker (target §6, `getThing`), opened by id as the session's agents.
+// Its references go with the call scope; nothing stays held. Opened through the session where it lives in or comes
+// down to it (never below the rung at its place), else at its place (`ThingPlace`), where the agents' role there holds.
+// Only the no-access denial (`notGiven`) at a step goes on to the next; every other failure is thrown as it came.
+// Unreachable is one refusal whatever the cause, naming no place: no existence oracle.
 //
 // Cost: a thing the holding already holds shares its wire hold; one in or coming down to the session, one round trip;
 // one elsewhere, three (the first denial, `ThingPlace`, the hold). Known limit: a thing coming down to a third place

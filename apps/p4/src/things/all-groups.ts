@@ -1,8 +1,6 @@
-// Every group in the Pi as the owners' All groups lists it (target §10, §20 "This Pi"; `AllGroups`): each group with
-// who manages it (a workspace, by name; the owners, a provider or a plugin), and how many persons are its members (a
-// person in it through several sources counted once). Whole and live: the World asks it again when a group, a member,
-// a name or a workspace changes (`world.ts`). Read from the groups' and members' caches, one pass over the groups and
-// a keyed read of each one's members: no walk of anything else.
+// Every group in the Pi as the owners' All groups lists it (`AllGroups`, target §10, §20 "This Pi").
+// Whole and live: the World asks it again when a group, a member, a name or a workspace changes. One pass over the
+// groups' cache and a keyed read of each one's members: no walk of anything else.
 
 import type { PersonId } from "@earendil-works/p4/v1";
 import type { Caller } from "./contract.ts";

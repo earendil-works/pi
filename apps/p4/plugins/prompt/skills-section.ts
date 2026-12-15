@@ -1,11 +1,7 @@
-// The skills kind's prompt section (`skills`, untagged: the text is pi's own): the skills found where the request's
-// conversation works (`SkillsHeld`), those the nearest skills thing the agent holds offers by its switches
-// (`offered.ts`: one per name, a name clash settled after the switches), less those whose file says
-// `disable-model-invocation: true`, in the order they were found (project ones first). The text is pi's
-// `formatSkillsForPrompt` with the read tool: a few lines on how to use them, then `<available_skills>` with each one's
-// name, description and file (`location`). No skill, or no skills thing held: the section is left out, as pi sends
-// nothing. The text changes only when what it lists does (the list keeps its order between looks). A thing that goes
-// away keeps its last switches here until the harness gives the part again without it (plugins.md §7).
+// The skills kind's prompt section (`skills`, untagged: the text is pi's own `formatSkillsForPrompt`).
+// No skill, or no skills thing held: the section is left out, as pi sends nothing. The text changes only when what it
+// lists does (the list keeps its order between looks). A thing that goes away keeps its last switches here until the
+// harness gives the part again without it (plugins.md §7).
 
 import { withTicks } from "@earendil-works/p4/v1";
 import { conversationKey } from "@earendil-works/p4/v1/harness";

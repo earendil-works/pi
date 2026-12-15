@@ -1,6 +1,5 @@
-// `SshTargets { workspace, machine }` on the server: a session's worker's way to an SSH host it works on. Admitted for
-// the session's agent only, live, while the machine rule lets it work there (Work on that SSH host in that workspace,
-// from the things layer's answer); `target` prepares the host on the server (`SshAccess`) and answers what the worker's
+// `SshTargets { workspace, machine }` on the server: a session's worker's way to an SSH host it works on.
+// Admitted for the session's agent only, live, while the machine rule lets it Work there. It answers what the worker's
 // own connection needs, never a key.
 
 import {

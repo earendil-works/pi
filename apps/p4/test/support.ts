@@ -31,7 +31,15 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids, type ServerError } from "@earendil-works/p4/v1/testing";
-import { DEFAULT_PI, inOneDirectory, type PiDirs, piDirsOn, pisDirsOn, XDG_VARIABLES } from "../src/files.ts";
+import {
+	DEFAULT_PI,
+	type FileKind,
+	inOneDirectory,
+	type PiDirs,
+	piDirsOn,
+	pisDirsOn,
+	XDG_VARIABLES,
+} from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
 import { SERVER_MODULE, type ServerEnd, startServer } from "../src/server.ts";
@@ -62,7 +70,7 @@ export function piDirsIn(home: string, name = DEFAULT_PI): PiDirs {
 }
 
 /** The folders the Pis of a temporary home `home` keep their files in on this platform. */
-export function pisDirsIn(home: string): PiDirs {
+export function pisDirsIn(home: string): Readonly<Record<FileKind, string>> {
 	return pisDirsOn(process.platform, {}, home);
 }
 
@@ -74,11 +82,18 @@ export async function written(path: string, text: string): Promise<void> {
 
 /**
  * This process's environment with the home `home` and no `XDG_VARIABLES`, for `p4` launched on a temporary home: the
- * machine's own XDG directories are never touched.
+ * machine's own XDG directories are never touched. On Windows the home is `USERPROFILE` (Node's `homedir()`), and a
+ * Pi's folders are `APPDATA`'s and `LOCALAPPDATA`'s: those are dropped, so the folders are the home's own, as
+ * `piDirsIn` has them (else a case would list, and stop, the person's own Pis). Windows reads a variable's name in any
+ * case (`LocalAppData` is `LOCALAPPDATA` there): inherited ones go whatever their case.
  */
 export function envWithHome(home: string): NodeJS.ProcessEnv {
-	return withoutXdg({ ...process.env, HOME: home });
+	const kept = Object.entries(process.env).filter(([name]) => !HOME_VARIABLES.has(name.toUpperCase()));
+	return withoutXdg({ ...Object.fromEntries(kept), HOME: home, USERPROFILE: home });
 }
+
+/** The variables that name a home or its app data folders, by their names in upper case. */
+const HOME_VARIABLES = new Set(["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"]);
 
 /** `env` with its `XDG_VARIABLES` removed (`process.env` itself too: a test's process then uses its home's defaults). */
 export function withoutXdg(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -382,6 +397,8 @@ export async function starting(
 			facets,
 			onStop: (end) => void ends.push(end),
 			supervised: false,
+			// No case reaches pi.dev.
+			modelCatalogOrigin: null,
 			onError: (error) => void errors.push(error),
 		},
 		context,

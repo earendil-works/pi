@@ -1,37 +1,20 @@
-// State that outlives a component (target §18, page slots): a slot is declared once by its plugin
-// (`<plugin>Web.pageSlot(short, { initial, stored? })`, named `<plugin>.<short>`), typed by its value, which is data
-// only (`SlotValue`: no functions or class instances, so a plugin reload never keeps old code: what acts on a slot is
-// a plain module function of the new code). Its value per part (a session, a thing; none: the one value) is kept by
-// the base per page host (base code, which a plugin reload never replaces), so a component remounted by a plugin
-// reload finds it, for the page's life. `usePageSlot` is `useState`'s pair over it; `slotOf` the same outside React (an
-// action, a module function).
+// Page slots (target §18): state outliving a component, kept per part by the base per page host for the page's life.
+// Values are data only, so a plugin reload never keeps old code; the base is never replaced by a plugin reload, so a
+// component the reload remounts finds its value.
 //
-// A part's live value is bound to its slot's name and stored version (a slot without `stored`: no version), and
-// declarations are ordered as they were made (`definePageSlot`: a plugin reload's run of the plugin's code makes newer
-// ones). A declaration at the name's version (or again without `stored`) finds the values; a newer one at another
-// version retires them and every older declaration of the name: their handles read their own `initial` and set and
-// remove nothing, so a pending write of old code never publishes the old shape again, and each part starts over from
-// its record read with the new declaration (else `initial`). Retired is for good, also after a rollback to the old
-// version (a newer declaration again). A declaration of another version older than the newest met at the name's
-// version (one used late, one a reload skipped) is old code's: it can't take the name back. A slot without `stored`
-// that changes its shape takes a new name.
+// A part's value is bound to its slot's name and stored version. A newer declaration at another version retires the
+// values and every older declaration for good (also after a rollback): their handles set and remove nothing, so a
+// pending write of old code never publishes the old shape again. An older declaration can't take the name back. A slot
+// without `stored` that changes its shape takes a new name.
 //
-// A slot with `stored` (JSON values only, `StoredSlotValue`: `null` says absence, as a record can't hold `undefined`)
-// is also kept in browser storage per person and device: one record per part,
-// `pi.page-slot:<person>:<slot>:<part>` = `{ version, lastUse, value, evict? }`, read back through the slot's schema or
-// its `parse` (a trust boundary: storage holds whatever any page wrote; another version, or a value refused, starts at
-// `initial`) once per page, the first time the part is met with the person known, unless the page set or removed the
-// part already (then its value is written through, or its record removed, instead); written through at every set,
-// before the readers are told (so what a reader does then, a later write, is what stays), which answers whether
-// storage kept it (before the person is known: `true`, the write queued until then, unless storage is known absent);
-// a part's `remove` (a host meeting its target denied) takes it back to `initial` and removes its record. Bounded
-// without a cap: on a quota failure the person's records are evicted one at a time, the write retried: least recently
-// used first, those of slots stored with `evict: "last"` (the person's own words: a draft) only once no other is left,
-// least recently used first among them; the record says which it is, so a page that never declared the slot evicts it
-// right too. If the value never fits, the evicted ones are written back and the value stays in page state alone, as it
-// does when storage is refused. Records are scanned only on a quota failure. The person is the page's `Me`, held once
-// per page host (it answers after the page's first paint: a part met before then reads its record once it does).
-// Browser only, exported from `/v1/web`.
+// A `stored` slot is also kept in browser storage, one record per person, slot and part. A record is read through the
+// slot's schema or `parse` (a trust boundary: storage holds whatever any page wrote; another version or a refused value
+// starts at `initial`). A set writes through before the readers are told, so a reader's later write is what stays.
+// Bounded without a cap: on a quota failure the person's records are evicted least recently used first,
+// `evict: "last"` ones (the person's own words: a draft) only once no other is left; the record says which, so a page
+// that never declared the slot evicts it right too. If the value never fits, the evicted are written back and it stays
+// in page state alone. Records are scanned only on a quota failure. The person (`Me`) answers after the first paint:
+// a part met before then reads its record once it does. Browser only, exported from `/v1/web`.
 
 import { useHost } from "@earendil-works/chord/react";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
@@ -110,16 +93,17 @@ export type PageSlot<in out T extends SlotValue> = {
  */
 export type PageSlotOptions<in out T extends SlotValue> = { readonly initial: T; readonly stored?: StorageOf<T> };
 
-/**
- * A slot's value at one part, outside React: read it, set it (a value or a change of it; answers whether browser
- * storage kept it: `false` when the slot is stored and the value lives in page state alone, storage refused, full or
- * absent; before the page knows its person, `true` means queued, not saved, with no later answer: a caller that must
- * know waits for `Me`), follow it, and remove it (back to `initial`, its stored record removed).
- */
+/** A slot's value at one part, outside React: read, set, follow and remove it. */
 export type SlotHandle<T> = {
 	readonly read: () => T;
+	/**
+	 * Sets a value or a change of it; answers whether browser storage kept it: `false` when the slot is stored and the
+	 * value lives in page state alone (storage refused, full or absent). Before the page knows its person, `true` means
+	 * queued, not saved, with no later answer: a caller that must know waits for `Me`.
+	 */
 	readonly set: (next: T | ((before: T) => T)) => boolean;
 	readonly subscribe: (changed: () => void) => () => void;
+	/** Back to `initial`, its stored record removed. */
 	readonly remove: () => void;
 };
 
@@ -139,7 +123,8 @@ export function definePageSlot<T extends SlotValue>(name: string, options: PageS
 
 /**
  * `slot`'s value at `part` (none: the slot's one value) and its setter, as `useState`'s: kept for the page's life (and
- * in browser storage with `stored`). The pair is the same while the value is; the setter one function per slot and part.
+ * in browser storage with `stored`). The pair is the same while the value is; the setter is one function per slot and
+ * part.
  */
 export function usePageSlot<T extends SlotValue>(
 	slot: PageSlot<T>,
@@ -198,15 +183,18 @@ const RECORD = "pi.page-slot";
 /** `Me`'s params: none. */
 const NO_PARAMS = {} as const;
 
-/**
- * A slot name's live values: the stored version they were made for (none: not stored), the place of the newest
- * declaration of that version met (it only rises: a declaration of another version older than it is old code's), the
- * place below which every declaration is retired (set only when the version changes), and each part's value.
- */
+/** A slot name's live values. */
 type Named = {
+	/** The stored version they were made for (none: not stored). */
 	readonly version: number | undefined;
+	/**
+	 * The place of the newest declaration of that version met; it only rises: a declaration of another version older
+	 * than it is old code's.
+	 */
 	newest: number;
+	/** The place below which every declaration is retired (set only when the version changes). */
 	readonly retiredBelow: number;
+	/** Each part's value. */
 	readonly parts: Map<string, Part<SlotValue>>;
 };
 
@@ -396,8 +384,8 @@ export class Slots {
 	}
 
 	/**
-	 * Writes `value` as `name`'s record at `part`, its latest use (see the file's head); answers whether storage kept it.
-	 * Before the person is known it is written once they are (`#meet`): queued, unless storage is known absent.
+	 * Writes `value` as `name`'s record at `part`, its latest use (see the file's head); answers whether storage kept
+	 * it. Before the person is known it is written once they are (`#meet`): queued, unless storage is known absent.
 	 */
 	#write(name: string, part: string, stored: SlotStorage<StoredSlotValue>, value: unknown): boolean {
 		const person = this.#person;
@@ -532,8 +520,10 @@ function tryWrite(storage: SlotStorageArea, name: string, text: string): "writte
 		storage.setItem(name, text);
 		return "written";
 	} catch (error) {
-		// The browser's DOMException for a full storage (its name, as every engine sets it).
-		return error instanceof DOMException && error.name === "QuotaExceededError" ? "full" : "refused";
+		// The DOMException for a full storage, told by its name (as every engine sets it), not its class: the storage
+		// may be another realm's (a frame's, jsdom's on the page stand-ins), whose class is not this one's.
+		const thrown = error as { readonly name?: unknown } | null | undefined;
+		return thrown?.name === "QuotaExceededError" ? "full" : "refused";
 	}
 }
 

@@ -1,12 +1,6 @@
-// The MCP server's contract (`@earendil-works/p4/v1/mcp`): the kind `pi.mcp.server`, a Model Context Protocol server
-// Pi's server connects to, over HTTP (its address) or as a program it starts on This device and talks to over the
-// program's input and output (stdio). People make one at Editor (a stdio one only while they may use This device: it
-// runs code there, `mcp-server.ts`); Edit (people's) gives how it connects (`transport`), a new one (`setTransport`),
-// `reconnect`, and an HTTP server's sign-in (OAuth, `sign-in-flow.ts`): whether one is kept (`signedIn`), starting the
-// caller's (`startSignIn`), keeping their finished one (`signIn`) and dropping it (`signOut`). Read (everyone's,
-// Viewer) gives the connection's status, its problem when it fails, and the tools the server lists (their names and
-// descriptions); Use (the agents', Viewer) gives the tools' input schemas and `call`, a tool called on the server. A
-// make hands over the transport, never a secret. No view: opened anywhere, its Settings face shows its Settings part.
+// The MCP server's contract (`@earendil-works/p4/v1/mcp`): the kind `pi.mcp.server`, an MCP server Pi's server reaches.
+// A stdio one is made only while the maker may use This device: it runs code there. A make hands over the transport,
+// never a secret. No view: opened anywhere, its Settings face shows its Settings part.
 
 import {
 	arr,

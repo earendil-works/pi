@@ -1,14 +1,13 @@
-// A relayed HTTP channel as one loopback request (`node:http`, not `fetch`: it passes the body's encoding and
-// bytes as they are, and streams both ways): the request body goes to p4 as the relay sends it, each part credited back
-// once p4's request took it; the response's head goes back as the `response` message, its body as data frames of at
-// most 256 KiB within the credit the relay grants (the response is paused while none is left), then `end`. So a
-// channel holds at most a part or two in memory whatever its size. A head the relay would refuse (more than 256 header
-// pairs, a message of 16 KiB or more, a status outside 200 to 599: one invalid message ends the whole host socket) is
-// never sent: only that channel fails, as does one whose loopback request fails. The request goes to p4 itself or to a
-// forward's program (`LoopbackTarget`); how the response's head passes on depends on which (`ResponsePass`): p4's
-// page without cookies; a forward's program with its cookies (cortex keeps them to its forward's own origin), a
-// `Location` pointing at the program's own loopback address pointed at the forward's public origin, and a program
-// that can't be reached answered 502 with a line saying so.
+// A relayed HTTP channel as one loopback request, to p4 itself or to a forward's program (`LoopbackTarget`).
+// `node:http`, not `fetch`: it passes the body's encoding and bytes as they are, and streams both ways. Each request
+// part is credited back once p4's request took it; the response body goes as data frames of at most 256 KiB within the
+// relay's credit (paused while none is left). So a channel holds at most a part or two in memory whatever its size.
+//
+// A head the relay would refuse (more than 256 header pairs, a message of 16 KiB or more, a status outside 200 to 599)
+// is never sent: one invalid message ends the whole host socket, so only that channel fails.
+//
+// p4's page passes without cookies; a forward's program with its cookies (cortex keeps them to its forward's own
+// origin), a `Location` at its loopback address pointed at the forward's public origin, and 502 when unreachable.
 
 import { type IncomingMessage, request } from "node:http";
 import type { Channel, ChannelSink, LoopbackTarget } from "./remote-channel.ts";

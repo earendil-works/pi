@@ -36,3 +36,13 @@
 .body * {
 	touch-action: pan-y pinch-zoom;
 }
+
+/* A pending pane's chip (a preview the next one replaces): its title in italics until the person keeps it. */
+.pending {
+	font-style: italic;
+}
+
+/* A pane kept mounted while another shows (`Pane.keepMounted`): not drawn, its view's state kept. */
+.kept {
+	display: none;
+}

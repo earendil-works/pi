@@ -3,13 +3,13 @@
 // sheet closed, its maker's Admin row on the new thing; a paste past the search's wire bound stops at it; Back closes
 // the sheet first; an `onAdded` navigating to the thing made stays there; More lists the model providers as one row,
 // its kinds a step of their own (back to the list, a kind's make step back to the step), the search finding a kind by
-// name. Its steps in Team (a place): Recommended (notes, session, place, as the places plugin names them), then
-// Places and Things apart, one search over both kept across the steps, the make step's All kinds back to the list; on
-// a phone a drawer; a blank name holds Make with its line and the name stops at its bound; the form kept, its refusal
-// shown, when its kind leaves `makes` meanwhile; `opens`: what was made opens in the sheet's entry (Back lands where the
-// person was), a make answered after Back opens nothing. In a session (its workspace kind folds configuration): Notes
-// recommended, the configuration kinds under one folded row with its line, opened in place and kept open across a make
-// step, a search showing a folded kind in Things marked "Configuration"; in Team nothing folded. Skipped without
+// name. Its steps in Team (a place): a Session picked the moment its row shows goes to the start screen; on a phone a
+// drawer; a blank name holds Make with its line and the name stops at its bound; `opens`: what was made opens in the
+// sheet's entry (Back lands where the person was), a make answered after Back opens nothing. In a session (its
+// workspace kind folds configuration): Notes recommended, the configuration kinds under one folded row with its line,
+// opened in place and kept open across a make step, the HTML widget in Things (a thing, as a note is), a search showing
+// a folded kind in Things marked "Configuration"; in Team nothing folded. Recommended, Places and Things, the search
+// kept across the steps and a refused make's form kept: `add-thing.stand-ins.test.tsx`. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -17,8 +17,7 @@ import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
-import { gatedFrames, gateFrames, onEveryPage, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
-import { BY } from "../../../test/things/kind-server.ts";
+import { EVERY_ROLE, gatedFrames, gateFrames, onPages, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
 
 describe("the add dialog", { skip: BROWSER_SKIP }, () => {
@@ -146,7 +145,7 @@ describe("the add dialog's onAdded", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
-	onEveryPage("add-thing", async (w, role) => {
+	onPages("add-thing", EVERY_ROLE, async (w, role) => {
 		await w.probe("add");
 		// Absence is read only once the workspace's reference and its `makes` are in.
 		await w.shows("[data-things-add-thing][data-things-held]");
@@ -159,10 +158,10 @@ describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
 const NOTES = "pi.notes.notes";
 const SESSION = "pi.sessions.session";
 const PLACE = "pi.test-places.place";
-const DEFAULTS = "pi.sessions.defaults";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
 const TOOLS = "pi.tools.coding";
+const WIDGET = "pi.html-widgets.widget";
 
 /** The kinds a part of the open sheet or menu lists, in order (`part`: its selector). */
 function listed(w: PageWorld, part: string, attribute: string): Promise<readonly string[]> {
@@ -178,51 +177,6 @@ async function at(w: PageWorld): Promise<{ readonly index: number; readonly url:
 }
 
 describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
-	it("lists Recommended, then Places and Things apart; a kind made elsewhere goes there; All kinds goes back; one search over both, kept", async () => {
-		const w = await pageWorld({ plugins: [THINGS_PROBE] });
-		try {
-			const { browser } = w.page;
-			await w.probe("add");
-			await w.shows("[data-things-recommended]");
-			assert.deepEqual(await listed(w, "[data-things-recommended]", "data-things-make"), [NOTES, SESSION, PLACE]);
-			// Places and Things: what else the Editor may make here, each kind once (what Recommended shows, they leave out).
-			const places = await listed(w, "[data-things-places]", "data-things-make");
-			assert.ok(places.includes("pi.coding.project") && !places.includes(PLACE), places.join());
-			assert.ok(!(await listed(w, "[data-things-things]", "data-things-make")).includes(NOTES));
-			await browser.type("[data-things-add-query]", "ses");
-			await browser.wait(
-				`document.querySelector('[data-things-recommended] [data-things-make="${NOTES}"]') === null`,
-			);
-			assert.deepEqual(await listed(w, "[data-things-recommended]", "data-things-make"), [SESSION]);
-			assert.deepEqual(await listed(w, "[data-things-places]", "data-things-make"), []);
-			// A Session is made elsewhere (`MakeElsewhere`: the coding app's start screen at the place), no make step.
-			await browser.click(`[data-things-recommended] [data-things-make="${SESSION}"]`);
-			await browser.wait(`location.pathname.includes("/~new/")`);
-			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-			await w.probe("add");
-			await w.shows("[data-things-recommended]");
-			await browser.type("[data-things-add-query]", "place");
-			await browser.wait(
-				`${JSON.stringify(PLACE)} === document.querySelector("[data-things-recommended] [data-things-make]")?.dataset.thingsMake`,
-			);
-			await browser.click(`[data-things-recommended] [data-things-make="${PLACE}"]`);
-			await w.shows(`[data-things-make-step="${PLACE}"]`);
-			assert.equal(await browser.text("[data-things-make-back]"), "All kinds");
-			await browser.click("[data-things-make-back]");
-			await w.shows("[data-things-make-choices]");
-			// The search kept across the steps.
-			assert.equal(await browser.evaluate(`document.querySelector("[data-things-add-query]").value`), "place");
-			// Back closes the sheet whatever step it shows.
-			await browser.click(`[data-things-recommended] [data-things-make="${PLACE}"]`);
-			await w.shows(`[data-things-make-step="${PLACE}"]`);
-			await browser.back();
-			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-			assert.deepEqual(browser.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
-
 	it("a Session picked the moment its row shows goes to the start screen, never to a make step", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
@@ -284,41 +238,6 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 			// The field stops at the name's wire bound (200): what a paste puts past it never reaches Make.
 			await browser.call("Input.insertText", { text: "n".repeat(260) });
 			assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]").value.length`), 200);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("keeps its form and shows the refusal when its kind leaves makes meanwhile (the last override kind made elsewhere)", async () => {
-		const w = await pageWorld({ plugins: [THINGS_PROBE] });
-		try {
-			const { browser } = w.page;
-			// Coding tools made here: Defaults is the one override kind left in Team's `makes`.
-			await w.store((store, ctx) =>
-				store.make(
-					{ kind: ids.kind("pi.tools.coding"), workspace: w.team, name: "Tools", input: { disabled: [] }, by: BY },
-					ctx,
-				),
-			);
-			await w.probe("add-start", { start: DEFAULTS });
-			await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
-			// Another page makes Team's Defaults first: Defaults leaves `makes`, so no override kind is left there.
-			await w.store((store, ctx) =>
-				store.make(
-					{
-						kind: ids.kind(DEFAULTS),
-						workspace: w.team,
-						name: "Defaults",
-						input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
-						by: BY,
-					},
-					ctx,
-				),
-			);
-			await browser.wait(`document.querySelector("[data-things-add-thing] [data-things-make-go]") !== null`);
-			await browser.click("[data-things-add-thing] [data-things-make-go]");
-			await w.shows(`[data-things-make-step="${DEFAULTS}"] [data-error-line]`);
-			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
 		}
@@ -395,23 +314,37 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 				await w.probe("add", { w: session });
 				const sheet = `[data-things-add-thing="${session}"][data-things-held]`;
 				await w.shows(`${sheet} [data-things-recommended] [data-things-make="${NOTES}"]`);
-				// Folded: one row, its count, none of its kinds drawn; nothing but configuration left for Things here.
+				// Folded: one row, its count, none of its kinds drawn. Things lists the rest: an HTML widget, a thing as a note
+				// is, never configuration.
 				const fold = `${sheet} [data-things-configuration-fold]`;
 				await w.shows(`${fold}[data-things-configuration-fold="folded"][aria-expanded="false"]`);
 				assert.ok(await w.gone(`${sheet} [data-things-make="${TOOLS}"]`), "coding tools folded away");
-				assert.ok(await w.gone(`${sheet} [data-things-things]`), "no Things heading over nothing");
+				await w.shows(`${sheet} [data-things-things] [data-things-make="${WIDGET}"]`);
+				assert.deepEqual(
+					await listed(w, `${sheet} [data-things-things]`, "data-things-make"),
+					[WIDGET],
+					"the widget alone in Things",
+				);
 				const text = await browser.text(fold);
 				assert.match(text, /^Configuration/);
 				assert.match(text, /Usually set on a place above/);
 				const count = await browser.evaluate<number>(
 					`document.querySelectorAll(${JSON.stringify(`${sheet} [data-things-make], ${sheet} [data-things-interface]`)}).length`,
 				);
-				assert.equal(count, 1, "Notes alone drawn");
+				assert.equal(
+					count,
+					2,
+					"Notes and the widget drawn (a widget is a thing like a note), the configuration folded",
+				);
 				await browser.click(fold);
 				const tools = `${sheet} [data-things-configuration] [data-things-make="${TOOLS}"]`;
 				await w.shows(tools);
 				await w.shows(`${fold}[data-things-configuration-fold="open"][aria-expanded="true"]`);
 				assert.ok(await w.gone(`${tools}[data-things-configuration-mark]`), "no mark inside the fold");
+				assert.ok(
+					await w.gone(`${sheet} [data-things-configuration] [data-things-make="${WIDGET}"]`),
+					"the widget not in the fold",
+				);
 				// A kind's make step and back: the fold still open.
 				await browser.click(tools);
 				await w.shows(`[data-things-make-step="${TOOLS}"]`);

@@ -1,7 +1,5 @@
-// "Forward a port", an owner's sheet from a machine's section of the port forwards' Settings (Back closes it): the
-// port, an optional name, "Anyone with the link", and Forward; a port already forwarded gets the name and switch given
-// (one forward per port). Done, it closes, and the forward's row shows in the section. A modal on a desktop, a drawer
-// on a phone.
+// "Forward a port", an owner's sheet from a machine's section of the port forwards' Settings: a modal on a desktop, a
+// drawer on a phone. A port already forwarded gets the name and switch given (one forward per port).
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -37,6 +35,8 @@ export function OpenSheet({
 		);
 		if (opened.kind === "done") onClose();
 	};
+	// Enter forwards under Forward's own guard: none while a forward is under way.
+	const submit = action.pending ? undefined : forward;
 	return (
 		<SheetFrame onClose={onClose} title={t("forwardPort")}>
 			<Stack align="stretch" data-ports-open-sheet={machine} gap="medium">
@@ -46,7 +46,7 @@ export function OpenSheet({
 						data={{ "data-ports-port": "" }}
 						label={t("port")}
 						onChange={setPort}
-						onSubmit={forward}
+						onSubmit={submit}
 						placeholder="5173"
 						value={port}
 					/>
@@ -54,7 +54,7 @@ export function OpenSheet({
 						data={{ "data-ports-name": "" }}
 						label={t("name")}
 						onChange={setName}
-						onSubmit={forward}
+						onSubmit={submit}
 						placeholder={t("namePlaceholder")}
 						value={name}
 					/>

@@ -1,8 +1,4 @@
-// Code mode's card's words (target §18, "Tool cards"): "Ran a script" ("Running a script" while it runs); its
-// description why it failed (the error's first line) for a failed script, else its first line when that is a comment
-// (what the script is for); its summary "Ran 2 scripts"; its input the script, in JavaScript. Its detail is
-// `script-detail.tsx`'s, joined in the web facet, which shows the script's output (`scriptOutput`: the result's text
-// without the header code mode writes for the model, "Script completed", the wall time, "Output:").
+// Code mode's card's words (target §18, "Tool cards"): "Ran a script", its description, summary and input.
 
 import { shownOutput } from "./cards.ts";
 import type { CardCall, StepCode, ToolCall, ToolCard } from "./contract.web.ts";
@@ -10,7 +6,7 @@ import { messages } from "./messages.ts";
 
 /** Code mode's card's words, description and input. */
 export const codemodeWords: Pick<ToolCard, "describe" | "running" | "summary" | "description" | "input"> = {
-	describe: () => ({ label: { kind: "script", verb: messages.message("ranScript") } }),
+	describe: () => ({ kind: "script", verb: messages.message("ranScript") }),
 	description: (call) => (call.status === "error" ? scriptError(call) : undefined) ?? purpose(call),
 	running: () => ({ kind: "script", verb: messages.message("runningScript") }),
 	summary: (count) => ({ message: messages.message("ranScripts", count), count }),

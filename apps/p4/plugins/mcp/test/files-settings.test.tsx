@@ -244,7 +244,7 @@ const project = ids.workspace("project");
 function AtProject() {
 	const hold = useThing(McpFilesKind, project, files, []);
 	// The part's own Locate (`ThingPart` holds it too): once this answers, the part has its answer.
-	const located = useLocate({ workspace: project, thing: files });
+	const located = useLocate({ kind: "thing", workspace: project, thing: files });
 	return (
 		<>
 			<output data-at="">{located.kind === "ready" ? located.path.at(-1)?.kind : ""}</output>

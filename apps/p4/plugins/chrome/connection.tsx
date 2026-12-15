@@ -1,7 +1,6 @@
-// The page's connection to its server in the title bar: Elanor has no status indicator, so a soft chip in its semantic
-// colour with an icon (connected, connecting, offline) says it, its word its accessible name (a status takes its name
-// from its label, not from its text); on a phone and among an app's own items (`ChromeMenu`) nothing while connected, the
-// chip with its word otherwise.
+// The page's connection to its server, as a chip in the title bar.
+// Elanor has no status indicator, hence a soft chip in its semantic colour. Its word is its accessible name: a status
+// takes its name from its label, not from its text.
 
 import { Chip } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";

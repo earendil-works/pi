@@ -7,8 +7,8 @@ the agent's runtime). A plugin runs as facets on three hosts: the server (`serve
 plugins' contracts (`plugins.md` §1). A plugin is a folder of
 a repository, named by its one `plugin("<name>")` call (the built-ins `pi.<plugin>`); a repository is one plugin or the
 folders its `package.json` lists in `chord.plugins` (`plugins.md` §1, "Layouts"). The things layer
-(`src/things`, in the base) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a thing; the
-World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
+(`src/things`, in the base) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a
+thing; the World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
 
 **How we work** ([process.md](process.md)): small commits on main, seen running first in a Pi served from your own
 checkout whose agent edits it ([developing.md](developing.md)). Chord and Durable change only with Mario's yes, the API
@@ -75,9 +75,9 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   tool"; for hooks "I want a gate on my kind's tool". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
 - **Source:** an acting kind's tools: `plugins/notes/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
-  `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone: `plugins/prompt/worker.ts`;
-  files read through the request's environment: `plugins/prompt/project-context.ts`; `plugins/harness/compose.ts`,
-  `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
+  `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone:
+  `plugins/prompt/worker.ts`; files read through the request's environment: `plugins/prompt/project-context.ts`;
+  `plugins/harness/compose.ts`, `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
 - **Skip:** `testing.md` "The page, stand-ins" and "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 
@@ -168,6 +168,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `data.md` | 4.9k | changing stored data: versions, migrations, the test that opens the old store |
 | `testing.md` | 14k | tests |
 | `performance.md` | 4.9k | benches, profiles, counters, the worker budget, cost rules |
+| `install.md` | 3.5k | installing Pi Roam from a terminal (planned): the pieces on dl, the manifest, the install folder |
 | `things.md` | 8.3k | the things layer |
 | `base.md` | 9.1k | server, workers, runner, command, apply, the API, the test harness |
 | `harness.md` | 12k | the agent's worker side |

@@ -1,8 +1,6 @@
-// A stdio server's command line as a person types it (`npx -y @scope/server /some/path`) and as the server stores it
-// (the program and its arguments): split at spaces, a word in single quotes taken as it is, one in double quotes with
-// `\"` and `\\` inside, a backslash outside quotes taking the next character as it is, as a shell reads it; no
-// variables, globs or operators. Written back with single quotes around a word that needs them, so it reads back the
-// same.
+// A stdio server's command line as a person types it and as the server stores it (the program and its arguments).
+// Split as a shell reads it, quotes and backslashes, but no variables, globs or operators. Written back with single
+// quotes around a word that needs them, so it reads back the same.
 
 /** A command line's words: the program, then its arguments. */
 export type CommandWords = { readonly command: string; readonly args: readonly string[] };

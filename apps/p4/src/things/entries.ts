@@ -1,6 +1,5 @@
-// What the rules read about one workspace and one person, from the things store's caches (`caches.ts`): a workspace's
-// entries (its line, the things living there and its switches: three keyed reads) and a person's (the owner flag and
-// their groups).
+// What the rules read about one workspace and one person, from the things store's caches.
+// A workspace's entries are three keyed reads (its line, the things living there and its switches).
 
 import type { ItemKey, KindName, PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";

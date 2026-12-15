@@ -1,15 +1,13 @@
-// Full paths on a machine, by its system's rules (`POSIX_PATHS`, `WINDOWS_PATHS`): a location's folder, a file Files
-// names, a path an answer wrote. A path keeps its machine's spelling (`/home/anna`, `C:\Users\anna`), as the machine's
-// environment answers it; its own spelling says whose rules it follows, so the page, which knows no machine's system,
-// takes it apart, joins and shortens it as the server does. POSIX: a root `/`, names split by `/`. Windows: a drive's
-// root (`C:\`, `C:/`) or a share's (`\\server\share`, `\\server/share`), names split by `\` or `/`; joined with `\`. A
-// path starting with `/` is POSIX's: on Windows it is rooted on the current drive, which only the machine knows, so
-// Files' and the tools' placing decides it there. Case is the machine's: names compare exactly (`pathBelow`), as placed
-// paths do, never by a case folding of JavaScript's (NTFS's table is not `toLowerCase`'s). The address's piece of a
-// path (`pathSegments`) is its names, a Windows path's root first as its own segment (`C:`, `\\server\share`), each
-// escaped so no segment holds a `\` (`%5C`) or an unescaped `%` (`%25`). A placed path (`PLACED_PATH_PATTERN`,
-// `FolderPath`'s) is the machine's own spelling, which only the machine gives (`placedFolder`, `/v1/server`): every
-// path p4 stores or compares is one, so two spellings of one folder never meet, and equality is `===`.
+// Full paths on a machine, by its system's rules (`POSIX_PATHS`, `WINDOWS_PATHS`).
+// A path keeps its machine's spelling (`/home/anna`, `C:\Users\anna`), and that spelling says whose rules it follows,
+// so the page, which knows no machine's system, takes it apart, joins and shortens it as the server does. POSIX: a root
+// `/`, names split by `/`. Windows: a drive's root (`C:\`, `C:/`) or a share's (`\\server\share`), names split by `\`
+// or `/`, joined with `\`. A path starting with `/` is POSIX's: on Windows its drive is the current one, which only the
+// machine knows, so placing decides it there.
+//
+// Names compare exactly, never by JavaScript's case folding (NTFS's table is not `toLowerCase`'s). Every path p4
+// stores or compares is placed (the machine's own spelling, which only the machine gives), so two spellings of one
+// folder never meet and equality is `===`.
 
 /** How a system spells full paths (see the file's head). */
 export type PathRules = {

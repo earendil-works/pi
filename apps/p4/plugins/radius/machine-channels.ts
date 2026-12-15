@@ -1,11 +1,8 @@
-// The server's channels to Radius machines (`RadiusChannels`): the one place every channel opens, the server's own
-// (the connector's) and each worker's, all through the relay (`relay.ts`). A holder asks for a machine's target (the
-// relay's socket and its ticket); each channel then opens with the owner's Radius access as it is at that moment (none:
-// signed out, or to sign in again), and only while its holder may still use the machine: an agent's Work is followed live
-// (`RadiusHolder`, the machine rule over the things layer's answer), and the moment it goes the agent's channels close,
-// those still opening included, and its next ones are refused. Each opening's outcome is the machine's last problem
-// (cleared by one that works). A sign-out, or a sign-in to another account, closes every channel opened before;
-// `forget` (the machine was deleted) revokes its tickets and closes its channels.
+// The server's channels to Radius machines (`RadiusChannels`): the one place every channel opens, the server's own and
+// each worker's, all through the relay. Each opens with the owner's Radius access as it is at that moment, and only
+// while its holder may still use the machine: an agent's Work is followed live, and the moment it goes its channels
+// close, those still opening included, and its next ones are refused. A sign-out, or a sign-in to another account,
+// closes every channel opened before.
 
 import {
 	bool,

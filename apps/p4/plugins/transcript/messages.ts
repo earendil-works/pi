@@ -1,11 +1,9 @@
-// The transcript plugin's texts people see (decision 65): the session's own view, the list's edges and button, the
-// rows' words (markers, notices, the activity's summary and the generic card), the composer's texts and its figures
-// (context, cache hit rate, cost: `figures.tsx`), and when a message was written, in the reader's language.
+// The transcript plugin's texts people see, in the reader's language.
 
-import { formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { formatBytes, formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";
 
-// Module constants: `formatTime` caches its formatter per language and options object (Ramiz's, 0aadb2233).
+// Module constants: `formatTime` caches its formatter per language and options object.
 /** A time of day, 24-hour, as Max's Message spec has it: 14:05. */
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
@@ -133,8 +131,12 @@ export const messages = transcriptPlugin.messages({
 		detailLevel: (level: number): string =>
 			level === 1 ? "Answers only" : level === 2 ? "Standard" : level === 3 ? "With thinking" : "Every step",
 		message: "Message",
-		placeholder: "Message the agent…",
+		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
+		// Above the composer's field while some model is offered here and none is chosen.
+		noModelChosen: "No model is chosen",
+		// The action of the notice above the composer while no model answers: it opens the model picker.
+		chooseModel: "Choose model",
 		// Above an archived subagent's composer: a send brings it back.
 		restoresSubagent: "Sending restores this subagent",
 		send: "Send",
@@ -153,6 +155,9 @@ export const messages = transcriptPlugin.messages({
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
 		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		// Said after the words a type's own chip shows, which name it first: what it is.
+		mentionOpensAfter: (what: string) => `, ${what}`,
+		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
 		unavailable: "Pi can't read this",
 		notRead: "Pi couldn't read this",
 		pasted: "Pasted",
@@ -171,6 +176,15 @@ export const messages = transcriptPlugin.messages({
 		attach: "Attach files",
 		uploading: (name: string) => `Uploading ${name}`,
 		uploadFailedTip: (why: string) => `Upload failed: ${why}`,
+		/** A file held until the send (a new session's composer): its size in its chip, and its tooltip. */
+		fileSize: (bytes: number) => formatBytes(bytes),
+		uploadsAtSend: "Uploads when you send",
+		/** A send waiting on its files, above the field, and how far they went. */
+		sendingOnce: (files: number) =>
+			files === 1 ? "Sending once the file has uploaded" : `Sending once ${files} files have uploaded`,
+		/** Why a send's files didn't upload where it went: nothing there takes files, or one failed. */
+		attachNothing: "nothing here takes files",
+		filesNotUploaded: "The files didn't upload.",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
@@ -181,6 +195,11 @@ export const messages = transcriptPlugin.messages({
 			names.length === 1
 				? `Not sent: ${names[0]} started uploading before an update. Send once it has landed, or remove it.`
 				: `Not sent: ${names.join(", ")} started uploading before an update. Send once they have landed, or remove them.`,
+		/** A send holding files the code before a reload of the plugin held: this code never had them. */
+		uploadUnheld: (names: readonly string[]) =>
+			names.length === 1
+				? `Not sent: ${names[0]} was attached before an update. Attach it again, or remove it.`
+				: `Not sent: ${names.join(", ")} were attached before an update. Attach them again, or remove them.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
 				.map((name) => `${name} is larger than ${limit}`)

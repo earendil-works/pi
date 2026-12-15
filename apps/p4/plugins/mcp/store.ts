@@ -1,10 +1,7 @@
-// The mcp plugin's store (`pi.mcp.store`): each MCP server's own data, one keyed document per server (the key is its
-// id): how it is reached, the Secrets token of its sign-in (its OAuth client and tokens, `credential.ts`), and the
-// tokens replaced since that still wait to leave Secrets. Read by key, never listed: a document, not a table. It checks
-// no caller and touches no secret: `McpSignIns` (`sign-ins.ts`) is its one writer, and the connection
-// (`connection.ts`) follows what it holds. A new address drops the sign-in (it was the old address's); a selected token
-// whose address changed meanwhile is refused. Version 2 renamed the token and listed the retired ones, version 3 added
-// the source, version 4 stores a folder unbounded (a Windows one too); older documents migrate when read.
+// The mcp plugin's store (`pi.mcp.store`): each MCP server's own data, one document per server keyed by its id.
+// Read by key, never listed: a document, not a table. It checks no caller and touches no secret: `McpSignIns` is its
+// one writer. A new address drops the sign-in (it was the old address's); a selected token whose address changed
+// meanwhile is refused. Older documents migrate when read.
 
 import {
 	arr,
@@ -43,8 +40,7 @@ const Stored = obj({ transport: StoredTransport, source: str(), token: str(), re
 export type StoredServer = Static<typeof Stored>;
 
 /**
- * Version 1's stored server: its transport, and (stored by a build that never shipped, at the same version) its token
- * as `secret` with the retired ones.
+ * Version 1's stored server: its transport and, in some documents, its token as `secret` with the retired ones.
  */
 const StoredV1 = obj({ transport: StoredTransport, secret: opt(str()), retired: opt(arr(str())) });
 
@@ -78,8 +74,8 @@ const Servers = mcpPlugin.document("servers", {
 
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
-	// 2: tokens and ids; 3: a server's `source`, set by `make`; 4: `setToken` answers whether it selected the token.
-	// 5: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	// Tokens and ids; a server's `source`, set by `make`; `setToken` answers whether it selected the token; a folder or
+	// path in either system's spelling (`FolderPath`: a Windows one too).
 	version: 5,
 	params: {},
 	members: {

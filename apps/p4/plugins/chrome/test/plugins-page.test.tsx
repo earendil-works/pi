@@ -1,10 +1,18 @@
 // The owner's Plugins page on page stand-ins (`plugins-page.tsx`), the owner's `pi.control.plugins` served by the test:
 // a plugin's sheet is its row's own, so a discovery without that plugin closes the sheet and leaves its history entry
-// (Back then goes where it should, and the plugin found again opens nothing by itself).
+// (Back then goes where it should, and the plugin found again opens nothing by itself); a plugin is named by the title
+// it gives (`pluginTitle`), found by its folder.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type PluginPath } from "@earendil-works/p4/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type PluginPath,
+	thingsMessages,
+} from "@earendil-works/p4/v1";
 import {
 	ControlPlugins,
 	FailingOrder,
@@ -14,6 +22,7 @@ import {
 } from "@earendil-works/p4/v1/control";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/p4/v1/testing/page";
+import { FolderIcon, pluginTitle } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PluginsPage } from "../plugins-page.tsx";
 
@@ -34,7 +43,7 @@ describe("the owner's Plugins page", () => {
 	const failing = standInRows("failing", FailingOrder, []);
 
 	beforeEach(async () => {
-		plugins.set([row("notes"), row("polls")]);
+		plugins.set([row("notes"), row("polls"), row("team/notes")]);
 		const served: StandIn = {
 			serve: (host) =>
 				host.serve(
@@ -58,6 +67,19 @@ describe("the owner's Plugins page", () => {
 				as: { person: ids.person("anna"), name: "Anna", owner: true },
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 				builtIns: ["things"],
+				// A plugin in folder `team/notes` named otherwise: its title is found by its folder.
+				facets: [
+					{
+						name: "team/notes",
+						facet: defineFacet((_host, self) =>
+							pluginTitle(self, {
+								plugin: ids.plugin("acme.notes"),
+								title: thingsMessages.message("workspaces"),
+								icon: FolderIcon,
+							}),
+						),
+					},
+				],
 				serve: [plugins, problems, failing, served],
 			},
 			context,
@@ -66,6 +88,18 @@ describe("the owner's Plugins page", () => {
 
 	afterEach(async () => {
 		await page.close(context);
+	});
+
+	// Page audit round 2 (chrome-files): the page guessed a plugin's declared name from its folder.
+	it("names a plugin by the title it gives, found by its folder whatever its declared name", async () => {
+		page.render(<PluginsPage />);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector('[data-chrome-plugin="team/notes"]')?.textContent?.includes("Workspaces"),
+				"team/notes titled by its pluginTitle",
+			),
+		);
+		assert.deepEqual(page.errors, []);
 	});
 
 	const sheetOf = (plugin: string) => document.querySelector(`[data-chrome-plugin-sheet="${plugin}"]`);

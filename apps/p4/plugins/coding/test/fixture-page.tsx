@@ -9,7 +9,8 @@
 // code: plain elements around the components.
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { PageRoot, useRegistry, useRoute } from "@earendil-works/p4/v1/web";
+import { useRegistry } from "@earendil-works/p4/v1/web";
+import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 import { CodingRailRows, CodingRailSections, RailView } from "../contract.web.ts";
 import { type RailFixture, railFixtures } from "../fixtures/rail.ts";

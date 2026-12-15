@@ -1,8 +1,5 @@
-// Radius's API as the owner: `RadiusApi`, the plugin's own way to it with the owner's
-// access (`RadiusAccess`, read at each call), for its server code: listing the owner's machines (servers of kind `env`),
-// minting an enrollment code with the commands that install the agent, and removing a machine. Every answer is wire
-// input, checked; every failure is a problem in plain words (`problems.ts`): not connected, Radius unreachable, the
-// bearer refused, or the status Radius answered (its body only in the server's log, the bearer redacted).
+// Radius's API as the owner (`RadiusApi`), for the plugin's server code, with the owner's access read at each call.
+// Every answer is wire input, checked; a failed status's body goes only to the server's log, the bearer redacted.
 
 import {
 	arr,

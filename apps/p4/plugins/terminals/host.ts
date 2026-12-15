@@ -1,13 +1,8 @@
-// The terminals host on the server (`TerminalHost`, one per Pi, held for the plugin's life): every terminal of every
-// session as a `RunningTerminal`, each attached to its machine's kept terminal (pi-env keeps the program, not the
-// connection: `MachineHost.terminals`, reached through the keeper). At its start (the server's, or a reload of this
-// plugin) it reads the stored terminals and reattaches each from offset 0, replaying the machine's kept output into a
-// fresh headless terminal; one whose kept terminal is gone is marked ended. A lost attachment (a dropped connection, a
-// machine offline) is tried again, continuing where the output stopped, backing off while the machine can't be
-// reached. It follows each session holding terminals: archived or removed (the server gets nothing there any more,
-// confirmed by `Things.archivedOf`), the session's programs are killed and its rows deleted. Its own objects reach it
-// through the plugin's registry `RunningTerminals`; each session's screens (title, reachability, last output) are
-// watched on the host itself (`watchScreens`), every held terminal's until its row goes, an ended one's title kept.
+// The terminals host on the server (`TerminalHost`, one per Pi, held for the plugin's life).
+// pi-env keeps the program, not the connection: at its start (the server's, or a reload of this plugin) the host
+// reattaches each stored terminal from offset 0, replaying the machine's kept output into a fresh headless terminal; a
+// lost attachment is tried again where the output stopped, backing off while the machine can't be reached. A session
+// archived or removed (confirmed by `Things.archivedOf`) has its programs killed and its rows deleted.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -153,8 +148,8 @@ export class TerminalHost {
 	readonly #sessions = new Map<SessionId, FollowedSession>();
 	readonly #retries = new Map<TerminalId, { timer: ReturnType<typeof setTimeout>; delay: number }>();
 	/**
-	 * Keep the last connection even after exit: once the session is archived, we can no longer look up its machine
-	 * to close the holder that keeps the output.
+	 * The last connection, kept even after exit: an archived session's machine can't be looked up, so this is what
+	 * closes the holder that keeps the output.
 	 */
 	readonly #through = new Map<TerminalId, KeptTerminals>();
 	/** The agents' keyed calls running now, by session and key: a rerun meanwhile waits for the first. */
@@ -421,7 +416,7 @@ export class TerminalHost {
 		return running;
 	}
 
-	/** Lets `running` go: it closes, and its session is no longer followed once it has no terminal. */
+	/** Lets `running` go: it closes, and its session stops being followed once it has no terminal. */
 	#let(running: RunningTerminal): void {
 		const { session, terminal } = running.row;
 		running.attachment?.detach();
@@ -472,7 +467,7 @@ export class TerminalHost {
 	}
 
 	/**
-	 * Kills `row`'s program, trying the last attachment's connection first (an archived session no longer reaches its
+	 * Kills `row`'s program, trying the last attachment's connection first (an archived session doesn't reach its
 	 * machine); resolves once the machine closed it or said it is gone (`ENOENT`), else refuses: the machine can't be
 	 * reached (`unreachable`'s words), keeps no terminals, or refused the close.
 	 */

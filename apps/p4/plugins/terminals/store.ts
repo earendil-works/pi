@@ -1,9 +1,6 @@
-// The terminals store on the server (`TerminalsStore`): every session's terminals, keyed by (session, terminal), with
-// their number in the session, name, location, opener, opening time, the machine's id of their kept terminal, their
-// program's run and the agents' read cursor; and the agents' keyed calls, so a replayed tool call is done once. Hot
-// details (a screen's title and size, output) never reach it. Server code of this plugin only: it checks no caller
-// (`Terminals` and `TerminalTools` admit and check the machine rule). The terminals' table's version 2 stores a location
-// without pattern or bounds (a Windows folder too), where version 1 stored a POSIX folder only.
+// The terminals store on the server (`TerminalsStore`): every session's terminals, keyed by (session, terminal), and
+// the agents' keyed calls, so a replayed tool call is done once. Hot details (a screen's title and size, output) never
+// reach it. It checks no caller: `Terminals` and `TerminalTools` admit them and check the machine rule.
 
 import {
 	and,
@@ -135,7 +132,7 @@ export const TerminalsV1 = terminalsPlugin.table("terminals", {
 		terminal: TerminalColumn,
 		number: int(),
 		name: str(),
-		// As version 1 stored it, frozen: the harness's `Location` then, a POSIX folder only.
+		// Version 1's cell, frozen: a POSIX folder only.
 		location: json(
 			obj({
 				machine: str<MachineId>({ min: 1, max: 200 }),

@@ -1,7 +1,6 @@
-// Where p4's own files are. p4 runs from a source checkout (TypeScript, with the condition `source`: development,
-// the tests) or from its built package (JavaScript: the release). This module lies in one of three places: `src/` of
-// a checkout, `dist/main.js` (the command's bundle), or `dist/src/` (compiled one by one with the API, which
-// `/v1/testing` imports); `filesOf` finds p4's root from each.
+// Where p4's own files are, from a source checkout or from the built package.
+// This module lies in one of three places: `src/` of a checkout, `dist/main.js` (the command's bundle), or `dist/src/`
+// (compiled one by one with the API, which `/v1/testing` imports); `filesOf` finds p4's root from each.
 
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -118,7 +117,11 @@ export const SUPERVISOR = FILES.supervisor;
  */
 export const PLUGIN_API: AppApi = {
 	...API,
-	files: { dir: realpathSync(FILES.root), modules: ["server", "worker", "web", "testing"], conditions: ["source"] },
+	files: {
+		dir: realpathSync(FILES.root),
+		modules: ["server", "worker", "web", "web/kit", "testing"],
+		conditions: ["source"],
+	},
 };
 
 /** p4's version: its `package.json`'s. */

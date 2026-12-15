@@ -76,7 +76,11 @@
 	}
 }
 
+/* `--pane-inset`: where a group's content starts inside its edges, its band's first tab first; a view in its pane lines
+   up with it by reading the property (the coding app's views). */
 .group {
+	--pane-inset: var(--semantic-dimension-space-padding-x-large);
+
 	display: flex;
 	flex: 1;
 	flex-direction: column;
@@ -92,6 +96,11 @@
 /* An active pane's own element in its group's body: no box of its own, the view laid out in the body. */
 .content {
 	display: contents;
+}
+
+/* A pane's own element kept mounted while another tab of its group shows (`Pane.keepMounted`): not drawn. */
+.kept {
+	display: none;
 }
 
 /* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. */

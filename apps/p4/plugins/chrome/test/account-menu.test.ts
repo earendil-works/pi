@@ -1,5 +1,5 @@
 // The account menu (`account-menu.tsx`) in a browser: Sign out, which ends the page's sign-in and shows the page signed
-// out, no error shown on the way (who is signed in and their own page: `top-bar.test.tsx`, ERNDL-1768); a sign-out that
+// out, no error shown on the way (who is signed in and their own page: `top-bar.stand-ins.test.tsx`, ERNDL-1768); a sign-out that
 // fails (the server erring or gone) or that the server refuses (another provider's sign-in) shows the chrome's words
 // beside the menu, the page stays signed in, and a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.

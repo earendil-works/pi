@@ -1,15 +1,14 @@
-// This Pi's remote access through Radius (`RadiusRemote`, server code of this plugin only): while the Radius thing's
-// switch is on (off until an owner turns it on: it opens the Pi to its owner through Radius) and the Pi is signed in,
-// the host link (`remote-link.ts`) keeps the Pi connected to Radius's relay as a server, so it is in the owner's Pi
-// list at Radius and opens at `<shell>/pi/<organization>/<server id>`; `status` says how it stands (off, connecting,
-// online, offline and trying again). Turning the switch off, signing out, or signing in to another account closes the
-// link (and its channels; Radius has no way for a Pi to remove its registration: Radius drops a registration offline
-// for 30 days). The server id is a random UUID made once and kept, a new one only when another account or gateway signs
-// in: Radius derives the Pi's origin from the organization, the principal and the server id, so a new id is a new
-// origin, without the pages' storage and sign-ins of the old one. Its object contributes the relay that admits the
-// link's loopback requests and the `radius` sign-in provider, with the secret they share (`remote-mark.ts`), and This
-// device's forward carrier (`device-carrier.ts`): the link carries this device's forwards (`device-forwards.ts`), at
-// the origins its relay named (`relay-origins.ts`). A contribution holds it for the plugin's life.
+// This Pi's remote access through Radius (`RadiusRemote`, server code of this plugin only).
+// The switch is off until an owner turns it on: it opens the Pi to its owner through Radius. Turning it off, signing
+// out or signing in to another account closes the link; Radius has no way for a Pi to remove its registration: it
+// drops one offline for 30 days.
+//
+// The server id is a random UUID made once and kept, a new one only when another account or gateway signs in: Radius
+// derives the Pi's origin from the organization, the principal and the server id, so a new id is a new origin,
+// without the pages' storage and sign-ins of the old one.
+//
+// The relay that admits the link's loopback requests and the `radius` sign-in provider share a secret
+// (`remote-mark.ts`). A contribution holds the object for the plugin's life.
 
 import {
 	bool,

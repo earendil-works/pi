@@ -1,8 +1,5 @@
-// A person as they and the owners see them (target §10): `Person`, one object per person and caller, with their info
-// (name now, the owner flag), their groups whole (one row per source that put them in), and their own rename, given by
-// the tick `rename`. Who holds it is `person-object.ts`'s: the person themself (with `rename`) and the owners. What
-// anyone else sees of a person is their row in the people lists (`Locate`, `usePeople`). Data only: every host imports
-// it, and `/v1` promises `Person`.
+// A person as they and the owners see them (`Person`, target §10).
+// Data only: every host imports it, and `/v1` promises `Person`.
 
 import {
 	bool,

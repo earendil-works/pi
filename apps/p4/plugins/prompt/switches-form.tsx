@@ -1,22 +1,17 @@
-// What the Settings parts of the prompt plugin's kinds with a user and a project switch (skills, prompt templates)
-// share: the switches as Read gives them (`useSwitches`), the make form (`SwitchesMake`: the kind's note and the two
-// switches, starting from the thing it overrides when the sheet gives one, else both on; always ready) and the two
-// switch rows (`SwitchRows`, project first, as the lists have them). Each kind names its texts and its data attributes
-// (`SwitchesLook`).
+// What the Settings parts of the prompt plugin's kinds with a user and a project switch (skills, templates) share.
+// The switch rows go project first, as the lists have them.
 
 import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
-	type ReadOf,
 	RowList,
 	RowNote,
 	SwitchRow,
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { SkillsKind, TemplatesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Switches } from "./offered.ts";
@@ -36,12 +31,8 @@ export type SwitchesLook = {
 	};
 };
 
-/** The two switches, as Read gives them; `undefined` until both are in. One object while both stay. */
-export function useSwitches(read: ReadOf<SwitchesKind> | undefined): Switches | undefined {
-	const user = useWatch(read?.user);
-	const project = useWatch(read?.project);
-	return useMemo(() => (user === undefined || project === undefined ? undefined : { user, project }), [user, project]);
-}
+/** The two switches: what a hold of either kind reads to show them (its `held.data`, one object per answer). */
+export const SWITCHES = ["user", "project"] as const;
 
 /** What a new thing starts with when it overrides none: both switches on. */
 const ALL_ON: Switches = { user: true, project: true };
@@ -56,11 +47,13 @@ export function SwitchesMake({ overrides, ...props }: MakeFormProps) {
 
 /** The make form starting from `thing`'s switches, as `useOverriddenStart` keeps them. */
 function FromThing({ thing, ...props }: MakeFormProps & { readonly thing: ThingId }) {
-	const { start } = useOverriddenStart<SwitchesKind, Switches>(
-		props.kind,
+	// Both kinds' contracts are one shape (Read gives `user` and `project`): held as the skills' for the types.
+	const { start } = useOverriddenStart(
+		props.kind as typeof SkillsKind,
 		props.workspace,
 		thing,
-		useSwitches,
+		SWITCHES,
+		({ user, project }): Switches => ({ user, project }),
 		ALL_ON,
 	);
 	return start === undefined ? null : <MakeForm {...props} start={start} />;

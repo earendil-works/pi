@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { ModelProviderV1, type ProviderId, type ProviderRows } from "../contract.ts";
+import { ModelProviderV2, type ProviderId, type ProviderRows } from "../contract.ts";
 import { groupedModels, listedProviders, rankedModels } from "../model-list.ts";
 import { searchWords } from "../search.ts";
 
@@ -20,7 +20,7 @@ const model = (id: string, name: string) => ({
 	contextWindow: 1,
 	cost: COST,
 });
-const provider = (id: string): ProviderId => ids.thing(id, ModelProviderV1);
+const provider = (id: string): ProviderId => ids.thing(id, ModelProviderV2);
 
 const ANTHROPIC = provider("a");
 const OPENAI = provider("o");

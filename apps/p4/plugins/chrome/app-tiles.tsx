@@ -1,12 +1,11 @@
-// `AppTiles` (the token is the chrome's contract's, `/v1/web/chrome`): the app switcher's entries
-// (`useSwitcherEntries`) as a grid of tiles, for a launcher (the home app's main area) and for `AppCannotShow`'s ways
-// on: every app in the switcher's order, each tile the app's icon and title and a link to where the switcher's entry
-// goes (its entry's `href`, as the switcher's: under the host's link base in a frame that gives one). The app drawing the page has no tile (a launcher doesn't launch itself). It draws the page the chrome's
-// frame draws (`ShownPage`: while the next address loads, the page still drawn, so a kept app's tiles keep its path);
-// nothing outside it. Everything it reads is a page-wide hold, so it fetches nothing of its own.
+// `AppTiles`: the app switcher's entries as a grid of tiles, for a launcher and for `AppCannotShow`'s ways on.
+// The app drawing the page has no tile (a launcher doesn't launch itself). It draws the page the chrome's frame draws
+// (`ShownPage`), so while the next address loads a kept app's tiles keep its path. Everything it reads is a page-wide
+// hold, so it fetches nothing of its own.
 
 import { Card, Grid, Text } from "@earendil-works/elanor-react";
-import { Apps, type PageShown, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { Apps, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import type { PageShown } from "@earendil-works/p4/v1/web/kit";
 import { useContext } from "react";
 import styles from "./app-tiles.module.css";
 import { ShownPage } from "./shown-page.ts";

@@ -77,13 +77,15 @@ const reads = vi.hoisted(() => ({
 }));
 
 /**
- * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes); an lstat, stat or
+ * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes), `exhausted` makes it
+ * throw for want of watches (ENOSPC: watching stops, sweeps still see everything); an lstat, stat or
  * open of a path in `gates` waits until the test releases it (`statGate`); `touched` lists the paths every stat, lstat,
  * realpath, readdir, open and readFile named, `calls` each such call as `"<call> <path>"`; a call in `unavailable`
  * (`"<call> <path>"`, `"readFile /x/package.json"`) finds no descriptor (EMFILE).
  */
 const io = vi.hoisted(() => ({
 	deaf: false,
+	exhausted: false,
 	gates: new Map<string, { readonly entered: () => void; readonly wait: Promise<void> }>(),
 	touched: [] as string[],
 	calls: [] as string[],
@@ -94,8 +96,10 @@ vi.mock("node:fs", async (importOriginal) => {
 	const actual = await importOriginal<typeof Fs>();
 	return {
 		...actual,
-		watch: (...args: Parameters<typeof Fs.watch>) =>
-			io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args),
+		watch: (...args: Parameters<typeof Fs.watch>) => {
+			if (io.exhausted) throw Object.assign(new Error("test: no watches left"), { code: "ENOSPC" });
+			return io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args);
+		},
 	};
 });
 
@@ -2610,8 +2614,9 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			start,
 			context,
 		) {
-			await real.call(this, plugin, built, start, context);
+			const outcome = await real.call(this, plugin, built, start, context);
 			if (built.kind === "script" && built.copied.includes(newContract)) registered.resolve();
+			return outcome;
 		});
 		holdRead(join(await realpath(old), "contract.ts"));
 		try {
@@ -4243,6 +4248,283 @@ describe("links esbuild selected, and failed builds that never ran (ERNDL-1781 r
 			await plugins.apply([failing, step("server")], context);
 			expect((await marks()).dirty).toEqual([]);
 			expect((await plugins.build([], context)).removed).toEqual([]);
+			plugins.close();
+		}
+	});
+});
+
+describe("one scan for a start: rescans of parts, ignored names and test folders, compared with disk", () => {
+	/** A component over `root` with its worker set made (every plugin built and running), and its marks after a verify. */
+	async function started(root: string) {
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		await plugins.scripts("worker", context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		return { plugins, dirty };
+	}
+
+	/** A worker facet reading `v` from `path`. */
+	const reading = (path: string) => `import { v } from "${path}";\nexport default { setup: () => v };`;
+
+	it("marks a plugin whose folder gained a directory another plugin's build listed alone first", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", { "worker.ts": "export default {};" });
+		await writePlugin(root, "b", { "worker.ts": "export default {};" });
+		io.deaf = true;
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await writeFiles(p, { "lib/new.ts": 'export const v = "one";' });
+			await writeFile(join(root, "b", "worker.ts"), reading("../p/lib/new.ts"));
+			await plugins.build(["b"], context);
+			expect(await dirty()).toContain("p");
+		} finally {
+			io.deaf = false;
+			plugins.close();
+		}
+	});
+
+	it("marks a plugin whose copied file's folder went again after a build read it back, watching or not", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", { "worker.ts": reading("../lib/dir/n.ts") });
+		const lib = join(root, "lib");
+		const put = () => writeFiles(root, { "lib/dir/n.ts": 'export const v = "one";' });
+		await put();
+		io.exhausted = true;
+		const { plugins, dirty } = await started(root);
+		io.exhausted = false;
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(lib, { recursive: true });
+			expect(await dirty()).toEqual(["p"]);
+			await put();
+			expect((await plugins.build(["p"], context)).facets[0]?.kind).toBe("script");
+			await rm(lib, { recursive: true });
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a node_modules folder in a plugin: no scan names it", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", { "worker.ts": "export default {};", "node_modules/lib/index.js": "1" });
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("watches a test folder a facet reads from: a file resolution now prefers there marks it", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("leaves a plugin's other facet clean when one of its facets starts reading from its test folder", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+			"server.ts": "export default {};",
+		});
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		try {
+			await plugins.scripts("server", context);
+			expect(await dirty()).toEqual([]);
+			await plugins.scripts("worker", context);
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("leaves a plugin copying another's contract clean when that other's facet starts reading from its test folder", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+			"server.ts": "export default {};",
+			"contract.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "server.ts": reading("../p/contract.ts") });
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		try {
+			await plugins.scripts("server", context);
+			expect(await dirty()).toEqual([]);
+			await plugins.scripts("worker", context);
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean when another plugin's build reading a test folder ends while the folder's owner builds", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", {
+			"worker.ts": "export default {};",
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "worker.ts": reading("../p/test/fixture") });
+		// Orders the builds' ends: the reader's first (it lists the folder), then the owner's.
+		const listed = Promise.withResolvers<void>();
+		const real = PluginWatcher.prototype.built;
+		const spy = vi.spyOn(PluginWatcher.prototype, "built").mockImplementation(async function (
+			this: PluginWatcher,
+			plugin,
+			built,
+			start,
+			context,
+		) {
+			if (plugin.name === "p") await listed.promise;
+			const outcome = await real.call(this, plugin, built, start, context);
+			if (plugin.name === "b") listed.resolve();
+			return outcome;
+		});
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+		} finally {
+			spy.mockRestore();
+			plugins.close();
+		}
+	});
+
+	it("starts clean when a second facet reading a test folder starts while the first one's unskip still lists it", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"server.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		const tests = join(p, "test");
+		// The first reader's listing of the unskipped folder held until the second reader's build has started.
+		const entered = Promise.withResolvers<void>();
+		const second = Promise.withResolvers<void>();
+		let lists = 0;
+		const list = ContentReads.prototype.list;
+		const gate = vi.spyOn(ContentReads.prototype, "list").mockImplementation(async function (
+			this: ContentReads,
+			path,
+			ctx,
+		) {
+			if (path === tests && ++lists === 2) {
+				entered.resolve();
+				await second.promise;
+			}
+			return list.call(this, path, ctx);
+		});
+		const building = PluginWatcher.prototype.building;
+		const start = vi.spyOn(PluginWatcher.prototype, "building").mockImplementation(async function (
+			this: PluginWatcher,
+			plugin,
+			ctx,
+		) {
+			if (lists >= 2) second.resolve();
+			return building.call(this, plugin, ctx);
+		});
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		try {
+			const server = plugins.scripts("server", context);
+			await entered.promise;
+			const worker = plugins.scripts("worker", context);
+			for (const scripts of await Promise.all([server, worker])) expect(scripts[0]!.built.kind).toBe("script");
+			await plugins.changedBase(context);
+			expect(plugins.state.value.dirty).toEqual([]);
+		} finally {
+			second.resolve();
+			gate.mockRestore();
+			start.mockRestore();
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a test folder that is a link itself, and marks it retargeted", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture.ts"),
+			"a/fixture.ts": 'export const v = "one";',
+			"b/fixture.ts": 'export const v = "two";',
+		});
+		symlinkSync("a", join(p, "test"), "dir");
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(join(p, "test"));
+			symlinkSync("b", join(p, "test"), "dir");
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with two plugins reading one test folder at once; an edit there marks its importers only", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "worker.ts": reading("../p/test/fixture") });
+		const q = await writePlugin(root, "q", { "worker.ts": "export default {};", "test/q.test.ts": "" });
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			// A file added to the test folder: a listing both importers compare (`b` an index file's parent), `q` none.
+			await writeFile(join(p, "test", "notes.md"), "");
+			expect(await dirty()).toEqual(["b", "p"]);
+			await rm(join(p, "test", "notes.md"));
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture", "index.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["b", "p"]);
+			await writeFile(join(p, "test", "fixture", "index.ts"), 'export const v = "one";');
+			await writeFile(join(q, "test", "q.test.ts"), "edited");
+			expect(await dirty()).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a facet reading through a link in its test folder, and marks the link retargeted", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture.ts"),
+			"test/a.ts": 'export const v = "one";',
+			"test/b.ts": 'export const v = "two";',
+		});
+		symlinkSync("a.ts", join(p, "test", "fixture.ts"));
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(join(p, "test", "fixture.ts"));
+			symlinkSync("b.ts", join(p, "test", "fixture.ts"));
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
 			plugins.close();
 		}
 	});

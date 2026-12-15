@@ -107,6 +107,17 @@ export type BuiltFacet =
 	  }
 	| { readonly kind: "failed"; readonly plugin: string; readonly facet: string; readonly errors: readonly string[] };
 
+/**
+ * The repositories of the plugins of `own`'s root lying outside the root's real path (linked into it), as `options`'
+ * discovered plugins name them: their files are copied as the root's own.
+ */
+export function linkedRepositories(own: Plugin, options: BuildOptions): string[] {
+	const linked = (options.plugins ?? []).filter(
+		({ root, repo, layout }) => root === own.root && layout === "directory" && !inside(root, repo),
+	);
+	return [...new Set(linked.map(({ repo }) => repo))];
+}
+
 /** What a free `__dirname` and `__filename` become in a build: names no script has, found again by `freeGlobals`. */
 const GLOBAL_MARKERS = { __dirname: "__chord_plugin_dirname", __filename: "__chord_plugin_filename" };
 
@@ -337,7 +348,10 @@ class ImportRules {
 	readonly #hostPaths = new Map<string, string[]>();
 	readonly #inputs = new Map<string, string>();
 	readonly #copied = new Set<string>();
-	/** The scoped stylesheet of every CSS module read, by its file. */
+	/**
+	 * The scoped stylesheet of every CSS module read, by its file's path relative to the plugin (the name its import and
+	 * the stylesheet's source map give it: no absolute path in the output, so the same files build the same anywhere).
+	 */
 	readonly #scoped = new Map<string, string>();
 	/** The API versions imported, each with its first importer. */
 	readonly #versions = new Map<string, string>();
@@ -371,13 +385,7 @@ class ImportRules {
 			const name = packageName(specifier);
 			this.#hostPaths.set(name, [...(this.#hostPaths.get(name) ?? []), specifier]);
 		}
-		this.#linked = [
-			...new Set(
-				(options.plugins ?? [])
-					.filter(({ root, repo, layout }) => root === own.root && layout === "directory" && !inside(root, repo))
-					.map(({ repo }) => repo),
-			),
-		];
+		this.#linked = linkedRepositories(own, options);
 		this.plugin = {
 			name: "chord-plugin-imports",
 			setup: (builder) => {
@@ -390,13 +398,16 @@ class ImportRules {
 					// of honouring the `__esModule` an ESM namespace is wrapped with (§3).
 					if (args.kind === "entry-point") return { path: this.#entry };
 					if (args.pluginData === RESOLVING) return undefined;
-					const resolved = await this.#resolve(args.path, args.importer, args.kind);
+					// A scoped stylesheet is named relative to the plugin (its map's name): its imports resolve from its
+					// file, by its absolute path.
+					const importer = args.namespace === SCOPED_CSS ? resolve(this.#own.dir, args.importer) : args.importer;
+					const resolved = await this.#resolve(args.path, importer, args.kind);
 					if (resolved.kind === "error") return { errors: [{ text: resolved.text }] };
 					if (resolved.kind === "external") return { path: args.path, external: true };
 					if (resolved.kind === "api-file") return this.#publishedFile(args.path, resolved);
 					const found = await builder.resolve(resolved.kind === "path" ? resolved.path : args.path, {
 						kind: args.kind,
-						importer: args.importer,
+						importer,
 						resolveDir: args.resolveDir,
 						pluginData: RESOLVING,
 					});
@@ -447,7 +458,8 @@ class ImportRules {
 				builder.onLoad({ filter: /.*/ }, async (args) => {
 					if (args.namespace === SCOPED_CSS) {
 						// Its `url()` and `@import` resolve relative to the module file.
-						return { contents: this.#scoped.get(args.path) ?? "", loader: "css", resolveDir: dirname(args.path) };
+						const resolveDir = dirname(resolve(this.#own.dir, args.path));
+						return { contents: this.#scoped.get(args.path) ?? "", loader: "css", resolveDir };
 					}
 					if (args.namespace !== "file") return undefined;
 					if (this.#place(args.path).kind === "package") return undefined;
@@ -471,8 +483,9 @@ class ImportRules {
 	 */
 	async #cssModule(file: string, contents: Uint8Array): Promise<OnLoadResult> {
 		const scoped = await scopeCssModule(this.#own.name, this.#own.dir, file, new TextDecoder().decode(contents));
-		this.#scoped.set(file, scoped.css);
-		const module = `import ${JSON.stringify(`${SCOPED_CSS}:${file}`)};export default ${JSON.stringify(scoped.classes)};`;
+		const name = relative(this.#own.dir, file);
+		this.#scoped.set(name, scoped.css);
+		const module = `import ${JSON.stringify(`${SCOPED_CSS}:${name}`)};export default ${JSON.stringify(scoped.classes)};`;
 		return { contents: module, loader: "js", resolveDir: dirname(file) };
 	}
 

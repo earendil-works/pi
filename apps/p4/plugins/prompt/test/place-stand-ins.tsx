@@ -130,7 +130,8 @@ export function placeStandIns(
 				})),
 				standIn(AgentKind, ({ self, answer }) => ({
 					conversations: conversations.list(self, "conversations").value,
-					archivedConversations: conversations.list(self, "archivedConversations").value,
+					subagents: constant({ rows: [], moreAfter: false }),
+					archivedSubagents: constant({ rows: [], moreAfter: false }),
 					settings: settings.list(self, "settings").value,
 					model: constant(null),
 					location: constant(location),

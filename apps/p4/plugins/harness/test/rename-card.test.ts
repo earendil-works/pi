@@ -16,7 +16,7 @@ const call = (args: CardCall["args"]): CardCall => ({
 
 describe("the rename card", () => {
 	it("names the new name from whole arguments; none from a cut text, which is never parsed again", () => {
-		const object = (args: CardCall["args"]) => RENAME_CARD.describe!(call(args)).label.object;
+		const object = (args: CardCall["args"]) => RENAME_CARD.describe!(call(args)).object;
 		assert.deepEqual(
 			[
 				object({ kind: "object", value: { name: "Release plan" } }),

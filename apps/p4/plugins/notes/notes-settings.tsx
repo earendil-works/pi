@@ -1,5 +1,4 @@
-// The notes kind's Settings part (target §24): the notebook's order as a row, shown to a reader, changed by a writer
-// (unless the part is shown read-only), at once. Nothing without Read.
+// The notes kind's Settings part (target §24): the notebook's order, shown to a reader, changed by a writer at once.
 
 import {
 	ErrorLine,

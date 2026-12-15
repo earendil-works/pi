@@ -1,13 +1,11 @@
-// The Terminals pane without a terminal: Elanor's empty state with one way in, New terminal (where it opens said above
-// it: "Opens on This device · ~/webshop"), and "On another machine…" when the person may use another machine (a menu of
-// them).
-// A session working nowhere says so instead of New, and still offers the other machines; where the lookup of where it
-// works failed, no New either (the pane says why).
+// The Terminals pane without a terminal: Elanor's empty state centred where the terminal would be, the terminal icon
+// over what the pane says, with New terminal and, when the person may use another machine, "On another machine…".
+// Where New opens is the footer's (`OpensFooter`), as a terminal's place is.
 
-import { Button, EmptyState, Menu, Text } from "@earendil-works/elanor-react";
-import { AddIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { Button, EmptyState, Menu } from "@earendil-works/elanor-react";
+import { AddIcon, TerminalIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
-import { MachineItems, openHere, useHereWords } from "./new-terminal.tsx";
+import { MachineItems, openHere } from "./new-terminal.tsx";
 import styles from "./pane.module.css";
 import { otherMachines, type PaneControls } from "./pane-controls.ts";
 
@@ -15,65 +13,69 @@ import { otherMachines, type PaneControls } from "./pane-controls.ts";
 export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
-	const here = useHereWords(controls);
 	const others = otherMachines(controls);
 	const popup = usePopup();
 	const nowhere = controls.where.kind === "nowhere";
+	const offersNew = !nowhere && controls.where.kind !== "failed";
+	const offersOthers = others !== undefined && others.length > 0;
 	return (
-		<EmptyState.Root
-			data-terminals-empty={nowhere ? undefined : ""}
-			data-terminals-nowhere={nowhere ? "" : undefined}
-		>
-			<EmptyState.Body>
-				<EmptyState.Copy>
-					<EmptyState.Title level={3}>{nowhere ? t("nowhere") : t("empty")}</EmptyState.Title>
-					{here === undefined ? null : (
-						<Text className={styles.faded} data-terminals-opens-at="" title={here.full}>
-							{t("opensAt", here.text)}
-						</Text>
-					)}
-				</EmptyState.Copy>
-				<EmptyState.Actions>
-					{nowhere || controls.where.kind === "failed" ? null : (
-						<Button
-							className={styles.wide}
-							data-narrow={narrow ? "" : undefined}
-							data-terminals-new=""
-							disabled={controls.where.kind === "loading"}
-							hierarchy="primary"
-							iconStart={<AddIcon />}
-							onClick={() => openHere(controls)}
-							pending={controls.pending}
-						>
-							{t("newTerminal")}
-						</Button>
-					)}
-					{others === undefined || others.length === 0 ? null : (
-						<Menu.Root {...popup}>
-							<Menu.Trigger
-								render={
-									<Button
-										className={styles.wide}
-										data-narrow={narrow ? "" : undefined}
-										data-terminals-elsewhere=""
-										disabled={controls.pending}
-										hierarchy="tertiary"
-									/>
-								}
-							>
-								{t("newElsewhere")}
-							</Menu.Trigger>
-							<Menu.Portal>
-								<Menu.Positioner sideOffset={4}>
-									<Menu.Popup data-terminals-new-menu="">
-										<MachineItems controls={controls} />
-									</Menu.Popup>
-								</Menu.Positioner>
-							</Menu.Portal>
-						</Menu.Root>
-					)}
-				</EmptyState.Actions>
-			</EmptyState.Body>
-		</EmptyState.Root>
+		<div className={styles.empty}>
+			<EmptyState.Root
+				className={styles.emptyState}
+				data-terminals-empty={nowhere ? undefined : ""}
+				data-terminals-nowhere={nowhere ? "" : undefined}
+			>
+				<EmptyState.Illustration className={styles.emptyIcon}>
+					<TerminalIcon aria-hidden />
+				</EmptyState.Illustration>
+				<EmptyState.Body>
+					<EmptyState.Copy>
+						<EmptyState.Title level={3}>{nowhere ? t("nowhere") : t("empty")}</EmptyState.Title>
+					</EmptyState.Copy>
+					{offersNew || offersOthers ? (
+						<EmptyState.Actions className={styles.emptyActions}>
+							{offersNew ? (
+								<Button
+									className={styles.wide}
+									data-narrow={narrow ? "" : undefined}
+									data-terminals-new=""
+									disabled={controls.where.kind === "loading"}
+									hierarchy="primary"
+									iconStart={<AddIcon />}
+									onClick={() => openHere(controls)}
+									pending={controls.pending}
+								>
+									{t("newTerminal")}
+								</Button>
+							) : null}
+							{offersOthers ? (
+								<Menu.Root {...popup}>
+									<Menu.Trigger
+										render={
+											<Button
+												className={styles.wide}
+												data-narrow={narrow ? "" : undefined}
+												data-terminals-elsewhere=""
+												disabled={controls.pending}
+												hierarchy="secondary"
+											/>
+										}
+									>
+										{t("newElsewhere")}
+									</Menu.Trigger>
+									<Menu.Portal>
+										<Menu.Positioner sideOffset={4}>
+											<Menu.Popup data-terminals-new-menu="">
+												<MachineItems controls={controls} />
+											</Menu.Popup>
+										</Menu.Positioner>
+									</Menu.Portal>
+								</Menu.Root>
+							) : null}
+						</EmptyState.Actions>
+					) : null}
+				</EmptyState.Body>
+			</EmptyState.Root>
+		</div>
 	);
 }

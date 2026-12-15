@@ -5,9 +5,9 @@
 // - a workspace line: that row, in the views whose scope can hold it (found by walking its path's ancestors) and that
 //   select its kind; a view reading no changed field only takes the new record in the old one's slot; a line's
 //   `private` (and its removal, its cut) is also a change of who is present at it, below; a rename changes the
-//   names places are ordered by: a container's, every row's below it (the views ordering by places are built again),
-//   another's, the things living there (those rows checked again); a move changes every scope (rare: built again); a
-//   cut forgets the names at and below it, and a leaf put back brings the things living there back;
+//   names places are ordered by: a container's, every row's below it (the views ordering by places over or under it
+//   are built again), another's, the things living there (those rows checked again); a move changes every scope (rare:
+//   built again); a cut forgets the names at and below it, and a leaf put back brings the things living there back;
 // - a thing's place or the thing: its row, in the views covering the workspace it lives in (and lived in, moved);
 // - a role row at W: in the views of the viewers it concerns (by party key; never one who sees every line, an owner or
 //   the server), the rows at and under W checked again; a view at or below W, or W a container, is marked stale and
@@ -167,6 +167,10 @@ export class Views implements WorldReads {
 
 	isLeaf(kind: KindName): boolean {
 		return this.#w.isLeaf(kind);
+	}
+
+	holdsWorkspaces(kind: KindName): boolean {
+		return this.#w.holdsWorkspaces(kind);
 	}
 
 	now(): EpochMs {
@@ -460,9 +464,9 @@ export class Views implements WorldReads {
 
 	/** Drops `state`'s copies of the marks none of its open views reads. */
 	#keepMarksRead(state: ViewerState): void {
-		const views = this.#byViewer.get(state.key) ?? [];
+		const views = [...(this.#byViewer.get(state.key) ?? [])];
 		for (const name of [...state.marks.keys()]) {
-			if (![...views].some((view) => view.readsMark(name))) state.marks.delete(name);
+			if (!views.some((view) => view.readsMark(name))) state.marks.delete(name);
 		}
 	}
 
@@ -722,6 +726,20 @@ export class Views implements WorldReads {
 	}
 
 	/**
+	 * A container renamed: its name is in the place key of every row below it, so the views ordering by places that can
+	 * hold such a row are built again, those scoped at it or above it (`#ancestors`, with its own `here` views) and those
+	 * scoped below it, as `#moved` and `#cut` scope theirs; a view in a subtree beside it holds no row whose key names it.
+	 * Its place keys and those below it are read anew. O(depth + subtree), the views found by scope.
+	 */
+	#renamed(line: WorkspaceLine, rebuild: (view: View) => void): void {
+		this.#forgetPaths(line.pathText);
+		const reached = new Set<View>();
+		this.#ancestors(line.pathText, true, (view) => reached.add(view));
+		this.#scopedAtOrBelow(line.pathText, (view) => reached.add(view));
+		for (const view of reached) if (this.#placeReaders.has(view)) rebuild(view);
+	}
+
+	/**
 	 * A viewer's groups or owner flag changed (or a group was made or gone): their parties read again, their views
 	 * built again.
 	 */
@@ -769,11 +787,8 @@ export class Views implements WorldReads {
 				if (before.pathText !== after.pathText) continue;
 				if (before.private !== after.private) this.#at(after.workspace, undefined, touch, rebuild);
 				if (before.name !== after.name) {
-					if (this.c.workspaces.index("children").get(after.workspace).size > 0) {
-						// A container's names are every row's below it: the views ordering by places built again.
-						this.#forgetPaths(after.pathText);
-						for (const view of this.#placeReaders) rebuild(view);
-					} else placedAgain.push(after.workspace);
+					if (this.c.workspaces.index("children").get(after.workspace).size > 0) this.#renamed(after, rebuild);
+					else placedAgain.push(after.workspace);
 				}
 			} else {
 				// Its names, and its parent's if it was the last below it (its names change with its role): read anew
@@ -820,11 +835,7 @@ export class Views implements WorldReads {
 		// role (a container's, a leaf's), as a removal's and a make's do.
 		this.#forget(before.parent);
 		this.#forget(after.parent);
-		// Index `under` holds the moved line itself too.
-		for (const at of this.c.workspaces.index("under").get(after.pathText).values()) {
-			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
-			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
-		}
+		this.#scopedAtOrBelow(after.pathText, rebuild);
 		// A view scoped above takes the child of its scope on each path (a `here` view); a deep one, once whichever paths
 		// pass its scope (their shared ancestors), the moved subtree's candidates it selects (`candidatesAt`: its kinds,
 		// no thing for a view of no thing kind), or is built again when it orders by places.
@@ -934,6 +945,14 @@ export class Views implements WorldReads {
 				if (view.state === state && view.readsMark(row.mark) && view.selects("thing", placed.kind))
 					touch(view, { table: "thing", thing: placed.thing });
 			});
+		}
+	}
+
+	/** Calls `visit` with every view scoped at the line at `pathText` or below it (index `under` holds the line too). */
+	#scopedAtOrBelow(pathText: WorkspacePath, visit: (view: View) => void): void {
+		for (const at of this.c.workspaces.index("under").get(pathText).values()) {
+			for (const view of this.#here.get(at.workspace) ?? []) visit(view);
+			for (const view of this.#deep.get(at.workspace) ?? []) visit(view);
 		}
 	}
 

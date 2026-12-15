@@ -4,7 +4,8 @@
 // many registrations of it the page has seen (`data-registrations`: a reload of its plugin makes a new one).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { Apps, pageHold, useDrawingApp, useRegistry } from "@earendil-works/p4/v1/web";
+import { Apps, pageHold, useRegistry } from "@earendil-works/p4/v1/web";
+import { useDrawingApp } from "@earendil-works/p4/v1/web/kit";
 import { useLayoutEffect, useRef } from "react";
 
 export default defineFacet((_host, self) => {

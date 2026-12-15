@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # The Mach-O files in a folder by content (`file`'s MIME type), thin or universal, whatever their mode or name: their
 # paths in it, one per line, in byte order. Read by scripts/payload-code.sh (the payload's code) and
 # scripts/sparkle-signatures.sh (Sparkle's). `file -0` ends a file's own name with a NUL, so no name is read by its characters

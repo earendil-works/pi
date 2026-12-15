@@ -1,9 +1,5 @@
-// What other plugins add to every machine's Settings part (target §7): a registry of parts, each drawn at the end of
-// a machine kind's Settings part (This device's, the SSH host's, the Radius machine's) by `MachineSettingsExtras`, in
-// plugin order. A part gets the workspace the Settings are seen from, the machine, and whether to show values only; it
-// holds what it shows itself (the terminals plugin's kept terminals: `MachineTerminals`) and draws nothing for a
-// person its own objects don't admit. Through `/v1/web`: a machine kind's web facet and a contributing plugin's import
-// it from there.
+// What other plugins add to every machine's Settings part (target §7): a registry of parts, drawn in plugin order.
+// A part holds what it shows itself and draws nothing for a person its own objects don't admit.
 
 import type { ComposeContext, RegistryTable, WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";

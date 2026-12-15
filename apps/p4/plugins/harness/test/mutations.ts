@@ -493,8 +493,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a send is refused at its write once the work ended during its lookup",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\trefuseEnded();\n\t\t\treturn (await target.submit(",
-		replace: "\t\t\treturn (await target.submit(",
+		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry);",
+		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry);",
 		tests: RUNTIME,
 	},
 	{
@@ -1106,8 +1106,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: a submit places the input as a pi.harness.input entry with its author",
 		file: `${H}/runtime.ts`,
-		find: "target.submit({ ...inputDraft(author, expanded.text, placed), requestId",
-		replace: 'target.submit({ type: "input", content: inputDraft(author, expanded.text, placed).content, requestId',
+		find: "target.submit({ ...draft, requestId",
+		replace: 'target.submit({ type: "input", content: draft.content, requestId',
 		tests: SENDERS,
 		fails: "placed as pi.harness.input with its author, the block first",
 	},

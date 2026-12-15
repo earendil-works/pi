@@ -1,15 +1,18 @@
 // The moves of a session's area (`area-moves.ts`) on page stand-ins, over a route of the test's own: a view the address
 // focuses that the stored area lacks is written into it, and a view shown as the area mounts (`seen`, its passive
 // effect) composes with that write (page audit round 2, coding D6: the frame's write of the address's area ran after
-// the view's `seen` and put the view's unseen mark back).
+// the view's `seen` and put the view's unseen mark back); a move inside a view of a side entry with a tab per piece
+// focuses that piece's tab, the first one staying open; the pending tab opens in a step, the next pending one takes its
+// place in place while it is shown, and the person's keep (a change of the tree) keeps it, the next pending one then a tab of its own.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { useHostedRoute } from "@earendil-works/p4/v1/web";
-import type { SessionPart } from "@earendil-works/p4/v1/web/transcript";
+import { type SidePartToken, useHostedRoute } from "@earendil-works/p4/v1/web";
+import { groupsOf, type PaneId } from "@earendil-works/p4/v1/web/layout";
+import type { SessionPart, SessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useEffect, useState } from "react";
 import { codingRoute } from "../app-route.ts";
@@ -25,24 +28,35 @@ afterEach(async () => {
 	page = undefined;
 });
 
-/** A side entry named `part`, placed `placement` the first time. */
-function entry(part: string, placement: SidePart["placement"]): SidePart {
+/** A side entry named `part`, placed `placement` the first time, with `tabs` (left out: one). */
+function entry(part: string, placement: SidePart["placement"], tabs: SidePart["tabs"] = "one"): SidePart {
 	const made: SessionPart = {
 		slot: "side",
 		part,
 		title: messages.message("chat"),
 		icon: () => null,
 		component: () => null,
-		pieceOf: () => [],
+		pieceOf: (value) => (typeof value === "string" ? [value] : []),
 		placement,
 		opens: "toggle",
+		tabs,
+		tabTitle: () => undefined,
 	};
 	return made as SidePart;
 }
 
-const X = { kind: "part", part: "acme.x", piece: [] } as const;
-const Y = { kind: "part", part: "acme.y", piece: [] } as const;
-const ENTRIES = [entry(X.part, "beside"), entry(Y.part, "below")];
+const X = { kind: "part", part: "acme.x", tabs: "one", piece: [] } as const;
+const Y = { kind: "part", part: "acme.y", tabs: "one", piece: [] } as const;
+const Z = { kind: "part", part: "acme.z", tabs: "each", piece: ["a"] } as const;
+const ENTRIES = [entry(X.part, "beside"), entry(Y.part, "below"), entry(Z.part, "grouped", "each")];
+
+/** The pane pending in `grid`'s tree, if any (one at most in these cases). */
+function pendingOf(grid: AreaGrid): PaneId | null {
+	return groupsOf(grid.tree).find((group) => group.pending !== null)?.pending ?? null;
+}
+
+/** Z's token, opening it at a piece of one segment. */
+const Z_TOKEN = { part: Z.part } as SidePartToken<string>;
 
 /** The stored area as the test sees it after each write. */
 let stored: AreaGrid = FRESH_AREA;
@@ -79,5 +93,84 @@ describe("the area's moves", () => {
 		for (let turn = 0; turn < 2; turn++) await new Promise((settle) => setImmediate(settle));
 		assert.deepEqual(stored.unseen, [], "X seen, its mark not written back");
 		assert.ok(stored.views[paneOfView(Y)] !== undefined, "Y kept");
+	});
+
+	it("focuses another piece's tab for a move inside a side entry with a tab per piece, the first staying open", async () => {
+		stored = FRESH_AREA;
+		page = await pageStandIns({ viewport: DESKTOP }, context);
+		let act: AreaActions | undefined;
+		let address: readonly string[] = [];
+		function AreaAt() {
+			const [piece, setPiece] = useState<readonly string[]>(["~side", Z.part, ...Z.piece]);
+			address = piece;
+			const route = useHostedRoute(codingRoute, piece, setPiece);
+			const [grid, setGrid] = useState(FRESH_AREA);
+			const moves = useAreaMoves(route, null, ENTRIES, [
+				grid,
+				(next) => {
+					stored = next;
+					setGrid(next);
+				},
+			]);
+			act = moves.act;
+			return null;
+		}
+		page.render(<AreaAt />);
+		await waitFor(() => assert.ok(stored.views[paneOfView(Z)] !== undefined, "Z at a opened"));
+		act!.piece(paneOfView(Z), ["b"], "push");
+		const b = { ...Z, piece: ["b"] };
+		await waitFor(() => assert.ok(stored.views[paneOfView(b)] !== undefined, "Z at b opened"));
+		assert.ok(stored.views[paneOfView(Z)] !== undefined, "Z at a still open");
+		assert.deepEqual(address, ["~side", Z.part, "b"], "the address at Z's b");
+	});
+
+	it("opens the pending tab in a step, the next pending one in its place in place, and keeps it", async () => {
+		stored = FRESH_AREA;
+		page = await pageStandIns({ viewport: DESKTOP }, context);
+		let act: AreaActions | undefined;
+		let side: SessionSide | undefined;
+		let focused = "";
+		const moved: { readonly piece: readonly string[]; readonly how: "push" | "replace" }[] = [];
+		function AreaAt() {
+			const [piece, setPiece] = useState<readonly string[]>([]);
+			const route = useHostedRoute(codingRoute, piece, (next, how) => {
+				moved.push({ piece: next, how });
+				setPiece(next);
+			});
+			const [grid, setGrid] = useState(FRESH_AREA);
+			const moves = useAreaMoves(route, null, ENTRIES, [
+				grid,
+				(next) => {
+					stored = next;
+					setGrid(next);
+				},
+			]);
+			act = moves.act;
+			side = moves.side;
+			focused = moves.focused;
+			return null;
+		}
+		page.render(<AreaAt />);
+		const a = { ...Z, piece: ["a"] };
+		const b = { ...Z, piece: ["b"] };
+		const c = { ...Z, piece: ["c"] };
+		await waitFor(() => assert.ok(side !== undefined, "the area drawn"));
+		side!.open(Z_TOKEN, "a", { pending: true });
+
+		await waitFor(() => assert.equal(pendingOf(stored), paneOfView(a)));
+		await waitFor(() => assert.deepEqual(moved, [{ piece: ["~side", Z.part, "a"], how: "push" }], "a step"));
+		await waitFor(() => assert.equal(focused, paneOfView(a), "a shown"));
+		side!.open(Z_TOKEN, "b", { pending: true });
+		await waitFor(() => assert.equal(pendingOf(stored), paneOfView(b)));
+		await waitFor(() =>
+			assert.deepEqual(moved.at(-1), { piece: ["~side", Z.part, "b"], how: "replace" }, "in place"),
+		);
+		assert.equal(stored.views[paneOfView(a)], undefined, "a replaced");
+		act!.arrange({ kind: "keep", pane: paneOfView(b) });
+		await waitFor(() => assert.equal(pendingOf(stored), null, "b kept"));
+		side!.open(Z_TOKEN, "c", { pending: true });
+		await waitFor(() => assert.equal(pendingOf(stored), paneOfView(c)));
+		assert.ok(stored.views[paneOfView(b)] !== undefined, "b stays, kept");
+		await waitFor(() => assert.deepEqual(moved.at(-1), { piece: ["~side", Z.part, "c"], how: "push" }, "a step"));
 	});
 });

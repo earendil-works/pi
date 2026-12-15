@@ -1,10 +1,10 @@
-// Where a path is on a machine, as Files acts on it: the machine reached anew for each use (`reached`: a host is valid
-// only until the keeper drops its connection, so none is kept), the path full and resolved through links. Any path the
-// machine lets its connection reach is Files' to use (Pi's own data folder too): the person's Use on the machine is
-// the only rule. A path is resolved when it is placed; what reads it right after opens it without following its last
-// component (`noFollow`), so it reads what was resolved, not what a link put there meanwhile names. A change of an
-// earlier component between the two is a known residual race: whoever can change the machine's files meanwhile has a
-// shell on it already.
+// Where a path is on a machine, as Files acts on it: the machine reached anew for each use, the path full and resolved.
+// No host is kept: one is valid only until the keeper drops its connection. The person's Use on the machine is the only
+// rule: any path its connection reaches is Files' to use (Pi's own data folder too).
+//
+// A path is resolved when placed and read right after without following its last component (`noFollow`), so it reads
+// what was resolved, not what a link names meanwhile. A change of an earlier component between the two is a known
+// residual race: whoever can change the machine's files has a shell on it already.
 
 import {
 	appendedPath,

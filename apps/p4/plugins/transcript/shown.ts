@@ -1,8 +1,7 @@
-// What the transcript shows, reported (target §18): an answer's row on screen while the page is visible reports the
-// answer's time once it is newer than the last one reported, so whoever hosts the transcript writes the read mark (the
-// transcript never does). Answers seen while scrolled up in history are older: nothing new is reported. One
-// `IntersectionObserver` per transcript, over its scroller (`root`, from the scroller's ref); a hidden page reports
-// nothing until it shows again, which it hears while `listen`ed (from an effect: made, the tracker attaches nothing).
+// What the transcript shows, reported (target §18), so its host writes the read mark (the transcript never does).
+// Only an answer newer than the last reported counts, so answers seen scrolled up in history report nothing; a hidden
+// page reports nothing until it shows again. One `IntersectionObserver` per transcript, over its scroller. The tracker
+// attaches only while `listen`ed (from an effect), nothing when made.
 
 import type { EpochMs } from "@earendil-works/p4/v1";
 

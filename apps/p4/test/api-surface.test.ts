@@ -5,15 +5,15 @@
 // base's code imports no plugin and no plugin file is in its static graph (the files only `/v1/testing` and
 // `/v1/testing/page` reach excepted: tests never reload); `package.json` maps the four contract patterns and no
 // plugin's folder takes a facet's name; contract files are `.ts`, a facet's holding only that facet's part. The API's
-// files beside its six entry files sit in folders by the host that loads them (`shared/`, `server/`, `worker/`, `web/`,
-// `testing/`): a host's folder is reached from no other host's start nor `/v1`, and it and `shared/` import no other
-// host's folder or entry point. An import counts by a relative path and by the base's own package name (resolved
-// through its exports), types included. A plugin's test imports its own plugin's files, `/v1*` (`/v1/testing`
-// included) and the shared helpers under `test/`; a test under `test/` (the base's, and those helpers) imports no
-// plugin's file. A test plugin (`test/plugins/<name>/`, bundled as a plugin is) reaches nothing the base's entry points
-// reach by path, through a shared helper neither: it would bundle a second instance of a module every plugin shares
-// through `/v1*`. A page component (a `.tsx` file, a `contract.web.ts`) neither imports nor calls `withTicks`: its rights
-// are its hold's `held.can`.
+// files beside its seven entry files sit in folders by the host that loads them (`shared/`, `server/`, `worker/`,
+// `web/`, `testing/`): a host's folder is reached from no other host's start nor `/v1`, and it and `shared/` import no
+// other host's folder or entry point. An import counts by a relative path and by the base's own package name (resolved
+// through its exports), types included. A plugin's test imports its own plugin's files, `/v1*` (`/v1/testing` included)
+// and the shared helpers under `test/`; a test under `test/` (the base's, and those helpers) imports no plugin's file.
+// A test plugin (`test/plugins/<name>/`, bundled as a plugin is) reaches nothing the base's entry points reach by path,
+// through a shared helper neither: it would bundle a second instance of a module every plugin shares through `/v1*`. A
+// page component (a `.tsx` file, a `contract.web.ts`) neither imports nor calls `withTicks`: its rights are its hold's
+// `held.can`. No file a plugin's page facet reaches names `BACKGROUND_CONTEXT`: page code calls through `useAction`.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -26,7 +26,7 @@ import { parseAst } from "rolldown/parseAst";
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
 /** The base's entry points for plugins (`/v1/testing` may reach into plugins: tests never reload). */
-const ENTRIES = ["index", "server", "worker", "web"].map((name) => `src/api/v1/${name}.ts`);
+const ENTRIES = ["index", "server", "worker", "web", "web-kit"].map((name) => `src/api/v1/${name}.ts`);
 
 /** Where the base's code starts: its entry points, each process's entry, the page's entry. */
 const PRODUCTION = [
@@ -131,6 +131,46 @@ function namesWithTicks(text: string, name: string): boolean {
 	return found;
 }
 
+/**
+ * Whether `text` (the source of `name`) names `BACKGROUND_CONTEXT` anywhere in its code (an import, a use, a member of
+ * a namespace), from its syntax tree: a comment or a string spelling it names nothing.
+ */
+function namesBackgroundContext(text: string, name: string): boolean {
+	let found = false;
+	const visit = (node: unknown): void => {
+		if (found || node === null || typeof node !== "object") return;
+		if (Array.isArray(node)) {
+			for (const child of node) visit(child);
+			return;
+		}
+		const each = node as { type?: string; name?: unknown };
+		if (each.type === "Identifier" && each.name === "BACKGROUND_CONTEXT") found = true;
+		for (const value of Object.values(node)) if (typeof value === "object") visit(value);
+	};
+	visit(parseAst(text, { lang: name.endsWith(".tsx") ? "tsx" : "ts" }, name));
+	return found;
+}
+
+/**
+ * The files of a plugin's page facet naming `BACKGROUND_CONTEXT`: those `web.tsx` and `contract.web.ts` in `folder`
+ * reach by relative import, tests aside, each read through `read` (a file's source, `undefined` where none is).
+ */
+function pagesNamingBackground(folder: string, read: (file: string) => string | undefined): string[] {
+	const reached = new Set<string>();
+	const queue = ["web.tsx", "contract.web.ts"].map((root) => join(folder, root));
+	const named: string[] = [];
+	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+		if (reached.has(file) || isTest(file)) continue;
+		reached.add(file);
+		const text = read(file);
+		if (text === undefined) continue;
+		if (namesBackgroundContext(text, file)) named.push(file);
+		for (const spec of specifiers(text, file))
+			if (spec.startsWith(".") && /\.tsx?$/.test(spec)) queue.push(join(dirname(file), spec));
+	}
+	return named.sort();
+}
+
 /** The module specifiers `text` (the source of `name`) imports or re-exports from (see `moduleRefs`). */
 function specifiers(text: string, name = "test.ts"): string[] {
 	return moduleRefs(text, name).map(({ specifier }) => specifier);
@@ -209,8 +249,8 @@ function reachableByPath(roots: readonly string[]): Set<string> {
 }
 
 /**
- * The base's files only `/v1/testing` and `/v1/testing/page` reach (their helpers, which run built-in plugins' code in a
- * test's process): what `testing.ts` and `testing-page.ts` import, and the test plugins they name by their folders
+ * The base's files only `/v1/testing` and `/v1/testing/page` reach (their helpers, which run built-in plugins' code in
+ * a test's process): what `testing.ts` and `testing-page.ts` import, and the test plugins they name by their folders
  * (`TEST_MODEL_PROVIDER`, `TEST_PLACES`).
  */
 const TESTING_ONLY = new Set(
@@ -226,7 +266,7 @@ const TESTING_ONLY = new Set(
 const HOSTS: Readonly<Record<string, readonly string[]>> = {
 	server: ["src/api/v1/server.ts", "src/server.ts"],
 	worker: ["src/api/v1/worker.ts", "src/worker.ts", "src/codemode-worker.ts"],
-	web: ["src/api/v1/web.ts", "src/web/page.tsx"],
+	web: ["src/api/v1/web.ts", "src/api/v1/web-kit.ts", "src/web/page.tsx"],
 };
 
 /** The files of the API's folder `name` (`src/api/v1/<name>/`), none while it is absent. */
@@ -288,7 +328,15 @@ describe("p4's public API", () => {
 		const loose = readdirSync(join(APP, "src/api/v1"), { withFileTypes: true })
 			.filter((entry) => !entry.isDirectory())
 			.map((entry) => entry.name);
-		assert.deepEqual(loose.sort(), ["index.ts", "server.ts", "testing-page.ts", "testing.ts", "web.ts", "worker.ts"]);
+		assert.deepEqual(loose.sort(), [
+			"index.ts",
+			"server.ts",
+			"testing-page.ts",
+			"testing.ts",
+			"web-kit.ts",
+			"web.ts",
+			"worker.ts",
+		]);
 		const crossings = Object.keys(HOSTS).flatMap((host) => {
 			const own = new Set(apiFolder(host));
 			const others = Object.entries(HOSTS).flatMap(([name, starts]) => (name === host ? [] : starts));
@@ -395,7 +443,7 @@ describe("p4's public API", () => {
 		assert.deepEqual(copies, [], "a test plugin's import of the base's shared code: take it from /v1*");
 	});
 
-	it("package.json maps the four contract patterns, and no plugin's folder takes a facet's name", () => {
+	it("package.json maps the four contract patterns, and no plugin's folder takes a facet's name or the kit's", () => {
 		const exports = JSON.parse(readFileSync(join(APP, "package.json"), "utf8")).exports as Record<
 			string,
 			{ readonly source: string }
@@ -410,8 +458,8 @@ describe("p4's public API", () => {
 			],
 		);
 		// `/v1/web` is the base's entry: a plugin named `web` would be shadowed by it, and so for each facet and
-		// testing.
-		for (const name of ["server", "worker", "web", "testing"]) {
+		// testing; `/v1/web/kit`, the page kit, takes `kit` under `/v1/web/`.
+		for (const name of ["server", "worker", "web", "testing", "kit"]) {
 			assert.equal(existsSync(join(APP, "plugins", name)), false, `plugins/${name}`);
 		}
 	});
@@ -439,6 +487,54 @@ describe("p4's public API", () => {
 			[],
 			`read rights from \`held.can.<tick>\` in these, not withTicks: ${offenders.join(", ")}`,
 		);
+	});
+
+	it("a page stand-in test sits beside no browser twin of its name: `x.stand-ins.test.tsx`, never `x.test.tsx` by `x.test.ts`", () => {
+		// TypeScript takes `x.test.ts` and `x.test.tsx` for one module and drops the second from the program, so a
+		// stand-in test beside its browser twin went unchecked.
+		const tests = [...sources("src"), ...sources("plugins"), ...sources("test"), ...sources("docs/recipes")];
+		const all = new Set(tests);
+		const twins = tests.filter((file) => file.endsWith(".test.tsx") && all.has(file.replace(/\.tsx$/, ".ts")));
+		assert.deepEqual(twins, [], `name these \`<name>.stand-ins.test.tsx\`: ${twins.join(", ")}`);
+	});
+
+	it("a plugin's page code names no BACKGROUND_CONTEXT: it calls through useAction, whose call gives the context", () => {
+		// Every file the page facet reaches counts, a `.ts` helper as much as a component: a call made under the
+		// background context outlives the screen and reaches no `action.error`. The base's own hooks under `src/`
+		// (`usePagedHold`'s `more`, the held store, page slots, `useAction` itself) are the one exception (page.md).
+		const folders = [
+			...readdirSync(join(APP, "plugins")).map((name) => `plugins/${name}`),
+			...readdirSync(join(APP, "docs/recipes")).map((name) => `docs/recipes/${name}`),
+		].filter((folder) => statSync(join(APP, folder)).isDirectory());
+		const read = (file: string) => (existsSync(join(APP, file)) ? readFileSync(join(APP, file), "utf8") : undefined);
+		const offenders = folders.flatMap((folder) => pagesNamingBackground(folder, read));
+		assert.deepEqual(
+			offenders,
+			[],
+			`call through useAction's run in these, not BACKGROUND_CONTEXT: ${offenders.join(", ")}`,
+		);
+	});
+
+	it("the BACKGROUND_CONTEXT case walks the page facet's graph: a .ts helper counts, a server file does not", () => {
+		const files: Readonly<Record<string, string>> = {
+			"plugins/fx/web.tsx": 'import { Pane } from "./pane.tsx";\nexport const web = Pane;',
+			"plugins/fx/pane.tsx": 'import { load } from "./load.ts";\nexport const Pane = () => load();',
+			"plugins/fx/load.ts":
+				'import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";\nexport const load = () => BACKGROUND_CONTEXT;',
+			"plugins/fx/contract.web.ts": "// BACKGROUND_CONTEXT in a comment names nothing\nexport const token = 1;",
+			"plugins/fx/server.ts":
+				'import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";\nexport const ctx = BACKGROUND_CONTEXT;',
+			"plugins/fx/test/web.test.tsx": 'import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";',
+			"plugins/fy/web.tsx": 'import { ctx } from "./server.ts";\nexport const web = ctx;',
+			"plugins/fy/server.ts":
+				'import * as v1 from "@earendil-works/p4/v1";\nexport const ctx = v1.BACKGROUND_CONTEXT;',
+			"plugins/fz/server.ts": 'import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";',
+		};
+		const read = (file: string) => files[file];
+		assert.deepEqual(pagesNamingBackground("plugins/fx", read), ["plugins/fx/load.ts"]);
+		// A server file the page reaches is page code too, named through a namespace or not.
+		assert.deepEqual(pagesNamingBackground("plugins/fy", read), ["plugins/fy/server.ts"]);
+		assert.deepEqual(pagesNamingBackground("plugins/fz", read), []);
 	});
 
 	it("contract files are .ts", () => {

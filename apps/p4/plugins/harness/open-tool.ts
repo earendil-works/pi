@@ -1,10 +1,6 @@
-// The agents' `open` tool (ERNDL-1314; target §6, "Looking around"), behind code mode beside `things` and
-// `workspaces`: it shows a thing to the person whose message started the turn. On the worker it only checks and
-// answers: the agents must be let in on the thing (at its own place, where their role there holds, else as `things`
-// lists it: in the session or coming down to it, not hidden there), and the turn must have been started by a person,
-// whom it names. The opening itself is the page's: the call's `details` (`OpenDetails`) say what and for whom, the
-// transcript's card shows it, and the asker's devices watching the session open it beside the transcript when the
-// result arrives. Nothing is stored but the call.
+// The agents' `open` tool (target §6, "Looking around"): shows a thing to the person whose message started the turn.
+// On the worker it only checks (the agents are let in on the thing; a person started the turn) and answers; the opening
+// is the page's, from the call's `details`. Nothing is stored but the call.
 
 import {
 	agentTool,

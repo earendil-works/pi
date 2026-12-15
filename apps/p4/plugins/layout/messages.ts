@@ -1,5 +1,4 @@
-// The layout plugin's texts (decision 65): what its controls are called for those who listen to the page, and the
-// close menu's items.
+// The layout plugin's texts: what its controls are called for those who listen to the page, and the close menu's items.
 
 import { layoutPlugin } from "./plugin.ts";
 

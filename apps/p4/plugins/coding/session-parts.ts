@@ -1,7 +1,6 @@
-// The coding app's rule over `SessionParts` (target §20, "The session frame"): `header` takes every entry, in plugin
-// order, before the gear; `side` takes every entry, in plugin order, as a view the session's area may open, and those
-// opened by a toggle (`opens`) as the header's toggles (`toggles`). Which transcript and composer the frame shows is
-// not the registry's: the `Transcript` and `SessionComposer` tokens, swapped through `Components`.
+// The coding app's rule over `SessionParts` (target §20, "The session frame").
+// Which transcript and composer the frame shows is not the registry's: the `Transcript` and `SessionComposer` tokens,
+// swapped through `Components`.
 
 import type { SessionPart } from "@earendil-works/p4/v1/web/transcript";
 

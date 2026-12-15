@@ -3,9 +3,9 @@
 # scripts/smoke-app.sh's signature stage, on an app built from this checkout's commit, signed ad hoc as sign-app.sh
 # signs it. Sparkle (ERNDL-1383): signed otherwise, it fails the smoke test with sparkle-signatures.sh's word as its
 # last, so smoke-app.sh runs that check and fails by its failure (a check whose failure it ignored would say the same,
-# then fail later on the missing payload). The payload's code (ERNDL-1089): the files of scripts/payload-code.txt, each
-# there and of its one architecture, read from the list, not found by a scan of every file; one missing or of another
-# architecture fails it, named.
+# then fail later on the missing payload). The payload's code (ERNDL-1089): the files of scripts/pins/payload-code.txt,
+# each there and of its one architecture, read from the list, not found by a scan of every file; one missing or of
+# another architecture fails it, named.
 
 test_sparkle_signed_otherwise_fails() {
 	cat >"$scratch/entitlements.plist" <<-PLIST
@@ -30,9 +30,9 @@ test_sparkle_signed_otherwise_fails() {
 	esac
 }
 
-# Pi.app at $1 holding Sparkle signed as sign-app.sh signs it and a payload of the code of scripts/payload-code.txt,
-# each file a small program of its architecture signed with sign-app.sh's identifier (Node with its entitlements), less
-# the files named after $1; the app sealed over it all.
+# Pi.app at $1 holding Sparkle signed as sign-app.sh signs it and a payload of the code of
+# scripts/pins/payload-code.txt, each file a small program of its architecture signed with sign-app.sh's identifier
+# (Node with its entitlements), less the files named after $1; the app sealed over it all.
 payload_app() {
 	local app="$1" runtime="$1/Contents/Resources/runtime" path suffix architecture options
 	shift
@@ -45,9 +45,9 @@ payload_app() {
 		mkdir -p "$(dirname "$runtime/$path")"
 		cc -arch "$architecture" -o "$runtime/$path" "$scratch/main.c"
 		options=(--identifier "com.earendil.pi.dev.$suffix")
-		if [ "$path" = node/bin/node ]; then options+=(--entitlements scripts/node.entitlements); fi
+		if [ "$path" = node/bin/node ]; then options+=(--entitlements scripts/pins/node.entitlements); fi
 		codesign --force --sign - "${options[@]}" "$runtime/$path" 2>/dev/null
-	done < <(grep -v -e '^#' -e '^$' scripts/payload-code.txt)
+	done < <(grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt)
 	sign_sparkle_app "$app"
 	codesign --force --sign - --entitlements App/Pi.entitlements "$app" 2>/dev/null
 }
@@ -70,7 +70,7 @@ test_a_listed_file_of_another_architecture_fails_named() {
 	local node="$scratch/Pi.app/Contents/Resources/runtime/node/bin/node"
 	payload_app "$scratch/Pi.app"
 	cc -arch x86_64 -o "$node" "$scratch/main.c"
-	codesign --force --sign - --identifier com.earendil.pi.dev.node --entitlements scripts/node.entitlements \
+	codesign --force --sign - --identifier com.earendil.pi.dev.node --entitlements scripts/pins/node.entitlements \
 		"$node" 2>/dev/null
 	codesign --force --sign - --entitlements App/Pi.entitlements "$scratch/Pi.app" 2>/dev/null
 	expect_failure "smoke: node/bin/node is no Mach-O file of arm64 alone" scripts/smoke-app.sh "$scratch/Pi.app"

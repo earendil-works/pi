@@ -1,10 +1,6 @@
-// The control plugin on the server: the owner's control of the server. As commands `p4` runs over the data directory's
-// socket (`ServerCommands`, the owner's alone): `stop` stops the server (as `SIGTERM` does: `p4 stop`; its answer may
-// not arrive); `apply` runs the base's one apply path (build the changed plugins and roll them out: the server, the
-// running workers, the page) and answers its record with the lines `p4 apply` prints. On the page, for the owner:
-// `pi.control.plugins`, the live view of plugins with its own `apply()` (`plugins-object.ts`). For a session's agents
-// that hold Work on This device: `pi.control.agent-plugins`, their apply and restart (`agent-plugins.ts`), which the
-// plugin's worker tools call.
+// The control plugin on the server: the owner's control of the server.
+// Its `ServerCommands` are the owner's alone, over the data directory's socket; `stop`'s answer may not arrive.
+// `pi.control.agent-plugins` is only for a session's agents that hold Work on This device.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";

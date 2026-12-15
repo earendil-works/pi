@@ -12,9 +12,9 @@ const CONTRACT = [`${T}/test/contract.test.ts`];
 const SERVER = [`${T}/test/server.test.ts`];
 const WORKER = [`${T}/test/worker.test.ts`];
 const E2E = [`${T}/test/e2e.test.ts`];
-// The switches' rules on page stand-ins (ERNDL-1768: `web.test.tsx`; one run each of the stored switch and the makes
+// The switches' rules on page stand-ins (ERNDL-1768: `web.stand-ins.test.tsx`; one run each of the stored switch and the makes
 // stays in `web.test.ts`).
-const WEB_STAND_INS = [`${T}/test/web.test.tsx`];
+const WEB_STAND_INS = [`${T}/test/web.stand-ins.test.tsx`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -312,8 +312,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a read is named by its arguments, never a subject",
 		file: `${T}/coding-words.ts`,
-		find: 'describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),',
-		replace: 'describe: (call) => ({ label: fileLabel(targetOf(call), "read", "cardRead") }),',
+		find: 'describe: (call) => fileLabel(readPath(call), "read", "cardRead"),',
+		replace: 'describe: (call) => fileLabel(targetOf(call), "read", "cardRead"),',
 		tests: [`${T}/test/coding-words.test.ts`],
 		fails: "a read by its arguments",
 	},

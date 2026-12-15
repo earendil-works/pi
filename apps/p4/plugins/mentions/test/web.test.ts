@@ -3,7 +3,7 @@
 // their page; Escape closes the list and cancels the running search (the list takes keys only while its anchor is in
 // view: layout); a reload of a page facet with the composer open keeps the draft and drops a retired source's report.
 // On a desktop, the real editor's picks and edits (their phone runs and every other rule of the composer's mentions are
-// `web.test.tsx`'s, on page stand-ins): a picked mention is sent as a part and its message shows its chip, drawn from
+// `web.stand-ins.test.tsx`'s, on page stand-ins): a picked mention is sent as a part and its message shows its chip, drawn from
 // the input's data (words that read `@Leo` without a mention stay words); the composer marks a mention the agent can't
 // read once the check answered; a query holds two spaces (a name of words completes) and words matching nothing after an
 // `@` show no list; a space typed after a mention's text makes its chip, a text naming none stays words; a refused send
@@ -93,7 +93,7 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	// The real editor's picks and edits, one run (desktop): their phone runs are `web.test.tsx`'s, on page stand-ins.
+	// The real editor's picks and edits, one run (desktop): their phone runs are `web.stand-ins.test.tsx`'s, on page stand-ins.
 	for (const look of MENTION_LOOKS.filter(({ name }) => name === "desktop")) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;

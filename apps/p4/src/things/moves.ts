@@ -3,10 +3,23 @@
 // says nothing the move wouldn't: the things its places' agents stop getting from above (named where the caller is
 // let in on them, else counted), the people who lose it (named where the caller sees people, else counted), the
 // group uses the move removes, and the stored choices naming a lost thing in its live places (archived ones left out
-// and said so).
+// and said so). `MovePreview` keeps one destination's report live while it is held.
 
-import { arr, bool, int, KindName, MessageSchema, obj, type Static, str, ThingId } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	int,
+	KindName,
+	MessageSchema,
+	obj,
+	Server,
+	type Static,
+	str,
+	ThingId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { shareRowFields } from "./lists.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** How many uses of groups managed by a workspace it leaves a move removed: role rows, invites. */
 export const MovedUses = obj({ roles: int(), invites: int() });
@@ -27,8 +40,8 @@ export const ChoiceCount = obj({ thing: ThingId, what: MessageSchema, count: int
 export type ChoiceCount = Static<typeof ChoiceCount>;
 
 /**
- * A party a move takes the workspace from, as the caller's share list at the parent shows it, but without `owner`: an
- * owner never loses a workspace (their Admin row at Pi holds everywhere).
+ * A party a move takes the workspace from, as the caller's share list at the parent shows it, but without `owner` (an
+ * owner never loses a workspace: their Admin row at Pi holds everywhere).
  */
 export const LostParty = obj(shareRowFields());
 
@@ -49,3 +62,19 @@ export const MoveReport = obj({
 
 /** A pre-move report (see `MoveReport`). */
 export type MoveReport = Static<typeof MoveReport>;
+
+/**
+ * What moving `workspace`, right below `parent`, to right below `to` would take from it (target §8, the move dialog's
+ * report): for a caller holding Move at `parent`, read at the store's turn under the move's own check (refused exactly
+ * as the move would be: the member fails with the refusal), and read again whole, the stored choices included, at each
+ * change of the World that can touch it (presence, names, what comes down at either place, the group uses and archived
+ * places below), so it is never a mix of two moments (`move-preview.ts`).
+ */
+export const MovePreview = thingsPlugin.remote("move-preview", {
+	// 2: a lost party without `inherited` and `whenPrivate` (nothing read them).
+	version: 2,
+	params: { parent: WorkspaceId, workspace: WorkspaceId, to: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { report: MoveReport },
+});

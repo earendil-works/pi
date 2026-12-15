@@ -1,9 +1,6 @@
-// `pi.control.agent-plugins { session }` on the server (`agent-contract.ts`, target §21): a session's agents' apply
-// and restart, held by that session's worker only. Each call first asks whether the session's agents hold Work on This
-// device, the server's machine (the machine rule, as a session's location asks it): the power of a shell on that
-// machine, where `p4 apply` and `p4 restart` run. Asked at the call, so a role taken back refuses the next call. The
-// apply is the base's one apply path; the restart answers, then the server closes and its supervisor starts it again,
-// refused on a server no supervisor runs (it would only stop).
+// `pi.control.agent-plugins { session }` on the server: a session's agents' apply and restart, held by its worker only.
+// Each call asks whether the session's agents hold Work on This device, the server's machine: the power of a shell
+// there, where `p4 apply` and `p4 restart` run. Asked at the call, so a role taken back refuses the next call.
 
 import {
 	allow,

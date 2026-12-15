@@ -1,9 +1,7 @@
-// A labelled block of code in a step of the steps view or a call's card (a call's input, output, error or arguments):
-// its label with a copy button at the row's end, clear of the code, then the code, its lines whole: a long line scrolls
-// sideways inside the block (as an answer's code block does), never wrapped, so code reads on a phone too. A failure's
-// error is marked in the negative colour, so it stands out among the steps. Code in a language is colored where it
-// shows (`CodeText`). Code of more than 12 lines draws its first 12, faded out, and "Show more" opens the rest in place:
-// nothing scrolls down inside the pane that scrolls the steps (a wheel caught in a block).
+// A labelled block of code in a step of the steps view or a call's card (a call's input, output, error or arguments).
+// A long line scrolls sideways inside the block, never wrapped, so code reads on a phone too. Code of more than 12
+// lines draws its first 12 and "Show more" opens the rest in place: nothing scrolls down inside the pane that scrolls
+// the steps (a wheel caught in a block).
 
 import { Button, CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
 import { CodeText, useMessages } from "@earendil-works/p4/v1/web";

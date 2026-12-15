@@ -1,12 +1,8 @@
-// A conversation's tools allowlist in Durable (target §9, "Subagents"): the main agent gives a subagent direct tools by
-// name (`read`, `bash`), code mode by its tool's name (`codemode`) and code-mode namespaces by name, whole
-// (`pi__notes__notes`; a member's own name grants nothing); the harness makes that Durable's tools filter of the conversation (an array: exactly these
-// tools), from the tools installed now, so a namespace's tools installed later reach it at the next follow. `subagent`
-// is never counted: every subagent keeps it, so it can always message the main agent and its siblings, nor a one-shot
-// subagent's `reply`. Code mode (its tool and its section) only when named, or when a namespace it serves is named
-// (`["read", "pi__notes__notes"]`: read, subagent, codemode); direct tools alone get none of it, so `[]` leaves only
-// `subagent` (the conversation's selection leaves its extension out: `settings.ts`). `null`: none of its own, the
-// filter cleared (everything the main agent has).
+// A conversation's tools allowlist in Durable (target §9, "Subagents"): the tools the main agent gives a subagent.
+// It is made from the tools installed now, so a namespace's tools installed later reach it at the next follow.
+// Namespaces are granted whole: a member's own name grants nothing. Code mode comes only when named or when a
+// namespace it serves is named. `null` clears the filter (everything the main agent has).
+// `subagent` is never counted: every subagent keeps it, so it can always message the main agent and its siblings.
 
 import { CODEMODE_TOOL_NAME, type Extension, namespacesOf } from "@earendil-works/p4/v1/worker";
 import type { RegistrySnapshot } from "@earendil-works/pi-durable";

@@ -1,0 +1,56 @@
+// What a framed widget's bridge posts, as the view takes it (`frame.ts` writes it): a trust boundary, every field
+// checked. Values past their bounds are no message, or an answer that says so, so that no call waits on them.
+
+import { ERROR_MAX, RUN_VALUE_MAX, SEND_MAX } from "./contract.ts";
+import { BRIDGE_CHANNEL, type BridgeMessage } from "./own.ts";
+
+/** A message from a framed widget as the bridge sends it, or `undefined` for anything else. */
+export function bridgeMessage(data: unknown): BridgeMessage | undefined {
+	if (typeof data !== "object" || data === null) return undefined;
+	const message = data as Record<string, unknown>;
+	if (message.channel !== BRIDGE_CHANNEL) return undefined;
+	switch (message.kind) {
+		case "error": {
+			if (typeof message.text !== "string" || message.text === "") return undefined;
+			const kind = message.source === "console" || message.source === "blocked" ? message.source : "uncaught";
+			return { kind: "error", report: { kind, text: message.text.slice(0, ERROR_MAX) } };
+		}
+		case "ready":
+			return { kind: "ready" };
+		case "answer":
+			return isId(message.id) && typeof message.ok === "boolean" ? answerOf(message.id, message) : undefined;
+		case "send":
+			if (!isId(message.id) || typeof message.json !== "string" || message.json === "") return undefined;
+			return { kind: "send", id: message.id, json: message.json };
+		default:
+			return undefined;
+	}
+}
+
+/** An answer to ask `id`: what its code returned, or what it threw; a value past `RUN_VALUE_MAX` says so. */
+function answerOf(id: string, message: Record<string, unknown>): BridgeMessage | undefined {
+	if (message.ok === false) {
+		const error = typeof message.error === "string" ? message.error.slice(0, ERROR_MAX) : "";
+		return { kind: "answer", answer: { id, ok: false, error } };
+	}
+	if (message.json === undefined) return { kind: "answer", answer: { id, ok: true } };
+	if (typeof message.json !== "string") return undefined;
+	if (message.json.length > RUN_VALUE_MAX) {
+		const error = `The value is ${message.json.length} characters of JSON; at most ${RUN_VALUE_MAX}`;
+		return { kind: "answer", answer: { id, ok: false, error } };
+	}
+	return { kind: "answer", answer: { id, ok: true, json: message.json } };
+}
+
+/** The longest id an ask or a send has: an ask's is the server's (`AskId`), a send's the bridge's. */
+const ID_MAX = 64;
+
+/** Whether `value` is an id as the bridge and the server make them. */
+function isId(value: unknown): value is string {
+	return typeof value === "string" && value !== "" && value.length <= ID_MAX;
+}
+
+/** Whether a send's JSON text is within `SEND_MAX`: the bridge refuses a longer one before it posts. */
+export function withinSend(json: string): boolean {
+	return json.length <= SEND_MAX;
+}

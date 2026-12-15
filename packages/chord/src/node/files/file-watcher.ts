@@ -9,8 +9,11 @@
 // elsewhere (Linux, Android) one watch per directory of a tree, made and closed as scans find directories (Node's
 // recursive watch there walks `node_modules` too, and adds its watches asynchronously); a directory alone, one watch;
 // and every existing ancestor of a target alone, so a target removed, moved or made again is seen and its watches
-// renewed. A watch that cannot be made for want of resources (the system's limit) is reported once, every watch stops,
-// and sweeps still see everything.
+// renewed. A directory is watched before a scan lists it, a target's ancestors (and a recursive tree) before its first
+// scan: a change before the watch is in the listing, one after it is an event, so a watch made by a scan asks for no
+// rescan. A watch that cannot be made for want of resources (the system's limit) is reported once, every watch stops,
+// and sweeps still see everything. A rescan of some paths scans those paths (a subtree, a directory's entries, a
+// file), not the trees covering them; what lies beneath a directory the owner skips (`skip`) is no part of a tree.
 
 import { type FSWatcher, lstatSync, watch } from "node:fs";
 import { dirname, join, sep } from "node:path";
@@ -53,7 +56,10 @@ export class FileWatcher {
 	readonly #options: FileWatcherOptions;
 	readonly #reads = new ContentReads();
 	readonly #snapshot = new FileSnapshot(this.#reads);
-	/** The targets the next scan covers, by key. */
+	/**
+	 * The targets the next scan covers, by key: held ones, and parts of what the held ones cover (a subtree, a
+	 * directory's entries, an entry) a rescan asked for.
+	 */
 	readonly #pending = new Map<string, ScanTarget>();
 	/** The next scan verifies. */
 	#verifying = false;
@@ -163,22 +169,36 @@ export class FileWatcher {
 	}
 
 	/**
-	 * A scan of the targets covering `paths` that starts after the call, reading what the stamps ask for, committed (at
-	 * once when none covers them). Rejects as `scannedOver` does.
+	 * A scan of `parts` (each a subtree or a directory's entries, as a tree or a directory names it; an entry alone as a
+	 * directory names a file) that starts after the call, reading what the stamps ask for, committed: only what a held
+	 * target covers there (at once when none covers them). Rejects as `scannedOver` does.
 	 */
-	async rescan(paths: Iterable<string>, context: Context): Promise<void> {
-		await this.#scan(this.#covering(paths), "sweep", context);
+	async rescan(parts: Iterable<ScanTarget>, context: Context): Promise<void> {
+		await this.#scan(this.#covered([...parts]), "sweep", context);
 	}
 
 	/**
-	 * A scan of the targets covering the wanted `paths` that starts after the call and reads them whatever their stamps
+	 * A scan of the wanted `paths` (each its own entry) that starts after the call and reads them whatever their stamps
 	 * (only them: other wanted files as their stamps ask), committed: the paths that scan was asked to read again (by
 	 * this call and others sharing it) that it read or found gone (one it could not reach, or read for want of
 	 * descriptors, is not among them). Rejects as `scannedOver` does, asking for nothing.
 	 */
 	reread(paths: Iterable<string>, context: Context): Promise<ReadonlySet<string>> {
 		const asked = [...paths];
-		return this.#scan(this.#covering(asked), "sweep", context, asked);
+		const parts = this.#covered(asked.map((path): ScanTarget => ({ kind: "directory", path })));
+		return this.#scan(parts, "sweep", context, asked);
+	}
+
+	/**
+	 * Skips the contents of `dirs` from now on (`FileSnapshot.skip`): each stays its parent's entry, but no tree lists or
+	 * watches it, and an event beneath it concerns only a directory target there. A directory skipped before and not now
+	 * is found by a rescan of the trees.
+	 */
+	skip(dirs: ReadonlySet<string>): void {
+		if (this.#closing.signal.aborted) return;
+		const returned = this.#snapshot.skip(dirs);
+		if (returned) for (const target of this.#snapshot.targets()) if (target.kind === "tree") this.#request(target);
+		this.#reconcile();
 	}
 
 	/** A scan of every target that starts after the call, reading what the stamps ask for, committed. */
@@ -223,12 +243,9 @@ export class FileWatcher {
 		return this.#scan(this.#snapshot.targets(), mode, context);
 	}
 
-	/** The targets covering `paths`, each once. */
-	#covering(paths: Iterable<string>): ScanTarget[] {
-		const targets = new Map<string, ScanTarget>();
-		for (const path of paths)
-			for (const target of this.#snapshot.covering(path)) targets.set(targetKey(target), target);
-		return [...targets.values()];
+	/** The parts among `parts` a held target covers. */
+	#covered(parts: readonly ScanTarget[]): ScanTarget[] {
+		return parts.filter(({ path }) => this.#snapshot.covering(path).length > 0);
 	}
 
 	/**
@@ -293,12 +310,16 @@ export class FileWatcher {
 	 * nothing is left to scan (every target let go of); a scan the close ended rejects them.
 	 */
 	async #round(): Promise<boolean> {
+		// A wanted file not read yet: its directory's entries.
 		for (const dir of this.#toRead)
-			for (const target of this.#snapshot.covering(dir)) this.#pending.set(targetKey(target), target);
+			this.#pending.set(targetKey({ kind: "directory", path: dir }), { kind: "directory", path: dir });
 		this.#toRead.clear();
 		const closed = this.#closing.signal;
 		if (this.#pending.size === 0 || closed.aborted) return false;
-		const targets = [...this.#pending.values()].filter((target) => this.#snapshot.holds(target));
+		// Those still held, and the parts a held target still covers.
+		const targets = [...this.#pending.values()].filter(
+			(target) => this.#snapshot.holds(target) || this.#snapshot.covering(target.path).length > 0,
+		);
 		this.#pending.clear();
 		const mode: ScanMode = this.#verifying ? "verify" : "sweep";
 		this.#verifying = false;
@@ -310,9 +331,11 @@ export class FileWatcher {
 			done.resolve(NO_PATHS);
 			return true;
 		}
+		this.#watchAhead(targets);
 		let scan: Scan;
 		try {
-			scan = await this.#snapshot.scan(targets, mode, this.#context, rereads);
+			const listing = (dir: string, identity: string) => this.#watchListed(dir, identity);
+			scan = await this.#snapshot.scan(targets, mode, listing, this.#context, rereads);
 		} catch (error) {
 			// Only the close ends a scan.
 			done.reject(error);
@@ -358,19 +381,76 @@ export class FileWatcher {
 			if (watching === "made") made.push(dir);
 		}
 		this.#watchedWays = waysOf(this.#watches.keys());
-		// A watch made (new, or anew): what was written there before it is found by another scan of what it serves.
+		// A watch made (new, or anew) after what it serves was scanned: what was written there before it is found by
+		// another scan of what it serves.
 		this.#rescanServed(made);
-		// macOS's FSEvents stream goes live after `fs.watch` returns, dropping what changes meanwhile (measured: about 2%
-		// of changes made at once, none after 100 ms): one more scan of each batch once it is live.
-		if (made.length > 0 && process.platform === "darwin") {
-			const timer = setTimeout(() => {
-				this.#settling.delete(timer);
-				this.#rescanServed(made);
-			}, FSEVENTS_SETTLE_MS);
-			// Nothing to keep the process for.
-			timer.unref();
-			this.#settling.add(timer);
+		this.#settleLater(made);
+	}
+
+	/**
+	 * Watches what the first scan of each of `targets` (held, not scanned yet) needs before it lists anything: its
+	 * existing ancestors alone, and on Windows and macOS a tree recursively and a directory alone (elsewhere a scan
+	 * watches each directory before it lists it: `#watchListed`).
+	 */
+	#watchAhead(targets: readonly ScanTarget[]): void {
+		if (this.#watchFailed || this.#closing.signal.aborted) return;
+		const made: string[] = [];
+		const trees = this.#snapshot.targets().filter(({ kind }) => kind === "tree");
+		const watch = (dir: string, recursive: boolean): boolean => {
+			if (this.#watches.has(dir) || (!recursive && byRecursiveTree(trees, dir))) return true;
+			const identity = identityNow(dir);
+			if (identity === undefined) return true;
+			const watching = this.#watch(dir, recursive, identity);
+			if (watching === "made") made.push(dir);
+			return watching !== "failed";
+		};
+		for (const target of targets) {
+			if (!this.#snapshot.holds(target) || this.#snapshot.scanned(target)) continue;
+			for (let at = dirname(target.path); at !== target.path; at = dirname(at)) {
+				if (!watch(at, false)) return;
+				if (at === dirname(at)) break;
+			}
+			if (RECURSIVE && !watch(target.path, target.kind === "tree")) return;
 		}
+		this.#madeEarly(made);
+	}
+
+	/**
+	 * A scan lists directory `dir` (`identity`) next: on Linux and Android it is watched first, unless a watch of it is
+	 * there (a change after the listing is an event; one before it is in the listing). Reconciling keeps the watch while
+	 * a target wants it.
+	 */
+	#watchListed(dir: string, identity: string): void {
+		if (RECURSIVE || this.#watchFailed || this.#closing.signal.aborted) return;
+		const watched = this.#watches.get(dir);
+		if (watched !== undefined) {
+			if (!watched.recursive && watched.identity === identity) return;
+			watched.watcher.close();
+			this.#watches.delete(dir);
+		}
+		if (this.#watch(dir, false, identity) === "made") this.#madeEarly([dir]);
+	}
+
+	/** Watches made before what they serve was scanned: their ways are known, and macOS settles them. */
+	#madeEarly(made: readonly string[]): void {
+		if (made.length === 0) return;
+		for (const way of waysOf(made)) this.#watchedWays.add(way);
+		this.#settleLater(made);
+	}
+
+	/**
+	 * macOS's FSEvents stream goes live after `fs.watch` returns, dropping what changes meanwhile (measured: about 2% of
+	 * changes made at once, none after 100 ms): one more scan of what each batch of watches `made` serves once it is live.
+	 */
+	#settleLater(made: readonly string[]): void {
+		if (made.length === 0 || process.platform !== "darwin") return;
+		const timer = setTimeout(() => {
+			this.#settling.delete(timer);
+			this.#rescanServed(made);
+		}, FSEVENTS_SETTLE_MS);
+		// Nothing to keep the process for.
+		timer.unref();
+		this.#settling.add(timer);
 	}
 
 	/** Asks for a rescan of every target a watch of one of `dirs` serves. */
@@ -387,8 +467,7 @@ export class FileWatcher {
 		const wanted = new Map<string, { readonly recursive: boolean; readonly identity: string }>();
 		const targets = this.#snapshot.targets();
 		const trees = targets.filter(({ kind }) => kind === "tree");
-		// A directory a recursive tree watch covers needs no watch of its own (on Windows it would block renames there).
-		const coveredByTree = (dir: string) => RECURSIVE && trees.some((tree) => covers(tree, dir));
+		const coveredByTree = (dir: string) => byRecursiveTree(trees, dir);
 		const alone = (dir: string, identity: string | undefined) => {
 			if (identity !== undefined) wanted.set(dir, { recursive: false, identity });
 		};
@@ -450,7 +529,10 @@ export class FileWatcher {
 			const named = join(dir, parts[0]!);
 			if (this.#watchedWays.has(named)) this.#suspects.add(named);
 		}
-		for (const target of this.#snapshot.targets()) if (concerns(target, dir, parts)) this.#request(target);
+		// What lies beneath a skipped directory is no tree's (a directory target there still is); the directory itself is.
+		const skipped = parts !== undefined && this.#snapshot.skips(join(dir, ...parts));
+		for (const target of this.#snapshot.targets())
+			if (concerns(target, dir, parts) && !(skipped && target.kind === "tree")) this.#request(target);
 	}
 
 	/** Watching failed: reported once, every watch stops. */
@@ -483,6 +565,14 @@ function concerns(target: ScanTarget, dir: string, parts: readonly string[] | un
 		.split(sep)
 		.find((part) => part !== "");
 	return parts[0] === next;
+}
+
+/**
+ * Whether one of `trees`' recursive watches (Windows and macOS) covers directory `dir`: it needs no watch of its own (on
+ * Windows it would block renames there).
+ */
+function byRecursiveTree(trees: readonly ScanTarget[], dir: string): boolean {
+	return RECURSIVE && trees.some((tree) => covers(tree, dir));
 }
 
 /** Whether a watch of directory `dir` serves `target`: in its tree, its directory, or an ancestor on its way. */

@@ -1,6 +1,6 @@
 /*
  * The transcript's frame: it fills its pane as a column (the list scrolls inside it); its loading skeleton, the
- * denial and a failure in the transcript's column. Elanor's tokens only.
+ * denial and a failure, each in the conversation's column (`column.module.css`). Elanor's tokens only.
  */
 
 .transcript {
@@ -16,12 +16,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-flow-medium);
-	inline-size: 100%;
-	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
-	margin: 0 auto;
-	/* The list's column padding at the sides, so the stand-in lines up with the rows. */
-	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-xx-large);
-	box-sizing: border-box;
+	padding-block: var(--semantic-dimension-space-padding-large);
 }
 
 .denied {

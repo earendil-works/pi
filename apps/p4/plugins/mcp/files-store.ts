@@ -1,6 +1,5 @@
-// The MCP files store (`pi.mcp.files-store`): each MCP files thing's switches, one keyed document per thing (the key is
-// the thing's id), `FIRST_SWITCHES` until first written. Never listed, sorted or searched, so a document, not a table:
-// read by key, loaded while held, a write one stored change. It checks no caller (the things layer admits). Server only.
+// The MCP files store (`pi.mcp.files-store`): each MCP files thing's switches, one document keyed by the thing's id.
+// Never listed, sorted or searched, so a document, not a table. It checks no caller (the things layer admits).
 
 import { type FacetHost, keyed, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { FIRST_SWITCHES, McpFilesId, McpFilesSwitches, SomeFilesSwitches } from "./files-kind.ts";

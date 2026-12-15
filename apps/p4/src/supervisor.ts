@@ -1,15 +1,11 @@
-// The background server's supervisor (`p4` and `p4 restart` start it, detached: it leads a process group, which its
-// server joins; session workers lead groups of their own): it runs the server as its child, starts it again after a
-// crash, and ends with it when it stops. One per data directory: it holds the data directory's `supervisor.sock`
-// (`local-socket.ts`), which answers the command (its pid, its server's, a stop), so `p4 stop` finds it also while no
-// server runs between two starts.
-// Run: supervisor.ts <dataDir> <stateDir> <node's arguments of the server's command...> (the Pi's data directory, for
-// the socket, and its state directory, for the log: `files.ts`).
+// The background server's supervisor: runs the server as its child, starts it again after a crash, ends when it stops.
+// Run: supervisor.ts <dataDir> <stateDir> <node's arguments of the server's command...>.
+// Detached, it leads a process group its server joins (session workers lead their own). One per data directory: it
+// holds `supervisor.sock`, so `p4 stop` finds it also while no server runs between two starts.
 //
-// The child tells over its IPC channel when it listens. A child that never listened failed its start (a busy port,
-// another server on the directory): the supervisor ends with its exit code instead of trying again for ever. A child
-// that exits 0 was stopped; one that exits `RESTART_EXIT` asked to be started again, at once. Anything else after the
-// listen is a crash (a failed store's server exits 1), and the next start waits 1 s, doubled for each crash in a row.
+// A child that never listened failed its start (a busy port, another server on the directory): the supervisor ends with
+// its exit code instead of trying again for ever. Exit 0 is a stop; `RESTART_EXIT` asks to start again at once.
+// Anything else after the listen is a crash, and the next start waits 1 s, doubled for each crash in a row.
 
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";

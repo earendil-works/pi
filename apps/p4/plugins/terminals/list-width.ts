@@ -1,9 +1,5 @@
-// The width of the Terminals pane's list as the person drags its border (or steps it with the arrow keys), kept per
-// person on this device in a stored page slot (set once a drag ends, not at every move; a full storage keeps it for
-// this page only, which the slot store handles); none kept: the list's own narrow default (its stylesheet's). The
-// border is a splitter, its value the width laid out as a share of the pane (percent, with the range the stylesheet
-// clamps it to: its minimum width, half the pane), measured whenever the list's or the pane's box changes size (the
-// pane resized clamps it too).
+// The width of the Terminals pane's list as the person drags its border, kept per person on this device.
+// It is stored once a drag ends, not at every move.
 
 import { nullable, num } from "@earendil-works/p4/v1";
 import { usePageSlot } from "@earendil-works/p4/v1/web";

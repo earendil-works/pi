@@ -1,15 +1,15 @@
-// What the harness installs into its one Durable registry (target §6; p3's agent parts and their order): the harness's
-// own extensions (code mode, image fitting), the always-installed ones (`HarnessPlugins`) and one per kind, each under
-// its name. A name has one owner: the harness's own names are its for good, any other name is the first source's that
-// wants it, while it wants it, so a losing source never replaces or uninstalls the winner's extension. A change leaves
-// first and arrives after (Durable refuses a task name another installed extension has, so a task moving between two
-// extensions in one change must leave its old one first); an extension Durable refuses, or whose name another source
-// owns, waits out of the registry, reported, and is installed as soon as what blocked it is gone. Durable replaces an
-// installed name in place, so nothing is reordered but the harness's trailing own extensions (image fitting): a change
-// that appends a name moves them back to the end, so their hooks see what every other extension's hooks return. A tool
-// name has one owner too (Durable lets a later extension's same-name tool replace an earlier one silently): the first
-// installed extension that brings it; a later one is installed without that tool, reported, and gets it as soon as the
-// owner lets it go.
+// What the harness installs into its one Durable registry (target §6): its own extensions, the always-installed ones
+// and one per kind, each under its name.
+// A name has one owner: the harness's own names are its for good, any other is the first source's that wants it, while
+// it wants it, so a losing source never replaces or uninstalls the winner's extension. A change leaves first and
+// arrives after: Durable refuses a task name another installed extension has. An extension Durable refuses, or whose
+// name another source owns, waits out of the registry, reported, until what blocked it is gone.
+//
+// Durable replaces an installed name in place, so nothing is reordered but the harness's trailing own extensions (image
+// fitting): a change that appends a name moves them back to the end, so their hooks see what every other extension's
+// hooks return. A tool name has one owner too (Durable lets a later same-name tool replace an earlier one silently):
+// the first installed extension that brings it; a later one goes without that tool, reported, until the owner lets it
+// go.
 
 import type { Extension, Registry } from "@earendil-works/p4/v1/worker";
 
@@ -130,8 +130,8 @@ export class Installs {
 				arrivals.push(entry);
 			}
 		}
-		// The arrivals, and the extensions short of a tool name this change freed, in the order they were first wanted: an
-		// extension already installed (also one replaced in place now) gets a freed name before a new one.
+		// The arrivals, and the extensions short of a tool name this change freed, in the order they were first wanted:
+		// an extension already installed (also one replaced in place now) gets a freed name before a new one.
 		changed = this.#claim(arrivals) || changed;
 		// A refusal is another extension's task, name or tool name, which may have left in this change: retried while one
 		// gets in.

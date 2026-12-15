@@ -1,6 +1,5 @@
-// The Pi mark (`/v1/web`): p2's favicon (`apps/p2/public/icons/favicon.svg`), the pixel π in the brand colours, drawn
-// inline (four cells square, crisp at any size); the chrome's app switcher (Home) and the coding app's start. Written
-// with `createElement`: `/v1/web` loads as plain modules (Node strips types but runs no JSX).
+// The Pi mark (`/v1/web`): the pixel π in the brand colours, drawn inline (crisp at any size).
+// Written with `createElement`: `/v1/web` loads as plain modules (Node strips types but runs no JSX).
 
 import { createElement } from "react";
 

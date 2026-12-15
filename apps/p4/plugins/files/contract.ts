@@ -10,12 +10,15 @@
 // (`FileShown`: an upload landing on it shows). A followed read that fails answers why as its value (`ReadFailure`),
 // with a `refresh` to read again. For a person with Use on the machine there (the machine rule), live:
 // no Files kind, no ticks of its own. The routes' paths are the plugin's own (`own.ts`): others get the addresses from
-// `Files`.
+// `Files`. The MIME types file names say are a registry any plugin adds to (`FileTypes`, `fileTypes`), on the server
+// (the download route's types) and on the page (the File pane's foot).
 
 import {
 	arr,
 	bool,
+	collect,
 	type EpochMs,
+	type FacetSelf,
 	FolderPath,
 	int,
 	listOf,
@@ -29,6 +32,7 @@ import {
 	Server,
 	type Static,
 	str,
+	type TableItem,
 	TypedPath,
 	union,
 	WorkspaceId,
@@ -265,16 +269,24 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
 
 /**
  * Folder `path`'s entries of one machine as a person reaches it from `workspace` (one object per screen: `screen`),
- * folders first, then by name (`FolderEntryOrder`); with `folders`, only its folders (a folder picker's). Admitted as
+ * folders first, then by name (`FolderEntryOrder`); with `folders`, only its folders (a folder picker's); without
+ * `hidden`, none whose name a listing hides (`hiddenName`: dotfiles but a project's own, a desktop's junk). Admitted as
  * `Files` is. The folder is read whole once while the list is followed and kept for every screen of it, read again
  * after an upload landed in it or at `refresh` (a Retry, a refresh asked): a change made otherwise shows at the next
  * read. `entries` shows `FILES_PAGE` at first, `more` adds as many (no read); `status` says how the read stands, a
  * failure with its words (so a holder never takes a failed read for an empty folder), and `refresh` reads again.
  */
 export const FolderListing = filesPlugin.remote("folder", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
-	version: 2,
-	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), screen: str({ max: 200 }) },
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`.
+	version: 3,
+	params: {
+		workspace: WorkspaceId,
+		machine: MachineId,
+		path: FilePath,
+		folders: bool(),
+		hidden: bool(),
+		screen: str({ max: 200 }),
+	},
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
 	admission: obj({}),
@@ -305,3 +317,25 @@ export const FileShown = filesPlugin.remote("file", {
 		refresh: method(obj({})),
 	},
 });
+
+/**
+ * A file type a name says: an extension (lower case, no dot) and the MIME type of files named so (`text/x-rust` for
+ * `rs`): what the File pane's foot says, and what the download route types the file by (on the server: a plugin adds
+ * there from its server facet). A download is an attachment, never shown on Pi's origin, so no type makes it run
+ * there; how a file shows is its viewers' (`FileViewers`).
+ */
+export type FileType = { readonly extension: string; readonly type: string };
+
+/**
+ * Every file type, by extension in plugin order (the first by plugin name wins an extension; a second is reported), on
+ * each host its facets' (the server's and the page's); the files plugin's own are the extensions it knows
+ * (`file-type.ts`), on both.
+ */
+export const FileTypes = filesPlugin.registry<readonly FileType[], ReadonlyMap<string, TableItem<FileType>>>("types", {
+	version: 1,
+});
+
+/** Adds `types` to the MIME types file names say. */
+export function fileTypes(self: FacetSelf, types: readonly FileType[]): void {
+	collect(self, FileTypes, types);
+}

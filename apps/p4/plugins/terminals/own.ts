@@ -110,8 +110,7 @@ export type Closed = Static<typeof Closed>;
  * A session's terminals for a person or an agent present in the session (the page's pane). `terminals` lists them,
  * oldest first; `screens` every held terminal's screen (an ended one's until its row goes), each changed row told on
  * its own. Opening, attaching, closing and renaming check the machine rule on the terminal's machine in the session for
- * the caller (`checkMachine`): Use for a person. Version 2: `screens` a Chord list of every held terminal; `open` takes
- * its place (`at`), never the server's choice.
+ * the caller (`checkMachine`): Use for a person. `open` takes its place (`at`), never the server's choice.
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
 	// 3: a terminal's location and `open`'s `at` in either system's spelling (`FolderPath` answered, `LocationInput`
@@ -336,8 +335,7 @@ export const MachineTerminalOrder = ordered(MachineTerminalRow, { key: ["kept"],
  * Use on the machine there (the machine rule, live), so terminals that outlived their session (`lost`) can be found and
  * ended. `terminals` is the machine's own list, whole, oldest first, read anew while it is followed (a failed read
  * fails it with the machine's words, never shows an empty list); `kill` ends one (a session's terminal as its close
- * does: its row removed too), refused while the program may still run. Version 2: the list a Chord list, the owners'
- * names the reader's own.
+ * does: its row removed too), refused while the program may still run.
  */
 export const MachineTerminals = terminalsPlugin.remote("machine-terminals", {
 	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
@@ -364,7 +362,6 @@ export const ATTACH_PATH = terminalsPlugin.route("attach");
 
 /**
  * The attach socket's address of `terminal` in `session`: both in the path, so a single-use sign-in is for it alone.
- *
  */
 export function attachPath(session: SessionId, terminal: TerminalId): string {
 	return `${ATTACH_PATH}/${encodeURIComponent(session)}/${encodeURIComponent(terminal)}`;

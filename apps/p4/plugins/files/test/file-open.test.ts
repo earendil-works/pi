@@ -1,5 +1,5 @@
 // Where a file mention goes (`file-open.ts`, `file-mention.ts`'s subject, ERNDL-710): a checked subject opens the File
-// pane at its own spot, the piece its machine then its path's names (a folder's chip, its label ending in a slash, the
+// pane's pending tab at its own spot, the piece its machine then its path's names (a folder's chip, its label ending in a slash, the
 // Files pane there); a subject whose path has `.`, `..` or empty names, or whose machine isn't one plain segment of the
 // address, is refused (stored, it shows as its words and opens nothing), so no address normalization moves a click to
 // another machine's pane or another folder; a search's entry becomes a full path that checks; a query is a path when it
@@ -34,12 +34,12 @@ const M1 = "machine-1" as MachineId;
 // Opus and Astra, ERNDL-710 review: a stored `..` or a machine id with a `/` went into the pane's address, whose
 // normalization could move the click to another machine.
 describe("a file mention's spot", () => {
-	it("opens the File pane at its own machine and path", () => {
+	it("opens the File pane's pending tab at its own machine and path", () => {
 		const at = fileOpenAt({ machine: M1, path: "/home/anna/deploy.md" }, "deploy.md");
 		assert.equal(at.kind, "side");
 		const opened: unknown[][] = [];
-		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
-		assert.deepEqual(opened, [[FilePane, { machine: M1, path: "/home/anna/deploy.md" }]]);
+		if (at.kind === "side") at.show({ area: "area", open: (...args: unknown[]) => opened.push(args) } as SessionSide);
+		assert.deepEqual(opened, [[FilePane, { machine: M1, path: "/home/anna/deploy.md" }, { pending: true }]]);
 		assert.deepEqual(filesRoute.format({ machine: M1, path: "/home/anna/deploy.md" }), [
 			M1,
 			"home",
@@ -51,7 +51,7 @@ describe("a file mention's spot", () => {
 	it("opens a folder's chip, its label ending in a slash, in the Files pane at the folder", () => {
 		const at = fileOpenAt({ machine: M1, path: "/home/anna/notes" }, "~/notes/");
 		const opened: unknown[][] = [];
-		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
+		if (at.kind === "side") at.show({ area: "area", open: (...args: unknown[]) => opened.push(args) } as SessionSide);
 		assert.deepEqual(opened, [[FilesPane, { machine: M1, path: "/home/anna/notes" }]]);
 	});
 

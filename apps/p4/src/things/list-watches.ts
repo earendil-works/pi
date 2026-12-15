@@ -1,22 +1,19 @@
-// What asks again the World's parts that follow no workspace's access alone (target §8, §14): an asker's paths to
-// presence (`presence-paths.ts`: the workspaces on a path from the root to where they are present) and a workspace's
-// archive list (`archived-lists.ts`). A paths watch is filed by its asker's party keys (a person's own and their
-// groups', an agent's own) and its person: a commit asks it when it changed a role row of one of those parties, the
-// person (their groups, their owner mark), or any line's place or what decides presence there (a workspace moved, gone
-// or made private: rare, so every paths watch is asked).
+// What asks again the World's parts that follow no workspace's access alone (target §8, §14): presence paths and
+// archive lists.
+// A paths watch is filed by its asker's party keys and person; a commit asks it when it changed a role row of one of
+// those parties, the person, or any line's place or what decides presence there (a workspace moved, gone or made
+// private: rare, so every paths watch is asked).
 //
-// What an archive list of workspace W shows is decided by its reader's own role rows on the paths through W's subtree
-// (where they stand at a row's parent, where a restore would give them a role), their groups and those paths' lines;
-// and by what is archived below W. So it is filed by its reader's party keys and person, and asked for a role row of
-// theirs whose place is at, above or below W (one whose place went in the commit: always), for the person, and for a
-// line moved, gone (an archive's lines too) or made private at, above or below W; by W, for what the caches can't
-// tell: a restore or the removal of an archived workspace asks the archive lists at and above the workspace whose
-// archived children it changed after its commit (`archived`); and by what its last read depended on beyond that (the
-// workspaces and things where rows naming its rows' agents sit, `archived-lists.ts`): a line or a thing's place there
-// made, archived, restored, removed or moved asks it (a rename or facts don't: a restore's decision doesn't read them). An archive list asked by both reads
-// once (`World`). Each watch asked once per commit. A commit's lines are matched against the open archive lists by the
-// topmost of them only (a line whose parent the commit moved or took too is in that one's subtree, so it reaches no
-// list the topmost doesn't): O(topmost changed lines × open lists × depth), and its other changes by key.
+// An archive list of workspace W depends on its reader's role rows on the paths through W's subtree, their groups,
+// those paths' lines and what is archived below W. So it is filed by its reader's party keys and person (asked for a
+// role row at, above or below W, and for a line moved, gone or made private there); by W, for what the caches can't
+// tell (a restore or removal of an archived workspace asks the lists at and above its parent after its commit); and by
+// what its last read depended on beyond that (a line or thing's place there made, archived, restored, removed or moved;
+// not a rename or facts: a restore's decision doesn't read them).
+//
+// Each watch is asked once per commit; an archive list asked by both reads once. A commit's lines are matched against
+// the open archive lists by the topmost of them only (a line below it reaches no list the topmost doesn't):
+// O(topmost changed lines × open lists × depth), and its other changes by key.
 
 import type { PartyKey, PersonId, ThingId, ThingOrWorkspaceId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { WorkspaceLine } from "./caches.ts";

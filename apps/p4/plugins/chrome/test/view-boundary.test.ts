@@ -1,6 +1,6 @@
 // The view's boundary (`view-boundary.tsx`) in a browser: an app placing the chrome's parts in the title bar itself
 // (`frame: "own"`) whose view throws gets the chrome's own items, the account among them, seen on a phone, until it
-// renders again (a view's error in its place, reported, and the desktop's run: `view-boundary.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// renders again (a view's error in its place, reported, and the desktop's run: `view-boundary.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -9,7 +9,7 @@ import { TestOwnApp } from "../../../test/plugins/test-app/contract.ts";
 import { chromePage } from "./chrome-page.ts";
 
 describe("the view's boundary", { skip: BROWSER_SKIP }, () => {
-	// One run, the phone's, the chrome's items seen: the rules are `view-boundary.test.tsx`'s (ERNDL-1768).
+	// One run, the phone's, the chrome's items seen: the rules are `view-boundary.stand-ins.test.tsx`'s (ERNDL-1768).
 	for (const viewport of [PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 		it(`gives an app placing the chrome's items the chrome's own items while its view fails (${form})`, async () => {

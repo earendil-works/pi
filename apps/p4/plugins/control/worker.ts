@@ -1,12 +1,10 @@
-// The control plugin on a session's worker: the agents' apply and restart (target §6, "The control plugin's tools"),
-// one always-installed extension, its namespace `pi__control__plugins`, its tools behind code mode. Each call holds
-// `pi.control.agent-plugins { session }` on the server for its call scope (`chord`), which asks at the call whether the
-// session's agents hold Work on This device: the power of a shell on the server's machine, where `p4 apply` and
-// `p4 restart` run. `apply` is the base's one apply path and answers its record, or, when the object answering the
-// call was replaced before it returned (a reload of the control plugin's server facet), only that: a rollout that
-// already started continues, one still queued does not; `restart` restarts a supervised server, the session's worker with it, and the run goes on after: a rerun of the
-// call after the restart (it is replay safe) finds a server started later than the one it memoized before asking, and
-// answers without asking again.
+// The control plugin on a session's worker: the agents' apply and restart tools (target §6).
+// Each call holds `pi.control.agent-plugins { session }` for its call scope, which asks at the call whether the
+// session's agents hold Work on This device. When the object answering `apply` was replaced before it returned (a
+// reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
+// does not. `restart` restarts the session's worker with the server and the run goes on after; a rerun of the call
+// after it (replay safe) finds a server started later than the one it memoized before asking, and answers without
+// asking again.
 
 import {
 	contribute,

@@ -1,6 +1,4 @@
-// The terminals plugin's web facet: the Terminals pane as a side entry of a session view (`SessionParts`, piece
-// `<terminal>`, opening under the transcript), a machine's terminals at the end of every machine's Settings part (`MachineSettingsParts`), the
-// agents' terminal tools' cards (`tool-cards.tsx`), and the plugin's texts.
+// The terminals plugin's web facet: the Terminals pane, a machine's terminals in its Settings, the tools' cards.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { TerminalIcon } from "@earendil-works/p4/v1/web";

@@ -1,9 +1,8 @@
-// Which worker is each session's current one (`ServerRuntime.currentWorker`): the Chord incarnation of the worker whose
-// link the route greeted last, until that link closes. A session runs one worker at a time, and the route greets a new
-// worker's link only after the previous one closed, so the incarnation recorded is the one whose calls reach the server
-// now. Chord's incarnation is an identity, not an order (a late report of a replaced worker carries its own): the
-// sessions plugin's report fence compares a report's incarnation with this record (target §9, "A is served on the
-// server"). A close of an older link (it may come after a newer link was greeted) clears nothing.
+// Each session's current worker (`ServerRuntime.currentWorker`): the one the route greeted last, until its link closes.
+// A session runs one worker at a time, and the route greets a new worker's link only after the previous one closed, so
+// the incarnation recorded is the one whose calls reach the server now. An incarnation is an identity, not an order (a
+// replaced worker's late report carries its own): the sessions plugin's report fence compares with this record (target
+// §9). A close of an older link (it may come after a newer link was greeted) clears nothing.
 
 import type { Link } from "@earendil-works/p4/v1";
 import type { SessionId } from "./api/v1/shared/ids.ts";

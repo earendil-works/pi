@@ -1,6 +1,6 @@
-// How the shown terminal's view is connected, as the view tells it (`TerminalView`'s `onState`: the connection's
-// state, or `failed` once it can't be shown at all) and the pane's footer says it: the last state told, with its terminal, outside the pane's own state, so a state told (a reattach's every
-// try tells one) renders only the footer, and only when it changed.
+// How the shown terminal's view is connected, as the view tells it and the pane's footer says it.
+// Kept outside the pane's own state, so a state told (a reattach's every try tells one) renders only the footer, and
+// only when it changed.
 
 import type { ConnectionState } from "@earendil-works/p4/v1";
 import { useState, useSyncExternalStore } from "react";

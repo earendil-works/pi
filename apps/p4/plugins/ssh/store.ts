@@ -1,10 +1,7 @@
-// The ssh plugin's store (`pi.ssh.store`): each SSH host's own data, one keyed document per host (the key is its id):
-// its address, the host keys its maker or editor trusted, its sign-in (for a password, a key or a passphrase only the
-// vault's token, and a key's public key), the revision of its trust and sign-in, and the vault tokens replaced since
-// that still wait to leave the agent and the vault. Read by key, never listed: a document, not a table. It checks no
-// caller and orders nothing: `SshAccess` is its one writer. Server only; no secret itself ever reaches it. Version 2
-// split the sign-in from the address (a password and a pasted key joined Pi's key and the machine's own); version 1's
-// documents migrate when read.
+// The ssh plugin's store (`pi.ssh.store`): each SSH host's own data, one document per host keyed by its id.
+// Read by key, never listed: a document, not a table. It checks no caller and orders nothing: `SshAccess` is its one
+// writer. No secret itself ever reaches it, only the vault's tokens; replaced ones wait here until they left the agent
+// and the vault. Version 1's documents migrate when read.
 
 import {
 	arr,

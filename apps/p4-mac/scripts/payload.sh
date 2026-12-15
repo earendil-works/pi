@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Builds the payload the app carries (ERNDL-1375): the Node it runs on and this commit's p4 release, in build/runtime/:
 #
 #   build.json                    which build this is: the commit, its time (UTC) and Node's version, so a runtime
@@ -31,12 +31,12 @@ esac
 cd "$(dirname "$0")/.."
 scripts="$PWD/scripts"
 root="$(cd ../.. && pwd)"
-source scripts/node.env
+source scripts/pins/pins.env
 # The daemons release:p4:local will ship, checked before anything is built (sign-app.sh checks the payload's again).
 [ "$(./scripts/pi-env-daemons.sh "$root/packages/env")" = \
-	"$(grep -v -e '^#' -e '^version ' scripts/pi-env-daemons.txt)" ] ||
+	"$(grep -v -e '^#' -e '^version ' scripts/pins/pi-env-daemons.txt)" ] ||
 	{
-		echo "payload: packages/env/bin is not the daemons scripts/pi-env-daemons.txt pins (README: Package)" >&2
+		echo "payload: packages/env/bin is not the daemons scripts/pins/pi-env-daemons.txt pins (README: Package)" >&2
 		exit 1
 	}
 

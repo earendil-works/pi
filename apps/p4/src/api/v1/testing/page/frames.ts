@@ -1,9 +1,7 @@
-// What a page stand-in's page sends its server (`PageStandIns.frames`): the page's end of the in-memory link, recording
-// every frame it sends as the browser driver records a page's socket (`../frames.ts`): holds (id, contract, params),
-// releases, calls and follows, in the order sent, read with the same codec reading; and a gate that holds frames back,
-// from the first one naming a text on, in order, until the test lets them go, so an answer stays outstanding for as
-// long as a case needs, with no timing of its own. The frames are the ones Chord's link carries between the two real
-// hosts, the same a socket would.
+// What a page stand-in's page sends its server (`PageStandIns.frames`), recorded as the browser driver records them.
+// The frames are the ones Chord's link carries between the two real hosts, the same a socket would. A gate holds them
+// back, from the first one naming a text on, until the test lets them go, so an answer stays outstanding for as long as
+// a case needs, with no timing of its own.
 
 import type { Link } from "@earendil-works/chord";
 import { frameOf, type SentFrame, type SentHold } from "../frames.ts";

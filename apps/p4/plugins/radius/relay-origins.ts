@@ -1,8 +1,6 @@
-// The addresses of this device's forwards, as Radius names them: its relay's answer to the host link's upgrade carries
-// the templates of a forward's origins (`x-radius-forward-origin`, and `x-radius-public-forward-origin` for anyone not
-// signed in, each with a literal `{forward}`: `https://fwd--<label>--{forward}.rdtun.com`), and p4 fills in the
-// forward's id, never making a host name itself. A gateway that doesn't send them leaves the addresses unknown. The
-// headers are wire input: a template is taken only when it makes an origin.
+// The addresses of this device's forwards, as Radius names them: the relay's answer to the host link's upgrade carries
+// templates of a forward's origins, and p4 fills in the forward's id, never making a host name itself. The headers are
+// wire input: a template is taken only when it makes an origin.
 
 import { nul, obj, type Static, str, union } from "@earendil-works/p4/v1";
 

@@ -108,12 +108,12 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const session = w.at([w.pi, w.p3, w.deployFix]);
 			await w.page.open(session);
 			await browser.click('[data-coding-settings-gear][aria-label="Session settings"]');
-			const path = "[data-coding-settings-path]";
+			const path = "[data-things-settings-path]";
 			await browser.wait(`document.querySelector("${path} [aria-current]")?.textContent === "Deploy fix"`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-things-settings-up]") === null`), true);
 			await browser.screenshot(join(SHOTS, "coding-settings-phone.png"));
-			await browser.click("[data-coding-settings-more]");
-			await browser.click(`[data-coding-ancestor="${w.p3}"]`);
+			await browser.click("[data-things-settings-more]");
+			await browser.click(`[data-things-ancestor="${w.p3}"]`);
 			await browser.wait(`document.querySelector('[data-things-workspace-settings="${w.p3}"]') !== null`);
 			await browser.click("[data-coding-settings-close]");
 			await browser.wait(
@@ -175,13 +175,13 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				await here(thing);
 				await browser.wait(`document.querySelector("[data-things-manage] [data-things-move-open]") !== null`);
 				await browser.click("[data-things-manage] [data-things-rename-start]");
-				const field = "[data-coding-settings-path] [data-things-rename]";
+				const field = "[data-things-settings-path] [data-things-rename]";
 				await browser.wait(`document.activeElement?.matches(${JSON.stringify(field)}) === true`);
 				await browser.evaluate(`document.querySelector(${JSON.stringify(field)}).select()`);
 				await browser.call("Input.insertText", { text: "Plan B" });
 				await browser.enter();
 				await browser.wait(
-					`document.querySelector("[data-coding-settings-path] [aria-current]")?.textContent === "Plan B"`,
+					`document.querySelector("[data-things-settings-path] [aria-current]")?.textContent === "Plan B"`,
 				);
 				await browser.click("[data-things-manage] [data-things-delete]");
 				await browser.click("[data-things-confirm-delete] [data-things-confirm-go]");
@@ -226,7 +226,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				assert.equal((await browser.history()).index, before + 1, "one step");
 				assert.equal(
 					await browser.evaluate<string>(
-						`document.querySelector("[data-coding-settings-path] [aria-current]").textContent`,
+						`document.querySelector("[data-things-settings-path] [aria-current]").textContent`,
 					),
 					"Subagents",
 				);

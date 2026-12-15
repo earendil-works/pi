@@ -2,7 +2,7 @@
 // phone's and the desktop's widths, light and dark, in a Selection's rows and a level's children: each status drawn
 // (failed before working, working before unread, unread, idle as an empty slot) and named, the failure's reason as its
 // tooltip under a real pointer, each look's screenshot. Its rules on page stand-ins, in milliseconds (the names, nothing
-// interactive, a read mark turning unread to idle live, the registry read once a list): `session-mark.test.tsx`.
+// interactive, a read mark turning unread to idle live, the registry read once a list): `session-mark.stand-ins.test.tsx`.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

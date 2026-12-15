@@ -1,11 +1,7 @@
-// The notes plugin on a session's worker (target §6, §24): the notes kind's tools for the session's agents, in its
-// code-mode namespace `pi__notes__notes`. Notes is an acting kind: nothing is held for it. `make` makes a notebook in
-// the session or at a place where the agents have a role, with an optional first note; `read` reads a page of a
-// notebook's notes; `add`, `edit`, `remove` and `order` change one. Each tool opens the notebook it acts on for its
-// call (`getThingWith`, as the agents) and checks its tick on it then: what the agents may do is the server's answer at
-// the call, never a list offered before. Notebook ids come from `pi__things__workspace__things` or a make's answer. A
-// notebook mentioned in an input (`thingMention`) expands to its first page of notes, one per line, as the agents read
-// it (opened for the call, Read on it now).
+// The notes plugin on a session's worker (target §24): the notes kind's tools for the agents (`pi__notes__notes`).
+// Notes is an acting kind: nothing is held for it. Each tool, and a mention's expansion, opens the notebook for its
+// call (as the agents) and checks its tick then: what the agents may do is the server's answer at the call, never a
+// list offered before.
 
 import {
 	agentTool,

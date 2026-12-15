@@ -1,7 +1,6 @@
-// `RadiusTargets { workspace, machine }`: a session's worker's way to a Radius machine it works on. Admitted for the
-// session's agent only, live, while the machine rule lets it work there (Work on that machine in that workspace, from
-// the things layer's answer); `target` answers the server's relay socket and the agent's ticket on it, never the
-// bearer. The relay checks the same Work again at each channel it opens (`machine-channels.ts`).
+// `RadiusTargets { workspace, machine }`: a session's worker's way to a Radius machine it works on.
+// Admitted for the session's agent only, while the machine rule gives it Work there. It answers the relay socket and
+// the agent's ticket, never the bearer; the relay checks the same Work again at each channel it opens.
 
 import {
 	type Admission,

@@ -1,8 +1,7 @@
-// The runner plugin on a session's worker: the worker stops itself once it was idle for its idle time (no holds, calls,
-// jobs or lingering objects on its host, every `WorkerBusy` count 0). Any work in between starts the wait again. How
-// long, and whether to stop at all, is the runner's choice; the base only closes (`WorkerRuntime.close`). An ending
-// worker (`WorkerRuntime.ending`) is never stopped here, also by a timer armed before: its end stops it once what the
-// end owes is done.
+// The runner plugin on a session's worker: the worker stops itself once idle for its idle time (no holds, calls, jobs
+// or lingering objects, every `WorkerBusy` count 0). How long, and whether to stop at all, is the runner's choice; the
+// base only closes. An ending worker is never stopped here, even by a timer armed before: its end stops it once what
+// the end owes is done.
 
 import { contribute, defineFacet, untilAborted } from "@earendil-works/p4/v1";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";

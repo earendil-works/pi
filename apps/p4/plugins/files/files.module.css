@@ -1,9 +1,8 @@
 /*
  * The files plugin's page parts: the Files pane (its head of crumbs and menu, the tree on a desktop and the rows on a
  * phone, the upload cards' rows in the tree), a file's card with its viewers' media (text, a frame, a player), the
- * File pane, and the link a tool card shows. Elanor's tokens
- * only; the pane follows its own width (the side pane's body is a query container). What the pane says (a failure's
- * words, a note) is selectable, the page's default being none (reset.css); a file's text is code, selectable already.
+ * File pane's flat file, and the link a tool card shows. Elanor's tokens
+ * only; the pane follows its own width (the side pane's body is a query container).
  */
 
 .pane {
@@ -97,11 +96,41 @@
 /* A file's text as it is: its lines kept, scrolling across when long, in the code typeface. */
 .text {
 	margin: 0;
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-large);
+	padding-block: var(--semantic-dimension-space-padding-small);
 	overflow-x: auto;
 	font: var(--semantic-typography-code-secondary);
 	color: var(--semantic-color-text-primary);
 	white-space: pre;
+}
+
+/* A text beside its line numbers: the numbers in a gutter that stays at the start as the text scrolls sideways, on the
+ * content's tone so the text passes under it; both in the code typeface, never wrapping, so their lines line up. */
+.numbered {
+	display: flex;
+	min-inline-size: 0;
+}
+
+.gutter {
+	position: sticky;
+	inset-inline-start: 0;
+	flex: none;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)
+		var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small);
+	background: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-code-secondary);
+	color: var(--semantic-color-text-secondary);
+	text-align: end;
+	white-space: pre;
+	-webkit-user-select: none;
+	user-select: none;
+	z-index: 1;
+}
+
+.numbered .text {
+	flex: 1;
+	min-inline-size: 0;
+	padding-inline-end: var(--semantic-dimension-space-padding-x-large);
 }
 
 .faded {
@@ -117,10 +146,98 @@
 	color: var(--semantic-color-text-negative);
 }
 
-/* A note and a failure's words, but a tree row's: its label is the row's, and the row a control. */
 .note,
 .error:not([role="treeitem"] *) {
-	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* A file in the File pane, flat: the pane's whole box (never its content's size), the file scrolling in it above its
+ * foot (its facts, its viewers' tabs, Download), which stays where it is whatever the file, loading or not. */
+.filePane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+	contain: size;
+}
+
+.sheet {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.sheetBody {
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: auto;
+}
+
+.sheetFoot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	box-sizing: border-box;
+	/* One height for every file, with a viewers' menu or none: a row of compact buttons, a phone's touch targets. */
+	block-size: var(--semantic-dimension-size-large);
+	min-inline-size: 0;
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.sheetFacts {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+}
+
+.fileButton[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}
+
+@media (width < 48rem) {
+	.sheetFoot {
+		block-size: calc(var(--semantic-dimension-size-x-large) + var(--semantic-dimension-border-width-default));
+	}
+}
+
+/* The viewers' menu: the chosen one's name and a chevron, as compact as the foot's icon buttons; a phone's touch
+ * target. */
+.viewerTrigger {
+	flex: none;
+}
+
+.viewerTrigger[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A Markdown file rendered: the prose's width, its words selectable (the page's default is none, reset.css). */
+.markdown {
+	max-inline-size: var(--semantic-dimension-size-max-width-text);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* The file's load under way, or why it can't be shown, in its place. */
+.sheetNote {
+	display: block;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.sheetNote[role="alert"] {
+	color: var(--semantic-color-text-negative);
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -136,4 +253,15 @@
 /* The device's file picker: opened by "Upload here…", never shown itself. */
 .picker {
 	display: none;
+}
+
+/* In the File pane the text scrolls with the pane's body, both ways: its sideways scrollbar at the pane's bottom, not
+ * under the last line. */
+.sheet .numbered {
+	inline-size: max-content;
+	min-inline-size: 100%;
+}
+
+.sheet .numbered .text {
+	overflow-x: visible;
 }

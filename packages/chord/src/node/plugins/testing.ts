@@ -32,6 +32,7 @@ import type { ChordStore } from "../../store/store.ts";
 import { type AppApi, buildFacet } from "./build.ts";
 import { discoverPlugins, type Plugin, pluginListing } from "./discover.ts";
 import { evaluateFacet, type HostPackages } from "./evaluate.ts";
+import type { FacetCache } from "./facet-cache.ts";
 
 /** What `testPlugin` takes besides the plugin's directory. */
 export type TestPluginOptions<P extends Principal = Principal> = {
@@ -56,6 +57,8 @@ export type TestPluginOptions<P extends Principal = Principal> = {
 	readonly principal?: P;
 	/** The host's address, as the kind's production host has one. */
 	readonly address?: Address;
+	/** A test harness's facet build cache (`FacetCache`): the plugin's facet taken from it while a kept one fits. */
+	readonly cache?: FacetCache;
 };
 
 /** A plugin loaded alone: its live host, the registries collected for it, and what it waits for. */
@@ -100,17 +103,16 @@ export async function testPlugin<P extends Principal = Principal>(
 	const real = await realpath(dir);
 	const kinds = options.kinds ?? [kind];
 	const plugin = await pluginIn(real, kinds, context);
-	const built = await buildFacet(
-		plugin.found,
-		kind,
-		{
-			hostPackages: Object.keys(modules),
-			platform: options.platform ?? "node",
-			plugins: plugin.plugins,
-			...(options.api === undefined ? {} : { api: options.api }),
-		},
-		context,
-	);
+	const buildOptions = {
+		hostPackages: Object.keys(modules),
+		platform: options.platform ?? "node",
+		plugins: plugin.plugins,
+		...(options.api === undefined ? {} : { api: options.api }),
+	};
+	const { cache } = options;
+	const built = await (cache === undefined
+		? buildFacet(plugin.found, kind, buildOptions, context)
+		: cache.facet(plugin.found, kind, buildOptions, context));
 	if (built.kind === "failed") {
 		throw new Error(`testPlugin: "${plugin.found.name}" failed to build:\n${built.errors.join("\n")}`);
 	}

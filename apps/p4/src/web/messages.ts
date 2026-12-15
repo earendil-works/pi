@@ -1,6 +1,5 @@
-// The base page's own texts (everything that reaches the page is a message): what the page signed out says, and what
-// it says in a browser too old for it. Neither has a host, so no reader's language: they read the first catalog,
-// English.
+// The base page's own texts (everything that reaches the page is a message): what it says signed out and in a browser
+// too old for it. Neither has a host, so no reader's language: they read the first catalog, English.
 
 import { defineMessages } from "@earendil-works/chord";
 

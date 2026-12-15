@@ -1,8 +1,5 @@
-// The notes kind (`pi.notes.notes`, target §3, §24): notebooks. A notebook lives in one workspace (its home; a move
-// takes it elsewhere), its notes keyed by the thing's id. People and agents with Editor where it is made may make one
-// (its maker is Admin of it). Read (at Viewer) sees the notes and their order; Write (at Participant) includes Read and
-// adds, edits and removes notes and sets the order. A make may hand over the first note. Data only
-// (`@earendil-works/p4/v1/notes`): every facet imports it.
+// The notes kind (`pi.notes.notes`, `@earendil-works/p4/v1/notes`, target §24): notebooks.
+// Data only: every facet imports it.
 
 import {
 	arr,
@@ -83,7 +80,6 @@ export const NotesKind = notesPlugin.thing("notes", {
 		order: NotesOrder,
 		/**
 		 * The pages of notes the caller loaded, in the order, with their authors' names; followed only while watched.
-		 *
 		 */
 		list: listOf(Note),
 	},

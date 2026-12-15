@@ -1,20 +1,7 @@
-// The MCP files kind's page parts (people see it as "mcp.json"): its make form (`McpFilesMake`: the note and the two
-// switches, starting from the MCP files it overrides when the sheet gives one ("Override here", or "+ New" where one
-// applies from above), else the machine's file on and the project's off; always ready) and its Settings part
-// (`McpFilesSettings`: the note and the switches, shown to a reader and turned by a caller with Edit, each turn saved
-// at once, unless the host shows the part read-only). Seen from a session (the place the part is shown at is a session
-// workspace, as its path says), the servers below the switches, for each location the session's conversations work at:
-// its folder; each server with its status line (`StatusLine`), a press opening a sheet with what went wrong
-// (`ProblemLines`, the end of the program's error output in the details) and the tools it lists; each entry a file left
-// out (an HTTP server, a credential) as a row of its own, "Not loaded", a press opening its reason and its file; a file
-// that couldn't be read, with why; a file that is there but whose switch is off, saying so (the project's with how to
-// turn it on); or one line saying none run there or why (no machine there, no MCP files thing held). It says instead
-// "Reading…" before the worker knew its locations, or that another MCP files thing applies there (a nearer one
-// overrides this one); Not available when the status is refused, why when it fails. Each sheet is its row's own, so a
-// server that stops or an entry fixed while its sheet is open takes the sheet with it. It reads `McpFileStatus` for that, on the server,
-// as the session's worker reports it: the part never starts a worker nor keeps one up, and says the session isn't
-// running while no worker reports. Elsewhere (Global, a project) only the note and the switches. One column, desktop
-// and phone alike.
+// The MCP files kind's page parts (`McpFilesMake`, `McpFilesSettings`); seen from a session, its file servers' status.
+// The status is `McpFileStatus` on the server, as the session's worker reports it: the part never starts a worker nor
+// keeps one up. Each sheet is its row's own, so a server that stops or an entry fixed while its sheet is open takes the
+// sheet with it.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { type SessionId, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -23,7 +10,6 @@ import {
 	ErrorLine,
 	type MakeProps,
 	NotAvailable,
-	type ReadOf,
 	RowList,
 	RowNote,
 	type Sheet,
@@ -40,7 +26,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { memo, useMemo, useState } from "react";
+import { memo, useState } from "react";
 import type { McpStatus } from "./contract.ts";
 import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
 import { FIRST_SWITCHES, type McpFilesId, McpFilesKind, type McpFilesSwitches } from "./files-kind.ts";
@@ -66,18 +52,15 @@ export function McpFilesMake({ overrides, ...props }: Props) {
  * first read, also once they can't be read any more, or `FIRST_SWITCHES` where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	const { start } = useOverriddenStart(McpFilesKind, props.workspace, thing, useSwitches, FIRST_SWITCHES);
-	return start === undefined ? null : <MakeForm {...props} start={start} />;
-}
-
-/** The two switches, as Read gives them; `undefined` until both are in. One object while both stay. */
-function useSwitches(read: ReadOf<typeof McpFilesKind> | undefined): McpFilesSwitches | undefined {
-	const machineFile = useWatch(read?.machineFile);
-	const projectFile = useWatch(read?.projectFile);
-	return useMemo(
-		() => (machineFile === undefined || projectFile === undefined ? undefined : { machineFile, projectFile }),
-		[machineFile, projectFile],
+	const { start } = useOverriddenStart(
+		McpFilesKind,
+		props.workspace,
+		thing,
+		SWITCHES,
+		({ machineFile, projectFile }) => ({ machineFile, projectFile }),
+		FIRST_SWITCHES,
 	);
+	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
@@ -125,7 +108,7 @@ export function McpFilesSettings({ workspace, thing, held, readOnly }: ThingSett
  * No request of its own: every Settings part is drawn by `ThingPart`, which holds this same Locate.
  */
 function useSessionHere(workspace: WorkspaceId, thing: McpFilesId): SessionId | undefined {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	return located.kind === "ready" && located.path.at(-1)?.kind === SessionWorkspace.name
 		? sessionOf(workspace)
 		: undefined;

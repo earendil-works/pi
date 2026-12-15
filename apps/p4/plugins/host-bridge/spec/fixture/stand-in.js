@@ -2275,8 +2275,7 @@
 	var validators = /* @__PURE__ */ new WeakMap();
 
 	// plugins/host-bridge/spec/fixture/shim-v1.ts
-	var BACKGROUND_CONTEXT = void 0;
-	function reportError(what, error, _context) {
+	function reportError(what, error) {
 		console.error(`${what}: ${typeof error === "string" ? error : String(error)}`);
 	}
 
@@ -2994,7 +2993,7 @@
 					return;
 				case "navigate":
 					if (this.#route === void 0 || this.#route.go(message.key, message.entry)) return;
-					reportError("host-bridge: the host named no route of the page's", message.key, BACKGROUND_CONTEXT);
+					reportError("host-bridge: the host named no route of the page's", message.key);
 					return;
 				case "download":
 					if (this.#speaks("fileDrag")) this.#fileDrag.ask(message.ask, message.file);
@@ -3032,8 +3031,7 @@
 	};
 	function readHost(value) {
 		const reading = readHostMessage(value);
-		if (reading.kind === "report")
-			reportError("host-bridge: a malformed message from the host", reading.why, BACKGROUND_CONTEXT);
+		if (reading.kind === "report") reportError("host-bridge: a malformed message from the host", reading.why);
 		return reading.kind === "take" ? reading.message : void 0;
 	}
 	function checkedBase(base, origin) {

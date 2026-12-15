@@ -1,17 +1,7 @@
-// The page's address (target §21, "The address"): the base owns the front, `/`, `/me`, `/w/<id>/<id>/…[/t/<thing> |
-// /p/<person> | /g/<group>][/settings]` (the full path of workspace ids from Pi down to the target's workspace; a
-// Settings face only for a workspace or a thing), `?app=` and `?view=` (which app or view draws the main area);
-// everything after a `-` segment is the piece of what draws it (at home too: `/-/<piece>`). An arrival address,
-// `/at/w/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?from=<app> | ?app=<app> | ?view=<view>]`,
-// names a target by its ids alone: the page resolves it on arrival, by the target's `Locate`, and replaces it in place
-// with the full address (`page-view.ts`); `?from=` is the app the link was made in, which the arrival's rule reads
-// (`app-order.ts`, `arrivalOf`). A view or an app never
-// writes the address: its host hands it a `ViewRoute` over its piece and receives each change (`OnPiece`), and it
-// declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the formatters (`targetPath`, `atPath`,
-// `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's history owner,
-// `page-history.ts`; a link's plain click is a `navigate` too, `links.ts`), the page's start of its history
-// (`startPageHistory`: one owner per page) and the screen's id (`useScreenId`: the history entry's key). Browser only,
-// but `routeOf` and the formatters are pure.
+// The page's address (target §21, "The address"): the base owns the front; everything after a `-` segment is the piece
+// of the app or view drawing the main area. A view or an app never writes the address: its host hands it a `ViewRoute`
+// over its piece. History steps go through the page's one history owner. Browser only, but `routeOf` and the formatters
+// are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { VIEW_ID_PATTERN } from "../index.ts";
@@ -20,9 +10,8 @@ import { type HistoryWindow, historyOf } from "./page-history.ts";
 import { sheetsOf } from "./sheet.ts";
 
 /**
- * What is displayed (decision 70): a workspace, or a thing, a person or a group as seen from a workspace (a thing's
- * ticks are per place, so a thing is always named with one). Ids only: the address carries the workspace's path beside
- * it.
+ * What is displayed: a workspace, or a thing, a person or a group as seen from a workspace (a thing's ticks are per
+ * place, so a thing is always named with one). Ids only: the address carries the workspace's path beside it.
  */
 export type Target =
 	| { readonly kind: "workspace"; readonly workspace: WorkspaceId }
@@ -85,8 +74,10 @@ export type RouteOf<K extends Route["kind"]> = Extract<Route, { readonly kind: K
 export type ViewRoute<R> = {
 	readonly value: R;
 	readonly inner: readonly string[];
-	go(value: R, inner?: readonly string[]): void;
-	replace(value: R, inner?: readonly string[]): void;
+	// Function properties, not methods: checked contravariantly, so a component sending `undefined` takes no route of a
+	// shape that can't format it.
+	readonly go: (value: R, inner?: readonly string[]) => void;
+	readonly replace: (value: R, inner?: readonly string[]) => void;
 };
 
 /**
@@ -96,7 +87,30 @@ export type ViewRoute<R> = {
  */
 export type RouteShape<R> = {
 	parse(segments: readonly string[]): { readonly value: R; readonly inner: readonly string[] } | undefined;
-	format(value: R): readonly string[];
+	// A function property (not a method): checked contravariantly, so a shape that formats `string` is no shape of
+	// `string | undefined` (an app or a view whose component may send `undefined` needs a shape that formats it).
+	readonly format: (value: R) => readonly string[];
+};
+
+/**
+ * Any piece's shape, its value's type erased: what the base's registries keep of a view's or an app's `route` (a
+ * value its `parse` answers goes back only to the same shape's `format`). Not exported from `/v1/web`.
+ */
+export type AnyRouteShape = {
+	parse(segments: readonly string[]): { readonly value: unknown; readonly inner: readonly string[] } | undefined;
+	readonly format: (value: never) => readonly string[];
+};
+
+/**
+ * The route over a piece whose shape the base keeps erased (`AnyRouteShape`): its value of no type the host knows, and
+ * no value it can send, since the shape may format none but its own. The host hands it to the registration's own
+ * component, the one place that knows its type (a cast there, at the pairing). Not exported from `/v1/web`.
+ */
+export type ErasedRoute = {
+	readonly value: unknown;
+	readonly inner: readonly string[];
+	readonly go: (value: never, inner?: readonly string[]) => void;
+	readonly replace: (value: never, inner?: readonly string[]) => void;
 };
 
 /** How a hosted part records a change of its piece: a history entry (`push`), or in place (`replace`). */
@@ -238,10 +252,10 @@ export function atPath(at: RouteOf<"at">): string {
 	return from === undefined ? withChoice(path, face) : `${path}?from=${from}`;
 }
 
-/** The address of home drawn by the app `app` names (none: the page host resolves it) with that app's `piece`. */
-export function homePath(piece: readonly string[], app?: AppChoice): string {
+/** The address of home drawn by app `app` (none: the page host resolves it) with that app's `piece`. */
+export function homePath(piece: readonly string[], app?: ViewId): string {
 	const path = piece.length === 0 ? "/" : pathOf([PIECE, ...piece]);
-	return withChoice(path, app ?? NONE);
+	return withChoice(path, app === undefined ? NONE : { kind: "app", app });
 }
 
 /**
@@ -254,24 +268,28 @@ export function navigate(path: string): void {
 }
 
 /**
- * Goes to `path` in place of where the page is: going back skips the path it left. For an address resolved or
- * corrected in place (the app or view the page resolved written in, a malformed piece replaced by the start), so no
- * Back step lands on it again. The entry keeps its key and the rest of its state (an open sheet's marker): it is the
- * same screen (`useScreenId`), its lists kept, and a sheet open on it stays its sheet.
+ * Goes to `path` in place of where the page is: going back skips the path it left; at `path` already, it writes
+ * nothing. For an address resolved or corrected in place (the app or view the page resolved written in, a malformed
+ * piece replaced by the start), so no Back step lands on it again. The entry keeps its key and the rest of its state
+ * (an open sheet's marker): it is the same screen (`useScreenId`), its lists kept, and a sheet open on it stays its
+ * sheet.
  */
 export function redirect(path: string): void {
-	historyOf(window).replace(path, keyed);
+	// Where the entry already is, with its key, nothing is written: an effect that corrects the address may run again
+	// before the page renders the corrected one (StrictMode's replayed mount, a dependency changed meanwhile).
+	historyOf(window).replace(path, (state) =>
+		path === currentAddress() && keyOf(state) !== "" ? undefined : keyed(state),
+	);
 }
 
 /**
  * Starts the page's history, once, from the page's entry before it renders (no plugin calls it). The entry and
  * `/v1/web` import this one module, so the page has one history owner and one sheets' coordinator (a release compiles
- * the entry with the API, so both import the same compiled file). The coordinator starts first, so a
- * page loaded on a stack of sheets' entry asks its way back to the entry under it; then the entry the document loaded
- * on, or the one the way back reaches, gets a key of its own (`useScreenId`) where it has none, in place, keeping what
- * its state holds: a reload or Back to it keeps the key, and two documents (two browser tabs, a link opened cold) are
- * two screens. The keying waits behind the way back and reads that entry when it is made, so an entry with its key
- * gets no write.
+ * the entry with the API, so both import the same compiled file). The coordinator starts first, so a page loaded on a
+ * stack of sheets' entry asks its way back to the entry under it; then the entry the document loaded on, or the one the
+ * way back reaches, gets a key of its own (`useScreenId`) where it has none, in place, keeping what its state holds: a
+ * reload or Back to it keeps the key, and two documents (two browser tabs, a link opened cold) are two screens. The
+ * keying waits behind the way back and reads that entry when it is made, so an entry with its key gets no write.
  */
 export function startPageHistory(): void {
 	startHistoryOf(window);
@@ -398,8 +416,16 @@ function keyed(state: unknown): object {
 	return { ...kept, [ENTRY]: keyOf(state) || crypto.randomUUID() };
 }
 
-/** Subscribes `changed` to the route's changes: the page's current entry (a move, Back, Forward). */
+/**
+ * Subscribes `changed` to the route's changes: the page's current entry (a move, Back, Forward), told by the
+ * Navigation API, or by `popstate` alone where the browser withholds the entry change (WebKit's Back in a cross-origin
+ * frame); told twice, the second read finds the same route.
+ */
 function subscribe(changed: () => void): () => void {
 	navigation.addEventListener("currententrychange", changed);
-	return () => navigation.removeEventListener("currententrychange", changed);
+	window.addEventListener("popstate", changed);
+	return () => {
+		navigation.removeEventListener("currententrychange", changed);
+		window.removeEventListener("popstate", changed);
+	};
 }

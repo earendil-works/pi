@@ -1,7 +1,5 @@
-// The environments plugin's web facet: the add dialog's heading of the machines' group (the interface's owner gives
-// it, with the face of every machine kind's Settings: no Share), This device's look (its title and icon, in a place's Settings and its own Settings view) and its Settings part
-// (no data of its own: the parts other plugins add to every machine's Settings, `MachineSettingsExtras`), the registry
-// of those parts, the coding app's Machines settings section, and the plugin's texts.
+// The environments plugin's web facet: This device's look and Settings part, and the machine interface's page parts.
+// The interface's owner gives the face of every machine kind's Settings: no Share.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {

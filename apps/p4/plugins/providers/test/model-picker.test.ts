@@ -1,17 +1,17 @@
 // The model picker in a browser (`model-picker.tsx`; target §18), at both widths, light and dark, on a page of pickers
 // in every state (`test/plugins/providers-picker`): two triggers named for themselves (field ones in a form's group,
-// ghost ones in a toolbar), the model ("Choose a model" without a choice) and, for a reasoning model, the thinking
-// level, with ids of their own; the model's list a popover at both widths, its search focused as it opens but not on a
-// tap (a touch screen's keyboard would rise), moving no history and closed when the page traverses; the groups in order
-// (the one in use, then the nearest first); a ranked search with each model's provider, Enter taking the first, "No
-// models found." when nothing matches; a check on the chosen row only; a model picked keeps the level, a level keeps
-// the model; the choice there is, picked again, changes nothing; read-only as plain text ("No model chosen" without
-// one); while loading, both triggers in place with a skeleton for each text, nothing to focus; the no-models line; a
-// value no longer offered marked, also with no models at all (plain text then); `returnFocus` taking the focus after a
-// pick and after Escape, at once (a key typed as the popover closes lands there); in a make form Escape and Enter stay
-// in the picker. The states' words, the groups, the ranked search, the levels, a reselect, the controls' ids and the
-// make form's keys are `model-picker.test.tsx`'s too (ERNDL-1768): here each case runs at the widths and schemes its
-// browser-only step needs. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// with a ▾; ghost ones in a toolbar, with none), the model ("Choose a model" without a choice) and, for a reasoning
+// model, the thinking level, with ids of their own; the model's list a popover at both widths, its search focused as it
+// opens but not on a tap (a touch screen's keyboard would rise), moving no history and closed when the page traverses;
+// the groups in order (the one in use, then the nearest first); a ranked search with each model's provider, Enter
+// taking the first, "No models found." when nothing matches; a check on the chosen row only; a model picked keeps the
+// level, a level keeps the model; the choice there is, picked again, changes nothing; read-only as plain text ("No
+// model chosen" without one); while loading, both triggers in place with a skeleton for each text, nothing to focus;
+// the no-models line; a value no longer offered marked, also with no models at all (plain text then); `returnFocus`
+// taking the focus after a pick and after Escape, at once (a key typed as the popover closes lands there); in a make
+// form Escape and Enter stay in the picker. The states' words, the groups, the ranked search, the levels, a reselect,
+// the controls' ids and the make form's keys are `model-picker.test.tsx`'s too (ERNDL-1768): here each case runs at
+// the widths and schemes its browser-only step needs. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -157,6 +157,13 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 							`document.querySelector('[data-picker="focus"] [data-providers-model-trigger]').dataset.variant`,
 						),
 						"ghost",
+					);
+					// A form's trigger ends with its list's ▾; a toolbar's has none (Max's Composer spec, the footer's pickers).
+					assert.deepEqual(
+						await browser.evaluate(
+							`[${JSON.stringify(MODEL)}, '[data-picker="focus"] [data-providers-model-trigger]'].map((trigger) => document.querySelector(trigger).querySelectorAll("svg").length)`,
+						),
+						[1, 0],
 					);
 					assert.equal(await browser.evaluate(`document.querySelector(${JSON.stringify(LEVEL)}) === null`), true);
 					assert.deepEqual(browser.errors, []);

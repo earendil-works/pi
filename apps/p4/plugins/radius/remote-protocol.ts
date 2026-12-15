@@ -1,9 +1,6 @@
-// Radius's relay protocol as this Pi's host link speaks it (`pi-server.host.v5`, Radius's gateway
-// `servers/protocol.ts`): the relay's control messages, which are JSON text (wire input, checked here), the host's,
-// which the relay checks as strictly (one it refuses ends the whole host socket, so `controlText` measures each before
-// it goes), and the data frames behind an 18-byte envelope (version 2, the frame's type, the channel's UUID). A v5 host
-// carries HTTP channels on the host socket with credit flow control, and opens one socket of its own per WebSocket
-// channel (`CHANNEL_SUBPROTOCOL`).
+// Radius's relay protocol as the host link speaks it (`pi-server.host.v5`, Radius's gateway `servers/protocol.ts`).
+// The relay's control messages are wire input, checked here. The relay checks the host's as strictly: one it refuses
+// ends the whole host socket, so `controlText` measures each before it goes.
 
 import { arr, checkValue, int, lit, obj, oneOf, opt, type Static, str, union } from "@earendil-works/p4/v1";
 import { open } from "./radius-api.ts";

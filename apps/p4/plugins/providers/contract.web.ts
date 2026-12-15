@@ -1,18 +1,21 @@
-// The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18): the model picker's
-// token and a model provider's models row (`ModelsRow`, any kind's Settings part); their components are the web
-// facet's (`model-picker.tsx`, `model-provider-settings.tsx`), so a live apply changes them on every open page; the
-// hooks that feed the picker, and whether a model can answer (`modelOffer`) with what a host says above its field
-// when none can (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents
-// in a workspace (a session's own, or a new session's there) and each listed provider's `ModelProviderModels` through
-// the page's held objects (one hold per provider for the page, shared across sessions and components), and answers the
-// rows in the list's order, each named as the list names it (`SessionModels.listed`: its thing's name), as a hold's
-// states (loading, not given, failed, ready), so a reader says a refusal or a failure instead of waiting for good.
+// The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18).
+// Its tokens' components are the web facet's, so a live apply changes them on every open page. `useSessionModels`
+// holds each provider's `ModelProviderModels` once for the page, shared across sessions and components, and answers a
+// hold's states, so a reader says a refusal or a failure instead of waiting for good.
 
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { plugin, type ReadData, useHeld, useHeldEach, useMessages } from "@earendil-works/p4/v1/web";
 import { type Ref as ReactRef, useMemo, useState } from "react";
-import { type ListedProvider, type ModelInfo, type ProviderRows, SessionModels } from "./contract.ts";
+import {
+	type ListedProvider,
+	type ModelInfo,
+	type PromptCache,
+	type PromptCacheChange,
+	type ProviderId,
+	type ProviderRows,
+	SessionModels,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
 import { ModelProviderModels } from "./own.ts";
@@ -22,8 +25,8 @@ const providersWeb = plugin("pi.providers");
 
 /**
  * The model picker's look: `"field"`, Elanor's field triggers in a group, for a form; `"ghost"`, compact ghost triggers
- * as the toolbar's own parts (no group: the toolbar, a flex row such as the composer's footer, lays them out);
- * `"rows"`, settings rows ("Model" and "Thinking", each a row of a `RowList` whose press opens its list).
+ * with no ▾ as the toolbar's own parts (no group: the toolbar, a flex row such as the composer's footer, lays them
+ * out); `"rows"`, settings rows ("Model" and "Thinking", each a row of a `RowList` whose press opens its list).
  */
 export type ModelPickerVariant = "field" | "ghost" | "rows";
 
@@ -63,7 +66,10 @@ export type ModelPickerProps = {
 
 /** What a placing view can do with a picker that can change the choice. */
 export type ModelPickerHandle = {
-	/** Opens the model's list, as a press of its trigger does (its popover). */
+	/**
+	 * Opens the model's list as a press of its trigger does (its popover); on a touch screen as a tap does, its search
+	 * not focused (it would raise the keyboard).
+	 */
 	readonly open: () => void;
 };
 
@@ -74,7 +80,7 @@ export type ModelPickerHandle = {
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
-/** What `ModelsRow` takes: a model provider's models (its `info.models`) and its provider's name (`info.providerName`). */
+/** What `ModelsRow` takes: a model provider's models (its `models` list's rows) and its provider's name. */
 export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly providerName: string };
 
 /**
@@ -82,6 +88,25 @@ export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly p
  * list in a sheet (searched by name when it is long). A row: placed in a `RowList`; any model provider kind's.
  */
 export const ModelsRow = providersWeb.component<ModelsRowProps>("models-row");
+
+/**
+ * What `PromptCacheSettings` takes: the model provider (its thing's id), its prompt cache settings, and its
+ * `setPromptCache` (none: shown read-only, for a reader without Manage or a part shown read-only).
+ */
+export type PromptCacheSettingsProps = {
+	readonly provider: ProviderId;
+	readonly promptCache: PromptCache;
+	readonly set: ((change: PromptCacheChange, context: Context) => Promise<PromptCache>) | undefined;
+};
+
+/**
+ * A model provider's prompt cache settings in its Settings part (`ModelProviderV4`'s `promptCache`), shown only while
+ * its models have prompt cache tiers (pi-ai's `model.promptCache`, as the server reads them from the provider's
+ * definitions): a heading, then "Cache retention  Short (5 minutes) ›" (pi-ai's tiers, each with the lifetimes its
+ * models give it) and the "Keep cache warm" switch, each changed at once; the refusal under them. Any model provider
+ * kind's Settings part renders it.
+ */
+export const PromptCacheSettings = providersWeb.component<PromptCacheSettingsProps>("prompt-cache-settings");
 
 /**
  * What a host says above its field when `choice` can't answer among `models` (Max's Composer spec: a notice about a

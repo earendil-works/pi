@@ -1,10 +1,5 @@
-// Where a link or a move to a target goes (target §18, §21): a `Destination` as `useLinks` takes it, and the arrival
-// address it names from the app drawing the page (`arrivalAt`): with none, the target's defaults (a workspace's own app
-// on arrival, else the drawing app: `?from=`); a piece of the drawing app's, which pins that app (an empty piece too;
-// with no app drawing, the piece is dropped and the link resolves by the target's defaults); its Settings face (the
-// drawing app's declared Settings piece on arrival, else the generic face; a person or a group, which have none, opens
-// naming nothing); an app or a view outright, with its piece; or the target's defaults whatever draws (`default`). Pure,
-// in the base's page code (`/v1/web`).
+// Where a link or a move to a target goes (target §18, §21): a `Destination` and its arrival address (`arrivalAt`).
+// Pure, in the base's page code (`/v1/web`).
 
 import type { ViewId } from "@earendil-works/p4/v1";
 import type { Face, RouteOf, Target } from "../api/v1/web/route.ts";

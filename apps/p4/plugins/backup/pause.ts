@@ -1,13 +1,9 @@
-// A paused store's outbox (ERNDL-1159): while nothing uploads a store (backup off, no target chosen, or stopped until
-// the owner acts), its outbox keeps every commit, so it could grow for good. Once 30 days passed since uploads stopped,
-// every pending commit is dropped at once (a partial trim would leave a gap anyway), and the 30 days start over: a long
-// pause drops what it holds once a month, never a commit as it lands. Resuming then uploads one full copy (Chord's
-// `uploadSession`, an outbox that no longer reaches the bookmark). Never while uploads only fail and retry (offline):
-// those commits are the newest work not backed up yet, and their batches cost less than a full copy. Checked when
-// uploads stop, at the start and as the store commits: a clock read against the time kept in memory, no file read.
-// Every change of the pause (stopped, resumed, a check's drop and its new time) runs one at a time, in call order, so a
-// check due when uploads resume lands before the resume and never marks a running store paused again; a commit's
-// check is asked once while one is queued (no work per ordinary commit). `settled` waits for what is queued.
+// A paused store's outbox: while nothing uploads a store, its outbox keeps every commit, so it could grow for good.
+// After 30 days without uploads every pending commit is dropped at once (a partial trim would leave a gap anyway) and
+// the 30 days start over; resuming then uploads one full copy. Never while uploads only fail and retry (offline): those
+// commits are the newest work not backed up yet, and their batches cost less than a full copy. A check is a clock read
+// against the time kept in memory, no file read. Changes of the pause run one at a time, in call order, so a check due
+// when uploads resume never marks a running store paused again; a commit's check is asked once while one is queued.
 
 // machine-paths: this worker's own data folder, on the server's machine (never a machine's path).
 import { join } from "node:path";

@@ -396,7 +396,7 @@ test_contents_sh_diffs_and_summarizes_even_when_a_rule_failed() {
 	said="$(PATH="$scratch/bin:$PATH" GITHUB_STEP_SUMMARY="$scratch/summary.md" GITHUB_RUN_ID=9 \
 		scripts/contents.sh "$scratch/Pi.app" "$scratch/out" Pi-contents 2>&1)" && fail "succeeded: $said"
 	grep -qF "that no list pins" "$scratch/summary.md" || fail "the summary lacks the report"
-	grep -qF "Compared with the nightly of run 3." "$scratch/summary.md" || fail "the summary lacks the diff"
+	grep -qF "Compared with the signed build of run 3." "$scratch/summary.md" || fail "the summary lacks the diff"
 	grep -qF "native code added: node_modules/a/tool" <<<"$said" || fail "$said"
 }
 
@@ -406,7 +406,7 @@ test_contents_sh_without_a_previous_report_says_so() {
 	echo '{ "workflow_runs": [] }' | tee "$scratch/gh/runs-schedule.json" >"$scratch/gh/runs-workflow_dispatch.json"
 	PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi.app" "$scratch/out" Pi-contents >/dev/null 2>&1 ||
 		fail "a report within the rules failed"
-	grep -qF "no earlier signed nightly has a contents report" "$scratch/out/diff.md" ||
+	grep -qF "no earlier signed build, of any channel, has a contents report" "$scratch/out/diff.md" ||
 		fail "$(cat "$scratch/out/diff.md")"
 }
 
@@ -416,7 +416,7 @@ test_contents_sh_keeps_the_reports_status_when_the_fetch_fails() {
 	touch "$scratch/gh/down"
 	said="$(PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi.app" "$scratch/out" Pi-contents 2>&1)" ||
 		fail "a failed fetch failed the report: $said"
-	grep -qF "the previous nightly's contents report could not be fetched" <<<"$said" || fail "$said"
+	grep -qF "the last signed build's contents report could not be fetched" <<<"$said" || fail "$said"
 	cp /usr/bin/true "$scratch/Pi.app/$modules/a/tool"
 	PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi.app" "$scratch/out2" Pi-contents >/dev/null 2>&1 &&
 		fail "a failed rule passed when the fetch failed"

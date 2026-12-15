@@ -1,14 +1,7 @@
-// A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words. Its type's own
-// `Chip`, else the generic one (the type's icon and the label, the type's title in the tooltip). A mention whose type
-// this page doesn't have, or whose subject its type's schema refuses (a type changed since it was sent), shows as its
-// words, `@<label>`, and opens nothing. In a sent message a chip with somewhere to go opens it, named by the said
-// words, what it is and the warning: a target is a link to it (`useLinks().href`: copied, opened in a new tab, read
-// nothing until followed), an entry of the session view's side pane (where the session shows with one) a button. A
-// mention the agent couldn't read (or, composing, can't) shows the warning look and says so. A sent chip drags as its
-// mention (`dragMentions`: dropped on a conversation's view, its chip goes into the composer), carrying its type's
-// `dragText` for other targets, else the address it opens, else `@<label>`; the composer's chips are Elanor's to drag.
-// The chips of one list (a transcript, a composer) share one registry read and one tooltip (`ChipsProvider`): a long
-// transcript mounts no tooltip per chip. A chip's text, as copied and read aloud, is the said text's `@<label>`.
+// A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words.
+// A mention whose type this page doesn't have, or whose subject its type's schema refuses (a type changed since it was
+// sent), shows as its words, `@<label>`, and opens nothing. The chips of one list share one registry read and one
+// tooltip (`ChipsProvider`): a long transcript mounts no tooltip per chip.
 
 import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
@@ -32,9 +25,10 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { useSessionSide } from "./contract.web.ts";
+import { type MessageMentionProps, useSessionSide } from "./contract.web.ts";
 import styles from "./mention-chip.module.css";
 import { messages } from "./messages.ts";
+import { TranscriptContext } from "./transcript-context.ts";
 
 /** What `MentionChipView` draws: a mention (its type, subject and label), where, and how its expansion went. */
 export type MentionChipViewProps = {
@@ -90,12 +84,27 @@ export function useMentionTypes(): ChipsShared["types"] {
 	return use(ChipsContext)?.types;
 }
 
+/** `MessageMention`: a mention's chip in the transcript around it (its place: `where`), else its words. */
+export function MessageMentionPart({ type, subject, label }: MessageMentionProps) {
+	const shared = use(TranscriptContext);
+	const where = useMemo<MentionWhere | undefined>(
+		() =>
+			shared === undefined
+				? undefined
+				: { workspace: shared.session, session: shared.session, conversation: shared.conversation },
+		[shared],
+	);
+	if (where === undefined) return <span data-mention-words="">{`@${label}`}</span>;
+	return <MentionChipView label={label} place="transcript" subject={subject} type={type} where={where} />;
+}
+
 /** A mention's chip (see the file's head); inside a `ChipsProvider`, else its words. */
 export function MentionChipView(props: MentionChipViewProps) {
 	const entry = use(ChipsContext)?.types?.get(props.type)?.value;
 	// A trust boundary: a stored mention, or a draft's, from before its type changed.
 	if (entry === undefined || checkValue(entry.type.subject, props.subject) !== undefined)
 		return <span data-mention-words="">{`@${props.label}`}</span>;
+	// Checked just above against its type's schema, whose values are JSON.
 	return <Known {...props} entry={entry} subject={props.subject as JsonValue} />;
 }
 
@@ -129,9 +138,23 @@ function Known(
 			</span>
 		);
 	const what = text(entry.page.describe?.(subject) ?? entry.page.title);
-	const warning = notRead(outcome, place);
+	const notice = notRead(outcome, place);
+	const warning = notice === undefined ? undefined : t(notice);
+	// Named by what shows, first (WCAG 2.5.3, "Label in Name"): the generic chip shows its label, so its name is set
+	// whole; a type's own chip shows words of its own (a file's place and name), which name it with what it adds to be
+	// heard (a file's path), what it is said after them, unseen.
 	const name =
-		warning === undefined ? t("mentionOpens", label, what) : t("mentionOpensWarned", label, what, t(warning));
+		Own !== undefined
+			? undefined
+			: warning === undefined
+				? t("mentionOpens", label, what)
+				: t("mentionOpensWarned", label, what, warning);
+	const after =
+		Own === undefined ? null : (
+			<span className={styles.after}>
+				{warning === undefined ? t("mentionOpensAfter", what) : t("mentionOpensAfterWarned", what, warning)}
+			</span>
+		);
 	if (at.kind === "target")
 		return (
 			<a
@@ -142,6 +165,7 @@ function Known(
 				onDragStart={drag}
 			>
 				{drawn}
+				{after}
 			</a>
 		);
 	return (
@@ -155,6 +179,7 @@ function Known(
 			type="button"
 		>
 			{drawn}
+			{after}
 		</button>
 	);
 }

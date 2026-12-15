@@ -1,14 +1,12 @@
-// p4's browser driver for page tests (`/v1/testing`): a headless Chromium (`CHROMIUM_BIN`; on slayer the Playwright
-// image's through `chromium-docker`) driven over the DevTools protocol, one per test process, each page (`Browser`) in
-// a browser context and window of its own: a page's start costs a context, not a Chromium (about 60 ms against 300 ms
-// for a Chromium's start and 100 ms to 900 ms for its stop). Outside the test runner a Chromium lives while a page of
-// it is open, so a script that closed its pages exits. It opens a URL, sizes the viewport (a phone with touch, or a
-// desktop), waits for an expression, clicks and types as a person would (real input events), steps through the history
-// as the browser's buttons do, and takes screenshots. The page's console and uncaught errors are kept. Browser tests
-// run only when asked (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a plain `npm test`. Its waits have no
-// deadline of their own (a deadline races the machine's speed, ERNDL-1412): the case's timeout is the hang guard, and a
-// case that times out names the wait it stopped in, with the page's address, its console and a screenshot. A DevTools
-// call is such a wait too (a navigation answers once the server did); a closed socket fails every call waiting.
+// p4's browser driver for page tests (`/v1/testing`): a headless Chromium (`CHROMIUM_BIN`) over the DevTools protocol.
+// One Chromium per test process, each page (`Browser`) in a browser context and window of its own: a page's start costs
+// a context (about 60 ms), not a Chromium (300 ms to start, 100 ms to 900 ms to stop). Outside the test runner a
+// Chromium lives while a page of it is open, so a script that closed its pages exits. Browser tests run only when asked
+// (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a plain `npm test`.
+//
+// Its waits, DevTools calls among them, have no deadline of their own (a deadline races the machine's speed): the
+// case's timeout is the hang guard, and a case that times out names the wait it stopped in, with the page's address,
+// its console and a screenshot. A closed socket fails every call waiting.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -56,9 +54,9 @@ const waits = new CaseWaits<Wait>();
  */
 let stopping: Promise<unknown> = Promise.resolve();
 
-// Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the waits
-// it stopped in, each with what the page showed then. A process a test starts inherits the variable: one importing
-// `/v1/testing` that is no test file clears it, else these hooks make it report to the runner on its stdout.
+// Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the
+// waits it stopped in, each with what the page showed then. A process a test starts inherits the variable: one
+// importing `/v1/testing` that is no test file clears it, else these hooks make it report to the runner on its stdout.
 if (process.env.NODE_TEST_CONTEXT !== undefined) {
 	beforeEach((context) => {
 		// A hook before each case: its context is the case's. Its signal aborts when the case ended: a timeout's before
@@ -184,8 +182,8 @@ export class Browser {
 
 	/**
 	 * Sizes the page as `viewport` (a phone with touch emulated), in a window whose page area is at least the viewport:
-	 * the emulated viewport alone leaves the window at headless Chromium's 780x580, and a wheel turn outside the window's
-	 * real page area reaches the page as an event but scrolls nothing (one low on a desktop page did nothing).
+	 * the emulated viewport alone leaves the window at headless Chromium's 780x580, and a wheel turn outside the
+	 * window's real page area reaches the page as an event but scrolls nothing.
 	 */
 	async size(viewport: Viewport): Promise<void> {
 		const { windowId } = (await this.call("Browser.getWindowForTarget")) as { readonly windowId: number };
@@ -282,8 +280,8 @@ export class Browser {
 	}
 
 	/**
-	 * Waits until `expression` is truthy in the page. No deadline: a case that times out while it waits names it, the page's
-	 * address, its console and a screenshot.
+	 * Waits until `expression` is truthy in the page. No deadline: a case that times out while it waits names it, the
+	 * page's address, its console and a screenshot.
 	 */
 	async wait(expression: string): Promise<void> {
 		await this.#waiting(expression, (signal) =>
@@ -307,8 +305,8 @@ export class Browser {
 	}
 
 	/**
-	 * Clicks the first element `selector` matches at its centre, as a mouse would, once it is visible and on top (scrolled
-	 * into view first, as a person would scroll to it).
+	 * Clicks the first element `selector` matches at its centre, as a mouse would, once it is visible and on top
+	 * (scrolled into view first, as a person would scroll to it).
 	 */
 	async click(selector: string): Promise<void> {
 		const at = JSON.stringify(selector);

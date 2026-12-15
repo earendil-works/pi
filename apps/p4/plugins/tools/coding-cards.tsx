@@ -2,9 +2,9 @@
 // steps' details: a command's terminal block (`command-detail.tsx`), an edit's changes and a write's content
 // (`file-details.tsx`), a read's output as the steps view shows any call's; and a written file as the result after the
 // turn's answer, for a write that is done: the file it wrote (a settled script's by the path its tool's subject kept,
-// `targetOf`) as the answer's file chip (`PathChip`: a press opens the file in the File pane) over the file shown in
-// place when a viewer shows it (`FilePreview`: a picture, a sound, a PDF, a page; nothing for a reader without Use on
-// its machine).
+// `targetOf`) as the answer's file chip (`PathChip`: a press opens the file in the File pane's pending tab) over the
+// file shown in place when a viewer shows it (`FilePreview`: a picture, a sound, a PDF, a page; nothing for a reader
+// without Use on its machine).
 
 import { FilePreview } from "@earendil-works/p4/v1/web/files";
 import { PathChip, type ToolCall, type ToolCard } from "@earendil-works/p4/v1/web/transcript";

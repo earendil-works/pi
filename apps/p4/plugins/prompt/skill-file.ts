@@ -1,5 +1,4 @@
-// A `SKILL.md` file read as pi reads it: its frontmatter (`frontmatter.ts`) gives the skill's `name`, `description` and
-// `disable-model-invocation`; the rest, trimmed, is its body. Any other key is ignored.
+// A `SKILL.md` file read as pi reads it: the frontmatter's `name`, `description`, `disable-model-invocation`; the body.
 
 import { frontmatterOf, nonEmpty } from "./frontmatter.ts";
 

@@ -1,11 +1,9 @@
-// An MCP connection's life after its connect, shared by Pi's server (`connection.ts`, the MCP server things) and a
-// session's worker (`file-server.ts`, the servers of `mcp.json` files): while the client is connected, the tools it
-// lists (none for a server without the tools capability), listed again at each change the server announces (on the
-// 2026-07-28 revision over a `subscriptions/listen` stream kept open), with the check a failed call asks for (`ping`:
-// a server that doesn't answer ends the connection); and the pauses between two attempts (1 s, doubling to 60 s; from
-// 1 s again after a connection that lasted a minute). Chord's own routine backoff doesn't serve: a server that is down
-// would report `routine_failed` at every try, and a reconnect must skip the pause. Imported by facets of both sides, so
-// it imports only types of their APIs (a value of one would load it into the other's bundle).
+// An MCP connection's life after its connect, shared by Pi's server (the MCP server things) and a session's worker
+// (the servers of `mcp.json` files). Its own pauses between attempts (1 s, doubling to 60 s; from 1 s again after a
+// connection that lasted a minute), because Chord's routine backoff doesn't serve: a server that is down would report
+// `routine_failed` at every try, and a reconnect must skip the pause.
+// Imported by facets of both sides, so it imports only types of their APIs (a value of one would load it into the
+// other's bundle).
 
 import { awaitWithContext, type Context, type JsonValue, sleep } from "@earendil-works/p4/v1";
 import type { McpClient } from "@earendil-works/p4/v1/worker";

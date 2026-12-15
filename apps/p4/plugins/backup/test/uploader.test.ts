@@ -1,7 +1,8 @@
 // One session store's uploads (`uploader.ts`), on a real store with its outbox on and a real folder remote: commits go
-// up soon after they are made and the bookmark follows; a failure is retried; the relay's refusals become states (no
-// target: paused `no_target`; an invalid target: stopped `invalid_target`, nothing tried after); a target emptied
-// starts over from the whole store; `stop` uploads nothing more, `close` what is left.
+// up soon after they are made and the bookmark follows; what the store holds at the start goes as an urgent commit; a
+// failure is retried; the relay's refusals become states (no target: paused `no_target`; an invalid target: stopped
+// `invalid_target`, nothing tried after); a target emptied starts over from the whole store; `stop` uploads nothing
+// more, `close` what is left.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
@@ -39,8 +40,8 @@ type World = {
 	readonly target: string;
 	readonly bookmark: string;
 	readonly reports: BackupStatus[];
-	/** An uploader of the store to `remote`, with short delays. */
-	uploader(remote: SessionSyncUploader): BackupUploader;
+	/** An uploader of the store to `remote`, with short delays (an ordinary commit's `intervalMs`, unless given). */
+	uploader(remote: SessionSyncUploader, intervalMs?: number): BackupUploader;
 };
 
 /** Runs `test` on a store of its own and a folder of its own, both removed after. */
@@ -72,7 +73,7 @@ async function withStore(test: (world: World) => Promise<void>): Promise<void> {
 			target,
 			bookmark: join(dir, "backup", "t1", "s1.json"),
 			reports,
-			uploader: (remote) => {
+			uploader: (remote, intervalMs = 20) => {
 				const made = new BackupUploader({
 					sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 					store,
@@ -83,7 +84,7 @@ async function withStore(test: (world: World) => Promise<void>): Promise<void> {
 					files,
 					report: (status) => reports.push(status),
 					describe: async () => {},
-					intervalMs: 20,
+					intervalMs,
 					urgentMs: 5,
 				});
 				uploaders.push(made);
@@ -128,6 +129,15 @@ describe("a store's uploads", () => {
 			await reported(world, "synced", head);
 			assert.equal(JSON.parse(await readFile(world.bookmark, "utf8")).syncedHead, head);
 			assert.ok((await readdir(join(world.target, "s1", "slots"))).length >= 1);
+		});
+	});
+
+	it("send what the store holds at its start as an urgent commit, not with the ordinary flush", async () => {
+		await withStore(async (world) => {
+			const head = await world.commit(1);
+			// An hour for an ordinary commit: only the start's urgent catch-up sends it.
+			world.uploader(world.folder().remote, 3_600_000);
+			await reported(world, "synced", head);
 		});
 	});
 

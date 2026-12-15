@@ -1,9 +1,7 @@
-// Where backups go: the target types (`BackupTargets`), a registry other plugins may contribute to: each target type
-// names itself, the schema of its settings and how to open a target with them; the backup store keeps the owner's
-// choice as `{ type, settings }` (`TargetChoice`), the settings opaque to it, and opens it through `openChoice`. A
-// folder on one of the Pi's machines is the first target type, Radius the next (ERNDL-1161: then revisited as kinds,
-// a credential being a thing's secret, target §15); any storage after it. Here while only this plugin contributes: it
-// moves to the plugin's `contract.server.ts` (`/v1/server/backup`) with the first other plugin that contributes one.
+// Where backups go: the target types (`BackupTargets`), a registry other plugins may contribute to.
+// The backup store keeps the owner's choice as `{ type, settings }`, the settings opaque to it. Here while only this
+// plugin contributes: it moves to the plugin's `contract.server.ts` (`/v1/server/backup`) with the first other plugin
+// that contributes one.
 
 import {
 	type Context,
@@ -67,7 +65,7 @@ export type BackupTargetType = {
 /** The target types, by name: plugins contribute them (the first by plugin name wins a name). */
 export const BackupTargets = backupPlugin.registry<BackupTargetType, ReadonlyMap<string, TableItem<BackupTargetType>>>(
 	"targets",
-	// 2: `open` answers the settings a choice stores (no `complete`): one open places them and checks them.
+	// 2: `open` answers the settings a choice stores: one open places them and checks them.
 	{ version: 2 },
 );
 

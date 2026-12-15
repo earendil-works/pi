@@ -1,7 +1,5 @@
-// The host bridge's page facet: starts the signed-in bridge at once with the theme this browser saw last, follows the
-// person's preference, stops it at a reload or removal, contributes the host's link base to the base's LinkBase, and
-// offers a host that takes files those a drag starting on the page carries (`drag-files.ts`). A browser tab has no
-// host.
+// The host bridge's page facet: starts the signed-in bridge at once, with the theme this browser saw last.
+// A browser tab has no host.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";

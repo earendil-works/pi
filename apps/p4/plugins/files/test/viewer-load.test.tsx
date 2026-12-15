@@ -1,5 +1,7 @@
-// A viewer's load on page stand-ins (`viewer-load.ts`): asked once per file, never again for another language (a sound
-// would restart, a picture be fetched again), its failure still said in the reader's words.
+// A viewer's load on page stand-ins (`viewer-load.ts`): one load live per file (StrictMode's replayed mount aborts the
+// first it asked), never asked again for another language (a sound would restart, a picture be fetched again), its
+// failure still said in the reader's words; another file's load goes at once while the one before is still out
+// (aborted), never refused for it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -55,14 +57,46 @@ describe("a viewer's load", () => {
 	});
 
 	// Page audit: the load's effect depended on the error's words, one function per language.
-	it("is asked once per file, also across a change of language", async () => {
+	it("keeps one load live per file, none asked for a change of language", async () => {
 		page.render(<Viewer />);
 		await waitFor(() => assert.equal(document.querySelector("[data-loaded]")?.textContent, "blob:/r/song.wav"));
+		// StrictMode's replayed mount asks a second time and aborts the first: one load stays live.
+		const asked = loads.length;
 		page.behavior.setLanguage("de");
 		await new Promise((turn) => setTimeout(turn, 100));
-		assert.equal(loads.length, 1);
-		assert.equal(loads[0]?.abortSignal?.aborted, false);
+		assert.equal(loads.length, asked, "no load asked for another language");
+		assert.equal(loads.filter((ctx) => ctx.abortSignal?.aborted === false).length, 1, "one load live");
 		assert.deepEqual(statuses, []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// b1793, milestone 5: through a busy-guarded run, the next file's load was refused while the aborted one was out.
+	it("loads the next file at once while the one before is still out", async () => {
+		const held = Promise.withResolvers<void>();
+		const asked: string[] = [];
+		const slowFirst = async (file: ViewedFile, ctx: Context): Promise<Loaded<string>> => {
+			asked.push(file.path);
+			loads.push(ctx);
+			if (file === FILE) await held.promise;
+			return { value: `blob:${file.path}` };
+		};
+		const NEXT = { name: "next.wav", path: "/r/next.wav", size: 1 } as ViewedFile;
+		function Shown({ file }: { readonly file: ViewedFile }) {
+			const url = useViewerLoad(file, slowFirst, onStatus);
+			return <output data-loaded="">{url ?? ""}</output>;
+		}
+		page.render(<Shown file={FILE} />);
+		// The mount's load, asked again by StrictMode's replayed mount (the first aborted): the second stays out.
+		await waitFor(() => assert.equal(asked.length, 2));
+		page.render(<Shown file={NEXT} />);
+		await waitFor(() => assert.equal(document.querySelector("[data-loaded]")?.textContent, "blob:/r/next.wav"));
+		assert.deepEqual(
+			asked,
+			["/r/song.wav", "/r/song.wav", "/r/next.wav"],
+			"the next file asked while the first was out",
+		);
+		assert.equal(loads[1]?.abortSignal?.aborted, true, "the first file's load aborted");
+		held.resolve();
 		assert.deepEqual(page.errors, []);
 	});
 });

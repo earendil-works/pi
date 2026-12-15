@@ -1,22 +1,18 @@
-// The agents' `open` tool's card (ERNDL-1314; target §18, "Tool cards"): an item card (Elanor's `FileCard`, Max's
-// spec, as the Files panel's): the kind's icon, "Release checklist", "shown to Anna", Open; the thing named
-// and drawn by the reader's own view of it (`Locate`), so a reader not let in on it sees "Showed something", "Not
-// available" and no Open. `standalone`: a script's call shows as a row of its own after the script, so a script's
-// several shown things are a list of such cards. Open opens the thing in the session area around the transcript
-// (`useSessionSide`), focused; where there is none (the session's own view), the name and Open are links to the thing
-// (`useLinks`), so it opens as the person likes (a new tab, Copy link). `arrived`: when a
-// call ends while the asker's transcript is shown, the thing opens there without taking the focus; nobody else's opens
-// anything.
+// The agents' `open` tool's card (target §18, "Tool cards"): an item card (Elanor's `FileCard`, as the Files panel's).
+// The thing is named and drawn by the reader's own view of it, so a reader not let in on it sees "Showed something",
+// "Not available" and no Open. Without a session area, the name and Open are links, so it opens as the person likes.
+// On `arrived` only the asker's transcript opens the thing, without taking the focus.
 //
-// What a call says: its details while it is live (the thing and whom it was shown to: `OpenDetails`); once its script
-// settled, only its arguments (`{"thing":…}`) and its turn's author (`CardCall.turn`). Either way the thing is located
-// as the reader (`Located`): where it lives, and from the session only where that refuses (a guest of the session sees
-// a thing coming down to it).
+// A call's details (the thing, whom it was shown to) exist only while it is live; once its script settled, only its
+// arguments and its turn's author. Either way the thing is located as the reader: where it lives, and from the session
+// only where that refuses (a guest of the session sees a thing coming down to it).
 
 import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
-import type { JsonValue, KindName, LocateAnswer, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { JsonValue, KindName, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
 import {
+	ErrorLine,
+	type Hold,
 	locatedThing,
 	useHeld,
 	useKindIcon,
@@ -32,7 +28,7 @@ import { detailsOf, openForAsker, thingArgument } from "./open-shown.ts";
 
 /** The `open` tool's card. */
 export const OPEN_CARD: ToolCard = {
-	describe: () => ({ label: { kind: "tool", verb: messages.message("cardShowed") } }),
+	describe: () => ({ kind: "tool", verb: messages.message("cardShowed") }),
 	running: () => ({ kind: "tool", verb: messages.message("cardShowing") }),
 	summary: (count) => ({ message: messages.message("cardShowedThings", count), count }),
 	hasResult: (call) => (call.status === "done" ? "after" : false),
@@ -71,18 +67,22 @@ function Located({
 	const place = useHeld(ThingPlace, { thing }, PLACE);
 	// The frame that denies carries no place (`""`): never asked as one.
 	const home = place.kind === "ready" && place.held.data.workspace !== "" ? place.held.data.workspace : undefined;
-	const fromHome = useLocate(home === undefined ? undefined : { workspace: home, thing });
+	const fromHome = useLocate(home === undefined ? undefined : { kind: "thing", workspace: home, thing });
 	// The session is asked only once the thing's home settled without a usable row.
 	const refused =
-		place.kind !== "loading" &&
-		(home === undefined || (fromHome.kind !== "loading" && !usable(locatedThing(fromHome))));
-	const fromSession = useLocate(refused ? { workspace: session, thing } : undefined);
-	const seen = seenFrom(place.kind === "loading", home, fromHome, session, fromSession);
+		place.kind === "unavailable" ||
+		(place.kind === "ready" &&
+			(home === undefined ||
+				(fromHome.kind !== "loading" && fromHome.kind !== "failed" && !usable(locatedThing(fromHome)))));
+	const fromSession = useLocate(refused ? { kind: "thing", workspace: session, thing } : undefined);
+	const seen = seenFrom(place, home, fromHome, session, fromSession);
 	switch (seen.kind) {
 		case "loading":
 			return null;
-		case "denied":
+		case "unavailable":
 			return <NotAvailable />;
+		case "failed":
+			return <ErrorLine text={seen.error} />;
 		case "ready":
 			return (
 				<Line
@@ -96,39 +96,44 @@ function Located({
 }
 
 /** The answer of a `Locate` (`useLocate`'s). */
-type Located = { readonly kind: "loading" } | LocateAnswer;
+type Located = ReturnType<typeof useLocate>;
 
-/** Where the reader sees the thing from, and its row there. */
+/** Where the reader sees the thing from, and its row there; or why not (unavailable, or its `Locate` failed). */
 type Seen =
 	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
+	| { readonly kind: "unavailable" }
+	| { readonly kind: "failed"; readonly error: string }
 	| { readonly kind: "ready"; readonly workspace: WorkspaceId; readonly row: ManagedRow };
 
 /**
- * Where the reader sees the thing from, in order: its home's usable row (`placeLoading` until its place is held;
- * `home`, none for a denial; `fromHome`), else the session's (`fromSession`); loading while a step it needs is.
+ * Where the reader sees the thing from, in order: its home's usable row (`place`'s hold; `home`, none for a denial;
+ * `fromHome`), else the session's (`fromSession`), asked only for a refusal or an unusable row; a failure at home is
+ * the answer, with its words; loading while a step it needs is.
  */
 function seenFrom(
-	placeLoading: boolean,
+	place: Hold<typeof ThingPlace, typeof PLACE>,
 	home: WorkspaceId | undefined,
 	fromHome: Located,
 	session: WorkspaceId,
 	fromSession: Located,
 ): Seen {
-	if (placeLoading) return LOADING;
+	if (place.kind === "loading") return LOADING;
+	if (place.kind === "failed") return place;
 	if (home !== undefined) {
 		if (fromHome.kind === "loading") return LOADING;
+		if (fromHome.kind === "failed") return fromHome;
 		const homeRow = locatedThing(fromHome);
 		if (usable(homeRow)) return { kind: "ready", workspace: home, row: homeRow };
 	}
 	if (fromSession.kind === "loading") return LOADING;
+	if (fromSession.kind === "failed") return fromSession;
 	const sessionRow = locatedThing(fromSession);
-	return usable(sessionRow) ? { kind: "ready", workspace: session, row: sessionRow } : DENIED;
+	return usable(sessionRow) ? { kind: "ready", workspace: session, row: sessionRow } : UNAVAILABLE;
 }
 
 const LOADING: Seen = { kind: "loading" };
 
-const DENIED: Seen = { kind: "denied" };
+const UNAVAILABLE: Seen = { kind: "unavailable" };
 
 /**
  * Whether `row` lets the reader open the thing where it was located: they are let in on it there and it isn't hidden

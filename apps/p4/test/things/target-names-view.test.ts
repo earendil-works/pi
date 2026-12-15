@@ -32,13 +32,14 @@ import { managedByKey, partyKey, sourceKey } from "../../src/things/contract.ts"
 import type { PathAsker } from "../../src/things/presence-paths.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { TARGET_NAMES_ASKS, TARGET_NAMES_PATCHES } from "../../src/things/target-names-view.ts";
-import { Board, TestArea } from "./kinds.ts";
+import { Board, Defaults, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
 const ADA = { kind: "person", person: ids.person("ada") } as const;
 const BO = { kind: "person", person: ids.person("bo") } as const;
 const id = (text: string) => ids.workspace(text);
+const NO_AT = ids.workspace("");
 
 /** An observer keeping what it was told last. */
 function keeper<T>(): { observer: FollowObserver<unknown>; last: () => T | undefined; set: (value: T) => void } {
@@ -91,7 +92,7 @@ async function names(t: TestContext, tree: readonly [string, string][]) {
 	async function heldThings(things: readonly string[], asker: PathAsker = ADA) {
 		const kept = keeper<readonly TargetThing[]>();
 		const attached = (await p.world.attachTargetThings(
-			{ asker, ids: things.map((thing) => ids.thing(thing)) },
+			{ asker, ids: things.map((thing) => ids.thing(thing)), at: undefined },
 			kept.observer,
 		))!;
 		kept.set(attached.value as readonly TargetThing[]);
@@ -457,7 +458,7 @@ describe("TargetNames, the object", () => {
 		);
 		const asked = [pi, p, q, x];
 		// A text naming an id twice, unsorted: one row per id all the same (the ids are read once each).
-		const params = { workspaces: [...asked, q].join(","), things: "" };
+		const params = { workspaces: [...asked, q].join(","), things: "", at: NO_AT };
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(TargetNames, params);
@@ -489,7 +490,7 @@ describe("TargetNames, the object", () => {
 			context,
 			{ principal },
 		);
-		const tooMany = { workspaces: Array.from({ length: 51 }, (_, n) => `w${n}`).join(","), things: "" };
+		const tooMany = { workspaces: Array.from({ length: 51 }, (_, n) => `w${n}`).join(","), things: "", at: NO_AT };
 		await w.host.root(
 			async (ctx) => {
 				// A chunk past its bound refused, with its own words.
@@ -523,7 +524,7 @@ describe("TargetNames, the object", () => {
 				async (ctx) => {
 					const place = await ctx.get(Workspace, { workspace: team });
 					const board = await ctx.get(ThingPlace, { thing });
-					const names = await ctx.get(TargetNames, { workspaces: team, things: thing });
+					const names = await ctx.get(TargetNames, { workspaces: team, things: thing, at: NO_AT });
 					const rows = await until(
 						names.workspaces,
 						(list) => list !== undefined,
@@ -544,6 +545,118 @@ describe("TargetNames, the object", () => {
 				context,
 				{ principal },
 			);
+	});
+
+	// Page audit round 2 (D1112's rule, fix2-harness): a guest of a session only gets no name for a thing coming down
+	// there from where they have no role, unless asked with the session as `at`; never one hidden there.
+	it("names a thing coming down to a guest's session at the session with `at`, live as it is hidden there", async () => {
+		const p3 = await plain(pi, "P3");
+		const p4 = await plain(pi, "P4");
+		const session = await plain(p3, "Deploy fix");
+		const notebook = await store.make({ kind: Board.name, workspace: p3, name: "N", input: {}, by: BY }, context);
+		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+		await store.setRole(
+			{ workspace: session, party: { kind: "person", person: kim }, role: "editor", source: BY, by: BY },
+			context,
+		);
+		await w.host.root(
+			async (ctx) => {
+				const without = await ctx.get(TargetNames, { workspaces: "", things: notebook, at: NO_AT });
+				const at = await ctx.get(TargetNames, { workspaces: "", things: notebook, at: session });
+				// Followed throughout: an unfollowed list detaches between waits, and each wait would read it afresh.
+				(await at.things.watch(ctx)).start(async () => {});
+				const rowsOf = async (names: typeof at) =>
+					(await until(names.things, (list) => list !== undefined, within("the thing rows", ctx)))!.rows;
+				assert.deepEqual(await rowsOf(without), [], "Kim has no role where N lives");
+				assert.deepEqual(
+					(await rowsOf(at)).map((row) => [row.thing, row.workspace, row.name]),
+					[[notebook, session, "N"]],
+					"named at the session it comes down to",
+				);
+				await store.setSwitch(
+					{ workspace: session, item: { kind: "thing", thing: notebook }, shown: false },
+					context,
+				);
+				await until(
+					at.things,
+					(list) => list?.rows.length === 0,
+					within("N hidden in the session: no name there", ctx),
+				);
+				await store.setSwitch({ workspace: session, item: { kind: "thing", thing: notebook } }, context);
+				await until(at.things, (list) => list?.rows.length === 1, within("N shown again", ctx));
+				// The session moved where N doesn't come down: its own line changed, nothing of N's.
+				await store.moveWorkspace({ parent: p3, workspace: session, to: p4 }, context);
+				await until(at.things, (list) => list?.rows.length === 0, within("the session moved away from N", ctx));
+			},
+			context,
+			{ principal: { kind: "person", person: kim, name: "Kim" } },
+		);
+	});
+
+	// M2b review (Astra must 1): what comes down to `at` changed without a change of the thing named there.
+	for (const change of ["a quiet place", "an override hidden above", "a hidden override moved away"] as const) {
+		it(`names at \`at\` as what comes down there changes: ${change}`, async () => {
+			const a = await plain(pi, "A");
+			const s = await plain(a, "S");
+			const other = await plain(pi, "Other");
+			const outer = await store.make(
+				{ kind: Defaults.name, workspace: pi, name: "Outer", input: {}, by: BY },
+				context,
+			);
+			const inner = await store.make(
+				{ kind: Defaults.name, workspace: a, name: "Inner", input: {}, by: BY },
+				context,
+			);
+			const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+			await store.setRole(
+				{ workspace: s, party: { kind: "person", person: kim }, role: "editor", source: BY, by: BY },
+				context,
+			);
+			// Inner, an override at A, stops Outer above it; switched off at S, Outer comes down to S again.
+			const hideInner = () =>
+				store.setSwitch({ workspace: s, item: { kind: "thing", thing: inner }, shown: false }, context);
+			if (change === "a hidden override moved away") await hideInner();
+			await w.host.root(
+				async (ctx) => {
+					const namesOf = async (things: string) => {
+						const names = await ctx.get(TargetNames, { workspaces: "", things, at: s });
+						// Followed throughout: an unfollowed list detaches between waits.
+						(await names.things.watch(ctx)).start(async () => {});
+						await until(names.things, (list) => list !== undefined, within("Kim's thing rows", ctx));
+						return () => names.things.value!.rows.filter((row) => row.thing === outer).map((row) => row.name);
+					};
+					const held = await namesOf(outer);
+					const before = change === "a hidden override moved away" ? [] : ["Outer"];
+					assert.deepEqual(held(), before, "Outer as held first");
+					if (change === "a quiet place") await store.setDefaults({ workspace: s, showsThings: false }, context);
+					else if (change === "an override hidden above") await hideInner();
+					else await store.move({ workspace: other, thing: inner, from: a }, context);
+					const fresh = await namesOf(`${outer},${inner}`);
+					assert.notDeepEqual(fresh(), before, "a fresh side's Outer changed");
+					assert.deepEqual(held(), fresh(), `the held side follows ${change}`);
+				},
+				context,
+				{ principal: { kind: "person", person: kim, name: "Kim" } },
+			);
+		});
+	}
+
+	it("patches no side without `at` for a switch: a thing's home doesn't hang on it", async () => {
+		const other = await plain(pi, "Other");
+		const board = await store.make({ kind: Board.name, workspace: pi, name: "Board", input: {}, by: BY }, context);
+		const owner = await store.machineOwner({}, context);
+		await w.host.root(
+			async (ctx) => {
+				const names = await ctx.get(TargetNames, { workspaces: "", things: board, at: NO_AT });
+				(await names.things.watch(ctx)).start(async () => {});
+				await until(names.things, (list) => list?.rows.length === 1, within("the owner's board", ctx));
+				const patches = w.count(TARGET_NAMES_PATCHES);
+				await store.setSwitch({ workspace: other, item: { kind: "thing", thing: board }, shown: false }, context);
+				assert.equal(w.count(TARGET_NAMES_PATCHES) - patches, 0, "a switch below the board's home patched it");
+			},
+			context,
+			{ principal: { kind: "person", person: owner.person, name: "Owner" } },
+		);
 	});
 });
 

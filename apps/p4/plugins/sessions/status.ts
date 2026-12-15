@@ -1,7 +1,5 @@
-// A session row's status (target §20, "Sessions in lists"): the one rule every sidebar draws, `markOf`, over any row's
-// facts, summary and marks (a Selection's row as it is, a level's child by its presence when present), and a failed
-// row's reason (`reasonOf`). Plain data, no page code: the page contract (`/v1/web/sessions`) exports both beside the
-// status mark's component token, which draws what they answer.
+// A session row's status (target §20, "Sessions in lists"): `markOf`, the one rule every sidebar draws, and `reasonOf`.
+// Plain data, no page code: the page contract (`/v1/web/sessions`) exports both beside the status mark's token.
 
 import type { SelectionRow } from "@earendil-works/p4/v1";
 import { ReadAt } from "./contract.ts";

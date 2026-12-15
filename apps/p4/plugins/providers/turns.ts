@@ -1,5 +1,6 @@
 // One thing at a time per key: a model provider's requests for its auth (and with them its refresh) and its changes.
-// Each key's work runs after the work queued before it settled, whatever its outcome; a key with nothing queued holds nothing.
+// Each key's work runs after the work queued before it settled, whatever its outcome; a key with nothing queued holds
+// nothing.
 
 /** Work queued per key, run one after another. */
 export class Turns {

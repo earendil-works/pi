@@ -1,12 +1,15 @@
-// Where the host link sends a channel naming one of this device's forwards (`remote-link.ts`), as pi-env's forward
-// proxy does on a Radius machine, so a program behaves the same behind either: to the forward's port on `localhost`,
-// HTTP or WebSocket, never p4's own port. Who: the owner on any forward (unless the request's `Origin` is a page that
-// must not use the owner's access, `forward-origin.ts`: 403), nobody signed in only on a public forward, at most
-// `VISITORS` of them at once per kind (beyond: 503, or 1008 for a WebSocket); anything else, and an unknown forward,
-// looks unknown (404, or 1008 for a WebSocket), so a forward that is not public doesn't show. The request's head as
-// the program gets it: `Host` its own `localhost:<port>`, an `Origin` of the forward's public origin its own
-// `http://localhost:<port>`, `X-Forwarded-Host` and `-Proto` naming the public origin, the cookies (cortex keeps only
-// the forward's own), and no hop-by-hop or client address headers, nor the marks of p4's own channels.
+// Where the host link sends a channel naming one of this device's forwards: the forward's port on `localhost`.
+// Never p4's own port, and as pi-env's forward proxy does on a Radius machine, so a program behaves the same behind
+// either.
+//
+// Who: the owner on any forward (403 when the request's `Origin` is a page that must not use the owner's access),
+// nobody signed in only on a public forward, at most `VISITORS` at once per kind (beyond: 503, or 1008 for a
+// WebSocket). Anything else, and an unknown forward, looks unknown (404, or 1008), so a forward that is not public
+// doesn't show.
+//
+// The program sees `Host` and a public `Origin` as its own `localhost:<port>`, `X-Forwarded-Host` and `-Proto` naming
+// the public origin, the cookies (cortex keeps only the forward's own), and no hop-by-hop or client address headers,
+// nor the marks of p4's own channels.
 
 import { ownerAdmitted } from "./forward-origin.ts";
 import type { LoopbackTarget } from "./remote-channel.ts";

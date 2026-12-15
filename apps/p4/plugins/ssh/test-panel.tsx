@@ -1,8 +1,5 @@
-// Test connection's steps as they run (`SshDraft`'s `run`, `steps` and `presented`: the person's last test through
-// this draft): each step's state, what it says (a
-// failed one in plain words with what to do, ssh's own words as details to expand or copy) and the facts it found; the host-key finding with the presented fingerprints, Trust for a new key (and a note when it
-// matches the server user's `~/.ssh/known_hosts`), and for a changed key a red warning naming both fingerprints with
-// an explicit "Trust the new key". Shared by the Make form and Settings.
+// Test connection's steps as they run (the person's last test through an `SshDraft`), for Make and Settings.
+// A changed host key is a red warning naming both fingerprints, trusted only with an explicit "Trust the new key".
 
 import {
 	Button,

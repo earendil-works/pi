@@ -13,6 +13,8 @@
 
 import {
 	matchesWords,
+	NO_THING,
+	PartyInherited,
 	type PersonId,
 	RUNGS,
 	type Rung,
@@ -35,7 +37,7 @@ import {
 	RowSheet,
 	SearchField,
 	useAction,
-	useAllPeople,
+	useHeld,
 	useLinks,
 	useLocate,
 	useMe,
@@ -45,10 +47,12 @@ import {
 	usePeople,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useAllPeople } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, createElement, memo, useMemo, useState } from "react";
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { useFromWords } from "./from-label.tsx";
+import { HoldError } from "./hold-error.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -56,7 +60,7 @@ import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
 import { MachineOwnerLine, OwnerAct, usePeopleActs } from "./person-manage.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
-import { hereFirst, inheritedChoice, isHere, shareOrder } from "./share-order.ts";
+import { hereFirst, isHere, shareOrder } from "./share-order.ts";
 import styles from "./share-rows.module.css";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
@@ -83,13 +87,16 @@ export const ShareRows = memo(function ShareRows({
 	const people = usePeople(workspace, { thing });
 	// The place (or the thing there) located: its path names where inherited roles come from, the same hold a Settings
 	// face holds for its own path (no other read, no later wave).
-	const located = useLocate(thing === undefined ? { workspace } : { workspace, thing });
+	const located = useLocate(
+		thing === undefined ? { kind: "workspace", workspace } : { kind: "thing", workspace, thing },
+	);
 	const placed = locatedThing(located);
 	const share = useShareTicks(workspace, thing === undefined || placed?.shares === true);
 	const kind = placed?.kind;
 	const rows = people.kind === "ready" ? people.rows : undefined;
 	const roles = usePluginRoles(
 		share !== undefined || rows?.some((row) => row.extras.length > 0) === true ? { workspace, kind } : undefined,
+		share,
 	);
 	// The plugin roles' labels, made once per change of the roles: every party's row takes the same array.
 	const labels = useMemo(() => labelsOf(roles), [roles]);
@@ -146,9 +153,7 @@ export const ShareRows = memo(function ShareRows({
 					/>
 				</RowList>
 			)}
-			{thing === undefined && share !== undefined ? (
-				<PrivateSwitch rows={sorted} share={share} workspace={workspace} />
-			) : null}
+			{thing === undefined && share !== undefined ? <PrivateSwitch share={share} workspace={workspace} /> : null}
 			{filtering ? (
 				<SearchField
 					autoFocus={false}
@@ -177,13 +182,14 @@ export const ShareRows = memo(function ShareRows({
 					</RowList>
 				)}
 			</div>
-			<ErrorLine failure={people.kind === "failed" ? people.error : undefined} />
+			<ErrorLine text={people.kind === "failed" ? people.error : undefined} />
 			{share === undefined ? null : <LinkRows share={share} thing={thing} workspace={workspace} />}
 			{share !== undefined && open === "add" ? (
 				<AddPeople
 					home={home}
 					onClose={() => setOpen(undefined)}
-					rows={sorted}
+					people={people}
+					roles={roles}
 					share={share}
 					thing={thing}
 					workspace={workspace}
@@ -330,13 +336,20 @@ function PartySheet({
 	const placeName = origins.get(workspace) ?? "";
 	const name = label(row.party, row.name);
 	const offered = row.party.kind === "agent" ? roles.agents : roles.people;
-	const inherit = inheritedChoice(row);
 	const target = row.opens ? targetOf(row.party, workspace) : undefined;
 	const editable = share !== undefined && !row.owner;
+	// Use inherited is offered only with the party's own row here (what `unsetRole` removes): its rung from above, the
+	// World's (held while the sheet shows and offers it).
+	const inheritedHold = useHeld(
+		PartyInherited,
+		editable && row.rowHere ? { workspace, thing: thing ?? NO_THING, party: row.partyKey } : undefined,
+		INHERITED,
+	);
+	const inherit = inheritedHold.kind === "ready" ? inheritedHold.held.data.inherited : null;
 	// One write at a time (`run`: a second is busy): each is built from the row as last drawn, so a second one sent before
 	// the first's answer would undo it (a second extra role dropping the first).
 	const choose = (choice: RoleChoice) =>
-		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
+		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, offered, thing, ctx));
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;
@@ -396,7 +409,8 @@ function PartySheet({
 													label: t(
 														"useInherited",
 														t(RUNG_WORD[inherit.role]),
-														fromWords(origins.get(inherit.from)),
+														// A row on the thing itself (a group's) is this place's.
+														fromWords(inherit.from === null ? placeName : origins.get(inherit.from)),
 													),
 												},
 											]),
@@ -418,6 +432,8 @@ function PartySheet({
 								))
 							: null}
 					</RowList>
+					{/* Use inherited's read: its words where it failed or was refused, while it is asked. */}
+					<HoldError hold={inheritedHold} />
 					<RowNote>
 						<WhyLine onThing={onThing} origins={origins} roles={labels} row={row} />
 					</RowNote>
@@ -459,3 +475,6 @@ function PersonOwnerAct({ person }: { readonly person: PersonId }) {
 
 /** Use inherited's value among the role's picks (no rung is named so). */
 const INHERIT = "inherit";
+
+/** What a party sheet reads of `PartyInherited`. */
+const INHERITED = ["inherited"] as const;

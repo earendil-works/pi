@@ -2,9 +2,9 @@
 // a server plugin not reloaded yet binds them and gets the current rows mapped back. Remote contracts restarted as new
 // bases when grantable members replaced variants (Chord slice 15): a consumer of a version released before that (a
 // page, a TUI or a worker loaded before the deploy) is refused with `contract_mismatch` and reloads. Since then `Envs`
-// v4 and `Ports` v3 are served through their `accepts` too. The old contracts below are copied verbatim from the
-// releases that bundled them (`Catalog` v2 from 0a730c8a7, v3 from e88525506, v4 from 0a180b049; `Envs` v4 and `Ports`
-// v3 from ba56868b2), so their fingerprints are the ones old bundles send.
+// v4, `Ports` v3 and `SearchFeed` v2 are served through their `accepts` too. The old contracts below are copied verbatim
+// from the releases that bundled them (`Catalog` v2 from 0a730c8a7, v3 from e88525506, v4 from 0a180b049; `Envs` v4 and
+// `Ports` v3 from ba56868b2; `SearchFeed` v2 from 4cc32c040), so their fingerprints are the ones old bundles send.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -26,11 +26,12 @@ import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
 import { Envs, EnvTestSchema, SandboxStatusSchema } from "../../plugins/envs/contract.ts";
 import { GondolinEnvConfigSchema, SshEnvConfigSchema } from "../../plugins/envs/schema.ts";
 import { ForwardSchema, PORTS_OWNER, Ports, QuerySchema, ReplySchema } from "../../plugins/ports/contract.ts";
+import { HistoryHitsSchema, IndexedMessageSchema, SearchFeed } from "../../plugins/search/contract.ts";
 import { SESSIONS_OWNER, type Session, SessionSchema, Sessions } from "../../plugins/sessions/contract.ts";
 import { SessionStatus } from "../../plugins/status/contract.ts";
 import { SessionTree } from "../../plugins/tree/contract.ts";
 import type { Host } from "../../src/runtime/chord.ts";
-import { bound, boundWith, type Fixture, failureOf, holdWith, startFixture, until } from "./helpers.ts";
+import { bound, boundWith, type Fixture, failureOf, holdWith, poll, startFixture, until } from "./helpers.ts";
 
 const Id = obj({ id: str() });
 
@@ -236,6 +237,33 @@ const PortsV3 = remote("p2.ports", {
 	},
 });
 
+/** 4cc32c040's `SearchFeed` (version 2): a cursor per call, no `cursors`. */
+const SearchFeedV2 = remote("p2.search-feed", {
+	version: 2,
+	params: {},
+	hostAddress: serverHost,
+	methods: {
+		cursor: method(union([nul(), obj({ conversation: num() })]), num()),
+		index: method(
+			obj({
+				conversation: opt(num({ default: 1 })),
+				activityAt: opt(num()),
+				messages: arr(IndexedMessageSchema, { maxItems: 1000 }),
+				through: num(),
+			}),
+		),
+		history: method(
+			obj({
+				query: str({ maxLength: 500 }),
+				conversation: num(),
+				before: opt(num()),
+				limit: int({ minimum: 1, maximum: 20 }),
+			}),
+			HistoryHitsSchema,
+		),
+	},
+});
+
 describe("older contract versions against the current server (fake provider)", () => {
 	let fixture: Fixture;
 	let owner: Host;
@@ -368,6 +396,21 @@ describe("older contract versions against the current server (fake provider)", (
 		await ref.remove({ id: forward.id }, BACKGROUND_CONTEXT);
 		await until(ref.forwards, (list) => !list.some((each) => each.id === forward.id));
 		ref.release();
+		current.release();
+	});
+
+	it("binds SearchFeed v2: a worker started before `cursors` asks for one cursor at a time", async () => {
+		const worker = fixture.as({ kind: "worker", session: session.id, generation: 1 });
+		const current = await bound(worker.hold(SearchFeed, {}, BACKGROUND_CONTEXT));
+		let cursors: Record<string, number> = {};
+		await poll(async () => {
+			cursors = await current.cursors(BACKGROUND_CONTEXT);
+			return (cursors["1"] ?? 0) > 0;
+		}, "the main conversation indexed");
+		const v2 = await bound(worker.hold(SearchFeedV2, {}, BACKGROUND_CONTEXT));
+		assert.equal(await v2.cursor({ conversation: 1 }, BACKGROUND_CONTEXT), cursors["1"]);
+		assert.equal(await v2.cursor(null, BACKGROUND_CONTEXT), cursors["1"]);
+		v2.release();
 		current.release();
 	});
 });

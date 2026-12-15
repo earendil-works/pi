@@ -530,7 +530,9 @@ export {
 	callerKeyOf,
 	GroupView,
 	ManagedBy,
+	NO_GROUP,
 	NO_KIND,
+	NO_THING,
 	OpensWith,
 	Party,
 	PersonView,
@@ -542,7 +544,14 @@ export {
 export { covers } from "../../things/declaration.ts";
 export { DefaultApp } from "../../things/default-app.ts";
 // Names sorted and matched by words, one rule on every host.
-export { compareNames, foldName, matches, matchesWords, type Named, wordsOf } from "../../things/fold.ts";
+export {
+	compareNames,
+	foldName,
+	matches,
+	matchesWords,
+	type Named,
+	wordsOf,
+} from "../../things/fold.ts";
 export { Group, GroupMember } from "../../things/group.ts";
 export type { MakeFields } from "../../things/held-make.ts";
 export {
@@ -562,19 +571,29 @@ export {
 } from "../../things/kind.ts";
 export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
 export {
+	AgentPickRow,
+	AgentsThing,
 	AllPeople,
 	ArchivedList,
 	ArchivedRow,
 	ChildPresence,
 	ChildRow,
+	InheritedRole,
+	InviteAgents,
+	InvitePreview,
 	InviteUses,
+	LinkPerson,
 	LinkRow,
 	ManagedRow,
 	ManagedThingsList,
+	PartyInherited,
+	PersonRoleRow,
 	PickerRow,
 	PiGroupRow,
 	PiLinkRow,
 	PiPersonRow,
+	PreviewedThing,
+	PrivateLeaving,
 	QUERY_MAX,
 	RolePlaceRow,
 	RolePlaces,
@@ -591,6 +610,7 @@ export { type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../thin
 export { Me, type MeValue } from "../../things/me.ts";
 // The things layer's texts (its refusals, its words), for its pages and for translations.
 export { messages as thingsMessages } from "../../things/messages.ts";
+export { MovePreview, MoveReport } from "../../things/moves.ts";
 export { Person, PersonGroup } from "../../things/person.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
@@ -634,6 +654,8 @@ export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/worksp
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
 export { checkValue } from "./shared/check-value.ts";
 export { described } from "./shared/described.ts";
+/** A size in bytes as people read it, in the current language ("1.3 MB"). */
+export { formatBytes } from "./shared/format-bytes.ts";
 // Full paths on a machine by its system's rules (POSIX, Windows): taken apart, joined, shortened alike everywhere.
 export {
 	appendedPath,
@@ -765,12 +787,13 @@ export async function until<T>(source: NativeWatchable<T>, done: (value: T) => b
 
 /**
  * Reports `error` of `what` (who failed doing what: "p4 runner: s1: worker"), a failure nobody awaits (a worker that
- * crashed, a start the sessions plugin could not make), in `context`'s work. For now one line on stderr, which reaches
- * `logs/server.log` for a background server (a worker's stderr is the server's); with the telemetry package
- * (ERNDL-715) it records the failure on `context`'s telemetry instead, and call sites stay as they are. It never
- * throws: any value is a valid `error`, a cyclic object or a BigInt included.
+ * crashed, a start the sessions plugin could not make), in `context`'s work; page code, which has no context of its
+ * own outside an action's call, leaves it out. For now one line on stderr, which reaches `logs/server.log` for a
+ * background server (a worker's stderr is the server's); with the telemetry package (ERNDL-715) it records the failure
+ * on `context`'s telemetry instead, and call sites stay as they are. It never throws: any value is a valid `error`, a
+ * cyclic object or a BigInt included.
  */
-export function reportError(what: string, error: unknown, _context: Context): void {
+export function reportError(what: string, error: unknown, _context?: Context): void {
 	console.error(`${new Date().toISOString()} ${what}: ${errorLine(error)}`);
 }
 

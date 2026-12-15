@@ -1,6 +1,4 @@
-// A location as the prompt plugin's server lists take it in params (`AgentsFilesList`, `SkillsList`): a machine, and a
-// folder on it or the machine's home; and a location's key, for the worker's maps of what it keeps per location. Data
-// only: the server, the worker and the page import it.
+// A location as the prompt plugin's server lists take it in params, and its key for the worker's per-location maps.
 
 import { PLACED_PATH_PATTERN, str } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";

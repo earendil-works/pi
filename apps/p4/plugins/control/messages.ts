@@ -1,4 +1,4 @@
-// The control plugin's texts (decision 65): what a refused agent reads, and its tools' cards in a transcript.
+// The control plugin's texts: what a refused agent reads, and its tools' cards in a transcript.
 
 import { controlPlugin } from "./plugin.ts";
 

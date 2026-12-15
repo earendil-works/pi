@@ -1,7 +1,7 @@
 // The notes page's rows (`notes-view.tsx`) in a browser (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), at
 // both widths, light and dark, on a copy of the plugin that counts each row's renders: with many notes loaded, a note
 // the writer adds renders only its row, an edit only that row (moved to the top), a removal only its own row. The same
-// rule on page stand-ins, in milliseconds: `notes-view.test.tsx`; here it holds in the page's production build.
+// rule on page stand-ins, in milliseconds: `notes-view.stand-ins.test.tsx`; here it holds in the page's production build.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

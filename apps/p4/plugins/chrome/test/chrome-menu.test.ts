@@ -2,7 +2,7 @@
 // an app placing the chrome's items itself (`frame: "own"`, the test app's `p4-test-app.own`): the chrome adds none of
 // its own items to the bar at either width, its menu no account; the account the app placed is in the viewport's form,
 // on a desktop the account menu with the person's name (no sheet), on a phone the button opening the account sheet.
-// One scheme, the light one (the account's form at each width on page stand-ins: `chrome-menu.test.tsx`, ERNDL-1768).
+// One scheme, the light one (the account's form at each width on page stand-ins: `chrome-menu.stand-ins.test.tsx`, ERNDL-1768).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -38,7 +38,7 @@ async function ownBarPage(
 	try {
 		await page.open(OWN_BAR);
 		await page.browser.wait(shown("[data-title-bar] [data-own-bar] [data-switcher]"));
-		await page.browser.wait(shown("[data-title-bar] [data-own-trailing] [data-account-menu]"));
+		await page.browser.wait(shown("[data-title-bar] [data-own-account] [data-account-menu]"));
 		assert.equal(
 			await page.browser.evaluate(`document.querySelectorAll("[data-title-bar] [data-account-menu]").length`),
 			1,
@@ -53,11 +53,11 @@ async function ownBarPage(
 }
 
 describe("the chrome's menu and account placed by an app in the title bar", { skip: BROWSER_SKIP }, () => {
-	// One run each, the light scheme's, the entries seen: the rest is `chrome-menu.test.tsx`'s (ERNDL-1768).
+	// One run each, the light scheme's, the entries seen: the rest is `chrome-menu.stand-ins.test.tsx`'s (ERNDL-1768).
 	for (const colorScheme of ["light"] as const) {
 		it(`gives the account as the desktop's menu on a desktop (${colorScheme})`, async () => {
 			await ownBarPage(DESKTOP, colorScheme, async ({ browser }) => {
-				await browser.click("[data-own-trailing] [data-account-menu]");
+				await browser.click("[data-own-account] [data-account-menu]");
 				await browser.wait(shown("[data-account-popup] [data-account-me]"));
 				assert.equal(await browser.evaluate(none("[data-account-sheet]")), true, "no account sheet");
 			});
@@ -65,7 +65,7 @@ describe("the chrome's menu and account placed by an app in the title bar", { sk
 
 		it(`gives the account as the phone's button and sheet on a phone (${colorScheme})`, async () => {
 			await ownBarPage(PHONE, colorScheme, async ({ browser }) => {
-				await browser.click("[data-own-trailing] [data-account-menu]");
+				await browser.click("[data-own-account] [data-account-menu]");
 				await browser.wait(shown("[data-account-sheet] [data-account-me]"));
 			});
 		});

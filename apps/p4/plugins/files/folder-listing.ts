@@ -1,14 +1,9 @@
-// A folder's entries and what a shown path names, on the server: `FolderListing { workspace, machine, path, folders,
-// screen }` lists a private source per folder (`FolderRows { workspace, machine, path, folders }`, shared by every
-// screen of it), attached only while a list reads it: the folder read whole once (`openDirReader`, every batch),
-// sorted (folders first, then by name), and read again after an upload landed in it (`FileChanges`, told by the upload
-// route) or at `refresh`, each new read told as the splices of the rows that changed (`sortedSplices`); a screen shows
-// `FILES_PAGE` of it at first and `more` as many again (Chord's list window: no read per page). How the read stands is
-// the source's `status`: a read that fails is a value there (`ReadFailure`), the rows kept as the last read left them,
-// so a holder shows the failure and its Retry, never an empty folder and never a load that doesn't end.
-// `FileShown { workspace, machine, path }` follows what a shown path names (`fileInfo` of it placed: links resolved),
-// read again when an upload landed on it or at `refresh`, a failure its value too. Both are admitted as `Files` is
-// (the machine rule, live).
+// A folder's entries (`FolderListing`) and what a shown path names (`FileShown`), on the server.
+// One private source per folder (`FolderRows`), shared by every screen of it, attached only while a list reads it: the
+// folder is read whole once, again only after an upload landed in it or at `refresh`, each read told as the splices of
+// the rows that changed; `more` widens Chord's list window, no read per page. A read that fails is a value
+// (`ReadFailure`), the rows kept as the last read left them, so a holder shows the failure and its Retry, never an
+// empty folder and never a load that doesn't end. Both are admitted as `Files` is (the machine rule, live).
 
 import {
 	type Admission,
@@ -44,6 +39,7 @@ import {
 	type ShownEntry,
 } from "./contract.ts";
 import { entryOf, type Listed } from "./files-object.ts";
+import { hiddenName } from "./hidden-names.ts";
 import { failureOf, must, reached, realPathOn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 
@@ -65,9 +61,9 @@ const NO_CHANGE: Static<typeof Changed> = { path: "", folder: "", seq: 0 };
 
 /** A folder's rows as a source and how its read stands (see the file's head): `refresh` reads it again. */
 const FolderRows = filesPlugin.local("folder-rows", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
-	version: 2,
-	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool() },
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`.
+	version: 3,
+	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), hidden: bool() },
 	members: { rows: FolderEntryOrder, status: FolderRead, refresh: method(obj({})) },
 });
 
@@ -101,7 +97,7 @@ export function serveFolderListing(
 			},
 		};
 	});
-	host.serve(FolderRows, ({ workspace, machine, path, folders }, self) => {
+	host.serve(FolderRows, ({ workspace, machine, path, folders, hidden }, self) => {
 		const reach: Reach = {
 			workspace,
 			machine,
@@ -114,7 +110,7 @@ export function serveFolderListing(
 		let reader: FolderReader | undefined;
 		return {
 			rows: self.ordered(async (observer: FollowObserver<FolderEntry[]>, ctx) => {
-				const attached = new FolderReader(reach, path, folders, status, observer, ctx);
+				const attached = new FolderReader(reach, path, { folders, hidden }, status, observer, ctx);
 				const first = await attached.read();
 				const watch = await changed.watch(ctx);
 				watch.start(async (call) => {
@@ -141,8 +137,8 @@ export function serveFolderListing(
 	});
 	host.serve(
 		FolderListing,
-		({ workspace, machine, path, folders }, _principal, _admitted, self) => {
-			const source = self.get(FolderRows, { workspace, machine, path, folders });
+		({ workspace, machine, path, folders, hidden }, _principal, _admitted, self) => {
+			const source = self.get(FolderRows, { workspace, machine, path, folders, hidden });
 			const list = self.list("entries", source.rows, { first: FILES_PAGE });
 			return {
 				entries: list.value,
@@ -203,6 +199,9 @@ async function shown(reach: Reach, path: string, context: Context): Promise<Show
 	}
 }
 
+/** Which entries a folder's rows hold: only its folders (`folders`); hidden ones too (`hidden`, see `hiddenName`). */
+type Shown = { readonly folders: boolean; readonly hidden: boolean };
+
 /** A change of a folder's rows as the source tells it. */
 type Told = Extract<Parameters<FollowObserver<FolderEntry[]>["advance"]>[0], { readonly kind: "value" }>;
 
@@ -214,7 +213,7 @@ type Told = Extract<Parameters<FollowObserver<FolderEntry[]>["advance"]>[0], { r
 class FolderReader {
 	readonly #reach: Reach;
 	readonly #path: string;
-	readonly #folders: boolean;
+	readonly #shown: Shown;
 	readonly #status: Writable<FolderRead>;
 	readonly #observer: FollowObserver<FolderEntry[]>;
 	readonly #context: Context;
@@ -227,14 +226,14 @@ class FolderReader {
 	constructor(
 		reach: Reach,
 		path: string,
-		folders: boolean,
+		shown: Shown,
 		status: Writable<FolderRead>,
 		observer: FollowObserver<FolderEntry[]>,
 		context: Context,
 	) {
 		this.#reach = reach;
 		this.#path = path;
-		this.#folders = folders;
+		this.#shown = shown;
 		this.#status = status;
 		this.#observer = observer;
 		this.#context = context;
@@ -278,7 +277,7 @@ class FolderReader {
 	}
 
 	/**
-	 * The folder's entries now, as rows in their order (only its folders with `folders`); `undefined` when the read
+	 * The folder's entries now, as rows in their order (only those `Shown` lets through); `undefined` when the read
 	 * failed, its failure set as the status.
 	 */
 	async #readRows(): Promise<FolderEntry[] | undefined> {
@@ -291,7 +290,8 @@ class FolderReader {
 			const listed = await readFolder(at, folder, context);
 			const rows: FolderEntry[] = [];
 			for (const entry of listed) {
-				if (this.#folders && entry.kind !== "directory") continue;
+				if (this.#shown.folders && entry.kind !== "directory") continue;
+				if (!this.#shown.hidden && hiddenName(entry.name)) continue;
 				rows.push({ ...entryOf(entry), bucket: entry.kind === "directory" ? 0 : 1 });
 			}
 			return rows.sort((a, b) => FolderEntryOrder.compare(a, b));

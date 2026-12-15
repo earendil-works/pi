@@ -1,12 +1,8 @@
-// A thing's role for a caller (target §11, "A thing from above"; rule (c)): the one place it is computed. A thing living
-// at L, opened through X:
-//   X = L:        roleAt(L) (walked from the thing's own rows)
-//   X below L:    thingNone ? none : roleAt(X) = none ? none : max(min(roleAt(X), Participant), roleAt(L))
-// A row on the thing itself counts on the roleAt(L) side, as the first step of the walk up from L (an invite to one
-// thing isn't capped by where it is opened). A None the thing's own rows decide for the caller (`thingNone`: an own
-// None row on it, or a group's None there with nothing else of theirs deciding) takes them out from every side, as a
-// None row at a place does at and below it; an Admin row from above still passes it (Mario, 2026-12-07). Rows below
-// a thing's place let a party use and change it, never configure it; without presence at X nothing comes through X.
+// A thing's role for a caller (target §11, "A thing from above"; rule (c)): the one place it is computed.
+// A row on the thing counts on its own place's side, so an invite to one thing isn't capped by where it is opened. A
+// None the thing's own rows decide takes the caller out from every side, as a None row at a place does at and below it;
+// an Admin row from above still passes it. Rows below a thing's place let a party use and change it, never configure
+// it; without presence at X nothing comes through X.
 // Pure: the World passes the answers of `roleAt` and the thing's rows of the caller's parties (`thingSideOf`).
 
 import { NO_ROLE, type RoleAnswer, type RoleRowView, type WalkStep } from "./role-at.ts";

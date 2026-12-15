@@ -1,13 +1,6 @@
-// The Terminals pane, a side entry of a session view (`SessionParts`, opening under the transcript): the shown terminal
-// fills it, live (`terminal-view.tsx`), its piece naming it, else the newest running one (a piece naming a terminal no
-// longer listed says so above it). On a desktop the session's
-// terminals are a narrow list on the pane's right edge (`terminal-list.tsx`: New at its top, each row with its status
-// and ×), on a phone a switcher at its top (`terminal-switcher.tsx`); across the pane's foot a status line says where
-// the shown terminal runs and how it is (`terminal-footer.tsx`), with Start again here once it ended. A new terminal opens sized to the pane, in
-// the page's light or dark, and shows (a step); a switch is a step too, so Back returns to the terminal shown before.
-// Kill asks first while a job runs in front of the shell (`ConfirmSheet`, its own history entry); an ended terminal
-// keeps its screen until removed. No terminal: one New (`empty-pane.tsx`). The pane says when the session works nowhere,
-// and shows why the session's terminals or where it works can't be held, or an action's refusal. A screen update renders only the parts
+// The Terminals pane, a side entry of a session view: the shown terminal live, beside the session's terminals. With
+// none, the empty state takes the terminal's place and the list and footer stay, so the pane keeps its layout.
+// Opening and switching are steps, so Back returns to the terminal shown before. A screen update renders only the parts
 // whose answer it changed (`pane-screens.ts`): the pane takes only what stays while screens change (the list, the
 // calls), and its parts are memo components with stable props.
 
@@ -35,7 +28,7 @@ import styles from "./pane.module.css";
 import { PANE_READ, type PaneTerminals, usePaneControls } from "./pane-controls.ts";
 import { PaneScreensProvider } from "./pane-screens.ts";
 import { useSessionWhere } from "./session-location.ts";
-import { TerminalFooter } from "./terminal-footer.tsx";
+import { OpensFooter, TerminalFooter } from "./terminal-footer.tsx";
 import { TerminalList } from "./terminal-list.tsx";
 import { Switcher } from "./terminal-switcher.tsx";
 import { TerminalView } from "./terminal-view.tsx";
@@ -126,19 +119,18 @@ const Pane = memo(function Pane({
 		machines,
 	});
 	const connection = useViewConnection();
-	const listed = shown === undefined ? undefined : { controls, rows, shown };
 	// The terminal a Kill found busy, as the list has it now: the question goes with it.
 	const asked = busy === undefined ? undefined : rows.find((row) => row.terminal === busy.terminal);
 	return (
 		<section className={styles.pane} data-narrow={narrow ? "" : undefined} data-terminals-pane="">
-			{narrow && listed !== undefined ? <Switcher {...listed} /> : null}
+			{narrow && shown !== undefined ? <Switcher controls={controls} rows={rows} shown={shown} /> : null}
 			<div className={styles.work}>
 				<div className={styles.main}>
 					<ErrorLine text={error} />
 					{/* An address (an earlier tool card's link) naming a terminal no longer listed: said, not stood in for. */}
 					<ErrorLine text={route.value !== undefined && named === undefined ? t("noTerminal") : undefined} />
 					{/* Where the session works can't be looked up: no New, and why. */}
-					<ErrorLine failure={where.kind === "failed" ? where.failure : undefined} />
+					<ErrorLine text={where.kind === "failed" ? where.error : undefined} />
 					<div className={styles.body} ref={body}>
 						{shown === undefined ? (
 							<EmptyPane controls={controls} />
@@ -153,9 +145,13 @@ const Pane = memo(function Pane({
 						)}
 					</div>
 				</div>
-				{!narrow && listed !== undefined ? <TerminalList {...listed} /> : null}
+				{narrow ? null : <TerminalList controls={controls} rows={rows} shown={shown} />}
 			</div>
-			{shown === undefined ? null : <TerminalFooter connection={connection} controls={controls} row={shown} />}
+			{shown === undefined ? (
+				<OpensFooter controls={controls} />
+			) : (
+				<TerminalFooter connection={connection} controls={controls} row={shown} />
+			)}
 			{busy === undefined || asked === undefined ? null : (
 				<ConfirmSheet
 					act={t("killAct")}

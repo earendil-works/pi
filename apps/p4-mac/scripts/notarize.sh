@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Notarizes with Apple's notary service and staples the ticket (ERNDL-1089), as Apple's "Customizing the notarization
 # workflow" does it, in two commands so the API key is gone before anything parses what was notarized:
 #

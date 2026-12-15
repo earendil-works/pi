@@ -1,11 +1,14 @@
 // The pane layout's tree (`tree.ts`) as plain functions: opening beside an anchor (a new right split when no other
 // group exists), moving within and between groups before an anchor tab (last where the anchor left), splitting at each
-// edge (merging into a split of the same direction), closing with the neighbour activated and empty groups collapsed,
+// edge (merging into a split of the same direction), closing with the neighbour activated and empty groups collapsed
+// (a closed group's share to its neighbour before it, else after it),
 // resizing by a group on each side of a split, clamped to the smallest share (or what a side has, where a split of many
 // children leaves the pair less: no share reaches 0, a tiny share beside a large one included, the tree still reads
 // back), keeping only known panes, reading a tree from untrusted JSON, and each edit (`applyPaneEdit`) applied by id
 // to the host's whole tree: hidden panes kept, a tree changed since the edit was made still taking it, an edit that no
-// longer fits leaving the tree itself.
+// longer fits leaving the tree itself (a kept pending tab among them); and a group's pending tab (opened in a group,
+// the next one taking its place, kept, gone with its close, carried by a move into a group without one, marked once a
+// host placed it, read back from JSON, a tree stored before pending tabs with none).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,10 +18,13 @@ import {
 	closePanes,
 	groupOf,
 	groupsOf,
+	keepPane,
 	keepPanes,
 	MIN_SHARE,
+	markPending,
 	movePane,
 	openPane,
+	openPending,
 	type PaneEdit,
 	type PaneGroupId,
 	type PaneId,
@@ -47,8 +53,8 @@ const TWO: PaneNode = {
 	kind: "split",
 	direction: "row",
 	children: [
-		{ kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT },
-		{ kind: "group", paneGroup: G2, tabs: [NOTES, CANVAS], active: CANVAS },
+		{ kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT, pending: null },
+		{ kind: "group", paneGroup: G2, tabs: [NOTES, CANVAS], active: CANVAS, pending: null },
 	],
 	sizes: [0.5, 0.5],
 };
@@ -62,8 +68,8 @@ describe("opening", () => {
 			kind: "split",
 			direction: "row",
 			children: [
-				{ kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT },
-				{ kind: "group", paneGroup: added, tabs: [NOTES], active: NOTES },
+				{ kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT, pending: null },
+				{ kind: "group", paneGroup: added, tabs: [NOTES], active: NOTES, pending: null },
 			],
 			sizes: [0.5, 0.5],
 		});
@@ -76,6 +82,7 @@ describe("opening", () => {
 			paneGroup: G2,
 			tabs: [NOTES, CANVAS, FILES],
 			active: FILES,
+			pending: null,
 		});
 		assert.equal(groupOf(openPane(TWO, NOTES, TRANSCRIPT), NOTES)?.active, NOTES);
 		assert.deepEqual(panesOf(openPane(TWO, NOTES, TRANSCRIPT)), panesOf(TWO));
@@ -103,6 +110,7 @@ describe("moving", () => {
 			paneGroup: G1,
 			tabs: [TRANSCRIPT, NOTES],
 			active: NOTES,
+			pending: null,
 		});
 		assert.equal(groupOf(tree, CANVAS)?.active, CANVAS);
 		const collapsed = movePane(tree, CANVAS, G1, TRANSCRIPT);
@@ -111,6 +119,7 @@ describe("moving", () => {
 			paneGroup: G1,
 			tabs: [CANVAS, TRANSCRIPT, NOTES],
 			active: CANVAS,
+			pending: null,
 		});
 	});
 });
@@ -155,8 +164,8 @@ describe("splitting", () => {
 			kind: "split",
 			direction: "column",
 			children: [
-				{ kind: "group", paneGroup: G2, tabs: [NOTES, CANVAS], active: CANVAS },
-				{ kind: "group", paneGroup: added, tabs: [TRANSCRIPT], active: TRANSCRIPT },
+				{ kind: "group", paneGroup: G2, tabs: [NOTES, CANVAS], active: CANVAS, pending: null },
+				{ kind: "group", paneGroup: added, tabs: [TRANSCRIPT], active: TRANSCRIPT, pending: null },
 			],
 			sizes: [0.5, 0.5],
 		});
@@ -172,7 +181,16 @@ describe("closing", () => {
 
 	it("collapses an empty group and the split it leaves with one child", () => {
 		const tree = closePane(closePane(TWO, NOTES), CANVAS);
-		assert.deepEqual(tree, { kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT });
+		assert.deepEqual(tree, { kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT, pending: null });
+	});
+
+	it("gives a closed group's share to its neighbour before it, else after it, the others keeping theirs", () => {
+		const middle = closePane(THREE, B);
+		assert.deepEqual(middle.kind === "split" ? middle.sizes : [], [0.5, 0.5], "b's quarter to a");
+		const first = closePane(THREE, A);
+		assert.deepEqual(first.kind === "split" ? first.sizes : [], [0.5, 0.5], "a's quarter to b");
+		const last = closePanes(THREE, [C, D], undefined).tree;
+		assert.deepEqual(last.kind === "split" ? last.sizes : [], [0.25, 0.75], "c's half to b");
 	});
 
 	it("keeps one empty group when the last pane closes, under a fresh id", () => {
@@ -281,9 +299,9 @@ const THREE: PaneNode = {
 	kind: "split",
 	direction: "row",
 	children: [
-		{ kind: "group", paneGroup: G1, tabs: [A], active: A },
-		{ kind: "group", paneGroup: G2, tabs: [B], active: B },
-		{ kind: "group", paneGroup: G3, tabs: [C, D], active: C },
+		{ kind: "group", paneGroup: G1, tabs: [A], active: A, pending: null },
+		{ kind: "group", paneGroup: G2, tabs: [B], active: B, pending: null },
+		{ kind: "group", paneGroup: G3, tabs: [C, D], active: C, pending: null },
 	],
 	sizes: [0.25, 0.25, 0.5],
 };
@@ -306,7 +324,7 @@ describe("applyPaneEdit", () => {
 	// Page audit round 2 (files-layout): the drop's index counted drawn tabs against the stored group, which held a
 	// hidden tab before them, so the pane landed one place off.
 	it("drops before the drawn tab it names, a hidden tab before it in the group", () => {
-		const group: PaneNode = { kind: "group", paneGroup: G1, tabs: [B, C, D, A], active: C };
+		const group: PaneNode = { kind: "group", paneGroup: G1, tabs: [B, C, D, A], active: C, pending: null };
 		// The view hides b: drawn c, d, a; the drop lands between c and d.
 		const moved = applyPaneEdit(group, { kind: "move", pane: A, paneGroup: G1, before: D });
 		assert.deepEqual(moved.kind === "group" ? moved.tabs : [], [B, C, A, D]);
@@ -369,6 +387,7 @@ describe("keeping and reading", () => {
 				paneGroup: G1,
 				tabs: [TRANSCRIPT],
 				active: TRANSCRIPT,
+				pending: null,
 			},
 		);
 		assert.equal(
@@ -397,8 +416,8 @@ describe("closePanes", () => {
 		direction: "row",
 		sizes: [0.5, 0.5],
 		children: [
-			{ kind: "group", paneGroup: G1, tabs: [A, B, C], active: B },
-			{ kind: "group", paneGroup: G2, tabs: [D], active: D },
+			{ kind: "group", paneGroup: G1, tabs: [A, B, C], active: B, pending: null },
+			{ kind: "group", paneGroup: G2, tabs: [D], active: D, pending: null },
 		],
 	};
 
@@ -415,12 +434,12 @@ describe("closePanes", () => {
 
 	// Page audit round 2 (files-layout P12): a band of N tabs closed together was N passes over the tree.
 	it("closes many in one pass: the group shows its nearest tab left, the right one first; emptied groups go", () => {
-		const wide: PaneNode = { kind: "group", paneGroup: G1, tabs: [A, B, C, D], active: B };
+		const wide: PaneNode = { kind: "group", paneGroup: G1, tabs: [A, B, C, D], active: B, pending: null };
 		assert.deepEqual(closePanes(wide, [B, C], undefined).tree, { ...wide, tabs: [A, D], active: D });
 		assert.deepEqual(closePanes(wide, [B, C, D], undefined).tree, { ...wide, tabs: [A], active: A });
 		assert.deepEqual(closePanes(tree, [D], undefined).tree, tree.children[0]);
 		const many = Array.from({ length: 2000 }, (_, at) => `p${at}` as PaneId);
-		const band: PaneNode = { kind: "group", paneGroup: G1, tabs: many, active: many[0]! };
+		const band: PaneNode = { kind: "group", paneGroup: G1, tabs: many, active: many[0]!, pending: null };
 		assert.deepEqual(closePanes(band, many.slice(0, 1999), undefined).tree, {
 			...band,
 			tabs: [many[1999]],
@@ -437,5 +456,77 @@ describe("splitRange", () => {
 		assert.deepEqual([small.min, small.max, small.fixed], [0.05, 0.05, true]);
 		const uneven = splitRange(0.05, 0.4);
 		assert.deepEqual([uneven.min, Math.round(uneven.max * 100)], [0.05, 40]);
+	});
+});
+
+describe("a group's pending tab", () => {
+	it("opens as a group's last tab, pending and active; the next takes its place, the one before closed", () => {
+		const one = openPending(TWO, A, G2);
+		assert.equal(one.replaced, null);
+		assert.deepEqual(groupOf(one.tree, A), {
+			kind: "group",
+			paneGroup: G2,
+			tabs: [NOTES, CANVAS, A],
+			active: A,
+			pending: A,
+		});
+		const two = openPending(one.tree, B, G2);
+		assert.equal(two.replaced, A);
+		assert.deepEqual(groupOf(two.tree, B)?.tabs, [NOTES, CANVAS, B], "in its place");
+		assert.equal(groupOf(two.tree, B)?.pending, B);
+	});
+
+	it("leaves a pane open already as it was but active, and an unknown group alone", () => {
+		const one = openPending(TWO, A, G2).tree;
+		const again = openPending(one, NOTES, G2);
+		assert.equal(again.replaced, null);
+		assert.equal(groupOf(again.tree, NOTES)?.active, NOTES);
+		assert.equal(groupOf(again.tree, NOTES)?.pending, A, "the pending one stays");
+		assert.equal(openPending(TWO, A, G3).tree, TWO);
+	});
+
+	it("is kept, and goes with its close", () => {
+		const one = openPending(TWO, A, G2).tree;
+		assert.equal(groupOf(keepPane(one, A), A)?.pending, null);
+		assert.equal(keepPane(one, NOTES), one, "nothing to keep: the same tree");
+		assert.equal(
+			groupOf(applyPaneEdit(one, { kind: "keep", pane: A }), A)?.pending,
+			null,
+			"the person's keep, an edit",
+		);
+		assert.equal(applyPaneEdit(one, { kind: "keep", pane: NOTES }), one);
+		assert.equal(groupOf(closePane(one, A), NOTES)?.pending, null);
+		assert.equal(groupOf(keepPanes(one, (each) => each !== A)!, NOTES)?.pending, null);
+	});
+
+	it("stays pending moved or split off into a group without one", () => {
+		const one = openPending(TWO, A, G2).tree;
+		assert.equal(groupOf(movePane(one, A, G1, TRANSCRIPT), A)?.pending, A, "moved");
+		assert.equal(groupOf(splitPane(one, A, G2, "bottom"), A)?.pending, A, "split off");
+		const both = openPending(one, B, G1).tree;
+		assert.equal(groupOf(movePane(both, A, G1, null), A)?.pending, B, "a group with its own keeps it");
+	});
+
+	it("is marked once a host placed it, the group's pending one before closed", () => {
+		const placed = openPane(openPending(TWO, A, G2).tree, B, TRANSCRIPT);
+		const marked = markPending(placed, B);
+		assert.equal(marked.replaced, A);
+		assert.equal(groupOf(marked.tree, B)?.pending, B);
+		assert.equal(groupOf(marked.tree, A), undefined, "the one before closed");
+	});
+
+	it("reads back from JSON, a tree stored before pending tabs with none", () => {
+		const one = openPending(TWO, A, G2).tree;
+		assert.deepEqual(parsePaneTree(JSON.parse(JSON.stringify(one))), one);
+		assert.equal(
+			groupOf(parsePaneTree({ kind: "group", paneGroup: "g1", tabs: ["a"], active: "a" })!, A)?.pending,
+			null,
+		);
+		assert.equal(
+			groupOf(parsePaneTree({ kind: "group", paneGroup: "g1", tabs: ["a"], active: "a", pending: "z" })!, A)
+				?.pending,
+			null,
+			"a pending tab the group lacks",
+		);
 	});
 });

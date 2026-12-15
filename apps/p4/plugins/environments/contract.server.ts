@@ -1,18 +1,10 @@
-// The environments plugin's contract for server code (`@earendil-works/p4/v1/server/environments`). The machine rule
-// (target §14), for server code of any plugin: the one place that says who may use a machine. A person needs Use on it,
-// an agent Work, the server (trusted code) always may. The caller's answer on the machine comes from the things layer
-// (`givesTo`, `Things.answerOf`), which lists every tick the given ones give (things-decisions 193), so a person let in
-// only by a kind's own tick (an SSH host's Edit) sees the machine but may not use it (`machineAnswer` reads that answer
-// as the rule does: none for a thing that is no machine). A session's start location and `requires`, a move, the
-// machine picker (`Machines`) and later Files and Terminals ask it. And a machine's connection on the server (target
-// §7, §19): each machine kind's server facet contributes its connector to `MachineHosts` (keyed by kind, `hosts.ts`);
-// the keeper (`keeper.ts`) keeps one connection per machine, made through its kind's connector, shared by every caller
-// and closed only by the keeper: on `machineGone` (every machine kind's `deleted` calls it), on `reconnectMachine` (a
-// kind's data changed: an SSH host's new address), when its kind's connector changes, and at the keeper's end. Server
-// code reaches a machine's host through the keeper's registry (`MachineConnections`, `reachMachine`), and a machine
-// kind's `status` is the keeper's (`machineStatus`); a machine's home folder (`MachineHost.home`) through it too, or
-// through `machineHome` from code that has only a `ctx`. A connection never enters the machine interface: a remote
-// reference carries data, not handles.
+// The environments plugin's contract for server code (`@earendil-works/p4/v1/server/environments`, target §7, §14).
+// The machine rule is the one place that says who may use a machine: a person needs Use, an agent Work, the server
+// (trusted code) always may. The caller's answer lists every tick the given ones give, so a person let in only by a
+// kind's own tick (an SSH host's Edit) sees the machine but may not use it.
+//
+// The keeper keeps one connection per machine, shared by every caller and closed only by the keeper. A connection never
+// enters the machine interface: a remote reference carries data, not handles.
 
 import {
 	type Caller,
@@ -177,7 +169,7 @@ export type MachineConnector = {
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
-	// 2: a connector's host has `home`.
+	// A connector's host has `home`.
 	{ version: 2 },
 );
 
@@ -196,7 +188,7 @@ export type MachineKeep = {
 
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
-	// 2: a reached host has `home`.
+	// A reached host has `home`.
 	version: 2,
 });
 
@@ -246,10 +238,10 @@ export async function machineHome(
 }
 
 /**
- * `location` as typed (the harness's `LocationInput`) placed on its machine as the server reaches it in `workspace`: its folder the
- * machine's spelling (`placedFolder` on that machine), the one `Location` a writer stores; refused in words when the
- * machine isn't there or can't be reached, when the folder is missing, or when it is no folder. For server code that
- * has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`.
+ * `location` as typed (the harness's `LocationInput`) placed on its machine as the server reaches it in `workspace`:
+ * its folder the machine's spelling (`placedFolder` on that machine), the one `Location` a writer stores; refused in
+ * words when the machine isn't there or can't be reached, when the folder is missing, or when it is no folder. For
+ * server code that has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`.
  */
 export async function placedLocation(
 	workspace: WorkspaceId,

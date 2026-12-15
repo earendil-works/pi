@@ -1,10 +1,7 @@
-// The transcript's text reveal (Max's Text reveal spec, through Elanor's `TextReveal`): text that arrives while the
-// reader watches, an answer or the thought below a run's line, is written in letter by letter at the spec's pace, each
-// letter fading in; text that was there before (the conversation opened, the page back) shows at once. One `Reveals`
-// per shown conversation keeps each text's handle by its key (an answer's `answerKey`, a thought's `thoughtId`), so a
-// row drawn again (scrolled back into view, the streaming answer committed) goes on where its reveal was, and says
-// whether a text on screen is still being written: the turn is not over for the reader until its last letter shows
-// (the list holds its end). `WrittenIn` (`written-in.tsx`) writes a text in with its reveal.
+// The transcript's text reveal (Max's Text reveal spec, Elanor's `TextReveal`): text arriving while the reader watches
+// is written in letter by letter; text there before shows at once. One `Reveals` per shown conversation keeps each
+// text's handle by its key, so a row drawn again (scrolled back, the streaming answer committed) goes on where its
+// reveal was. The turn is not over for the reader until its last letter shows (the list holds its end).
 
 import { TextReveal, type TextRevealFrom, type TextRevealHandle } from "@earendil-works/elanor-react";
 import type { LiveSlices } from "./live-store.ts";

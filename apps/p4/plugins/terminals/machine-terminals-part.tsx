@@ -1,12 +1,5 @@
-// A machine's terminals in its Settings (the part every machine kind's Settings part ends with, `MachineSettingsParts`):
-// this Pi's kept terminals on the machine as `MachineTerminals { workspace, machine }` lists them, in two groups. In
-// sessions: each with its session (opening it while it is a workspace the reader sees). Not in a session: terminals that outlived
-// their session (archived or removed while the machine was away, or their row lost), found here so none runs unseen.
-// Each row: its number and name, then where it opened and since when, or how it ended; Kill unless read only, asking
-// first (the question names the row as the list has it now, and goes once the row does). Nothing for a person the
-// object doesn't admit (no Use on the machine), or while it loads; a failed hold (a failed read of the machine) says
-// why. The machine's home (for the folders' words) is held once for all rows; the sessions' names, as the reader may see
-// them, through `useTargetNames`.
+// A machine's terminals in its Settings: this Pi's kept terminals on the machine, in sessions or not.
+// Terminals that outlived their session are found here, so none runs unseen.
 
 import { Button, Link } from "@earendil-works/elanor-react";
 import { type FolderPath, formatTime, type SessionId } from "@earendil-works/p4/v1";

@@ -1,9 +1,6 @@
-// A name as a title, renamed in place (the one rule of every rename): plain text in a heading (`inline`: in the type
-// of a host's header it sits in); with `onRename`, pressing it makes it a text field in the title's own type; Enter or
-// leaving it saves a changed name (trimmed; a blank or unchanged one saves nothing), Escape cancels; a refusal shows
-// under it with the text kept. A thing's and a place's face and their host's header (`ThingTitle`, `WorkspaceTitle`)
-// and the person and group pages draw it. A thing's title keeps the text being typed in its `Name`'s state, which its
-// Settings face's Rename row starts the edit through (`title-scope.ts`); any other title in its own.
+// A name as a title, renamed in place (the one rule of every rename).
+// A thing's title keeps the text being typed in its `Name`'s state, which its Settings face's Rename row starts the
+// edit through (`title-scope.ts`); any other title in its own.
 
 import { Heading, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";

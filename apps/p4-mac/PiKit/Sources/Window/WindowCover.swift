@@ -1,5 +1,7 @@
-// The cover over the page while it is not on screen (PiWindow.swift): the page's background colour, the window's
-// state and what the person can do about it.
+// The cover over the page while it is not on screen (PiPage.swift): the page's background colour, the window's state
+// and what the person can do about it. While the window waits for its Pi, the cover says why: for the default Pi, which
+// the app starts, where its start is; for another Pi, what the directory of Pis says of it (the app starts no named Pi,
+// it shows the command that does).
 
 import AppKit
 import SwiftUI
@@ -12,7 +14,9 @@ import SwiftUI
 /// words proposed there). While the window waits for the Pi, it says where the app's start of it is (ERNDL-1198,
 /// decision 4, owner 2026-12-09; the words proposals until ERNDL-1213): the app's move to Applications, the runtime's
 /// copy, the start, and a failed start with its reason, Try Again and Show Log; a Pi that does not answer after a start
-/// or with none under way gets Start Pi; a build that carries no runtime says how to start one.
+/// or with none under way gets Start Pi; a build that carries no runtime says how to start one. A Pi the app does not
+/// start says what the directory says of its state (`NamedPiLine`), with the command that starts it and Copy while it
+/// is stopped, and Reload, which asks it at once, while it does not answer.
 struct Cover: View {
 	let state: WindowState
 	/// Whether the app is moving itself to Applications.
@@ -25,6 +29,10 @@ struct Cover: View {
 	let showAnyway: () -> Void
 	/// Starts the Pi: the cover's Start Pi and Try Again.
 	let start: () -> Void
+	/// Asks the Pi at once while the window waits for it: the cover's Reload of a Pi that does not answer.
+	let askAgain: () -> Void
+	/// What the cover says of a Pi the app does not start, if anything.
+	var named: NamedPiLine?
 
 	var body: some View {
 		ZStack {
@@ -41,6 +49,8 @@ struct Cover: View {
 						Text("Moving Pi to Applications…", bundle: .module)
 					} else if let local {
 						LocalPiLine(state: local, start: start)
+					} else if let named {
+						NamedLine(line: named, reload: askAgain)
 					}
 				}
 				if let trouble = state.trouble {
@@ -114,6 +124,75 @@ private struct LocalPiLine: View {
 		NSWorkspace.shared.open(
 			[log], withApplicationAt: URL(filePath: "/System/Applications/Utilities/Console.app"),
 			configuration: NSWorkspace.OpenConfiguration())
+	}
+}
+
+/// What the cover says of a Pi the app does not start while the window waits for it, from what the directory of Pis
+/// says of it (the words proposals until ERNDL-1213).
+enum NamedPiLine: Equatable {
+	/// "Starting dev…"
+	case starting(name: String)
+	/// "dev isn't running.", with the command that starts it and Copy, if p4 takes its name.
+	case stopped(name: String, command: String?)
+	/// "dev isn't answering."
+	case notAnswering(name: String)
+	/// "dev isn't on this Mac any more.": its source answered without it.
+	case gone(name: String)
+
+	/// What the line says.
+	var words: String {
+		switch self {
+		case .starting(let name): String(localized: "Starting \(name)…", bundle: .module)
+		case .stopped(let name, _): String(localized: "\(name) isn't running.", bundle: .module)
+		case .notAnswering(let name): String(localized: "\(name) isn't answering.", bundle: .module)
+		case .gone(let name): String(localized: "\(name) isn't on this Mac any more.", bundle: .module)
+		}
+	}
+
+	/// The cover's Copy: puts `command` on `pasteboard` (the general one, the person's clipboard), alone.
+	static func copy(_ command: String, to pasteboard: NSPasteboard) {
+		pasteboard.clearContents()
+		pasteboard.setString(command, forType: .string)
+	}
+
+	/// The line for the Pi `id` names in `directory`; none while its state says nothing (running, unknown), or while
+	/// no source answered without it (none answered yet, or the last answers failed).
+	@MainActor init?(_ id: Pi.ID, in directory: PiDirectory) {
+		guard let pi = directory.pi(id) else {
+			let answered = directory.sources.contains { if case .loaded = $0.listing { true } else { false } }
+			guard answered else { return nil }
+			self = .gone(name: id.name)
+			return
+		}
+		switch pi.state {
+		case .starting: self = .starting(name: pi.name)
+		case .stopped: self = .stopped(name: pi.name, command: id.command)
+		case .notAnswering: self = .notAnswering(name: pi.name)
+		case .running, .unknown: return nil
+		}
+	}
+}
+
+/// The cover's line about a Pi the app does not start.
+private struct NamedLine: View {
+	let line: NamedPiLine
+	/// The Reload of a Pi that does not answer: the window asks it at once.
+	let reload: () -> Void
+
+	var body: some View {
+		if case .starting = line { ProgressView().controlSize(.small) }
+		Text(line.words)
+		if case .stopped(_, let command?) = line {
+			HStack {
+				Text(verbatim: command)
+					.font(.body.monospaced())
+					.textSelection(.enabled)
+				Button(String(localized: "Copy", bundle: .module)) { NamedPiLine.copy(command, to: .general) }
+			}
+		}
+		if case .notAnswering = line {
+			Button(String(localized: "Reload", bundle: .module), action: reload)
+		}
 	}
 }
 

@@ -1,10 +1,6 @@
-// Choosing the version a holder through an interface binds (target §7, "Holding through the interface", step 4), the
-// same on every host: among the versions a holder may bind (the server's: what it binds; the page's: what both it and
-// the server know), the newest whose implemented interface identity is the requested one, the installed owner not
-// declaring that version otherwise; else a `PluginError` naming the party to update (`UNINSTALLED`,
-// `INTERFACE_MISMATCH`, `INTERFACE_VERSION`). Pure: the server's `thingAs` calls it on what it binds, the page's
-// `useThingAs` through `pageBinding`, on what the server advertises (`ThingKindsView`) and this page's version chain
-// of the kind, which adds `NOT_ON_THIS_HOST` (the page lacks the kind's page facet, or has another build of it).
+// Choosing the version a holder through an interface binds (target §7, "Holding through the interface", step 4).
+// Pure and the same on every host: the server's `thingAs` calls it on what it binds, a page's holder (`pageBinding`) on
+// what the server advertises and this page's version chain of the kind.
 
 import {
 	type JsonValue,

@@ -1,11 +1,12 @@
 // The mutation check's rules for moving a workspace (ERNDL-1343; testing.md rule 12), each undone: the move's check
 // and its group uses, the sweep by parent, the pre-move report's rules, a move's reach in the World, the page's
-// destination rule, dialog, drop, drag, paged lists and follow. Spread into the things plugin's `mutations.ts`; the browser ones run with `P4_BROWSER_TESTS=1`.
+// destination rule, dialog (on page stand-ins), paged lists and follow. Spread into the things plugin's `mutations.ts`;
+// the browser ones run with `P4_BROWSER_TESTS=1`.
 
 import type { Mutation } from "../mutate.ts";
 
 const MOVE = "test/things/move-workspace.test.ts";
-const DIALOG = "plugins/things/test/move-dialog.test.ts";
+const DIALOG = "plugins/things/test/move-dialog.stand-ins.test.tsx";
 
 /** Moving a workspace's rules, each undone (see the file's head). */
 export const MOVES: readonly Mutation[] = [
@@ -115,52 +116,20 @@ export const MOVES: readonly Mutation[] = [
 		tests: ["test/things/world-views.test.ts"],
 	},
 	{
-		rule: "ERNDL-1343: a drag drops where it is released, hit-tested then",
-		file: "src/things/move-drag.ts",
-		find: "if (moving) at = targetAt(next.clientX, next.clientY);",
-		replace: "",
-		tests: ["plugins/things/test/move-drag.test.ts"],
-		fails: "released over B: dropped there",
-	},
-	{
-		rule: "a workspace of a kind no plugin registers is offered no destination (dialog and drag)",
+		rule: "a destination holding no workspaces (its row's leaf) takes none (page audit)",
 		file: "src/things/move-read.ts",
-		find: "kinds[moved.kind] !== undefined &&",
+		find: "\t\t!destination.leaf &&\n",
 		replace: "",
 		tests: ["test/things/move-read.test.ts"],
-		fails: "a workspace of an unregistered kind goes nowhere",
+		fails: "a leaf holds no workspaces",
 	},
 	{
-		rule: "ERNDL-1343: a destination is never where the workspace is now (dialog and drag)",
+		rule: "ERNDL-1343: a destination is never where the workspace is now",
 		file: "src/things/move-read.ts",
 		find: "destination.workspace !== moved.parent &&",
 		replace: "",
-		tests: [DIALOG, "plugins/things/test/move-drag.test.ts"],
-		fails: "its parent's Move here is disabled",
-	},
-	{
-		rule: "ERNDL-1343: the dialog opens on the destination given, at its level",
-		file: "plugins/things/move-dialog.tsx",
-		find: "useState<WorkspaceId | undefined>(start ?? parent);",
-		replace: "useState<WorkspaceId | undefined>(parent);",
 		tests: [DIALOG],
-		fails: "opened on the destination's level, chosen",
-	},
-	{
-		rule: "ERNDL-1343: a drop that takes something opens the dialog",
-		file: "src/things/move-drop.ts",
-		find: "if (!takesNothing(read.report) || read.offers.some((offer) => offer.byDefault)) {",
-		replace: "if (read.offers.some((offer) => offer.byDefault)) {",
-		tests: ["plugins/things/test/move-drop.test.ts"],
-		fails: "a drop that takes something: the dialog, no move at once",
-	},
-	{
-		rule: "ERNDL-1343: a drop with an option on by default opens the dialog",
-		file: "src/things/move-drop.ts",
-		find: "if (!takesNothing(read.report) || read.offers.some((offer) => offer.byDefault)) {",
-		replace: "if (!takesNothing(read.report)) {",
-		tests: ["plugins/things/test/move-drop.test.ts"],
-		fails: "an option on by default: the dialog, no move at once",
+		fails: "its parent's Move here is disabled",
 	},
 	{
 		rule: "ERNDL-1343: a paged window told empty while more follow asks its next page itself",
@@ -173,7 +142,7 @@ export const MOVES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: a page that showed a target follows its live path when it moved",
 		file: "src/things/page-view.ts",
-		find: 'const follows = route.kind === "target" && rows.kind === "ready" && !real && wasShownAt(route.target, route.path);',
+		find: 'const follows = route.kind === "target" && located.kind === "ready" && !real && wasShownAt(route.target, route.path);',
 		replace: "const follows = false && wasShownAt(route.target, route.path);",
 		tests: ["plugins/things/test/page-follow.test.ts"],
 	},

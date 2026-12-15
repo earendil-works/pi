@@ -1,7 +1,5 @@
-// The steps of edit and write opened in the steps view (their cards' `Detail`), each as `CodeBlock`s with words of their
-// own: an edit's Changes (once done, Durable's diff of the file: line numbers, context; while it runs or once it failed,
-// the replacements it asked for), a write's Content in the file's language; a failure's error below them. Never the
-// tool's sentence of success ("Successfully replaced 1 block(s)"): the changes say it.
+// The steps of edit and write opened in the steps view (their cards' `Detail`): an edit's Changes, a write's Content.
+// Never the tool's sentence of success ("Successfully replaced 1 block(s)"): the changes say it.
 
 import { useMessages } from "@earendil-works/p4/v1/web";
 import type { ToolCall } from "@earendil-works/p4/v1/web/transcript";

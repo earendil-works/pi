@@ -1,13 +1,13 @@
 // The owners' All people (`all-people.ts`, `AllPeople`; target §10, §14): every person in the Pi, an owner among them,
-// with each role row naming them at a live place (a workspace, or a thing at the workspace it lives in, None rows
-// too) and their groups once each; whole and live (a person made, renamed, given or taken a role or a membership
-// anywhere, removed); owners only. Its acts: `removePerson` takes in one commit every role row, membership, mark and
-// invite link of the person with them (the rows they set for others, the things they made and whom they brought in
-// stay) and runs the plugins' steps for them after it (their sign-ins end); the store refuses a caller who is no owner,
-// and any owner as the person (the caller included), at the write's turn. `setOwner` gives a person the owner flag with
-// their Admin row at Pi in one commit, or takes both (their other rows stay); one already so writes nothing; it refuses
-// a caller who is no owner and taking the flag from the machine's owner (the last owner too), at the write's turn; the
-// machine's owner's row says so (`machineOwner`).
+// with a summary of the role rows naming them at a live place (a workspace, or a thing at the workspace it lives in,
+// None rows too: the first by place, how many), their every row held alone (`PersonRoles`); whole and live (a person
+// made, renamed, given or taken a role anywhere, removed); owners only. Its acts: `removePerson` takes in one commit
+// every role row, membership, mark and invite link of the person with them (the rows they set for others, the things
+// they made and whom they brought in stay) and runs the plugins' steps for them after it (their sign-ins end); the
+// store refuses a caller who is no owner, and any owner as the person (the caller included), at the write's turn.
+// `setOwner` gives a person the owner flag with their Admin row at Pi in one commit, or takes both (their other rows
+// stay); one already so writes nothing; it refuses a caller who is no owner and taking the flag from the machine's
+// owner (the last owner too), at the write's turn; the machine's owner's row says so (`machineOwner`).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -26,6 +26,7 @@ import {
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
+import { PersonRoles } from "../../src/things/lists.ts";
 import { RoleWrites } from "../../src/things/role-rows.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
@@ -91,7 +92,7 @@ const rowOf = (ref: Reference<typeof AllPeople>, person: PersonId): PiPersonRow 
 const callerOf = (who: Extract<P4Principal, { kind: "person" }>) => ({ kind: "person", person: who.person }) as const;
 
 describe("every person in the Pi", () => {
-	it("lists each person with their roles by live place and their groups once each; an owner among them", async () => {
+	it("lists each person with a summary of their roles by live place, their rows held alone; an owner among them", async () => {
 		const family = await plain("Family");
 		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: family, input: {}, by: BY }, context);
 		const gone = await plain("Gone");
@@ -104,26 +105,35 @@ describe("every person in the Pi", () => {
 		const away = await store.make({ kind: Board.name, name: "Away", workspace: gone, input: {}, by: BY }, context);
 		await store.setRole({ workspace: gone, thing: away, party, role: "editor", source: BY, by: BY }, context);
 		await store.setArchived({ parent: pi, workspace: gone, archived: true }, context);
-		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
-		await store.addToGroup({ group: kids, person: leo.person, source: BY }, context);
-		await store.addToGroup({ group: kids, person: leo.person, source: { kind: "manual" } }, context);
 		await holding(owner, async (ref) => {
 			const row = rowOf(ref, leo.person)!;
 			assert.equal(row.owner, false);
 			assert.deepEqual(
-				row.roles
-					.map(({ workspace, place, thing, role }) => [workspace, place, thing?.name ?? null, role])
-					.sort((a, b) => String(a).localeCompare(String(b))),
-				[
-					[family, "Family", null, "editor"],
-					[family, "Family", "Plan", "viewer"],
-					[pi, "Root", null, "none"],
-				].sort((a, b) => String(a).localeCompare(String(b))),
-				"an archived place's rows are left out, a thing's there too",
+				[row.roleCount, row.firstRole?.place, row.firstRole?.thing, row.firstRole?.role],
+				[3, "Family", null, "editor"],
+				"an archived place's rows are left out, a thing's there too; the first by place, the place's own row first",
 			);
-			assert.deepEqual(row.groups, [{ group: kids, name: "Kids", managedBy: { kind: "people" } }]);
 			assert.equal(rowOf(ref, owner.person)?.owner, true);
 		});
+		await w.host.root(
+			async (ctx) => {
+				const roles = await ctx.get(PersonRoles, { person: leo.person });
+				const rows = await until(roles.roles, (list) => list !== undefined, within("Leo's roles", ctx));
+				assert.deepEqual(
+					rows!.rows
+						.map(({ at, workspace, place, thing, role }) => [at, workspace, place, thing?.name ?? null, role])
+						.sort((a, b) => String(a).localeCompare(String(b))),
+					[
+						[family, family, "Family", null, "editor"],
+						[plan, family, "Family", "Plan", "viewer"],
+						[pi, pi, "Root", null, "none"],
+					].sort((a, b) => String(a).localeCompare(String(b))),
+					"every row, keyed by where it is set",
+				);
+			},
+			context,
+			{ principal: owner },
+		);
 	});
 
 	it("follows a person made, renamed, given a role elsewhere and removed, live", async () => {
@@ -135,7 +145,7 @@ describe("every person in the Pi", () => {
 			const far = await plain("Far", await plain("Near"));
 			const party = { kind: "person", person: leo.person } as const;
 			await store.setRole({ workspace: far, party, role: "participant", source: BY, by: BY }, context);
-			await until(ref.list, () => rowOf(ref, leo.person)?.roles.length === 1, within("a role far below", ctx));
+			await until(ref.list, () => rowOf(ref, leo.person)?.roleCount === 1, within("a role far below", ctx));
 			await ref.removePerson({ person: leo.person }, ctx);
 			assert.equal(rowOf(ref, leo.person), undefined, "gone in the removal's commit");
 		});

@@ -1,13 +1,7 @@
-// A message to the agent (Max's Message spec; Ramiz's 0aadb2233 and c6fedb0e8 in p3, `person-message.tsx`): Elanor's
-// `Message`, the reader's own at the end side named "You" with room for the status before its time, anyone else's at
-// the start side under its sender line (the `SenderLine` token: a person's name, a robot and an agent's name); its
-// pictures above its text (which folds under Show more when long, keeping its line breaks), its quotes as
-// `Message.Quote` references to what it answers, its mentions as their types' chips, cut from its words at the
-// places the input stored (never found by reading the text: words that read `@Anna` without a mention stay words).
-// Who sent it is the input entry's author (`senders.ts`), never its text. Another agent's message of this session (a
-// subagent's report or message, a sibling's) is agent output: its words drawn as Markdown, as an answer's, cut at
-// about four lines under Show more (rows.module.css, `.agentText`); the main agent's messages to a subagent show whole
-// in its transcript, as its instructions.
+// A message to the agent (Max's Message spec), on Elanor's `Message`.
+// Its mentions are cut from its words at the places the input stored, never found by reading the text: words that read
+// `@Anna` without a mention stay words. Who sent it is the input entry's author, never its text. Another agent's
+// message of this session is agent output, drawn as Markdown as an answer's.
 
 import { IconButton, Menu, Message } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
@@ -59,9 +53,10 @@ export type MessageAction = {
 
 /**
  * A message bubble by `sender`: the reader's at the end side, anyone else's at the start side under its sender line;
- * its pictures, its text (as Markdown, cut at about four lines, when it is another agent's output: `agentOutput`), its
- * time (`sentAt`; none for a queued one, which is faded), an optional footer (a queued one's note) and its `actions`: on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a phone a
- * menu a tap on the bubble opens, below it (no room beside a bubble there).
+ * its pictures, its text (as Markdown, cut at about four lines, when it is another agent's output: `agentOutput`; a
+ * drawn input's `body` in its place), its time (`sentAt`; none for a queued one, which is faded), an optional footer (a
+ * queued one's note) and its `actions`: on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a
+ * phone a menu a tap on the bubble opens, below it (no room beside a bubble there).
  */
 export function UserMessage(props: {
 	readonly sender: Sender;
@@ -74,18 +69,24 @@ export function UserMessage(props: {
 	readonly footer?: string | undefined;
 	readonly actions?: readonly MessageAction[] | undefined;
 	readonly agentOutput?: boolean;
+	/** What it says, drawn by its entry kind's renderer (a drawn input: a page's send), in place of `text`. */
+	readonly body?: ReactNode;
 }) {
 	const labels = useMessageLabels();
 	const time = useMessageTime();
 	const { sender, actions } = props;
 	const own = sender.kind === "reader";
-	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString` (Ramiz's).
+	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
 	const sent = props.sentAt === undefined || !Number.isFinite(props.sentAt) ? undefined : time(props.sentAt);
 	const content = (
 		<>
 			{sender.kind === "reader" ? null : <SenderLine sender={sender} />}
 			{props.images}
-			{props.agentOutput === true ? (
+			{props.body !== undefined ? (
+				<div className={styles.drawnBody} data-transcript-drawn="">
+					{props.body}
+				</div>
+			) : props.agentOutput === true ? (
 				<Message.Text
 					className={styles.agentText}
 					data-transcript-agent-output=""
@@ -103,7 +104,7 @@ export function UserMessage(props: {
 				<Message.Info>
 					{/* Room for the "Not sent yet" clock on the reader's own: the time doesn't shift when it goes. */}
 					{own ? <Message.Status /> : null}
-					<Message.Time dateTime={sent.dateTime} />
+					<Message.Time className={styles.saidTime} dateTime={sent.dateTime} />
 				</Message.Info>
 			)}
 		</>

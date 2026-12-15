@@ -1,12 +1,7 @@
-// The SSH host's contract (`@earendil-works/p4/v1/ssh`, target §7): the kind `pi.ssh.host`, a machine reached over SSH,
-// implementing `pi.environments.machine`. Its address (host, port, user) and its sign-in (a password, Pi's key, a
-// pasted private key, or the server machine's own SSH setup, an owner's to hand out) are its own data, which Edit gives
-// with `setAddress` and `setSignIn`, people only; the interface gives `status`, Read, Use and Work. People make hosts
-// and change them as Editors. A make hands over the address, the host keys the maker trusted and the sign-in chosen: a
-// secret (a password, a key, a passphrase) only as the one-time handle the plugin's draft staged it under
-// (`SecretHandle`), never itself. Version 2 changed the address and the sign-in: version 1's holders are refused (it
-// never shipped); version 3 made the trusted keys' fingerprints a list. Each person's draft (staged secrets, Test connection), the server user's ssh aliases and what a
-// session's worker needs for its own connection are the plugin's own (`own.ts`).
+// The SSH host's contract (`@earendil-works/p4/v1/ssh`, target §7): the kind `pi.ssh.host`, a machine reached over SSH.
+// A make hands over a secret (a password, a key, a passphrase) only as the one-time handle the plugin's draft staged it
+// under (`SecretHandle`), never itself. Signing in with the server machine's own SSH setup is an owner's to hand out.
+// Version 1's holders are refused: it never shipped.
 
 import {
 	arr,

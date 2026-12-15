@@ -1,12 +1,7 @@
-// The SSH host's Settings part, for Edit: a status line (Ready, or Unavailable with the last problem) with Test
-// connection, then three sections. Connection: Host, Port, User, saved through `setAddress` once something changed (a
-// new host or port first passes the host-key check, whose Trust saves the keys with it).
-// Sign-in: how the host is signed in to (Pi's key with its public key, a pasted key's type and fingerprint, "Password
-// saved", this machine's setup), and Replace: a new sign-in, staged, saved through `setSignIn`. Host key: the trusted
-// keys' fingerprints, and Check again. Of tests that overlap, only the one started last shows. Read only (shown from
-// above): the status line, the address, the sign-in and the host key as words, nothing to press. A person below Editor
-// (Use only) sees none of it: all of it is Edit's. Then, for everyone, what other plugins add to every machine's
-// Settings (`MachineSettingsExtras`). One column, desktop and phone alike.
+// The SSH host's Settings part, for Edit. One column, desktop and phone alike.
+// Shown from above it is read only: words, nothing to press. A person with Use only sees none of it. A new host or port
+// first passes the host-key check, whose Trust saves the keys with it. Of tests that overlap, only the one started
+// last shows.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
@@ -319,7 +314,9 @@ function TestButton({
 	);
 }
 
-/** The Connection section: the address fields as typed, a line when the sign-in must come again, Save and its refusal. */
+/**
+ * The Connection section: the address fields as typed, a line when the sign-in must come again, Save and its refusal.
+ */
 function Connection({
 	typed,
 	secretAgain,

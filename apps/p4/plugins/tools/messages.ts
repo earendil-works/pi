@@ -1,7 +1,4 @@
-// The tools plugin's texts people see (decision 65): the coding tools' title, their ticks' labels (as Share's preview
-// and the management listing show them), their Settings part's switches and the coding tools' cards' words (their
-// verbs, their runs' summaries, a read's lines, a command's exit code, a file tool's failure). Imported by the kind and
-// the web facet.
+// The tools plugin's texts people see.
 
 import { toolsPlugin } from "./plugin.ts";
 

@@ -1,5 +1,4 @@
-// The home plugin's web facet (target §21, "Home"): the home app, a global app (`appView` with no root) drawing the
-// launcher (`HomeAppView`), and its texts.
+// The home plugin's web facet (target §21, "Home"): the home app and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { AppsIcon, appView, pluginTitle } from "@earendil-works/p4/v1/web";

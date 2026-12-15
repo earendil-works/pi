@@ -1,12 +1,12 @@
-// What the server keeps running for its SSH hosts, for one life of the hosts' writer (`SshAccess`): a private folder
-// (short, in the temporary folder: Unix socket paths take about 100 bytes, and ssh adds a suffix while it makes one;
-// derived from the data directory, so the next server finds and replaces it), the askpass broker in it, and one master
-// connection per password host (a fresh socket there for each, its pid in `<dataDir>/ssh/masters/<host>` from its
-// spawn on, so a server starting after a crash stops the masters the crashed one left). A master is made again when
-// its host's revision changed, or when it exited (the host restarted, the network dropped): `master` brings it back
-// before anyone connects; a sign-in the host refused waits for a new revision. Not on Windows yet: the broker is a Unix
-// socket with a shell script for ssh's askpass, and Windows' OpenSSH has no master connections; the start refuses there,
-// for good (`broken`: nothing retries it), saying "p4 on Windows is in progress (ERNDL-1059)".
+// What the server keeps running for its SSH hosts, for one life of the hosts' writer (`SshAccess`).
+// The private folder is short, in the temporary folder (Unix socket paths take about 100 bytes, and ssh adds a suffix
+// while it makes one), and derived from the data directory, so the next server finds and replaces it. Each master's pid
+// is in `<dataDir>/ssh/masters/<host>` from its spawn on, so a server starting after a crash stops the masters the
+// crashed one left. A master is made again, before anyone connects, when its host's revision changed or it exited; a
+// sign-in the host refused waits for a new revision.
+//
+// Not on Windows yet (the askpass broker is a Unix socket with a shell script, and Windows' OpenSSH has no master
+// connections): the start refuses there for good (`broken`: nothing retries it).
 
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";

@@ -1,24 +1,16 @@
-// The mcp plugin on a session's worker: the MCP servers' tools in code mode, named as pi names MCP tools (the one
-// exception to the harness's naming rule, names.md), from the MCP server things the agents hold and from the stdio
-// servers of `mcp.json` files running where the agents work (`file-servers.ts`), in one naming. Every MCP server the
-// agents hold with Use gives one tool per tool it lists, `mcp__<server>__<tool>` (pi-mcp's `createMcpToolName`:
-// everything but letters, digits and `_` as `_`, a hash after a name too long), in a namespace of its own,
-// `mcp__<server>`, with the server's one-line summary and its instructions, naming the server's thing (its row's
-// `toolsIn`). `<server>` is the server's name; of servers whose names give the same, the nearest keeps it and each other
-// one gets a short hash of its id after it, stable whatever else is held. The file servers come after the things: one
-// keeps its name's part unless a thing has it (`file-tools.ts`). Two tools whose names would meet both get pi-mcp's
-// hash, whatever the listing's order. A tool's parameters are its input schema (behind code mode only: no model API
-// reads it), its answer the server's `CallToolResult`. A rename, a new listing, new instructions or a file server
-// started, stopped or listing again give the part again. A thing's call goes through the server's thing (`call`, Use),
-// checked again: it waits out `loading`, then runs only while the reference is live, grants Use, and the server still
-// lists the tool; a file server's goes to the program at the caller's location. A server whose tools are still coming
-// (on its first connect, nothing listed yet) gives its namespace marked pending (`ToolNamespace.pending`): a script
-// may call its tools already, and the call waits until they are listed, or fails once the first attempt failed: the
-// part is given again when either happens. The MCP files kind's part gives
-// nothing of its own: the nearest one held tells the file servers its switches (none held: none run). An object of
-// its own follows the open harness's locations, what the agents hold (a machine's Work) and the machine part's
-// starter for the file servers, and closes them at its end; another reports their status to the server, where pages
-// read it (`file-report.ts`).
+// The mcp plugin on a session's worker: the MCP servers' tools in code mode, from the MCP server things the agents hold
+// and from the stdio servers of `mcp.json` files, in one naming.
+//
+// Tools are named as pi names MCP tools (`mcp__<server>__<tool>`), the one exception to the harness's naming rule
+// (names.md). Of servers whose names give the same, the nearest keeps it and each other one gets a short hash of its
+// id, stable whatever else is held; a file server keeps its name's part unless a thing has it. Two tools whose names
+// would meet both get pi-mcp's hash, whatever the listing's order.
+//
+// A tool's parameters are its input schema, behind code mode only: no model API reads it. A thing's call is checked
+// again through the server's thing (`call`, Use): it runs only while the reference is live, grants Use, and the server
+// still lists the tool. A server whose tools are still coming gives its namespace marked pending: a call waits until
+// they are listed, or fails once the first attempt failed. The nearest MCP files thing held tells the file servers its
+// switches (none held: none run).
 
 import {
 	type Context,
@@ -223,8 +215,8 @@ function mcpTool(
 		thing: held.thing,
 		...toolShape(server, tool, schema, use.outputSchemas.value[tool.name]),
 		execute: async (args, _api, context) => {
-			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles; in every
-			// other state but live the grant is only its last value: refused.
+			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles; in
+			// every other state but live the grant is only its last value: refused.
 			if (held.ref.state.value.kind === "loading") await settled(held.ref.state, context);
 			const use = held.ref.state.value.kind === "live" ? withUse(held) : undefined;
 			if (use === undefined) throw forbidden(`mcp: the tools of MCP server "${server}" are no longer given here`);

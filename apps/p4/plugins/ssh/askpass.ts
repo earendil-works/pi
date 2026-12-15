@@ -1,10 +1,7 @@
-// The server's askpass broker: how an `ssh` or `ssh-add` the server starts gets a password or a passphrase without it
-// ever being on a command line, in an environment or on disk. The server grants a secret under a one-time id; the
-// program runs with `SSH_ASKPASS` set to a small helper (`SSH_ASKPASS_REQUIRE=force`), which asks the broker's socket for
-// that id and prints the answer. Each grant answers a fixed number of times and is then dropped (and the bytes cleared).
-// Only the server starts such programs: a worker never gets a grant (its password hosts go through the server's master
-// connection). The socket and the helper live in a private folder of the server's; like Pi's agent socket, the folder
-// is no boundary between processes of the same OS user.
+// The server's askpass broker: an `ssh` or `ssh-add` the server starts gets a password or passphrase without it ever
+// being on a command line, in an environment or on disk. Each one-time grant answers a fixed number of times, then is
+// dropped and its bytes cleared. A worker never gets a grant: its password hosts go through the server's master
+// connection. The private folder of the socket and helper is no boundary between processes of the same OS user.
 
 import { randomBytes } from "node:crypto";
 import { chmod, writeFile } from "node:fs/promises";

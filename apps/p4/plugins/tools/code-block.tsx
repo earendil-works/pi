@@ -1,11 +1,6 @@
-// A labelled block of code in a coding tool's step (a command's terminal, an edit's changes, a write's content, an
-// error), with the steps view's look: its label with a copy button at the row's end, the code's lines whole (a long one
-// scrolls sideways inside the block, as an answer's code block does: wrapped code is unreadable on a phone), a
-// failure's error on the negative fill, a diff's added and removed lines on the positive and negative fills across the
-// widest line (`diff-lines.tsx`), code in a language colored where it shows. Longer code is cut to its first lines
-// (`keep: "start"`) or its last (`keep: "end"`, a command's output, its prompt line above them) until "Show all N lines"
-// opens the rest in place; a closed block draws only those lines (a 2,000-line diff draws 12). Copy copies the code as
-// given.
+// A labelled code block in a coding tool's step (a command's terminal, an edit's changes, a write's content, an error).
+// A long line scrolls sideways inside the block: wrapped code is unreadable on a phone. A closed block draws only its
+// first or last lines (a 2,000-line diff draws 12).
 
 import { Button, CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
 import { CodeText, useMessages } from "@earendil-works/p4/v1/web";

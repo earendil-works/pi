@@ -1,6 +1,4 @@
-// The coding plugin's texts people see (decision 65): the project kind's titles, the app's screens (start, project,
-// session frame and its area, rail, its menu and dialogs) and the refusals a person can cause. Imported by the kinds,
-// the server and the page.
+// The coding plugin's texts people see: the project kind's titles, the app's screens and the refusals people cause.
 
 import { codingPlugin } from "./plugin.ts";
 
@@ -22,6 +20,10 @@ export const messages = codingPlugin.messages({
 		cantStartHere: "A session can't be started here.",
 		chooseModelFirst: "Choose a model first.",
 		firstNotSent: "The session was made, but this message couldn't be sent to it.",
+		/** The start screen closed while a send waited for the place to load: nothing was made. */
+		startClosed: "The start screen closed before this message was sent.",
+		/** A failed first message's session takes the next send (its location shown read only). */
+		sendsIntoKept: "Sending again goes into the session already started, working where shown.",
 		notAvailable: "Not available",
 		name: "Name",
 		folder: "Folder",
@@ -39,7 +41,6 @@ export const messages = codingPlugin.messages({
 		settings: "Settings",
 		globalSettings: "Global settings",
 		settingsOf: (kind: string) => `${kind} settings`,
-		settingsPath: "Settings path",
 		// The rail's top row.
 		new: "New",
 		// The rail foot's things switch: what a press does.

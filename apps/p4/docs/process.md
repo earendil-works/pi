@@ -46,7 +46,7 @@ While working, only what the change touches; every command is in [testing.md](te
 
 | When | Run |
 | --- | --- |
-| every commit | the root check (the pre-commit hook runs it), `cd apps/p4 && npm run check` (it type-checks `bench/**`), the test files of what you changed |
+| every commit | the root check (the pre-commit hook runs it), `cd apps/p4 && npm run check` (it type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the test files of what you changed |
 | a doc's code imports or an API name changed (renamed, moved, removed) | `npm run check:doc-imports`, and a grep of the docs' prose for the name |
 | a page or a view changed | its browser tests (`P4_BROWSER_TESTS=1 CHROMIUM_BIN=…`), at phone and desktop |
 | a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) |
@@ -59,7 +59,7 @@ test that fails only under load runs again alone once before it counts. **Never 
 
 ## Review
 
-The loop, for every change a person sees (Mario, 2026-12-10):
+The loop, for every change a person sees:
 
 1. **Build** small, in parallel where it splits; land on main with the checks and the tests of what changed.
 2. **Deploy** to the team's test Pi (data kept) right after it lands.
@@ -68,7 +68,7 @@ The loop, for every change a person sees (Mario, 2026-12-10):
 4. **Iterate** live the same way until it's right.
 5. **Then the review rounds**, for code in the base, `/v1*`, the things layer, the harness, Chord or Durable: two
    fresh agents read the whole change with the area's guide. **Opus**: fit with the design, clean and simple code
-   (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex where it's available, now
+   (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex where it's available, at present
    `openai-codex/gpt-6.3-astra`): correctness and robustness (concurrency, failures, cost). Bugs and
    design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after its rule.
    Plugins and UI get no separate review round; Mario's and Armin's code review on main catches the rest.

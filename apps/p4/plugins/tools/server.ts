@@ -1,8 +1,7 @@
-// The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4),
-// each thing's switches (`disabled`) one row of the plugin's own table, keyed by the thing (`CodingToolsStore`):
-// written by its `making` before the commit that makes it (the seeded one in Pi included), set whole or one switch
-// flipped in a commit with Edit, gone with the thing. Written and read as the tools the kind knows, in its order, each
-// once. The plugin makes no thing itself but through its `seed`.
+// The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4).
+// Each thing's switches are one row of the plugin's own table keyed by the thing (`CodingToolsStore`), written by its
+// `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself but through its
+// `seed`.
 
 import { arr, bool, defineFacet, eq, json, method, obj, queries, query, str } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
@@ -43,7 +42,7 @@ export const CodingToolsStore = toolsPlugin.local("coding-store", {
 
 /**
  * The tools the kind knows among `names`, in its order, each once: one spelling of one set of switches, written so and
- * read so (a row an older kind version wrote may name a tool the kind no longer knows).
+ * read so (a stored row may name a tool the kind doesn't know).
  */
 const inKindOrder = (names: readonly string[]): CodingTool[] => CODING_TOOLS.filter((tool) => names.includes(tool));
 

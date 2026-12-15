@@ -1,6 +1,6 @@
-// The page's route as the host sees it (`spec/README.md`, "Capabilities", `route`): reported at each host `hello` and
-// each change of the history entry, and the host's `navigate` followed through p4's history owner. Saying `push` or
-// `replace` lets a host mirror the history without guessing from `history.length`, which a push at the cap leaves.
+// The page's route as the host sees it (`spec/README.md`, "Capabilities", `route`); the host's `navigate` goes through
+// p4's history owner. Saying `push` or `replace` lets a host mirror the history without guessing from
+// `history.length`, which a push at the cap leaves.
 
 import { navigate, redirect } from "@earendil-works/p4/v1/web";
 import { isRouteKey, type RouteEntry, TITLE_MAX } from "./spec/schemas.ts";

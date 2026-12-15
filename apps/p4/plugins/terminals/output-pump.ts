@@ -1,9 +1,8 @@
 // What the attach socket delivered, parsed into the page's terminal in time slices: up to `OUTPUT_BUDGET_MS` of the
-// main thread per animation frame, then drawn in the same frame. Parsing everything as it arrived starved drawing
-// during a flood (`find /`): the screen changed only when the main thread found a gap. A snapshot is parsed in the same
-// slices (a large screen and its scrollback would block the page otherwise): its terminal made anew first (`reset`), its
-// bytes in slices, its end told last (`restored`). Acknowledgements follow parsing, each byte once, so the server slows
-// down for a busy page. A snapshot and another viewer's resize keep their place in the stream.
+// main thread per animation frame, then drawn in the same frame, so a flood (`find /`) never starves drawing. A
+// snapshot is parsed in the same slices: a large screen and its scrollback would block the page otherwise.
+// Acknowledgements follow parsing, each byte once, so the server slows down for a busy page. A snapshot and another
+// viewer's resize keep their place in the stream.
 
 /** One thing the socket delivered, in order. */
 export type Delivered =

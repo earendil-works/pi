@@ -1,16 +1,8 @@
-// The `file` mention type on the session's worker (ERNDL-710, target §6 "Mentions"): a mentioned file or folder read as
-// a tool would read it. On the machine the conversation's tools run on, through the environment they get now
-// (`ExpandAt.tools`: the conversation's location on a machine held with Work now, its reference live), so a mention
-// reads exactly what a tool could. On another machine, through the environment the agents get there (`ExpandAt.envAt`
-// at the path's folder: a machine they hold with Work now), its block saying (`note`) that it lives on another machine
-// than where the conversation's tools run and how to move there to use them (the machine's id in the block is one the
-// agents work on, so it tells them nothing they may not know). Else unavailable, with no path and no content, saying why
-// and what would make it readable: a machine the agents may not work on (a person can give them Work there), or no
-// machine at all to read with. What the model reads, its path resolved on that machine first (a link to a folder is the
-// folder, to a file the file): a folder's entries (folders first, by name, `FOLDER_NAMES` of them); an image (PNG,
-// JPEG, GIF, WebP by its bytes, whatever its name; at most `IMAGE_MAX`) as one image block, which the harness fits to
-// the model; a text file's start, within the mention's budget of bytes and lines, saying where it stopped; of a binary
-// file only its size (the opened file's); a path the machine doesn't find fails with a fixed reason.
+// The `file` mention type on the session's worker (target §6): a mentioned file or folder read as a tool would read it.
+// On the machine the conversation's tools run on it reads through the environment they get now, so a mention reads
+// exactly what a tool could. On another machine it reads through the agents' environment there, its block saying so
+// (the machine's id is one the agents work on, so it tells them nothing they may not know). Else it is unavailable,
+// with no path and no content, saying why and what would make it readable.
 
 import { agentTool, type Context, type FacetSelf, parentPath } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";

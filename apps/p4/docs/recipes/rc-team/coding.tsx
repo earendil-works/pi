@@ -3,7 +3,6 @@
 // kept while the rail stays mounted, also in a phone's closed drawer; refused it says so, failed its words; drawn through
 // `RailRowView`, so each row opens and has the row menu); team rows' look (a group icon, and a line from the row's own
 // facts, holding nothing); and a menu item on team rows opening the team's board.
-import { Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { ErrorLine, GroupIcon, useMessages } from "@earendil-works/p4/v1/web";
 import {
@@ -17,16 +16,16 @@ import {
 import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
+import { Unavailable } from "./unavailable.tsx";
 
 /** The teams right below the root, each a rail row (the rail's own rows of its root's level, its full paths). */
 function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
-	const { t } = useMessages(messages);
 	const level = model.source.useLevel(root, model.rootPath);
 	switch (level.kind) {
 		case "loading":
 			return null;
 		case "unavailable":
-			return <Text>{level.why ?? t("notAvailable")}</Text>;
+			return <Unavailable why={level.why} />;
 		case "failed":
 			return <ErrorLine text={level.error} />;
 		case "ready":

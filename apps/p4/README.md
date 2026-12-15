@@ -16,7 +16,7 @@ p4 stop            stop it; returns once it is gone (after --wait seconds, at le
 p4 restart         stop, then start in the background
 p4 apply           build the plugins changed since the start or the last apply, roll them out, and name the
                    base files changed since the start ("restart needed": `p4 restart` applies them)
-p4 list            the Pis on this machine and their state
+p4 list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
 p4 paths           where the Pi keeps its files (--json: as one JSON object)
 ```
 
@@ -26,7 +26,7 @@ of file where its system puts it (the layout every Pi tool shares:
 
 | What | macOS | Linux |
 | --- | --- | --- |
-| config: `pi.json`, `plugins/` (what you write) | `~/.config/pi/pis/<name>` | `$XDG_CONFIG_HOME/pi/pis/<name>` |
+| config: `pi.json`, `plugins/` (what you write) | `~/.config/pi/server/<name>` | `$XDG_CONFIG_HOME/pi/server/<name>` |
 | data: its stores, sign-ins and sockets (the data directory) | `~/Library/Application Support/Pi/Pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` |
 | state: `logs/server.log` | `~/Library/Logs/Pi/Pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` |
 | cache: Node's compile cache | `~/Library/Caches/Pi/Pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` |
@@ -34,9 +34,12 @@ of file where its system puts it (the layout every Pi tool shares:
 On Linux (and every other POSIX system but macOS) an `XDG_*` variable that is an absolute path moves its kind; unset,
 its default is `~/.config`, `~/.local/share`, `~/.local/state` or `~/.cache`. On macOS no variable is read (an app
 started from Finder does not see a shell's variables, and the command and the Mac app must find a Pi in one place).
-`--dir <path>` keeps all of a Pi in one directory (its log in `logs/`, its cache in `cache/`). An agent's tools on this
-device are told to leave the data and state directories alone; the config is not hidden, so an agent can work on your
-plugins (with `--dir` it is in the data directory, so hidden too).
+Every Pi also loads the plugins of `~/.config/pi/plugins` (the config family folder, which every Pi tool may read);
+of two plugins with one name, the Pi's own loads and the other is listed as a problem on the Plugins page (Chord's
+discovery reports every copy it leaves out). `--dir <path>` keeps all of a Pi in one directory (its log in `logs/`,
+its cache in `cache/`), its plugins in `plugins/` there alone. An agent's tools on this device are told to leave the
+data and state directories alone; the config is not hidden, so an agent can work on your plugins (with `--dir` it is in
+the data directory, so hidden too).
 
 Every directory of a Pi is made private at each start and refused when its parent is not the owner's or root's, or
 writable by every user without the sticky bit (only that parent is checked, no ancestor above it: ERNDL-1059). A config
@@ -84,7 +87,8 @@ retry or an apply; a stopped session stays stopped until a retry, an apply inclu
 ## Plugins
 
 A plugin imports p4 only through its API: the base's entry points `@earendil-works/p4/v1` (every host kind),
-`/v1/server`, `/v1/worker`, `/v1/web`, and the built-in plugins' contracts, `@earendil-works/p4/v1/<plugin>` and
+`/v1/server`, `/v1/worker`, `/v1/web` (with `/v1/web/kit` beside it for the base's component implementations), and the
+built-in plugins' contracts, `@earendil-works/p4/v1/<plugin>` and
 `/v1/<facet>/<plugin>` (`package.json`'s `exports` patterns onto `plugins/<plugin>/contract*.ts`), each bundled into
 its importer as a copy, so an edit of one is a reload; a web facet also the page's host packages, at p4's versions
 (`docs/plugins.md`); its
@@ -120,7 +124,8 @@ first apply; a release records none, its code changes by an upgrade).
   model kind); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
   `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
-  session's uploads folder);
+  session's uploads folder; on a new-session screen held until the first send, then uploaded into the session it
+  makes);
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);

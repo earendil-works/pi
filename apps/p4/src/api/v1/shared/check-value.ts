@@ -1,6 +1,5 @@
-// `checkValue`: a value from outside checked against a schema at a plugin's own trust boundary, on every host (`/v1`):
-// a make's input on the server, a message the native app sends the page, stored data a page reads. Browser-safe: the
-// validator compiles without `eval` and imports no Node module.
+// `checkValue`: a value from outside checked against a schema at a plugin's own trust boundary, on every host (`/v1`).
+// Browser-safe: the validator compiles without `eval` and imports no Node module.
 
 import type { Schema } from "@earendil-works/chord";
 import { compile, type JsonSchema, type Validator } from "@earendil-works/pi-schema";

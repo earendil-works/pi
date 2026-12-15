@@ -7,7 +7,9 @@
 // left out; one whose stat had no answer stays, so a later listing without it removes it), and a directory gone takes
 // with it what the snapshot had beneath it and what this scan saw there. A stat, listing or read that finds no
 // descriptor is no answer: what was seen there stays, and a path never seen is recorded as not known yet, never as
-// absent. It tells which targets' own entries had an answer.
+// absent. It tells which targets' own entries had an answer. A directory the watcher skips (a plugin's tests) is seen as
+// its parent's entry, never listed by a tree; and each directory is announced before it is listed (the watcher watches
+// it first: a change after the listing is an event, one before it is in the listing).
 
 import type { BigIntStats } from "node:fs";
 import { basename, dirname } from "node:path";
@@ -58,6 +60,20 @@ export type Scan = {
 };
 
 /**
+ * How a scan treats the watcher's directories: those a tree's listing leaves out, and what is told of each directory
+ * before it is listed.
+ */
+export type ScanAround = {
+	/**
+	 * Directories seen as their parents' entries but never listed by a tree (a directory target there still lists its
+	 * own entries).
+	 */
+	readonly skipped: ReadonlySet<string>;
+	/** Told of each directory, with its identity, right before it is listed. */
+	readonly listing: (dir: string, identity: string) => void;
+};
+
+/**
  * Scans `targets` (each covered by no tree among them) over `entries`, the snapshot, reading what the stamps of `wanted`
  * paths ask for (`sweep`; `reread` whatever their stamps) or every wanted path (`verify`), for `served`, the targets
  * asked for (some scanned through a tree among `targets`). Rejects once `context` ended.
@@ -70,11 +86,13 @@ export async function scanTargets(
 	reads: ContentReads,
 	mode: ScanMode,
 	reread: ReadonlySet<string>,
+	around: ScanAround,
 	context: Context,
 ): Promise<Scan> {
-	const run = new ScanRun(targets, entries, wanted, reads, mode, reread, context);
+	const run = new ScanRun(targets, entries, wanted, reads, mode, reread, around, context);
 	await Promise.all(targets.map(({ path }) => run.visit(path, "none")));
 	context.abortSignal?.throwIfAborted();
+	await run.joinParents(targets);
 	run.dropRemoved();
 	run.noteAbsences();
 	// A target scanned through a tree whose listing on its way had no answer was not seen at all.
@@ -131,6 +149,7 @@ class ScanRun {
 	readonly #mode: ScanMode;
 	/** Wanted paths read whatever their stamps. */
 	readonly #reread: ReadonlySet<string>;
+	readonly #around: ScanAround;
 	readonly #context: Context;
 	/** The paths found gone: what this scan saw beneath them is dropped again once every visit ended. */
 	readonly #removed = new Set<string>();
@@ -146,6 +165,7 @@ class ScanRun {
 		reads: ContentReads,
 		mode: ScanMode,
 		reread: ReadonlySet<string>,
+		around: ScanAround,
 		context: Context,
 	) {
 		for (const { kind, path } of targets)
@@ -155,6 +175,7 @@ class ScanRun {
 		this.#reads = reads;
 		this.#mode = mode;
 		this.#reread = reread;
+		this.#around = around;
 		this.#context = context;
 	}
 
@@ -178,6 +199,8 @@ class ScanRun {
 
 	/** How deep the directory at `path` is listed: a tree's everything, a directory target's own entries, else as reached. */
 	#depthOf(path: string, inherited: Depth): Depth {
+		// A skipped directory is its parent's entry, listed only by a directory target there.
+		if (this.#around.skipped.has(path)) return this.#depths.get(path) ?? "none";
 		return inherited === "tree" ? "tree" : (this.#depths.get(path) ?? inherited);
 	}
 
@@ -216,6 +239,7 @@ class ScanRun {
 	 */
 	async #directory(path: string, identity: string, depth: Depth, before: Entry | undefined): Promise<Outcome> {
 		const previous = before?.kind === "directory" ? before.names : undefined;
+		this.#around.listing(path, identity);
 		const listing = await this.#reads.list(path, this.#context);
 		if (listing === undefined) return "unknown";
 		if (listing.kind === "unknown") {
@@ -225,7 +249,9 @@ class ScanRun {
 			return "there";
 		}
 		if (listing.kind === "gone") return this.#gone(path);
-		const listed = depth === "tree" ? listing.names.filter((name) => !IGNORED.has(name)) : listing.names;
+		// Neither `node_modules` nor `.git` is a name of any listing: every target lists a directory alike, whatever the
+		// depth it lists it to.
+		const listed = listing.names.filter((name) => !IGNORED.has(name));
 		const present = new Set(listed);
 		this.#listed.set(path, present);
 		for (const name of previous ?? []) if (!present.has(name)) this.#gone(joinPath(path, name));
@@ -301,6 +327,29 @@ class ScanRun {
 		this.#noteRead(path);
 		this.#drop(path);
 		return "gone";
+	}
+
+	/**
+	 * Keeps the listing of each target's directory true to what the target's visit found where this scan did not list
+	 * that directory (a target scanned alone: a rescan's part): a target there is one of its names, one gone is not. A
+	 * later listing then reports nothing the visit did not, and a directory's names never disagree with its entries.
+	 */
+	async joinParents(targets: readonly ScanTarget[]): Promise<void> {
+		for (const { path } of targets) {
+			const parent = dirname(path);
+			if (parent === path || this.#listed.has(parent)) continue;
+			const entry = this.updates.has(parent) ? this.updates.get(parent) : this.#entries.get(parent);
+			if (entry?.kind !== "directory" || entry.names === undefined) continue;
+			const name = basename(path);
+			// Named as a listing names entries: never `node_modules` or `.git`.
+			if (IGNORED.has(name)) continue;
+			const outcome = await this.outcome(path);
+			if ((outcome === "there") === entry.names.has(name) || outcome === "unknown") continue;
+			const names = new Set(entry.names);
+			if (outcome === "there") names.add(name);
+			else names.delete(name);
+			this.updates.set(parent, { ...entry, names });
+		}
 	}
 
 	/**

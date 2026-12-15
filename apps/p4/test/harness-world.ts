@@ -39,7 +39,7 @@ import {
 	type Writable,
 } from "@earendil-works/p4/v1";
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
@@ -84,7 +84,7 @@ export const FAUX = fauxProvider({
 });
 
 /** The model-provider thing giving the faux provider (its id is the provider's name). */
-export const PROVIDER_ID = ids.thing("provider-1", ModelProviderV1);
+export const PROVIDER_ID = ids.thing("provider-1", ModelProviderV2);
 
 /** The model choice naming the faux provider's model. */
 export const CHOICE = { provider: PROVIDER_ID, model: ids.model("m1"), thinking: "off" } as const;

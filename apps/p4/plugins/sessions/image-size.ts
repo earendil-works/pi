@@ -1,8 +1,6 @@
-// An image's size in pixels from the header of its base64 data (PNG, GIF, WebP, JPEG), so the page lays out an image
-// reference before its bytes load (the list's estimate for an image is exact). Decodes the base64 a chunk at a time and
-// stops at the size: a PNG's, GIF's and WebP's are in their first bytes; a JPEG's frame header follows its metadata
-// segments, which are skipped by their lengths, its width and height swapped for an EXIF orientation that turns it (a
-// phone's upright photo; Ramiz's 0aadb2233 in p3, `image-size.ts`).
+// An image's size in pixels from its base64 header (PNG, GIF, WebP, JPEG), so the page lays out a reference early.
+// The list's estimate for an image is then exact. Decodes a chunk at a time and stops at the size. A JPEG's width and
+// height are swapped for an EXIF orientation that turns it (a phone's upright photo).
 
 /** Bytes decoded at first. */
 const CHUNK = 16_384;
@@ -52,7 +50,7 @@ function jpegSize(bytes: Prefix): { width: number; height: number } | undefined 
 	let turned = false;
 	for (;;) {
 		if (bytes.at(offset) !== 0xff) return undefined;
-		// A marker may be preceded by fill bytes (0xFF; Ramiz's p3 reader skips them too).
+		// A marker may be preceded by fill bytes (0xFF).
 		while (bytes.at(offset + 1) === 0xff) offset++;
 		if (bytes.at(offset + 8) === undefined) return undefined;
 		const marker = bytes.at(offset + 1)!;

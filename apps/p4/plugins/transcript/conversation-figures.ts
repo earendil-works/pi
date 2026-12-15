@@ -1,23 +1,18 @@
-// The figures below the composer, derived from a conversation's committed state as the page holds it (its
-// transcript's items and its spend ledger, Durable's `pi.usage`): how full the context is, the newest request's usage
-// (its prompt by where it came from, its answer's cost) and what the conversation spent. Committed state only: a
-// streamed token changes neither, so the figures change once per commit, never per token.
+// The figures below the composer, from a conversation's committed state as the page holds it (items, spend ledger).
+// Committed state only: a streamed token changes neither, so the figures change once per commit, never per token.
 //
-// The context's size is Durable's measure: the newest assistant message after the newest head marker (a compaction)
-// whose usage measured its request, plus an estimate of what came after it; without such a message, the head marker's
-// own messages, the entries it keeps and what came after it, all estimated. A mention's expansion, which the feed
-// empties (the sessions plugin's `image-references.ts`), counts as the size it says it held. What the page holds ends
-// at an earlier page or a gap: a walk that reaches one before a measure or a head marker knows no size (the size
-// waits until the reader loads further back), never the part held as if it were all. Context edits (Durable's `edits`, which the feed leaves out) are
-// not counted: they replace an earlier entry's messages only in the model's context, rarely.
+// The context's size is Durable's measure. A mention's expansion, which the feed empties, counts as the size it says
+// it held. A walk that reaches an earlier page or a gap before a measure or a head marker knows no size (it waits until
+// the reader loads further back), never the part held as if it were all. Context edits (Durable's `edits`, which the
+// feed leaves out) are not counted: they replace an earlier entry's messages only in the model's context, rarely.
 //
 // These are copies, as neither Durable nor pi-ai loads on the page, and they can drift from their originals:
 // - `contextOf` mirrors `estimateContext` (packages/durable/src/harness/compaction.ts), and `contributed` its
 //   `EXCLUDED_STOP_REASONS` (packages/durable/src/harness/context.ts);
 // - `contextTokens` mirrors `calculateContextTokens`, and `estimate` with its helpers `estimateMessageTokens` and
 //   `getSystemMessageText` (packages/ai/src/utils/estimate.ts, packages/ai/src/utils/text.ts).
-// `test/conversation-figures.test.ts` pins them to the originals ("matches Durable's estimateContext"). The clean fix
-// is Durable publishing its measure in the conversation's view, which needs Mario's yes (a Durable change).
+// `test/conversation-figures.test.ts` pins them to the originals. The clean fix is Durable publishing its measure in
+// the conversation's view, which needs Mario's yes (a Durable change).
 
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 

@@ -2,7 +2,9 @@
 // plugins, a session in Team whose worker the page reaches through the route, the probe
 // (`test/plugins/transcript-probe`) writing its main conversation as Durable would; the probe's page shows the
 // transcript above the composer. Each case at the phone's viewport (light) and the desktop's (dark), each world ending
-// with no error on the page or the server.
+// with no error on the page or the server. What only a browser shows: scrolling and following the end, geometry, paint,
+// the reader's motion setting, the production build's renders and the real link's timing; the rows the components draw
+// from a conversation are on page stand-ins (`transcript-view.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -220,209 +222,100 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.screenshot(`${SHOTS}/transcript-${look.name}-${look.scheme}.png`);
 			});
 
-			// Opus, round 1 (must 1): drawn without a composer, the transcript let go of the view after every render and
-			// lost the live change committed with a new entry. This case guards the scenario, not that cause: the skeleton
-			// gate (`Held` in `transcript-view.tsx`) keeps a subscription of its own while the conversation shows, so the
-			// view stays followed even with a `.bind` back at every render. The cause's guards are live-store's "closing"
-			// case (a pending slice settled as the last subscriber leaves) and the skeleton gate's subscription (see
-			// `mutations.ts`).
-			it("without a composer, a running call committed with its entry shows running", async () => {
-				await w.page.open(`/probe?session=${deploy}&composer=0`);
-				await w.shows("[data-transcript-scroller] [data-row-key]");
-				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "before the call" }, context));
-				const id = await w.writer(deploy, (probe) =>
-					probe.slot({ tool: "lookup", what: "sleep 1", status: "running", output: "x" }, context),
-				);
-				// The run's line goes on while the call runs (its newest item the call's), quiet once it settled.
-				const line = `[...document.querySelectorAll("[data-transcript-activity]")].at(-1)`;
-				await w.page.browser.wait(
-					`${line}?.dataset.active !== undefined && ${line}.querySelector("[data-current]").textContent.includes("sleep 1")`,
-				);
-				assert.ok(id.startsWith("call-"));
-				await w.writer(deploy, (probe) => probe.settle({ toolCall: id, result: "done" }, context));
-				await w.page.browser.wait(`${line}.dataset.active === undefined`);
-			});
-
-			// Opus, round 1 (should 3): "Start of conversation" showed before the view arrived, and for good for a key of
-			// no conversation.
-			it("shows a skeleton until the view arrives, never the start for a long conversation; a missing one says so", async () => {
-				await w.show(deploy);
-				assert.equal((await attributeValues(w.page, "data-transcript-edge")).includes("start"), false);
-				await w.page.open(`/probe?session=${deploy}&conversation=99&composer=0`);
-				await w.shows("[data-transcript-missing]");
-			});
-
 			// Ramiz's 0aadb2233 and c6fedb0e8 (p3), ERNDL-1485: who sent a message is the input entry's author.
-			it("draws the reader's own message at the end side named You, anyone else's at the start under its sender line", async () => {
-				const senders = await w.session("Senders");
-				const leo = await w.person("Leo", w.team);
-				await w.writer(senders, async (probe) => {
-					await probe.say({ from: w.reader, text: "mine" }, context);
-					// Stored as "Leo (then)": the page shows Leo's name now, looked up by id.
-					await probe.say(
-						{ from: { kind: "person", person: leo, name: "Leo (then)" }, text: "from Leo" },
-						context,
+			// One run: the phone's is on page stand-ins (`transcript-view.stand-ins.test.tsx`); here the names by the real
+			// people list.
+			it(
+				"draws the reader's own message at the end side named You, anyone else's at the start under its sender line",
+				{
+					skip: look.viewport.phone === true,
+				},
+				async () => {
+					const senders = await w.session("Senders");
+					const leo = await w.person("Leo", w.team);
+					await w.writer(senders, async (probe) => {
+						await probe.say({ from: w.reader, text: "mine" }, context);
+						// Stored as "Leo (then)": the page shows Leo's name now, looked up by id.
+						await probe.say(
+							{ from: { kind: "person", person: leo, name: "Leo (then)" }, text: "from Leo" },
+							context,
+						);
+						// Nobody of that id is here: the name the entry stored.
+						await probe.say(
+							{ from: { kind: "person", person: ids.person("gone"), name: "Mara" }, text: "from Mara" },
+							context,
+						);
+						const report = { kind: "subagent", conversation: ids.conversation("3"), name: "reviewer" } as const;
+						await probe.say({ from: { ...report, outcome: "answered" }, text: "looks fine" }, context);
+						await probe.say({ from: { ...report, outcome: "failed" }, text: "no model" }, context);
+						await probe.say(
+							{
+								from: { kind: "agent", session: ids.session("s2"), name: "Deploy fix" },
+								text: "from a coordinator",
+							},
+							context,
+						);
+						// Durable's own input (a hook's continuation): no author.
+						await probe.say({ text: "continue" }, context);
+					});
+					await w.show(senders);
+					// The subagent's two reports are messages too, its output drawn as Markdown (ERNDL-1631).
+					await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 7`);
+					await w.page.browser.wait(
+						`[...document.querySelectorAll("[data-transcript-sender]")].some((e) => e.textContent === "Leo")`,
 					);
-					// Nobody of that id is here: the name the entry stored.
-					await probe.say(
-						{ from: { kind: "person", person: ids.person("gone"), name: "Mara" }, text: "from Mara" },
-						context,
-					);
-					const report = { kind: "subagent", conversation: ids.conversation("3"), name: "reviewer" } as const;
-					await probe.say({ from: { ...report, outcome: "answered" }, text: "looks fine" }, context);
-					await probe.say({ from: { ...report, outcome: "failed" }, text: "no model" }, context);
-					await probe.say(
-						{
-							from: { kind: "agent", session: ids.session("s2"), name: "Deploy fix" },
-							text: "from a coordinator",
-						},
-						context,
-					);
-					// Durable's own input (a hook's continuation): no author.
-					await probe.say({ text: "continue" }, context);
-				});
-				await w.show(senders);
-				// The subagent's two reports are messages too, its output drawn as Markdown (ERNDL-1631).
-				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 7`);
-				await w.page.browser.wait(
-					`[...document.querySelectorAll("[data-transcript-sender]")].some((e) => e.textContent === "Leo")`,
-				);
-				const rows = await read<
-					{ align: string | null; label: string | null; sender: string | null; status: boolean; said: string }[]
-				>(
-					w,
-					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
+					const rows = await read<
+						{ align: string | null; label: string | null; sender: string | null; status: boolean; said: string }[]
+					>(
+						w,
+						`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
 						align: row.getAttribute("data-align"),
 						label: row.getAttribute("aria-label"),
 						sender: row.querySelector("[data-transcript-sender]")?.textContent ?? null,
 						status: row.querySelector("time")?.previousElementSibling !== null,
 						said: [...row.querySelectorAll("p")].map((p) => p.textContent).join(" "),
 					}))`,
-				);
-				assert.deepEqual(
-					rows.map(({ align, label, sender, said }) => ({ align, label, sender, said })),
-					[
-						{ align: "end", label: "You", sender: null, said: "mine" },
-						{ align: "start", label: null, sender: "Leo", said: "from Leo" },
-						{ align: "start", label: null, sender: "Mara", said: "from Mara" },
-						{ align: "start", label: null, sender: "reviewer", said: "looks fine" },
-						{ align: "start", label: null, sender: "reviewer · failed", said: "no model" },
-						{ align: "start", label: null, sender: "Deploy fix", said: "from a coordinator" },
-						{ align: "start", label: null, sender: "Agent", said: "continue" },
-					],
-					"each message by its sender, the sender block never shown",
-				);
-				assert.equal(rows[0]!.status, true, "the reader's own has the status room before its time");
-				assert.ok(
-					rows.slice(1).every(({ status }) => !status),
-					"nobody else's has it",
-				);
-				const robots = await read<number>(
-					w,
-					`document.querySelectorAll(
+					);
+					assert.deepEqual(
+						rows.map(({ align, label, sender, said }) => ({ align, label, sender, said })),
+						[
+							{ align: "end", label: "You", sender: null, said: "mine" },
+							{ align: "start", label: null, sender: "Leo", said: "from Leo" },
+							{ align: "start", label: null, sender: "Mara", said: "from Mara" },
+							{ align: "start", label: null, sender: "reviewer", said: "looks fine" },
+							{ align: "start", label: null, sender: "reviewer · failed", said: "no model" },
+							{ align: "start", label: null, sender: "Deploy fix", said: "from a coordinator" },
+							{ align: "start", label: null, sender: "Agent", said: "continue" },
+						],
+						"each message by its sender, the sender block never shown",
+					);
+					assert.equal(rows[0]!.status, true, "the reader's own has the status room before its time");
+					assert.ok(
+						rows.slice(1).every(({ status }) => !status),
+						"nobody else's has it",
+					);
+					const robots = await read<number>(
+						w,
+						`document.querySelectorAll(
 						'[data-transcript-sender="subagent"] svg, [data-transcript-sender="agent"] svg',
 					).length`,
-				);
-				assert.equal(robots, 4, "a robot before each agent's name");
-				assert.equal(
-					await read<number>(
-						w,
-						`document.querySelectorAll("[data-transcript-agent-output] [data-transcript-markdown]").length`,
-					),
-					2,
-					"a report's words as Markdown",
-				);
-				await w.page.browser.screenshot(`${SHOTS}/transcript-senders-${look.name}-${look.scheme}.png`);
-			});
+					);
+					assert.equal(robots, 4, "a robot before each agent's name");
+					assert.equal(
+						await read<number>(
+							w,
+							`document.querySelectorAll("[data-transcript-agent-output] [data-transcript-markdown]").length`,
+						),
+						2,
+						"a report's words as Markdown",
+					);
+					await w.page.browser.screenshot(`${SHOTS}/transcript-senders-${look.name}-${look.scheme}.png`);
+				},
+			);
 
-			// Opus S2 and Astra's should, round 1: another plugin's message, which the transcript can't read, is someone's
-			// it doesn't know, committed and queued alike (never the reader's, never the agent's).
-			it("draws another plugin's message without a renderer as Someone's, committed and queued", async () => {
-				const foreign = await w.session("Foreign");
-				await w.writer(foreign, async (probe) => {
-					await probe.foreign({ text: "lunch?", queued: false }, context);
-					await probe.busy({ on: true }, context);
-					await probe.foreign({ text: "lunch, queued?", queued: true }, context);
-				});
-				await w.show(foreign);
-				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 2`);
-				const rows = await read<{ align: string | null; label: string | null; sender: string | null }[]>(
-					w,
-					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
-						align: row.getAttribute("data-align"),
-						label: row.getAttribute("aria-label"),
-						sender: row.querySelector("[data-transcript-sender]")?.textContent ?? null,
-					}))`,
-				);
-				assert.deepEqual(
-					rows,
-					[
-						{ align: "start", label: null, sender: "Someone" },
-						{ align: "start", label: null, sender: "Someone" },
-					],
-					"each by a person the transcript does not know",
-				);
-			});
-
-			// Ramiz's c6fedb0e8 (p3), ERNDL-1485: a run of queued messages is one sender's, queued the same way.
-			it("puts one Queued note on each run of one sender queued the same way", async () => {
-				const queue = await w.session("Queue");
-				const leo = { kind: "person", person: ids.person("leo"), name: "Leo" } as const;
-				await w.writer(queue, async (probe) => {
-					await probe.busy({ on: true }, context);
-					await probe.queue({ from: leo, text: "Leo one" }, context);
-					await probe.queue({ from: leo, text: "Leo two" }, context);
-					await probe.queue({ from: w.reader, text: "mine" }, context);
-				});
-				await w.show(queue);
-				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 3`);
-				const rows = await read<{ said: string; note: string | null; align: string | null }[]>(
-					w,
-					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
-						said: [...row.querySelectorAll("p")].map((p) => p.textContent).join(" "),
-						note: [...row.children]
-							.find((e) => /Queued/.test(e.textContent) && !e.querySelector("p"))?.textContent ?? null,
-						align: row.getAttribute("data-align"),
-					}))`,
-				);
-				assert.deepEqual(
-					rows,
-					[
-						{ said: "Leo one", note: null, align: "start" },
-						{ said: "Leo two", note: "Queued (follow-up)", align: "start" },
-						{ said: "mine", note: "Queued (follow-up)", align: "end" },
-					],
-					"a note at the end of each sender's run",
-				);
-			});
-
-			// Ramiz's 4d05188c9 (p3): the agent's answer is Markdown in an article of its own, never a Message; its foot is
-			// the transcript's own.
-			it("draws a finished answer as an article of its own, its foot Copy and Quote, then its time", async () => {
-				await w.show(deploy);
-				await w.shows('[data-transcript-answer="final"]');
-				const answer = await read<{ tag: string; message: boolean; foot: string[]; time: string }>(
-					w,
-					`(() => { const answer = [...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1);
-						const time = answer.querySelector("time");
-						return {
-							tag: answer.tagName,
-							message: answer.hasAttribute("data-align") || answer.hasAttribute("aria-roledescription"),
-							foot: [...time.parentElement.querySelectorAll("button, time")].map((e) => e.getAttribute("aria-label") ?? "time"),
-							time: time.textContent,
-						}; })()`,
-				);
-				assert.equal(answer.tag, "ARTICLE");
-				assert.equal(answer.message, false, "an answer is no Message");
-				assert.deepEqual(answer.foot, ["Copy answer", "Quote", "time"], "the actions first, the time at the end");
-				assert.match(answer.time, /^\d{2}:\d{2}$/);
-			});
-
-			// Selection is off by default (reset.css) and content opts in (docs/page.md, "The look"). Blink reports a
-			// value inherited from an ancestor as the element's computed `user-select` (the spec's `auto` resolves the same
-			// way), so a part without a rule of its own shows its region's. Blink reads `-webkit-user-select` as an alias
-			// of `user-select`: the prefix Safari needs is not seen here.
-			it("selects what was said and answered, code and the draft; never the page, a message's or an answer's chrome", async () => {
+			// Blink reports an inherited `user-select` as the element's computed value, and reads `-webkit-user-select` as
+			// an alias of `user-select`: the prefix Safari needs is not seen here.
+			it("selects what was said and answered, their times, code and the draft; never the page, a message's or an answer's chrome; the cursor follows", async () => {
 				await w.show(deploy);
 				await w.shows('[data-transcript-answer="final"] [data-transcript-markdown] [data-code-snippet] button');
 				await w.shows("[data-transcript-user] time");
@@ -433,11 +326,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						const answer = [...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1);
 						const user = document.querySelector("[data-transcript-user]");
 						const of = (element) => (element === null ? null : getComputedStyle(element).userSelect);
-						// Code outside any region, and code as a button's label: the reset's own rules.
 						const code = document.body.appendChild(document.createElement("code"));
 						const button = document.body.appendChild(document.createElement("button"));
 						const label = button.appendChild(document.createElement("code"));
 						const drawn = {
+							// No inherited cursor: \`auto\` shows the text cursor exactly over what selects.
+							cursor: getComputedStyle(answer.querySelector("[data-transcript-markdown] p")).cursor,
 							page: of(document.body),
 							answer: of(answer.querySelector("[data-transcript-markdown] p")),
 							answerCode: of(answer.querySelector("[data-transcript-markdown] [data-code-snippet] code")),
@@ -456,14 +350,15 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					})()`,
 				);
 				assert.deepEqual(selects, {
+					cursor: "auto",
 					page: "none",
 					answer: "text",
 					answerCode: "text",
 					answerCodeCopy: "none",
-					answerTime: "none",
+					answerTime: "text",
 					answerCopy: "none",
 					said: "text",
-					saidTime: "none",
+					saidTime: "text",
 					draft: "text",
 					code: "text",
 					buttonCode: "none",
@@ -543,38 +438,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				},
 			);
 
-			// Ramiz's 4d05188c9 (p3): while a conversation loads, a question's bubble and an answer's lines, three times,
-			// as a progress bar.
-			it("while a conversation loads, a progress bar of question bubbles and answer lines", async () => {
-				const loading = await w.session("Loading");
-				await w.show(deploy, loading);
-				// The other conversation's hold is held back: it stays loading until released.
-				await gateFrames(w.page, loading);
-				await w.page.browser.click("[data-probe-switch]");
-				await w.shows("[data-transcript-loading]");
-				const skeleton = await read<{
-					role: string | null;
-					label: string | null;
-					bubbles: number;
-					answers: number;
-				}>(
-					w,
-					`(() => { const l = document.querySelector("[data-transcript-loading]"); return {
-						role: l.getAttribute("role"),
-						label: l.getAttribute("aria-label"),
-						bubbles: l.querySelectorAll("[data-align='end']").length,
-						answers: [...l.children].filter((e) => !e.hasAttribute("data-align")).length,
-					}; })()`,
-				);
-				await releaseFrames(w.page);
-				assert.deepEqual(
-					skeleton,
-					{ role: "progressbar", label: "Loading the conversation", bubbles: 3, answers: 3 },
-					"the skeleton: a progress bar of three questions and answers",
-				);
-				await w.shows("[data-transcript-scroller]");
-			});
-
 			// Ramiz's 0aadb2233 (p3): a person's message on Elanor's Message, its pictures on ImageGrid.
 			it("draws a person's message as Ramiz's: pictures above the text, Show more, its time; a lone picture at its shape", async () => {
 				const pictures = await w.session("Pictures");
@@ -648,95 +511,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal((await w.page.browser.history()).index, index, "Back closed the viewer");
 			});
 
-			// Ramiz's c6fedb0e8 (p3): a message's quotes as `Message.Quote` references, its own words as they were
-			// written.
-			it("shows a message's quote as a short reference in plain text, its own words below it", async () => {
-				const quoting = await w.session("Quoting");
-				await w.writer(quoting, (probe) =>
-					probe.say(
-						{ from: w.reader, text: "> The **build** failed on `main`.\n> See the log.\n\nWhy did it fail?" },
-						context,
-					),
-				);
-				await w.show(quoting);
-				await w.page.browser.wait(`document.querySelector("[data-transcript-user]") !== null`);
-				const row = await read<{ quotes: string[]; said: string[] }>(
-					w,
-					`(() => { const row = document.querySelector("[data-transcript-user]"); return {
-						quotes: [...row.querySelectorAll("[data-transcript-quoted]")].map((e) => e.textContent),
-						said: [...row.querySelectorAll("p")].map((e) => e.textContent),
-					}; })()`,
-				);
-				assert.deepEqual(row.quotes, ["The build failed on main. See the log."], "the quote in plain text");
-				assert.deepEqual(row.said, ["Why did it fail?"], "the message's own words");
-			});
-
-			// Astra, the c6fedb0e8 look: the code in a reply right after a quote showed as a second quote.
-			it("the code in a reply right after a quote is the author's own, not a second quote", async () => {
-				const fenced = await w.session("Reply with fenced code");
-				const code = "```shell\n> logfile\n```";
-				await w.writer(fenced, (probe) =>
-					probe.say({ from: w.reader, text: `> earlier suggestion\n${code}` }, context),
-				);
-				await w.show(fenced);
-				await w.page.browser.wait(`document.querySelector("[data-transcript-user]") !== null`);
-				const row = await read<{ quotes: string[]; own: string[] }>(
-					w,
-					`({
-						quotes: [...document.querySelectorAll("[data-transcript-quoted]")].map((e) => e.textContent),
-						own: [...document.querySelectorAll("[data-transcript-user] p")].map((e) => e.textContent),
-					})`,
-				);
-				assert.deepEqual(row, { quotes: ["earlier suggestion"], own: [code] }, "one quote, the code the author's");
-			});
-
-			// Ramiz's c6fedb0e8 (p3): the shared sender line, placed by any transcript (the rows place it with ERNDL-1485).
-			it("the sender line names a person, a subagent after its robot, another agent", async () => {
-				await w.page.open("/probe?senders=1");
-				// Each bubble once its sender line drew (the token's component, then its words).
-				await w.page.browser.wait(
-					`(() => { const rows = [...document.querySelectorAll("[data-probe-sender]")];
-						return rows.length === 6 && rows.every((row) => row.textContent.replace("said", "") !== ""); })()`,
-				);
-				const lines = await read<{ text: string; robot: string | null }[]>(
-					w,
-					`[...document.querySelectorAll("[data-probe-sender]")].map((row) => {
-						const robot = row.querySelector("svg");
-						return {
-							text: row.textContent.replace("said", ""),
-							robot: robot === null ? "none" : robot.getAttribute("aria-label"),
-						};
-					})`,
-				);
-				assert.deepEqual(lines, [
-					{ text: "Leo", robot: "none" },
-					{ text: "Someone", robot: "none" },
-					{ text: "reviewer", robot: "Agent" },
-					{ text: "scout · failed", robot: "Agent" },
-					{ text: "Deploy fix", robot: "Agent" },
-					{ text: "Agent", robot: null },
-				]);
-			});
-
-			// Opus, round 2 recheck (R1): a failed answer's row was an alert, announced every time it scrolled into the
-			// drawn band.
-			it("shows a failed answer as a notice with its reason, never an alert", async () => {
-				const failing = await w.session("Failing");
-				await w.writer(failing, (probe) => probe.failed({ error: "the provider said no" }, context));
-				await w.show(failing);
-				await w.page.browser.wait(`document.body.textContent.includes("the provider said no")`);
-				assert.equal(await w.gone('[data-transcript] [data-notice="negative"]'), false);
-				assert.equal(await w.gone("[data-transcript] [role=alert]"), true, "no alert inside the transcript");
-			});
-
-			// Astra, round 1 (must 10): the bench's empty session shows its start and no answer.
-			it("an empty conversation shows its start and no answer", async () => {
-				const empty = await w.session("Empty");
-				await w.page.open(`/probe?session=${empty}`);
-				await w.shows("[data-transcript-edge='start']");
-				assert.equal(await w.gone("[data-transcript-answer]"), true);
-			});
-
 			// Astra, round 1 (must 5) and Opus S1: a partial answer marked its answer read before it was written.
 			it("a partial answer reports nothing shown; its committed answer does once on screen", async () => {
 				const partial = await w.session("Partial");
@@ -752,23 +526,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					probe.stream({ text: "partial only, now whole", deltas: 1, startedAt: ids.epochMs(777) }, context),
 				);
 				await w.page.browser.wait("window.transcriptShown.includes(777)");
-			});
-
-			it("resolves a reference in another block on commit and on reopening history", async () => {
-				const session = await w.session("Reference");
-				const url = "https://example.com/guide";
-				const answer = { text: `See [guide][g].\n\n[g]: ${url}`, deltas: 1, startedAt: ids.epochMs(777) };
-				await w.writer(session, (probe) => probe.stream({ ...answer, commit: false }, context));
-				await w.show(session);
-				await w.shows('[data-transcript-answer="note"]');
-				await w.writer(session, (probe) => probe.stream(answer, context));
-				const final = '[data-transcript-answer="final"]';
-				const href = `document.querySelector('${final} a')?.getAttribute("href")`;
-				await w.shows(final);
-				assert.equal(await read(w, href), url, "resolved on commit");
-				await w.show(session);
-				await w.shows(final);
-				assert.equal(await read(w, href), url, "resolved on reopening history");
 			});
 
 			// Astra, round 1 (must 3, and its recheck): a pane made shorter at the end left the end below the viewport.
@@ -867,6 +624,15 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await settled(w);
 				assert.deepEqual(await shortFrames(w), [], "opening: frames short of the end (px)");
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
+				// The pointer on the composer, off the rows: a desktop case before left it where the last answer's code
+				// opens, and a row the list moves from under a still pointer renders its hover state (the code's scroll
+				// area hides its bar), which is no new entry's cost.
+				const field = await read<{ x: number; y: number }>(
+					w,
+					`(() => { const r = document.querySelector("[data-composer] [data-message]").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+				);
+				await w.page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...field });
+				await frames(w.page.browser, 2);
 				await read(w, "(window.rowRenders = {}, window.rowUpdates = {}, window.paintedGaps = [])");
 				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "one new entry" }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("one new entry")`);
@@ -890,7 +656,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// The draft is kept on the device: the next opening starts without it.
 				await read(
 					w,
-					`for (const key of Object.keys(localStorage)) if (key.startsWith("pi.transcript.composer:")) localStorage.removeItem(key)`,
+					`for (const key of Object.keys(localStorage)) if (key.includes(":pi.transcript.draft:")) localStorage.removeItem(key)`,
 				);
 				await read(w, "(window.paintedGaps = [], window.paintedHeights = [])");
 				// Its own text: the cases after it wait for LONG's last paragraph. The deltas come a few frames apart, so
@@ -956,6 +722,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const line = `document.querySelector("[data-transcript-activity]")`;
 				await w.page.browser.wait(`${line}?.dataset.active !== undefined`);
 				await frames(w.page.browser, 4);
+				// The going run's comet starts the line, in the place of the step's icon.
+				assert.deepEqual(
+					await read<{ mark: boolean; icon: boolean }>(
+						w,
+						`({ mark: ${line}.querySelector("[data-transcript-working]") !== null, icon: ${line}.querySelector("[data-current] > svg").checkVisibility() })`,
+					),
+					{ mark: true, icon: false },
+				);
 				const key = await read<string>(w, `${line}.closest("[data-row-key]").dataset.rowKey`);
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
 				await read(w, "(window.rowUpdates = {}, window.lineUpdates = {}, window.thoughtUpdates = {})");
@@ -1017,31 +791,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					"Used lookup 2 times, 3 steps",
 				);
 				await w.writer(run, (probe) => probe.busy({ on: false }, context));
-			});
-
-			// Elanor's Marker: one element from "Compacting context…" to "Context compacted" (or its end isn't announced).
-			it("a compaction is one marker, breathing while it runs; a stop is a marker at the start", async () => {
-				const marked = await w.session("Marked");
-				await w.show(marked);
-				await w.writer(marked, async (probe) => {
-					await probe.say({ from: w.reader, text: "tidy up" }, context);
-					await probe.compaction({ step: "start" }, context);
-				});
-				const marker = `document.querySelector("[data-transcript-marker=compacted]")`;
-				await w.page.browser.wait(
-					`${marker}?.dataset.active !== undefined && ${marker}.textContent.includes("Compacting context")`,
-				);
-				assert.equal(await read(w, `${marker}.dataset.placement`), "center");
-				await read(w, `(window.compacting = ${marker}, true)`);
-				await w.writer(marked, (probe) => probe.compaction({ step: "end" }, context));
-				await w.page.browser.wait(`${marker}.textContent.includes("Context compacted")`);
-				await w.page.browser.wait(`${marker}.dataset.active === undefined`);
-				assert.equal(await read(w, `window.compacting === ${marker}`), true, "the same element");
-				await w.writer(marked, (probe) => probe.stopped({ text: "Half an answer" }, context));
-				const stopped = `document.querySelector("[data-transcript-marker=stopped]")`;
-				await w.page.browser.wait(`${stopped}?.textContent.includes("Stopped") === true`);
-				assert.equal(await read(w, `${stopped}.dataset.placement`), "start");
-				await w.page.browser.screenshot(`${SHOTS}/transcript-markers-${look.name}-${look.scheme}.png`);
 			});
 
 			it("follows the end; scrolled away it stays; the to-end button glides it back; the end holds its room", async () => {
@@ -1691,55 +1440,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait("window.rowMeasures > 0");
 			});
 
-			it("draws another plugin's entry kind with its renderer, and nothing for a kind none draws", async () => {
-				await w.writer(deploy, (probe) => probe.note({ from: "Leo", text: "lunch?" }, context));
-				await w.show(deploy);
-				await w.shows("[data-probe-note]");
-				assert.equal(await w.page.browser.text("[data-probe-note]"), "Leo: lunch?");
-				assert.equal(await w.gone(`[data-transcript-entry="probe.unknown"]`), true);
-			});
-
-			it("tool cards: a contributed card's words and result, the generic words for the rest; a result's live fields, then settled ones", async () => {
-				const cards = await w.session("Cards");
-				await w.writer(cards, async (probe) => {
-					await probe.call({ tool: "probe_tool", what: "the sky", result: "blue" }, context);
-					await probe.call({ tool: "lookup", what: "ls -la", result: "a\nb" }, context);
-					await probe.call(
-						{ tool: "lookup", what: "make", result: "", isError: true, code: "interrupted" },
-						context,
-					);
-					await probe.stream({ text: "Looked.", deltas: 1 }, context);
-				});
-				await w.show(cards);
-				await w.shows("[data-probe-result]");
-				assert.equal(await w.page.browser.text("[data-probe-result]"), "done: blue");
-				// The probe's summary, the generic words for a tool without a card, the interrupted call counted as failed.
-				assert.equal(
-					await w.page.browser.text("[data-transcript-activity] [data-current]"),
-					"Probed once, used lookup 2 times, 3 steps, 1 failed",
-				);
-				const current = `[...document.querySelectorAll("[data-transcript-activity]")].at(-1).querySelector("[data-current]").textContent`;
-				const running = await w.writer(cards, (probe) =>
-					probe.slot({ tool: "lookup", what: "sleep 9", status: "running", output: "first line" }, context),
-				);
-				await w.page.browser.wait(`${current}.includes("lookup sleep 9")`);
-				await w.writer(cards, (probe) => probe.settle({ toolCall: running, result: "slept" }, context));
-				// A probe call shown in place: its result right after it, live from its slot, then from its result.
-				const result = (said: string) =>
-					`[...document.querySelectorAll("[data-probe-result]")].some((e) => e.textContent === ${JSON.stringify(said)})`;
-				const id = await w.writer(cards, (probe) =>
-					probe.slot({ tool: "probe_tool", what: "in place", status: "running", output: "first line" }, context),
-				);
-				await w.page.browser.wait(result("running: first line"));
-				await w.writer(cards, (probe) => probe.settle({ toolCall: id, result: "all done" }, context));
-				await w.page.browser.wait(result("done: all done"));
-				await w.writer(cards, (probe) =>
-					probe.slot({ tool: "probe_tool", what: "in place", status: "waiting", output: "" }, context),
-				);
-				await w.page.browser.wait(result("parked: "));
-				await w.writer(cards, (probe) => probe.busy({ on: false }, context));
-			});
-
 			it("a card's Result keeps its call and renders not at a later run's start and end", async () => {
 				const same = await w.session("Same call");
 				await w.writer(same, async (probe) => {
@@ -1797,57 +1497,28 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(described, (probe) => probe.busy({ on: false }, context));
 			});
 
-			it("a call's result shows outside its run's line: after the turn's answer, or in place right after the call", async () => {
-				const results = await w.session("Results");
-				await w.writer(results, async (probe) => {
-					await probe.say({ from: w.reader, text: "probe twice" }, context);
-					await probe.call({ tool: "probe_tool", what: "the sky", result: "one" }, context);
-					await probe.call({ tool: "probe_tool", what: "in place", result: "two" }, context);
-					await probe.call({ tool: "bash", what: "ls", result: "a" }, context);
-					await probe.stream({ text: "Probed twice.", deltas: 1 }, context);
-				});
-				await w.show(results);
-				await w.page.browser.wait(`document.querySelectorAll("[data-probe-result]").length === 2`);
-				// The rows in order, each by what it shows: the result in place splits the run's line around it.
-				const rows = await read<string[]>(
-					w,
-					`[...document.querySelectorAll("[data-transcript-scroller] [data-row-key]")].flatMap((row) =>
-						row.querySelector("[data-transcript-results]") !== null ? ["results: " + row.textContent]
-						: row.querySelector("[data-transcript-activity]") !== null ? ["line"]
-						: row.querySelector("[data-transcript-answer]") !== null ? ["answer"]
-						: row.querySelector("[data-transcript-user]") !== null ? ["message"]
-						: [])`,
-				);
-				// The results after the answer under their heading, the card's summary; the one in place without.
-				assert.deepEqual(rows, [
-					"message",
-					"line",
-					"results: done: two",
-					"line",
-					"answer",
-					"results: Probed oncedone: one",
-				]);
-				assert.equal(
-					await read(w, `document.querySelector("[data-transcript-activity] [data-probe-result]") === null`),
-					true,
-					"no result inside a line",
-				);
-			});
-
 			// Astra, round 1 (must 7, and its recheck): a result whose call isn't loaded drew nothing, then its tool's
 			// card with made-up arguments. It gets the generic words and no result of its tool's card until the call loads.
-			it("a result whose call isn't loaded gets the generic words, never its tool's card's result", async () => {
-				const orphan = await w.session("Orphan");
-				await w.writer(orphan, async (probe) => {
-					await probe.orphan({ tool: "probe_tool", result: "lone" }, context);
-					// The turn's answer: a result its tool's card placed after it would show below.
-					await probe.stream({ text: "Alone.", deltas: 1 }, context);
-				});
-				await w.show(orphan);
-				await w.page.browser.wait(`document.body.textContent.includes("Alone.")`);
-				assert.match(await w.page.browser.text("[data-transcript-activity] [data-current]"), /^Used probe_tool/);
-				assert.equal(await w.gone("[data-probe-result]"), true, "an orphan result drew its tool's card");
-			});
+			// One run: its card's result would draw among the run line's items, which a browser draws whole (page stand-ins
+			// draw only the one in front).
+			it(
+				"a result whose call isn't loaded gets the generic words, never its tool's card's result",
+				{
+					skip: look.viewport.phone === true,
+				},
+				async () => {
+					const orphan = await w.session("Orphan");
+					await w.writer(orphan, async (probe) => {
+						await probe.orphan({ tool: "probe_tool", result: "lone" }, context);
+						// The turn's answer: a result its tool's card placed after it would show below.
+						await probe.stream({ text: "Alone.", deltas: 1 }, context);
+					});
+					await w.show(orphan);
+					await w.page.browser.wait(`document.body.textContent.includes("Alone.")`);
+					assert.match(await w.page.browser.text("[data-transcript-activity] [data-current]"), /^Used probe_tool/);
+					assert.equal(await w.gone("[data-probe-result]"), true, "an orphan result drew its tool's card");
+				},
+			);
 
 			// Astra, recheck of dd8ebf53b: a host showing another session in the same place kept the newest answer reported
 			// for the first, so the other's older answers were never reported.

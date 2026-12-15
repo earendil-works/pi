@@ -1,7 +1,4 @@
-// How an MCP server is reached as a person types it (`TransportDraft`: text in the fields of `transport-fields.tsx`)
-// and as the kind takes it (`McpTransport`): the transport the text gives or what is missing (`checkedTransport`), the
-// text a transport shows as (`draftOf`), and the name a transport suggests for a new server (`nameOf`). A command line
-// is quoted as a shell reads it (`command-line.ts`).
+// How an MCP server is reached as a person types it (`TransportDraft`) and as the kind takes it (`McpTransport`).
 
 import { isFullPath, lastName } from "@earendil-works/p4/v1";
 import { formatCommandLine, parseCommandLine } from "./command-line.ts";

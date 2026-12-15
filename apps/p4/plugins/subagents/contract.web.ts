@@ -1,7 +1,5 @@
-// The subagents plugin's contract for web facets (`@earendil-works/p4/v1/web/subagents`, target §9 "Subagents", §18):
-// the tokens a host that shows a session's conversations places (the session's own view, the coding app's frame), so
-// the subagents' look is this plugin's and a host only decides where it goes. Tokens only: the components behind them
-// are the plugin's web facet's (`web.tsx`).
+// The subagents plugin's contract for web facets (`@earendil-works/p4/v1/web/subagents`): tokens a host places.
+// Tokens only, so the subagents' look stays this plugin's and a host only decides where it goes.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";

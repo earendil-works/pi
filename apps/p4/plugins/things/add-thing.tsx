@@ -1,46 +1,19 @@
-// `AddThing` (target §18): the add sheet, one history entry (Back closes it, whatever step it shows): Recommended here
-// (what `Recommended` names for the place's workspace kind and the app drawing the page, `recommended.ts`), then More,
-// everything `makes` offers, Places (workspace kinds) and Things apart, each row naming its plugin and an override kind
-// with one from above reading "Override here"; in Things an interface implemented by more than one offered kind is one
-// row named by its heading ("Model provider"), whose pick lists its kinds as a step of its own, its back control
-// returning to the list (`add-offers.ts`, `offers-hold.tsx`); where the place's workspace kind folds configuration
-// (`workspacePage`'s `configuration`: a session), the configuration kinds (`isConfiguration`) not recommended there go
-// under one row after them, "Configuration" with its line and count, folded shut and opened in place (the fold is the
-// sheet's own state, kept across its steps, never stored or in the address), a search showing the matching ones in
-// Things, marked "Configuration"; one search field, bounded by the query's wire bound, filtering both and kept across
-// the steps. A pick of a kind shows its make step in the same sheet: its make form (`MakeProps`: the sheet's name field
-// inside it, one Make; an override kind's form gets the thing it overrides) or, for a kind without one, the name and
-// Make; its back control returns to where it was picked (the list, "All kinds", or the interface's step, its heading),
-// or with `start` (opened on one kind's form: "+ New"'s menu, Override here) closes the sheet. A kind made elsewhere
-// (the caller's `instead`, else the `MakeElsewhere` registry's entry: the coding app's Session opens its start screen)
-// does that when picked, no make step. Done, with `opens` what was made opens through the view host while the sheet is
-// open (the page takes the sheet's entry, so Back lands where the person was; a make answered after Back opens
-// nothing), then `onAdded` gets it; without, the sheet closes and `onAdded` gets it. The maker is Admin of what they
-// made.
+// `AddThing` (target §18): the add sheet, one history entry (Back closes it, whatever step it shows).
+// The Configuration fold is the sheet's own state, kept across its steps, never stored or in the address. With
+// `opens`, what was made opens while the sheet is still open, so the page takes the sheet's entry and Back lands where
+// the person was; a make answered after Back opens nothing.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { type KindName, NAME_MAX, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Action,
-	type Added,
 	ArrowBackIcon,
 	ChevronRightIcon,
-	headingOf,
-	InterfaceHeadings,
-	isConfiguration,
-	KindMake,
-	type ListKind,
-	type MakeElsewhereEntry,
 	type MakeState,
-	PluginTitles,
 	Recommended,
-	recommendedAt,
 	SearchField,
 	SheetFrame,
-	ThingPages,
 	useAction,
-	useDialog,
-	useDrawingApp,
 	useKindIcon,
 	useLinks,
 	useMessages,
@@ -49,9 +22,23 @@ import {
 	useNarrowViewport,
 	useRegistry,
 	useWorkspace,
-	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type Added,
+	headingOf,
+	InterfaceHeadings,
+	isConfiguration,
+	KindMake,
+	type ListKind,
+	type MakeElsewhereEntry,
+	PluginTitles,
+	recommendedAt,
+	ThingPages,
+	useDialog,
+	useDrawingApp,
+	WorkspacePages,
+} from "@earendil-works/p4/v1/web/kit";
+import { type ComponentType, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { interfaceOffers, isFolded, type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -59,7 +46,7 @@ import makeStyles from "./make-step.module.css";
 import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
-import { ChoiceList, ChoiceRow, FoldRow } from "./rows.tsx";
+import { ChoiceRow, FoldRow, RowList } from "./rows.tsx";
 import { INFO } from "./workspace-info.ts";
 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
@@ -298,7 +285,7 @@ function Choices({
 	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, kind === undefined ? titleOf : undefined);
 	// `marked`: a folded kind a search shows in Things.
 	const row = (offer: Offer, marked: boolean) => {
-		const plugin = titles?.get(offer.plugin)?.title;
+		const plugin = titles?.byName.get(offer.plugin)?.title;
 		return (
 			<OfferRow
 				Icon={icon(offer.kind)}
@@ -342,26 +329,24 @@ function Choices({
 					{shown.recommended.length === 0 ? null : (
 						<Stack align="stretch" data-things-recommended="" gap="xSmall">
 							<Heading level={4}>{t("recommendedHere")}</Heading>
-							<ChoiceList>{shown.recommended.map((offer) => row(offer, false))}</ChoiceList>
+							<RowList>{shown.recommended.map((offer) => row(offer, false))}</RowList>
 						</Stack>
 					)}
 					{shown.places.length === 0 ? null : (
 						<Stack align="stretch" data-things-places="" gap="xSmall">
 							<Heading level={4}>{t("places")}</Heading>
-							<ChoiceList>{shown.places.map((offer) => row(offer, false))}</ChoiceList>
+							<RowList>{shown.places.map((offer) => row(offer, false))}</RowList>
 						</Stack>
 					)}
 					{shown.things.length === 0 ? null : (
 						<Stack align="stretch" data-things-things="" gap="xSmall">
 							<Heading level={4}>{t("things")}</Heading>
-							<ChoiceList>
-								{shown.things.map((choice) => choiceRow(choice, isFolded(choice, foldedHere)))}
-							</ChoiceList>
+							<RowList>{shown.things.map((choice) => choiceRow(choice, isFolded(choice, foldedHere)))}</RowList>
 						</Stack>
 					)}
 					{shown.configuration.length === 0 ? null : (
 						<Stack align="stretch" data-things-configuration="" gap="xSmall">
-							<ChoiceList>
+							<RowList>
 								<FoldRow
 									count={shown.configuration.length}
 									data={{ "data-things-configuration-fold": unfolded ? "open" : "folded" }}
@@ -371,7 +356,7 @@ function Choices({
 									open={unfolded}
 								/>
 								{unfolded ? shown.configuration.map((choice) => choiceRow(choice, false)) : null}
-							</ChoiceList>
+							</RowList>
 						</Stack>
 					)}
 				</Stack>
@@ -448,9 +433,9 @@ function GroupStep({
 				</Button>
 			</div>
 			<Heading level={4}>{group.title}</Heading>
-			<ChoiceList>
+			<RowList>
 				{kinds.map((offer) => {
-					const plugin = titles?.get(offer.plugin)?.title;
+					const plugin = titles?.byName.get(offer.plugin)?.title;
 					return (
 						<OfferRow
 							Icon={icon(offer.kind)}
@@ -462,7 +447,7 @@ function GroupStep({
 						/>
 					);
 				})}
-			</ChoiceList>
+			</RowList>
 		</Stack>
 	);
 }
@@ -594,16 +579,10 @@ function MakeStep({
 		things === undefined || workspaces === undefined
 			? undefined
 			: (things.get(offer.kind)?.value.make ?? workspaces.get(offer.kind)?.value.make) !== undefined;
-	const [name, setName] = useState(offer.title);
-	// Once the person edits the name, a form's proposals no longer replace it.
-	const [named, setNamed] = useState(false);
-	const suggestName = useCallback(
-		(proposed: string) => {
-			if (!named) setName(proposed === "" ? offer.title : proposed);
-		},
-		[named, offer.title],
-	);
 	const [state, setState] = useState<MakeState<unknown>>(WAITING);
+	// The person's own name, once they edit it: from then on the form's proposal (`state.name`) doesn't show.
+	const [edited, setEdited] = useState<string | undefined>(undefined);
+	const name = edited ?? (state.name === undefined || state.name === "" ? offer.title : state.name);
 	const blocked = make === undefined || action.pending || madeAlready;
 	// This step's refusal: the sheet's one action is every step's, so a refusal of another step never shows here.
 	const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -647,13 +626,7 @@ function MakeStep({
 					<Icon />
 				</span>
 				<div className={makeStyles.headText}>
-					<NameInPlace
-						onChange={(edited) => {
-							setNamed(true);
-							setName(edited);
-						}}
-						value={name}
-					/>
+					<NameInPlace onChange={setEdited} value={name} />
 					<Text className={makeStyles.line}>
 						{name.trim() === offer.title ? t("inPlace", place) : t("kindIn", offer.title, place)}
 					</Text>
@@ -665,7 +638,6 @@ function MakeStep({
 					kind={offer.kind}
 					onState={setState}
 					overrides={overrides}
-					suggestName={suggestName}
 					workspace={workspace}
 				/>
 			) : null}

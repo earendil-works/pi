@@ -1,12 +1,10 @@
-// Lazy page engines for formulas, diagrams and syntax highlighting. Each grammar loads at its first code block. One
-// Shiki serves both faces of the page's code colors: Markdown's code blocks (Elanor's `shikiHighlighter`) and the code
-// colors plugins read through `useCodeColors` (`CodeTokenizer`, `src/api/v1/web/code-colors.ts`).
+// Lazy page engines for formulas, diagrams and syntax highlighting; each grammar loads at its first code block. One
+// Shiki serves both faces of the page's code colors: Markdown's code blocks and the code colors of `useCodeColors`.
 //
-// Loading a language rebuilds every loaded grammar that embeds it (Shiki's `Registry.loadLanguage`: Markdown's fences
-// embed TypeScript), and a grammar state of the old grammar names rules the new one numbers otherwise ("Not
-// supported!"). So a state is kept with the grammar it came from: the code face starts over from the start when its
-// grammar was replaced (`replaced`), and the Markdown face takes a fresh Elanor highlighter, whose kept states are of
-// the old grammar.
+// Loading a language rebuilds every loaded grammar that embeds it (Markdown's fences embed TypeScript), and a grammar
+// state of the old grammar names rules the new one numbers otherwise ("Not supported!"). So a state is kept with the
+// grammar it came from: the code face starts over when its grammar was replaced, and the Markdown face takes a fresh
+// Elanor highlighter, whose kept states are of the old grammar.
 
 import shikiTheme, { type CodeHighlighter, shikiHighlighter } from "@earendil-works/elanor-code-themes/shiki";
 import { highlighterEngine, katexMath, peleDiagrams } from "@earendil-works/elanor-markdown/engines";

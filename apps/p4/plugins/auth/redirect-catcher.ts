@@ -1,10 +1,7 @@
-// The redirect catcher Auth gives a running flow (pi-ai's `AuthInteraction.catchRedirect`): the browser comes back from
-// the provider's page to Pi's own callback route (`OAUTH_CALLBACK_PATH`) on the origin Chord admitted the starting
-// page's link from, and the return matched there (`OAuthReturnReceiver`: by state, origin and path, once) gives the
-// flow the address the browser reached. It catches only for a flow that sends a `state` (returns are routed by it), and
-// only an address the provider accepts: `loopback` on a loopback page with a port, `any` there or on https, `exact`
-// never (it is the flow's own). Otherwise it answers undefined and the flow listens itself. The flow's abort or the
-// attempt's end closes it.
+// The redirect catcher Auth gives a running flow (pi-ai's `AuthInteraction.catchRedirect`), on Pi's callback route.
+// It catches only for a flow that sends a `state` (returns are routed by it), and only an address the provider accepts:
+// `loopback` on a loopback page with a port, `any` there or on https, `exact` never (it is the flow's own). Otherwise
+// it answers undefined and the flow listens itself.
 
 import type { AuthRedirect, AuthRedirectAccepts, AuthRedirectRequest } from "@earendil-works/p4/v1";
 import { isLoopback } from "./browser-return.ts";

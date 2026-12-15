@@ -1,14 +1,10 @@
-// The older versions a kind serves, with their mappings (target §7): one Chord `accepts` table, built once per load
-// by `thingServer`. For each older version of a kind implementing an interface, the interface's members changed since
-// map through the interface's own down-mappings, composed step by step from the current interface version to the one
-// that kind version implemented; the kind supplies exactly the rest: its own members changed since (Chord requires
-// them), and what the interface's steps can't compose (a removed method only each kind serves, a member removed and
-// added again since). Who maps a name is decided per older version: the interface, where the name was an interface
-// member at that version's interface version and is still one now or gone from the kind; the kind otherwise (a name
-// its own then and the interface's now, or the interface's then and its own now). A version is served when its table
-// is complete: the kind gave it (Chord checks it whole), or the interface's mappings cover everything it needs.
-// Kind-only intermediate versions included: an old version maps directly to the current one. Pure: no host, no
-// registry.
+// The older versions a kind serves, with their mappings (target §7): one Chord `accepts` table, built once per load.
+// The interface's members changed since an older version map through its own down-mappings, composed step by step; the
+// kind supplies exactly the rest: its own members changed since (Chord requires them), and what the steps can't compose
+// (a removed method only each kind serves, a member removed and added again). Per older version, the interface maps a
+// name that was its member at that version's interface version and is still one now or gone from the kind; the kind
+// maps the others. A version is served when its table is complete; an old version maps directly to the current one.
+// Pure.
 
 import { type Context, memberNames } from "@earendil-works/p4/v1";
 import type { ServedBinding } from "./contract.server.ts";
@@ -78,7 +74,9 @@ export function kindAccepts(info: KindInfo, own: OwnAccepts = {}): KindAccepts {
 	return { accepts, bindable };
 }
 
-/** The versions `bindable` (`kindAccepts`') as the server registers them for holders to select from: each its handle. */
+/**
+ * The versions `bindable` (`kindAccepts`') as the server registers them for holders to select from: each its handle.
+ */
 export function servedOf(bindable: readonly KindVersion[]): readonly ServedBinding[] {
 	return bindable.map(({ contract, implements: face }) => ({
 		version: contract.version,
@@ -299,9 +297,9 @@ class Chain {
 
 	/**
 	 * Method `member`'s mapping for a caller of `from`: its arguments mapped up (in the steps' order) and its result
-	 * down (in the reverse order) step by step,
-	 * until a step that serves the older version by its own replacement (`call`, then wrapped in the mappings below
-	 * it) or refuses it; `undefined` where a step leaves it to each kind (a removed method without a mapping).
+	 * down (in the reverse order) step by step, until a step that serves the older version by its own replacement
+	 * (`call`, then wrapped in the mappings below it) or refuses it; `undefined` where a step leaves it to each kind (a
+	 * removed method without a mapping).
 	 */
 	method(member: string): MethodMapping | undefined {
 		const args: Map1[] = [];

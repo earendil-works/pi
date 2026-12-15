@@ -3,7 +3,8 @@
 // in a frame of the test's own that does what the coding app's does with a side entry's moves (its route's `go`, the
 // session side's `open`), recording each. The browser's `pane.test.ts` and `files-tree.test.ts` keep what only a
 // browser has (ERNDL-1768). On a desktop: a folder's next page shows at its More row, appended to the rows, the folder
-// read once (More widens its list); a spot naming a file shows its folder, the file the tree's current row, no file
+// read once (More widens its list); a tapped file opens as the File pane's pending tab, a double-clicked one kept; a
+// spot naming a file shows its folder, the file the tree's current row, no file
 // under the tree; the File pane offers a folder's spot in the Files pane, which shows it; a path not there says so.
 // Without a location the pane is at This device's home, and says so when the reader sees no This device.
 
@@ -15,7 +16,7 @@ import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } fr
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
 import type { ViewRoute } from "@earendil-works/p4/v1/web";
-import { type SessionSide, SessionSideProvider } from "@earendil-works/p4/v1/web/transcript";
+import { type SessionSide, SessionSideProvider, type SideOpenOptions } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useMemo, useState } from "react";
 import { FILES_PAGE, Files } from "../contract.ts";
@@ -62,7 +63,7 @@ describe("the Files pane on stand-ins", () => {
 	let files: FakeFiles;
 	/** The frame's moves: each spot its route went to, each side entry opened. */
 	let went: (FilesSpot | undefined)[];
-	let opened: { readonly part: string; readonly spot: unknown }[];
+	let opened: { readonly part: string; readonly spot: unknown; readonly pending: boolean }[];
 
 	afterEach(() => page.close(context));
 
@@ -108,7 +109,8 @@ describe("the Files pane on stand-ins", () => {
 					settings,
 					standIn(AgentKind, ({ self, answer }) => ({
 						conversations: conversations.list(self, "conversations").value,
-						archivedConversations: conversations.list(self, "archivedConversations").value,
+						subagents: constant({ rows: [], moreAfter: false }),
+						archivedSubagents: constant({ rows: [], moreAfter: false }),
 						settings: settings.list(self, "settings").value,
 						model: constant(null),
 						location: constant(start === "at" ? ({ machine, folder: DIR } as never) : null),
@@ -127,19 +129,24 @@ describe("the Files pane on stand-ins", () => {
 		);
 	};
 
-	/** The frame: the pane `start` names, moved by its route and the session side as the coding app's frame moves it. */
-	function Frame({ start }: { readonly start: Shown }) {
+	/**
+	 * The frame: the pane `start` names, moved by its route and the session side as the coding app's frame moves it;
+	 * `apart`, a file opened is another pane's and the frame keeps the Files pane.
+	 */
+	function Frame({ start, apart = false }: { readonly start: Shown; readonly apart?: boolean }) {
 		const [shown, setShown] = useState(start);
 		const side = useMemo(
 			() =>
 				({
-					open: (entry: unknown, value?: unknown) => {
+					open: (entry: unknown, value?: unknown, options?: SideOpenOptions) => {
 						const part = entry === FilesPane ? "pane" : entry === FilePane ? "file" : String(entry);
-						opened.push({ part, spot: value });
-						if (part === "pane" || part === "file") setShown({ part, spot: value as FilesSpot | undefined });
+						opened.push({ part, spot: value, pending: options?.pending === true });
+						// Apart, a file opens beside the pane (another pane of the area): the frame keeps showing the pane.
+						if (part === "pane" || (part === "file" && !apart))
+							setShown({ part, spot: value as FilesSpot | undefined });
 					},
 				}) as SessionSide,
-			[],
+			[apart],
 		);
 		const route: ViewRoute<FilesSpot | undefined> = {
 			value: shown.spot,
@@ -205,6 +212,19 @@ describe("the Files pane on stand-ins", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("opens a tapped file as the pending tab, and a double-clicked one kept", async () => {
+		await open();
+		page.render(<Frame apart start={{ part: "pane", spot: undefined }} />);
+		await showing(DIR);
+		await lists("a.txt");
+		await page.user.click(document.querySelector<HTMLElement>('[data-files-entry="a.txt"]')!);
+		assert.deepEqual(opened, [{ part: "file", spot: { machine, path: `${DIR}/a.txt` }, pending: true }]);
+		assert.deepEqual(went, [], "the pane stays where it is");
+		await page.user.dblClick(document.querySelector<HTMLElement>('[data-files-entry="a.txt"]')!);
+		assert.deepEqual(opened.at(-1), { part: "file", spot: { machine, path: `${DIR}/a.txt` }, pending: false });
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("opens a folder's spot in the Files pane from the File pane", async () => {
 		await open();
 		page.render(<Frame start={{ part: "file", spot: { machine, path: `${DIR}/src` } }} />);
@@ -212,7 +232,7 @@ describe("the Files pane on stand-ins", () => {
 		await page.user.click(document.querySelector<HTMLElement>("[data-files-show-folder]")!);
 		assert.deepEqual(
 			opened,
-			[{ part: "pane", spot: { machine, path: `${DIR}/src` } }],
+			[{ part: "pane", spot: { machine, path: `${DIR}/src` }, pending: false }],
 			"the Files pane at the folder",
 		);
 		await showing(`${DIR}/src`);

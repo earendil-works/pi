@@ -1,23 +1,20 @@
 // The attach socket's messages (`attachPath`), between a page's terminal view and the server: binary frames are the
-// terminal's bytes (output to the page, the person's input to the program); text frames are these JSON messages.
-// Control (open, close, rename, the list, titles) is `Terminals`' over Chord; the socket carries only what is per
-// byte.
+// terminal's bytes (both ways); text frames are these JSON messages. Control (open, close, rename, the list, titles)
+// is `Terminals`' over Chord; the socket carries only what is per byte.
 //
-// - **Address:** `Terminals.attach` answers a path, `/x/pi.terminals/attach/<session>/<terminal>?<token>` (the token
-//   signs in once, within 60 s, for that terminal only); the page makes it a WebSocket address of its own origin.
-// - **Attaching:** the server sends `snapshot` (text), the screen as one binary frame, then live output. For a
-//   terminal whose program ended: `snapshot` and its bytes, then `ended`, then the close (`CLOSE_ENDED`).
+// - **Address:** `Terminals.attach` answers a path whose token signs in once, within 60 s, for that terminal only.
+// - **Attaching:** `snapshot`, the screen as one binary frame, then live output; for an ended program `snapshot` and
+//   its bytes, `ended`, then the close (`CLOSE_ENDED`).
 // - **Acks:** the page acknowledges every binary byte its socket delivered, snapshots included, counted per socket
-//   from 0 (`ack`, in batches). The server counts every binary byte it sent on that socket; a viewer's lag is
+//   from 0; the server counts every binary byte it sent on that socket. A viewer's lag is
 //   `sent - max(acked, sent at the end of its latest snapshot)`, so a snapshot never counts against the window (a
 //   screen with colored scrollback can be larger than it). A viewer whose lag passes `OUTPUT_WINDOW` gets no output
-//   until its lag is at most a quarter of it, then a fresh `snapshot` instead of what it missed: a flood costs a slow
-//   page one screen, never a buffer without bound.
+//   until its lag is at most a quarter of it, then a fresh `snapshot`: a flood costs a slow page one screen, never a
+//   buffer without bound.
 // - **Size:** `size` is sent on every change of the terminal's size, the page's own resize included; a `snapshot`
-//   carries the size too.
-// - **Closing:** a socket that closes with another code than `CLOSE_ENDED`, `CLOSE_FORBIDDEN` or `CLOSE_GONE` (a
-//   reload of the plugin, the server's restart, a lost network) is opened again by the page, with a new address from
-//   `Terminals.attach`.
+//   carries it too.
+// - **Closing:** a socket closed with another code than `CLOSE_ENDED`, `CLOSE_FORBIDDEN` or `CLOSE_GONE` (a reload of
+//   the plugin, the server's restart, a lost network) is opened again by the page, with a new address.
 
 import { int, lit, obj, type Static, union } from "@earendil-works/p4/v1";
 import { TERMINAL_SIZE } from "./own.ts";
@@ -35,9 +32,10 @@ export type ServerMessage =
 
 /**
  * What the page sends as text, checked by the server (its trust boundary): binary bytes its socket delivered since
- * its last `ack` (snapshots included); its terminal box changed (`resize`: the program's terminal takes its size, the last resize wins); its
- * colors (`theme`: the server makes the terminal's palette from its text and background colours, `terminalPalette`, as
- * the page does; it answers the program's color queries, and its light or dark reaches programs that follow it).
+ * its last `ack` (snapshots included); its terminal box changed (`resize`: the program's terminal takes its size, the
+ * last resize wins); its colors (`theme`: the server makes the terminal's palette from its text and background
+ * colours, `terminalPalette`, as the page does; it answers the program's color queries, and its light or dark reaches
+ * programs that follow it).
  */
 export const ViewerMessage = union([
 	obj({ type: lit("ack"), bytes: int({ min: 0 }) }),

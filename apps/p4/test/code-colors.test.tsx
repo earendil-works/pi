@@ -11,9 +11,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { type CodeColors, CodeText, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";
+import { type CodeColors, CodeLines, CodeText, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { type CodeTokenizer, CodeTokenizerContext, type Tokenize } from "../src/api/v1/web/code-colors.ts";
 
 /** The spans `root` colors in the code theme's `role` (`keyword`, `string`), by their text. */
@@ -172,14 +172,15 @@ function Probe(props: { readonly code: string; readonly shown?: ShownLines; read
 /** Records the clock and the calls made when its layout effect runs: after its siblings' before it. */
 function Mark(props: {
 	readonly at: number;
-	readonly marks: { readonly clock: number; readonly calls: number }[];
+	readonly marks: { readonly at: number; readonly clock: number; readonly calls: number }[];
 	readonly clock: () => number;
 	readonly calls: readonly unknown[];
 }) {
 	const { at, marks, clock, calls } = props;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a mark per window asked for, `at` its one input.
 	useLayoutEffect(() => {
-		marks.push({ clock: clock(), calls: calls.length });
+		// Once per window: StrictMode's replayed mount runs this again.
+		if (marks.at(-1)?.at !== at) marks.push({ at, clock: clock(), calls: calls.length });
 	}, [at]);
 	return null;
 }
@@ -362,7 +363,7 @@ describe("useCodeColors' tokenizing", () => {
 			load: async () => ({ kind: "ready", tokenize }),
 			warm: async () => {},
 		};
-		const marks: { readonly clock: number; readonly calls: number }[] = [];
+		const marks: { readonly at: number; readonly clock: number; readonly calls: number }[] = [];
 		const answers: CodeColors[] = [];
 		const render = (from: number) =>
 			page.render(
@@ -450,11 +451,15 @@ describe("useCodeColors' tokenizing", () => {
 			return split.apply(this, args);
 		});
 		try {
-			for (const from of [0, 64, 192]) {
+			render({ from: 0, to: 64 });
+			await waitFor(() => assert.equal(answers.at(-1)?.from, 0));
+			// StrictMode calls the memo twice at the mount, both of one render.
+			assert.equal(splits, 2, "the mount's split");
+			for (const from of [64, 192]) {
 				render({ from, to: from + 64 });
 				await waitFor(() => assert.equal(answers.at(-1)?.from, from));
 			}
-			assert.equal(splits, 1, "one split of the code");
+			assert.equal(splits, 2, "no split for another window");
 		} finally {
 			t.mock.restoreAll();
 			await page.close(context);
@@ -506,7 +511,8 @@ describe("useCodeColors' tokenizing", () => {
 
 	it("reports a failed load, leaves the code plain, and loads again at the next use", async () => {
 		const page = await pageStandIns({}, context);
-		const { tokenizer, loads } = standInTokenizer({ failLoads: 1 });
+		// The mount loads twice, its first failing before StrictMode's replayed mount loads again: both fail, each said.
+		const { tokenizer, loads } = standInTokenizer({ failLoads: 2 });
 		const answers: CodeColors[] = [];
 		const render = (code: string) =>
 			page.render(
@@ -516,21 +522,79 @@ describe("useCodeColors' tokenizing", () => {
 			);
 		try {
 			render("a");
-			await waitFor(() => assert.equal(page.errors.length, 1));
-			assert.match(
-				String(page.errors[0]),
-				/p4 web: the code colors could not load: Error: the grammar's chunk failed/,
-			);
+			await waitFor(() => assert.equal(page.errors.length, 2));
+			for (const error of page.errors)
+				assert.match(String(error), /p4 web: the code colors could not load: Error: the grammar's chunk failed/);
 			assert.deepEqual(
 				answers.map((each) => each.lines.length),
 				[0],
 			);
 			render("b");
 			await waitFor(() => assert.equal(answers.at(-1)?.lines[0]?.[0]?.content, "b"));
-			assert.equal(loads(), 2);
+			assert.equal(loads(), 3);
 		} finally {
 			(page.errors as unknown[]).length = 0;
 			await page.close(context);
 		}
 	});
 });
+
+describe("CodeLines' blocks on screen", () => {
+	// Page audit round 2 (base-web P5): an inline `onShown` setting a new range each time recreated the observer at
+	// every render, and the new observer told the same block again, without end.
+	it("tells an inline `onShown` the lines shown once: a new callback each render keeps its observer", async () => {
+		const page = await pageStandIns({}, context);
+		let observers = 0;
+		// An observer that tells its first block on screen as it starts watching, as a browser's does.
+		class Observing {
+			readonly #told: (entries: readonly { target: Element; isIntersecting: boolean }[]) => void;
+			#stopped = false;
+			constructor(told: (entries: readonly { target: Element; isIntersecting: boolean }[]) => void) {
+				observers += 1;
+				this.#told = told;
+			}
+			observe(target: Element) {
+				if (target.getAttribute("data-code-block") !== "0") return;
+				queueMicrotask(() => {
+					if (!this.#stopped) this.#told([{ target, isIntersecting: true }]);
+				});
+			}
+			disconnect() {
+				this.#stopped = true;
+			}
+		}
+		Object.defineProperty(window, "IntersectionObserver", { value: Observing, configurable: true, writable: true });
+		const told: ShownLines[] = [];
+		const committed = Promise.withResolvers<void>();
+		function Inline() {
+			const [shown, setShown] = useState<ShownLines>();
+			// The parent's commit after the first report: its passive effect runs after its child's, which recreated the
+			// observer then if a new callback made it.
+			useEffect(() => {
+				if (shown !== undefined) committed.resolve();
+			}, [shown]);
+			return (
+				<pre>
+					<CodeLines
+						lines={["a", "b"]}
+						colors={NO_COLORS}
+						onShown={(shown) => {
+							told.push(shown);
+							setShown(shown);
+						}}
+					/>
+				</pre>
+			);
+		}
+		try {
+			page.render(<Inline />);
+			await committed.promise;
+			// The mount's observer, made again by StrictMode's replayed mount (the first disconnected): none after it.
+			assert.deepEqual([observers, told.length], [2, 1], "one observer kept, told once");
+		} finally {
+			await page.close(context);
+		}
+	});
+});
+
+const NO_COLORS: CodeColors = { from: 0, lines: [] };

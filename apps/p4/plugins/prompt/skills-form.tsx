@@ -1,14 +1,6 @@
-// The skills kind's page parts: its make form (`SkillsMake`, the shared `SwitchesMake`: the note and the two switches,
-// starting from the skills thing it overrides when the sheet gives one, else both on; always ready) and its Settings
-// part (`SkillsSettings`: the note and the switches, turned with Edit, each turn saved at once, unless the host shows
-// the part read-only). Under the switches, at every place, the skills an agent there gets (`PlaceList`, as the
-// AGENTS.md files' part): in a session its main conversation's agent, where it works now ("This session's agent
-// gets:"); at a project or Global a new session's, where new sessions there start ("New sessions here get:"). As the
-// server finds them there (`SkillsList`, held as the person: the machine rule decides), offered by the switches shown
-// (`offered.ts`): one row per skill, its name, its description and its file's full path; then the skill files left
-// out, each its path and why (no description, or its name taken by a skill before it). One line instead for
-// "Reading…", a machine that can't be reached, a reader the machine isn't given to, a session working nowhere, a nearer
-// skills thing in effect, and none found. One column, desktop and phone alike.
+// The skills kind's page parts: its make form (`SkillsMake`) and its Settings part (`SkillsSettings`).
+// The skills listed under the switches are held as the person: the machine rule decides. One column, desktop and phone
+// alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import {
@@ -29,7 +21,7 @@ import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 import { isMentionable } from "./skill-mention.ts";
 import { SkillsList } from "./skills-list.ts";
-import { type SwitchesLook, SwitchesMake, SwitchRows, useSwitches } from "./switches-form.tsx";
+import { type SWITCHES, type SwitchesLook, SwitchesMake, SwitchRows } from "./switches-form.tsx";
 
 /** The skills' texts and data attributes in the shared switch parts. */
 const LOOK: SwitchesLook = { prefix: "skills", note: "skillsNote", labels: { user: "user", project: "project" } };
@@ -43,12 +35,16 @@ export function SkillsMake(props: MakeProps<SkillsSwitches>) {
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the skills they
  * give at the place shown; nothing without Read.
  */
-export function SkillsSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof SkillsKind>) {
+export function SkillsSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof SkillsKind, typeof SWITCHES>) {
 	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const switches = useSwitches(held.can.read);
+	const switches = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
-	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
 		<Stack gap="xxSmall">

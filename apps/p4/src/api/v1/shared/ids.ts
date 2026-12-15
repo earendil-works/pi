@@ -1,8 +1,6 @@
-// p4's typed ids (target §2, "Typed ids"): every id, key, registry name, time, path and view id as a brand (Chord's
-// `Brand`, a type-only name: the same JSON, check and fingerprint as the plain schema), each a type and a schema
-// constant of one name. Each brand's values are made in one place (named on each), with its one cast; everything read
-// back comes typed through these schemas. A thing of one kind is `IdOf<typeof Kind>` (the things layer's `kind.ts`).
-// The base declares them, as its principals and the page's address hold them; `/v1` exports this module's names.
+// p4's typed ids (target §2, "Typed ids"), each a brand: type-only, the same JSON, check and fingerprint as the plain
+// schema. Each brand's values are made in one place (named on each), with its one cast; everything read back comes
+// typed through these schemas. The base declares them, as its principals and the page's address hold them.
 
 import { type Brand, int, str } from "@earendil-works/chord";
 import { checkValue } from "./check-value.ts";
@@ -73,8 +71,8 @@ export const PluginName = str<PluginName>();
 
 /**
  * Chord's name of a plugin: its folder's path inside its root (`notes`, `acme-suite/polls`), never stored. Made where
- * Chord's plugins component hands the base its plugins: the discovery's rows, the marks, a report's failures, a worker's
- * report, a registry row's contributor.
+ * Chord's plugins component hands the base its plugins: the discovery's rows, the marks, a report's failures, a
+ * worker's report, a registry row's contributor.
  */
 export type PluginPath = Brand<string, "pluginPath">;
 export const PluginPath = str<PluginPath>();
@@ -151,9 +149,9 @@ export const WorkspacePath = str<WorkspacePath>();
 
 /**
  * A view's or an app's id, as a pattern: a plugin name and a short name (`<plugin>.<short>`, made by `plugin(...).view`
- * and `.app`), dot-separated kebab-case parts each starting with a letter, at most 256 characters. They appear in addresses as they are: in
- * `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the page's `VIEW_ID` and
- * `DefaultApp.setApp` check.
+ * and `.app`), dot-separated kebab-case parts each starting with a letter, at most 256 characters. They appear in
+ * addresses as they are: in `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the
+ * page's `VIEW_ID` and `DefaultApp.setApp` check.
  */
 export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";
 

@@ -1,5 +1,5 @@
-// The path reader of a shown conversation (`PathMentions`, `path-mentions.ts`): the first mention type in plugin order
-// with a `PathReader`, rendered once beside the transcript's rows, its reports taken as the conversation's reader.
+// The path reader of a shown conversation: the first mention type in plugin order with a `PathReader`,
+// rendered once beside the rows.
 
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";

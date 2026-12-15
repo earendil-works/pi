@@ -1,8 +1,6 @@
 // The `Person` object (target §10): what a person holds of themself and an owner of anyone, one per person and caller.
-// Its admission: the person themself, granted the tick `rename` (`renamePerson`); an owner (the flag read live, as
-// `OwnerAccess` reads it), granted nothing more; anyone else, a session's agent and the server denied with `notGiven`;
-// everyone while the person's row exists (a removed person denies every holder). Its info is the person's row read
-// live, their groups a whole list of the store's (one row per source), and the rename the store's write.
+// Admitted for the person themself (granted `rename`) and owners; anyone else, a session's agent and the server are
+// denied. The owner flag is read live, as `OwnerAccess` reads it; a removed person denies every holder.
 
 import {
 	type Admission,

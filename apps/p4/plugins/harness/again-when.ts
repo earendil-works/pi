@@ -1,6 +1,5 @@
-// `againWhen` (target §6, `/v1/worker`): how a part follows live state that isn't a grant (an MCP server's tool list, a
-// skills folder's files). It builds the part's `again`: it watches each watchable, decides on each value, and calls
-// `refresh` (the part is called again) when one of those decisions changes; it answers the stop.
+// `againWhen` (target §6): how a part follows live state that isn't a grant (an MCP server's tools, a skills folder).
+// The part is called again only when a decision on a watched value changes.
 
 import { BACKGROUND_CONTEXT, type NativeWatchable, reportError, withCancel } from "@earendil-works/p4/v1";
 import type { HarnessPart } from "./harness-part.ts";

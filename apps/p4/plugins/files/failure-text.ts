@@ -1,5 +1,4 @@
-// A followed read's failure (`ReadFailure`: the home folder, a folder's listing, a shown path) in the reader's words:
-// its message where Files gave one, else the server's or the machine's own text.
+// A followed read's failure (`ReadFailure`) in the reader's words.
 
 import { useMessageText } from "@earendil-works/p4/v1/web";
 import { useCallback } from "react";

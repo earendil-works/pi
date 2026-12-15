@@ -1,10 +1,7 @@
-// The model picker's list (`model-picker.tsx`; Ramiz's model list in p3's max-roam): before anything is typed, the
-// models grouped by model provider, the one in use first, then those whose model the person chose last on this device,
-// then the rest nearest first; the models in a group by name. A group is headed by its provider's own name (its row's
-// `name`: "Personal Radius" and "Radius" apart, though both are Radius); its words search by both names. While
-// searching, one list ranked by how well each model matches, among equal matches in the groups' order. The words and
-// the match are `search.ts`'s, the server's `SessionModels.list` rule, folded once per change of the rows. Plain
-// TypeScript, so tests import it.
+// The model picker's list: the models grouped by model provider, or ranked by how well each matches while searching.
+// A group is headed by its provider's own name (its row's `name`: "Personal Radius" and "Radius" apart, though both
+// are Radius). The words and the match are the server's `SessionModels.list` rule (`search.ts`), folded once per change
+// of the rows. Plain TypeScript, so tests import it.
 
 import type { ModelInfo, ProviderId, ProviderRows } from "./contract.ts";
 import { matches, providerWords, searchWords, startsOne } from "./search.ts";
@@ -13,8 +10,8 @@ import { matches, providerWords, searchWords, startsOne } from "./search.ts";
  * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
  * row's `name`), the model, its name's and id's words as `searchWords` folds them, and `key`, the provider and the
  * model's id (its React key: two providers may offer one model id). One object for as long as the model's row (the
- * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row renders
- * only for its own change.
+ * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row
+ * renders only for its own change.
  */
 export type ListedModel = {
 	readonly key: string;

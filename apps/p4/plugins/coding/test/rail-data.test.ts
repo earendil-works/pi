@@ -4,7 +4,7 @@
 // to the top; the phone's drawer closed keeps the rail mounted, hidden and out of the focus's way, and reopened sends
 // nothing and shows an expanded level at once; a report re-sorts no other expanded level, things shown or not; a folded
 // level's children are no longer sent. The expansions and the holds per row and level are page stand-ins'
-// (`rail-data.test.tsx`, ERNDL-1768).
+// (`rail-data.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

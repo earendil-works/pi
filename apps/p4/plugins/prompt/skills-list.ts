@@ -1,10 +1,7 @@
-// `SkillsList` (`pi.prompt.skills-list`): the skills an agent working at one location gets, as the server finds them on
-// the location's machine (`skills-found.ts`), for the skills part on a session's worker (its prompt section, the `@`
-// mention's expansion) and the page (the Settings part, the `@` source, also before a session exists). Served on the
-// server (`skills-object.ts`), admitted by the machine rule (a person with Use on the machine at `workspace`, a
-// session's agents with Work), live: a skill created, changed or removed changes the list. Every skill either switch
-// could give is listed with its source, also several of one name; the holder keeps those the switches of the skills
-// thing in effect turn on and settles a name clash after them (`offered.ts`).
+// `SkillsList` (`pi.prompt.skills-list`): the skills an agent working at one location gets, found on its machine.
+// Live, admitted by the machine rule (a person with Use on the machine at `workspace`, a session's agents with Work).
+// Every skill either switch could give is listed, also several of one name: the holder keeps those the switches of the
+// skills thing in effect turn on and settles a name clash after them (`offered.ts`).
 // Plugin-internal, data only: the server, the worker and the page import it.
 
 import {
@@ -85,8 +82,8 @@ export const SkippedOrder = ordered(SkippedRow, { key: ["source", "path"], order
  * a session's agents with Work there, else denied with the machine rule's message.
  */
 export const SkillsList = promptPlugin.remote("skills-list", {
-	// 2: `skills` and `skipped` are lists, how the look stands `status` (version 1's holders are refused).
-	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	// `skills` and `skipped` are lists, how the look stands `status`; a folder or path in either system's spelling
+	// (`FolderPath`: a Windows one too). Version 1's holders are refused.
 	version: 3,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),

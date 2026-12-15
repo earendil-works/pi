@@ -1,13 +1,7 @@
-// The mentions plugin's contract for worker facets (`@earendil-works/p4/v1/worker/mentions`, target §6, §19): how a
-// mention type expands for the session's agents. A type's worker side (`mentionExpander`) answers whether the agents
-// may read a subject now (`available`: no content read; the composer's marks) and what the model reads of it within a
-// budget (`expand`), both run as the agents: in a call scope of the session's worker of their own (`ctx`, its
-// references released when the call settles), with the session's objects (`ExpandAt.objects`), never as the person who
-// sent it. `MentionExpanders` holds them by type name (the first by plugin name wins a name, a second is reported).
-// `SlashRewrites` holds the one rewrite of a send whose said text starts with `/` (the prompt plugin's templates), run
-// as the agents before the mentions expand. `Expansion` is the worker's local object that turns a send's said text and
-// mentions into the text the harness places and the blocks it places after it, within the input's budget. Types and
-// registrations only.
+// The mentions plugin's worker contract (`@earendil-works/p4/v1/worker/mentions`): how mentions expand for the agents.
+// Expanders run as the session's agents, never as the person who sent it, each in a call scope of the session's worker
+// of its own (its references released when the call settles); `available` reads no content. The first by plugin name
+// wins a type name; a second is reported. The slash rewrite runs as the agents too, before the mentions expand.
 
 import {
 	arr,
@@ -136,10 +130,10 @@ export const SlashRewrites = mentionsPlugin.registry<SlashRewrite, SlashRewrite 
 /**
  * The worker's expansion of a send's said `text` and its mentions, for the sessions plugin's
  * `AgentConversation.submit`: called inside the harness's `submit` (`OpenHarness.submit`'s `mentions`), once it is
- * ready, with the send's one `deadline`. A text starting with `/` is rewritten first (`SlashRewrites`). Runs each type's
- * `expand` as the agents within the input's budget until `deadline`, and answers the text with each mention's outcome
- * and its blocks, in order, at its place in that text (a mention of a type this worker doesn't have stored with no
- * subject). Refuses a subject its type's schema refuses (wire input).
+ * ready, with the send's one `deadline`. A text starting with `/` is rewritten first (`SlashRewrites`). Runs each
+ * type's `expand` as the agents within the input's budget until `deadline`, and answers the text with each mention's
+ * outcome and its blocks, in order, at its place in that text (a mention of a type this worker doesn't have stored
+ * with no subject). Refuses a subject its type's schema refuses (wire input).
  */
 export const Expansion = mentionsPlugin.local("expansion", {
 	version: 2,

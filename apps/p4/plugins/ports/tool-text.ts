@@ -1,6 +1,4 @@
-// What the agents' port forward tools tell the model (`agent-tools.ts`): a forward in one line (its port, name,
-// addresses, how it was opened), a machine's forwards a line each with whether it can forward now. English, for the
-// model.
+// What the agents' port forward tools tell the model about forwards, in English.
 
 import type { Forward, MachineForwards, Opened } from "./contract.ts";
 

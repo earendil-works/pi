@@ -378,7 +378,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the machine kinds' connectors are version 2 (a host has its home)",
 		file: `${E}/contract.server.ts`,
-		find: "// 2: a connector's host has `home`.\n\t{ version: 2 },",
+		find: "// A connector's host has `home`.\n\t{ version: 2 },",
 		replace: "{ version: 1 },",
 		tests: RULE,
 		fails: "no version 1 connector",
@@ -386,7 +386,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the keeper's registry is version 2 (a reached host has its home)",
 		file: `${E}/contract.server.ts`,
-		find: "// 2: a reached host has `home`.\n\tversion: 2,",
+		find: "// A reached host has `home`.\n\tversion: 2,",
 		replace: "version: 1,",
 		tests: RULE,
 		fails: "the reader waiting",

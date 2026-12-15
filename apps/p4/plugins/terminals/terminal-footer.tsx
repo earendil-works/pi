@@ -1,15 +1,13 @@
-// The status line across the foot of the Terminals pane, small and muted, its items apart by middle dots: where the
-// shown terminal runs (machine and short folder, the whole path as its tooltip), its state (running, connecting, the
-// machine out of reach, or how its program ended), and once it ended Start again here (a small link-style button: a new
-// terminal where it ran, in its place). `TerminalFooter` reads its terminal's reachability of the screens
-// (`useReachable`), rendering at each screen update; the line itself (`FooterLine`) is a memo component reading whether
-// the view is connected (`useConnectionOf`): an update of another's screen, or of this one's output, draws nothing.
+// The status line across the foot of the Terminals pane: where the shown terminal runs, its state, Start again here;
+// with no terminal shown, where New opens (`OpensFooter`). Only `TerminalFooter` renders at each screen update; the line
+// itself (`FooterLine`) is a memo component, so an update of another's screen, or of this one's output, draws nothing.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { memo } from "react";
 import { useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
+import { useHereWords } from "./new-terminal.tsx";
 import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import type { PaneControls } from "./pane-controls.ts";
@@ -89,6 +87,19 @@ const FooterLine = memo(function FooterLine({
 		</div>
 	);
 });
+
+/** The footer while no terminal shows: where New opens (none while unknown, or where the session works nowhere). */
+export function OpensFooter({ controls }: { readonly controls: PaneControls }) {
+	const { t } = useMessages(messages);
+	const here = useHereWords(controls);
+	return here === undefined ? null : (
+		<div className={styles.footer} data-terminals-opens-footer="">
+			<Text className={styles.where} data-terminals-opens-at="" title={here.full}>
+				{t("opensAt", here.text)}
+			</Text>
+		</div>
+	);
+}
 
 /** The status line's middle dot between two of its items. */
 function Separator() {

@@ -1,10 +1,8 @@
-// What React rendered on a page stand-in, by component (`rendered`): React's DevTools hook, the one way React reports a
-// commit outside its own profiling build (performance.md, "Renders", counts the browser's the same way), installed by
-// the register before React DOM loads (React DOM finds the hook as it loads). At each commit the tree is walked as
-// DevTools walks it: a function component counts when it mounted or did its work in this commit, a subtree whose
-// children React reused is skipped, so a `memo` row that didn't render isn't counted, and a `memo` with a comparison of
-// its own counts under the memo's key. One hook for the process, as
-// React DOM's one instance is: it counts for the page stand-in that listens (`listen`), and nothing while none does.
+// What React rendered on a page stand-in, by component (`rendered`), counted through React's DevTools hook: the one way
+// React reports a commit outside its own profiling build. The register installs it before React DOM loads, which finds
+// the hook as it loads. Commits, not calls: StrictMode calls a component twice per render and replays its mount, so a
+// render counts once; a `memo` row that didn't render isn't counted. One hook for the process, as React DOM is one
+// instance: it counts for the page stand-in that listens, and nothing while none does.
 
 /** The renders counted since the last read, by component name: each render's key (`null` without one). */
 export type Renders = Map<string, (string | null)[]>;

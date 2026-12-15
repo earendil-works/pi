@@ -1,7 +1,7 @@
-// A kind's seeded thing (its `seed`, target §3, §8): `OneSeeding`, the store's making of it (in Pi, through the make path,
-// fixed there: no caller removes, moves or links it elsewhere), at the store's start and when the kinds change, for a
-// kind registered while none of its plugin's exists; and `OneThing` for server code of any plugin, live: the thing its
-// plugin made of the kind, as the store's named query by maker finds it; that object only follows what is on disk.
+// A kind's seeded thing (its `seed`, target §3, §8): the store's making of it, and `OneThing` for server code.
+// It is made in Pi through the make path, fixed there (no caller removes, moves or links it elsewhere), at the store's
+// start and when the kinds change, for a kind registered while none of its plugin's exists. `OneThing` only follows
+// what is on disk.
 
 import {
 	type Ctx,

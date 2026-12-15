@@ -1,9 +1,7 @@
-// This device's port forwards (`DeviceForwardsStore`, server code of this plugin only): one row per forward of a port
-// of the machine p4 runs on, which this Pi's host link carries (`remote-link.ts`, `remote-forward.ts`): its id (random,
-// lowercase letters and digits, as Radius puts it in a DNS label), its port, name and whether anyone may open it
-// without signing in, and how it was opened (`Opened`, a versioned `json` column). One forward per port: opening a port
-// already forwarded changes the name or `public` given and keeps the rest. At most `MAX_FORWARDS`, as pi-env allows on
-// a machine. It checks no caller: the carrier (`device-carrier.ts`) decides who opens.
+// This device's port forwards (`DeviceForwardsStore`): one row per forwarded port of the machine p4 runs on.
+// Ids are lowercase letters and digits, as Radius puts them in a DNS label. One forward per port: opening a forwarded
+// port again changes the name or `public` given and keeps the rest. At most `MAX_FORWARDS`, as pi-env allows on a
+// machine. Server code of this plugin only; it checks no caller: the carrier (`device-carrier.ts`) decides who opens.
 
 import { randomInt } from "node:crypto";
 import {

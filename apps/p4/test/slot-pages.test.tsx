@@ -6,17 +6,18 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { openedAsAnna, remount } from "./slot-pages.tsx";
 
-/** How many times a `Reader` mounted. */
-let mounts = 0;
+/** Each `Reader` mounted: one entry per mount, which StrictMode's replayed mount doesn't add to. */
+const mounted = new Set<object>();
 
-/** A component counting its mounts, drawing `mount` as its marker. */
+/** A component noting its mount, drawing `mount` as its marker. */
 function Reader({ mount }: { readonly mount: number }) {
+	const [self] = useState(() => ({}));
 	useLayoutEffect(() => {
-		mounts++;
-	}, []);
+		mounted.add(self);
+	}, [self]);
 	return <span data-mount={mount} />;
 }
 
@@ -25,15 +26,15 @@ describe("remount", () => {
 	afterEach(async () => {
 		await page?.close(context);
 		page = undefined;
-		mounts = 0;
+		mounted.clear();
 	});
 
 	it("unmounts the mount drawn and mounts the node anew", async () => {
 		page = await openedAsAnna();
 		page.render(<Reader mount={1} />);
-		await waitFor(() => assert.equal(mounts, 1));
+		await waitFor(() => assert.equal(mounted.size, 1));
 		await remount(page, <Reader mount={2} />);
-		assert.equal(mounts, 2, "a second mount");
+		assert.equal(mounted.size, 2, "a second mount");
 		assert.equal(document.querySelector<HTMLElement>("[data-mount]")?.dataset.mount, "2");
 		assert.deepEqual(page.errors, []);
 	});

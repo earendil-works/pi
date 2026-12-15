@@ -1,10 +1,7 @@
-// A terminal's mouse, wheel and fingers. Mouse buttons and the wheel go to a program that tracks the mouse, as in a
-// terminal; Shift keeps the browser's text selection. Scrolling is Ghostty's: wheel events for a program tracking the
-// mouse, arrow keys for a full-screen program that doesn't (alternate scroll mode), else the scrollback. A finger taps,
-// scrolls (and flings on lifting), or long-presses: on output text the long press is the browser's own (word selection,
-// handles, Copy); on a blank spot the hidden field goes under the finger first, so the browser offers Paste into it.
-// On "$ ls -la", a long press on "ls" selects "ls"; one right of the prompt's end gets the Paste menu. Never cancel a
-// touch's pointerdown or contextmenu: that takes the long press's selection and menus away.
+// A terminal's mouse, wheel and fingers, as in a terminal (Shift keeps the browser's text selection; scrolling is
+// Ghostty's). A long press on output text is the browser's own (word selection, handles, Copy); on a blank spot the
+// hidden field goes under the finger first, so the browser offers Paste into it. Never cancel a touch's pointerdown or
+// contextmenu: that takes the long press's selection and menus away.
 
 import type { MouseInput, VtTerminal } from "./ghostty.ts";
 import type { Screen } from "./screen.ts";
@@ -205,8 +202,9 @@ export class PointerInput {
 			velocity: 0,
 		};
 		this.#touch = touch;
-		// On output text the long press is the browser's: the field must not be there, or it selects in the (empty) field
-		// and offers only Paste. On a blank spot the field goes under the finger before the browser's long-press deadline.
+		// On output text the long press is the browser's: the field must not be there, or it selects in the (empty)
+		// field and offers only Paste. On a blank spot the field goes under the finger before the browser's long-press
+		// deadline.
 		const text = this.#sink.screen.textAt(x, y);
 		if (!text) this.#menuAt(x, y);
 		// A long press neither scrolls when the finger then moves (it extends the selection) nor taps on lifting.

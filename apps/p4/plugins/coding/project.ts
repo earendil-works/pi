@@ -1,10 +1,7 @@
-// The project workspace kind on the server (`pi.coding.project`, target §8): its `making` resolves the
-// project's start (the machine asked, else this device's, its folder placed there: the machine's spelling, a missing
-// one refused; the model asked, else the nearest defaults' above; the rest
-// copied from those defaults) and answers it as one fixed `pi.sessions.defaults` thing, "Session defaults",
-// made in the project's own commit, so a session made in the project starts in its folder (R41's preset) and its Edit
-// holders change it there: the one thing a project comes with. The maker must still use that machine at the commit,
-// and the model must be one a new session's agents there are offered.
+// The project workspace kind on the server (`pi.coding.project`, target §8).
+// Its `making` answers the project's start as one fixed `pi.sessions.defaults` thing made in the project's own commit,
+// so a session made in the project starts in its folder: the one thing a project comes with. The maker must still use
+// that machine at the commit, and the model must be one a new session's agents there are offered.
 
 import { type Ctx, type FacetHost, forbidden, type P4Principal } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";

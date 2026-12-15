@@ -1,6 +1,4 @@
-// The terminals plugin's texts people read: the side pane's (its list or switcher, New and Kill, its empty state, its
-// footer's place and state, the key row, paste), a machine's kept terminals in its Settings, and the
-// server's refusals. Imported by every facet that renders and by the server's refusals.
+// The terminals plugin's texts people read: its pane's, a machine's kept terminals in Settings, the server's refusals.
 
 import { terminalsPlugin } from "./plugin.ts";
 
@@ -29,13 +27,15 @@ export const messages = terminalsPlugin.messages({
 		/** New's tooltip: where the terminal opens ("This device · ~/webshop"). */
 		newTerminalAt: (where: string) => `New terminal: ${where}`,
 		newTerminalOn: "New terminal on…",
-		/** The empty pane: where New opens. */
+		/** The empty pane's footer: where New opens. */
 		opensAt: (where: string) => `Opens on ${where}`,
 		newElsewhere: "On another machine…",
 		/** A place in words: the machine's name, then the folder. */
 		machineFolder: (machine: string, folder: string) => `${machine} · ${folder}`,
 		machineGone: "a machine no longer here",
-		empty: "No terminal is open in this session.",
+		empty: "No terminals in this session",
+		/** The desktop's list with no terminal in it. */
+		noTerminals: "No terminals",
 		nowhere: "This session works nowhere, so no terminal can open here.",
 		kill: (number: number) => `Kill terminal ${number}`,
 		remove: (number: number) => `Remove terminal ${number}`,

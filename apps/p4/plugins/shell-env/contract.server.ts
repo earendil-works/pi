@@ -1,8 +1,7 @@
-// The shell environment plugin's contract for server code (`@earendil-works/p4/v1/server/shell-env`): the environment
-// variables of the login shell on the server's machine (what a terminal the owner opens has, not the server's own
-// `process.env`, which nothing here writes). `ShellEnv` reads some now; the followers server code contributes
-// (`ShellVariableFollowers`) each say which variables they follow, and are told when one of them changes, and whether
-// they are followed. Values reach only the server code that asked: never a page, a worker, a log or a trace.
+// The shell environment plugin's contract for server code (`@earendil-works/p4/v1/server/shell-env`).
+// The variables are the login shell's on the server's machine (what a terminal the owner opens has), not the server's
+// own `process.env`, which nothing here writes. Values reach only the server code that asked: never a page, a worker,
+// a log or a trace.
 
 import {
 	arr,

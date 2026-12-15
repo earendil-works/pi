@@ -1,5 +1,4 @@
-// The notes plugin's web facet (target §5): the kind's page entry (its title and icon, its one view, its Settings
-// part), its notebooks as mentions (`@` in a composer), the plugin's heading in the add dialog, and its texts.
+// The notes plugin's web facet (target §5): the kind's page entry, its notebooks as mentions and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";

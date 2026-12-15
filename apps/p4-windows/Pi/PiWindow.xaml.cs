@@ -17,6 +17,10 @@
 // screen reader's reach (PageInert in Pi.Core, which PageHost runs: no XAML means reaches WebView2's UI Automation
 // tree; README.md, "Known limits"); the keyboard goes back to the page once it is inert no more, so the page's window
 // `focus` comes when it can take the focus.
+//
+// A command line p4 would refuse (PiChoice in Pi.Core) starts no page: the window shows only its cover, without the
+// progress ring and the state, and over it a dialog saying why (`choice-refused`), as Restart to Update says its
+// failure; closing the dialog closes the window, and with it the app.
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Input;
@@ -41,9 +45,11 @@ public sealed partial class PiWindow : Window
 	readonly UISettings settings = new();
 	/// <summary>
 	/// The channel to the Pi and what it prepares in each web view (<see cref="ChannelOf"/>). The only place that names
-	/// them: the web view gets them.
+	/// them: the web view gets them. None for a refused command line, which starts no page.
 	/// </summary>
-	readonly (IPiChannel Channel, Action<CoreWebView2> Prepare) pi = ChannelOf();
+	readonly (IPiChannel Channel, Action<CoreWebView2> Prepare)? pi;
+	/// <summary>The command line's refusal, said once the window is laid out; none when it chose a Pi.</summary>
+	readonly PiChoice.Refused? refused;
 	readonly TitlebarLayout layout;
 	/// <summary>
 	/// WebView2's environment (its browser process), started with the window so it starts while XAML loads.
@@ -71,9 +77,14 @@ public sealed partial class PiWindow : Window
 	/// <summary>The failed Restart to Update said last, so each is said once.</summary>
 	UpdateFailure? restartFailureSaid;
 
-	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
-	public PiWindow()
+	/// <summary>
+	/// A window, centred on its screen, that starts showing the Pi <paramref name="choice"/> names once it is laid out,
+	/// or says why the command line was refused.
+	/// </summary>
+	public PiWindow(PiChoice choice)
 	{
+		refused = choice as PiChoice.Refused;
+		pi = refused is null ? ChannelOf(choice) : null;
 		InitializeComponent();
 		// No XAML element is the title bar (no SetTitleBar): the caption is what the page answers the window may drag
 		// from, marked as regions (MarkCaption), so the rest of the bar stays the page's.
@@ -103,17 +114,38 @@ public sealed partial class PiWindow : Window
 		settings.TextScaleFactorChanged += OnTextScaleChanged;
 		UpdateBar.SizeChanged += OnSizeChanged;
 		Closed += OnClosed;
-		updater = Updater.Start(DispatcherQueue, ShowUpdate);
+		updater = refused is null ? Updater.Start(DispatcherQueue, ShowUpdate, choice) : null;
 	}
 
-	/// <summary>Laid out: the window follows its XAML root and starts showing the Pi, once.</summary>
+	/// <summary>
+	/// Laid out: the window follows its XAML root and starts showing the Pi, once, or says the command line's refusal.
+	/// </summary>
 	void OnLoaded(object sender, RoutedEventArgs args)
 	{
 		// An element is loaded again when it is put back into the tree: attached once.
 		Root.Loaded -= OnLoaded;
 		root = Root.XamlRoot;
 		root.Changed += OnRootChanged;
-		Unawaited.Run(StartPageAsync(WindowStart.Opened()), App.End);
+		Unawaited.Run(refused is null ? StartPageAsync(WindowStart.Opened()) : SayRefusedAsync(refused), App.End);
+	}
+
+	/// <summary>Says <paramref name="refusal"/> in a dialog over the bare cover, then closes the window.</summary>
+	async Task SayRefusedAsync(PiChoice.Refused refusal)
+	{
+		Progress.IsActive = false;
+		Progress.Visibility = Visibility.Collapsed;
+		StateText.Visibility = Visibility.Collapsed;
+		var dialog = new ContentDialog
+		{
+			Title = "Pi can't open that Pi",
+			Content = $"{refusal.Reason}\n\n{PiChoice.Usage}",
+			CloseButtonText = "Close",
+			XamlRoot = Root.XamlRoot,
+		};
+		AutomationProperties.SetAutomationId(dialog, "choice-refused");
+		await dialog.ShowAsync();
+		// Closed meanwhile (its caption's close): nothing is left to close.
+		if (!closed) Close();
 	}
 
 	void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Measure();
@@ -177,18 +209,18 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The channel to the Pi: the Pi in the data directory the command line chooses (<c>-PiDataDirectory</c>, PiChoice
-	/// in Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
+	/// The channel to the Pi: the Pi <paramref name="choice"/> names (<c>--pi</c> or <c>--dir</c>, PiChoice in
+	/// Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
 	/// <c>%LOCALAPPDATA%\Pi\Pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
 	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
-	/// never the stand-in: one that isn't there is a Pi that isn't reachable. The channel to a remote Pi comes beside
-	/// them (ERNDL-1227).
+	/// never the stand-in: the window waits for one that isn't running. The channel to a remote Pi comes beside them
+	/// (ERNDL-1227).
 	/// </summary>
-	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf()
+	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf(PiChoice choice)
 	{
-		string? chosen = PiChoice.DataDirectory(Environment.GetCommandLineArgs());
-		string data = chosen ?? Path.Combine(
-			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "Pis", "default");
+		string pis = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "Pis");
+		string? chosen = choice.DataDirectory(pis);
+		string data = chosen ?? Path.Combine(pis, "default");
 		if (chosen is not null || Directory.Exists(data))
 		{
 			// By its real path, as p4 names its pipe and as the profile's key needs it.
@@ -209,7 +241,9 @@ public sealed partial class PiWindow : Window
 		var events = new PageEvents(
 			Show, layout.Drag, Follow, (gone, next) => Queued.Run(DispatcherQueue, () => ReplacePage(gone, next)),
 			Uncovered);
-		var started = new PageHost(Background(), pi.Channel, pi.Prepare, events, start);
+		// A window with a refusal starts no page, so the channel is there.
+		var (channel, prepare) = pi!.Value;
+		var started = new PageHost(Background(), channel, prepare, events, start);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
 		// view's own tree, so an element after it that is shown again is never found (measured: the cover raised again).

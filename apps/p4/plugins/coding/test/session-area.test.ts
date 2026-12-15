@@ -18,7 +18,7 @@
 // is focused fall back in place; an entry whose plugin went keeps its place across a resize of the views shown, which
 // take its room whole; a tab dragged away and released back on itself moves no history. Shots at 1300 px. A session
 // met archived dropping its stored area, and two frames placed side by side by another app, are page stand-ins'
-// (`session-area.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// (`session-area.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
