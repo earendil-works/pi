@@ -11,8 +11,8 @@
 // included; `changeState` under Read, a change that doesn't apply refused as invalid, nothing for whoever lost Read).
 // Who has it open (`present`: a frame from its first report, with whether it is in front and its live value; the same
 // array while nothing of the widget changed, another widget's change included) and the frame hub's live values: none
-// before a frame's first report or after it closed, `null` clearing one, gone with the frame's hold, refused from
-// another hold of the frame's id and for text that is no JSON.
+// before a frame's first report or after it closed, `null` clearing one, gone with the frame's hold (also while another
+// frame of the same person stays), refused from another hold of the frame's id and for text that is no JSON.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -634,6 +634,36 @@ describe("a frame's live value", () => {
 			(values) => values === undefined,
 		);
 		await asEditor(widget, (ref, ctx) => until(ref.present!, (rows) => rows.length === 0, within("nobody", ctx)));
+	});
+
+	// Astra, review round 3: a frame's claim matched its widget and person only, so another frame of the same person kept
+	// a dropped frame's claim, report and value.
+	it("goes with its frame's hold while another frame of the same person stays", async () => {
+		const ann = await n.person("Ann");
+		const widget = await widgetIn();
+		const [f1, f2] = [frameId("f1"), frameId("f2")];
+		await withFrame(ann, widget, f1, async (frame, ref, ctx) => {
+			await frame.seen({ width: 1, height: 1, visible: true }, ctx);
+			await frame.present({ json: '"one"' }, ctx);
+			// A second frame of Ann's, its hold ending without a close (a tab gone).
+			await withFrame(ann, widget, f2, async (second, _ref, sctx) => {
+				await second.seen({ width: 2, height: 2, visible: true }, sctx);
+				await second.present({ json: '"two"' }, sctx);
+			});
+			await eventually(
+				() => valuesOf(widget),
+				(values) => values !== undefined && !Object.hasOwn(values, "f2"),
+			);
+			assert.deepEqual(await valuesOf(widget), { f1: "one" });
+			const rows = await until(ref.present!, (now) => now.length === 1, within("Ann's first frame alone", ctx));
+			assert.deepEqual([rows[0]?.frame, rows[0]?.value], ["f1", "one"]);
+			const claims = (await n.host.get(OpenFrames, {}, context)).claims.value;
+			assert.deepEqual(Object.keys(claims), ["f1"], "the second frame's claim gone");
+			assert.deepEqual(await ref.run!({ frame: f2, code: "return 1" }, ctx), {
+				ok: false,
+				error: "html-widgets: no open frame f2 of this widget (frames lists the open ones)",
+			});
+		});
 	});
 
 	it("is refused from another hold of the frame's id, and for text that is no JSON", async () => {
