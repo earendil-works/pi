@@ -5881,13 +5881,13 @@ Refines "References share one wire hold".
     updates at all.
   - `t` and `t.render` read the host's language at each call: `Messages.reading(read)`, which `useMessages` and
     `TuiScope.messages` use; hooks keep value snapshots (a new `t` per language, so memoized children re-render).
-  - A client host's reload state is page state, `reloadState(host)` (read and subscribe; `chord.reloads`,
-    `{ revision, applying }`): the client moves the revision before it reloads its host with a new set and again once
-    the reload settled. Each Chord
-    reader (`useWatch`, so `useRegistry` and `useRefState`; `useMessages`; `usePageState`; apps through `useSettled`)
-    that commits a new value while an apply is under way, or first after one ended, re-renders itself twice, each in
-    a commit of its own, from its own passive effect; its bookkeeping moves only in effects, so a render that never
-    committed and StrictMode's second effect run change nothing, and a reader moved to another host starts over.
+  - A client host's reload state is page state, `reloadState(host)` (read and subscribe; `chord.reloads`, `{ revision,
+    applying }`): the client moves the revision before it reloads its host with a new set and again once the reload
+    settled. Each Chord reader (`useWatch`, so `useRegistry` and `useRefState`; `useMessages`; `usePageState`; apps
+    through `useSettled`) that commits a new value while an apply is under way, or first after one ended, re-renders
+    itself twice, each in a commit of its own, from its own passive effect; its bookkeeping moves only in effects, so a
+    render that never committed and StrictMode's second effect run change nothing, and a reader moved to another host
+    starts over.
 - **Why two renders:** one more commit refreshes the reader's hook state and effects, but the fiber that recorded the
   removed children (`deletions`) becomes the alternate and keeps them; a second commit reuses it as work in progress,
   which clears them (measured with React DOM 19.3 on jsdom, development and production builds).
@@ -5898,12 +5898,11 @@ Refines "References share one wire hold".
   object's successor brings after the reload resolved, which the move at the end catches when it is the reader's first.
 - **Not covered:** a reader whose change from a restarted successor's contributions comes after an unrelated change of
   its own since the apply ended keeps its previous value in its alternate until it renders twice more (the host has no
-  "every successor live" signal); the hot-swap probe has a case for it. Its sibling: UI a restarted object's old
-  attempt still contributes after the reload resolved is the retired generation's and can take references after the
-  apply's last move; an app's linger of released references keeps those (p4's held store: at most 30 s), then lets
-  them go: bounded, never growth. A memoized subtree that keeps another plugin's
-  code in props is the app's (resolve by id inside a reading component). A subtree under `<Activity mode="hidden">`
-  runs no effects and settles when shown.
+  "every successor live" signal); the hot-swap probe has a case for it. Its sibling: UI a restarted object's old attempt
+  still contributes after the reload resolved is the retired generation's and can take references after the apply's last
+  move; an app's linger of released references, p4's held store's, keeps those (at most 30 s there), then lets them go:
+  bounded, never growth. A memoized subtree that keeps another plugin's code in props is the app's (resolve by id inside
+  a reading component). A subtree under `<Activity mode="hidden">` runs no effects and settles when shown.
 - **Rejected:** a settle after every value change (three renders per change, on streaming readers too); revision
   snapshots in `useSyncExternalStore` in place of values (a tearing risk, and they still leave the deletions); a
   remount of the page (loses the state the reload exists to keep); walking React's fibers (internals).
