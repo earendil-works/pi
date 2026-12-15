@@ -406,31 +406,31 @@ function Row({ note, write }: { note: Note; write: Write }) {
 
 ## A plugin apply: the page mounted anew
 
-At the end of each plugin apply (Chord's `reloadState`: the client's revision moving from applying to done; also a
-failed apply's end, and each of two applies in a row) the page's entry mounts its whole UI anew, at once: the root under
-the host is keyed by the applies that ended (`RemountAtApplies`, `src/api/v1/web/remount.ts`; page stand-ins mount
-their content the same way). Nothing moves at an apply's start. Every component, memo, ref, effect and render closure
-made before the end goes with it, and so does whatever code of a replaced generation they kept (another plugin's
-component in a memoized prop, a first render's callback): the old generation is collected without any rule for it in
-plugin code ([plugins.md](plugins.md) §7).
+At the end of each client reload of plugin scripts (Chord's `reloadState`: the page's client applying a changed script
+set, its revision moving from applying to done; one whose setup fails too, and each of two in a row) the page's entry
+mounts its whole UI anew, at once: the root under the host is keyed by the reloads that ended (`RemountAtApplies`,
+`src/api/v1/web/remount.ts`; page stand-ins mount their content the same way). Nothing moves at a reload's start, nor
+for an apply that leaves the page's scripts as they were (a server-only edit, a failed build). Every component, memo,
+ref, effect and render closure made before the end goes with it, and so does whatever code of a replaced generation they
+kept (another plugin's component in a memoized prop, a first render's callback): the old generation is collected without
+any rule for it in plugin code ([plugins.md](plugins.md) §7).
 
 What comes back, because it lives outside the components:
 - **The address** and the page's history: nothing navigates (but for an open sheet stack's entry, below).
-- **Held objects** (`useHeld`, `useThing`, the list hooks): the old components give their references back and the new
-  ones take them again in the same commit, so their first render is ready with the data, no hold or release is sent and
-  nothing lingers.
+- **Held objects** (`useHeld`, `useThing`, the list hooks): a reference that was ready is given back by the old
+  components and taken again by the new ones in the same commit, so their first render is ready with it, nothing is sent
+  for it and nothing lingers. What a replaced facet holds anew, or a mount's own effects do, goes as at any mount.
 - **Page slots** (drafts, folds, layouts) and Chord's page state.
 - **Scroll positions**: the chrome keeps the main area's and its scrollers' per history entry (a transcript by the row
   at its top) and puts them back as at Back.
 - Registries, the language and the person's preferences: they are the host's.
 
-What is lost at that moment, by design: the focus and the caret, an open menu or popover, an open sheet stack (it
-closes as its owner leaves, the page back on the entry under it, as Back closes it), a text selection, an IME
-composition under way, a drag in progress, every component's own state (`useState`, `useRef`), and a page still drawn
-while the next address loads (an apply ending during a navigation: the page shows as at its first address, no chrome
-until the next page is decided). An iframe (an HTML
-widget) loads again, a terminal draws again from its stream. Keep what must survive an apply in a page slot (a
-half-typed text is one).
+What is lost at that moment, by design: the focus and the caret, an open menu or popover, an open sheet stack (it closes
+as its owner leaves, the page back on the entry under it, as Back closes it), a text selection, an IME composition under
+way, a drag in progress, every component's own state (`useState`, `useRef`), and a page still drawn while the next
+address loads (a reload ending during a navigation: the page shows as at its first address, no chrome until the next
+page is decided). An iframe (an HTML widget) loads again, a terminal draws again from its stream. Keep what must survive
+a reload in a page slot (a half-typed text is one).
 
 ## State that outlives a component: page slots
 

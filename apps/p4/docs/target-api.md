@@ -7887,8 +7887,8 @@ the registry read anew from the live registry by its id (one reloaded draws its 
 nothing, the chrome staying around it with what it holds, an open sheet too); a target's view the same way, read anew
 by its id among the views the live registries offer a target of its kind (its kind's own and the all-workspace ones on
 it; another kind's view of the same id never stands in), none offered: nothing. An apply never leaves a retired
-generation's code drawn however long the next address loads: a registry change during the apply is followed this way,
-and the apply's end mounts the page anew (section 21, "Plugins"), dropping the page kept: the page shows as at its
+generation's code drawn however long the next address loads: a registry change during the reload is followed this way,
+and the reload's end mounts the page anew (section 21, "Plugins"), dropping the page kept: the page shows as at its
 first address until the next one is decided. A page only still drawn never corrects the next address's entry: a replace of its piece, at any level of it
 (a view it hosts too, through its host's `replace`), changes the address only from the page decided for it
 (`PageView`'s `current`), and a correction it needs is made when it is drawn for its own address again, mounted or
@@ -8537,15 +8537,16 @@ the row is gone with the changed files). Session workers resume through Durable.
 device apply and restart the same way through their tools (section 6, "The control plugin's tools"). After it,
 discovery's problems and the last apply's outcome per host (the server, each worker, the page build). Anyone but an
 owner is told it isn't available ("Not available") and never holds `pi.control.plugins`. A failed build keeps the old code, so every view keeps
-its last good code; the owner sees the error on the page and in the title bar's chip ("Apply failed"). **Each apply's
-end mounts the page's UI anew**, at once (also a failed apply's; never at its start): the root under the page's host is
-keyed by the applies that ended, so every component, memo and render closure made before it goes, and with them
-whatever code of a replaced generation they kept. The address, the held objects (taken again in the remount's commit:
-no loading, nothing sent), page slots, page state and the scroll positions the chrome keeps per entry come back; the
-focus and caret, an open menu, popover or sheet stack, a text selection, an IME composition, a drag, a component's own
-state and a page still drawn while the next address loads (the page shows as at its first address until the next page
-is decided) are lost, an HTML widget's iframe loads again and a terminal draws again ([page.md](page.md), "A plugin
-apply: the page mounted anew"). The state is the
+its last good code; the owner sees the error on the page and in the title bar's chip ("Apply failed"). **Each client reload of plugin scripts mounts the
+page's UI anew**, at once, at its end (one whose setup fails too; never at its start; an apply that leaves the page's
+scripts as they were, a server-only edit or a failed build, moves nothing): the root under the page's host is keyed by
+the reloads that ended, so every component, memo and render closure made before it goes, and with them whatever code of
+a replaced generation they kept. The address, the held objects (a reference ready before is taken again in the
+remount's commit: no loading, nothing sent for it; what a replaced facet holds anew goes as at any mount), page slots,
+page state and the scroll positions the chrome keeps per entry come back; the focus and caret, an open menu, popover or
+sheet stack, a text selection, an IME composition, a drag, a component's own state and a page still drawn while the next
+address loads (the page shows as at its first address until the next page is decided) are lost, an HTML widget's iframe
+loads again and a terminal draws again ([page.md](page.md), "A plugin apply: the page mounted anew"). The state is the
 base's (`ServerRuntime.plugins`, read only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ...
 in `/v1`); the control plugin only shows it to the owner. The data is the owner's remote object `pi.control.plugins`
 (the control plugin's contract, version 8, admitted for the owner only with `admitOwner`, section 10): `plugins` (each

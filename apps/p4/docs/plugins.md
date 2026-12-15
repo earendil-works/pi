@@ -623,6 +623,9 @@ showing the current one, not of memory. What is left to your code is what it sta
   timer or frame is started in an effect and removed in that effect's cleanup.
 - **Server and worker:** timers, listeners and globals are tied to an attempt: opened by `self.open(start, stop)` (closed
   at the attempt's end) or stopped at its `ctx`'s abort (`self.onLive`), never left running past it.
+  - Another plugin's registry value is read at its use (`.value` at the call), never kept beyond it: an `observe(...)`
+    answers the value at its start beside `detach`; keep `detach`, not the value. The remount covers only the page,
+    and a long-lived object keeping that first value keeps the contributing plugin's first generation for good.
 - **Everywhere:** nothing at a facet's module level that never stops (a listener, a timer, a hold, a subscription,
   a global registration that can't be undone, a `customElements.define`): the module runs once per generation and
   nothing stops what it started. Heavyweight resources (a socket, a worker, a blob URL) are released explicitly.
