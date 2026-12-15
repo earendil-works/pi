@@ -258,12 +258,6 @@ type Opened = {
 };
 
 /**
- * What `openWhenValued` opens for a routine's wait: nothing, since the routine asks its source again and takes its watch
- * from the declared source after the wait.
- */
-const OPEN_NOTHING = (): void => {};
-
-/**
  * One `on` routine. Its watch's listener never throws (a throwing listener would end the watch) and never waits: it
  * keeps the newest frame, folding JSON ops, and the routine makes one call at a time from it, the first call and the
  * retries after a throw through the same pending frame.
@@ -330,46 +324,43 @@ class OnRoutine {
 	}
 
 	/**
-	 * Takes the source's watch; first, when it is a Chord source with no value yet (`#failing`), waits for its first
-	 * value (or a failure after one) with `openWhenValued`. The source waited for stays followed from the first wait
-	 * until its watch follows it: a followed member (`listOf`, `whileFollowed`) or a derive over one has a value only
-	 * while followed, and would drop it in between. `undefined` when the owner ended, the source ended (quietly: a watch
-	 * would reject with the end, or open at the value an ended reference keeps), or the watch could not be taken
-	 * (reported unless the owner ended).
+	 * Takes the source's watch (`#take`); first, when it is a Chord source with no value yet (`#failing`), waits for its
+	 * first value (or a failure after one) with `openWhenValued`, and takes the watch in the turn the wait found it, before
+	 * anything else can change it. A Chord source stays followed until its watch follows it: a followed member (`listOf`,
+	 * `whileFollowed`) or a derive over one has a value only while followed, and would drop it in between; asked after
+	 * that follow, in its turn, it may have its value already (a member over a document of this host). `undefined` when
+	 * the owner ended, or as `#take` says.
 	 */
 	async #open(): Promise<Opened | undefined> {
-		const { source, at } = this.#declaration;
-		const resolved = this.#chordSource();
-		let failing = this.#failing(resolved);
-		const valueless = failing === "no_value" ? resolved : undefined;
-		valueless?.follow();
+		const source = this.#chordSource();
+		source?.follow();
 		try {
-			if (valueless !== undefined) {
-				// Followed now, it may have its value already (a member over a document of this host): asked in this turn,
-				// so its watch opens at that value before anything changes it.
-				failing = this.#failing(valueless);
-				while (failing === "no_value") {
-					try {
-						await openWhenValued(valueless, OPEN_NOTHING, this.#owner.context);
-					} catch {
-						// Only its owner's end (its context aborted) rejects it.
-						return undefined;
-					}
-					// Ended while it waited: the routine ends below, quietly.
-					if (valueless.ended) break;
-					// Asked again: it may have lost its value, or failed after it, before this resumed.
-					failing = this.#failing(valueless);
-				}
-			}
-			if (resolved?.ended) return undefined;
+			if (source === undefined || this.#failing(source) !== "no_value") return await this.#take(source);
 			try {
-				return { watch: await source.watch(this.#owner.context), stale: failing === "failed" };
-			} catch (error) {
-				if (!this.#aborted()) failed(this.#owner, at, error);
+				return await openWhenValued(source, () => this.#take(source), this.#owner.context);
+			} catch {
+				// Only its owner's end (its context aborted) rejects it: `#take` never rejects.
 				return undefined;
 			}
 		} finally {
-			valueless?.unfollow();
+			source?.unfollow();
+		}
+	}
+
+	/**
+	 * Takes the declared source's watch now (`source.watch` registers it before this yields), `stale` when the source is
+	 * failed: the watch holds the last good value, and its first call is the failure. `undefined` when the owner or the
+	 * Chord source behind it (`source`) ended, quietly: a watch would reject with the end, or open at the value an ended
+	 * reference keeps; or when the watch could not be taken, reported unless the owner ended.
+	 */
+	async #take(source: Source | undefined): Promise<Opened | undefined> {
+		if (source?.ended || this.#aborted()) return undefined;
+		const stale = this.#failing(source) === "failed";
+		try {
+			return { watch: await this.#declaration.source.watch(this.#owner.context), stale };
+		} catch (error) {
+			if (!this.#aborted()) failed(this.#owner, this.#declaration.at, error);
+			return undefined;
 		}
 	}
 

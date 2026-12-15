@@ -1195,11 +1195,7 @@ describe("on over a followed member (ERNDL-1851)", () => {
 		const computed = w.counts.computes;
 		const calls = recorded<unknown>();
 		const size = w.guarded(w.listed.size);
-		console.log(
-			"START",
-			JSON.stringify((resolveWatchable(size) as Source).start()),
-			(resolveWatchable(size) as Source).followers,
-		);
+		expect([(resolveWatchable(size) as Source).start(), followers(size)]).toEqual([{ kind: "none" }, 0]);
 		const follower = await w.follow(1, (self) => self.on(size, async ({ value }) => void calls.push(value)));
 		await w.until(() => expect(w.counts.computes - computed).toBe(1));
 		await flushed();
@@ -1214,6 +1210,7 @@ describe("on over a followed member (ERNDL-1851)", () => {
 		expect(reports(w.errors)).toEqual([]);
 		await w.host.close(context);
 	});
+
 	/** Two members, each a derive over the same input. */
 	const Counter = local("app.counter", { version: 1, params: {}, members: { n: whileFollowed(int()), plain: int() } });
 	/** Re-exposes a `Counter` reference's members. */
@@ -1351,6 +1348,50 @@ describe("on over a followed member (ERNDL-1851)", () => {
 			await host.close(context);
 		},
 	);
+	it("calls first with the value a watch opens at after a failure, though its provider changes it again a turn later", async () => {
+		let input: Writable<number> | undefined;
+		let counter: Reference<typeof Counter> | undefined;
+		const failed = Promise.withResolvers<void>();
+		const calls: number[] = [];
+		const { host, errors } = await loaded((h) => {
+			h.serve(Counter, (_, self) => {
+				input = self.writable(0);
+				// The provider answers 7 with 8, a turn later: the routine must take its watch in the turn 7 arrived.
+				self.on(input, async ({ value }) => {
+					if (value === -1) failed.resolve();
+					if (value === 7) input!.set(await Promise.resolve(8));
+				});
+				const counted = () =>
+					self.derive([input!], ([n]) => {
+						if (n < 0) throw new Error("n threw");
+						return n;
+					});
+				return { n: counted(), plain: counted() };
+			});
+			h.serve(Follower, (_, self) => {
+				self.on(counter!.n, async ({ value }) => void calls.push(value));
+				return {};
+			});
+		});
+		counter = await host.get(Counter, {}, context);
+		// Followed and let go: `n` drops its value, so its failure has no last value and the routine waits.
+		followMembers(counter, ["n"])();
+		input!.set(-1);
+		await failed.promise;
+		const follower = await host.get(Follower, { id: 1 }, context);
+		await flushed();
+		expect((resolveWatchable(counter.n) as Source).start()).toMatchObject({ kind: "failed", last: undefined });
+		const opening = counter.n.watch(context);
+		input!.set(7);
+		const watch = await opening;
+		await waitFor(() => expect(calls.at(-1)).toBe(8));
+		await watch.stop();
+		follower.release();
+		await flushed();
+		const after = { first: watch.value, calls, followers: followers(counter.n), reports: reports(errors) };
+		expect(after).toEqual({ first: 7, calls: [7, 8], followers: 0, reports: [] });
+		await host.close(context);
+	});
 });
 
 describe("onLive", () => {
