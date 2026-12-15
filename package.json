@@ -75,5 +75,14 @@
 	"version": "0.0.3",
 	"overrides": {
 		"protobufjs": "7.6.6"
+	},
+	"allowScripts": {
+		"canvas": false,
+		"cpu-features": false,
+		"esbuild": false,
+		"protobufjs": false,
+		"ssh2": false,
+		"workerd": false,
+		"fsevents": false
 	}
 }

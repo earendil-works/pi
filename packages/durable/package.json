@@ -193,7 +193,7 @@
 		"diff": "8.0.4"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-plugin": "1.4.10",
+		"@cloudflare/vitest-plugin": "1.11.3",
 		"fake-indexeddb": "6.2.6",
 		"vitest": "4.1.12"
 	}
