@@ -5532,7 +5532,13 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
     options (the build memo takes a builder because its build runs in another process).
   - **Omitted by the contract:** a hash of Chord's own build code and the install tops' lockfiles (one implementation
     and no bundled packages kept in a run).
-- **Measured:** see the A/B below (in the commit that adds it).
+- **Measured** (p4's 40 heaviest non-browser test files, 8 at once, a fresh cache per run against none, two rounds
+  each on a machine loaded to 60-80 by other work, so wall times are rough): 1,485 and 1,490 CPU-seconds with the
+  cache against 2,267 and 2,299 without (-34 %, -35 %); 412 s and 520 s wall against 548 s and 596 s. Of a run's 13,203
+  facet lookups 10,865 took a kept facet (82 %), 212 built one (first builds), 2,126 built without the cache (16 %):
+  1,587 the test plugins a test server finds through a root of links it makes for each server, 539 copies of plugins
+  (end-to-end files, a terminals test, link roots). The first shape, which also moved kept facets to copies at the same
+  depth, saved 38 % of CPU in the same files.
 - **Rejected:**
   - validating a kept facet for another place or an edited copy (relocating copies by their source maps; listings of
     the folder and of the directories copied files lie in): the review found a stale facet for a link swapped in with
