@@ -120,7 +120,11 @@ type Built = {
 	readonly tools: readonly HarnessTool[];
 	readonly hooks: Extension["hooks"];
 	readonly tasks: HarnessPart["tasks"];
-	readonly result: HarnessPart;
+	/**
+	 * Its part's prompt sections. Only these of the part's result: a build kept across a reload of the part's plugin
+	 * (nothing it is built from changed) would keep the whole result, that plugin's old code, for good.
+	 */
+	readonly prompt: HarnessPart["prompt"];
 	/** Whether a tool of it is behind code mode (its namespace groups them): found once, when the tools are built. */
 	readonly codeMode: boolean;
 };
@@ -620,7 +624,15 @@ export class AgentParts {
 		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
 		// A tool in a namespace of its own (an MCP server's) needs none of its slot's.
 		const codeMode = tools.some((tool) => tool.direct !== true && tool.namespace === undefined);
-		return { namespace, namespaces: result.namespaces, tools, hooks, tasks: given.tasks, result, codeMode };
+		return {
+			namespace,
+			namespaces: result.namespaces,
+			tools,
+			hooks,
+			tasks: given.tasks,
+			prompt: result.prompt,
+			codeMode,
+		};
 	}
 
 	/**
@@ -909,7 +921,7 @@ function namespaceOf(
  * tools as the harness installs them (`installedTool`: behind code mode unless `direct`).
  */
 function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): Extension {
-	const sections = built.result.prompt;
+	const sections = built.prompt;
 	return {
 		name: kind,
 		...(built.namespace === undefined ? {} : { namespace: built.namespace }),
@@ -932,7 +944,7 @@ function sameBuilt(a: Built, b: Built): boolean {
 		sameList(a.tools, b.tools) &&
 		sameList(a.hooks, b.hooks) &&
 		sameList(a.tasks, b.tasks) &&
-		sameList(a.result.prompt, b.result.prompt)
+		sameList(a.prompt, b.prompt)
 	);
 }
 
