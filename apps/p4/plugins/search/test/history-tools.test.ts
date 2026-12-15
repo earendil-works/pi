@@ -235,6 +235,7 @@ describe("Code Mode history", () => {
 				discoveryShowsGuidance: docs.includes('items for a known entry ID') || docs.includes('try one bounded read'),
 				resultExplainsDirectRead: found.notes.some(note => note.includes('items for a known entry ID')),
 				resultExplainsFallback: found.notes.some(note => note.includes('try one bounded read')),
+				resultStatesTailLimit: found.notes.some(note => note.includes('omit count for 10 entries, or set count to at most 20')),
 				item: item.entries.map(e => [e.entry, e.text]),
 				tail: tail.entries.map(e => [e.entry, e.text]),
 			};
@@ -246,6 +247,7 @@ describe("Code Mode history", () => {
 				discoveryShowsGuidance: false,
 				resultExplainsDirectRead: true,
 				resultExplainsFallback: true,
+				resultStatesTailLimit: true,
 				item: [[original.id, "The unindexed transcript."]],
 				tail: [[original.id, "The unindexed transcript."]],
 			},
