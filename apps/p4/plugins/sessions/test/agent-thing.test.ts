@@ -151,7 +151,7 @@ describe("a holder of version 4", () => {
 		await s.store.archive({ agentThing: agent, conversation: sub, archived: true }, context);
 		s.current.set(session, "w1");
 		const report = (value: Report) => s.store.report({ session, incarnation: "w1", report: value }, context);
-		const rows = await s.n.host.root(
+		const { rows, mapped } = await s.n.host.root(
 			async (ctx) => {
 				const held = await ctx.get(AgentKindV4.contract, { workspace: session, thing: agent });
 				const watch = await held.archivedConversations.watch(ctx);
@@ -166,7 +166,7 @@ describe("a holder of version 4", () => {
 				await until(held.conversations, (list) => list.rows[0]?.lastActivityAt === 4, within("the report", ctx));
 				assert.ok(held.archivedConversations.value === before, "the same mapped list");
 				await Promise.all([watch.stop(), conversations.stop()]);
-				return before.rows;
+				return { rows: before.rows, mapped: new WeakRef(before) };
 			},
 			context,
 			{ principal: ann },
@@ -175,6 +175,7 @@ describe("a holder of version 4", () => {
 			rows.map((row) => [row.conversation, row.name, "forked" in row]),
 			[[sub, "reviewer", false]],
 		);
+		assert.ok(await collected([mapped]), "the mapped list is collected after the hold ends");
 	});
 
 	// Spawn is version 5's: a holder of version 4 has its methods under Configure, granted to the session's agents

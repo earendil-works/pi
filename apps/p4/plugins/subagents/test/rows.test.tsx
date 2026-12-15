@@ -122,9 +122,9 @@ describe("the subagents' rows and pills", () => {
 		await waitFor(() => assert.equal(document.querySelectorAll('[data-subagents-state="busy"]').length, 1));
 		assert.deepEqual(
 			Object.fromEntries(PARTS.map((name) => [name, page.rendered(name).length])),
-			// The breadcrumb's reader renders once: its `useAction` over A, keyed by the held object's resource (the
-			// base's), renders it at a change of A that another reader on the page reads (the list's `conversations`). Its
-			// crumb, a memo, renders not.
+			// The breadcrumb's reader renders once: its `useAction` over A (the base's, keyed by the held object's
+			// resource) renders it at any change of A's reference, whatever member changed and whoever reads it. Its crumb,
+			// a memo, renders not.
 			{ SubagentsBarView: 0, Bar: 0, SubagentChip: 0, SubagentTitleView: 1, Crumb: 0 },
 		);
 		assert.deepEqual(page.errors, []);

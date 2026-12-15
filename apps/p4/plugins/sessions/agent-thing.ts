@@ -97,6 +97,9 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 	});
 }
 
+/** Each `archivedSubagents` value's mapping for version 4, held only as long as the value is. */
+const ARCHIVED_V4 = new WeakMap<ListOf<SubagentRow>, ListOf<ConversationInfo>>();
+
 /**
  * Version 4's archived conversations made of a value of `archivedSubagents`: the rows without `forked`, made once per
  * value (the mapping gets A's whole state at each change, a main conversation's report too, and keeps the list then).
@@ -109,9 +112,6 @@ function archivedConversationsOf(list: ListOf<SubagentRow>): ListOf<Conversation
 	}
 	return mapped;
 }
-
-/** Each `archivedSubagents` value's mapping for version 4, held only as long as the value is. */
-const ARCHIVED_V4 = new WeakMap<ListOf<SubagentRow>, ListOf<ConversationInfo>>();
 
 /** The person whose recent folders a move by `caller` writes: theirs when it is a person's, else none. */
 function personOf(caller: Caller): { readonly person?: PersonId } {

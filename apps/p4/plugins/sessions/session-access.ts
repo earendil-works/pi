@@ -1,11 +1,12 @@
 // `SessionAccess` served (target §9, "Reaching the worker"): a caller's answer on a session's agent thing, held by the
 // base's route to session workers per caller before it starts or reaches a worker.
 // A session is found once for all its callers (`SessionOf`). It reads only the World and the stores: it never wakes a
-// worker. An archived or removed session gives nobody anything, so it answers `null` for everyone.
+// worker. An archived or removed session gives nobody anything, so it answers `null` for everyone. The people's page
+// objects of a session (who is here, a conversation's choice) admit by that answer (`admitLetIn`).
 
 import {
 	type Admission,
-	type Admit,
+	type AdmitSelf,
 	allow,
 	type CallerKey,
 	constant,
@@ -14,16 +15,10 @@ import {
 	forbidden,
 	type P4Principal,
 	SessionId,
+	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey, Gives, SessionAccess, WorkspaceKindOf } from "@earendil-works/p4/v1/server";
-import {
-	AgentKind,
-	AgentThingId,
-	type ConversationChoice,
-	type SessionHere,
-	type SessionPresence,
-	SessionWorkspace,
-} from "./contract.ts";
+import { AgentKind, AgentThingId, SessionWorkspace } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { AgentStore } from "./store.ts";
 
@@ -99,11 +94,11 @@ function mayAsk(principal: P4Principal, session: SessionId, caller: CallerKey): 
  * refused at once) and the server; never a worker: what people's pages hold of a session (who is here, a
  * conversation's choice).
  */
-export const admitLetIn: Admit<typeof SessionPresence | typeof SessionHere | typeof ConversationChoice, P4Principal> = (
-	{ session },
-	principal,
-	self,
-) => {
+export function admitLetIn(
+	{ session }: { readonly session: SessionId },
+	principal: P4Principal,
+	self: AdmitSelf,
+): Watchable<Admission<Record<string, never>>> {
 	switch (principal.kind) {
 		case "server":
 			return constant(LET_IN);
@@ -114,7 +109,7 @@ export const admitLetIn: Admit<typeof SessionPresence | typeof SessionHere | typ
 			return self.derive([answer], ([given]) => (given === null ? NOT_LET_IN : LET_IN));
 		}
 	}
-};
+}
 
 const LET_IN: Admission<Record<string, never>> = allow({});
 
