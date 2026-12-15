@@ -20,7 +20,9 @@ export function watchStore<T>(source: Watchable<T> | NativeWatchable<T> | undefi
 	return {
 		subscribe: (changed) => {
 			if (source === undefined) return () => {};
-			// React checks the snapshot again once subscribed: a change since its render is not missed.
+			// Feature detection: `NativeWatchable` is a public interface an app may implement itself; Chord's writables and
+			// registry values can be followed without a watch, keeping no value. React checks the snapshot again once
+			// subscribed, so a change between its render and this subscription is not missed.
 			if (source instanceof FollowedSource) return source.notifyChanges(changed, BACKGROUND_CONTEXT);
 			const abort = new AbortController();
 			const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);

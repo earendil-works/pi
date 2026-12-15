@@ -1,14 +1,16 @@
+import { getEventListeners } from "node:events";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../src/context/index.ts";
 import { int, local, method, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { createHost, defineFacet, type Self } from "../../src/host/index.ts";
 import type { ChordHost } from "../../src/host/internal.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
-import { constant } from "../../src/state/index.ts";
+import { constant, type Writable } from "../../src/state/index.ts";
+import type { FollowedSource } from "../../src/state/internal.ts";
 import type { NativeWatchCall, Watchable, WatchEnd } from "../../src/watch.ts";
-import { delivered, failLive, flushed, instancesOf, loaded, rejection } from "../support.ts";
+import { delivered, expectCollected, failLive, flushed, instancesOf, loaded, rejection } from "../support.ts";
 
 const objects = instancesOf(ChordObject, "attempt");
 
@@ -250,7 +252,7 @@ describe("a native source that loses its value", () => {
 		await host.close(context);
 	});
 
-	it("notifies a value-free follower once after each batch that gave a call, until stopped", async () => {
+	it("notifies a value-free follower after the batches that gave a call, folded per microtask, until stopped", async () => {
 		const host = createHost({ onError: () => {} });
 		await host.load(without, context);
 		const count = (host as unknown as ChordHost).registryRecord(Count.name).value(Count.version);
@@ -268,4 +270,64 @@ describe("a native source that loses its value", () => {
 		expect(notified).toBe(2);
 		await host.close(context);
 	});
+
+	// Astra's per-batch lane, decided as folded (design §11): two batches before the notification runs give one call,
+	// and the follower reads the latest value.
+	it("folds the batches before its notification runs into one call", async () => {
+		const host = createHost({ onError: () => {} });
+		let writable: Writable<number> | undefined;
+		const Holder = local("app.holder", { version: 1, params: {}, members: {} });
+		await host.load(
+			[
+				{
+					name: "@test/holder",
+					facet: defineFacet((h) =>
+						h.serve(Holder, (_, self) => {
+							writable = self.writable(1);
+							return {};
+						}),
+					),
+				},
+			],
+			context,
+		);
+		await host.get(Holder, {}, context);
+		const source = writable as unknown as FollowedSource<number>;
+		const observed: number[] = [];
+		source.observe({ advance: (call) => call.kind === "value" && observed.push(call.value), end: () => {} }, context);
+		const notified: number[] = [];
+		source.notifyChanges(() => notified.push(source.value), context);
+		writable!.set(3);
+		writable!.set(4);
+		await flushed();
+		expect([observed, notified]).toEqual([[3, 4], [4]]);
+		await host.close(context);
+	});
+
+	// Astra, round 1 of the hot-swap slice: a value-free follower keeps nothing once stopped, aborted or ended.
+	it.each(["ended", "ended, stop kept", "aborted"] as const)(
+		"keeps nothing %s: no abort listener left, its callback and the host collected",
+		async (lane) => {
+			const abort = new AbortController();
+			const { stop, refs } = await (async () => {
+				const host = createHost({ onError: () => {} });
+				await host.load(counting, context);
+				const count = await host.registry(Count, context);
+				const token = { calls: 0 };
+				const stop = (count as unknown as FollowedSource<number>).notifyChanges(
+					() => token.calls++,
+					withAbortSignal(abort.signal, context),
+				);
+				if (lane === "aborted") abort.abort();
+				await host.close(context);
+				return {
+					stop: lane === "ended, stop kept" ? stop : undefined,
+					refs: [new WeakRef(token), new WeakRef(host)],
+				};
+			})();
+			expect(getEventListeners(abort.signal, "abort")).toHaveLength(0);
+			await expectCollected(...refs);
+			stop?.();
+		},
+	);
 });

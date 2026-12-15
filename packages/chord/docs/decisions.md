@@ -5931,35 +5931,50 @@ and "A watch waits through a first failure" (natives).
   subscribed while the registry had no value never saw its recovery; `followActiveLanguage` kept the last
   `Translations` index.
 - **Rule (registries):** anything derived from a contribution or from the provider is dropped in the batch where its
-  input leaves, never at a later read: the record's table and good composition and the failure composed from that
-  table (a contribution that left was in them), an older version's mapping and its failure (their composition was
-  retired, or the provider changed), a contribution's entry and adaptation (the provider changed, the contribution
-  was refused or failed, or it is another registry's value whose composition was retired). Transitive along
-  registry-contribution edges: a retired composition tells the contributions that are its value, whose registries
-  drop what they built from them, and so on; a walk visits each registry's values once (a ring ends). Not an eager
-  recompose: the record is left dirty and composes at its next read or delivery; a dynamic write (a writable set) is no
-  retirement. A contribution that left without an entry in the table (refused, failed) changes nothing: the table it
-  was not in is unchanged, nothing composes, a kept last good composition stays.
+  input leaves, never at a later read, by what each kept value was actually derived from. Each table built records its
+  inputs: the provider it was built for, its entries' contributions, and the inputs of the tables its registry-value
+  entries were read from, flattened (so one membership test answers at any depth, and no walk of older results runs per
+  write). Whatever is derived from a table keeps that table: the composition and the failure composed from it, an older
+  version's mapping and mapping failure, another registry's entry made of the value (and that registry's tables, through
+  their inputs). A contribution leaving, or a provider replaced or removed, retires everything derived from a table that
+  used it, also what was derived before the latest composition left it out (a contribution whose adapter threw, then
+  removed: its old mapping and downstream entries go); a value derived from a table that did not use it stays (a
+  fallback mapping made before the leaving contribution came). Transitive along registry-contribution edges: the walk
+  goes through every registry a value was contributed to, each once (a ring ends). Not an eager recompose: a registry
+  that dropped something is left dirty and composes at its next read or delivery; a dynamic write (a writable set) is no
+  retirement. A contribution that left without an entry in a table changes nothing of it: nothing composes, a kept last
+  good composition stays. A contribution's own entry and adaptation also go when the provider changes or it is left out.
 - **Rule (providers):** a newly installed provider retires the prior provider's computed values at any version (its
-  composition, mappings, adaptations): the new code's first failing `compose` or mapping has no fallback to retired
-  code, and its readers wait or fail as before a first good composition. The last good composition holds only within
-  the live provider's lifetime. A staging that failed keeps the old provider, which still serves (not retired).
-  Replaces round 6 of ERNDL-1191's control ("a provider of the same version keeps the last good composition").
+  composition, mappings, adaptations, and what other registries built from them: their tables name it among their
+  inputs): the new code's first failing `compose` or mapping has no fallback to retired code, and its readers wait or
+  fail as before a first good composition. The last good composition holds only within the live provider's lifetime. A
+  staging that failed keeps the old provider, which still serves (not retired). Replaces round 6 of ERNDL-1191's control
+  ("a provider of the same version keeps the last good composition").
 - **Stored errors:** a compose or mapping failure is kept as its stack text (`handedOut` at the store, so no live frames
   keep the code behind the throw) and dropped with its inputs; the once-per-episode report is a flag of its own, so a
-  dropped failure is not reported again while the episode lasts. A provider change starts a new episode.
+  dropped failure is not reported again while the episode lasts. A provider change starts a new episode. Waiters (a
+  waiting `host.registry`, a parked reader) are told the failure once more after an input left even when it reads the
+  same (errors are compared by code, reason and message, since a version mismatch is made per read), so none keeps an
+  error whose cause holds retired code; their deadline is not restarted, and later equal reads wake nobody.
 - **Rule (followers, §11):** a native source that loses its value after its followers had one gives them one `failed`
-  call (also after a failure that kept a last good value; never to a follower that never had a value; not again while
-  it has none), and its next value is delivered whatever its identity. `NativeWatchHandle`'s contract is unchanged:
-  `value` keeps the last value delivered. A follower that should keep nothing follows without a watch:
-  `FollowedSource.notifyChanges(changed, ctx)` (internal) calls `changed` once after each batch that gave a call, in a
-  microtask outside the batch, follows also while the source has no value (so a recovery reaches it) and keeps no
-  value. `watchStore` follows writables and registry values that way (its signature unchanged; the snapshot reads the
-  source); `followActiveLanguage` follows `Translations` that way and falls back to no translations when it lost its
-  value.
-- **A closed host's registry value** reads its last composition as before, unless that composition was retired before
-  the close (an object contributor ended first): then it throws `released/closed` (nothing composes any more).
+  call (also after a failure that kept a last good value; never to a follower that never had a value; not again while it
+  has none), and its next value is delivered whatever its identity. `NativeWatchHandle`'s contract is unchanged: `value`
+  keeps the last value delivered for as long as the handle is kept. A follower that should keep nothing follows without
+  a watch: `FollowedSource.notifyChanges(changed, ctx)` (internal) calls `changed` in a microtask after the batches that
+  gave its followers a call, the batches before it runs folded into one call (its user reads the latest value: a React
+  store; queueing every batch's call would keep nothing a UI needs), and once more when the source ends; it follows also
+  while the source has no value (so a recovery reaches it), keeps no value, and once stopped, aborted, or ended and
+  notified, keeps nothing (no abort listener, no callback, no host), its returned stop included. `watchStore` follows
+  writables and registry values that way (its signature unchanged; the snapshot reads the source);
+  `followActiveLanguage` follows `Translations` that way and falls back to no translations when it lost its value.
+- **A closed host's registry value** reads its last start as before, kept without the host: a failure as its stack text,
+  a last good value without its composition record. A composition retired before the close (an object contributor ended
+  first) with no failure after it reads `released/closed` (nothing composes any more); one that failed reads that
+  failure (`unavailable/undeclared` without a provider, `contract_mismatch` for a version not served).
 - **Rejected:** keeping a retired composition as last good while "the old provider stays callable" (arbitrary functions
   cannot both stay callable and be collected); checking results for functions or mutating values readers hold; a
   read-time check (`inTable`) of a kept composition (it kept the retired code until a read that may never come);
-  clearing `NativeWatchHandle.value` on a loss (breaks its `value: T` contract; the owner of a watch stops it).
+  clearing `NativeWatchHandle.value` on a loss (breaks its `value: T` contract; the owner of a watch stops it);
+  retiring by the current composition only (a mapping or a downstream entry made before the latest composition left
+  the contribution out kept its code, and a fallback mapping that never used it was dropped); clearing every cache on
+  every dynamic write; one notification per batch for a value-free follower (it reads the latest anyway).

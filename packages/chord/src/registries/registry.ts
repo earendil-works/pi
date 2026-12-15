@@ -58,7 +58,7 @@ export type RegistryProvider<C, V> = {
 	/**
 	 * Composes the table: pure and synchronous, always a value (a fallback built in), conflicts reported. Runs when the
 	 * table changed and someone reads or follows the value; a throw is the owner's bug (`registry_failed`, the last
-	 * good composition stays).
+	 * good composition stays while this provider serves and every input of its table is there).
 	 */
 	readonly compose: (table: RegistryTable<C>, context: ComposeContext) => V;
 	readonly accepts?: RegistryAccepts<C, V>;
@@ -69,7 +69,8 @@ export type Contribution<C> = C | Watchable<C> | NativeWatchable<C>;
 
 /**
  * A registry's composed value as a reader of one version sees it (`self.registry`, `host.registry`): a native
- * watchable; `.value` is the last good composition (a later throwing `compose` keeps it), a watch gets each new one.
+ * watchable; `.value` is the last good composition (a later throwing `compose` keeps it while its provider serves and
+ * every input of its table is there; then it throws), a watch gets each new one and, once, the loss of the value.
  */
 export interface RegistryValue<V> extends NativeWatchable<V> {
 	/**

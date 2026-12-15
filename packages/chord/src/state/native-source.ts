@@ -208,41 +208,21 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 	}
 
 	/**
-	 * Calls `changed` once after each batch that gave this source's followers a call (a new value, a failure, the loss
-	 * of its value), in a microtask outside the batch, until the returned stop or `context`'s abort. It follows also
-	 * while the source has no value, so a recovery reaches it, and keeps no value: the caller reads the source (a UI
-	 * store's snapshot). A `changed` that throws is reported as a watch listener's (`listener_error`) and stops it.
+	 * Calls `changed` after the batches that gave this source's followers a call (a new value, a failure, the loss of
+	 * its value), in a microtask outside them (the batches before it runs fold into one call: a UI store reads the
+	 * latest), and once more when the source ends; until the returned stop or `context`'s abort. It follows also while
+	 * the source has no value, so a recovery reaches it, and keeps no value: the caller reads the source (a UI store's
+	 * snapshot). A `changed` that throws is reported as a watch listener's (`listener_error`) and stops it. Stopped,
+	 * aborted or ended, it keeps nothing: a stop its caller keeps holds neither the source nor `changed`.
 	 */
 	notifyChanges(changed: () => void, context: Context): () => void {
 		const batch = this.batch;
 		const signal = context.abortSignal;
 		if (batch === undefined || signal?.aborted) return NOTHING;
-		let scheduled = false;
-		let stopped = false;
-		const stop = (): void => {
-			if (stopped) return;
-			stopped = true;
-			signal?.removeEventListener("abort", stop);
-			this.unsubscribe(observer);
-		};
-		const notify = (): void => {
-			if (scheduled || stopped) return;
-			scheduled = true;
-			queueMicrotask(() => {
-				scheduled = false;
-				if (stopped) return;
-				try {
-					changed();
-				} catch (error) {
-					stop();
-					batch.reportListener(error);
-				}
-			});
-		};
-		const observer: NativeObserver<T> = { advance: notify, end: notify };
-		signal?.addEventListener("abort", stop, { once: true });
-		this.subscribe(observer);
-		return stop;
+		const notifier = new ChangeNotifier(this, changed, batch.reportListener, signal);
+		this.#follow(this.#startOrNone());
+		this.#observers.set(notifier, notifier.detached);
+		return notifier.stop;
 	}
 
 	unsubscribe(observer: NativeObserver<T>): void {
@@ -349,5 +329,83 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 		if (this.#watches.size > 0 || this.#observers.size > 0) return;
 		this.#shown = undefined;
 		this.unfollowed();
+	}
+}
+
+/**
+ * A value-free follower of a followed source (`FollowedSource.notifyChanges`): each call of its source schedules one
+ * notification for the next microtask (calls of later batches before it runs fold into it); the source's end gives a
+ * last one. Stopped, aborted, or ended and notified, it lets go of the source, the callback, the report and the abort
+ * signal, so a stop its caller keeps holds nothing.
+ */
+class ChangeNotifier<T> implements NativeObserver<T> {
+	#source: FollowedSource<T> | undefined;
+	#changed: (() => void) | undefined;
+	#report: ((error: unknown) => void) | undefined;
+	#signal: AbortSignal | undefined;
+	#scheduled = false;
+
+	constructor(
+		source: FollowedSource<T>,
+		changed: () => void,
+		report: (error: unknown) => void,
+		signal: AbortSignal | undefined,
+	) {
+		this.#source = source;
+		this.#changed = changed;
+		this.#report = report;
+		this.#signal = signal;
+		signal?.addEventListener("abort", this.stop, { once: true });
+	}
+
+	/** Stops it: no further notification, a queued one included. */
+	readonly stop = (): void => {
+		const source = this.#source;
+		this.#release();
+		source?.unsubscribe(this);
+	};
+
+	/** The source let it go (its stop, the source's end): its abort listener goes. */
+	readonly detached = (): void => {
+		this.#signal?.removeEventListener("abort", this.stop);
+		this.#signal = undefined;
+	};
+
+	advance(): void {
+		this.#schedule();
+	}
+
+	/** The source ended: one last notification (the source reads its last start now). */
+	end(): void {
+		this.#source = undefined;
+		this.#schedule();
+	}
+
+	#schedule(): void {
+		if (this.#scheduled || this.#changed === undefined) return;
+		this.#scheduled = true;
+		queueMicrotask(this.#notify);
+	}
+
+	readonly #notify = (): void => {
+		this.#scheduled = false;
+		const changed = this.#changed;
+		const report = this.#report;
+		if (changed === undefined || report === undefined) return;
+		// Its source ended: this is the last notification.
+		if (this.#source === undefined) this.#release();
+		try {
+			changed();
+		} catch (error) {
+			this.stop();
+			report(error);
+		}
+	};
+
+	#release(): void {
+		this.#source = undefined;
+		this.#changed = undefined;
+		this.#report = undefined;
+		this.detached();
 	}
 }

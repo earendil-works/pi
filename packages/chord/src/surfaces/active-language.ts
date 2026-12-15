@@ -52,7 +52,7 @@ export async function followActiveLanguage<P extends Principal>(
 	update();
 	const registry = await host.registry(Translations, ctx);
 	const follow = (): void => {
-		translations = indexOf(registry);
+		translations = translationsNow(registry);
 		update();
 	};
 	// `host.registry`'s value is a followed source (`RegistryValueSource`); its public type leaves out how it is followed.
@@ -88,7 +88,7 @@ export async function followActiveLanguage<P extends Principal>(
 }
 
 /** The registry's index now: its last good value, or none once it lost its value. */
-function indexOf(registry: { readonly value: TranslationIndex }): TranslationIndex {
+function translationsNow(registry: { readonly value: TranslationIndex }): TranslationIndex {
 	try {
 		return registry.value;
 	} catch {

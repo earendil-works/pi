@@ -2989,10 +2989,12 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
     read of the member shows its failure (it throws it); `ref.state` is the object's state, `live` in these cases. A
     failure that arrives during the wait is not pushed to it, since a watch starts at a value (`WatchHandle.value` is
     `T`). Reading `.value` follows nothing: it throws `not_ready` or the failure. A writable's or a registry value's
-    store follows it without a watch (decision "Registries drop what a reload retired"): notified once after each
-    batch that gave its followers a call, in a microtask outside the batch, attached also while the registry has no
-    value (so a store subscribed after it lost its value sees the recovery), keeping no value: the snapshot reads the
-    source (`undefined` once the value is lost), so a retired registry value is held by no store.
+    store follows it without a watch (decision "Registries drop what a reload retired"): notified in a microtask
+    after the batches that gave its followers a call (those before it runs fold into one notification: the store
+    reads the latest), and once more when the source ends; attached also while the registry has no value (so a store
+    subscribed after it lost its value sees the recovery), keeping no value: the snapshot reads the source
+    (`undefined` once the value is lost), so a retired registry value is held by no store. Stopped, aborted or ended,
+    the subscription keeps nothing, its returned stop included.
   - **Native sources reject:** a `NativeWatchable`'s `watch` (a writable, a registry value) with a failure and no last
     value (a registry whose first `compose` threw) rejects with the failure (the owner's decision). A native has no
     followed member behind it that a watch's follow would make run, and a registry's readers wait for a usable value
@@ -3495,20 +3497,26 @@ host.usableRegistry(Http)?.value;             // outside objects, synchronously:
   slice 7a; decision "Registries drop what a reload retired"): when one leaves (its contributor ended, failed or
   restarted), the last good value is dropped and `.value` throws until `compose` succeeds, so it never hands out a
   native whose contributor ended; only before any good composition, or after such a drop, do readers get the error.
-  Work that started earlier keeps the value it read (a pinned Durable phase keeps its old table).
+  Work that started earlier keeps the value it read (a pinned Durable phase keeps its old table). Helpers:
+  `keyedEntries(table, entriesOf, report)` (a map, the first by plugin name wins, a duplicate reported),
+  `orderedEntries(table, itemsOf, orderOf?)`; both keep each item's plugin (named so beside the contracts' `keyed`,
+  slice 8 build).
 - **What a registry derived from an input goes in the batch where the input leaves** (decision "Registries drop what a
-  reload retired"), never at a later read, so a reload's retired code is kept by no table nobody reads again: the
-  table and good composition built with a contribution that left, with the failure composed from that table; an older
-  reader's mapping and its failure once their composition was retired; a contribution's entry and adaptation once the
-  provider changed or it was left out. **A newly installed provider retires its predecessor's computed values at any
-  version** (composition, mappings, adaptations): the new code's first failing `compose` or mapping has no fallback to
-  retired code (its readers wait or fail as before a first composition); a staging that failed keeps the old provider,
-  which still serves. Nothing composes eagerly: the registry is left dirty and composes at its next read or delivery,
-  and a dynamic write (a writable set) retires nothing. A contribution that left without an entry in the table
-  (refused, failed) changes neither table nor value. A stored failure is kept as its stack text (no live frames) and
-  goes with its inputs; its report stays once per episode. Helpers: `keyedEntries(table, entriesOf, report)` (a map, the first by plugin name wins, a duplicate
-  reported), `orderedEntries(table, itemsOf, orderOf?)`; both keep each item's plugin (named so beside the contracts'
-  `keyed`, slice 8 build).
+  reload retired"), never at a later read, so a reload's retired code is kept by nothing nobody reads again. Each table
+  built records its inputs: the provider it was built for, its entries' contributions, and the inputs of the tables its
+  registry-value entries were read from (flattened, so one test answers at every depth). What is derived from a table
+  keeps that table: the composition, the failure composed from it, an older reader's mapping and mapping failure, and
+  another registry's entry made of the value. A contribution leaving, or a provider replaced or removed, retires
+  everything derived from a table that used it, here and along the registries its values were contributed to (each
+  walked once, so a ring ends), also what was derived before the latest composition left the input out. **A newly
+  installed provider retires its predecessor's computed values at any version** (composition, mappings, adaptations):
+  the new code's first failing `compose` or mapping has no fallback to retired code (its readers wait or fail as before
+  a first composition); a staging that failed keeps the old provider, which still serves. Nothing composes eagerly: a
+  registry that dropped something is left dirty and composes at its next read or delivery, and a dynamic write (a
+  writable set) retires nothing. A table that did not use the input keeps its value and last good composition (a
+  contribution left out of it leaving changes nothing). A stored failure is kept as its stack text (no live frames) and
+  goes with its inputs; its report stays once per episode, and waiters are told it once more after an input left though
+  it reads the same, so no wait keeps an error of retired code.
 - **Who contributes (R21):** only facets and host-lifetime objects (`local`, empty params); their factory's `self` has `contribute`, a
   referenced object's `self` does not (a type error). Reading a registry's composed value stays open to every object.
 - **A contribution is in the table exactly while its contributor is live:** a facet's while its plugin is loaded; an
@@ -3518,10 +3526,11 @@ host.usableRegistry(Http)?.value;             // outside objects, synchronously:
   (`compose`, version, `accepts`); other plugins' tokens only identify it by name and types (contribute and read,
   never bring their own `compose`). A reload of the defining plugin replaces the declaration atomically (`serve`
   replaces; a removed defining plugin's provider goes, its readers wait `not_served`), what the old provider computed
-  goes (above), and the table recomposes. Without a declaration (the defining plugin is not loaded) the registry has no composed value: readers
-  wait `failed { waiting }` (`unavailable/undeclared`), like a request for a type nobody serves, reported
-  `unbound_long` after 5 s (§3); contributions wait in the table, and the registry is reported `registry_undeclared
-  { registry, plugins }` at the publication (decision "Mistakes that wait are reported at once" (b)).
+  goes (above), and the table recomposes. Without a declaration (the defining plugin is not loaded) the registry has
+  no composed value: readers wait `failed { waiting }` (`unavailable/undeclared`), like a request for a type nobody
+  serves, reported `unbound_long` after 5 s (§3); contributions wait in the table, and the registry is reported
+  `registry_undeclared { registry, plugins }` at the publication (decision "Mistakes that wait are reported at once"
+  (b)).
 - **Versions (Q8, the owner-adapter pattern):** a contribution carries the registry version its plugin was built
   against; older ones are adapted with the defining facet's pure `accepts` when the table is built. A contribution
   without a matching version or adapter (older without adapter, or newer) is left out of the table and reported (an
@@ -3540,8 +3549,8 @@ host.usableRegistry(Http)?.value;             // outside objects, synchronously:
   every change of whether the value is usable; `host.registry` waits the same way up to its `readyTimeout`, and
   `host.usableRegistry` answers synchronously by the same predicate (the value while usable, else `undefined`);
   contributions never fail a registry (a failed one is left out and reported); a throwing `compose` keeps the last
-  good composition while its provider serves (above); `retryOn` retries on value calls only; `host.root(fn, context, { principal? })` seals its
-  context at settle, abort and `host.close`.
+  good composition while its provider serves (above); `retryOn` retries on value calls only; `host.root(fn, context,
+  { principal? })` seals its context at settle, abort and `host.close`.
 - **Registries may carry natives.** An entry lives exactly as long as its contributor; consumers look up at each use
   or follow the composed value and keep nothing from an entry beyond a use.
 - **Contributions that change (owner, 2026-10-19; W4):** registries are host-local, so contributions are usually
@@ -3563,11 +3572,12 @@ host.usableRegistry(Http)?.value;             // outside objects, synchronously:
   Tools, sections, hooks, wraps and tasks reach the harness as one Durable `Extension` per plugin contributed to
   p3's core registry; `compose` builds Durable's registry snapshot (Durable applies selection and wraps, and pins a
   snapshot per task phase). Skills and other lists work the same way.
-- **A contribution may be another registry's value** (it is followed: its change recomposes). When that registry's
-  composition is retired (above), the entry holding it goes, and with it what this registry built from it, along such
-  edges as far as they reach; each registry is visited once, so a ring ends. A ring of registries
-  reading each other is caught when one composes (audit A2): a registry read while it composes throws `invalid/cycle`,
-  the contribution that read it is left out and reported `contribution_failed`, the rest of the registry works.
+- **A contribution may be another registry's value** (it is followed: its change recomposes). The entry made of it keeps
+  the table that value was derived from; when an input of that table leaves (above), the entry goes, and with it what
+  this registry built from it, along such edges as far as they reach; each registry is walked once, so a ring ends. A
+  ring of registries reading each other is caught when one composes (audit A2): a registry read while it composes throws
+  `invalid/cycle`, the contribution that read it is left out and reported `contribution_failed`, the rest of the
+  registry works.
 - **Removing a contribution:** there is no remove call (`contribute` is declarative, in the factory). An entry leaves
   the table when its contributor ends, or after a reload whose new code no longer contributes. A live contributor that
   has nothing to offer for now sets its readable to the registry's empty value (an extension without tools, empty
@@ -5078,8 +5088,8 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
   the locale's likely script), is the host's page state under `chord.language`, which `useMessages` and `scope.messages`
   follow; it changes only when the locale or the index does, nothing reloads. The follower keeps no index of its own:
   when `Translations` loses its value (its provider went, or a reload retired its composition and the next one throws)
-  the language falls back to no translations until the registry has one again (§17). A page writes `lang` and `dir` on its root
-  element. Reports go to the client's `onError` once each (`{ kind: "messages", report }`).
+  the language falls back to no translations until the registry has one again (§17). A page writes `lang` and `dir`
+  on its root element. Reports go to the client's `onError` once each (`{ kind: "messages", report }`).
 - **Messages as data:** `t.message(key, ...args)` returns `MessageData<"notes", "saved">` (`{ namespace, key, params }`;
   `Message` is the link protocol's), only for keys whose arguments are JSON scalars (`MessageParam`), so a `Date`
   argument does not compile. A contract member uses `MessageSchema` (any namespace and key). Both live in the kernel's

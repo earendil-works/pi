@@ -4,9 +4,11 @@ import { getEventListeners } from "node:events";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal, withCancel } from "../../src/context/index.ts";
 import { int, local, method, str } from "../../src/contracts/index.ts";
+import { ChordError } from "../../src/data/index.ts";
 import type { FollowObserver } from "../../src/host/follow.ts";
 import { createHost, defineFacet, type Native } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
+import { watchStore } from "../../src/react/stores.ts";
 import { defineRegistry, type Registry } from "../../src/registries/index.ts";
 import type { NativeWatchCall, WatchEnd } from "../../src/watch.ts";
 import {
@@ -624,6 +626,99 @@ describe("retirement of mappings", () => {
 			context,
 		);
 		expect(() => old.value).toThrow("new mapping fails");
+		await host.close(context);
+	});
+});
+
+// Astra, round 1 of the hot-swap slice: a value an app keeps after `host.close` keeps neither the host nor retired code
+// through the failure it reads (kept as its stack text) or a store subscription kept after the close (stopped or not).
+describe("a value kept after close", () => {
+	const Kept = defineRegistry<number, number>("app.closed", { version: 1 });
+	const Writer = local("app.closed-writer", { version: 1, params: {}, members: {} });
+	const lanes = [
+		"object contributor",
+		"store subscribed",
+		"store stopped",
+		"provider removed",
+		"version not served",
+	] as const;
+
+	it.each(lanes)("%s: host and provider collected before the error is formatted", async (lane) => {
+		const kept = await (async () => {
+			const token = { id: 5 };
+			const host = createHost({ onError: () => {} });
+			const provider = {
+				name: "@test/provider",
+				facet: defineFacet((h) => {
+					h.serve(Kept, { compose: (table) => token.id + table.length });
+					if (lane === "object contributor")
+						h.serve(Writer, (_, self) => {
+							self.contribute(Kept, 1);
+							return {};
+						});
+				}),
+			};
+			await host.load([provider], context);
+			const value = await host.registry(Kept, context);
+			const stop = lane.startsWith("store") ? watchStore(value).subscribe(() => {}) : undefined;
+			if (lane === "store stopped") stop!();
+			if (lane === "provider removed") await host.reload([], context);
+			const Newer = defineRegistry<number, number>(Kept.name, { version: 2 });
+			const newer = { name: "@test/provider", facet: defineFacet((h) => h.serve(Newer, { compose: () => 1 })) };
+			if (lane === "version not served") await host.reload([newer], context);
+			await host.close(context);
+			return { value, stop, refs: [new WeakRef(host), new WeakRef(token)] };
+		})();
+		await expectCollected(...kept.refs);
+		const read = (): unknown => {
+			try {
+				return kept.value.value;
+			} catch (error) {
+				return (error as ChordError).code;
+			}
+		};
+		const expected = {
+			"object contributor": "released",
+			"store subscribed": 5,
+			"store stopped": 5,
+			"provider removed": "unavailable",
+			"version not served": "contract_mismatch",
+		}[lane];
+		expect(read()).toBe(expected);
+		kept.stop?.();
+	});
+});
+
+// Astra, round 1 of the hot-swap slice: a waiting lookup is told an equal failure of a new provider, so it keeps no
+// error of the one before (whose cause may close over its code).
+describe("waiters across a provider change", () => {
+	const Failing = defineRegistry<number, number>("app.failing", { version: 1 });
+
+	it("keeps no error of the provider before, though the new one fails the same way", async () => {
+		const host = createHost({ onError: () => {} });
+		const provider = (n: number) => {
+			const token = { n };
+			const facet = defineFacet((h) =>
+				h.serve(Failing, {
+					compose: () => {
+						throw new ChordError({ code: "unavailable", message: "same" }, { cause: () => token.n });
+					},
+				}),
+			);
+			return { ref: new WeakRef(token), plugin: { name: "@test/failing", facet } };
+		};
+		const ref = await (async () => {
+			const { ref, plugin } = provider(1);
+			await host.load([plugin], context);
+			return ref;
+		})();
+		const abort = new AbortController();
+		const waiting = host.registry(Failing, withAbortSignal(abort.signal, context)).catch((error: unknown) => error);
+		await flushed();
+		await host.reload([provider(2).plugin], context);
+		await expectCollected(ref);
+		abort.abort();
+		await waiting;
 		await host.close(context);
 	});
 });

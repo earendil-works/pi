@@ -5,6 +5,7 @@ import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type HostError } from "../../src/host/index.ts";
 import type { ChordHost } from "../../src/host/internal.ts";
 import { ChordObject } from "../../src/host/object.ts";
+import { watchStore } from "../../src/react/stores.ts";
 import {
 	defineRegistry,
 	keyedEntries,
@@ -640,7 +641,6 @@ describe("contributions", () => {
 		fail();
 		expect(names.value).toEqual([]);
 		await retry();
-		expect(names.value).toEqual(["@test/app:app.store=attempt 2"]);
 		expect(names.value).toEqual(["@test/app:app.store=attempt 2"]);
 		await host.close(context);
 		// Closed: nothing composes any more. The object ended before the registries closed, so its entry and the
@@ -1325,5 +1325,135 @@ describe("retirement", () => {
 			await expectCollected(ref);
 			await host.close(context);
 		}
+	});
+});
+
+// Astra, round 1 of the hot-swap slice: what a cached value was derived from is its provenance, not the registry's
+// current composition: a contribution left out of the latest table (its adapter throws) still retires the mapping and
+// the downstream entries made while it was in, when it leaves.
+describe("retirement by what a kept value was derived from", () => {
+	const Source = defineRegistry<(() => number) | null, unknown>("app.history", { version: 1 });
+	const Current = defineRegistry<(() => number) | null, readonly (() => number)[]>("app.history", { version: 2 });
+	const Sink = defineRegistry<readonly (() => number)[], (() => number) | undefined>("app.history-sink", {
+		version: 1,
+	});
+	const Omitter = local("app.omitter", { version: 1, params: {}, members: { omit: method() } });
+	const Bridge = local("app.history-bridge", { version: 1, params: {}, members: {} });
+	const lanes = ["mapped", "failed mapping", "transitive", "watched", "transitive broken"] as const;
+
+	it.each(lanes)(
+		"%s: the contribution's code is collected once it leaves, though the latest table left it out",
+		async (lane) => {
+			const transitive = lane.startsWith("transitive");
+			const provider = {
+				name: "@test/provider",
+				facet: defineFacet((h) => {
+					h.serve(Current, {
+						compose: (table) => table.map(({ value }) => value) as (() => number)[],
+						accepts: {
+							1: {
+								contribution: (fn: (() => number) | null) => {
+									if (fn === null) throw new Error("left out");
+									return fn;
+								},
+								value: (fns: readonly (() => number)[]) => {
+									if (fns.length === 0 || lane === "failed mapping") throw new Error("mapping failed");
+									return fns[0];
+								},
+							},
+						},
+					});
+					if (!transitive) return;
+					h.serve(Sink, {
+						compose: ([first]) => {
+							if (first === undefined || first.value.length === 0) {
+								if (lane === "transitive broken") throw new Error("no entries");
+								return undefined;
+							}
+							return first.value[0];
+						},
+					});
+					h.serve(Bridge, (_, self) => {
+						self.contribute(Sink, self.registry(Current));
+						return {};
+					});
+				}),
+			};
+			const host = createHost({ onError() {} });
+			const ref = await (async () => {
+				const token = { n: 42 };
+				const subject = {
+					name: "@test/subject",
+					facet: defineFacet((h) =>
+						h.serve(Omitter, (_, self) => {
+							const fn = self.writable<(() => number) | null>(() => token.n);
+							self.contribute(Source, fn);
+							return {
+								omit: async () => {
+									fn.set(null);
+									return null;
+								},
+							};
+						}),
+					),
+				};
+				expect((await host.load([provider, subject], context)).failed).toEqual([]);
+				return new WeakRef(token);
+			})();
+			const read = (): number | undefined => {
+				const fn = transitive ? host.usableRegistry(Sink)?.value : host.usableRegistry(Source)?.value;
+				return typeof fn === "function" ? fn() : undefined;
+			};
+			expect(read()).toBe(lane === "failed mapping" ? undefined : 42);
+			let changes = 0;
+			const stop =
+				lane === "watched" ? watchStore(host.usableRegistry(Source)).subscribe(() => changes++) : () => {};
+			// The contribution is left out now: version 2 composes without it, version 1's mapping of it stays its last good
+			// value (its contributor is live), the sink is not read again.
+			await (await host.get(Omitter, {}, context)).omit(context);
+			expect(host.usableRegistry(Current)?.value).toEqual([]);
+			await flushed();
+			expect((await host.reload([provider], context)).failed).toEqual([]);
+			await expectCollected(ref);
+			expect(read()).toBeUndefined();
+			stop();
+			await host.close(context);
+		},
+	);
+
+	// The reverse (Astra, check-overdrop): a fallback that never used the leaving contribution stays.
+	it("keeps a last good mapping whose table did not use the contribution that left", async () => {
+		const V2 = defineRegistry<string, readonly string[]>("app.overdrop", { version: 2 });
+		const V1 = defineRegistry<string, string>("app.overdrop", { version: 1 });
+		const base = {
+			name: "@test/base",
+			facet: defineFacet((h, self) => {
+				h.serve(V2, {
+					compose: (table) => table.map(({ value }) => value),
+					accepts: {
+						1: {
+							value: (items: readonly string[]) => {
+								if (items.length > 1) throw new Error("need just one item");
+								return items[0];
+							},
+						},
+					},
+				});
+				self.contribute(V2, "safe");
+			}),
+		};
+		const extra = (n: number) => ({
+			name: "@test/extra",
+			facet: defineFacet((_h, self) => self.contribute(V2, `${n}`)),
+		});
+		const host = createHost({ onError() {} });
+		await host.load([base], context);
+		const old = await host.registry(V1, context);
+		expect(old.value).toBe("safe");
+		await host.reload([base, extra(1)], context);
+		expect(old.value).toBe("safe");
+		await host.reload([base, extra(2)], context);
+		expect(host.usableRegistry(V1)?.value).toBe("safe");
+		await host.close(context);
 	});
 });

@@ -6,7 +6,7 @@
 // code is never kept by a table nobody reads.
 
 import { ChordError } from "../data/index.ts";
-import { invalid } from "../data/internal.ts";
+import { invalid, stackless } from "../data/internal.ts";
 import type { UnboundClock } from "../host/unbound-clock.ts";
 import { type Batch, handedOut, type NativeStart } from "../state/internal.ts";
 import type { RegistryContribution } from "./contribution.ts";
@@ -50,11 +50,19 @@ export type RegistryError =
 /** The provider as served: the defining plugin's version, `compose` and adapters. */
 type Provider = { readonly version: number; readonly provider: RegistryProvider<unknown, unknown> };
 
-/** A table as built: its entries, and the contributions they came from, in the same order. */
-type Built = { readonly table: RegistryTable<unknown>; readonly from: readonly RegistryContribution[] };
+/**
+ * A table as built: its entries and its inputs: the provider it was built for, the contributions of its entries, and
+ * the inputs of the other registries' tables its registry-value entries were read from. Whatever is derived from it
+ * (its composition, a mapping, another registry's entry) is retired when one of its inputs leaves; flat, so one test
+ * answers at every depth.
+ */
+export type Built = { readonly table: RegistryTable<unknown>; readonly inputs: ReadonlySet<object> };
 
-/** A good composition: its value and the contributions of the table it was composed from. */
-type Good = { readonly value: unknown; readonly from: readonly RegistryContribution[] };
+/** Whether something derived from a table used an input that left. */
+export type Retired = (built: Built) => boolean;
+
+/** A good composition: its value and the table it was composed from. */
+type Good = { readonly value: unknown; readonly table: Built };
 
 /**
  * Checks a registry provider as a setup served it (declaration policy: plugin code is bundled without type checks):
@@ -116,6 +124,11 @@ export class RegistryRecord {
 		return this.#provider?.version;
 	}
 
+	/** The table the good composition was composed from: what a value read from it was derived from. */
+	get composedTable(): Built | undefined {
+		return this.#good?.table;
+	}
+
 	/** The value readers of `version` follow. */
 	value(version: number): RegistryValueSource {
 		let value = this.#values.get(version);
@@ -134,8 +147,9 @@ export class RegistryRecord {
 	 * them. A staging that failed never gets here: the old provider still serves.
 	 */
 	serve(version: number, provider: RegistryProvider<unknown, unknown>): void {
+		const before = this.#provider;
 		this.#provider = { version, provider };
-		this.#providerChanged();
+		this.#providerChanged(before);
 	}
 
 	/**
@@ -144,8 +158,9 @@ export class RegistryRecord {
 	 * the provider computed goes as with `serve`.
 	 */
 	unserve(): void {
+		const before = this.#provider;
 		this.#provider = undefined;
-		this.#providerChanged();
+		this.#providerChanged(before);
 	}
 
 	/** The first composition of a served registry, at `load`'s publication or a reload's commit, inside its batch. */
@@ -182,26 +197,42 @@ export class RegistryRecord {
 	}
 
 	/**
-	 * Removes an ending contributor's contribution, inside a batch: the table changes, and what was derived from its
-	 * entry goes now (`#retire`).
+	 * Removes an ending contributor's contribution, inside a batch: the table changes, and everything derived from a
+	 * table it was an input of goes now, here and in the registries it reached (`retire`).
 	 */
 	remove(contribution: RegistryContribution): void {
 		const at = this.#contributions.indexOf(contribution);
 		if (at < 0) return;
 		this.#contributions = this.#contributions.toSpliced(at, 1);
 		contribution.unfollow();
-		this.#retire(contribution, new Set());
+		this.retire((built) => built.inputs.has(contribution), new Set());
 		this.#invalidate();
 	}
 
 	/**
-	 * The entry `contribution` gave was retired, inside a batch: it is another registry's value whose composition was
-	 * retired. What was derived from that entry goes now; `visited` holds the registries whose values were retired in
-	 * this walk already (a ring of registries ends).
+	 * An input left, inside a batch: what this registry keeps derived from a table that used it (`retired`) goes: the
+	 * table with the failure composed from it, the good composition, its values' mappings and mapping failures, and
+	 * the entries other registries made of its values, whose registries are walked on. Each registry is walked once
+	 * (`visited`), so a ring ends; one that dropped something is marked, composing again when read or followed. A table
+	 * that did not use the input keeps its composition: a contribution left out of it leaving changes nothing.
 	 */
-	entryRetired(contribution: RegistryContribution, visited: Set<RegistryRecord>): void {
-		this.#retire(contribution, visited);
-		this.#invalidate();
+	retire(retired: Retired, visited: Set<RegistryRecord>): void {
+		if (visited.has(this)) return;
+		visited.add(this);
+		let dropped = false;
+		if (this.#table !== undefined && retired(this.#table)) {
+			this.#table = undefined;
+			this.#failure = undefined;
+			dropped = true;
+		}
+		if (this.#good !== undefined && retired(this.#good.table)) {
+			this.#good = undefined;
+			dropped = true;
+		}
+		for (const value of this.#values.values()) {
+			if (value.retire(retired, visited)) dropped = true;
+		}
+		if (dropped) this.#invalidate();
 	}
 
 	/** A followed contribution changed, inside a batch: the table is marked, composed when read or followed. */
@@ -263,7 +294,7 @@ export class RegistryRecord {
 		this.#contributions = [];
 		if (this.#good === undefined && this.#failure === undefined) {
 			const message = `registry ${this.name}: closed`;
-			this.#failure = { error: new ChordError({ code: "released", reason: "closed", message }) };
+			this.#failure = { error: stackless({ code: "released", reason: "closed", message }) };
 		}
 		this.#table = undefined;
 		this.#dirty = false;
@@ -279,34 +310,16 @@ export class RegistryRecord {
 	 * nothing, so the table may still be dirty, and a dirty table only lists (`#invalidate`): its readers would never
 	 * learn of it.
 	 */
-	#providerChanged(): void {
+	#providerChanged(before: Provider | undefined): void {
 		this.#dirty = true;
 		this.#table = undefined;
 		this.#good = undefined;
 		this.#failure = undefined;
 		this.#failing = false;
 		for (const contribution of this.#contributions) contribution.providerChanged();
-		const visited = new Set<RegistryRecord>([this]);
-		for (const value of this.#values.values()) value.providerChanged(visited);
-	}
-
-	/**
-	 * `contribution`'s entry left (its contributor ended, or the registry value it is was retired): the table built with
-	 * it goes with the failure composed from that table, and the good composition built with it goes with what its
-	 * readers and other registries made of it (decision 5: an entry whose contributor ended may hold a closed native,
-	 * and its code may be retired). A contribution that was left out (refused, failed) leaving changes neither: the
-	 * table it was not in composes nothing new.
-	 */
-	#retire(contribution: RegistryContribution, visited: Set<RegistryRecord>): void {
-		if (this.#table?.from.includes(contribution)) {
-			this.#table = undefined;
-			this.#failure = undefined;
-		}
-		if (!this.#good?.from.includes(contribution)) return;
-		this.#good = undefined;
-		if (visited.has(this)) return;
-		visited.add(this);
-		for (const value of this.#values.values()) value.compositionRetired(visited);
+		for (const value of this.#values.values()) value.providerChanged();
+		// What other registries made of what the provider before computed (their tables name it among their inputs).
+		if (before !== undefined) this.retire((built) => built.inputs.has(before), new Set());
 	}
 
 	/**
@@ -325,14 +338,15 @@ export class RegistryRecord {
 	/**
 	 * Builds the table and composes it, unless it is the last one composed, entry for entry (`compose` is pure). A
 	 * throw is a failure episode: reported once, kept as its stack text (no live frames), the last good composition
-	 * kept (`#retire` drops it once a contribution it was built from leaves); conflicts are reported once per episode,
-	 * as their message and plugins.
+	 * kept (`retire` drops it once an input of its table leaves); conflicts are reported once per episode, as their
+	 * message and plugins.
 	 */
-	#recompose({ version, provider }: Provider): void {
+	#recompose(served: Provider): void {
+		const { provider } = served;
 		this.#dirty = false;
 		this.#composing = true;
 		try {
-			const built = this.#build(version, provider);
+			const built = this.#build(served);
 			if (built === this.#table) return;
 			this.#table = built;
 			const { table } = built;
@@ -351,7 +365,7 @@ export class RegistryRecord {
 				this.#failing = true;
 				return;
 			}
-			this.#good = { value, from: built.from };
+			this.#good = { value, table: built };
 			this.#failure = undefined;
 			this.#failing = false;
 			for (const [key, conflict] of conflicts) {
@@ -364,20 +378,29 @@ export class RegistryRecord {
 		}
 	}
 
-	/** The table of the live contributions now; the last one itself when every entry is the same object. */
-	#build(version: number, provider: RegistryProvider<unknown, unknown>): Built {
+	/**
+	 * The table of the live contributions now for `served`; the last one itself when every entry is the same object
+	 * (its inputs are then the same too: a registry-value entry is made once per value it read).
+	 */
+	#build(served: Provider): Built {
 		const previous = this.#table;
 		const table: RegistryEntry<unknown>[] = [];
 		const from: RegistryContribution[] = [];
 		let same = previous !== undefined;
 		for (const contribution of this.#contributions) {
-			const entry = contribution.entry(version, provider);
+			const entry = contribution.entry(served.version, served.provider);
 			if (entry === undefined) continue;
 			if (same && previous!.table[table.length] !== entry) same = false;
 			table.push(entry);
 			from.push(contribution);
 		}
-		return same && previous!.table.length === table.length ? previous! : { table, from };
+		if (same && previous!.table.length === table.length) return previous!;
+		const inputs = new Set<object>([served, ...from]);
+		for (const contribution of from) {
+			const read = contribution.entrySource;
+			if (read !== undefined) for (const input of read.inputs) inputs.add(input);
+		}
+		return { table, inputs };
 	}
 }
 

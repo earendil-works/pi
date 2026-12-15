@@ -1,23 +1,25 @@
 // One contributor's contribution to a registry (slice 8 §1): its table entry, made once per value (an older version's
 // adapted once per value), followed when it is a Chord watchable, left out and reported when it fails or is refused.
 // What it made of its value goes when the provider changes, when it is left out, and when it is another registry's
-// value whose composition was retired (§17).
+// value and an input of the table that value was derived from leaves (§17).
 
 import { type Dependent, type DeriveSource, handedOut, type NativeSource, Source } from "../state/internal.ts";
-import type { RegistryRecord } from "./record.ts";
+import type { Built, RegistryRecord, Retired } from "./record.ts";
 import type { RegistryEntry, RegistryProvider } from "./registry.ts";
-import { RegistryValueSource } from "./value.ts";
+import type { RegistryValueSource } from "./value.ts";
 
 /** Who contributes: a facet (by plugin) or a host-lifetime object (by plugin and type). */
 export type Contributor = { readonly plugin: string; readonly type: string | undefined };
 
 /**
- * What a contribution is: a plain value, a Chord JSON watchable (a source or a constant), or a native source; the
- * watchables followed for their value.
+ * What a contribution is: a plain value, a Chord JSON watchable (a source or a constant), another registry's value, or
+ * another native source; the watchables followed for their value, a registry's value also for the inputs of what it
+ * read (they retire its entry).
  */
 export type ContributionContent =
 	| { readonly kind: "plain"; readonly value: unknown }
 	| { readonly kind: "json"; readonly source: DeriveSource }
+	| { readonly kind: "registry"; readonly source: RegistryValueSource }
 	| { readonly kind: "native"; readonly source: NativeSource };
 
 /**
@@ -35,6 +37,8 @@ export class RegistryContribution implements Dependent {
 	/** The last adaptation of an older contribution: the value and adapter it was made from, and its result. */
 	#adapted: { readonly from: unknown; readonly adapter: (old: never) => unknown; readonly value: unknown } | undefined;
 	#entry: RegistryEntry<unknown> | undefined;
+	/** The table another registry's value it is was derived from, when its entry was made (a registry value only). */
+	#entrySource: Built | undefined;
 	/** Left out since its last entry: failing (reported once), or refused (reported once). */
 	#out: "none" | "failed" | "refused" = "none";
 
@@ -53,18 +57,21 @@ export class RegistryContribution implements Dependent {
 	/** A retirement of its source's document changes nothing beyond the value. */
 	sourceRetired(): void {}
 
-	/** Starts following its source, if it has one; another registry's value also tells it of a retirement. */
+	/** Starts following its source, if it has one; another registry's value also tells it when an input leaves. */
 	follow(): void {
-		const source = this.#followed();
-		source?.dependents.add(this);
-		if (source instanceof RegistryValueSource) source.contributedAs(this);
+		this.#followed()?.dependents.add(this);
+		if (this.#content.kind === "registry") this.#content.source.contributedAs(this);
 	}
 
 	/** Stops following its source. */
 	unfollow(): void {
-		const source = this.#followed();
-		source?.dependents.delete(this);
-		if (source instanceof RegistryValueSource) source.uncontributedAs(this);
+		this.#followed()?.dependents.delete(this);
+		if (this.#content.kind === "registry") this.#content.source.uncontributedAs(this);
+	}
+
+	/** The table the registry value its entry holds was derived from; `undefined` for other contributions. */
+	get entrySource(): Built | undefined {
+		return this.#entrySource;
 	}
 
 	/**
@@ -76,20 +83,27 @@ export class RegistryContribution implements Dependent {
 	}
 
 	/**
-	 * It is another registry's value, and that registry's composition was retired (inside a batch): its entry, which
-	 * holds the retired value, goes, and its registry drops what it built from it (`visited`: the records whose values
-	 * were retired in this walk, so a ring ends).
+	 * It is another registry's value, and an input left there (inside a batch): its entry goes when the table it was
+	 * derived from used that input, and its registry is walked on (`RegistryRecord.retire`: older tables of it may
+	 * hold an older entry of it; `visited` ends a ring).
 	 */
-	sourceCompositionRetired(visited: Set<RegistryRecord>): void {
-		this.#dropEntry();
-		this.record.entryRetired(this, visited);
+	retire(retired: Retired, visited: Set<RegistryRecord>): void {
+		if (this.#entrySource !== undefined && retired(this.#entrySource)) this.#dropEntry();
+		this.record.retire(retired, visited);
 	}
 
 	/** Its source when it changes (a constant never does). */
 	#followed(): Source | NativeSource | undefined {
 		const content = this.#content;
-		if (content.kind === "native") return content.source;
-		return content.kind === "json" && content.source instanceof Source ? content.source : undefined;
+		switch (content.kind) {
+			case "plain":
+				return undefined;
+			case "json":
+				return content.source instanceof Source ? content.source : undefined;
+			case "registry":
+			case "native":
+				return content.source;
+		}
 	}
 
 	/**
@@ -123,7 +137,8 @@ export class RegistryContribution implements Dependent {
 
 	/**
 	 * The contributed value now: a JSON source's value throws while it is failed or ended; a native source that failed
-	 * (a registry whose `compose` threw) keeps a last good value for its readers, but is left out here as failed.
+	 * (a registry whose `compose` threw) keeps a last good value for its readers, but is left out here as failed. A
+	 * registry's value also records the table it was derived from.
 	 */
 	#raw(): unknown {
 		const content = this.#content;
@@ -132,6 +147,11 @@ export class RegistryContribution implements Dependent {
 				return content.value;
 			case "json":
 				return content.source.value;
+			case "registry": {
+				const { value, table } = content.source.composed();
+				this.#entrySource = table;
+				return value;
+			}
 			case "native":
 				return content.source.current();
 		}
@@ -140,6 +160,7 @@ export class RegistryContribution implements Dependent {
 	/** Left out, or made for what is gone: nothing of its last value is kept. */
 	#dropEntry(): void {
 		this.#entry = undefined;
+		this.#entrySource = undefined;
 		this.#adapted = undefined;
 	}
 
