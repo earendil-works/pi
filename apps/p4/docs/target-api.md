@@ -5047,6 +5047,35 @@ the people who open it: anything several people change, or that keeps data, is a
 - **Errors** an open frame hits (its console's errors, uncaught ones, blocked resources) are kept for the newest version,
   each text once, the first 20, with who reported them, and reach the agents' next request; a new version clears them.
 
+### Documents: Markdown the agents and people write
+
+The documents plugin's kind (`DocumentKind`, `pi.documents.document`, `/v1/documents`): one Markdown document (a plan, a
+report, notes), every version kept, written by the agents and by people. People read it as text, rendered without raw
+HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no counterpart here).
+
+| Tick (`atLeast`) | Gives |
+|---|---|
+| Read (Viewer) | `newest`, `readVersion` (a version whole, the newest when left out), `send` |
+| Write (Participant) | Read, `writeVersion`, `edit` |
+
+- **Versions** are written once and never changed (`DocumentsStore`, keyed by the document); a make writes the first,
+  empty when its input gives none; 2 MiB of UTF-8 per version, checked in the store.
+- **`writeVersion({ markdown, base? })`** writes the next version whole. With `base`, the version the writer started
+  from, it is refused (`notNewest`) unless `base` is the newest, checked in the write's transaction: a person's save
+  never undoes a version written meanwhile. A whole-text write is allowed (plugins.md §2, "A method changes what it
+  names, nothing else") because `base` turns a second writer's change into a refusal instead of a loss.
+  **`edit({ edits })`** applies exact replacements to the newest, each `old` once, all or nothing.
+- **`send({ version, comments, requestId })`**: a person's comments on a version, each `{ start, end, text }` (a stretch
+  of its Markdown in UTF-16 code units, and what they say), go to the main agent of the session the document lives in,
+  by the person whose signed-in call it is (never anything the request says); refused for anyone but a person, for a
+  document living in no session, for a person without Send on that session's agents, for a version it doesn't have and
+  for a stretch outside its text. The server reads each quote from the version itself (cut at 2,000 code units), so a
+  comment can't put words in the document's mouth, and places one input through the harness's `SessionInputs` as a
+  drawn input of `DocumentComments` (`pi.documents.comments`, data `{ document, name, version, comments }`, each comment
+  with its `quote`), `whenBusy: "followUp"`, the `requestId` placing a retry once. The model reads the person's sender
+  block, then `<document-comments document="…" name="…" version="…">` with a `<comment start end>` holding `<quote>` and
+  `<text>` each, every word escaped.
+
 ### Built-in kinds an app makes
 
 Imported from their plugin's contract (`@earendil-works/p4/v1/<plugin>`, section 2), made with `makeThing` (server) or `makeIn` (page) where `make` allows
