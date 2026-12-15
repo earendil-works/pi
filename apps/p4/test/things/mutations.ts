@@ -3411,7 +3411,7 @@ const PEOPLE: readonly Mutation[] = [
 		file: "plugins/things/link-rows.tsx",
 		find: "{!remove || go.length === 0 ? null : (",
 		replace: "{true ? null : (",
-		tests: ["plugins/things/test/pi-overviews.test.ts"],
+		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
 		fails: "[data-things-revoke-goes]",
 	},
 	{
@@ -3419,7 +3419,7 @@ const PEOPLE: readonly Mutation[] = [
 		file: "plugins/things/person-manage.tsx",
 		find: "const manage = row.owner ? undefined : people;",
 		replace: "const manage = people;",
-		tests: ["plugins/things/test/pi-overviews.test.ts"],
+		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
 		fails: "an owner is not removed",
 	},
 	{
@@ -3427,7 +3427,7 @@ const PEOPLE: readonly Mutation[] = [
 		file: "plugins/things/person-manage.tsx",
 		find: "onChoose={removable ? () => setAsking(true) : undefined}",
 		replace: "onChoose={() => setAsking(true)}",
-		tests: ["plugins/things/test/pi-overviews.test.ts"],
+		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
 		fails: "an owner's roles remove nothing",
 	},
 	{
