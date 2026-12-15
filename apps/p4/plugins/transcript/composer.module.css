@@ -214,6 +214,15 @@
 }
 
 /*
+ * A held upload's size after its name, in a chip label's type, never shrunk: the name gives way first. Not a
+ * `Chip.Label`, as Elanor caps a label before another at half the chip (`chips.tsx` `UploadChipView`).
+ */
+.uploadSize {
+	flex: none;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/*
  * A failed upload's chip: its texts and icons in the negative hue its fill has (Max's "An upload failed"), an Elanor
  * gap: Elanor's soft chip tints only its fill.
  */
