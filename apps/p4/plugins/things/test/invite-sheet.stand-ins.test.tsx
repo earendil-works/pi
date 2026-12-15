@@ -15,12 +15,14 @@ import {
 	allow,
 	constant,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	InviteAgents,
 	InvitePreview,
 	type LinkRow,
 	ordered,
 	PreviewedThing,
 	type ThingId,
+	Translations,
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
@@ -36,6 +38,7 @@ import {
 import { waitFor } from "@testing-library/dom";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
+import { BellKind, messages as bellMessages } from "../../../test/plugins/hooks-probe/contract.ts";
 import { shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
@@ -44,10 +47,16 @@ const other = ids.thing("other", NotesKind);
 const defaults = ids.thing("defaults", NotesKind);
 const unlisted = ids.thing("unlisted", NotesKind);
 const tag = ids.thing("tag", TagKind);
+const bell = ids.thing("bell", BellKind);
 const crew = ids.group("crew");
 const lab = ids.workspace("lab");
 const ben = ids.person("ben");
 const leo = ids.person("leo");
+
+/** The hooks probe's words alone (its bell's ticks), without its page. */
+const bellWords = defineFacet((_host, self) => {
+	self.contribute(Translations, bellMessages.translations);
+});
 
 /** An invite's preview's things in its order: by thing. */
 const PreviewedThingOrder = ordered(PreviewedThing, { key: ["thing"] });
@@ -203,6 +212,8 @@ async function inviteSheet(
 		readonly table?: Readonly<Record<string, readonly PreviewedThing[]>>;
 		readonly groups?: readonly StandInGroup[];
 		readonly answers?: Parameters<typeof thingsProbe>[2]["answers"];
+		readonly kinds?: Parameters<typeof thingsProbe>[2]["kinds"];
+		readonly facets?: Parameters<typeof thingsProbe>[2]["facets"];
 		readonly viewport?: typeof DESKTOP;
 	} = {},
 ): Promise<PageStandIns> {
@@ -212,8 +223,9 @@ async function inviteSheet(
 		{
 			tree: seed,
 			...(options.w === undefined ? {} : { w: options.w }),
-			kinds: [NotesKind],
+			kinds: [NotesKind, ...(options.kinds ?? [])],
 			builtIns: NOTES,
+			facets: options.facets ?? [],
 			groups: options.groups ?? [],
 			serve: [previews(options.table ?? {})],
 			...(options.answers === undefined ? {} : { answers: options.answers }),
@@ -247,25 +259,42 @@ async function linkSheet(invite: string): Promise<string> {
 
 describe("the invite sheet on stand-ins (desktop)", () => {
 	it("previews per thing what the rung gives, held again for each rung", async () => {
-		await inviteSheet(tree([note(plan, "Plan")], { inPi: [note(defaults, "Defaults")] }), {
-			table: {
-				// The World's ticks in no order of rungs; Unlisted, a thing the reader's list doesn't show.
-				[key("participant")]: [
-					{ thing: plan, ticks: ["write", "read"] },
-					{ thing: defaults, ticks: ["read"] },
-					{ thing: unlisted, ticks: ["read"] },
-				],
-				[key("viewer")]: [
-					{ thing: plan, ticks: ["read"] },
-					{ thing: defaults, ticks: ["read"] },
-				],
+		await inviteSheet(
+			tree([note(plan, "Plan"), { thing: bell, kind: BellKind.name, name: "Bell", ticks: ["pull"], shares: true }], {
+				inPi: [note(defaults, "Defaults")],
+			}),
+			{
+				kinds: [BellKind],
+				facets: [{ name: "hooks-probe", facet: bellWords }],
+				table: {
+					// The World's ticks in no order of rungs; Unlisted, a thing the reader's list doesn't show.
+					[key("participant")]: [
+						{ thing: plan, ticks: ["write", "read"] },
+						{ thing: defaults, ticks: ["read"] },
+						{ thing: bell, ticks: ["pull"] },
+						{ thing: unlisted, ticks: ["read"] },
+					],
+					// The bell declares Hear (Editor) before Pull (Participant).
+					[key("editor")]: [
+						{ thing: plan, ticks: ["read", "write"] },
+						{ thing: defaults, ticks: ["read"] },
+						{ thing: bell, ticks: ["hear", "pull"] },
+					],
+					[key("viewer")]: [
+						{ thing: plan, ticks: ["read"] },
+						{ thing: defaults, ticks: ["read"] },
+					],
+				},
 			},
-		});
+		);
 		// Participant (the sheet's first rung): Defaults from above too, by name; Unlisted left out.
-		await previewed(["Defaults: Read", "Plan: Read, Write"]);
+		await previewed(["Bell: Pull", "Defaults: Read", "Plan: Read, Write"]);
+		// Each thing's ticks lowest rung first, whatever order its kind declares them in.
+		await pick("[data-things-invite-role]", "editor");
+		await previewed(["Bell: Pull, Hear", "Defaults: Read", "Plan: Read, Write"]);
 		await pick("[data-things-invite-role]", "viewer");
 		await previewed(["Defaults: Read", "Plan: Read"]);
-		assert.deepEqual(asked(), [key("participant"), key("viewer")], "a preview held for each rung");
+		assert.deepEqual(asked(), [key("participant"), key("editor"), key("viewer")], "a preview held for each rung");
 	});
 
 	it("previews what the group the link joins gives too", async () => {
