@@ -30,6 +30,7 @@ export default mergeConfig(
 				"test/harness-ownership.test.ts",
 				"test/harness-read-only.test.ts",
 				"test/harness-restart-failure.test.ts",
+				"test/harness-run-end.test.ts",
 				"test/harness-scheduler-indexes.test.ts",
 				"test/harness-scheduler-retention.test.ts",
 				"test/harness-sleep.test.ts",

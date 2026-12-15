@@ -280,6 +280,8 @@ export class Transaction implements Tx {
 	readonly #documents: DocumentEntry[] = [];
 	/** Latest transaction-local incarnation or retirement marker at each logical address. */
 	readonly #latestDocumentByAddress = new Map<string, DocumentEntry>();
+	/** Values for the Session's note listeners (`note()`), in staging order; absent until the first. */
+	#notes: unknown[] | undefined;
 
 	constructor(host: TransactionHost, context: Context, scope: TransactionScope = {}) {
 		this.#host = host;
@@ -342,6 +344,41 @@ export class Transaction implements Tx {
 
 	latestEntryId(conversationId: ConversationId): Promise<EntryId | undefined> {
 		return this.#read("latestEntryId", () => this.#host.latestEntryId(conversationId, this.#context));
+	}
+
+	/**
+	 * Internal: the newest entry ID visible from `conversationId`, this transaction's own appends included. Not a caller
+	 * table read, so it works after the commit's first table write: the Session knows the tail from its own commits, and
+	 * the commit's appends are its own.
+	 */
+	tail(conversationId: ConversationId): Promise<EntryId | undefined> {
+		try {
+			this.#assertOpen();
+		} catch (error) {
+			return Promise.reject(error);
+		}
+		for (let index = this.#writes.length - 1; index >= 0; index--) {
+			const write = this.#writes[index]!;
+			if (write.type === "entry" && write.value.conversationId === conversationId) {
+				return Promise.resolve(write.value.id);
+			}
+		}
+		return this.#track(this.#host.latestEntryId(conversationId, this.#context));
+	}
+
+	/**
+	 * Internal: hand `value` to the Session's note listeners (`Session.followNotes()`) once this commit is published, in
+	 * the order it was noted; a commit that is never published hands on nothing.
+	 */
+	note(value: unknown): void {
+		this.#assertOpen();
+		this.#notes ??= [];
+		this.#notes.push(value);
+	}
+
+	/** Internal: what this transaction noted (`note()`), in order. */
+	notes(): readonly unknown[] | undefined {
+		return this.#notes;
 	}
 
 	scanTasks(query: TaskQuery, limit: number, cursor?: Cursor) {

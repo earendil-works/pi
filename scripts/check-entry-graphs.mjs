@@ -116,7 +116,7 @@ const BUDGETS = {
 		// user loads anyway); the processors stay behind `./images` and `./images/pi-images`. The tool task resolves a
 		// pending namespace's tools (harness/namespaces.ts) by pi-codemode's name matching (`/names`, one file).
 		"./images/fit": {
-			maxFiles: 102,
+			maxFiles: 103,
 			forbid: [
 				"packages/durable/src/images/index.ts",
 				"packages/durable/src/images/node.ts",

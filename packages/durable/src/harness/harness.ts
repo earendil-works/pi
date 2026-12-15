@@ -50,6 +50,7 @@ import { InboxDoc, withdrawAbortedInputs } from "./inbox.ts";
 import { LIMITS_RESTARTS, LiveDoc, settleSchedulerOutcome } from "./live.ts";
 import { ProviderDoc } from "./provider.ts";
 import { BUILTIN_TASKS } from "./registry.ts";
+import { followRunEnds } from "./run-ends.ts";
 import { type InvocationBinding, TaskScheduler } from "./scheduler.ts";
 import { Submissions } from "./submissions.ts";
 import { type TaskGraph, TaskGraphView, type TaskGraphWatch } from "./task-graph.ts";
@@ -238,12 +239,13 @@ class HarnessImpl<Tool extends ToolRegistration> extends SessionImpl implements 
 		this.#report = report;
 		this.#hostSettings = hostSettings;
 		const settings = () => resolveSettings(hostSettings());
+		const models = currentModels(options.models, options.identity);
 		this.#tasks = new TaskScheduler({
 			telemetry: options.telemetry,
 			session: this,
 			storage,
 			registry: options.registry,
-			models: currentModels(options.models, options.identity),
+			models,
 			agent: (id, snapshot, callContext) => this.resolveAgent(id, snapshot as RegistrySnapshot<Tool>, callContext),
 			settings,
 			env: (id, callContext) => this.buildEnv(id, callContext),
@@ -265,6 +267,25 @@ class HarnessImpl<Tool extends ToolRegistration> extends SessionImpl implements 
 			readOnly: options.readOnly === true,
 		});
 		this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry);
+		followRunEnds(
+			{
+				documents: this,
+				entry: async (conversationId, id, callContext) =>
+					(await this.readOnLine((line) => line.entry(conversationId, id, callContext)))?.entry,
+				entries: (conversationId, query, limit, cursor, callContext) =>
+					this.readOnLine((line) =>
+						line.scanEntries(conversationEntries(conversationId, query), limit, cursor, callContext),
+					),
+				snapshot: () => options.registry.snapshot(),
+				settings,
+				models,
+				now,
+				report,
+				followNotes: (listener) => this.followNotes(listener),
+				subscribeClose: (listener) => this.subscribeClose(listener),
+			},
+			context,
+		);
 		this.#taskGraph = new TaskGraphView(this, {
 			blocked: (record) => this.#tasks.blockedReason(record),
 			subscribeBlocked: (listener) => this.#tasks.subscribeBlocked(listener),

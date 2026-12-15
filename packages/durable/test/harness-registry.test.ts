@@ -299,9 +299,9 @@ describe("agent resolution", () => {
 		local.install(defineExtension<AppTool>({ name: "b", hooks: [hook(ToolTask, second)] }));
 		const a = { extension: "a", handlers: first };
 		const b = { extension: "b", handlers: second };
-		expect(agentHooks(resolve(undefined, local.snapshot()), "pi.tool")).toEqual([a, b]);
-		expect(agentHooks(resolve({ extensions: ["b", "a"] }, local.snapshot()), "pi.tool")).toEqual([b, a]);
-		expect(agentHooks(resolve({ extensions: ["b"] }, local.snapshot()), "pi.generation")).toEqual([]);
+		expect(agentHooks(resolve(undefined, local.snapshot()).extensions, "pi.tool")).toEqual([a, b]);
+		expect(agentHooks(resolve({ extensions: ["b", "a"] }, local.snapshot()).extensions, "pi.tool")).toEqual([b, a]);
+		expect(agentHooks(resolve({ extensions: ["b"] }, local.snapshot()).extensions, "pi.generation")).toEqual([]);
 
 		const defaults = resolve(undefined, local.snapshot());
 		expect(defaults.model).toBeUndefined();

@@ -55,6 +55,7 @@ import type {
 	TypedEntry,
 	WakeReason,
 } from "../types.ts";
+import type { RunFailureReason } from "./live.ts";
 import type { TaskGraph, TaskGraphWatch } from "./task-graph.ts";
 import type { UsageState } from "./usage.ts";
 import type { ConversationView, ConversationWindow } from "./view.ts";
@@ -1199,6 +1200,13 @@ export interface GenerationHooks {
 	 * again; once created, never again for this run.
 	 */
 	afterRun(run: RunSummary, api: HookApi, context: Context): HookResult<{ readonly tasks: readonly HookTask[] }>;
+	/**
+	 * Observe-only: every run's end, however it ended, once, after the commit that ended it (spec §8.8). Called by no
+	 * task, one microtask after that commit's publication, before any later commit is published; never awaited, its
+	 * result ignored, a throw or rejection reported. A process that stops before the call makes no call, and no later
+	 * process makes it.
+	 */
+	onRunEnd(end: RunEnd, api: RunEndApi, context: Context): void | Promise<void>;
 }
 
 /** How a run ended, for `afterRun` hooks. Read the run's history with `api.entries({ minEntryId: first, maxEntryId: last })`. */
@@ -1215,6 +1223,74 @@ export type RunSummary = {
 	/** The run's last entry: the answer; for a `terminate` round its newest result, or the reset of its handoff. */
 	readonly last: EntryId;
 };
+
+/**
+ * How a run ended, for `onRunEnd` hooks: with an answer (its inputs settled `done`), or without one (settled
+ * `unanswered`, as `pi.live.runFailure` records it). Read the run's history with
+ * `api.entries({ minEntryId: first, maxEntryId: last })`.
+ */
+export type RunEnd =
+	| {
+			readonly kind: "answered";
+			/** A final answer, or a tool round whose every call asked to `terminate`. */
+			readonly reason: "answer" | "terminate";
+			/** The generation whose commit ended the run; unique per run end. */
+			readonly taskId: TaskId;
+			/** As `RunSummary.first`. */
+			readonly first: EntryId;
+			/** The answer, or the terminating round's tool-calling answer. */
+			readonly answer: EntryId;
+			/** As `RunSummary.last`. */
+			readonly last: EntryId;
+			/**
+			 * Set when the tasks the run waited for after it answered (its `onYield` or `afterRun` tasks) did not finish:
+			 * the run was aborted, its task faulted or was orphaned, or that phase was cut off `settings.restartLimit` times.
+			 */
+			readonly cut?: RunCut;
+	  }
+	| {
+			readonly kind: "unanswered";
+			/** `pi.live.runFailure.reason`. */
+			readonly reason: RunFailureReason;
+			/** `pi.live.runFailure.detail`. */
+			readonly detail?: string;
+			/** The generation whose commit ended the run; unique per run end. */
+			readonly taskId: TaskId;
+			/** The run's first entry (`LiveRun.first`); absent for a run that has none, such as a continue with nothing to answer. */
+			readonly first?: EntryId;
+			/**
+			 * The conversation's newest entry when the run ended: with what the ending commit appended for the run (an error
+			 * answer, a converted partial, aborted results), without what it placed for a later run. Absent only in a
+			 * conversation without entries.
+			 */
+			readonly last?: EntryId;
+	  };
+
+/** How the after-answer tasks of a run that answered were cut short (`RunEnd.cut`). */
+export type RunCut = "aborted" | "faulted" | "orphaned" | "restart_limit";
+
+/**
+ * What an `onRunEnd` hook may use: committed reads of the run's conversation. No task runs the hook, so it has no task
+ * ID, memos, or signals.
+ */
+export interface RunEndApi extends DocumentReader {
+	readonly conversationId: ConversationId;
+	/** The current `HarnessOptions.models`, read at each access. */
+	readonly models: Models;
+	/** The Harness clock. */
+	now(): number;
+	/** A committed entry visible from the conversation, as `HookApi.entry()`. */
+	entry(id: EntryId, context: Context): Promise<EntryRecord | undefined>;
+	/** Undefined when the entry is absent, not visible, or has another kind. */
+	entry<D extends JsonValue>(token: Entry<D>, id: EntryId, context: Context): Promise<TypedEntry<D> | undefined>;
+	/** Committed raw history of the conversation, as `HookApi.entries()`. */
+	entries(
+		query: Omit<EntryQuery, "conversationId">,
+		limit: number,
+		cursor: Cursor | undefined,
+		context: Context,
+	): Promise<Page<EntryRecord, Cursor>>;
+}
 
 /** A task a hook (`afterTools`, `onYield`, `afterRun`) asks for, built by `hookTask()`. */
 export type HookTask = { readonly task: AnyTask; readonly input: JsonValue };

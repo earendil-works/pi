@@ -783,7 +783,7 @@ const Guard = defineExtension({
 });
 ```
 
-- **Generation:** `beforeRequest` (replace the messages of one request), `beforeProviderRequest` (replace the provider request body of one request, e.g. to set a provider-specific field), `afterResponse`, `onYield` (continue the run with another user message, or tasks that decide whether the answer stands), `afterTools` (runs once a round's tools are done; may return tasks to run before the round ends), and `afterRun` (tasks to run before the run ends). Tasks are built with `hookTask()` (below).
+- **Generation:** `beforeRequest` (replace the messages of one request), `beforeProviderRequest` (replace the provider request body of one request, e.g. to set a provider-specific field), `afterResponse`, `onYield` (continue the run with another user message, or tasks that decide whether the answer stands), `afterTools` (runs once a round's tools are done; may return tasks to run before the round ends), `afterRun` (tasks to run before the run ends), and `onRunEnd` (observe every run's end, [below](#seeing-every-run-end)). Tasks are built with `hookTask()` (below).
 - **Tools:** `beforeTool` (block, rewrite arguments, or make the call wait, below) and `afterTool` (replace the result). `afterTool` sees every result a tool task writes, also the error results the Harness writes itself (unavailable, invalid, blocked, interrupted, restart limit, aborted), told apart by their diagnostic code; past `settings.restartLimit` it no longer runs. On an abort it runs inside the abort handler, so a slow hook delays `abort()`.
 
 To limit a hook to some conversations, select its extension only there, for example with `configure({ extensions: { add: [Guard] } })`.
@@ -879,6 +879,31 @@ const Reviewer = defineExtension({
 - **`onYield` tasks decide whether an answer stands.** The answer is in the transcript, but the run's inputs stay open, so `Submission.wait()` and every caller see only an answer the tasks let stand. The task reads the answer's entry from `docs["pi.live"].run.yield.answer`. The first task, in creation order, that completes with a `{ continue }` holding a valid user input sends the agent back to work in the same run, unless a user message or a reset was queued meanwhile; an invalid one passes to the next task. Use this for reviews; use `afterRun` for work on an answer that stands, such as delivering it.
 - **`afterTools` tasks run before the round ends.** One that completes with `{ terminate: true }` ends the run, as a round whose calls all asked to terminate; one that wants the agent to change course submits a steer in its terminal commit. Any other result than `null` or an `AfterToolsDecision` is reported and ignored.
 - **Parking:** these tasks may sleep on a signal, for example a person's answer, so the Session holds no process while it waits.
+
+### Seeing every run end
+
+An `onRunEnd` hook observes each run's end, however it ended: answered, ended by a `terminate` round, failed with any `runFailure` reason, aborted, or reset. It suits state a host keeps in memory per run, such as a status line or a timer that should stop when the run does:
+
+```typescript
+const Status = defineExtension({
+	name: "status",
+	hooks: [
+		hook(GenerationTask, {
+			onRunEnd: (end, api) => {
+				// end.kind: "answered" (reason "answer" or "terminate", `answer`, `cut` when its after-answer tasks were stopped)
+				// or "unanswered" (reason and detail as in `pi.live.runFailure`)
+				statusLine.set(api.conversationId, end.kind === "answered" ? "done" : `stopped: ${end.reason}`);
+			},
+		}),
+	],
+});
+```
+
+- **Once, after the end is committed:** the commit that ends a run is the only one that reports it. The hook is called one microtask after that commit is published, before `Submission.wait()` resolves and before the conversation's next run asks any hook, so the end of one run always comes before the start of the next, also when the next run started in the same commit.
+- **What it gets:** `end.taskId` (the generation that ended it, unique per end), and `end.first` and `end.last`, which bound the run's history for `api.entries({ minEntryId: first, maxEntryId: last })`. `api` reads committed state only; the hook has no task, no memos, and cannot change anything.
+- **Never awaited:** a slow hook delays nothing, and its context aborts when the Harness closes. A throw or rejection is reported through `onReport` against the hook's extension.
+- **Not on continuations:** an `onYield` continuation, the next request after a tool round, and a handoff are the same run; a reset or a write while idle ends no run.
+- **Not redelivered:** the process that commits the end calls the hook, or none does: a crash right after the end loses the call, and a reopened Harness never makes it. A run a crash or close cut off ends in the next process, which calls it then. Work that must not be lost goes into a task (`afterRun`), and `pi.live.runFailure` keeps why the newest run failed.
 
 ## More Conversations and Forks
 
@@ -1156,6 +1181,7 @@ node --conditions=source --experimental-strip-types test/examples/13-chat.ts
 | [45-review-on-yield](test/examples/45-review-on-yield.ts) | An `onYield` review task whose `{ continue }` sends the agent back, and a queued user message winning over it |
 | [46-after-tools-terminate](test/examples/46-after-tools-terminate.ts) | An `afterTools` task asking a person whether to go on: a steer, then `{ terminate: true }` |
 | [47-fit-images](test/examples/47-fit-images.ts) | Images fitted to the model's limits before they are stored: an attached photo with `fitImage`, a tool's screenshot with the `fit-images` extension |
+| [48-run-ends](test/examples/48-run-ends.ts) | An `onRunEnd` hook seeing every run end: an answer, a model error, an abort, and a queued follow-up's run after the first |
 | [00](test/examples/00-conversation.ts)–[12](test/examples/12-recovery.ts) | The layers underneath: sessions, documents, forks, watches, the Harness, agent configuration, reload, extension state, tasks, recovery |
 
 Examples that call OpenAI need `OPENAI_API_KEY`; most use the faux provider otherwise.

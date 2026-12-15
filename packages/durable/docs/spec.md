@@ -1925,7 +1925,8 @@ the first, and the continuations of the waits it resolves (`commit()`,
 
 ```text
 commit([.., 41, 42]) settles
-publish 41: caches, trackers, telemetry events, own observers (views advance, waits resolve)
+publish 41: caches, trackers, run ends noted (section 8.8), telemetry events, own observers (views advance, waits resolve)
+microtask: onRunEnd hooks of 41's run ends
 microtask: observeCommits() observers
 microtasks after it: wait continuations, session.commit() resolves, abort listeners
 microtasks, in no order relative to the above: watch listeners, onWake
@@ -3607,6 +3608,7 @@ consuming commit may rerun them. Abort errors always propagate.
 | `afterTool` | result replacement chain | report, continue |
 | `afterTools` | all run; requested tasks concatenated in extension order | report, continue |
 | `afterRun` | all observers; requested tasks concatenated in extension order | report, continue |
+| `onRunEnd` | all observers, called by no task after the run's end (section 8.8) | report, continue |
 | `beforeCompact` | first decision wins | report, continue |
 
 Hooks use task memos for durable first-writer-wins decisions. There is no public
@@ -3672,6 +3674,8 @@ interface GenerationHooks {
   ): HookResult<{ readonly tasks: readonly HookTask[] }>;
   /** After a run answered: the tasks to run before it ends (section 8.3). */
   afterRun(run: RunSummary, api: HookApi, context: Context): HookResult<{ readonly tasks: readonly HookTask[] }>;
+  /** Observe-only: every run's end, once, after the commit that ended it; never awaited (section 8.8). */
+  onRunEnd(end: RunEnd, api: RunEndApi, context: Context): void | Promise<void>;
 }
 
 /** What an `onYield` task completes with to continue the run. */
@@ -3690,6 +3694,51 @@ type RunSummary = {
   /** The run's last entry: the answer; for a `terminate` round its newest result, or the reset of its handoff. */
   readonly last: EntryId;
 };
+
+/** How a run ended, for `onRunEnd` (section 8.8). */
+type RunEnd =
+  | {
+      /** It answered, and its inputs settled `done`. */
+      readonly kind: "answered";
+      readonly reason: "answer" | "terminate";
+      /** The generation whose commit ended the run; unique per run end. */
+      readonly taskId: TaskId;
+      /** As `RunSummary.first`, `answer`, and `last`. */
+      readonly first: EntryId;
+      readonly answer: EntryId;
+      readonly last: EntryId;
+      /** Set when the run answered and the tasks it then waited for (`onYield`, `afterRun`) did not finish. */
+      readonly cut?: "aborted" | "faulted" | "orphaned" | "restart_limit";
+    }
+  | {
+      /** It ended without an answer; `reason` and `detail` are those of `pi.live.runFailure` (section 8.2). */
+      readonly kind: "unanswered";
+      readonly reason: RunFailureReason;
+      readonly detail?: string;
+      readonly taskId: TaskId;
+      /** `pi.live.run.first`; absent for a run that has none. */
+      readonly first?: EntryId;
+      /**
+       * The conversation's newest entry when the run ended: what the ending commit appended for the run included,
+       * what it placed for a later run not. Absent only in a conversation without entries.
+       */
+      readonly last?: EntryId;
+    };
+
+/** What an `onRunEnd` hook may use: committed reads of the run's conversation; no task runs it. */
+interface RunEndApi extends DocumentReader {
+  readonly conversationId: ConversationId;
+  readonly models: Models;
+  now(): number;
+  entry(id: EntryId, context: Context): Promise<EntryRecord | undefined>;
+  entry<D extends JsonValue>(token: Entry<D>, id: EntryId, context: Context): Promise<TypedEntry<D> | undefined>;
+  entries(
+    query: Omit<EntryQuery, "conversationId">,
+    limit: number,
+    cursor: Cursor | undefined,
+    context: Context,
+  ): Promise<Page<EntryRecord, Cursor>>;
+}
 
 /** A task a hook asks for, built by `hookTask(task, input)`, which types `input` by the task. */
 type HookTask = { readonly task: AnyTask; readonly input: JsonValue };
@@ -5352,8 +5401,11 @@ type LiveState = {
      * tool-calling answer. A run started before it was recorded may lack it and gets its answer instead.
      */
     first?: EntryId;
-    /** The run answered and waits for the tasks its `afterRun` hooks asked for, listed once created (section 8.3). */
-    afterRun?: { tasks?: TaskId[] };
+    /**
+     * The run answered and waits for the tasks its `afterRun` hooks asked for, listed once created (section 8.3).
+     * `summary` is how it answered, which its end reports (section 8.8); a run held by an earlier version has none.
+     */
+    afterRun?: { tasks?: TaskId[]; summary?: RunSummary };
     /**
      * The answer's entry and the tasks an `onYield` hook asked for, while they decide whether it stands (section
      * 8.3); the inputs stay open meanwhile.
@@ -5485,7 +5537,7 @@ type CompactionStatus = {
 | version | `4` |
 | scope/history/fork | conversation, `latest`, `initial` |
 | `initial()` | `{}` |
-| `migrate()` | from version 1: `reason` of each `compactions` status and of `compactionFailure` renamed `trigger`; from versions 1 and 2: `run.turns` set to `0` where it is missing (section 3.6); from versions 1 to 3: a pending `generation.retry` and each `compactions` status's `retry` get `from` set to their `at` (the start is unknown: a backoff shown as due); `run.first`, `run.afterRun`, `run.yield`, `runFailure.first`, and the parked slot statuses are additions and need no step |
+| `migrate()` | from version 1: `reason` of each `compactions` status and of `compactionFailure` renamed `trigger`; from versions 1 and 2: `run.turns` set to `0` where it is missing (section 3.6); from versions 1 to 3: a pending `generation.retry` and each `compactions` status's `retry` get `from` set to their `at` (the start is unknown: a backoff shown as due); `run.first`, `run.afterRun` and its `summary`, `run.yield`, `runFailure.first`, and the parked slot statuses are additions and need no step |
 | checkpoint | complete base whenever nothing runs: `generation` absent and no `running` tool or nested slot |
 | view mount | `docs["pi.live"]` |
 | created | with every Harness conversation (section 2.2) |
@@ -5770,8 +5822,8 @@ The run's inputs live in `pi.live.run`, not in the task input.
     steer, no follow-up, and no reset.
     When the phase's agent selects an `afterRun` hook and no continuation
     applies, the commit instead appends the answer, settles the run's inputs
-    `done`, keeps `run` with `inputs: []` and `afterRun: {}`, removes
-    `generation`, applies no boundary, and moves to `finish` with
+    `done`, keeps `run` with `inputs: []` and `afterRun: { summary }`, removes
+    `generation`, applies no boundary, and moves to `finish` with that summary,
     `{ reason: "answer", first, answer, last }`: `first` is `run.first`, or the
     answer when the run has none, and `answer` and `last` are the answer.
   - `toolUse` with at least one tool call: the commit appends the assistant
@@ -6308,6 +6360,78 @@ fails with `model_error`. A threshold generation sends its request anyway
 when the compaction completed (it found nothing to compact or was declined),
 and fails with `model_error` when it failed, faulted, was orphaned, or was
 aborted directly (section 8.3).
+
+### 8.8 Run ends
+
+A run ends in exactly one commit: the one that removes `pi.live.run` without
+handing it to another generation. That commit settles the run's inputs (they
+are already `done` for a run held for its after-run tasks), records
+`runFailure` when it did not answer, and notes the run's `RunEnd`. Every
+ending:
+
+| ending | `RunEnd` | written by |
+|---|---|---|
+| a final answer, also once `onYield` tasks let it stand | `answered`, `answer` | generation (`answer`, `yield`) |
+| a round whose calls, or an `afterTools` task, all asked to terminate | `answered`, `terminate` | generation (`tools`, `afterTools`) |
+| either of those held for `afterRun` tasks, once they are terminal or there were none | as at the answer | generation (`finish`, `drain`) |
+| a held or yielding run aborted, faulted, orphaned, or cut off `restartLimit` times | as at the answer, with `cut` | generation's abort handler or limit; scheduler cleanup (section 5.4) |
+| `model_error`, `no_model`, `nothing_to_answer`, `interrupted`, `restart_limit`, `turn_limit`, `reset` | `unanswered` | generation (sections 8.3, 8.5) |
+| `aborted` | `unanswered` | generation's abort handler; scheduler cleanup for one cut off `restartLimit` times |
+| `faulted`, `orphaned` | `unanswered` | scheduler cleanup (section 5.4) |
+
+Not run ends: an `onYield` continuation, the hand-over of a run from a tool
+round to the next generation (also after a handoff), and a reset or write
+placed while idle. A run whose generation is blocked does not end until it is
+aborted, as `orphaned`.
+
+`onRunEnd` hooks observe ends. The Harness calls them once for each run end,
+with its `RunEnd`, in the process whose Session published the ending commit:
+
+- **When:** one microtask after that commit's publication, before its host
+  observers (`observeCommits()`), before the waits it resolves continue
+  (`Submission.wait()`, `commit()`), and before any later commit is published.
+  A later run of the conversation, also one the ending commit started, runs no
+  phase before then, so its first hook (`beforeRequest`) comes after the end
+  of the run before it, and ends of one conversation come in the order the
+  runs ended.
+- **Whose:** the hooks of the extensions the conversation selects as of the
+  ending commit (its stored `pi.agent` extensions), resolved against the
+  registry and settings when they are called, in extension order. A
+  registry or settings callback that throws then is reported as a
+  `host_error`, and that commit's ends are called for no hook.
+- **How:** each hook is started at once and never awaited, so a slow or hanging
+  hook delays neither the next hook, nor a later end, nor the run, idle waits,
+  or close. A throw or a rejection is reported as an `extension_error` with
+  the extension and the conversation, and ignored. The hook gets a `RunEndApi`
+  of committed reads, and the Harness's context, whose signal aborts when
+  close begins. It returns nothing and changes nothing: work that must be
+  durable is a task, as `afterRun` asks for.
+- **Exactly once while the process lives, at most once overall:** a run ends
+  in one commit, and the Harness calls the hooks iff that commit is published.
+  Nothing is stored for the call. A commit that fails before it is durable,
+  or is never published because the Session failed, calls nothing. A process
+  that stops (crash, eviction, reset) after the ending commit is stored and
+  before that microtask calls nothing, and no later process calls it for that
+  run. A commit admitted before close is published during close and calls its
+  hooks, with a context already aborted.
+- **Crash, close, and restart:** a run cut off by a crash or a close did not
+  end; it ends in the process that reopens and runs it (answered after a
+  resend or retry, `interrupted`, `restart_limit`, ...), which calls the hooks
+  once.
+- **Continue and successor runs:** a continue starts a new run with its own
+  end, whose `first` is the failed run's; the failed run's end was reported
+  when it failed. A run the ending commit starts (a queued input, or
+  `afterFailedRun: "continue"`) has its own end, reported after the first.
+- **Reset:** a queued reset placed at a tool round ends the run `unanswered`
+  with reason `reset`; its `last` is the run's newest entry before the reset.
+
+`RunEnd.taskId` is the generation that held the run when it ended, unique per
+run end. `first` and `last` bound the run's history for
+`api.entries({ minEntryId: first, maxEntryId: last })`, which also holds
+entries of others, such as display-only writes. A held run reports the
+summary it recorded when it answered; one held by an earlier version, which
+recorded none, reports the answer from its generation's checkpoint as its
+answer and last entry.
 
 
 ## 9. Document observation and Chord
@@ -7425,6 +7549,12 @@ These are contracts, not invitations to add defensive machinery:
 - **Missing after-run tasks:** an after-run task whose definition is uninstalled
   stays blocked, and so does its run: the conversation is busy until Stop
   orphans the task.
+- **Run ends are not redelivered:** an `onRunEnd` hook is called by the process
+  that published the run's end, or by none: a crash right after the ending
+  commit loses the call. Keep in its state only what that process's memory
+  holds anyway; durable work at a run's end is a task, and a durable record of
+  why the newest run failed is `pi.live.runFailure`. The Harness never awaits
+  the hook: it delays nothing, and nothing waits for it.
 - **Fix loops:** a follow-up an after-run task submits starts a run with a fresh
   turn budget, which asks `afterRun` again; `maxTurns` does not bound the loop,
   the extension does, for example with a counter in its own document.
