@@ -126,6 +126,13 @@ kind gets no Share of its own (shared through its place) and that a session's "+
 target-api.md §5). A Settings part's and a status line's `read` names members every reader of the part has (a part never
 shows "Not available" on a Settings face, it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
 
+**A view whose state lives only in the page** (an HTML page's frame: what the person typed in it, what its script
+changed) declares `keepMounted: true` among its `views`. A pane grid unmounts a pane's view while another pane of its
+group (on a phone, another view) shows, and mounts it anew when it is back; a kept view is drawn hidden instead, as long
+as its pane is open, and comes back as it was (a hidden frame keeps its document). It costs what the view costs while
+hidden: its holds, its effects, its frame's document and scripts, per open pane. Leave it out for every other view:
+state worth keeping across a switch is a page slot or the view's piece of the address.
+
 ## Holds: read, data, can
 
 A hold answers a `Hold`: `loading`, `unavailable` (denied, revoked, gone; `why`, the refusal's words where the host
@@ -639,6 +646,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   A view that should start where its pane's tabs do pads by the grid's `--pane-inset` (each group sets it), with a
   fallback for when it shows outside a grid: `padding-inline: var(--pane-inset, <its own inset>)`
   (`plugins/coding/coding.module.css`, `.areaView`).
+  A pane whose view keeps mounted (a kind's view declaring `keepMounted`) is handed with `keepMounted: true`: while
+  another pane shows, the layout keeps its content where it is, hidden, instead of unmounting it (a hidden pane takes
+  another class than the shown one, so the chrome's scroll keeping finds the shown pane's scrollers where it left them).
 
 ## Installable and offline
 

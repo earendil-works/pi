@@ -187,6 +187,7 @@ describe("a session area's thing", () => {
 				act={ACT}
 				conversation={undefined}
 				entry={undefined}
+				onKeep={() => undefined}
 				pane={"thing:q" as PaneId}
 				piece={[]}
 				session={ids.session("s")}

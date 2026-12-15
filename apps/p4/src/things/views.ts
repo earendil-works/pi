@@ -117,6 +117,8 @@ export type HostedEntry<P> = {
 	readonly route: AnyRouteShape | undefined;
 	readonly area: "main" | "page";
 	readonly nests: boolean;
+	/** Whether a pane grid keeps it mounted, hidden, while another pane shows (a thing's view's `keepMounted`). */
+	readonly keepMounted: boolean;
 };
 
 /** What a host hands a workspace's view: the workspace and its route (its value of the view's own shape). */
@@ -226,14 +228,15 @@ export function workspaceEntry<R extends Read<typeof Workspace>, P>(
 }
 
 /**
- * `view` as hosts keep it, drawn by `component`: its route's type erased, its defaults filled (`main`, nesting
- * allowed).
+ * `view` as hosts keep it, drawn by `component`: its route's type erased, its defaults filled (`main`, nesting allowed,
+ * not kept mounted).
  */
 export function entryOf<V>(
-	view: Omit<HostedEntry<V>, "component" | "route" | "area" | "nests"> & {
+	view: Omit<HostedEntry<V>, "component" | "route" | "area" | "nests" | "keepMounted"> & {
 		readonly route?: AnyRouteShape;
 		readonly area?: "main" | "page";
 		readonly nests?: boolean;
+		readonly keepMounted?: boolean;
 	},
 	component: ComponentType<V>,
 ): HostedEntry<V> {
@@ -244,6 +247,7 @@ export function entryOf<V>(
 		route: view.route,
 		area: view.area ?? "main",
 		nests: view.nests ?? true,
+		keepMounted: view.keepMounted ?? false,
 	};
 }
 

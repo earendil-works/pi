@@ -7,7 +7,9 @@
 // else its Settings face), "Not available" (naming nothing) while the reader may not see it. A view's title is its
 // entry's own for its piece (an open file's name), else its entry's, or the thing's name (its path rows' last); its
 // tab's icon the transcript's, an entry's own, none for a thing (a pending tab, the tree's, the layout draws in
-// italics and keeps by itself); a view shown to the person counts as seen.
+// italics and keeps by itself); a view shown to the person counts as seen. A thing whose view keeps mounted (its
+// kind's view declares `keepMounted`) is kept mounted, hidden, while another view shows, from its first drawing on: its
+// view tells the area once the order picked it (`Pane.keepMounted`).
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
@@ -59,7 +61,8 @@ export const SessionArea = memo(function SessionArea({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const { grid, focused, act } = moves;
-	const names = useNames();
+	const names = useReported<string>();
+	const kept = useReported<boolean>();
 	const panes: Pane[] = [
 		{ pane: TRANSCRIPT, title: t("chat"), icon: ChatBubbleIcon, closable: false, content: transcript },
 		...viewEntries(grid).flatMap(([pane, view]): Pane[] => {
@@ -75,11 +78,13 @@ export const SessionArea = memo(function SessionArea({
 					icon: entry?.icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),
+					keepMounted: kept.of.get(pane) === true,
 					content: (
 						<ViewContent
 							act={act}
 							conversation={conversation}
 							entry={entry}
+							onKeep={kept.set}
 							pane={pane}
 							piece={view.piece}
 							session={session}
@@ -113,19 +118,22 @@ export const SessionArea = memo(function SessionArea({
 	);
 });
 
-/** The things' names as their `ThingName`s report them; a view's entry goes with the view. */
-function useNames(): {
-	readonly of: ReadonlyMap<PaneId, string>;
-	readonly set: (pane: PaneId, name: string | undefined) => void;
+/**
+ * What the views' own components report by pane (a thing's name, from its `ThingName`; whether a thing's view keeps
+ * mounted, from its `PlacedThing`); `undefined` drops a pane's, as its view goes.
+ */
+function useReported<T>(): {
+	readonly of: ReadonlyMap<PaneId, T>;
+	readonly set: (pane: PaneId, value: T | undefined) => void;
 } {
-	const [of, setOf] = useState<ReadonlyMap<PaneId, string>>(new Map());
+	const [of, setOf] = useState<ReadonlyMap<PaneId, T>>(new Map());
 	const set = useCallback(
-		(pane: PaneId, name: string | undefined) =>
+		(pane: PaneId, value: T | undefined) =>
 			setOf((known) => {
-				if (known.get(pane) === name) return known;
+				if (known.get(pane) === value) return known;
 				const next = new Map(known);
-				if (name === undefined) next.delete(pane);
-				else next.set(pane, name);
+				if (value === undefined) next.delete(pane);
+				else next.set(pane, value);
 				return next;
 			}),
 		[],
@@ -168,8 +176,8 @@ function ThingName({
 }
 
 /**
- * One view's content (a side entry, or a thing), its moves to `act`; once shown, it counts as seen. Memoized over
- * its view: another view's move renders nothing of it.
+ * One view's content (a side entry, or a thing), its moves to `act`, whether a thing's view keeps mounted to `onKeep`;
+ * once shown, it counts as seen. Memoized over its view: another view's move renders nothing of it.
  */
 export const ViewContent = memo(function ViewContent({
 	session,
@@ -179,6 +187,7 @@ export const ViewContent = memo(function ViewContent({
 	thing,
 	piece,
 	act,
+	onKeep,
 }: {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey | undefined;
@@ -187,9 +196,11 @@ export const ViewContent = memo(function ViewContent({
 	readonly thing: ThingId | undefined;
 	readonly piece: readonly string[];
 	readonly act: AreaActions;
+	readonly onKeep: (pane: PaneId, keep: boolean | undefined) => void;
 }) {
 	useEffect(() => act.seen(pane), [act, pane]);
 	const onPiece = useCallback<OnPiece>((next, how) => act.piece(pane, next, how), [act, pane]);
+	const keep = useCallback((value: boolean | undefined) => onKeep(pane, value), [onKeep, pane]);
 	if (entry !== undefined)
 		return (
 			<div className={styles.areaView} data-coding-view={pane}>
@@ -203,7 +214,7 @@ export const ViewContent = memo(function ViewContent({
 	if (thing === undefined) return null;
 	return (
 		<div className={styles.areaView} data-coding-view={pane}>
-			<ThingContent onPiece={onPiece} piece={piece} session={session} thing={thing} />
+			<ThingContent onKeep={keep} onPiece={onPiece} piece={piece} session={session} thing={thing} />
 		</div>
 	);
 });
@@ -214,30 +225,47 @@ function ThingContent({
 	thing,
 	piece,
 	onPiece,
+	onKeep,
 }: {
 	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
+	readonly onKeep: (keep: boolean | undefined) => void;
 }) {
 	const place = useThingPlace(session, thing);
 	if (place.kind === "loading") return <Skeleton data-coding-view-loading="" />;
 	if (place.kind === "unavailable") return <NotAvailable />;
 	if (place.kind === "failed") return <ErrorLine text={place.error} />;
-	return <PlacedThing onPiece={onPiece} piece={piece} target={{ kind: "thing", workspace: place.workspace, thing }} />;
+	return (
+		<PlacedThing
+			onKeep={onKeep}
+			onPiece={onPiece}
+			piece={piece}
+			target={{ kind: "thing", workspace: place.workspace, thing }}
+		/>
+	);
 }
 
-/** A thing's view by the order, as a tab resolves it, at `piece`; its Settings face where the order ends there. */
+/**
+ * A thing's view by the order, as a tab resolves it, at `piece`; its Settings face where the order ends there. Tells
+ * `onKeep` whether the view it shows keeps mounted (its `keepMounted`), and nothing (`undefined`) once it goes.
+ */
 function PlacedThing({
 	target,
 	piece,
 	onPiece,
+	onKeep,
 }: {
 	readonly target: Extract<Target, { readonly kind: "thing" }>;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
+	readonly onKeep: (keep: boolean | undefined) => void;
 }) {
 	const pick = useViewOrder(target, { where: "tab" });
+	const keep = pick.kind === "view" && pick.shown.entry.keepMounted;
+	useEffect(() => onKeep(keep), [keep, onKeep]);
+	useEffect(() => () => onKeep(undefined), [onKeep]);
 	if (pick.kind === "loading") return <Skeleton data-coding-view-loading="" />;
 	if (pick.kind === "settings") return <Settings manage={codingManage(target)} target={target} titled="host" />;
 	if (pick.kind === "failed") return <ErrorLine text={pick.error} />;

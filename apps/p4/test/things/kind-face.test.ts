@@ -40,6 +40,7 @@ const NOTES_VIEW: HostedEntry<HostedThingProps> = {
 	route: undefined,
 	area: "main",
 	nests: true,
+	keepMounted: false,
 };
 
 /** An interface's heading, its `face` given. */

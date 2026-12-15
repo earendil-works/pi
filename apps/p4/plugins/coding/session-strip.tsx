@@ -6,7 +6,8 @@
 // while there is more than Chat to show. The shown chip scrolls into view when it changes, and a view opened unseen
 // scrolls its chip into view, so its dot is seen. A chip focuses its view (`act.focus`: from
 // Chat or back to it a step, between two views a replace, so Back from a view lands on Chat); × closes its view (the
-// shown one: Chat shows, in place). The transcript stays mounted while a view shows. The same stored area as the
+// shown one: Chat shows, in place). The transcript stays mounted while a view shows, and so does a view the area keeps
+// mounted (`Pane.keepMounted`: a thing's view keeping state that lives only in the page). The same stored area as the
 // desktop's grid, read flat.
 
 import { Chip } from "@earendil-works/elanor-react";
@@ -92,14 +93,23 @@ export function SessionStrip({
 					{end}
 				</div>
 			) : null}
-			{/* The transcript stays mounted under a view (its place and draft kept for Back); a view mounts when shown. */}
+			{/* The transcript stays mounted under a view (its place and draft kept for Back); a view mounts when shown, and
+			stays while another shows where it keeps mounted. */}
 			<div className={styles.stripBody} data-coding-strip-body={TRANSCRIPT} hidden={shown !== chat}>
 				{chat.content}
 			</div>
-			{shown === chat ? null : (
-				<div className={styles.stripBody} data-coding-strip-body={shown.pane} key={shown.pane}>
-					{shown.content}
-				</div>
+			{order.slice(1).map((pane) =>
+				pane === shown ? (
+					// Keyed by its view: another view is another mount, and a kept one's the same mount shown again.
+					<div className={styles.stripBody} data-coding-strip-body={pane.pane} key={pane.pane}>
+						{pane.content}
+					</div>
+				) : pane.keepMounted === true ? (
+					// A class of its own, so the chrome's scroll keeping counts only the shown view's place.
+					<div className={styles.stripKept} data-coding-strip-kept={pane.pane} hidden key={pane.pane}>
+						{pane.content}
+					</div>
+				) : null,
 			)}
 		</div>
 	);

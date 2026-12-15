@@ -483,6 +483,11 @@
 	display: none;
 }
 
+/* A view kept mounted while another shows (`Pane.keepMounted`): not drawn, its state kept. */
+.stripKept {
+	display: none;
+}
+
 /* A chip's label is its tab: the chip draws it, the button adds nothing of its own. */
 .chipTab {
 	appearance: none;

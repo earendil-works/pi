@@ -98,6 +98,11 @@
 	display: contents;
 }
 
+/* A pane's own element kept mounted while another tab of its group shows (`Pane.keepMounted`): not drawn. */
+.kept {
+	display: none;
+}
+
 /* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. */
 .body {
 	container-type: inline-size;

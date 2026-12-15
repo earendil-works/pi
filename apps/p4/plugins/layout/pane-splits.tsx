@@ -13,8 +13,9 @@
 //
 // Each group's active pane is rendered at one place for the layout's life (a portal into its own element, which the
 // group's body holds), so a pane whose group moves in the tree keeps its mounted view and state; switching a group's
-// tab still mounts the other. The divider, the preview and the ghost's placement are design tokens over plain elements
-// (not in Elanor).
+// tab still mounts the other, and unmounts the one left but where the host keeps it mounted (`Pane.keepMounted`): its
+// element stays in the group's body, hidden and never moved there, so its view keeps its state (an iframe its
+// document). The divider, the preview and the ghost's placement are design tokens over plain elements (not in Elanor).
 
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
@@ -64,7 +65,7 @@ type Shared = {
 	readonly panes: ReadonlyMap<PaneId, Pane>;
 	readonly target: DropTarget | undefined;
 	readonly startDrag: (pane: PaneId, event: ReactPointerEvent) => void;
-	/** Each active pane's own element, which its group's body holds and its content is portalled into. */
+	/** Each mounted pane's own element, which its group's body holds and its content is portalled into. */
 	readonly bodyOf: (pane: PaneId) => HTMLElement;
 	/** Shows the divider drag's `edit` applied to the host's tree (`undefined`: the host's tree as it is). */
 	readonly resizing: (edit: ResizeEdit | undefined) => void;
@@ -137,11 +138,8 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	};
 	const tree = resized === undefined ? props.tree : applyPaneEdit(props.tree, resized);
 	const ghost = drag?.ghost ?? outside.ghost;
-	const active = groupsOf(tree).flatMap((group) => {
-		const shown = shownActive(group, panes);
-		return shown === undefined ? [] : [shown];
-	});
-	const bodyOf = usePaneBodies(active);
+	const mounted = groupsOf(tree).flatMap((group) => mountedIn(group, panes));
+	const bodyOf = usePaneBodies(mounted);
 	const shared: Shared = {
 		props,
 		latest,
@@ -159,8 +157,8 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 			{shows(tree, panes) || (tree.kind === "group" && tree.tabs.length === 0) ? (
 				<NodeView node={tree} path={[]} shared={shared} />
 			) : null}
-			{/* After the tree: a group's body holds its pane's element before the pane's own effects run. */}
-			{active.map((id) => createPortal(panes.get(id)!.content, bodyOf(id), id))}
+			{/* After the tree: a group's body holds its panes' elements before the panes' own effects run. */}
+			{mounted.map((id) => createPortal(panes.get(id)!.content, bodyOf(id), id))}
 			{ghost === undefined ? null : (
 				<Chip.Root
 					className={styles.ghost}
@@ -223,26 +221,51 @@ function shownActive(group: PaneGroup, panes: ReadonlyMap<PaneId, Pane>): PaneId
 }
 
 /**
- * Each of the `active` panes' own element (a box-less `display: contents` one, so the body lays its view out as it
- * would without it), made once per pane while it stays active anywhere in the tree, dropped once it isn't.
+ * The panes `group` keeps mounted: the one it shows first (`shownActive`), then each other tab the host lists with
+ * `keepMounted`, in the group's order.
  */
-function usePaneBodies(active: readonly PaneId[]): (pane: PaneId) => HTMLElement {
+function mountedIn(group: PaneGroup, panes: ReadonlyMap<PaneId, Pane>): readonly PaneId[] {
+	const shown = shownActive(group, panes);
+	if (shown === undefined) return [];
+	return [shown, ...group.tabs.filter((tab) => tab !== shown && panes.get(tab)?.keepMounted === true)];
+}
+
+/** The attribute marking a pane's own element among a group body's children. */
+const PANE_ELEMENT = "data-pane-element";
+
+/**
+ * Each of the `mounted` panes' own element (marked `data-pane-element`; its look, shown or kept hidden, is set by its
+ * group), made once per pane while it stays mounted anywhere in the tree, dropped once it isn't.
+ */
+function usePaneBodies(mounted: readonly PaneId[]): (pane: PaneId) => HTMLElement {
 	const [bodies] = useState(() => new Map<PaneId, HTMLElement>());
 	// One function for the layout's life: a group's body effect depends on it.
 	const [bodyOf] = useState(() => (pane: PaneId) => {
 		let body = bodies.get(pane);
 		if (body === undefined) {
 			body = document.createElement("div");
-			body.className = styles.content;
+			body.setAttribute(PANE_ELEMENT, "");
 			bodies.set(pane, body);
 		}
 		return body;
 	});
 	useEffect(() => {
-		const kept = new Set(active);
-		for (const pane of bodies.keys()) if (!kept.has(pane)) bodies.delete(pane);
+		const still = new Set(mounted);
+		for (const pane of bodies.keys()) if (!still.has(pane)) bodies.delete(pane);
 	});
 	return bodyOf;
+}
+
+/**
+ * Draws pane `pane`'s own element as its group shows it (`shown`) or keeps it hidden (`data-pane-kept`): a class for
+ * each, so the chrome's scroll keeping counts only the shown one's place among the body's children.
+ */
+function showPane(element: HTMLElement, pane: PaneId, shown: boolean): void {
+	const className = shown ? styles.content : styles.kept;
+	if (element.className === className) return;
+	element.className = className;
+	if (shown) element.removeAttribute("data-pane-kept");
+	else element.setAttribute("data-pane-kept", pane);
 }
 
 /**
@@ -440,23 +463,35 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 		latest.onChange({ kind: "activate", pane });
 		latest.onFocus(pane, { by: "tab" });
 	};
-	// The body holds its active pane's element (the pane's content is portalled into it from the layout's root).
+	// The body holds its mounted panes' elements (each pane's content is portalled into its own from the layout's root).
 	const body = useRef<HTMLDivElement>(null);
 	const { bodyOf } = shared;
+	const mounted = mountedIn(group, shared.panes);
+	// At every render, cheap where nothing changed: an element already in this body stays where it is, as moving an
+	// iframe in the document loads it anew. One no longer this group's leaves (another group's layout effect may have
+	// taken it first: it is no longer here then); a group unmounting takes its body, and so the elements still in it.
 	useLayoutEffect(() => {
-		if (activePane === undefined) return;
-		const element = bodyOf(activePane);
-		body.current!.prepend(element);
-		return () => element.remove();
-	}, [activePane, bodyOf]);
-	// A press in the active pane (its header or body, a layout nested in it included) focuses it in place
-	// (`by: "press"`: the host moves no history step). A native listener in the capture phase: the pane's view is
-	// portalled from the layout's root, so its React events never pass this group, and a view stopping a press must not
-	// keep its pane from the focus. Presses on this group's band are its tabs' own (`show`), and so are a nested
-	// layout's band and dividers: a nested tab's click focuses through its host's step, a nested drag or resize moves
-	// nothing. A press in nested panes focuses from the inside out (`pressed`), so the host of an outer pane focuses it
-	// once, with what the inner pane's host made of its piece. A press on a control (`CONTROLS`) focuses nothing: it is
-	// that control's act alone, an open's step the only one, whenever the open lands (target §21).
+		const own = body.current!;
+		const elements = new Set<Element>();
+		for (const pane of mounted) {
+			const element = bodyOf(pane);
+			elements.add(element);
+			showPane(element, pane, pane === activePane);
+			if (element.parentElement !== own) own.prepend(element);
+		}
+		for (let index = own.children.length - 1; index >= 0; index--) {
+			const child = own.children[index]!;
+			if (child.hasAttribute(PANE_ELEMENT) && !elements.has(child)) child.remove();
+		}
+	});
+	// A press in the active pane (its header or body, a layout nested in it included) focuses it in place (`by: "press"`:
+	// the host moves no history step). A native listener in the capture phase: the pane's view is portalled from the
+	// layout's root, so its React events never pass this group, and a view stopping a press must not keep its pane from
+	// the focus. Presses on this group's band are its tabs' own (`show`), and so are a nested layout's band and dividers:
+	// a nested tab's click focuses through its host's step, a nested drag or resize moves nothing. A press in nested
+	// panes focuses from the inside out (`pressed`), so the host of an outer pane focuses it once, with what the inner
+	// pane's host made of its piece. A press on a control (`CONTROLS`) focuses nothing: it is that control's act alone,
+	// an open's step the only one, whenever the open lands (target §21).
 	const section = useRef<HTMLElement>(null);
 	const header = useRef<HTMLDivElement>(null);
 	useEffect(() => {
