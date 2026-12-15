@@ -3,7 +3,7 @@
 // frame, but a new array only when its rows come or go. A script's nested calls are keyed alike settled and live, so
 // the list keeps their place. Every row comes from the row cache: an unchanged row is the same object.
 
-import { repairOpenEnd } from "@earendil-works/elanor-markdown/core";
+import { githubTags, repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
 import { drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
@@ -745,8 +745,9 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 	if (!streamingParts(answer).text) return false;
 	const key = answerKey(answer);
 	if (previous.some((row) => row.key === key)) return true;
+	// Repaired with the tags the answer's Markdown draws (`answer-markdown.tsx`): an HTML tag only opened shows nothing.
 	// SAFETY: the live answer is the JSON form of an assistant message; its text parts are the same strings.
-	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text).text.trim() !== "";
+	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text, githubTags).text.trim() !== "";
 }
 
 /** Whether two tail rows draw the same: the same key, a run's line in the same state, an answer in the same place. */

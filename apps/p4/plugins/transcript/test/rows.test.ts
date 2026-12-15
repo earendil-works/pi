@@ -412,7 +412,7 @@ describe("the live tail", () => {
 		const key = answerKey({ timestamp: 5 });
 		const tail = (text: string, previous: readonly TailRow[] = []) =>
 			tailRows(slices(streaming([{ type: "text", text }])), new Set(), ASKED, NONE, 2, previous);
-		for (const held of ["```", "```ty", "```typescript", "| a | b |"])
+		for (const held of ["```", "```ty", "```typescript", "| a | b |", "<details>", "<table><tr><td>", "<!-- a note"])
 			assert.deepEqual(keys(tail(held)), [line], `held back: ${JSON.stringify(held)}`);
 		assert.deepEqual(keys(tail("```ts\nconst a = 1;")), [key], "a line of code");
 		const drawn = tail("Here");

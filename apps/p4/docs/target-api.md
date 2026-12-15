@@ -5894,7 +5894,8 @@ which path an answer wrote names one of its subjects.
   it stays the reader, each chip following its own path's answer alone (`transcript/path-mentions.ts`). The files
   plugin's places a path where the conversation works (relative in its folder, `~/` in the machine's home) and asks
   `Files.info` as the reader: a path naming nothing, or on a machine the reader may not use, stays as written.
-  Everything else stays as written. The answer is Elanor's Markdown: each of its parts that holds text reads its text
+  Everything else stays as written. The answer is Elanor's Markdown with GitHub's HTML (`githubTags`; a picture, in
+  HTML too, a link to it, never loaded): each of its parts that holds text reads its text
   as one run (the `@` names Elanor reads included, so a label goes on past them), a code span and a link's target their
   own (`transcript/answer-markdown.tsx`). The block still being written in a streaming answer shows its mentions as
   written until it settles (a mention still being typed at the text's very end shows with the next character: Elanor's

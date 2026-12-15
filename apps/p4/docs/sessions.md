@@ -258,7 +258,8 @@ card with `toolCard(self, name, card)`; a drawn input of its kind (placed by the
 by that author, the renderer drawing its body (`rows/entry-row.tsx`, `DrawnBody`; queued in `rows/live-rows.tsx`).
 
 **The rows** (`rows.ts`): an answer's text is an `answer` row (Elanor's Markdown, `answer-markdown.tsx`, its foot once
-final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"); a run of the
+final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"; GitHub's
+HTML drawn, `githubTags`, a picture a link to it, `imageLinks`); a run of the
 agent's work between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on Elanor's
 `Ticker` (`rows/activity-row.tsx`, Max's [Ticker](https://radius.earendil.com/artifact/01m8rx7vrqfsrsr1tawmy7khx1)
 spec): while the agent works each step rolls in as it happens, a braille comet (pi's terminal loader, the `WorkingMark` token, `rows/working-mark.tsx`) starting the line in
