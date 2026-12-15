@@ -104,6 +104,9 @@ export const PLUGINS = FILES.plugins;
 /** p4's root: a checkout's `apps/p4`, or the installed package (what ships as source sits below it). */
 export const ROOT = FILES.root;
 
+/** p4's root as its real path, resolved once at the start: the plugin builds' and the shipped docs' folder. */
+export const REAL_ROOT = realpathSync(ROOT);
+
 /** Whether this install is a release (`Files.installed`). */
 export const INSTALLED = FILES.installed;
 
@@ -131,7 +134,7 @@ export const CHECKOUT = FILES.checkout;
  * process-wide hooks) are refused to every facet.
  */
 export const PLUGIN_API_FILES: NonNullable<AppApi["files"]> = {
-	dir: realpathSync(FILES.root),
+	dir: REAL_ROOT,
 	modules: ["server", "worker", "web", "web/kit", "testing", "testing/page", "testing/register"],
 	conditions: ["source"],
 };

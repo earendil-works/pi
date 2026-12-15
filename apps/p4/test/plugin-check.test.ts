@@ -1,9 +1,9 @@
 // `p4 plugin check`'s rules (`src/plugin-kit/check.ts`, `exports.ts`): the scaffold's output has no finding; each rule
 // gives its level and text on a repository breaking it, and none on the shapes it must not mistake for a violation
-// (patterns with exclusions, conditional exports, a commented-out maker, a suite's versions).
+// (patterns with exclusions, conditional exports, a commented-out maker, a suite's versions, a `src/` that is a link).
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
@@ -201,6 +201,32 @@ describe("p4 plugin check", () => {
 				"warning plugin.json: read-later reads read_later in a kind's tool names: acme__read_later__counter__increment; one-word parts read alike everywhere",
 			],
 		);
+	});
+
+	it("reads a layout-B maker through a src/ that links inside the repository, never one linking out", async (t) => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-check-")));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const { "plugin.ts": maker, "server.ts": server, ...top } = plugin();
+		delete top["contract.ts"];
+		const files = withPackage(top, (pkg) => {
+			delete pkg.exports;
+		});
+		for (const [path, text] of Object.entries(files)) await writeFile(join(dir, path), text);
+		await mkdir(join(dir, "source"));
+		await writeFile(join(dir, "source", "plugin.ts"), maker!);
+		await writeFile(join(dir, "source", "server.ts"), server!);
+		await symlink("source", join(dir, "src"), "dir");
+		assert.deepEqual(await checkPluginRepository(dir, VERSION, context), []);
+
+		const outside = await realpath(await mkdtemp(join(tmpdir(), "p4-check-outside-")));
+		t.after(() => rm(outside, { recursive: true, force: true }));
+		await writeFile(join(outside, "plugin.ts"), maker!);
+		await writeFile(join(outside, "server.ts"), server!);
+		await rm(join(dir, "src"));
+		await symlink(outside, join(dir, "src"), "dir");
+		assert.deepEqual((await checkPluginRepository(dir, VERSION, context)).map(shown), [
+			"error src/plugin.ts: plugin.ts can't be read (outside)",
+		]);
 	});
 
 	it("the README and the CHANGELOG, the tsconfig", async (t) => {

@@ -10,8 +10,8 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Plugin } from "@earendil-works/chord/plugins";
 import { changelogSince } from "@earendil-works/p4/v1";
 import { KINDS } from "../app.ts";
-import { type PluginLocation, readPluginFile } from "../plugin-files.ts";
-import { pluginTsName, readManifest, reservedName } from "../plugin-manifest.ts";
+import { type PluginLocation, pluginLocation, readPluginFile } from "../plugin-files.ts";
+import { pluginTsName, quoted, readManifest, reservedName } from "../plugin-manifest.ts";
 import { P4_PACKAGE, p4PeerRange, peerRangeFits } from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { exposedFiles } from "./exports.ts";
@@ -101,7 +101,7 @@ async function checkPlugin(
 	findings: Findings,
 	context: Context,
 ): Promise<{ readonly name: string; readonly version: string } | undefined> {
-	const location = locationOf(plugin);
+	const location = await locationOf(plugin);
 	const manifestPath = join(plugin.dir, "plugin.json");
 	const text = await readPluginFile(location, { kind: "manifest" }, context);
 	if (text.kind !== "text") {
@@ -133,13 +133,9 @@ async function checkPlugin(
 	return { name, version: read.manifest.version };
 }
 
-/**
- * Where `plugin`'s files are: its folder, and its maker beside its facet files (its folder's top or `src/`). Chord's
- * discovery records real paths (it resolves each repository it lists), so they are the location's captured folders.
- */
-function locationOf(plugin: Plugin): PluginLocation {
-	const facet = Object.values(plugin.facets)[0];
-	return { dir: plugin.dir, makerDir: facet === undefined ? plugin.dir : dirname(facet), layout: "directory" };
+/** Where `plugin`'s files are (its folder's top or `src/` for the maker), read as a folder's whatever its layout. */
+async function locationOf(plugin: Plugin): Promise<PluginLocation> {
+	return { ...(await pluginLocation(plugin)), layout: "directory" };
 }
 
 /** `plugin.ts` beside the facets declares the manifest's name, by A's one reader. */
@@ -154,7 +150,10 @@ async function checkMaker(location: PluginLocation, name: string, findings: Find
 	const declared = pluginTsName(maker.text);
 	if (declared.kind === "declined") findings.warning(path, `the plugin's name can't be read here: ${declared.why}`);
 	else if (declared.name !== name)
-		findings.error(path, `plugin("${declared.name}") names another plugin than plugin.json's ${name}: make them one`);
+		findings.error(
+			path,
+			`plugin(${quoted(declared.name)}) names another plugin than plugin.json's ${name}: make them one`,
+		);
 }
 
 /** The README: present, its first line `# <title>`, then a paragraph. */
@@ -269,7 +268,9 @@ async function checkExports(
 		if (/(^|\/)own(\.[a-z]+)?\.ts$/.test(file))
 			findings.error(path, `exports expose ${file}: own files are the plugin's alone, export its contracts only`);
 	for (const plugin of plugins) {
-		const facetDir = locationOf(plugin).makerDir;
+		// The facet files' folder as Chord found it (`src/` unresolved): the package's files are listed as found too.
+		const facet = Object.values(plugin.facets)[0];
+		const facetDir = facet === undefined ? plugin.dir : dirname(facet);
 		for (const file of files) {
 			const absolute = join(dir, file);
 			if (dirname(absolute) !== facetDir || !/^contract(\.[a-z]+)?\.ts$/.test(file.split("/").at(-1)!)) continue;

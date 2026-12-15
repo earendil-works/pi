@@ -260,6 +260,18 @@ export const notesPlugin = plugin("pi.notes");
 			kind: "declined",
 			why: "a string is left open",
 		});
+		// A `//` comment ends at any of JavaScript's line ends: a second call after one is seen.
+		for (const end of ["\r", "\u2028", "\u2029"])
+			assert.equal(
+				pluginTsName(`export const p = plugin("pi.notes"); // old${end}const q = plugin(name);`).kind,
+				"declined",
+				JSON.stringify(end),
+			);
+		// A regular expression's text is no code: a slash outside a comment or string declines.
+		assert.deepEqual(
+			pluginTsName('const example = /export const p = plugin("pi.notes")/;\nexport const p = makePlugin(name);'),
+			{ kind: "declined", why: "a regular expression or a division" },
+		);
 		// A comment marker inside a string is text: it neither opens a comment nor hides what follows.
 		assert.deepEqual(pluginTsName('const glob = "src/*.ts";\nexport const p = plugin("acme.p");'), {
 			kind: "name",

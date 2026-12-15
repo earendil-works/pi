@@ -4,8 +4,8 @@
 
 import type { Context } from "@earendil-works/chord/context";
 import type { PluginText } from "./api/v1/shared/plugin-manifest.ts";
-import { ROOT } from "./install.ts";
-import { type FileStat, folderLocation, type PluginLocation, readPluginFile, statPluginFile } from "./plugin-files.ts";
+import { REAL_ROOT } from "./install.ts";
+import { type FileStat, folderLocation, readPluginFile, statPluginFile } from "./plugin-files.ts";
 
 /** A shipped doc: its topic, its file in p4's package, whether it may be read whole (else by section only). */
 export type ShippedDoc = { readonly topic: string; readonly file: string; readonly whole: boolean };
@@ -30,28 +30,20 @@ export const SHIPPED_DOCS: readonly ShippedDoc[] = [
 	{ topic: "target-api", file: "docs/target-api.md", whole: false },
 ];
 
-/** p4's package folder as the reader's location (`docs/t.md` is topic `t`), its real path resolved at the first read. */
-let packageLocation: Promise<PluginLocation> | undefined;
+/** p4's package folder (its real path, resolved at the start) as the reader's location: a topic `t` is its `docs/t.md`. */
+const PACKAGE = folderLocation(REAL_ROOT);
 
 /** The answer for a topic not in the list. */
 const NONE = { kind: "none" } as const;
 
 /** Shipped doc `topic`'s metadata (`none` for a topic not in `SHIPPED_DOCS`). */
 export function statShippedDoc(topic: string, context: Context): Promise<FileStat> {
-	if (!shipped(topic)) return Promise.resolve(NONE);
-	return packageFolder().then((location) => statPluginFile(location, { kind: "topic", topic }, context));
+	return shipped(topic) ? statPluginFile(PACKAGE, { kind: "topic", topic }, context) : Promise.resolve(NONE);
 }
 
 /** Shipped doc `topic`'s text, whole or its first `head` bytes (`none` for a topic not in `SHIPPED_DOCS`). */
 export function readShippedDoc(topic: string, context: Context, head?: number): Promise<PluginText> {
-	if (!shipped(topic)) return Promise.resolve(NONE);
-	return packageFolder().then((location) => readPluginFile(location, { kind: "topic", topic }, context, head));
-}
-
-/** p4's package folder as the reader's location, made once. */
-function packageFolder(): Promise<PluginLocation> {
-	packageLocation ??= folderLocation(ROOT);
-	return packageLocation;
+	return shipped(topic) ? readPluginFile(PACKAGE, { kind: "topic", topic }, context, head) : Promise.resolve(NONE);
 }
 
 /** Whether `topic` is one of `SHIPPED_DOCS`. */

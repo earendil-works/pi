@@ -303,12 +303,13 @@ refuses the second whole for a served name ("served twice": objects, kinds, Sele
 component, a preference or a route silently goes to the first plugin by name; message namespaces merge. So every name a
 plugin declares is its **plugin name**, a dot and a short name, and `plugin("<name>")` is the only way to make one. The
 plugin name is plain: dot-separated kebab-case parts, each starting with a letter (`polls`, `acme.polls`, `my-tools`),
-at most 128 characters (every name it makes is `<name>.<short>`, and a view id is at most 256), its author's to make unique (dots namespace it, as a domain does); a `package.json` names nothing (its npm `name` plays
-no role, a scoped `@acme/…` one included). The built-ins are `pi.<plugin>` (`pi.notes`, `pi.things`, `pi.sign-in`); the
-base's own names are `pi.<short>` and no plugin is named `pi`. `pi.` is reserved for pi core (the base, the built-ins
-and Durable's own names): other plugins never name anything `pi.…`, by convention (nothing checks it). A plugin keeps
-its maker in a module of its own, `plugin.ts`, named `<plugin>Plugin`: `contract.ts` imports `messages.ts` for its
-ticks' labels, and both name things with it.
+at most 128 characters (every name it makes is `<name>.<short>`, and a view id is at most 256), its author's to make
+unique (dots namespace it, as a domain does); a `package.json` names nothing (its npm `name` plays no role, a scoped
+`@acme/…` one included). The built-ins are `pi.<plugin>` (`pi.notes`, `pi.things`, `pi.sign-in`); the base's own names
+are `pi.<short>` and no plugin is named `pi`. `pi.` is reserved for pi core (the base, the built-ins and Durable's own
+names): other plugins never name anything `pi.…`, by convention (nothing checks it). A plugin keeps its maker in a
+module of its own, `plugin.ts`, named `<plugin>Plugin`: `contract.ts` imports `messages.ts` for its ticks' labels, and
+both name things with it.
 
 ```ts
 // polls/plugin.ts

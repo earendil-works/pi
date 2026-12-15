@@ -129,7 +129,7 @@ function manifest({ name, title, description }: NewPluginNames): string {
 	return `${JSON.stringify(fields, null, "\t")}\n`;
 }
 
-/** `plugin.ts`: the maker, its header in `//` lines only (`pluginTsName` reads past them before and after formatting). */
+/** `plugin.ts`: the maker, with its header and its comment. */
 function pluginTs(name: string, maker: string): string {
 	return [
 		"// The maker of the plugin's names: each is `<name>.<short>` (writing-plugins.md, step 1). A module of its own that",

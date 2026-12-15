@@ -165,7 +165,8 @@ function defaultOf(value: unknown): Field<"on" | "off"> {
  * comments are free between the tokens, a comma may end the call and the semicolon is optional (`npm run format`
  * splits a long declaration over lines, and that is the same declaration). The name is one double-quoted string on one
  * line. What can't be read for certain declines: a comment or string left open, a `plugin(` call inside a string or
- * template, a template with a substitution (`$` and `{`).
+ * template, a template with a substitution (`$` and `{`), a slash outside a comment or string (a regular expression's
+ * text would read as code).
  */
 export function pluginTsName(text: string): MakerName {
 	const tokens = tokensOf(text);
@@ -194,6 +195,9 @@ const WORD = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/uy;
 /** A `plugin(` call as text: the same whitespace rule as a call in code. */
 const CALL_IN_TEXT = /(?<![\p{ID_Continue}$])plugin\s*[(<]/u;
 
+/** A line's end as JavaScript reads one: LF, CR (CRLF's too), U+2028 or U+2029. */
+const LINE_END = /[\n\r\u2028\u2029]/g;
+
 /** `text`'s tokens, or why they can't be read for certain. */
 function tokensOf(
 	text: string,
@@ -206,8 +210,8 @@ function tokensOf(
 		const char = text[at]!;
 		if (/\s/u.test(char)) at++;
 		else if (text.startsWith("//", at)) {
-			const end = text.indexOf("\n", at);
-			at = end === -1 ? text.length : end + 1;
+			LINE_END.lastIndex = at;
+			at = LINE_END.exec(text) === null ? text.length : LINE_END.lastIndex;
 		} else if (text.startsWith("/*", at)) {
 			const end = text.indexOf("*/", at + 2);
 			if (end === -1) return { kind: "declined", why: "a comment is left open" };
@@ -223,6 +227,9 @@ function tokensOf(
 		} else {
 			WORD.lastIndex = at;
 			const word = WORD.exec(text);
+			// A slash that opens no comment starts a regular expression or divides: neither is a maker's, and a regular
+			// expression's text would read as code.
+			if (char === "/") return { kind: "declined", why: "a regular expression or a division" };
 			if (word === null) {
 				tokens.push({ kind: "mark", text: char });
 				at++;
@@ -242,7 +249,7 @@ function stringEnd(text: string, start: number): number {
 		const char = text[at];
 		if (char === "\\") at++;
 		else if (char === quote) return at + 1;
-		else if (char === "\n" && quote !== "`") return -1;
+		else if ((char === "\n" || char === "\r") && quote !== "`") return -1;
 	}
 	return -1;
 }
