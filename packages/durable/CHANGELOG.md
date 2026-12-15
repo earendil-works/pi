@@ -19,6 +19,7 @@
 - The `powershell` tool runs commands with `POWERSHELL_TELEMETRY_OPTOUT=1` unless `prepare` set it: PowerShell 7 (`pwsh`) skips its startup telemetry, which saves ~25 ms of the ~330 ms each `pwsh` command takes to start
 - A code mode script whose deadline passed while it did not run ends with "Script timed out: its deadline passed while it was not running." (was "... while it was interrupted."), followed by the calls it made, as a failed script lists them, and its `details` list them too (they were empty)
 - The `codemode` extension says how to reach a tool only scripts may call when the model calls it directly: such a call failed with the bare "Tool X is not available", and models make it, since the `codemode` section names those tools. Its `tool_unavailable` diagnostic now reads "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" while the model is offered code mode and not the tool
+- `DEFAULT_HARNESS_IDENTITY` sets `client: "pi-durable"`, so a Harness's model requests end their `User-Agent` in `pi-durable`. It overrides a `client` set on the `Models` identity; pass `HarnessOptions.identity.client` to set your own
 
 ### Fixed
 

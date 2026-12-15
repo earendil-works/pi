@@ -21,6 +21,7 @@ export function getClientIdentity(): ClientIdentity {
 	return {
 		userAgent: "detailed",
 		version: VERSION,
+		client: "pi-coding-agent",
 		attribution: PI_ATTRIBUTION,
 	};
 }

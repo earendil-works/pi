@@ -1221,9 +1221,9 @@ describe("Agent", () => {
 		await agent.prompt("and again");
 
 		expect(received).toEqual([
-			{ attribution: PI_ATTRIBUTION },
-			{ attribution: acme, userAgent: "short" },
-			{ attribution: PI_ATTRIBUTION, userAgent: "short" },
+			{ attribution: PI_ATTRIBUTION, client: "pi-agent-core" },
+			{ attribution: acme, client: "pi-agent-core", userAgent: "short" },
+			{ attribution: PI_ATTRIBUTION, client: "pi-agent-core", userAgent: "short" },
 		]);
 	});
 });

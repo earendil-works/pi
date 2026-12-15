@@ -53,7 +53,7 @@ const objects = new Map<string, unknown>([
 ]);
 
 /** Minimal stand-in for pi.dev's /api/models/providers/:provider route. */
-function startCatalogServer(requests: string[]): Promise<Server> {
+function startCatalogServer(requests: string[], catalogRequestPiVersions: (string | undefined)[]): Promise<Server> {
 	const server = createServer((request, response) => {
 		const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
 		requests.push(`${url.pathname}${url.search}`);
@@ -64,6 +64,7 @@ function startCatalogServer(requests: string[]): Promise<Server> {
 		} else if (catalogRequest.kind === "invalid") {
 			response.writeHead(400).end(catalogRequest.error);
 		} else {
+			catalogRequestPiVersions.push(catalogRequest.piVersion);
 			const catalog = selectModelCatalog(
 				parseModelCatalogIndex(objects.get(MODEL_CATALOG_INDEX_KEY)),
 				catalogRequest.piVersion,
@@ -93,11 +94,12 @@ function startCatalogServer(requests: string[]): Promise<Server> {
 
 describe("model catalog protocol with the current client", () => {
 	const requests: string[] = [];
+	const catalogRequestPiVersions: (string | undefined)[] = [];
 	let server: Server;
 	let catalogBaseUrl: string;
 
 	beforeAll(async () => {
-		server = await startCatalogServer(requests);
+		server = await startCatalogServer(requests, catalogRequestPiVersions);
 		catalogBaseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	});
 
@@ -119,6 +121,7 @@ describe("model catalog protocol with the current client", () => {
 
 		const catalogUrl = "/api/models/providers/openrouter?types=chat%2Cimage%2Cclassifier";
 		expect(requests).toEqual([catalogUrl]);
+		expect(catalogRequestPiVersions).toEqual([VERSION]);
 
 		const expectedModel =
 			selectModelCatalog(index, VERSION)?.revision === legacyRevision ? legacyModel : mixedApiModel;
