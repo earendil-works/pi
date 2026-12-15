@@ -70,8 +70,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the last-use order: the latest first",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: '.where((r) => eq(r.person, person))\n\t\t\t\t\t\t\t.orderBy((r) => r.lastUsedAt, "desc")',
-		replace: '.where((r) => eq(r.person, person))\n\t\t\t\t\t\t\t.orderBy((r) => r.lastUsedAt, "asc")',
+		find: '.where((r) => eq(r.person, person))\n\t\t.orderBy((r) => r.lastUsedAt, "desc")',
+		replace: '.where((r) => eq(r.person, person))\n\t\t.orderBy((r) => r.lastUsedAt, "asc")',
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{

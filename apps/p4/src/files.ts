@@ -465,8 +465,9 @@ export const RESTART_EXIT = 75;
 
 /**
  * Where data staged to replace this Pi's lies (`staged/` in the data directory), each entry under its name in the data
- * directory (`server/`, `workers/`). It replaces them at the server's next start (`takeStaged`) once marked complete
- * (`completeStaged`): staging cut off leaves no mark, and its data is dropped.
+ * directory (`server/`, `workers/`, a restore's carry-over file `restore-carry-over.json`). It replaces them at the
+ * server's next start (`takeStaged`) once marked complete (`completeStaged`): staging cut off leaves no mark, and its
+ * data is dropped.
  */
 export function stagedDir(dataDir: string): string {
 	return join(dataDir, "staged");

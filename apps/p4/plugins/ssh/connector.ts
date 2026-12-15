@@ -1,4 +1,5 @@
 // The SSH host's connector on the server (`MachineHosts`, target §7): connects and waits for the daemon's `hello`.
+// It prepares the host as the server's connection (`SshAccess.prepareServed`), which a carry-over drops once stale.
 // A host that can't be reached now makes it unavailable; the problem is kept for its Settings until a connection
 // works, except one from a connection prepared before the host changed, which is dropped. The host is the whole remote
 // machine from `/`: nothing of Pi's is on it to hide. The keeper closes what a connect opened.
@@ -35,7 +36,7 @@ async function connectHost(
 ): Promise<MachineConnection> {
 	// A preparation that fails records its problem itself; what follows reports at the revision it was prepared for, so
 	// a host changed since keeps the newer connection's word.
-	const target = await access.prepare({ machine }, context);
+	const target = await access.prepareServed({ machine }, context);
 	const { revision } = target;
 	let opened: ReturnType<typeof connectTo> | undefined;
 	let home: FolderPath;

@@ -1,6 +1,19 @@
 // The server-only `Secrets` API (secret bytes for things, by opaque token) and the key custody vault kinds implement.
+// `seal` and `unseal` keep bytes outside it, sealed with the vault's key (a restore's carry-over across the restart).
 
-import { bytes, type Context, method, obj, opt, type Reference, str, ThingId } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bytes,
+	type Context,
+	method,
+	obj,
+	opt,
+	PluginError,
+	type Reference,
+	type Static,
+	str,
+	ThingId,
+} from "@earendil-works/p4/v1";
 import { secretsPlugin } from "./plugin.ts";
 
 export { SECRET_KEY_BYTES, secretError, type VaultBackend, VaultBackends } from "./vault-backends.ts";
@@ -15,12 +28,27 @@ const SecretToken = str({ min: 1, max: 200 });
 const SecretBytes = bytes({ max: MAX_SECRET_VALUE_BYTES });
 
 /**
+ * Bytes sealed with a vault's key (`Secrets.seal`): the vault and its key's fingerprint, the nonce, ciphertext and tag.
+ * Opened only with that exact key, wherever the sealed value is kept.
+ */
+export const Sealed = obj({
+	vault: ThingId,
+	fingerprint: str({ pattern: "^[a-f0-9]{64}$" }),
+	nonce: str({ max: 100 }),
+	ciphertext: str({ max: 4 * Math.ceil(MAX_SECRET_VALUE_BYTES / 3) }),
+	tag: str({ max: 100 }),
+});
+
+/** Bytes sealed with a vault's key. */
+export type Sealed = Static<typeof Sealed>;
+
+/**
  * Server-only secret storage. `thing` is the ordinary thing whose lifecycle controls the secret; workers and pages
  * cannot hold this contract.
  */
 export const Secrets = secretsPlugin.local("secrets", {
-	// 2: `keepOnly`; `retire` is the plugin's own (its cleanup of a deleted thing).
-	version: 2,
+	// 2: `keepOnly`; `retire` is the plugin's own. 3: `seal`, `unseal`, and `keepOnly` keeps several (`tokens`).
+	version: 3,
 	params: {},
 	members: {
 		/** Stores `value` for `thing` using Pi's primary key vault and returns its opaque token. */
@@ -32,11 +60,21 @@ export const Secrets = secretsPlugin.local("secrets", {
 		/** Removes the value and its binding without a key lookup; safe to repeat. */
 		remove: method(obj({ thing: ThingId, token: SecretToken })),
 		/**
-		 * Removes every secret of `thing` but `token` (none given: every one), without a key lookup, once the writes
+		 * Removes every secret of `thing` but `tokens` (none given: every one), without a key lookup, once the writes
 		 * already queued on the things store have landed (a put whose caller went meanwhile); safe to repeat. What a
-		 * plugin keeping one current secret per thing runs as it starts, for the ones it replaced or never kept.
+		 * plugin keeping its current secrets per thing runs as it starts, for the ones it replaced or never kept.
 		 */
-		keepOnly: method(obj({ thing: ThingId, token: opt(SecretToken) })),
+		keepOnly: method(obj({ thing: ThingId, tokens: opt(arr(SecretToken)) })),
+		/**
+		 * Seals `value` with the primary vault's key, for bytes kept outside Secrets (a file a restart reads again). The
+		 * caller keeps the sealed value where no backup reaches it.
+		 */
+		seal: method(obj({ value: SecretBytes }), Sealed),
+		/**
+		 * Opens a sealed value with the exact key it names, whether or not that vault is still this Pi's selection (a
+		 * restored Pi opening what the new Pi sealed before the restore replaced its store).
+		 */
+		unseal: method(obj({ sealed: Sealed }), SecretBytes),
 	},
 });
 
@@ -56,4 +94,22 @@ export async function withSecret<T>(
 	} finally {
 		value.fill(0);
 	}
+}
+
+/**
+ * Whether `error` says the value is not to be had on this Pi (missing, damaged, not bound to the thing, or sealed with a
+ * key this machine lacks), as opposed to a vault failing now (`vault-failed`, worth a retry), which passes as `false`.
+ */
+export function valueUnavailable(error: unknown): boolean {
+	return error instanceof PluginError && UNAVAILABLE.has(error.code);
+}
+
+/** The refusals `valueUnavailable` answers `true` for. */
+const UNAVAILABLE = new Set<string>(
+	(["item-missing", "item-unreadable", "key-missing", "access-denied"] as const).map((code) => secretsPlugin.id(code)),
+);
+
+/** Whether `error` says the value is damaged (`item-unreadable`: its ciphertext or tag fails): it will never open. */
+export function valueDamaged(error: unknown): boolean {
+	return error instanceof PluginError && error.code === secretsPlugin.id("item-unreadable");
 }

@@ -12,6 +12,7 @@
 // it before it is staged; its mark is written in a committing phase no stop reaches. One failed while or after its mark
 // was written takes the mark off durably first; if that fails it is stuck: the Pi stays held, as its next start may
 // take the staged Pi, and why is kept with the things layer's gate, so this plugin shows it even after a reload.
+// What the new Pi's first start set up is sealed before the pull and applied after the restart (`carry-over.ts`).
 
 import { rm } from "node:fs/promises";
 import {
@@ -43,8 +44,11 @@ import {
 	unmarkStaged,
 } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { exportCarryOver, refreshCarryOver, stageCarryOver } from "./carry-over.ts";
+import { RestoreCarryOvers } from "./contract.server.ts";
 import { BackupKind, PiBackup, RestoreProgress, TargetChoice } from "./contract.ts";
 import { messages, ownMessage } from "./messages.ts";
+import type { CarryOverFile } from "./own.server.ts";
 import { backupPlugin } from "./plugin.ts";
 import { backupsAt, type Pulled, RestoreRefused, restorePi } from "./restore.ts";
 import { BackupTargets, type BackupTargetType, type OpenTarget } from "./targets.ts";
@@ -94,6 +98,7 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 		const things = self.get(Things, {});
 		const targets = self.registry(BackupTargets);
 		const runtime = self.registry(ServerRuntime);
+		const carryOvers = self.registry(RestoreCarryOvers);
 		const progress = self.writable<RestoreProgress>(IDLE);
 		// Set by the restore that starts; cleared when it fails or is cancelled: what a success staged is taken at the
 		// restart.
@@ -138,8 +143,12 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 				}
 				const own: Running = { cancel: new AbortController(), stop: undefined, phase: "pulling" };
 				running = own;
+				const carrying = carryOvers.value;
 				const parts: RestoreParts = {
 					targets: targets.value,
+					// A root of its own, under `context`: the restore's cancellation reaches the exporters.
+					exportCarried: (context) => server.root((ctx) => exportCarryOver(carrying, ctx), context),
+					refreshCarried: (file, context) => server.root((ctx) => refreshCarryOver(carrying, file, ctx), context),
 					dataDir,
 					own,
 					tell,
@@ -184,6 +193,10 @@ function stop(running: Running | undefined, why: "cancel" | "reload"): void {
 /** What a restore works with: the targets and data directory read before it began, its state, and whom it tells. */
 type RestoreParts = {
 	readonly targets: ReadonlyMap<string, TableItem<BackupTargetType>>;
+	/** Exports the carry-overs read before it began (what the new Pi set up, carried over the restore) under `context`. */
+	readonly exportCarried: (context: Context) => Promise<CarryOverFile | undefined>;
+	/** Reads again, once the pull is done, the exported records whose carry-overs refresh them (`refreshCarryOver`). */
+	readonly refreshCarried: (file: CarryOverFile | undefined, context: Context) => Promise<CarryOverFile | undefined>;
 	readonly dataDir: string;
 	readonly own: Running;
 	/** Tells the restore's object how it stands (nobody, once a reload ended that object). */
@@ -194,9 +207,11 @@ type RestoreParts = {
 
 /**
  * Restores device `device`'s Pi from the target `target` through `things` (a reference of the restore's own; see the
- * file's head): the Pi held still first (a refusal there is only that), then the check that it is new, the pull into
- * staging and its mark, in a committing phase no stop reaches. A failure or a stop ends in `failed` (`failedOn`); a
- * mark written stands once it is in, whatever is told after it.
+ * file's head): the Pi held still first (a refusal there is only that), then the check that it is new, the carry-overs'
+ * export (under the restore's cancellation, told as the pull's start so its Cancel shows), the pull into staging with
+ * the exported records beside it (those that refresh read again), and its mark, in a committing phase no stop
+ * reaches. A failure or a stop ends in `failed` (`failedOn`); a mark written stands once it is in, whatever is told
+ * after it.
  */
 async function restoreOn(
 	things: Reference<typeof Things>,
@@ -219,10 +234,16 @@ async function restoreOn(
 		if (await used(things, context)) {
 			throw invalid("args", "backup: this Pi is not new", { message: messages.message("notNewPi") });
 		}
+		// Told first: the page shows the restore under way, with its Cancel, while the exporters run.
 		parts.tell({ kind: "pulling", done: 0, total: 0 });
+		// What the new Pi set up, read and sealed first: a carry-over that fails refuses the restore before any pull.
+		const carried = await parts.exportCarried(context);
+		context.abortSignal?.throwIfAborted();
 		await pullStaged(target, device, parts.targets, dataDir, context, (done, total) =>
 			parts.tell({ kind: "pulling", done, total }),
 		);
+		// A record the pull may have made stale (a refreshing token) read again; a failure refuses the restore.
+		await stageCarryOver(stagedDir(dataDir), await parts.refreshCarried(carried, context));
 		// A stop up to here ends it; from here the mark is written, which no stop may race.
 		context.abortSignal?.throwIfAborted();
 		own.phase = "committing";

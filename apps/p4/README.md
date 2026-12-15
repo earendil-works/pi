@@ -153,7 +153,8 @@ first apply; a release records none, its code changes by an upgrade).
   server's machine, in its login shell's environment or pi's auth.json, taken over as sign-ins; a key from a variable
   keeps following it); `shell-env` (the login shell's environment on the server's machine, read and followed as its
   startup files change); `secrets` (encrypted values, startup recovery and the fixed file key
-  custodian); `backup` (backup targets, uploads, restore);
+  custodian, sealed values); `backup` (backup targets, uploads, restore, and what a restore carries over on top of
+  the restored Pi);
   `layout` (the pane grid); `preferences` (versioned personal values and contributed editors); `chrome` (the page's
   frame, the app switcher and the app tiles, `/me`, personal appearance and language); `home` (the home app: a
   fresh Pi's home, the Pi Roam intro, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop

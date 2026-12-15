@@ -285,6 +285,14 @@ export function storedProvider(w: Pick<World, "path">, provider: ProviderId) {
 		.get(provider);
 }
 
+/** Every model provider's id in the store's persisted rows, in key order. */
+export function storedProviderIds(w: Pick<World, "path">): ProviderId[] {
+	using db = new DatabaseSync(w.path, { readOnly: true });
+	const rows = db.prepare(`SELECT provider FROM "pi.providers.model-providers:pi.providers.model-providers"`).all();
+	// The column holds model provider ids.
+	return rows.map((row) => row.provider as ProviderId);
+}
+
 /** Whether `value` is attempt `attempt` waiting for an answer, done, or ended. */
 function settled(value: Attempt | null, attempt: AttemptId): boolean {
 	if (value === null || value.attempt !== attempt) return false;

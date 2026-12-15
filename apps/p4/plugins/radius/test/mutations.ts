@@ -104,7 +104,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a start keeps only the selected credential's secret",
 		file: `${R}/credential.ts`,
-		find: "if (row !== undefined) await secrets.keepOnly({ thing: row.thing, token: row.token }, ctx);",
+		find: "if (row !== undefined) await secrets.keepOnly({ thing: row.thing, tokens: [row.token] }, ctx);",
 		replace: "",
 		tests: [`${R}/test/credential.test.ts`],
 		fails: "only the selected one stays",

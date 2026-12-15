@@ -6,16 +6,48 @@
 // while the server runs, its links closed); a URL token works once, only for its path, and not after 60 s; one asked
 // to last an hour or a day works for every request for its path within it, then not, and ends with its sign-in; the link
 // check closes a link it signed in whose sign-in ended, and leaves other authenticators' links alone.
+//
+// Their part of a restore's carry-over, on p4's real servers: a new Pi (its owner signed in by the owner link and
+// through Radius, another person signed in too) and a restored Pi, whose owner is another person:
+// - the new Pi exports its owner's sign-ins only, each without its token, under an id made at each export; with none
+//   it exports nothing;
+// - applied on the restored Pi, the browser's token signs in as the restored owner, under their name; the owner link's
+//   identity is the restored owner's, Radius's stays; another person's sign-in is not carried;
+// - applying again changes nothing; an id another person's sign-in holds on the restored Pi stays theirs;
+// - the carry-over applies first (stage `browser`); a record that is no list of sign-ins fails its schema (the backup
+//   plugin drops it);
+// - the browser's reconnect right after the restart (`/_p4/signed-in`, with its token from before the restore) signs in
+//   as the restored owner, however it races the carry-over's apply; while the record waits in the carry-over file, a
+//   request with an unknown token waits for it to apply instead of being refused, past any bound in time and through a
+//   look at the file that failed (reported, tried again); a miss read before the apply's commit is read again also when
+//   the record is gone from the file by the request's look;
+// - a pass run again after its apply committed (the file's checkpoint failed) writes nothing (the record's id marks
+//   its import): a carried sign-in revoked in between stays revoked.
 
 import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
+import fsPromises, { rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference, type SignInId } from "@earendil-works/p4/v1";
-import { Authenticators, LinkOpened, PersonsRemoved } from "@earendil-works/p4/v1/server";
-import { ids, person } from "@earendil-works/p4/v1/testing";
+import {
+	checkValue,
+	BACKGROUND_CONTEXT as context,
+	type PersonId,
+	type Reference,
+	type SignInId,
+	until,
+} from "@earendil-works/p4/v1";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { Authenticators, LinkOpened, OneThing, People, PersonsRemoved } from "@earendil-works/p4/v1/server";
+import { CARRY_OVER_FILE, RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
+import { Secrets } from "@earendil-works/p4/v1/server/secrets";
+import { ids, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { SignIns } from "../contract.server.ts";
+import { OWNER } from "../owner.ts";
+import { signInPlugin } from "../plugin.ts";
 import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
 
@@ -329,4 +361,308 @@ describe("a URL token", () => {
 			assert.equal(await status(request(url)), 401);
 		});
 	}
+});
+
+/** The carry-over's name. */
+const NAME = signInPlugin.id("owner-sign-ins");
+
+/** Server `t`'s owner: their person and name. */
+const ownerOf = (t: TestServer) => t.host.root(async (ctx) => (await ctx.get(People, {})).owner({}, ctx), context);
+
+/** Exports the carry-over's record on `t`. */
+async function exported(t: TestServer): Promise<unknown> {
+	const entry = (await t.host.registry(RestoreCarryOvers, context)).value.get(NAME)?.value;
+	assert.ok(entry !== undefined, "the sign-in plugin contributes its carry-over");
+	return t.host.root((ctx) => entry.exported(ctx), context);
+}
+
+/** Applies `record` on `t`. */
+async function apply(t: TestServer, record: unknown): Promise<void> {
+	const entry = (await t.host.registry(RestoreCarryOvers, context)).value.get(NAME)?.value;
+	assert.ok(entry !== undefined, "the sign-in plugin contributes its carry-over");
+	await t.host.root((ctx) => entry.apply(record, ctx), context);
+}
+
+/**
+ * Writes `record` into `t`'s data directory as a restore leaves it: the carry-over file, its one record sealed with
+ * `t`'s vault key (which lives outside the data directory, so a restore keeps it).
+ */
+async function carry(t: TestServer, record: unknown): Promise<void> {
+	// Sealing needs Pi's vault, made as the server starts.
+	const vault = await t.host.get(OneThing, { kind: FileVaultKind.name }, context);
+	await until(vault.thing, (thing) => thing !== "", within("the server's vault", context));
+	const sealed = await t.host.root(async (ctx) => {
+		const secrets = await ctx.get(Secrets, {});
+		return secrets.seal({ value: new TextEncoder().encode(JSON.stringify(record)) }, ctx);
+	}, context);
+	const file = { version: 1, records: [{ name: NAME, stage: "browser", sealed: [sealed] }] };
+	await writeFile(join(t.dataDir, CARRY_OVER_FILE), JSON.stringify(file), { mode: 0o600 });
+}
+
+/** The status of the browser's check of `token` on `t` before it reconnects (401: it forgets the token). */
+async function reconnectStatus(t: TestServer, token: string): Promise<number> {
+	const response = await fetch(`http://127.0.0.1:${t.port}/_p4/signed-in`, {
+		headers: { Authorization: `Bearer ${token}` },
+	});
+	await response.body?.cancel();
+	return response.status;
+}
+
+/** Issues a sign-in on `t` for `who` (named `name`) as identity (`provider`, `subject`). */
+async function issueOn(t: TestServer, who: PersonId, name: string, provider: string, subject: string) {
+	const signIns = await t.host.get(SignIns, {}, context);
+	return signIns.issue({ person: who, name, provider, subject, label: "a browser", kind: "browser" }, context);
+}
+
+/** Runs `test` on a new Pi and a restored one, both closed after. */
+async function withPis(test: (fresh: TestServer, restored: TestServer) => Promise<void>): Promise<void> {
+	const fresh = await testServer({}, context);
+	try {
+		const restored = await testServer({}, context);
+		try {
+			await test(fresh, restored);
+		} finally {
+			await restored.close(context);
+		}
+	} finally {
+		await fresh.close(context);
+	}
+}
+
+describe("the owner's sign-ins carried over a restore", () => {
+	it("are exported without their tokens, only the owner's, and nothing with none", async () => {
+		await withPis(async (fresh) => {
+			assert.equal(await exported(fresh), null, "no sign-in: nothing to carry");
+			const owner = await ownerOf(fresh);
+			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+			const other = await person(fresh, { name: "Bea" }, context);
+			await issueOn(fresh, other.person, "Bea", "invite", "bea");
+			const record = (await exported(fresh)) as { id: string; signIns: { signIn: string }[] };
+			assert.match(record.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7/, "the record's id, a UUIDv7 made at the export");
+			assert.notEqual(((await exported(fresh)) as { id: string }).id, record.id, "one id per export");
+			assert.deepEqual(
+				record.signIns.map((row) => row.signIn),
+				[browser.signIn],
+				"the owner's sign-in only",
+			);
+			assert.ok(!JSON.stringify(record).includes(browser.token.slice(browser.signIn.length + 1)), "no token");
+		});
+	});
+
+	it("sign the browser in as the restored owner, again with the same result, never over another's", async () => {
+		await withPis(async (fresh, restored) => {
+			const owner = await ownerOf(fresh);
+			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+			const radius = await issueOn(fresh, owner.person, owner.name, "radius", "principal-1");
+			const record = await exported(fresh);
+			assert.ok(record !== null);
+			const signIns = await restored.host.get(SignIns, {}, context);
+			assert.equal(await signIns.verify(browser.token, context), null, "unknown on the restored Pi before");
+			await apply(restored, record);
+			await apply(restored, record);
+			const restoredOwner = await ownerOf(restored);
+			assert.notEqual(restoredOwner.person, owner.person, "the two Pis' owners are two persons");
+			assert.deepEqual(await signIns.verify(browser.token, context), {
+				kind: "person",
+				person: restoredOwner.person,
+				name: restoredOwner.name,
+				signIn: browser.signIn,
+			});
+			const rows = await signIns.rows.ofPersonByLastUse.page({ person: restoredOwner.person }, 10, context);
+			assert.deepEqual(
+				rows.items
+					.map(({ signIn, provider, subject }) => ({ signIn, provider, subject }))
+					.sort((a, b) => a.provider.localeCompare(b.provider)),
+				[
+					{ signIn: browser.signIn, provider: OWNER, subject: restoredOwner.person },
+					{ signIn: radius.signIn, provider: "radius", subject: "principal-1" },
+				],
+				"applied twice, each once; the owner link's identity the restored owner's, Radius's kept",
+			);
+		});
+	});
+
+	it("leave an id another person's sign-in holds on the restored Pi to them", async () => {
+		await withPis(async (fresh, restored) => {
+			const other = await person(restored, { name: "Bea" }, context);
+			const theirs = await issueOn(restored, other.person, "Bea", "invite", "bea");
+			const owner = await ownerOf(fresh);
+			const record = {
+				id: "a-restore",
+				signIns: [
+					{
+						signIn: theirs.signIn,
+						hash: "0".repeat(64),
+						provider: OWNER,
+						subject: owner.person,
+						label: "a browser",
+						kind: "browser",
+						createdAt: 1,
+						lastUsedAt: 1,
+					},
+				],
+			};
+			await apply(restored, record);
+			const signIns = await restored.host.get(SignIns, {}, context);
+			const verified = await signIns.verify(theirs.token, context);
+			assert.equal(verified?.kind === "person" ? verified.person : undefined, other.person, "still Bea's");
+		});
+	});
+
+	it("apply first, and refuse a record that is no sign-ins under an id: their schema, checked before any apply", async () => {
+		await withPis(async (_fresh, restored) => {
+			const entry = (await restored.host.registry(RestoreCarryOvers, context)).value.get(NAME)?.value;
+			assert.ok(entry !== undefined);
+			assert.equal(entry.stage, "browser", "the owner's browser signed in again first");
+			assert.notEqual(checkValue(entry.schema, { signIn: "x" }), undefined);
+			assert.notEqual(checkValue(entry.schema, []), undefined, "a list without the record's id");
+		});
+	});
+
+	it("sign the browser's reconnect right after the restart in as the restored owner", async () => {
+		const fresh = await testServer({}, context);
+		let restored = await testServer({}, context);
+		try {
+			const owner = await ownerOf(fresh);
+			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+			await carry(restored, await exported(fresh));
+			restored = await restored.restart(context);
+			// The page's first request after the restart: its check before it reconnects.
+			assert.equal(
+				await reconnectStatus(restored, browser.token),
+				200,
+				"the token from before the restore still signs in",
+			);
+			const signIns = await restored.host.get(SignIns, {}, context);
+			const verified = await signIns.verify(browser.token, context);
+			const restoredOwner = await ownerOf(restored);
+			assert.equal(verified?.kind === "person" ? verified.person : undefined, restoredOwner.person);
+		} finally {
+			await restored.close(context);
+			await fresh.close(context);
+		}
+	});
+
+	it("keep a request with an unknown token waiting through a failed look at the file, then sign it in", async (t: TestContext) => {
+		await withPis(async (fresh, restored) => {
+			const owner = await ownerOf(fresh);
+			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+			const record = await exported(fresh);
+			// Live first: the carry-overs are contributed, so no pass of the backup plugin reads the file written next.
+			await restored.host.get(SignIns, {}, context);
+			await carry(restored, record);
+			const path = join(restored.dataDir, CARRY_OVER_FILE);
+			const readFile = fsPromises.readFile;
+			let reads = 0;
+			// The request's first look fails as a process out of file descriptors does; the next ones read the file.
+			t.mock.method(fsPromises, "readFile", async (...args: Parameters<typeof readFile>) => {
+				if (args[0] === path && reads++ === 0)
+					throw Object.assign(new Error("EMFILE: too many open files"), { code: "EMFILE" });
+				return readFile(...args);
+			});
+			syncBuiltinESMExports();
+			const reported: string[] = [];
+			t.mock.method(console, "error", (line: string) => void reported.push(line));
+			try {
+				let status: number | undefined;
+				const checking = reconnectStatus(restored, browser.token).then((answered) => {
+					status = answered;
+				});
+				await eventually(
+					() => reads,
+					(n) => n >= 2,
+				);
+				assert.equal(status, undefined, "not refused after the failed look: the record still waits");
+				assert.ok(
+					reported.some((line) => line.includes("the carried sign-ins") && line.includes("EMFILE")),
+					"the failed look reported",
+				);
+				await apply(restored, record);
+				await checking;
+				assert.equal(status, 200, "signed in once the record applied");
+			} finally {
+				t.mock.restoreAll();
+				syncBuiltinESMExports();
+			}
+		});
+	});
+
+	it("read a miss again when the record applied and left the file between the read and the look", async (t: TestContext) => {
+		await withPis(async (fresh, restored) => {
+			const owner = await ownerOf(fresh);
+			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+			const record = await exported(fresh);
+			await restored.host.get(SignIns, {}, context);
+			await carry(restored, record);
+			const path = join(restored.dataDir, CARRY_OVER_FILE);
+			const readFile = fsPromises.readFile;
+			let raced = false;
+			// The request's first read missed; before it looks at the file, the pass applies and checkpoints.
+			t.mock.method(fsPromises, "readFile", async (...args: Parameters<typeof readFile>) => {
+				if (!raced && args[0] === path) {
+					raced = true;
+					await apply(restored, record);
+					await rm(path);
+				}
+				return readFile(...args);
+			});
+			syncBuiltinESMExports();
+			try {
+				assert.equal(await reconnectStatus(restored, browser.token), 200, "read again: signed in");
+				assert.ok(raced, "the look came after the apply's commit and checkpoint");
+			} finally {
+				t.mock.restoreAll();
+				syncBuiltinESMExports();
+			}
+		});
+	});
+
+	it("keep a request waiting past 30 s while the record waits (its key not here yet), never refused", async (t: TestContext) => {
+		await withPis(async (fresh, restored) => {
+			const owner = await ownerOf(fresh);
+			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+			const record = await exported(fresh);
+			await restored.host.get(SignIns, {}, context);
+			await carry(restored, record);
+			const signIns = await restored.host.get(SignIns, {}, context);
+			const answer: { verified?: Awaited<ReturnType<typeof signIns.verify>> } = {};
+			// The test's clock from before the request: any bound it would wait for is one of its timers.
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const checking = signIns.verify(browser.token, context).then((verified) => {
+				answer.verified = verified;
+			});
+			try {
+				// Ten minutes of the request's looks, the file still holding the record.
+				for (let second = 0; second < 600; second++) {
+					await new Promise((resolve) => setImmediate(resolve));
+					t.mock.timers.tick(1000);
+				}
+			} finally {
+				t.mock.timers.reset();
+			}
+			assert.ok(!("verified" in answer), "not refused while the record waits");
+			await apply(restored, record);
+			await checking;
+			const restoredOwner = await ownerOf(restored);
+			const { verified } = answer;
+			assert.equal(verified?.kind === "person" ? verified.person : undefined, restoredOwner.person, "signed in");
+		});
+	});
+
+	it("never write again a sign-in revoked after the apply's commit when the pass runs again", async () => {
+		await withPis(async (fresh, restored) => {
+			const owner = await ownerOf(fresh);
+			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+			const kept = await issueOn(fresh, owner.person, owner.name, "radius", "principal-1");
+			const record = await exported(fresh);
+			await apply(restored, record);
+			// The file's checkpoint failed: the record stays, and the owner revokes a carried device meanwhile.
+			const restoredOwner = await ownerOf(restored);
+			const signIns = await restored.host.get(SignIns, {}, context);
+			assert.equal(await signIns.revoke({ person: restoredOwner.person, signIn: browser.signIn }, context), true);
+			await apply(restored, record);
+			assert.equal(await signIns.verify(browser.token, context), null, "the revoked sign-in stays revoked");
+			assert.notEqual(await signIns.verify(kept.token, context), null, "the other carried sign-in kept");
+		});
+	});
 });

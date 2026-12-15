@@ -81,11 +81,40 @@ const ProviderSignInInput = obj({
 export type ProviderSignIn = Static<typeof ProviderSignInInput>;
 
 /**
+ * A model provider's login as a restore carries it (`ModelProviderStore.logins`): its thing, its pi-ai provider, the
+ * variable its key follows (`""`: none) and its credential, plaintext (pi-ai's, JSON).
+ */
+export const CarriedLogin = obj({
+	provider: ProviderId,
+	providerType: ProviderTypeId,
+	variable: str(),
+	credential: unknown(),
+});
+
+/** A model provider's login as a restore carries it (see `CarriedLogin`). */
+export type CarriedLogin = Static<typeof CarriedLogin>;
+
+/**
+ * Where a carried login goes on a restored Pi (`ModelProviderStore.placeOf`): a model provider of its provider type that
+ * holds it already (`holds`), one of that type whose credential can't be used (`signInAgain`: the carried login goes
+ * there), or none (`none`: a new model provider gets it).
+ */
+export const LoginPlace = union([
+	obj({ kind: lit("holds"), provider: ProviderId }),
+	obj({ kind: lit("signInAgain"), provider: ProviderId }),
+	obj({ kind: lit("none") }),
+]);
+
+/** Where a carried login goes on a restored Pi (see `LoginPlace`). */
+export type LoginPlace = Static<typeof LoginPlace>;
+
+/**
  * Every built-in model provider, keyed by thing id: its Secrets token, model ids, and its request auth, refreshed here
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	version: 10,
+	// `logins` and `placeOf`: a restore's carry-over, over the model providers given.
+	version: 11,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
@@ -120,6 +149,29 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		setNotFollowed: method(obj({ variables: arr(str()) })),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), DeviceId),
+		/**
+		 * The login of every model provider among `among` whose credential can be read, plaintext: what a restore carries
+		 * over (the carry-over seals it). Server code of this plugin only, never answered to anyone else.
+		 */
+		logins: method(obj({ among: arr(ProviderId) }), arr(CarriedLogin)),
+		/**
+		 * Where a carried login of `providerType` (following `variable`, `""`: none) goes among model providers `among` on
+		 * this Pi, a restored one (see `LoginPlace`): one already holding it from the same source first, then one holding
+		 * it from another (it takes the carried source), then one whose credential can't be used, following the same
+		 * variable before the others. `match` `variable` takes only one holding it from the same source or one that can't
+		 * be used following its variable; `own` also one holding it from another source; `any` also one that can't be used
+		 * following another variable. A working model provider with another credential is never chosen: a new one is made.
+		 */
+		placeOf: method(
+			obj({
+				providerType: ProviderTypeId,
+				variable: str(),
+				credential: unknown(),
+				among: arr(ProviderId),
+				match: oneOf("variable", "own", "any"),
+			}),
+			LoginPlace,
+		),
 	},
 });
 

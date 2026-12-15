@@ -71,7 +71,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				for (const server of await store.ids({}, ctx)) {
 					// The store's token, `""` while the server keeps no sign-in: then none is kept.
 					const token = (await store.servers.get(server, ctx))?.token ?? "";
-					await secrets.keepOnly({ thing: server, ...(token === "" ? {} : { token }) }, ctx);
+					await secrets.keepOnly({ thing: server, tokens: token === "" ? [] : [token] }, ctx);
 				}
 			},
 			() => {},

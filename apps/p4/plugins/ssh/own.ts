@@ -116,8 +116,11 @@ export const TestArgs = obj({
 /** What Test connection checks (see `TestArgs`). */
 export type TestArgs = Static<typeof TestArgs>;
 
+/** A staged password or passphrase's most characters. */
+export const PHRASE_MAX = 1024;
+
 /** A pasted private key (OpenSSH or PEM) and its passphrase, if any. */
-const PastedKey = obj({ key: str({ min: 1, max: 32_768 }), passphrase: opt(str({ min: 1, max: 1024 })) });
+const PastedKey = obj({ key: str({ min: 1, max: 32_768 }), passphrase: opt(str({ min: 1, max: PHRASE_MAX })) });
 
 /** A staged key's handle, and its public key's type and fingerprint (and, for Pi's key, the public key itself). */
 export const StagedKey = obj({ handle: SecretHandle, publicKey: str(), type: str(), fingerprint: str() });
@@ -159,7 +162,7 @@ export const SshDraft = sshPlugin.remote("draft", {
 	state: { run: union([ShownRun, nul()]), steps: listOf(StepRow), presented: listOf(PresentedRow) },
 	methods: {
 		/** Stages a password for its `use`, replacing the draft's last one for it; its handle. */
-		stagePassword: method(obj({ password: str({ min: 1, max: 1024 }), use: PasswordUse }), SecretHandle),
+		stagePassword: method(obj({ password: str({ min: 1, max: PHRASE_MAX }), use: PasswordUse }), SecretHandle),
 		/** Stages a pasted private key with its passphrase, checked (it must open): its handle and public key. */
 		stageKey: method(PastedKey, StagedKey),
 		/** Pi's key for this draft, staged: the one staged already while it waits, else a new one. */

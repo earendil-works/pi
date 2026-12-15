@@ -2,6 +2,9 @@
 // facets (its core and the signed-in route) over a runtime that records `closeLinks` and says where it listens, and the
 // sign-in plugin. `request` builds a Web request with a sign-in token carried as a bearer token, as a link's
 // subprotocol, or none.
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Context, P4Principal, PluginFacet, SignInId } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SIGNED_IN, serverCoreFacet } from "../../../test/base.ts";
@@ -34,12 +37,14 @@ export async function signInWorld(
 }
 
 /**
- * The base's runtime as far as the things and sign-in plugins read it: listening on 4242 (or not yet), the sign-ins
- * whose links it was asked to close pushed to `closed`.
+ * The base's runtime as far as the things and sign-in plugins read it: listening on 4242 (or not yet), a data directory
+ * with no carry-over file, the sign-ins whose links it was asked to close pushed to `closed`.
  */
 export function runtime(closed: SignInId[], listening = true): ServerRuntime {
 	return {
 		machine: { user: "ann", hostname: "test" },
+		// A folder that is never made: no restore's carry-over file in it.
+		dataDir: join(tmpdir(), `p4-sign-in-test-${randomUUID()}`),
 		listening: () => (listening ? { host: "127.0.0.1", port: 4242 } : undefined),
 		closeLinks: (signIn: SignInId) => void closed.push(signIn),
 	} as unknown as ServerRuntime;
