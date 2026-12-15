@@ -7,7 +7,9 @@
 // send takes them again; nothing attaching there fails them all with why; an attempt replaced by another, or whose
 // context ended, ends its wait as cancelled; a held chip, or a failed one, the code before a reload had is said at once
 // by its name (never an internal id) as a file to attach again, and a send of it stops; closing that notice hides only
-// the files it named. The notices are read from the uploads' data alone, never the draft (no sent draft kept).
+// the files it named. The notices are read from the uploads' data alone, never the draft (no sent draft kept). A failed
+// upload's Retry goes through its part's current `Attach`, once, and says so where its part is gone or another
+// attaches now; a failed job keeps no `Attach` (GC).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -18,6 +20,7 @@ import { plugin, type SlotValue, slotOf } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { collected } from "../../../test/until.ts";
 import type { Message, UploadChip } from "../chips.tsx";
+import type { Attach } from "../contract.web.ts";
 import { type DraftStore, useDraftStore } from "../draft.ts";
 import { ATTACH_MAX, type Deferred, type DraftUploads, useDraftUploads } from "../uploads.ts";
 import { attachStandIn } from "./attach-stand-in.ts";
@@ -291,6 +294,40 @@ describe("a draft's uploads", () => {
 		store!.edit(message);
 		assert.equal(uploads!.sending(message).kind, "stranded");
 		assert.deepEqual(uploads!.notices().unheld, ["crash.log", "new.txt"], "a send stopped at them says them all");
+	});
+
+	// Hot swap: a failed job kept the `Attach` it went through, so Retry called the code of the generation that made it
+	// (every retired one, for files pasted across applies), and kept that code alive.
+	it("retries a failed upload through its part's current Attach, once; with its part gone or another in its place, says so", async () => {
+		const { uploads } = await opened();
+		const first = attachStandIn();
+		const [chip] = uploads.attach([new File(["x"], "crash.log")], { part: "files", attach: first.attach });
+		first.fail("crash.log", "no machine");
+		await waitFor(() => assert.equal(uploads.state(chip!.id)?.kind, "failed"));
+		// Another part attaching now: nothing retried, the failure says why.
+		const other = attachStandIn();
+		uploads.retry({ part: "other", attach: other.attach }, "gone");
+		assert.deepEqual(other.uploaded, [], "no other part takes it");
+		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: "gone" });
+		uploads.retry(undefined, "gone");
+		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: "gone" });
+		// The same part's current code: retried through it, once; never the first one.
+		const current = attachStandIn();
+		uploads.retry({ part: "files", attach: current.attach }, "gone");
+		assert.deepEqual(current.uploaded, ["crash.log"], "through the part's current Attach");
+		assert.deepEqual(first.uploaded, ["crash.log"], "the first never again");
+		assert.equal(uploads.state(chip!.id)?.kind, "uploading");
+	});
+
+	it("keeps no Attach of a failed upload", async () => {
+		const { uploads } = await opened();
+		const used = (() => {
+			const attach: Attach = { upload: async () => ({ kind: "failed", why: "no machine" }) };
+			uploads.attach([new File(["x"], "crash.log")], { part: "files", attach });
+			return new WeakRef(attach);
+		})();
+		await waitFor(() => assert.equal(uploads.notices().failed.length, 1));
+		assert.ok(await collected([used]), "the Attach collected while its failed job stays");
 	});
 
 	it("keeps no draft sent: a message whose file left it before the send is let go", async () => {

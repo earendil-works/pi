@@ -184,6 +184,7 @@ export const catalog = {
 				? `${failed[0]?.name} wurde nicht hochgeladen: ${sentence(failed[0]?.why ?? "")}`
 				: `${failed.length} Dateien wurden nicht hochgeladen: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Erneut versuchen",
+		retryGone: "was die Datei hier annahm, ist weg: erneut anhängen",
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende, sobald die Datei angekommen ist, oder entferne sie.`

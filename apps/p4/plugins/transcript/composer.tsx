@@ -33,7 +33,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { Attachers, useAttachParts } from "./attachers.tsx";
+import { Attachers, type PartsReport, useAttachParts } from "./attachers.tsx";
 import { useChipScopes } from "./chip-scopes.ts";
 import {
 	ChipPlaceContext,
@@ -53,13 +53,7 @@ import {
 import styles from "./composer.module.css";
 import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
 import { Queue, Send, Stop } from "./composer-keys.ts";
-import {
-	type Attach,
-	type AttachReport,
-	type ComposerPart,
-	ComposerParts,
-	type ComposerProps,
-} from "./contract.web.ts";
+import { type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { useFilesAtSend } from "./files-at-send.tsx";
 import { ChipsProvider } from "./mention-chip.tsx";
@@ -70,7 +64,7 @@ import { SendMenu } from "./send-menu.tsx";
 import { MessageSuggestions, type TriggerNamed } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
 import { UploadNotices } from "./upload-notices.tsx";
-import { type DraftUploads, useDraftUploads } from "./uploads.ts";
+import { type AttachThrough, type DraftUploads, useDraftUploads } from "./uploads.ts";
 
 /** The slots a composer takes unless its placing view picks (`ComposerProps.slots`): all of them. */
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "suggestions", "attach"];
@@ -217,9 +211,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const attachParts = useAttachParts();
 	// How files attach here: the `attach` parts' report while the slot is taken in a session (none: the composer takes
 	// no files; the slot dropped, its parts' last report goes with them).
-	const [reported, setAttach] = useState<Attach>();
+	const [reported, setAttach] = useState<AttachThrough>();
 	const onReport = useCallback(
-		(report: AttachReport) => setAttach(report.kind === "attach" ? report.attach : undefined),
+		(report: PartsReport) =>
+			setAttach(report.kind === "attach" ? { part: report.part, attach: report.attach } : undefined),
 		[],
 	);
 	const attach = attaching && !holding ? reported : undefined;
@@ -231,11 +226,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		},
 		[attach, holding, uploads],
 	);
-	// The failures' Retry: held files go again with a send of the draft; else every failed upload again.
+	// The failures' Retry: held files go again with a send of the draft; else every failed upload again, through the
+	// part attaching now if it is the one each went through (its current code); one whose part left, or another in its
+	// place, retries nothing and says so.
 	const retry = useCallback(() => {
 		if (holding) actions.current?.submit();
-		else uploads.retry();
-	}, [holding, uploads]);
+		else uploads.retry(attach, t("retryGone"));
+	}, [holding, uploads, attach, t]);
 	useImperativeHandle(
 		props.ref,
 		() => ({

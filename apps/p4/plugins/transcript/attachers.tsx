@@ -8,6 +8,7 @@ import { useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { type AttacherProps, type AttachReport, type ComposerPart, ComposerParts } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import type { AttachThrough } from "./uploads.ts";
 
 /** An `attach` entry of `ComposerParts`. */
 type AttachPart = Extract<ComposerPart, { readonly slot: "attach" }>;
@@ -22,10 +23,19 @@ export function useAttachParts(): readonly AttachPart[] {
 	}, [parts]);
 }
 
+/**
+ * What the `attach` parts report together: not known yet, through the first part in plugin order that attaches (its
+ * name and its `Attach`), or not at all, with why.
+ */
+export type PartsReport =
+	| { readonly kind: "loading" }
+	| ({ readonly kind: "attach" } & AttachThrough)
+	| { readonly kind: "none"; readonly why: string };
+
 /** Renders every `attach` part at `where`; `onReport` gets what they report together (see the file's head). */
 export const Attachers = memo(function Attachers(props: {
 	readonly where: MentionWhere;
-	readonly onReport: (report: AttachReport) => void;
+	readonly onReport: (report: PartsReport) => void;
 }) {
 	const { t } = useMessages(messages);
 	const attachers = useAttachParts();
@@ -41,12 +51,12 @@ export const Attachers = memo(function Attachers(props: {
 			}),
 		[],
 	);
-	const together = useMemo((): AttachReport => {
+	const together = useMemo((): PartsReport => {
 		let loading = false;
 		let why: string | undefined;
 		for (const { part } of attachers) {
 			const each = reports.get(part) ?? LOADING;
-			if (each.kind === "attach") return each;
+			if (each.kind === "attach") return { kind: "attach", part, attach: each.attach };
 			if (each.kind === "loading") loading = true;
 			else why ??= each.why;
 		}
@@ -62,9 +72,13 @@ export const Attachers = memo(function Attachers(props: {
 
 const NONE: ReadonlyMap<string, AttachReport> = new Map();
 
-const LOADING: AttachReport = { kind: "loading" };
+const LOADING = { kind: "loading" } as const;
 
-/** One part's component, its report bound to its name (one identity per part, as `AttacherProps` promises). */
+/**
+ * One part's component, its report bound to its name (one identity per part, as `AttacherProps` promises). A part
+ * gone, or its component replaced (an apply of its plugin), takes its report with it: the new component's is waited
+ * for, never the previous one's used.
+ */
 function Reporting(props: {
 	readonly part: string;
 	readonly where: MentionWhere;
@@ -73,7 +87,7 @@ function Reporting(props: {
 }) {
 	const { part, report, Attacher } = props;
 	const bound = useCallback<AttacherProps["report"]>((each) => report(part, each), [part, report]);
-	// A part gone (a reload without it) takes its report with it.
-	useEffect(() => () => report(part, undefined), [part, report]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new component drops the previous one's report.
+	useEffect(() => () => report(part, undefined), [part, report, Attacher]);
 	return <Attacher report={bound} where={props.where} />;
 }

@@ -9,9 +9,9 @@
 import { awaitWithContext, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Attachers } from "./attachers.tsx";
+import { Attachers, type PartsReport } from "./attachers.tsx";
 import { toParts } from "./chips.tsx";
-import type { AttachReport, FilesAtSend } from "./contract.web.ts";
+import type { FilesAtSend } from "./contract.web.ts";
 import type { Deferred } from "./uploads.ts";
 
 /** One send's `FilesAtSend`, with whether its files failed it (else the send's own refusal) and its end. */
@@ -55,13 +55,13 @@ export function useFilesAtSend(): {
 type Target = {
 	readonly key: string;
 	readonly where: MentionWhere;
-	readonly report: (report: AttachReport) => void;
+	readonly report: (report: PartsReport) => void;
 	/** Once the parts know (`attach` or `none`). */
 	readonly known: Promise<KnownReport>;
 };
 
 /** An `attach` report that knows. */
-type KnownReport = Exclude<AttachReport, { readonly kind: "loading" }>;
+type KnownReport = Exclude<PartsReport, { readonly kind: "loading" }>;
 
 const NO_TARGETS: readonly Target[] = [];
 

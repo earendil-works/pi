@@ -213,6 +213,8 @@ export const messages = transcriptPlugin.messages({
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
 				: `${failed.length} files didn't upload: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Retry",
+		/** A failed upload's Retry once what took the file is gone (its part left, or another attaches now). */
+		retryGone: "what took the file here is gone: attach it again",
 		/** A send holding uploads the code before a reload of the plugin started, still under way: it didn't go. */
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
