@@ -243,7 +243,7 @@ export interface Provider<TApi extends Api = Api> {
 	 * The image APIs `generateImages` implements. Unset means unknown: callers treat the provider as
 	 * implementing every image API it is asked for.
 	 */
-	imageApis?: readonly ImageApi[];
+	readonly imageApis?: readonly ImageApi[];
 
 	/** Present when the provider supports dedicated image models. Never rejects. */
 	generateImages?(
@@ -256,7 +256,7 @@ export interface Provider<TApi extends Api = Api> {
 	 * The classifier APIs `classify` implements. Unset means unknown: callers treat the provider as
 	 * implementing every classifier API it is asked for.
 	 */
-	classifierApis?: readonly ClassifierApi[];
+	readonly classifierApis?: readonly ClassifierApi[];
 
 	/** Present when the provider supports structured classifier models. Never rejects. */
 	classify?(
@@ -1136,9 +1136,9 @@ export function createProvider<TApi extends Api = Api>(input: CreateProviderOpti
 	const images = input.images as Partial<Record<string, ProviderImages>> | undefined;
 	const classifiers = input.classifiers as Partial<Record<string, ProviderClassifier>> | undefined;
 	const streams = single ? [single] : Object.values(byApi ?? {}).filter((entry) => entry !== undefined);
-	const imageImplementations = Object.values(images ?? {}).filter((entry) => entry !== undefined);
-	const classifierImplementations = Object.values(classifiers ?? {}).filter((entry) => entry !== undefined);
-	if (streams.length === 0 && imageImplementations.length === 0 && classifierImplementations.length === 0) {
+	const imageApis = Object.keys(images ?? {}).filter((api) => images?.[api] !== undefined);
+	const classifierApis = Object.keys(classifiers ?? {}).filter((api) => classifiers?.[api] !== undefined);
+	if (streams.length === 0 && imageApis.length === 0 && classifierApis.length === 0) {
 		throw new Error(`Provider ${input.id}: at least one of "api", "images", or "classifiers" is required.`);
 	}
 
@@ -1225,6 +1225,8 @@ export function createProvider<TApi extends Api = Api>(input: CreateProviderOpti
 			: undefined,
 		filterModels: input.filterModels,
 		filterAllModels: input.filterAllModels,
+		...(imageApis.length > 0 && { imageApis }),
+		...(classifierApis.length > 0 && { classifierApis }),
 		stream: (model, context, options) =>
 			dispatch(model, (streams) => streams.stream(model, context, options), options?.signal),
 		streamSimple: (model, context, options) =>
@@ -1261,8 +1263,7 @@ export function createProvider<TApi extends Api = Api>(input: CreateProviderOpti
 			await implementation.cancelDeferred(model, handle, options);
 		};
 	}
-	if (images && imageImplementations.length > 0) {
-		provider.imageApis = Object.keys(images).filter((api) => images[api] !== undefined);
+	if (images && imageApis.length > 0) {
 		provider.generateImages = async (model, context, options) => {
 			const implementation = images[model.api];
 			if (!implementation) {
@@ -1277,8 +1278,7 @@ export function createProvider<TApi extends Api = Api>(input: CreateProviderOpti
 			return implementation.generateImages(model, context, options);
 		};
 	}
-	if (classifiers && classifierImplementations.length > 0) {
-		provider.classifierApis = Object.keys(classifiers).filter((api) => classifiers[api] !== undefined);
+	if (classifiers && classifierApis.length > 0) {
 		provider.classify = async (model, context, options) => {
 			const implementation = classifiers[model.api];
 			if (!implementation) {

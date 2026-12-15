@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryCredentialStore } from "../src/auth/credential-store.ts";
-import { getClassifierApiProvider } from "../src/compat.ts";
+import { getClassifierApiProvider, getImagesApiProvider } from "../src/compat.ts";
 import { createModels, createProvider, getModelType } from "../src/models.ts";
 import {
 	builtinModels,
@@ -8,7 +8,15 @@ import {
 	getBuiltinClassifierModel,
 	getBuiltinClassifierModels,
 } from "../src/providers/all.ts";
-import type { Api, ClassifierApi, ClassifierContext, ClassifierModel, ClassifierResult, Model } from "../src/types.ts";
+import type {
+	Api,
+	AssistantImages,
+	ClassifierApi,
+	ClassifierContext,
+	ClassifierModel,
+	ClassifierResult,
+	Model,
+} from "../src/types.ts";
 import { AssistantMessageEventStream } from "../src/utils/event-stream.ts";
 
 function classifierModel(provider: string, id: string): ClassifierModel<ClassifierApi> {
@@ -69,9 +77,21 @@ describe("Models with classifier models", () => {
 		});
 		expect(provider.classifierApis).toEqual(["test-classifier"]);
 		expect(provider.imageApis).toBeUndefined();
+
+		const painter = createProvider({
+			id: "painter",
+			auth: {},
+			models: [],
+			images: {
+				"test-images": { generateImages: async () => ({}) as AssistantImages },
+				"unset-images": undefined,
+			},
+		});
+		expect(painter.imageApis).toEqual(["test-images"]);
+		expect(painter.classifierApis).toBeUndefined();
 	});
 
-	it("registers every built-in classifier API in the compat registry", () => {
+	it("registers every built-in classifier and image API in the compat registries", () => {
 		for (const api of [
 			"typesafe-system-one",
 			"cloudflare-workers-ai-system-one",
@@ -80,6 +100,9 @@ describe("Models with classifier models", () => {
 			"pi-decision",
 		]) {
 			expect(getClassifierApiProvider(api)?.api, api).toBe(api);
+		}
+		for (const api of ["openrouter-chat-images", "openrouter-images", "pi-image"]) {
+			expect(getImagesApiProvider(api)?.api, api).toBe(api);
 		}
 	});
 

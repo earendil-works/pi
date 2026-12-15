@@ -241,6 +241,34 @@ describe("ModelRuntime classifiers", () => {
 		expect(runtime.getError()).toContain('"openai-completions" is a chat API. Remove "type" or set it to "chat".');
 	});
 
+	it("leaves built-in classifier compat alone for provider compat without System One fields", async () => {
+		const before = (await createRuntime()).getModelOfType("classifier", "openai", "gpt-6-luna")!;
+		const runtime = await createRuntime({ providers: { openai: { compat: { supportsStore: false } } } });
+		expect(runtime.getModelOfType("classifier", "openai", "gpt-6-luna")?.compat).toEqual(before.compat);
+	});
+
+	it("rejects an extension chat model on a classifier API without its own streamSimple", async () => {
+		const runtime = await createRuntime();
+		expect(() =>
+			runtime.registerProvider("ext-chat", {
+				baseUrl: "https://ext.test/v1",
+				apiKey: "ext-key",
+				api: "typesafe-system-one",
+				models: [
+					{
+						id: "jev",
+						name: "Jev",
+						reasoning: false,
+						input: ["text"],
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+						contextWindow: 1000,
+						maxTokens: 100,
+					},
+				],
+			}),
+		).toThrow('"typesafe-system-one" is a classifier API. Set "type": "classifier".');
+	});
+
 	it("gives classifier models only the System One fields of the provider compat", async () => {
 		const runtime = await createRuntime({
 			providers: {

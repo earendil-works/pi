@@ -8,6 +8,7 @@
 	"sideEffects": [
 		"./dist/compat.js",
 		"./dist/images.js",
+		"./dist/providers/classifiers/register-builtins.js",
 		"./dist/providers/images/register-builtins.js"
 	],
 	"exports": {

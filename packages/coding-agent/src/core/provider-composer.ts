@@ -366,13 +366,13 @@ function nonChatModelFromJson(
 			output: definition.output ?? ["image"],
 		} satisfies ImageModel<ImageApi>;
 	}
-	const compat = { ...systemOneCompat(providerConfig.compat), ...definition.compat };
+	const providerCompat = systemOneCompat(providerConfig.compat);
 	return {
 		...shared,
 		type: "classifier",
 		api: api as ClassifierApi,
 		contextWindow: definition.contextWindow,
-		...(Object.keys(compat).length > 0 && { compat }),
+		...((providerCompat || definition.compat) && { compat: { ...providerCompat, ...definition.compat } }),
 	} satisfies ClassifierModel<ClassifierApi>;
 }
 
@@ -389,10 +389,11 @@ function sharedDefinitionFields(providerId: string, definition: ModelsJsonModel,
 	};
 }
 
-/** The System One fields of a provider's compat: the only ones classifier models read. */
+/** The System One fields of a provider's compat, the only ones classifier models read; undefined without any. */
 function systemOneCompat(compat: ModelsJsonProvider["compat"]): ClassifierModel<ClassifierApi>["compat"] {
-	if (!compat) return undefined;
-	const { imageInput, sendImageOptInHeader } = compat as NonNullable<ClassifierModel<ClassifierApi>["compat"]>;
+	// ProviderCompat is the union of every API's compat; these two fields are System One's.
+	const { imageInput, sendImageOptInHeader } = (compat ?? {}) as NonNullable<ClassifierModel<ClassifierApi>["compat"]>;
+	if (imageInput === undefined && sendImageOptInHeader === undefined) return undefined;
 	return {
 		...(imageInput !== undefined && { imageInput }),
 		...(sendImageOptInHeader !== undefined && { sendImageOptInHeader }),
@@ -412,7 +413,7 @@ function checkApiType(
 ): void {
 	const implementsFor = (candidate: ModelType) =>
 		candidate === "chat"
-			? getApiProvider(api) !== undefined || extension?.api === api
+			? getApiProvider(api) !== undefined || (extension?.streamSimple !== undefined && extension.api === api)
 			: candidate === "image"
 				? getImagesApiProvider(api) !== undefined || extension?.images?.[api] !== undefined
 				: getClassifierApiProvider(api) !== undefined || extension?.classifiers?.[api] !== undefined;
@@ -422,7 +423,7 @@ function checkApiType(
 	);
 	if (!otherType) return;
 	throw new Error(
-		`Provider ${providerId}, model ${modelId}: "${api}" is a ${otherType} API. ${otherType === "chat" ? 'Remove "type" or set it to "chat"' : `Set "type": "${otherType}"`}.`,
+		`Provider ${providerId}, model ${modelId}: "${api}" is ${otherType === "image" ? "an image" : `a ${otherType}`} API. ${otherType === "chat" ? 'Remove "type" or set it to "chat"' : `Set "type": "${otherType}"`}.`,
 	);
 }
 
@@ -496,12 +497,13 @@ function applyModelsJson(
 		);
 	}
 
+	// Classifier APIs read their own compat fields, such as how a System One service takes images.
+	const classifierCompat = systemOneCompat(config.compat);
 	const models: AnyModel[] = baseModels.map((model) => {
 		const baseUrl = config.oauth === "radius" ? model.baseUrl : (config.baseUrl ?? model.baseUrl);
 		if (isModelType(model, "chat")) return { ...model, baseUrl, compat: mergeCompat(model.compat, config.compat) };
-		// Classifier APIs read their own compat fields, such as how a System One service takes images.
-		if (isModelType(model, "classifier") && config.compat) {
-			return { ...model, baseUrl, compat: { ...model.compat, ...systemOneCompat(config.compat) } };
+		if (isModelType(model, "classifier") && classifierCompat) {
+			return { ...model, baseUrl, compat: { ...model.compat, ...classifierCompat } };
 		}
 		return { ...model, baseUrl };
 	});
