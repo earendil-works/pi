@@ -57,30 +57,21 @@ final class HistoryUITests: XCTestCase {
 		XCTAssertFalse(menuItem("Back").isEnabled)
 		XCTAssertTrue(menuItem("Home").isEnabled)
 		closeHistoryMenu()
-		// The person menu's Your page: a step inside the page.
+		// The account's settings, opened over the page: a step inside the page (its own history entry).
 		zoomToDesktopWidth()
-		let person = window.webViews.firstMatch.descendants(matching: .any).matching(
-			NSPredicate(
-				format: "(title ==[c] %@ OR label ==[c] %@) AND elementType == %d", NSUserName(), NSUserName(),
-				XCUIElement.ElementType.popUpButton.rawValue)
+		let account = window.webViews.firstMatch.links.matching(
+			NSPredicate(format: "label ==[c] %@", "\(NSUserName()), your settings")
 		).firstMatch
-		XCTAssertTrue(person.waitForExistence(timeout: 30), "no person menu")
-		// The page's controls are clicked where they are drawn: XCUIAutomation finds a web view's popup not hittable.
-		person.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-		let yourPage = window.webViews.firstMatch.menuItems.matching(
-			NSPredicate(format: "label == %@ OR title == %@", "Your page", "Your page")
-		).firstMatch
-		XCTAssertTrue(yourPage.waitForExistence(timeout: 10), "no Your page")
-		// Chosen by keyboard: the popup's items move as it opens, and a click at a frame read meanwhile misses.
-		app.typeKey(.downArrow, modifierFlags: [])
-		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(account.waitForExistence(timeout: 30), "no account in the top bar")
+		// The page's controls are clicked where they are drawn.
+		account.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
 		wait(until: "Back enabled") { self.back.isEnabled }
 		XCTAssertFalse(forward.isEnabled)
 		// The bar's buttons.
 		back.click()
 		wait(until: "back on the first page") { !self.back.isEnabled && self.forward.isEnabled }
 		forward.click()
-		wait(until: "forward on Your page") { self.back.isEnabled && !self.forward.isEnabled }
+		wait(until: "forward on the settings") { self.back.isEnabled && !self.forward.isEnabled }
 		// The History menu's keys.
 		app.typeKey("[", modifierFlags: .command)
 		wait(until: "back by ⌘[") { !self.back.isEnabled && self.forward.isEnabled }
@@ -89,15 +80,17 @@ final class HistoryUITests: XCTestCase {
 		closeHistoryMenu()
 		app.typeKey("]", modifierFlags: .command)
 		wait(until: "forward by ⌘]") { self.back.isEnabled && !self.forward.isEnabled }
-		// Home from Your page: the Pi's home in a new entry, Your page behind it.
-		app.typeKey("h", modifierFlags: [.command, .shift])
-		// The page names its home in its title bar (Your page names none).
-		let home = window.webViews.firstMatch.descendants(matching: .any).matching(
-			NSPredicate(format: "label == %@ OR title == %@ OR value == %@", "Home", "Home", "Home")
+		// Home from the settings: the Pi's home in a new entry, the settings behind it. A page step drops the settings
+		// over the page.
+		let settings = window.webViews.firstMatch.descendants(matching: .any).matching(
+			NSPredicate(format: "label == %@ OR title == %@", "Your settings", "Your settings")
 		).firstMatch
-		XCTAssertTrue(home.waitForExistence(timeout: 10), "the page shows its home")
+		XCTAssertTrue(settings.exists, "the settings are open")
+		app.typeKey("h", modifierFlags: [.command, .shift])
+		wait(until: "the settings closed") { !settings.exists }
 		app.typeKey("[", modifierFlags: .command)
-		wait(until: "back on Your page, home ahead") { self.back.isEnabled && self.forward.isEnabled }
+		wait(until: "back on the settings, home ahead") { self.back.isEnabled && self.forward.isEnabled }
+		XCTAssertTrue(settings.waitForExistence(timeout: 10), "the settings again")
 	}
 
 	/// The History menu's item `title`, the menu left open.
@@ -115,7 +108,7 @@ final class HistoryUITests: XCTestCase {
 		wait(until: "the History menu closed") { !self.historyMenu.menuItems["Back"].isHittable }
 	}
 
-	/// Zooms a window narrower than p4's desktop layout (48rem), whose person menu is in the top bar.
+	/// Zooms a window narrower than p4's desktop layout (48rem), whose account is in the top bar.
 	private func zoomToDesktopWidth() {
 		guard window.frame.width < 800 else { return }
 		app.menuBars.menuBarItems["Window"].menuItems["Zoom"].click()

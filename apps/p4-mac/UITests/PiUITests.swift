@@ -65,11 +65,11 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
 	}
 
-	/// The person menu in the page's top bar: the owner, named after this Mac's user.
+	/// The account in the page's top bar: a link named after the owner, this Mac's user, that opens their settings.
 	///
 	/// p4 lays out its desktop top bar from 48rem on: a narrower window (macOS may tile it at half the screen) is
-	/// zoomed first (Astra, review round 37: the phone bar has an Account button instead).
-	private func personMenu() -> XCUIElement {
+	/// zoomed first (Astra, review round 37: the phone bar has the person's icon instead).
+	private func account() -> XCUIElement {
 		if window.frame.width < 800 {
 			app.menuBars.menuBarItems["Window"].menuItems["Zoom"].click()
 			let deadline = Date().addingTimeInterval(5)
@@ -78,13 +78,11 @@ final class PiUITests: XCTestCase {
 			}
 			XCTAssertGreaterThanOrEqual(window.frame.width, 800, "the window zoomed")
 		}
-		let menu = page.descendants(matching: .any).matching(
-			NSPredicate(
-				format: "(title ==[c] %@ OR label ==[c] %@) AND elementType == %d", NSUserName(), NSUserName(),
-				XCUIElement.ElementType.popUpButton.rawValue)
-		).firstMatch
-		XCTAssertTrue(menu.waitForExistence(timeout: 30), "no person menu")
-		return menu
+		// Its name is the person's, then what it opens (p4's chrome, `account.tsx`).
+		let account = page.links.matching(NSPredicate(format: "label ==[c] %@", "\(NSUserName()), your settings"))
+			.firstMatch
+		XCTAssertTrue(account.waitForExistence(timeout: 30), "no account in the top bar")
+		return account
 	}
 
 	/// p4's page in `window`, uncovered: the web view is out of the accessibility tree while covered, and its label is
@@ -99,13 +97,13 @@ final class PiUITests: XCTestCase {
 		origin.withOffset(CGVector(dx: element.frame.midX - window.frame.minX, dy: y)).click()
 	}
 
-	/// Whether the person menu's popup opened: it says who is signed in.
+	/// Whether the account's settings opened over the page: their navigation, named "Your settings".
 	///
-	/// Closes it again.
-	private func personMenuOpened() -> Bool {
-		let popup = page.descendants(matching: .any).matching(
-			NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Signed in as", "Signed in as"))
-		let opened = popup.firstMatch.waitForExistence(timeout: 5)
+	/// Closes them again.
+	private func settingsOpened() -> Bool {
+		let settings = page.descendants(matching: .any).matching(
+			NSPredicate(format: "label == %@ OR title == %@", "Your settings", "Your settings"))
+		let opened = settings.firstMatch.waitForExistence(timeout: 5)
 		app.typeKey(.escape, modifierFlags: [])
 		return opened
 	}
@@ -134,19 +132,19 @@ final class PiUITests: XCTestCase {
 
 	func testClicksOnThePagesTopRowReachThePageWindowed() throws {
 		pageShown()
-		let menu = personMenu()
+		let menu = account()
 		// 4 points into the page's control, inside the bar's row: the page gets the click.
 		let y = menu.frame.minY - window.frame.minY + 4
 		XCTAssertLessThan(y, barHeight)
 		click(menu, atWindowY: y)
-		XCTAssertTrue(personMenuOpened())
+		XCTAssertTrue(settingsOpened())
 	}
 
 	func testTheEmptyPartOfTheTopBarDragsTheWindowAndThePagesControlsThereDoNot() throws {
 		pageShown()
-		// The top bar is complete once its person menu is there (it comes last); the page answers about the pointer
+		// The top bar is complete once its account is there (it comes last); the page answers about the pointer
 		// from then.
-		let menu = personMenu()
+		let menu = account()
 		// In the middle of the screen (the window's frame is kept between runs): no screen edge holds the drag back.
 		app.menuBars.menuBarItems["Window"].click()
 		app.menuBars.menuItems["Center"].click()
@@ -294,7 +292,7 @@ final class PiUITests: XCTestCase {
 			XCTAssertGreaterThan(
 				menu.frame.maxY - window.frame.minY, barTop + barHeight / 2, "the page's control is in the bar's row")
 			click(menu, atWindowY: barTop + barHeight / 2)
-			XCTAssertTrue(personMenuOpened(), "a click in the bar's row reaches the page")
+			XCTAssertTrue(settingsOpened(), "a click in the bar's row reaches the page")
 		}
 	}
 
@@ -311,7 +309,7 @@ final class PiUITests: XCTestCase {
 			XCTAssertGreaterThanOrEqual(
 				menu.frame.minY - window.frame.minY, barTop + barHeight, "the page's top bar is below the bar")
 			click(menu, atWindowY: menu.frame.midY - window.frame.minY)
-			XCTAssertTrue(personMenuOpened(), "a click below the opaque bar reaches the page")
+			XCTAssertTrue(settingsOpened(), "a click below the opaque bar reaches the page")
 		}
 	}
 
@@ -322,7 +320,7 @@ final class PiUITests: XCTestCase {
 		2 * (window.buttons[XCUIIdentifierCloseWindow].frame.midY - window.frame.minY)
 	}
 
-	/// Puts the window in full screen, runs `away` with the page's person menu and the bar's height (measured before)
+	/// Puts the window in full screen, runs `away` with the page's account and the bar's height (measured before)
 	/// with the menu bar away (the bar's window buttons hidden) and checks a click on the menu, then shows the menu bar
 	/// (`showBar`) and runs `revealed` with the menu, the bar's top in the window (where the menu bar's own frame ends,
 	/// 0 when the menu bar is above the window) and the bar's height; leaves full screen.
@@ -338,13 +336,13 @@ final class PiUITests: XCTestCase {
 		// The pointer in the middle: the menu bar away, the window buttons hidden.
 		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
 		wait(until: "the menu bar away") { !appMenu.isHittable }
-		let menu = personMenu()
+		let menu = account()
 		away(menu, bar)
 		click(menu, atWindowY: menu.frame.midY - window.frame.minY)
-		XCTAssertTrue(personMenuOpened(), "a click on the page's top bar reaches the page with the menu bar away")
+		XCTAssertTrue(settingsOpened(), "a click on the page's top bar reaches the page with the menu bar away")
 		showBar(appMenu)
 		addScreenshot("full-screen-bar-shown")
-		revealed(personMenu(), app.menuBars.firstMatch.frame.maxY - window.frame.minY, bar)
+		revealed(account(), app.menuBars.firstMatch.frame.maxY - window.frame.minY, bar)
 		// `revealed` may have moved the pointer away (a click below the bar): the menu bar is hidden again.
 		showBar(appMenu)
 		app.menuBars.menuItems["Exit Full Screen"].click()
