@@ -5287,7 +5287,8 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   object, so two frames making it at once each overwrite the other's entry. The agents' `state` and `change-state`
   tools read and change it; the instructions teach this.
 - **Presence (`pi.presence`):** who has the widget open now, for its readers (`present`: the listed frames, each with
-  the live value it set last) and in its frames: `pi.presence.watch((people) => …)` (each `{ frame, name, person, me,
+  the live value it set last) and in its frames: `pi.presence.watch((people) => …)` (called once the view posted who is
+  there, then at each change; each `{ frame, name, person, me,
   since, visible, value }`, `me` this frame, `visible` whether it is in front: a kept pane behind another is open but
   away) and `pi.presence.set(value)` (JSON, at most 4 KB, sent at most every 100 ms, the
   latest winning; `null` clears it). The frame hub keeps the values in memory beside what frames said of themselves,

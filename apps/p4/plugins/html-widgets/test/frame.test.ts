@@ -6,7 +6,7 @@
 // framed only by the Pi's page, and by the Radius shell around it when a relay names one), once per address, 403 for a
 // person without Read and 400 for a malformed address. The bridge says when it listens, runs the code its parent
 // sends (from its parent only) and posts the answer as JSON; `pi.send` posts a value and settles as its parent says;
-// `pi.presence` hands its watchers who has the widget open and sends this frame's value at most every 100 ms, the latest
+// `pi.presence` hands its watchers who has the widget open (once its parent posted it) and sends this frame's value at most every 100 ms, the latest
 // winning, refusing one past 4 KiB of JSON; `pi.state` queues what the widget asks until its module comes, then hands
 // it over.
 
@@ -210,7 +210,8 @@ describe("pi.presence", () => {
 		assert.equal(presenceSent(bridge).length, 1, "exactly 4096 characters: sent");
 	});
 
-	it("hands its watchers who has the widget open, at once and at each change from its parent; `me` is this frame", () => {
+	// Astra, review round 3: `watch` called its watcher at once with nobody before the view posted anyone.
+	it("hands its watchers who has the widget open once its parent posted them, then at each change; `me` is this frame", () => {
 		const bridge = bridgeIn();
 		const people = [
 			{ frame: "f1", name: "Ann", person: "ann", me: true, since: 1, visible: true, value: null },
@@ -223,7 +224,13 @@ describe("pi.presence", () => {
 		bridge.post({ channel: "pi.html-widgets", kind: "presence", people });
 		// Another window's list changes nothing.
 		bridge.post({ channel: "pi.html-widgets", kind: "presence", people: [] }, {});
-		assert.deepEqual(JSON.parse(runInContext("JSON.stringify(seen)", bridge.widget)), [[], ["f1", "f2"]]);
+		assert.deepEqual(JSON.parse(runInContext("JSON.stringify(seen)", bridge.widget)), [["f1", "f2"]]);
+		runInContext("pi.presence.watch((people) => seen.push(people.length))", bridge.widget);
+		assert.deepEqual(
+			JSON.parse(runInContext("JSON.stringify(seen)", bridge.widget)),
+			[["f1", "f2"], 2],
+			"at once now",
+		);
 		assert.equal(runInContext("pi.presence.me.name", bridge.widget), "Ann");
 		assert.equal(runInContext("pi.presence.people.length", bridge.widget), 2);
 	});
