@@ -13,10 +13,17 @@ import { reportError } from "@earendil-works/p4/v1";
 import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { bridgeMessage, withinSend } from "./bridge-message.ts";
-import { ERRORS_MAX, type ErrorReport, type WidgetId, type WidgetKind, type WidgetState } from "./contract.ts";
+import {
+	ERRORS_MAX,
+	type ErrorReport,
+	type PresentRow,
+	type WidgetId,
+	type WidgetKind,
+	type WidgetState,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useOpenFrame } from "./open-frame.ts";
-import { BRIDGE_CHANNEL, type ViewMessage } from "./own.ts";
+import { BRIDGE_CHANNEL, type PresentPerson, type ViewMessage } from "./own.ts";
 import { STATE_SCRIPT } from "./state-bridge.generated.ts";
 import styles from "./widgets.module.css";
 
@@ -26,6 +33,7 @@ export type FramedWidgetProps = {
 	readonly widget: WidgetId;
 	readonly read: Access<typeof WidgetKind.contract, "read">;
 	readonly state: WidgetState;
+	readonly present: readonly PresentRow[];
 	readonly version: number;
 	readonly className?: string;
 };
@@ -51,7 +59,7 @@ type Loaded = {
  * Version `version` of a widget in its sandboxed frame: nothing while its address is asked, its words where the address
  * was refused (never another version's frame under this version's label).
  */
-export function FramedWidget({ workspace, widget, read, state, version, className }: FramedWidgetProps) {
+export function FramedWidget({ workspace, widget, read, state, present, version, className }: FramedWidgetProps) {
 	const { t } = useMessages(messages);
 	const frame = useRef<HTMLIFrameElement>(null);
 	const [loaded, setLoaded] = useState<Loaded>();
@@ -79,7 +87,7 @@ export function FramedWidget({ workspace, widget, read, state, version, classNam
 	const url = answer?.kind === "url" ? answer.url : undefined;
 	// Whether the bridge of the frame loaded now listens: asks wait for it.
 	const [listening, setListening] = useState<string>();
-	const answered = useOpenFrame({
+	const opened = useOpenFrame({
 		workspace,
 		widget,
 		version,
@@ -87,6 +95,7 @@ export function FramedWidget({ workspace, widget, read, state, version, classNam
 		element: frame,
 		listening: url !== undefined && listening === url,
 	});
+	const { answered } = opened;
 	// A send goes to the widget; the bridge that sent it hears whether it was delivered, and no other: a frame loaded
 	// since (another version, a reload) gets no reply to a send it never made.
 	const deliver = useEffectEvent((id: string, json: string, from: MessageEventSource) => {
@@ -118,6 +127,24 @@ export function FramedWidget({ workspace, widget, read, state, version, classNam
 		const message: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "state", ...state };
 		frame.current?.contentWindow?.postMessage(message, "*");
 	}, [ready, state]);
+	// Who has it open, this frame marked, into the frame whose bridge listens: once it does, and at every change.
+	const own = opened.frame;
+	useEffect(() => {
+		if (!ready) return;
+		const people = present.map(
+			({ frame: id, by, name, since, value }): PresentPerson => ({
+				frame: id,
+				name,
+				person: by.kind === "person" ? by.person : undefined,
+				me: id === own,
+				since,
+				value,
+			}),
+		);
+		const message: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "presence", people };
+		frame.current?.contentWindow?.postMessage(message, "*");
+	}, [ready, present, own]);
+	const presentValue = useEffectEvent((json: string) => opened.present(json));
 	// A change of the frame's goes to the widget; the bridge that made it hears the revision that holds it, or why not.
 	const change = useEffectEvent((id: string, ops: readonly unknown[], from: MessageEventSource) => {
 		const reply = (message: ViewMessage) => {
@@ -163,6 +190,9 @@ export function FramedWidget({ workspace, widget, read, state, version, classNam
 					return;
 				case "change":
 					change(message.id, message.ops, event.source);
+					return;
+				case "presence-set":
+					presentValue(message.json);
 					return;
 				case "error":
 					if (sent.has(message.report.text) || sent.size >= ERRORS_MAX) return;

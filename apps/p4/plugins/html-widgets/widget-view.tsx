@@ -15,8 +15,8 @@ import { FramedWidget } from "./widget-frame.tsx";
 import type { ShownVersion } from "./widget-route.ts";
 import styles from "./widgets.module.css";
 
-/** What the view reads: the newest version, its errors and the widget's state, in the hold's first answer. */
-export const WIDGET_READ = ["newest", "errors", "widgetState"] as const;
+/** What the view reads: the newest version, its errors, the widget's state and who has it open, in the hold's first answer. */
+export const WIDGET_READ = ["newest", "errors", "widgetState", "present"] as const;
 
 /** The widget view (`WidgetView`). */
 export function WidgetScreen({
@@ -26,7 +26,7 @@ export function WidgetScreen({
 	route,
 }: ThingViewProps<typeof WidgetKind, typeof WIDGET_READ, ShownVersion>) {
 	const { t } = useMessages(messages);
-	const { newest, errors: reported, widgetState: state } = held.data;
+	const { newest, errors: reported, widgetState: state, present } = held.data;
 	const read = held.can.read;
 	// A version past the newest (an address from elsewhere, a widget written again) shows the newest.
 	const shown = route.value === "newest" || route.value >= newest.version ? newest.version : route.value;
@@ -72,6 +72,7 @@ export function WidgetScreen({
 			{read === undefined ? null : (
 				<FramedWidget
 					className={styles.fill}
+					present={present}
 					read={read}
 					state={state}
 					version={shown}

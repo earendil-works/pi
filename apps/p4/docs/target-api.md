@@ -183,7 +183,7 @@ The contracts' names (each described in its section):
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry`, `UPLOADS_FOLDER` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilePlace`, `FilePreview`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
 | harness | `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `ServerInput`, `SessionInputs`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
 | home | `HomeApp`, `messages` |  |  |  |
-| html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetVersion`, `WidgetView` |  |  |  |
+| html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetVersion`, `WidgetView` |  |  |  |
 | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
 | login-import | `messages` |  |  | `ImportLogins` |
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
@@ -5110,7 +5110,7 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
 
 | Tick (`atLeast`) | Gives |
 |---|---|
-| Read (Viewer) | `newest`, `errors`, `frame` (a one-time address of a version, a person's sign-in only), `report` (what an open frame hit), `send`, `widgetState`, `changeState` |
+| Read (Viewer) | `newest`, `errors`, `frame` (a one-time address of a version, a person's sign-in only), `report` (what an open frame hit), `send`, `widgetState`, `changeState`, `present` |
 | Source (agents, Viewer) | `readVersion`: the HTML as text |
 | Write (Participant) | Read, `writeVersion`, `edit`, `frames`, `run` |
 
@@ -5134,6 +5134,12 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   script from the Pi's route another site's request, which Chord serves no bytes), and the inline bridge queues what
   the widget asks of `pi.state` until then. Two people changing one key: the last change wins; collections are objects
   keyed by id, not arrays changed by index. The agents' `state` and `change-state` tools read and change it.
+- **Presence (`pi.presence`):** who has the widget open now, for its readers (`present`: the listed frames, each with
+  the live value it set last) and in its frames: `pi.presence.watch((people) => …)` (each `{ frame, name, person, me,
+  since, value }`, `me` this frame) and `pi.presence.set(value)` (JSON, at most 4 KB, sent at most every 100 ms, the
+  latest winning; `null` clears it). The frame hub keeps the values in memory beside what frames said of themselves,
+  one object per widget; they go with the frame (closed, or its hold ended) and are never saved. A frame sets its
+  value through its `WidgetFrame` hold (`present`, only once its first report claimed the frame).
 - **Open frames:** each frame the view loads holds a `WidgetFrame { workspace, widget, version, frame }` (a new `frame`
   id per address loaded) while it shows, admitted for a person who may read the widget. It reports its size and
   whether it is in front (its tab and its pane: a kept pane hidden behind another is not), and says `closed` as it

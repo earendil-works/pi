@@ -1,6 +1,6 @@
 // The HTML widgets plugin's own names, which its facets share: not its public API, so no other plugin imports them.
 
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { JsonValue, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ErrorReport, FrameAnswer, FrameSeen, WidgetId, WidgetState } from "./contract.ts";
 import { htmlWidgetsPlugin } from "./plugin.ts";
 
@@ -28,23 +28,36 @@ export const BRIDGE_CHANNEL = "pi.html-widgets";
  * What a framed widget posts (`frame.ts`'s script): an error it hit (`source`: its console's errors, an uncaught error
  * or rejection, a CSP violation), that it listens (`ready`), its answer to code it ran (what it returned as JSON text,
  * or what it threw), a value it sends to the agent, or a change of its state (Chord Delta's ops, checked by the
- * store). Untrusted: the view checks each field.
+ * store), or its live value for the others (`pi.presence.set`, JSON text). Untrusted: the view checks each field.
  */
 export type BridgeMessage =
 	| { readonly kind: "error"; readonly report: ErrorReport }
 	| { readonly kind: "ready" }
 	| { readonly kind: "answer"; readonly answer: FrameAnswer }
 	| { readonly kind: "send"; readonly id: string; readonly json: string }
-	| { readonly kind: "change"; readonly id: string; readonly ops: readonly unknown[] };
+	| { readonly kind: "change"; readonly id: string; readonly ops: readonly unknown[] }
+	| { readonly kind: "presence-set"; readonly json: string };
+
+/** One open frame as a framed widget sees it (`pi.presence`): who, whether it is this frame, its live value. */
+export type PresentPerson = {
+	readonly frame: string;
+	readonly name: string;
+	readonly person: string | undefined;
+	readonly me: boolean;
+	readonly since: number;
+	readonly value: JsonValue;
+};
 
 /**
  * What the view posts to its framed widget: code to run, whether one of its sends was delivered, `pi.state`'s module
- * (once the bridge listens, before the state), the widget's state (each time it changes, and once the bridge listens), and whether one of its changes was applied (the revision that
+ * (once the bridge listens, before the state), the widget's state (each time it changes, and once the bridge listens),
+ * who has it open with their live values (likewise), and whether one of its changes was applied (the revision that
  * holds it) or refused.
  */
 export type ViewMessage =
 	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "run"; readonly id: string; readonly code: string }
 	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "state-module"; readonly code: string }
+	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "presence"; readonly people: readonly PresentPerson[] }
 	| ({ readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "state" } & WidgetState)
 	| {
 			readonly channel: typeof BRIDGE_CHANNEL;

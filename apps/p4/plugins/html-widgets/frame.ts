@@ -7,8 +7,11 @@
 // frame once the bridge listens (a script from the Pi's route would be another site's request from the frame's opaque
 // origin, and Chord serves no bytes to one). Until it runs, `pi.state` queues what the widget asks of it.
 
-import { ERROR_MAX, SEND_MAX } from "./contract.ts";
+import { ERROR_MAX, PRESENCE_MAX, SEND_MAX } from "./contract.ts";
 import { BRIDGE_CHANNEL, STATE_GLOBAL } from "./own.ts";
+
+/** How often a frame sends its live value at most (`pi.presence.set`): ten times a second, enough for a cursor. */
+const PRESENCE_MS = 100;
 
 /**
  * The bridge, run before the widget's own scripts: errors go to the parent (`own.ts`, `BridgeMessage`), each text cut to
@@ -16,7 +19,9 @@ import { BRIDGE_CHANNEL, STATE_GLOBAL } from "./own.ts";
  * posts its answer as JSON text; `pi.send(value)` posts `value` as JSON text (a value past `SEND_MAX` is refused at
  * once) and settles when the parent says it was delivered. `pi.state` is `state-bridge.ts`'s, once the parent posted
  * its module's code (run here: it leaves its factory on the global, given this channel); until then it queues watches,
- * reads and changes, and hands them over then. The widget's own address (its one-time token in it, new at
+ * reads and changes, and hands them over then. `pi.presence` lists who has the widget open (`people`, each with
+ * `me` for this frame and the live value they set last) and sets this frame's value (`set`: sent at most every
+ * `PRESENCE_MS`, the latest winning; `null` clears it; never saved). The widget's own address (its one-time token in it, new at
  * every open) reads as `widget` in an error's text, so one error is one text however often the widget is opened (the
  * store keeps each text once).
  */
@@ -71,11 +76,39 @@ const BRIDGE_SCRIPT = `(() => {
 		for (const { change, resolve, reject } of early.changes) stateImpl.change(change).then(resolve, reject);
 		early.watches = []; early.gets = []; early.changes = [];
 	};
+	let people = [];
+	const presenceWatchers = new Set();
+	let presenceJson, presenceSent = 0, presenceTimer;
+	const presenceFlush = () => {
+		presenceTimer = undefined;
+		presenceSent = Date.now();
+		post({ kind: "presence-set", json: presenceJson });
+	};
+	const presence = Object.freeze({
+		get people() { return people; },
+		get me() { return people.find((one) => one.me); },
+		watch: (watcher) => {
+			presenceWatchers.add(watcher);
+			try { watcher(people); } catch (error) { console.error(error); }
+			return () => { presenceWatchers.delete(watcher); };
+		},
+		set: (value) => {
+			const json = JSON.stringify(value === undefined ? null : value);
+			if (json.length > ${PRESENCE_MAX}) throw new Error("pi.presence.set: the value is " + json.length + " characters of JSON; at most ${PRESENCE_MAX}");
+			presenceJson = json;
+			if (presenceTimer !== undefined) return;
+			presenceTimer = setTimeout(presenceFlush, Math.max(0, presenceSent + ${PRESENCE_MS} - Date.now()));
+		},
+	});
 	addEventListener("message", (event) => {
 		if (event.source !== parent) return;
 		const message = event.data;
 		if (!message || message.channel !== channel) return;
 		if (message.kind === "state-module" && typeof message.code === "string") startState(message.code);
+		if (message.kind === "presence" && Array.isArray(message.people)) {
+			people = Object.freeze(message.people);
+			for (const watcher of [...presenceWatchers]) { try { watcher(people); } catch (error) { console.error(error); } }
+		}
 		if (message.kind === "state" || message.kind === "changed") for (const heard of stateHeard) heard(message);
 		if (message.kind === "run" && typeof message.id === "string" && typeof message.code === "string") run(message.id, message.code);
 		if (message.kind === "sent" && sending.has(message.id)) {
@@ -94,7 +127,7 @@ const BRIDGE_SCRIPT = `(() => {
 		sending.set(id, { resolve, reject });
 		post({ kind: "send", id, json });
 	});
-	Object.defineProperty(globalThis, "pi", { value: Object.freeze({ send, state }), enumerable: false });
+	Object.defineProperty(globalThis, "pi", { value: Object.freeze({ send, state, presence }), enumerable: false });
 	post({ kind: "ready" });
 })();`;
 

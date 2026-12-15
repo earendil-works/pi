@@ -109,7 +109,22 @@ const INSTRUCTIONS = [
 		"once, kept on top of others' changes until the server applied it, rejected and taken back when refused). " +
 		"`pi.state.value` is the state as shown, `await pi.state.get()` once loaded. Keep collections as objects keyed by " +
 		"id, not arrays changed by index: two people's changes to different keys never collide.",
-	"Pick a widget for a small tool, a form, a checklist or a chart people use together, saved in its state. A plugin is " +
+	"It starts as `{}`: read with defaults (`const { done = {} } = state`). It is everyone's: keep what one person " +
+		"looks at (a tab, a filter, a scroll position) in plain variables, not in it. It outlives versions: a new " +
+		"version reads what older ones wrote. A checklist, whole:\n" +
+		"```js\n" +
+		"pi.state.watch(({ done = {} }) => { for (const box of boxes) box.checked = done[box.dataset.id] === true; });\n" +
+		"for (const box of boxes) box.onchange = () => pi.state.change((d) => {\n" +
+		"  d.done ??= {}; if (box.checked) d.done[box.dataset.id] = true; else delete d.done[box.dataset.id];\n" +
+		"});\n" +
+		"```",
+	"Who has it open now (`pi.presence`): `pi.presence.watch((people) => …)` gets everyone with it open (each " +
+		"`{ frame, name, person, me, since, value }`: `me` marks this frame, `value` what they set last) at once and at " +
+		"every change; `pi.presence.set(value)` shows the others this frame's live value (a cursor, what is being " +
+		"dragged or drawn, a 'ready' flag; JSON, at most 4 KB; sent at most 10 times a second, the latest winning; " +
+		"never saved, gone when the frame closes; `null` clears it). Live, passing things go in presence; what must " +
+		"last (moves, scores, a drawing) goes in the state.",
+	"Pick a widget for a small tool, a form, a checklist, a game or a chart people use together, saved in its state. A plugin is " +
 		"for live Pi data, files or machines while open, or what needs more than one JSON object.",
 	`Make one with make, then show it to the people viewing the session beside the transcript with ${OPEN}.`,
 	"Change it with edit (exact replacements in the newest version, each old text occurring exactly once), or write when " +
@@ -138,7 +153,9 @@ function make(here: SessionObjects["here"]) {
 		name: "make",
 		description:
 			`Makes a widget in your session, or in a place (${WORKSPACE_FROM}), its first version \`html\` (a whole ` +
-			`document). Answers \`{ widget, version }\`. ${MAKER_NOTE}`,
+			"document). Read this namespace's instructions first (`describeNamespace`): how its script keeps saved, " +
+			"shared state (`pi.state`), sees who has it open (`pi.presence`) and sends you values (`pi.send`). " +
+			`Answers \`{ widget, version }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), html: WidgetHtml }),
 		structuredOutputSchema: obj({ widget: WidgetId, version: WidgetVersion }),
 		execute: async ({ workspace, name, html }, _api, context) => {

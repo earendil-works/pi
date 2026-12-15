@@ -9,6 +9,10 @@
 // person whose hold made it (`Claim`), and every later report, answer, end and ask of that id is that hold's only. A
 // hold of the same id for another widget or person is refused, and gets no asks.
 //
+// A frame's live value for the others (`pi.presence.set`) is kept by widget and frame, beside what it said of itself,
+// and goes with it; each widget's values are their own object, so a change of one widget's leaves every other's as it
+// was (`WidgetKind.present` derives from them unchanged).
+//
 // `run` puts an ask on the frame's `asks`; the frame runs it and answers through `answer`, which settles the waiting
 // call. A frame that doesn't answer in time (a tab asleep), closes or loses its hold settles it as an error, and so does
 // a Stop of the call; an ending hub settles what still waits.
@@ -26,13 +30,17 @@ import {
 	type FacetHost,
 	forbidden,
 	int,
+	invalid,
+	type JsonValue,
 	map,
 	method,
 	obj,
 	opt,
 	type P4Principal,
 	type Presence,
+	type Schema,
 	str,
+	unknown,
 	uuidv7,
 } from "@earendil-works/p4/v1";
 import { callerKey, callerOfPrincipal, Gives } from "@earendil-works/p4/v1/server";
@@ -66,6 +74,10 @@ export const OpenFrames = htmlWidgetsPlugin.local("open-frames", {
 		asks: map(arr(FrameAsk)),
 		/** Each claimed frame's widget and person, by frame id. */
 		claims: map(obj({ widget: WidgetId, owner: str<CallerKey>() })),
+		/** Each widget's frames' live values (`pi.presence.set`), by widget id, then frame id. */
+		values: map(map(unknown() as Schema<JsonValue>)),
+		/** A frame's live value for the others; `null` clears it. Only its claiming hold's, once it reported. */
+		present: method(obj({ ...FrameCaller, value: unknown() as Schema<JsonValue> })),
 		/** A frame's size and whether it is in front; its first report claims its id. */
 		seen: method(obj({ ...FrameCaller, seen: FrameSeen })),
 		/** A frame closed: it is listed no more, and its asks are answered as errors. */
@@ -92,6 +104,9 @@ type ByWidget = Record<string, FrameRow[]>;
 /** The asks of each frame (`asks`'s value). */
 type AsksByFrame = Readonly<Record<string, readonly FrameAsk[]>>;
 
+/** Each widget's frames' live values (`values`' value): one object per widget, replaced when one of its own changes. */
+type ValuesByWidget = Readonly<Record<string, Readonly<Record<string, JsonValue>>>>;
+
 /** No ask: a frame's `asks` while none waits. */
 const NO_ASKS: FrameAsk[] = [];
 
@@ -105,6 +120,17 @@ export function serveOpenFrames(host: FacetHost<P4Principal>): void {
 		// A change of what frames said or who claimed them: `byWidget` and `claims` read the maps again.
 		const changed = self.writable(0);
 		const asks = self.writable<AsksByFrame>({});
+		const values = self.writable<ValuesByWidget>({});
+		/** Widget `widget`'s values with frame `frame`'s set to `value` (`null`: gone); the same object when unchanged. */
+		const setValue = (widget: WidgetId, frame: FrameId, value: JsonValue) => {
+			if (ended) return;
+			const own = Object.hasOwn(values.value, widget) ? values.value[widget]! : {};
+			if (value === null && !Object.hasOwn(own, frame)) return;
+			const { [frame]: _before, ...rest } = own;
+			const next = value === null ? rest : { ...rest, [frame]: value };
+			const { [widget]: _widget, ...others } = values.value;
+			values.set(Object.keys(next).length === 0 ? others : { ...others, [widget]: next });
+		};
 		const waiting = new Map<AskId, Waiting>();
 		const references = host.references(WidgetFrame);
 		// Set as the hub's attempt ends: its writables are sealed then, so settling publishes nothing more.
@@ -146,6 +172,7 @@ export function serveOpenFrames(host: FacetHost<P4Principal>): void {
 			for (const [frame, claim] of claims) {
 				if (held.some((one) => heldBy(one, claim))) continue;
 				settleFrame(frame, "html-widgets: the frame closed");
+				setValue(claim.widget, frame, null);
 				claims.delete(frame);
 				said.delete(frame);
 				closed.delete(frame);
@@ -169,6 +196,14 @@ export function serveOpenFrames(host: FacetHost<P4Principal>): void {
 			// Cast: the map's rows are read-only here; Chord's map takes them as they are.
 			asks: self.derive([asks], ([by]) => by as Record<string, FrameAsk[]>),
 			claims: self.derive([changed], () => Object.fromEntries(claims)),
+			// Cast: the values are read-only here; Chord's map takes them as they are.
+			values: self.derive([values], ([by]) => by as Record<string, Record<string, JsonValue>>),
+			present: async ({ value, ...caller }) => {
+				// A frame not claimed yet (no report) has nobody to show it to.
+				if (claimed(caller) === undefined || closed.has(caller.frame)) return null;
+				setValue(caller.widget, caller.frame, value);
+				return null;
+			},
 			seen: async ({ widget, frame, owner, seen }) => {
 				if (claimed({ widget, frame, owner }) === undefined) claims.set(frame, { widget, owner });
 				const before = said.get(frame);
@@ -181,6 +216,7 @@ export function serveOpenFrames(host: FacetHost<P4Principal>): void {
 				if (claimed(caller) === undefined) return null;
 				closed.add(caller.frame);
 				settleFrame(caller.frame, "html-widgets: the frame closed");
+				setValue(caller.widget, caller.frame, null);
 				touch();
 				return null;
 			},
@@ -239,10 +275,20 @@ export function serveOpenFrames(host: FacetHost<P4Principal>): void {
 				seen: (seen, ctx) => hub.seen({ ...caller, seen }, ctx),
 				answer: (answer, ctx) => hub.answer({ ...caller, answer }, ctx),
 				closed: (ctx) => hub.closed(caller, ctx),
+				present: ({ json }, ctx) => hub.present({ ...caller, value: presentValue(json) }, ctx),
 			};
 		},
 		{ admit: reader },
 	);
+}
+
+/** A frame's live value as its JSON text says: the page's text, a trust boundary. */
+function presentValue(json: string): JsonValue {
+	try {
+		return JSON.parse(json) as JsonValue;
+	} catch {
+		throw invalid("args", "html-widgets: a frame's live value is no JSON");
+	}
 }
 
 /** Frame `frame`'s asks in `by`: own keys only, as a frame id is the view's text. */

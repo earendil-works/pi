@@ -274,20 +274,41 @@ export type WidgetState = Static<typeof WidgetState>;
  */
 export const StateOps = arr(unknown(), { min: 1, max: STATE_OPS_MAX });
 
+/** The longest live value one open frame shows the others (`pi.presence.set`), as JSON text. */
+export const PRESENCE_MAX = 4 * 1024;
+
+/**
+ * One open frame of a widget as the people using it see it (`pi.presence`): its id, who has it open (a person's `name`
+ * as signed in), the version it shows, since when it is listed, and the live value it set last (`null`: none). Live
+ * only: nothing of it is saved.
+ */
+export const PresentRow = obj({
+	frame: FrameId,
+	by: Caller,
+	name: str(),
+	version: WidgetVersion,
+	since: EpochMs,
+	value: unknown() as Schema<JsonValue>,
+});
+
+/** One open frame of a widget as the people using it see it (see `PresentRow`). */
+export type PresentRow = Static<typeof PresentRow>;
+
 /** The widget kind's one view (`pi.html-widgets.widget`): the token other plugins name it by ("Opens with", `Recommended`). */
 export const WidgetView = htmlWidgetsPlugin.view("widget");
 
 /**
  * A widget: Read sees its newest version and its errors, frames any version (`frame`: a one-time address of the widget
  * route, sandboxed), reports what an open widget hit and sends a value to the agent of the session it lives in
- * (`send`), and reads and changes its state (`widgetState`, `changeState`: whoever opens a widget uses it); Source, agents' only, reads a version's HTML (`readVersion`); Write includes Read, writes the next version,
+ * (`send`), reads and changes its state (`widgetState`, `changeState`: whoever opens a widget uses it) and sees who
+ * else has it open with their live values (`present`); Source, agents' only, reads a version's HTML (`readVersion`); Write includes Read, writes the next version,
  * sees the open frames (`frames`) and runs code in one (`run`: whoever may write a widget runs code in every frame of
  * it anyway). People get a widget's HTML only as the sandboxed frame runs it: HTML the Pi's page put into itself would
  * run on the Pi's origin, with the person's sign-in, which is what the sandbox keeps a widget from.
  */
 export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
-	// 2: `widgetState` and `changeState`.
-	version: 2,
+	// 2: `widgetState` and `changeState`; 3: `present`.
+	version: 3,
 	make: { atLeast: editor },
 	state: {
 		/** The newest version (its number, when it was written); live for every reader, watched or not. */
@@ -298,6 +319,8 @@ export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
 		frames: arr(FrameRow),
 		/** The widget's state and its revision, live: `{}` at 0 until first changed (`state` is a reference's own). */
 		widgetState: WidgetState,
+		/** Who has the widget open now, each open frame with the live value it set last (`pi.presence`). */
+		present: arr(PresentRow),
 	},
 	methods: {
 		/** Version `version` whole (the newest when left out); refused for a version the widget doesn't have. */
@@ -335,7 +358,7 @@ export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
 		// what it hit (bounded per version by `ERRORS_MAX`), sends what it collects and changes its state.
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["newest", "errors", "frame", "report", "send", "widgetState", "changeState"],
+			gives: ["newest", "errors", "frame", "report", "send", "widgetState", "changeState", "present"],
 			atLeast: viewer,
 		},
 		// The HTML as text, for agents only (their read tool, a mention): a person's widget has it only through the frame.
@@ -361,14 +384,21 @@ export const WidgetId = str<WidgetId>();
  * One open frame of a widget, on the server: each frame its view loads holds one, with an id of its own, while it is
  * open, and that hold is what `frames` lists (Chord's presence: a closed tab or a dropped link takes it out, and the
  * frame says `closed` as it unmounts, before its hold's linger ends). It carries the code `run` asks it to run (`asks`)
- * and takes the frame's size (`seen`), its answers (`answer`) and its end (`closed`). Admitted for a person who may
- * read the widget.
+ * and takes the frame's size (`seen`), its answers (`answer`), its live value for the others (`present`) and its end
+ * (`closed`). Admitted for a person who may read the widget.
  */
 export const WidgetFrame = htmlWidgetsPlugin.remote("frame", {
-	version: 1,
+	// 2: `present`.
+	version: 2,
 	params: { workspace: WorkspaceId, widget: WidgetId, version: WidgetVersion, frame: FrameId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { asks: arr(FrameAsk) },
-	methods: { seen: method(FrameSeen), answer: method(FrameAnswer), closed: method() },
+	methods: {
+		seen: method(FrameSeen),
+		answer: method(FrameAnswer),
+		closed: method(),
+		/** The frame's live value for the others (`pi.presence.set`), as JSON text: `null` clears it. */
+		present: method(obj({ json: str({ min: 1, max: PRESENCE_MAX }) })),
+	},
 });

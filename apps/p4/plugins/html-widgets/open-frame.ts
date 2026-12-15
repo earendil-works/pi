@@ -25,8 +25,19 @@ export type OpenFrame = {
 	readonly listening: boolean;
 };
 
-/** Holds the frame loaded now (see the file's head); answers what passes an answer of its bridge on. */
-export function useOpenFrame(open: OpenFrame): (answer: FrameAnswer) => void {
+/**
+ * What the frame loaded now gives its view: its id (`undefined` while none is loaded), what passes an answer of its
+ * bridge on, and what passes its live value for the others on (`pi.presence.set`). Both one function for as long as the
+ * frame's link.
+ */
+export type OpenedFrame = {
+	readonly frame: FrameId | undefined;
+	readonly answered: (answer: FrameAnswer) => void;
+	readonly present: (json: string) => void;
+};
+
+/** Holds the frame loaded now (see the file's head). */
+export function useOpenFrame(open: OpenFrame): OpenedFrame {
 	const { workspace, widget, version, url, element, listening } = open;
 	// This load's own id: a new one for each address loaded.
 	const frame = useMemo(() => (url === undefined ? undefined : newFrameId()), [url]);
@@ -83,7 +94,7 @@ export function useOpenFrame(open: OpenFrame): (answer: FrameAnswer) => void {
 	}, [plain, element]);
 	// One function for as long as the frame's link: a call flips the action's `pending`, and an answer that changed with
 	// it would restart the bridge's listener in the view, dropping the errors it had queued.
-	return useCallback(
+	const answered = useCallback(
 		(answer: FrameAnswer) => {
 			if (plain === undefined) return;
 			void call((ctx) => plain.answer(answer, ctx)).then((done) => {
@@ -92,6 +103,14 @@ export function useOpenFrame(open: OpenFrame): (answer: FrameAnswer) => void {
 		},
 		[plain],
 	);
+	// A lost live value is no error: the next one replaces it.
+	const present = useCallback(
+		(json: string) => {
+			if (plain !== undefined) void call((ctx) => plain.present({ json }, ctx));
+		},
+		[plain],
+	);
+	return useMemo(() => ({ frame, answered, present }), [frame, answered, present]);
 }
 
 /**
