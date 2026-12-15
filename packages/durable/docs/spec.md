@@ -6408,7 +6408,8 @@ with its `RunEnd`, in the process whose Session published the ending commit:
   hook delays neither the next hook, nor a later end, nor the run, idle waits,
   or close. A throw or a rejection is reported as an `extension_error` with
   the extension and the conversation, and ignored; a rejection once its
-  context aborted (at close) is not reported. The hook gets a `RunEndApi`
+  context aborted (at close) is not reported, a synchronous throw always is.
+  The hook gets a `RunEndApi`
   of committed reads, and the Harness's context, whose signal aborts when
   close begins. It returns nothing and changes nothing: work that must be
   durable is a task, as `afterRun` asks for.
@@ -6440,7 +6441,9 @@ recorded none, takes it from its generation's checkpoint: in `finish`, the
 whole summary, which `finish` also records when it creates the tasks; in
 `drain`, only the answer, so the end reports reason `answer` with the answer
 as its last entry, also for a `terminate` round (the checkpoint keeps no
-more).
+more). A held outcome (section 5.5) keeps no checkpoint: such a run whose
+generation faults while work it owns is still live ends, in the scheduler's
+final commit, with neither, so `unanswered` with reason `faulted`.
 
 
 ## 9. Document observation and Chord

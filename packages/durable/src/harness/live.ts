@@ -310,9 +310,8 @@ export function cutOffCount(task: { readonly restarts?: number }): string {
 
 /**
  * How a run ends: with an answer (also a run that answered and is cut short while its after-answer tasks run, `cut`),
- * or without one, settling its inputs `unanswered` and recording why. A run held for its `afterRun` tasks reports the
- * summary it recorded (`LiveRun.afterRun.summary`) instead of the answer given here, which is then the fallback for a
- * run held by an earlier version without one: its generation checkpoint's.
+ * or without one, settling its inputs `unanswered` and recording why. A run that answered before its end commit, held
+ * or yielding, gets its answer from `answerOf()`.
  */
 export type RunSettlement =
 	| (Answered & { readonly status: "done"; readonly cut?: RunCut })
@@ -366,15 +365,14 @@ async function settleRun(
 	const inputs = [...run.inputs];
 	const first = run.first;
 	if (end.status === "done") {
-		const held = run.afterRun?.summary;
-		const { reason, answer, last } = held ?? end;
+		const { reason, answer, last } = end;
 		for (const id of inputs) tx.settleSubmission(id, { status: "done", answer });
 		return {
 			kind: "answered",
 			reason,
 			taskId,
-			// A run started before `first` was recorded has its answer as its first entry.
-			first: held?.first ?? first ?? answer,
+			// A run started before `first` was recorded has its answer as its first entry, as its summary does.
+			first: first ?? answer,
 			answer,
 			last,
 			...(end.cut === undefined ? {} : { cut: end.cut }),
@@ -542,8 +540,10 @@ export async function settleSchedulerOutcome(
 	const live = await tx.doc(LiveDoc, conversationId);
 	const run = live.run;
 	if (run?.taskId !== record.id) return;
-	// The run answered and waited for its `onYield` or `afterRun` tasks: it ends with its answer, without a failure.
-	const answered = heldAnswer(run, record);
+	// The run answered and waited for its `onYield` or `afterRun` tasks: it ends with its answer, without a failure. A
+	// held outcome (`completing`) keeps no checkpoint; the run's recorded summary comes first anyway.
+	const checkpoint = record.state.checkpoint as GenerationCheckpoint | undefined;
+	const answered = answerOf(run, checkpoint === undefined ? undefined : checkpointAnswer(checkpoint));
 	if (answered !== undefined) {
 		const cut = outcome.status === "orphaned" ? "orphaned" : cutOff ? "aborted" : "faulted";
 		return endRun(tx, live, conversationId, record.id, { status: "done", ...answered, cut });
@@ -567,13 +567,12 @@ export async function settleSchedulerOutcome(
 }
 
 /**
- * How a run that answered and waits for its after-answer tasks answered, by its generation's checkpoint (`finish`,
- * `drain`, `yield`): `endRun()` prefers a held run's recorded summary, so this is its fallback. `undefined` for a run
- * that has not answered. A scheduler outcome is written while the task waits or runs, after its owned work drained,
- * never held, so the record has its checkpoint.
+ * How a run that answered before its end, held for its `afterRun` tasks or yielding to its `onYield` tasks, answered:
+ * the one place that decides it. A held run's recorded summary (`LiveRun.afterRun.summary`), a yielding run's answer,
+ * else `fallback`, its generation checkpoint's (`checkpointAnswer()`), which a run held by an earlier version without a
+ * summary needs; `undefined` when there is none of them (a run that has not answered).
  */
-function heldAnswer(run: Draft<LiveRun>, record: TaskRecord<JsonValue, JsonValue, JsonValue>): Answered | undefined {
-	if (run.yield !== undefined) return plainAnswer(run.yield.answer);
-	if (run.afterRun === undefined) return undefined;
-	return checkpointAnswer(record.state.checkpoint as GenerationCheckpoint)!;
+export function answerOf<F extends Answered | undefined>(run: Draft<LiveRun> | undefined, fallback: F): Answered | F {
+	if (run?.yield !== undefined) return plainAnswer(run.yield.answer);
+	return run?.afterRun?.summary ?? fallback;
 }

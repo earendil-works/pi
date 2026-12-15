@@ -124,12 +124,19 @@ function deliver(host: RunEndsHost, notes: readonly RunEndNote[], context: Conte
 	}
 	for (const { note, extension, observe, handlers, api } of calls) {
 		const { conversationId, end } = note;
-		// Started now, in extension order; a throw and a rejection alike are reported, except the abort of the hook's own
-		// context at close, which is the hook doing as asked.
-		void (async () => observe.call(handlers, end, api, context))().catch((error: unknown) => {
-			if (context.abortSignal?.aborted !== true) {
-				host.report(error, { kind: "extension_error", extension, conversationId }, context);
-			}
+		const report = (error: unknown): void =>
+			host.report(error, { kind: "extension_error", extension, conversationId }, context);
+		// Started now, in extension order. A throw is reported at once, before anything can abort the context; a later
+		// rejection too, except once the hook's own context aborted at close, which is the hook doing as asked.
+		let pending: void | Promise<void>;
+		try {
+			pending = observe.call(handlers, end, api, context);
+		} catch (error) {
+			report(error);
+			continue;
+		}
+		void Promise.resolve(pending).catch((error: unknown) => {
+			if (context.abortSignal?.aborted !== true) report(error);
 		});
 	}
 }

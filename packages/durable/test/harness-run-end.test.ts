@@ -356,6 +356,129 @@ describe("onRunEnd: runs that answer", () => {
 		await harness.close(context);
 	});
 
+	it("reports an answered run whose generation faults while work it owns is still live as answered and cut", async () => {
+		for (const stage of ["none", "finish", "drain", "finish, held by an earlier version"] as const) {
+			const seen: Seen[] = [];
+			const setup = observed(seen);
+			const started = deferred();
+			// Owned by the generation, so its fault holds as `completing` until this is aborted.
+			const Child = defineTask<null, { phase: "run" }, null>({
+				name: "test.child",
+				version: 1,
+				initial: () => ({ phase: "run" }),
+				phases: {
+					run: async (_task, runtime) => {
+						started.resolve();
+						await aborted(runtime.signal);
+					},
+				},
+				abort: (_task, runtime, ctx) =>
+					runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }) as const, ctx),
+			});
+			// An after-run task that starts a child of the generation before it completes.
+			const Spawning = defineTask<null, { phase: "run" }, null>({
+				name: "test.spawning",
+				version: 1,
+				initial: () => ({ phase: "run" }),
+				phases: {
+					run: async (task, runtime, ctx) => {
+						await runtime.commit(async (tx) => {
+							await tx.createTask(Child, null, { ownership: { kind: "task", taskId: task.owner! } });
+						}, ctx);
+						await started.promise;
+						await runtime.commit(() => completed(null), ctx);
+					},
+				},
+				abort: (_task, runtime, ctx) =>
+					runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }) as const, ctx),
+			});
+			let harness!: Harness;
+			// The next read of `steeringMode`, as the final boundary of the run's end commit reads it, throws once.
+			let fail = false;
+			Object.defineProperty(setup.settings, "steeringMode", {
+				get: () => {
+					if (!fail) return "one-at-a-time";
+					fail = false;
+					throw new Error("settings failed");
+				},
+			});
+			setup.registry.install(
+				defineExtension({
+					name: "after-run",
+					tasks: [Child, Spawning],
+					hooks: [
+						hook(GenerationTask, {
+							afterRun: async (_run, api, ctx) => {
+								if (stage === "drain") return { tasks: [hookTask(Spawning, null)] };
+								if (stage !== "none") {
+									await harness.commit(async (tx) => {
+										await tx.createTask(Child, null, { ownership: { kind: "task", taskId: api.taskId } });
+										// An earlier version kept no summary in `pi.live.run.afterRun`.
+										if (stage === "finish, held by an earlier version") {
+											delete (await tx.doc(LiveDoc, api.conversationId)).run!.afterRun!.summary;
+										}
+									}, ctx);
+									await started.promise;
+								}
+								fail = true;
+								return undefined;
+							},
+						}),
+					],
+				}),
+			);
+			setup.faux.setResponses([fauxAssistantMessage("answer")]);
+			const opened = await openChat(new MemoryStorage(), setup);
+			harness = opened.harness;
+			if (stage === "drain") {
+				// The run's end commit, in `drain`, is the one that fails.
+				harness.observeCommits({
+					advance: (publication) => {
+						const draining = publication.changes.some(
+							(change) =>
+								change.type === "task" &&
+								change.value.kind === GenerationTask.definition.name &&
+								change.value.state.status === "running" &&
+								(change.value.state.checkpoint as { phase: string }).phase === "drain",
+						);
+						if (draining) fail = true;
+					},
+					end() {},
+				});
+			}
+			await (await opened.root.submit({ type: "input", content: "go" }, context)).wait(context);
+			await opened.root.waitForIdle(context);
+			const entries = await allEntries(opened.root);
+			const answer = newest(entries, "pi.assistant").id;
+			// A held outcome keeps no checkpoint: a run held without a summary has nothing to tell its answer by.
+			const expected =
+				stage === "finish, held by an earlier version"
+					? {
+							kind: "unanswered",
+							reason: "faulted",
+							detail: "settings failed",
+							taskId: expect.any(Number),
+							first: entries[0]!.id,
+							last: answer,
+						}
+					: {
+							kind: "answered",
+							reason: "answer",
+							taskId: expect.any(Number),
+							first: entries[0]!.id,
+							answer,
+							last: answer,
+							cut: "faulted",
+						};
+			expect(
+				seen.map(({ end }) => end),
+				stage,
+			).toEqual([expected]);
+			expect(setup.infos, stage).toMatchObject([{ kind: "task_faulted" }]);
+			await harness.close(context);
+		}
+	});
+
 	it("reports an answered run aborted while its after-answer tasks run as answered and cut", async () => {
 		for (const stage of ["finish", "drain", "yield"] as const) {
 			const seen: Seen[] = [];
@@ -750,6 +873,42 @@ describe("onRunEnd: hooks that throw, hang, or are not selected", () => {
 		await harness.close(context);
 		// Its context ends when the Harness closes.
 		expect(contexts[0]!.abortSignal?.aborted).toBe(true);
+	});
+
+	it("reports a synchronous throw though the Session fails right after the end's publication", async () => {
+		const setup = chatSetup();
+		const aborts: boolean[] = [];
+		setup.registry.install(
+			defineExtension({
+				name: "throwing",
+				hooks: [
+					hook(GenerationTask, {
+						onRunEnd: (_end, _api, ctx) => {
+							aborts.push(ctx.abortSignal!.aborted);
+							throw new Error("thrown");
+						},
+					}),
+				],
+			}),
+		);
+		setup.faux.setResponses([fauxAssistantMessage("hello")]);
+		// Storage stores the run's end, then rejects: the commit is published, and the Session fails.
+		const storage = new MemoryStorage();
+		const commit = storage.commit.bind(storage);
+		storage.commit = async (...args: Parameters<Storage["commit"]>) => {
+			const receipt = await commit(...args);
+			if (
+				args[0].some((batch) => batch.some((write) => write.type === "submission" && write.value.status === "done"))
+			)
+				throw new Error("storage failed");
+			return receipt;
+		};
+		const { harness, root } = await openChat(storage, setup);
+		await root.submit({ type: "input", content: "hi" }, context);
+		expect((await harness.closed).kind).toBe("failed");
+		await flush();
+		expect(aborts).toEqual([false]);
+		expect(setup.infos).toContainEqual({ kind: "extension_error", extension: "throwing", conversationId: root.id });
 	});
 
 	it("reports no rejection of a hook that honours its context's abort at close", async () => {
@@ -1240,15 +1399,16 @@ describe("onRunEnd: at the ending commit's publication", () => {
 		const setup = chatSetup();
 		setup.registry.install(recording(seen, []));
 		setup.faux.setResponses([fauxAssistantMessage("hello")]);
-		const opened = await gated(path, setup, seen);
+		const replaced: Seen[] = [];
+		// The publication counts the replacement's calls.
+		const opened = await gated(path, setup, replaced);
 		await opened.root.submit({ type: "input", content: "hi" }, context);
 		await opened.stored.promise;
-		const replaced: Seen[] = [];
 		setup.registry.install(recording(replaced, []));
 		opened.gate.resolve();
 		await opened.root.waitForIdle(context);
 		expect([seen.length, replaced.length]).toEqual([0, 1]);
-		expect(opened.order).toEqual(["published 0"]);
+		expect(opened.order).toEqual(["published 1"]);
 		await opened.harness.close(context);
 	});
 });

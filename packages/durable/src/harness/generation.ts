@@ -34,6 +34,7 @@ import { addTools, agentHooks, sectionExtension } from "./agent.ts";
 import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.ts";
 import { applyBoundary, type Boundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.ts";
 import {
+	answerOf,
 	cutOffCount,
 	cutOffTooOften,
 	endRun,
@@ -411,7 +412,7 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint, 
 		},
 		/**
 		 * The after-run tasks are terminal, whatever their outcomes: end the run. It reports the summary `pi.live` holds;
-		 * the checkpoint's answer is the fallback for a run held by an earlier version without one.
+		 * the checkpoint's answer is the fallback for a run held by an earlier version without one (`answerOf()`).
 		 */
 		drain: async (task, runtime, context) => {
 			const fallback = plainAnswer(task.state.checkpoint.answer);
@@ -481,8 +482,9 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint, 
 				await appendToolResult(tx, conversationId, call, result, { timestamp: runtime.now() });
 			}
 			// In `finish`, `drain`, and `yield` the run answered already: it ends with that answer, without a failure, its
-			// inputs `done` (settled with the answer in `yield`); a held run reports the summary `pi.live` holds.
-			const answered = checkpointAnswer(checkpoint);
+			// inputs `done` (settled with the answer in `yield`).
+			const run = live.run?.taskId === runtime.taskId ? live.run : undefined;
+			const answered = answerOf(run, checkpointAnswer(checkpoint));
 			await endRun(
 				tx,
 				live,
@@ -1059,7 +1061,7 @@ export function plainAnswer(answer: EntryId): Answered {
 /**
  * How the run answered, by a checkpoint of a generation that answered and waits for after-answer work (`finish`,
  * `drain`, `yield`); `undefined` at any other phase. `drain` and `yield` keep only the answer: a held run's summary is
- * in `pi.live` (`LiveRun.afterRun.summary`), which `endRun()` prefers, so this is its fallback.
+ * in `pi.live` (`LiveRun.afterRun.summary`), which `answerOf()` prefers, so this is its fallback.
  */
 export function checkpointAnswer(checkpoint: GenerationCheckpoint): Answered | undefined {
 	switch (checkpoint.phase) {
@@ -1143,11 +1145,12 @@ async function createHookTasks(tx: Tx, runtime: Runtime, prepared: readonly Prep
  * Commit B of a run that answered (spec §8.3): its after-run tasks are terminal, or there were none. Place what the
  * final boundary selects, end the run, and start the next one for selected user items.
  */
-async function endAnsweredRun(runtime: Runtime, answered: Answered, context: Context): Promise<void> {
+async function endAnsweredRun(runtime: Runtime, fallback: Answered, context: Context): Promise<void> {
 	const conversationId = runtime.conversationId;
 	await runtime.commit(async (tx): Promise<Next> => {
 		const boundary = await prepareBoundary(tx, conversationId, runtime.settings);
 		const live = await tx.doc(LiveDoc, conversationId);
+		const answered = answerOf(live.run, fallback);
 		const { users, first } = await applyBoundary(tx, boundary, "final", runtime.now());
 		await endRun(tx, live, conversationId, runtime.taskId, { status: "done", ...answered });
 		if (users.length > 0) await startRun(tx, conversationId, live, { inputs: users, first });
@@ -1163,13 +1166,14 @@ async function endAnsweredRun(runtime: Runtime, answered: Answered, context: Con
 async function endAnsweredCutOff(
 	runtime: Runtime,
 	task: { readonly restarts?: number; readonly state: { readonly checkpoint: GenerationCheckpoint } },
-	answered: Answered,
+	fallback: Answered,
 	context: Context,
 ): Promise<void> {
 	const text = `The generation was interrupted ${cutOffCount(task)} in its ${task.state.checkpoint.phase} phase`;
-	const { answer } = answered;
 	await runtime.commit(async (tx): Promise<Next> => {
 		const live = await tx.doc(LiveDoc, runtime.conversationId);
+		const answered = answerOf(live.run, fallback);
+		const { answer } = answered;
 		const end = { status: "done", ...answered, cut: "restart_limit" } as const;
 		await endRun(tx, live, runtime.conversationId, runtime.taskId, end);
 		const completed: Next = { status: "terminal", outcome: { status: "completed", result: { entryId: answer } } };
