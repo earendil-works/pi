@@ -16,10 +16,10 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { BROWSER_SKIP, type Browser, DESKTOP, type OpenedPage } from "@earendil-works/p4/v1/testing";
-import { chromePage, pathTo } from "../plugins/chrome/test/chrome-page.ts";
-import { MAIN, PLUGINS } from "../plugins/chrome/test/tall-page.ts";
 import { type CodingWorld, codingWorld } from "./coding-world.ts";
+import { pathTo } from "./page-tools.ts";
 import { TranscriptAnswer } from "./plugins/transcript-answer/contract.ts";
+import { paging } from "./test-app-page.ts";
 import { frames, leaveTheEnd, rest } from "./transcript-page.ts";
 
 /**
@@ -99,6 +99,9 @@ async function retiredGone(browser: Browser, gen: number): Promise<boolean[]> {
 	return states;
 }
 
+/** The chrome's main area, which scrolls a workspace view (`test/plugins/tall-view`'s rows). */
+const MAIN = `document.querySelector("[data-frame] > main")`;
+
 /** Deploy fix's transcript scroller, the composer, and its field. */
 const TRANSCRIPT = "[data-transcript-scroller]";
 const COMPOSER = "[data-composer]";
@@ -173,7 +176,7 @@ describe("the page mounted anew at a plugin apply's end", { skip: BROWSER_SKIP }
 	});
 
 	it("on a tall workspace view: the main area's place back, its rows drawn in every frame", async () => {
-		await chromePage(
+		await paging(
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
@@ -193,7 +196,7 @@ describe("the page mounted anew at a plugin apply's end", { skip: BROWSER_SKIP }
 				assert.deepEqual(await framesMissing(browser), [], "the view drawn in every frame of the apply");
 				assert.deepEqual(browser.errors, []);
 			},
-			{ viewport: DESKTOP, plugins: PLUGINS },
+			{ viewport: DESKTOP, plugins: ["test/plugins/tall-view"], chrome: true },
 		);
 	});
 });
