@@ -1,0 +1,231 @@
+// A person's comments in the document view (`comments.tsx`, `comment-drafts.ts`, `source-range.ts`) on page stand-ins:
+// no Comment without a selection; a selection inside one block gets Comment, its form quotes the words, Add lists the
+// comment, and Send sends the version and each comment's place in the Markdown (just the words, the bold the reader
+// doesn't see included; the blocks whole where the words can't be found), then clears them; a comment written while a
+// send was out stays; a refused send keeps them and says why; Remove and Clear; comments on another version than the one
+// shown take no new one and say so; comments not sent are still there when the view mounts again. In a browser:
+// `comments.test.ts`. Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
+// plugins/documents/test/comments.stand-ins.test.tsx`.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { fireEvent, waitFor } from "@testing-library/dom";
+import { DocumentKind, type SendArgs } from "../contract.ts";
+import type { ShownVersion } from "../document-route.ts";
+import { DocumentScreen } from "../document-view.tsx";
+
+let page: PageStandIns | undefined;
+afterEach(() => page?.close(context));
+
+/** A document of two paragraphs, the first with bold the reader doesn't see. */
+const PLAN = "Ship the **first** step.\n\nThen the [rest](https://example.com) of it.";
+
+/** A Read over `versions`, its sends recorded in `sent` and answered by `answer`. */
+function readOf(versions: readonly string[], sent: SendArgs[], answer: () => Promise<null> = async () => null) {
+	return {
+		readVersion: async ({ version }: { readonly version?: number }) => {
+			const number = version ?? versions.length;
+			return { version: number, writtenAt: 0, markdown: versions[number - 1] ?? "" };
+		},
+		send: async (args: SendArgs) => {
+			sent.push(args);
+			return answer();
+		},
+	};
+}
+
+/** The view at `shown` over a document whose newest version is `newest` (the view's props as a host gives them). */
+function View({
+	newest,
+	shown,
+	read,
+}: {
+	readonly newest: number;
+	readonly shown: ShownVersion;
+	readonly read: ReturnType<typeof readOf>;
+}) {
+	const props = {
+		workspace: ids.workspace("w1"),
+		thing: ids.thing("d1", DocumentKind),
+		held: { data: { newest: { version: newest, writtenAt: 0 } }, can: { read } },
+		route: { value: shown, go: () => {}, replace: () => {} },
+	} as unknown as Parameters<typeof DocumentScreen>[0];
+	return <DocumentScreen {...props} />;
+}
+
+/** Selects `words` in the drawn document's paragraph `paragraph` (from `from` to `to` of its text), as a person's drag. */
+function select(paragraph: number, from: number, to: number): void {
+	const p = document.querySelectorAll("[data-documents-text] p")[paragraph]!;
+	const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+	const texts: Text[] = [];
+	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) texts.push(node as Text);
+	const at = (offset: number) => {
+		let left = offset;
+		for (const text of texts) {
+			if (left <= text.length) return { text, offset: left };
+			left -= text.length;
+		}
+		throw new Error("past the paragraph's text");
+	};
+	const start = at(from);
+	const end = at(to);
+	const range = document.createRange();
+	range.setStart(start.text, start.offset);
+	range.setEnd(end.text, end.offset);
+	const selection = document.getSelection()!;
+	selection.removeAllRanges();
+	selection.addRange(range);
+	document.dispatchEvent(new window.Event("selectionchange"));
+}
+
+/** Writes `text` as a comment on what is selected, and adds it. */
+async function comment(opened: PageStandIns, text: string): Promise<void> {
+	await waitFor(() => assert.ok(document.querySelector("[data-documents-comment]") !== null, "Comment offered"));
+	await opened.user.click(document.querySelector<HTMLElement>("[data-documents-comment]")!);
+	const field = await waitFor(() => document.querySelector<HTMLTextAreaElement>("[data-documents-comment-text]")!);
+	fireEvent.change(field, { target: { value: text } });
+	await opened.user.click(document.querySelector<HTMLElement>("[data-documents-comment-add]")!);
+	await waitFor(() => assert.ok(document.querySelector("[data-documents-comment-form]") === null, "the form closed"));
+}
+
+/** The comments listed to send, as their count. */
+const listed = () =>
+	Number(document.querySelector("[data-documents-comments]")?.getAttribute("data-documents-comments") ?? 0);
+
+/** Opens the view over `PLAN` with `read`, drawn. */
+async function opened(read: ReturnType<typeof readOf>): Promise<PageStandIns> {
+	page = await pageStandIns({ builtIns: ["things"] }, context);
+	page.render(<View newest={1} read={read} shown="newest" />);
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-documents-text] p").length, 2));
+	return page;
+}
+
+describe("a comment", () => {
+	it("is offered only for a selection in the document", async () => {
+		await opened(readOf([PLAN], []));
+		assert.ok(document.querySelector("[data-documents-comment]") === null, "nothing selected: no Comment");
+		select(0, 9, 14);
+		await waitFor(() => assert.ok(document.querySelector("[data-documents-comment]") !== null));
+		document.getSelection()!.removeAllRanges();
+		document.dispatchEvent(new window.Event("selectionchange"));
+		await waitFor(() => assert.ok(document.querySelector("[data-documents-comment]") === null));
+	});
+
+	it("quotes the words, is listed, and is sent with its place in the Markdown, bold included; then cleared", async () => {
+		const sent: SendArgs[] = [];
+		const view = await opened(readOf([PLAN], sent));
+		// "the first step": its bold is in the Markdown, not in what the reader selected.
+		select(0, 5, 19);
+		await waitFor(() => assert.ok(document.querySelector("[data-documents-comment]") !== null));
+		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comment]")!);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-documents-quote]")?.textContent, "the first step"),
+		);
+		const field = document.querySelector<HTMLTextAreaElement>("[data-documents-comment-text]")!;
+		fireEvent.change(field, { target: { value: "Which step first?" } });
+		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comment-add]")!);
+		await waitFor(() => assert.equal(listed(), 1));
+		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-send]")!);
+		await waitFor(() => assert.equal(listed(), 0, "cleared once sent"));
+		const start = PLAN.indexOf("the **first**");
+		const end = PLAN.indexOf(" step.") + " step".length;
+		assert.equal(sent.length, 1);
+		assert.deepEqual(
+			{ version: sent[0]?.version, comments: sent[0]?.comments },
+			{
+				version: 1,
+				comments: [{ start, end, text: "Which step first?" }],
+			},
+		);
+		assert.deepEqual(view.errors, []);
+	});
+
+	it("covers its block whole where the words can't be found in the Markdown (across a link's address)", async () => {
+		const sent: SendArgs[] = [];
+		const view = await opened(readOf([PLAN], sent));
+		select(1, 0, 16);
+		await comment(view, "Which rest?");
+		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-send]")!);
+		await waitFor(() => assert.equal(sent.length, 1));
+		const start = PLAN.indexOf("Then");
+		assert.deepEqual(sent[0]?.comments, [{ start, end: PLAN.length, text: "Which rest?" }]);
+		assert.deepEqual(view.errors, []);
+	});
+
+	it("written while a send is out stays; a refused send keeps them and says why", async () => {
+		const sent: SendArgs[] = [];
+		const answers = [Promise.withResolvers<null>(), Promise.withResolvers<null>()];
+		let asked = 0;
+		const view = await opened(readOf([PLAN], sent, () => answers[asked++]!.promise));
+		select(0, 0, 4);
+		await comment(view, "First");
+		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-send]")!);
+		await waitFor(() => assert.equal(sent.length, 1));
+		select(0, 9, 14);
+		await comment(view, "Second, while the first went");
+		answers[0]!.resolve(null);
+		await waitFor(() => assert.equal(listed(), 1, "only the one sent is cleared"));
+		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-send]")!);
+		await waitFor(() => assert.equal(sent.length, 2));
+		answers[1]!.reject(new Error("documents: you may not send to this session's agent"));
+		await waitFor(() =>
+			assert.match(
+				document.querySelector("[data-documents-comments] [data-error-line]")?.textContent ?? "",
+				/may not send/,
+			),
+		);
+		assert.equal(listed(), 1, "kept");
+		assert.deepEqual(view.errors, []);
+	});
+
+	it("is removed one by one, or all with Clear", async () => {
+		const view = await opened(readOf([PLAN], []));
+		select(0, 0, 4);
+		await comment(view, "One");
+		select(0, 9, 14);
+		await comment(view, "Two");
+		await waitFor(() => assert.equal(listed(), 2));
+		await view.user.click(document.querySelector<HTMLElement>('[data-documents-draft-remove="0"]')!);
+		await waitFor(() => assert.equal(listed(), 1));
+		assert.match(document.querySelector("[data-documents-draft]")?.textContent ?? "", /Two/);
+		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-clear]")!);
+		await waitFor(() => assert.ok(document.querySelector("[data-documents-comments]") === null));
+		assert.deepEqual(view.errors, []);
+	});
+
+	it("on another version than the one shown takes no new one, and says so", async () => {
+		const read = readOf([PLAN, `${PLAN}\n\nMore.`], []);
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page.render(<View newest={2} read={read} shown={1} />);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-documents-text] p").length, 2));
+		select(0, 0, 4);
+		await comment(page, "On version 1");
+		page.render(<View newest={2} read={read} shown="newest" />);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-documents-text] p").length, 3));
+		assert.match(
+			document.querySelector("[data-documents-comments]")?.textContent ?? "",
+			/on version 1: send or clear/,
+		);
+		select(0, 0, 4);
+		// The selection is followed, but no Comment: the comments to send are on version 1.
+		await waitFor(() => assert.ok(document.querySelector("[data-documents-selected]") !== null));
+		assert.ok(document.querySelector("[data-documents-comment]") === null);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("not sent is still there when the view mounts again", async () => {
+		const read = readOf([PLAN], []);
+		const view = await opened(read);
+		select(0, 0, 4);
+		await comment(view, "Kept");
+		view.render(<p>elsewhere</p>);
+		await waitFor(() => assert.ok(document.querySelector("[data-documents-comments]") === null));
+		view.render(<View newest={1} read={read} shown="newest" />);
+		await waitFor(() => assert.equal(listed(), 1));
+		assert.match(document.querySelector("[data-documents-draft]")?.textContent ?? "", /Kept/);
+		assert.deepEqual(view.errors, []);
+	});
+});

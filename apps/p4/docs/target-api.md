@@ -5089,6 +5089,16 @@ HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no cou
   Markdown in a text area: a stored page slot per document (`DocumentDraft`, `evict: "last"`), so a switch of tabs or a
   reload finds it; Save writes from the edit's `base`, a refusal keeping the text with its words; Cancel drops it. A
   document is made at once from "+ New" (empty), and is mentionable (`@`).
+- **Comments on the page** (`comments.tsx`): text selected in the version shown gets Comment. Each of Elanor's blocks is
+  drawn after a hidden marker with its place in the Markdown (`source-range.ts`), so a selection's blocks are known
+  exactly, and inside them the selected words are found in the source with the inline markup the reader doesn't see
+  skipped; found, the comment's `start` and `end` cover just them, else the blocks whole (the server reads the quote, so
+  a misread quotes too much, never words that aren't there). The comments not sent yet are a stored page slot per
+  document, on one version at a time (`CommentDrafts`, `evict: "last"`), listed above the document with their words
+  highlighted (a CSS custom highlight, `pi-documents-comments`); Send calls `send` with them all and clears only those
+  it sent; a refusal keeps them with its words. Send shows for every reader: whether the person may send to the
+  session's agent is the server's answer. The transcript draws the input (`entryRenderer`): the document's chip, the
+  version, each quote with its words.
 
 ### Built-in kinds an app makes
 
