@@ -225,6 +225,39 @@ describe("a long run on a phone", { skip: BROWSER_SKIP }, () => {
 		noBlank(below);
 	});
 
+	// The shapes of the run seen live: forty steps, words before every third; a call whose result shows in place running
+	// beside the steps for a while (as a subagent's does), then done; the run ending in a script that made calls.
+	it("leaves no blank area after a run with a call shown in place beside it and a script at its end", async () => {
+		await open("Shapes", 300);
+		let beside: string | undefined;
+		for (let n = 0; n < 40; n++) {
+			if (n === 10)
+				beside = await writer((probe) =>
+					probe.slot({ tool: "probe_tool", what: "in place", status: "running", output: "working" }, context),
+				);
+			if (n === 16 && beside !== undefined) {
+				const call = beside;
+				await writer((probe) => probe.settle({ toolCall: call, result: output(3, 20), goesOn: true }, context));
+			}
+			const text = n % 3 === 0 ? `Step ${n}: ${"Next the theme import. ".repeat(1 + (n % 4))}` : "";
+			await step(ids.epochMs(Date.now()), thought(n, n % 5 === 0 ? 12 : 2), text, output(n % 7 === 0 ? 400 : 5, 30));
+		}
+		await writer((probe) =>
+			probe.script(
+				{
+					code: "// Checks the build.\nawait tools.bash({ command: 'make' });",
+					calls: [
+						{ name: "bash", args: "make", status: "ok" },
+						{ name: "read", args: "build.log", status: "ok" },
+					],
+				},
+				context,
+			),
+		);
+		await writer((probe) => probe.stream({ text: ANSWER, deltas: 10, every: 30 }, context));
+		noBlank(await over());
+	});
+
 	// A row got shorter while the run went on (the list's observer set the end's room in the DOM, and asked for a redraw),
 	// and the next messages (the answer, the run's end) arrived before that redraw rendered: their render left the room as
 	// React last drew it, which was none, and the DOM's room stayed (until a reload).
