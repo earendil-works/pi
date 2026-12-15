@@ -241,6 +241,8 @@ export function useRolePlaces(
 		kind: "",
 		containers: filter.containers === true,
 		makes: filter.makes?.name ?? "",
+		// A page shows no activity: a session's every turn would change its rows.
+		activity: false,
 	});
 }
 

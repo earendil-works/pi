@@ -59,6 +59,7 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { FIRST_DEFAULTS, SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import {
+	ids,
 	owner as machineOwner,
 	Place,
 	TEST_MODEL_PROVIDER,
@@ -252,12 +253,15 @@ describe("what the agents' conversation can call", () => {
 });
 
 describe("the inert places on the agents' paths", () => {
+	/** Every place's activity here: made, last touched and attention, as `RolePlaces` gives it with `activity`. */
+	const ACTIVITY = { madeAt: ids.epochMs(0), touchedAt: ids.epochMs(0), attention: "none" } as const;
 	const place = (ids: string[], role: RolePlaceRow["role"] = "editor"): RolePlaceRow => ({
 		workspace: id(ids.at(-1)!),
 		kind: "acme.team.team" as KindName,
 		name: ids.at(-1)!,
 		role,
 		path: ids.map((workspace) => ({ workspace: id(workspace), name: workspace })),
+		activity: ACTIVITY,
 	});
 	/** The step of `ids`' path down to `last`. */
 	const pathTo = (ids: string[], last: string) =>
@@ -276,6 +280,7 @@ describe("the inert places on the agents' paths", () => {
 		kind: "acme__team__team",
 		role,
 		path: pathTo(ids, ids.at(-1)!),
+		...ACTIVITY,
 	});
 
 	it("names each ancestor of the agents' places where they have none, once, on its path: no siblings, no children", () => {
@@ -930,6 +935,30 @@ describe("the extension in a session", () => {
 			);
 		} finally {
 			await store.unsetRole({ workspace: grant, party: agents() }, context);
+		}
+	});
+
+	it("gives each place with a role when it was made, its last input or answer and its attention, live", async () => {
+		const lab = await placeBelow(pi, "Lab");
+		await store.setRole({ workspace: lab, party: agents(), role: "editor", source: by(), by: by() }, context);
+		try {
+			type Activity = { readonly madeAt: number; readonly touchedAt: number; readonly attention: string };
+			const read = async () =>
+				(
+					parsed(
+						await script(`return await tools.pi__things__workspace__workspaces({ under: "${lab}" });`),
+					) as Activity[]
+				)[0]!;
+			const made = await read();
+			// A new place is touched by its make.
+			assert.ok(made.madeAt > 0 && made.touchedAt >= made.madeAt && made.attention === "none", "made, untouched");
+			await store.setFacts(
+				{ row: lab, kind: Place.name, touchedAt: ids.epochMs(1234), attention: "working" },
+				context,
+			);
+			assert.deepEqual(await read(), { ...made, touchedAt: 1234, attention: "working" }, "the place's facts as set");
+		} finally {
+			await store.unsetRole({ workspace: lab, party: agents() }, context);
 		}
 	});
 

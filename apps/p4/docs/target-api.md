@@ -1134,8 +1134,9 @@ or a thing; removing a place or a thing."):
   in between) fails the call with "a place on w1's path moved while it was read: try again", never a row without its
   name.
 - **`pi__things__workspace__workspaces({ under?, kind? })`**: the workspaces where the agents have a role
-  (`RolePlaces`, section 14), each `{ workspace, name, kind, role, path }` with their effective role there and its
-  path from Pi, sorted by path (a parent before its children); without `kind` also every ancestor of those places, at
+  (`RolePlaces` with `activity`, section 14), each `{ workspace, name, kind, role, path, madeAt, touchedAt,
+  attention }` with their effective role there, its path from Pi and its activity (when it was made, its last input or
+  answer, `working` while a run goes on: what "older than an hour and idle" is decided by), sorted by path (a parent before its children); without `kind` also every ancestor of those places, at
   or below `under`, where the agents have no rung, as an inert row `{ workspace, name, inert: true, path }` (no kind,
   no role: named only, `things` refuses it and nothing is made there, as people see inert names on their own path,
   section 8; no children, no siblings). Each row's path is walked up from its parent to the first step listed already
@@ -4255,7 +4256,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | where one target sits, by id (a deep link) | | `useLocate(target)` (a `Target`) | |
 | where one thing lives, for a caller let in on it there | `ThingPlace { thing }` | | `getThing`'s second step (section 6) |
 | where one archived workspace would come back, for a caller an archive list shows it to | `ArchivedPlace { workspace }` | | `pi__things__workspace__restore` (section 6) |
-| the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kind, containers, makes }` | `useRolePlaces(under, { containers?, makes? })` | `pi__things__workspace__workspaces` (section 6) |
+| the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kind, containers, makes, activity }` | `useRolePlaces(under, { containers?, makes? })` | `pi__things__workspace__workspaces` (section 6) |
 | the workspaces and things of ids a page keeps in its own rows, named (a backup's sessions, a sidebar's places) | | `useTargetNames({ workspaces?, things?, at? })` (`TargetNames`, a chunk of up to 50 ids each, stable membership) | |
 | the nearest of a kind at or above, the one here | `ThingsList`'s last row not hidden (below) | `useThings(workspace, { kind })`'s last row not hidden (below) | the held list, nearest last |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing, read)` (a `Hold`, section 5), `useWorkspace(workspace, read)` (the same) | `HeldThing.ref`; a tool: `getThing(Kind, thing, ctx)`, with a tick `getThingWith(Kind, thing, tick, ctx)` (section 6) |
@@ -4280,12 +4281,15 @@ other page hooks above are `/v1/web`'s.
   case (gone, live, inside an archived workspace, no role once restored), so no existence oracle; a restore denies its
   holders. The frame that denies carries `parent: ""` and `name: ""` (never passed on). A session's agents hold it as a
   person does; the server is no party.
-- **`RolePlaces { under, kind, containers, makes }`** answers every live workspace at or below `under` (`PI_WORKSPACE`:
+- **`RolePlaces { under, kind, containers, makes, activity }`** answers every live workspace at or below `under` (`PI_WORKSPACE`:
   Pi) where the caller has a rung, of workspace kind `kind` (`""`: any; the worker's `workspaces({ kind })`), with
   `containers` only those of a registered kind holding workspaces (decided from the server's catalog, live: a kind
   uninstalled takes its places out, its return brings them back; a mention's places, Start's Where), and with `makes`
   (a kind's name; `""`: none) only those where they may make that kind (its make rule over their role there, inherited or their own; the one-here check is the make's
-  own), each `{ workspace, kind, name, role, path }` (`path` from Pi, named), for a caller present or inert at `under`.
+  own), each `{ workspace, kind, name, role, path }` (`path` from Pi, named), for a caller present or inert at `under`;
+  with `activity` each also with `activity: { madeAt, touchedAt, attention }` (when it was made, its row facts' last
+  activity and attention: `working` while a session's run goes on), patched by key as a listed row's facts change, so
+  only a reader that wants it is told every turn of the sessions below (the agents' `workspaces`; a page asks none).
   Whole and live, ordered by key like every whole list (a reader sorts by path). Found from the caller's own role rows,
   never by a walk from Pi: the root is `under` when the caller has a role there, else the topmost of their places
   strictly below it; each root's subtree from the cached lines. Its cost is counted in three parts (grants read, subtree

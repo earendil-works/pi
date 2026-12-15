@@ -195,8 +195,16 @@ const PiPersonRows = thingsPlugin.local("pi-person-rows", {
 
 /** The workspaces at or below one where one caller has a role, of a kind or holding workspaces (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
-	version: 3,
-	params: { under: WorkspaceId, callerKey: CallerKey, kind: str(), containers: bool(), makes: str() },
+	// 4: `activity`.
+	version: 4,
+	params: {
+		under: WorkspaceId,
+		callerKey: CallerKey,
+		kind: str(),
+		containers: bool(),
+		makes: str(),
+		activity: bool(),
+	},
 	members: { rows: RolePlaceRowOrder },
 });
 
@@ -426,7 +434,7 @@ function serveArchived(host: FacetHost<P4Principal>): void {
  * (a person or a session's agents).
  */
 function serveRolePlaces(host: FacetHost<P4Principal>): void {
-	host.serve(RolePlaceRows, ({ under, callerKey: caller, kind, containers, makes }, self) => {
+	host.serve(RolePlaceRows, ({ under, callerKey: caller, kind, containers, makes, activity }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
@@ -439,6 +447,7 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 			containers,
 			// The kind's name the caller sent: checked against the catalog where the rows are built.
 			makes: makes === "" ? undefined : (makes as KindName),
+			activity,
 		};
 		return {
 			rows: self.ordered<RolePlaceRow>((observer, ctx) =>
@@ -454,10 +463,10 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 	});
 	host.serve(
 		RolePlaces,
-		({ under, kind, containers, makes }, principal, _admitted, self) => ({
+		({ under, kind, containers, makes, activity }, principal, _admitted, self) => ({
 			list: self.list(
 				"rows",
-				self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kind, containers, makes }).rows,
+				self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kind, containers, makes, activity }).rows,
 			).value,
 		}),
 		{

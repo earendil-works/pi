@@ -414,6 +414,8 @@ export class World {
 	 * filed below their ancestors (what a change above them reaches), and where each is filed.
 	 */
 	readonly #rolePlaces = new Set<RolePlacesView>();
+	/** The `RolePlaces` views among them asking for activity: the only ones a line's row facts reach. */
+	readonly #rolePlacesActive = new Set<RolePlacesView>();
 	readonly #rolePlacesOf = new Map<PartyKey, Set<RolePlacesView>>();
 	readonly #rolePlacesAt = new Map<WorkspaceId, Set<RolePlacesView>>();
 	readonly #rolePlacesBelow = new FiledBelow();
@@ -890,6 +892,7 @@ export class World {
 		this.#placed.clear();
 		const rolePlaces = [...this.#rolePlaces];
 		this.#rolePlaces.clear();
+		this.#rolePlacesActive.clear();
 		this.#rolePlacesOf.clear();
 		this.#rolePlacesAt.clear();
 		this.#rolePlacesBelow.clear();
@@ -1478,6 +1481,7 @@ export class World {
 		);
 		this.#hold(callerKeyOf(source.asker));
 		this.#rolePlaces.add(view);
+		if (source.activity) this.#rolePlacesActive.add(view);
 		addTo(this.#rolePlacesOf, partyKey(source.asker), view);
 		const rows = view.start();
 		this.#fileRolePlaces(view);
@@ -1489,6 +1493,7 @@ export class World {
 	#detachRolePlaces(view: RolePlacesView): void {
 		if (!this.#rolePlaces.delete(view)) return;
 		this.#unfileRolePlaces(view);
+		this.#rolePlacesActive.delete(view);
 		removeFrom(this.#rolePlacesOf, partyKey(view.source.asker), view);
 		this.#release(callerKeyOf(view.source.asker));
 	}
@@ -1515,7 +1520,8 @@ export class World {
 	/**
 	 * `apply`'s part for the `RolePlaces` views: each one the commit reaches, by key, takes what changed for it (a role
 	 * row of its caller's parties on a workspace, its caller's groups, a line at, above or below where it is filed
-	 * changed in where it sits, its Private flag or kind, or renamed) and is filed again.
+	 * changed in where it sits, its Private flag or kind, or renamed; a listed line's row facts, for one asking for
+	 * activity) and is filed again.
 	 */
 	#askRolePlaces(lines: readonly CachedChange<WorkspaceLine>[], pending: Pending): void {
 		if (this.#rolePlaces.size === 0) return;
@@ -1523,7 +1529,7 @@ export class World {
 		const change = (view: RolePlacesView) => {
 			let found = changes.get(view);
 			if (found === undefined) {
-				found = { groups: false, at: new Set(), renamed: new Set() };
+				found = { groups: false, at: new Set(), renamed: new Set(), touched: new Set() };
 				changes.set(view, found);
 			}
 			return found;
@@ -1539,7 +1545,13 @@ export class World {
 				change(view).groups = true;
 		for (const { before, after } of lines) {
 			const changed = placesChange(before, after);
-			if (changed === undefined) continue;
+			if (changed === undefined) {
+				// Only its row facts may have changed: the views asking for activity that list it, never a walk of the path.
+				if (this.#rolePlacesActive.size === 0 || !activityChanged(before!, after!)) continue;
+				for (const view of this.#rolePlacesActive)
+					if (view.lists(after!.workspace)) change(view).touched.add(after!.workspace);
+				continue;
+			}
 			for (const line of [before, after]) {
 				if (line === undefined) continue;
 				for (const view of this.#rolePlacesNear(line)) {
@@ -1550,6 +1562,8 @@ export class World {
 		}
 		for (const [view, changed] of changes) {
 			view.apply(changed, this.#context);
+			// Its roots move only with where places sit or whom its caller counts as: a rename or a turn's facts keep them.
+			if (!changed.groups && changed.at.size === 0) continue;
 			this.#unfileRolePlaces(view);
 			this.#fileRolePlaces(view);
 		}
@@ -2372,6 +2386,11 @@ function placesChange(
 	)
 		return "structure";
 	return before.name === after.name ? undefined : "name";
+}
+
+/** Whether a line's change, in place, changed what a `RolePlaces` row's activity shows (its touch or attention). */
+function activityChanged(before: WorkspaceLine, after: WorkspaceLine): boolean {
+	return before.touchedAt !== after.touchedAt || before.attention !== after.attention;
 }
 
 /** A computed value never patched by key, only asked (`ThingPlace`'s: what a row shows changes nothing of it). */

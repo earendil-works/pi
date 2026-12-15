@@ -28,9 +28,8 @@ export function archiveTool(session: WorkspaceId) {
 	return defineTool({
 		name: ARCHIVE_TOOL,
 		description:
-			`Archives a workspace with everything in it (\`workspace\` from ${agentTool(Workspace.name, "workspaces")}) ` +
-			"until it is restored. Needs Move in its parent; never this session or a place above it. Answers " +
-			"`{ archived: true }`.",
+			`Archives a workspace and all in it (\`workspace\` from ${agentTool(Workspace.name, "workspaces")}) until ` +
+			"restored. Needs Move in its parent; never this session or above it. Answers `{ archived: true }`.",
 		parameters: obj({ workspace: WorkspaceId }),
 		structuredOutputSchema: obj({ archived: lit(true) }),
 		execute: async ({ workspace }, api, context) => {
@@ -45,9 +44,7 @@ export function archiveTool(session: WorkspaceId) {
 export function restoreTool() {
 	return defineTool({
 		name: RESTORE_TOOL,
-		description:
-			"Restores an archived workspace by its id, with what its archive took. Needs Move in its parent. Answers " +
-			"`{ restored: true }`.",
+		description: "Restores an archived workspace by its id. Needs Move in its parent. Answers `{ restored: true }`.",
 		parameters: obj({ workspace: WorkspaceId }),
 		structuredOutputSchema: obj({ restored: lit(true) }),
 		execute: async ({ workspace }, api, context) => {

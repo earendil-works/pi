@@ -232,6 +232,7 @@ export function servePeople(
 	);
 	host.serve(
 		RolePlaces,
+		// A page asks for no activity (`useRolePlaces`): its rows carry none.
 		({ under, kind, containers, makes }, _principal, _admitted, self) => ({
 			list: self.list("list", self.get(RolePlaceRows, { under, kind, containers, makes }).rows).value,
 		}),

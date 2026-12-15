@@ -27,6 +27,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	ordered,
 	PartyKey,
 	PersonId,
@@ -132,9 +133,18 @@ export const ChildRow = obj({
 export type ChildRow = Static<typeof ChildRow>;
 
 /**
+ * A workspace's activity as `RolePlaces` shows it when asked: when it was made, when it was last active (its row facts'
+ * `touchedAt`) and what it asks of its viewers now (`attention`: `working` while a session's run goes on).
+ */
+export const RolePlaceActivity = obj({ madeAt: EpochMs, touchedAt: EpochMs, attention: oneOf(...ATTENTION) });
+
+/** A workspace's activity as `RolePlaces` shows it (see `RolePlaceActivity`). */
+export type RolePlaceActivity = Static<typeof RolePlaceActivity>;
+
+/**
  * A workspace where the caller has a role (present), as `RolePlaces` shows it: its id, workspace kind and name, the
- * caller's rung there (`roleAt`), and its path from Pi down to it, each workspace on it with its name (the reader's own
- * path: its names theirs to see, target §8).
+ * caller's rung there (`roleAt`), its path from Pi down to it, each workspace on it with its name (the reader's own
+ * path: its names theirs to see, target §8), and, when the list asks for it, its activity.
  */
 export const RolePlaceRow = obj({
 	workspace: WorkspaceId,
@@ -142,6 +152,7 @@ export const RolePlaceRow = obj({
 	name: str(),
 	role: Rung,
 	path: arr(obj({ workspace: WorkspaceId, name: str() })),
+	activity: opt(RolePlaceActivity),
 });
 
 /** A workspace where the caller has a role (see `RolePlaceRow`). */
@@ -453,12 +464,13 @@ export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
  * rule but the one-here check, which the make itself answers), whole and live, by key (a reader orders them by their
  * paths); for a caller present or inert at `under` (target §14). Found from the caller's own role rows (the places they
  * give a role at, the topmost of those below `under`), never by a walk from Pi or from above `under`: what a session's
- * agents and a person may reach, each with their role and path.
+ * agents and a person may reach, each with their role and path; with `activity` each with its activity too, kept live as
+ * row facts change (for a reader that wants it: every turn of a session below changes it).
  */
 export const RolePlaces = thingsPlugin.remote("role-places", {
-	// 3: `kind` and `containers` for the page-made `kinds` set.
-	version: 3,
-	params: { under: WorkspaceId, kind: str(), containers: bool(), makes: str() },
+	// 3: `kind` and `containers` for the page-made `kinds` set. 4: `activity`.
+	version: 4,
+	params: { under: WorkspaceId, kind: str(), containers: bool(), makes: str(), activity: bool() },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(RolePlaceRow) },

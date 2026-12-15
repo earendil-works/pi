@@ -3495,6 +3495,26 @@ const ARCHIVE: readonly Mutation[] = [
 	},
 ];
 
+/** `RolePlaces` with `activity`: each row's made, touched and attention, live (`role-places.ts`). */
+const ROLE_PLACES_ACTIVITY: readonly Mutation[] = [
+	{
+		rule: "a RolePlaces row's activity is patched as its facts change",
+		file: "src/things/world.ts",
+		find: "if (view.lists(after!.workspace)) change(view).touched.add(after!.workspace);",
+		replace: "if (view.lists(after!.workspace)) continue;",
+		tests: ["test/things/role-places.test.ts"],
+		fails: "a row's facts patched",
+	},
+	{
+		rule: "a RolePlaces row carries activity only when asked",
+		file: "src/things/role-places.ts",
+		find: "\t\tif (!this.source.activity) return {};\n",
+		replace: "",
+		tests: ["test/things/role-places.test.ts"],
+		fails: "rows carry no activity unasked",
+	},
+];
+
 const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: workspaces orders its rows by path, a parent before its children",
@@ -7550,6 +7570,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...RENAME,
 	...REMOVE,
 	...ARCHIVE,
+	...ROLE_PLACES_ACTIVITY,
 	...PEOPLE,
 	{
 		rule: "the where line shown last stays on a cold worker (kv-audit F3)",

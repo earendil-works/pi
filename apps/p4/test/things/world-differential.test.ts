@@ -773,7 +773,7 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 			const told = latest(undefined);
 			const asker = caller as Caller & { kind: "person" | "agent" };
 			const attached = (await engine.attachRolePlaces(
-				{ under, asker, kind: undefined, containers: false },
+				{ under, asker, kind: undefined, containers: false, activity: false },
 				told.observer,
 			))!;
 			const first = attached.value;

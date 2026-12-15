@@ -21,6 +21,7 @@
 // cold worker) it keeps the text the model read last.
 
 import {
+	ATTENTION,
 	agentKind,
 	agentTool,
 	arr,
@@ -28,6 +29,7 @@ import {
 	type Ctx,
 	contribute,
 	described,
+	EpochMs,
 	type FacetHost,
 	forbidden,
 	invalid,
@@ -164,6 +166,9 @@ export const PlaceRow = union([
 		),
 		role: described(Rung, "Your effective role at this workspace."),
 		path: PlacePath,
+		madeAt: described(EpochMs, "When it was made (epoch ms)."),
+		touchedAt: described(EpochMs, "Its last input or answer (epoch ms)."),
+		attention: described(oneOf(...ATTENTION), "`working`: a run is going on."),
 	}),
 	obj({
 		workspace: described(WorkspaceId, "The place's id."),
@@ -408,7 +413,9 @@ async function placesBelow(
 ): Promise<PlaceRow[]> {
 	const root = under ?? PI_WORKSPACE;
 	const named = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);
-	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: root, kind: named, containers: false, makes: "" }));
+	const list = await unlessNotGiven(
+		ctx.get(RolePlaces, { under: root, kind: named, containers: false, makes: "", activity: true }),
+	);
 	if (list === undefined) throw noPlace(root);
 	const rows = await readOnce(list.list, ctx);
 	return byPath(kind === undefined ? withInert(rows, root) : placed(rows));
@@ -416,7 +423,15 @@ async function placesBelow(
 
 /** `RolePlaces`' rows as `workspaces` answers them: each kind in agent form. */
 function placed(rows: readonly RolePlaceRow[]): PlaceRow[] {
-	return rows.map(({ workspace, name, kind, role, path }) => ({ workspace, name, kind: agentKind(kind), role, path }));
+	// The list is asked with `activity`: every row carries it.
+	return rows.map(({ workspace, name, kind, role, path, activity }) => ({
+		workspace,
+		name,
+		kind: agentKind(kind),
+		role,
+		path,
+		...activity!,
+	}));
 }
 
 /**

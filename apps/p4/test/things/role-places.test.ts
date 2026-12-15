@@ -7,7 +7,8 @@
 // places of a kind holding workspaces (live as a kind is uninstalled and comes back), and `makes` keeps the
 // places the caller may make a kind in (an inherited role's too); rows by key. Cost in
 // three parts, counted apart: 201 grants read and only R's subtree under Q; a role change at P builds P's rows again,
-// never an unchanged root Q's. Through the object: admitted while the caller is present or inert at `under`, denied
+// never an unchanged root Q's. With `activity` each row carries its made, touched and attention, patched as a listed
+// row's facts change; a view without it is told nothing by them. Through the object: admitted while the caller is present or inert at `under`, denied
 // when their last presence there goes, admitted again with it.
 
 import assert from "node:assert/strict";
@@ -69,7 +70,12 @@ async function places(t: TestContext, tree: readonly [string, string][], more: P
 	async function held(
 		under: string,
 		asker: PathAsker = ADA,
-		filter: { readonly kind?: string; readonly containers?: true; readonly makes?: string } = {},
+		filter: {
+			readonly kind?: string;
+			readonly containers?: true;
+			readonly makes?: string;
+			readonly activity?: true;
+		} = {},
 	) {
 		let rows: readonly RolePlaceRow[] = [];
 		const observer = {
@@ -85,6 +91,7 @@ async function places(t: TestContext, tree: readonly [string, string][], more: P
 				kind: filter.kind === undefined ? undefined : ids.kind(filter.kind),
 				containers: filter.containers === true,
 				makes: filter.makes === undefined ? undefined : ids.kind(filter.makes),
+				activity: filter.activity === true,
 			},
 			observer,
 		))!;
@@ -495,6 +502,47 @@ describe("RolePlaces, held", () => {
 	});
 });
 
+describe("RolePlaces with activity", () => {
+	it("carry each row's made, touched and attention; patch a listed row as its facts change, live", async (t) => {
+		const { role, write, tables, held } = await places(t, [
+			["w", "pi"],
+			["s", "w"],
+		]);
+		await role("w", ADA, "editor");
+		const view = await held("w", ADA, { activity: true });
+		const activity = () =>
+			view.raw().map((row) => `${row.workspace}:${row.activity?.touchedAt}:${row.activity?.attention}`);
+		assert.deepEqual(activity(), ["s:0:none", "w:0:none"], "rows with activity");
+		const working = { touchedAt: ids.epochMs(5), attention: "working" };
+		await write((tx) => tx.update(tables.workspaces, { workspace: id("s") }, working));
+		assert.deepEqual(activity(), ["s:5:working", "w:0:none"], "a row's facts patched");
+		assert.deepEqual(
+			view.raw().map((row) => row.activity?.madeAt),
+			[0, 0],
+		);
+		view.detach();
+	});
+
+	it("leave a view without activity untold by a turn's facts: no activity on its rows", async (t) => {
+		const { role, write, tables, held } = await places(t, [
+			["w", "pi"],
+			["s", "w"],
+		]);
+		await role("w", ADA, "editor");
+		const view = await held("w");
+		const before = view.raw();
+		await write((tx) =>
+			tx.update(tables.workspaces, { workspace: id("s") }, { touchedAt: ids.epochMs(5), attention: "working" }),
+		);
+		assert.ok(view.raw() === before, "nothing told");
+		assert.ok(
+			before.every((row) => row.activity === undefined),
+			"rows carry no activity unasked",
+		);
+		view.detach();
+	});
+});
+
 describe("RolePlaces, the object", () => {
 	const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 	let w: World;
@@ -528,7 +576,7 @@ describe("RolePlaces, the object", () => {
 			async (ctx) => {
 				const ref = await ctx.get(
 					RolePlaces,
-					{ under: q, kind: "", containers: false, makes: "" },
+					{ under: q, kind: "", containers: false, makes: "", activity: false },
 					{ readyTimeout: 500 },
 				);
 				(await ref.list.watch(ctx)).start(async () => {});
@@ -554,7 +602,7 @@ describe("RolePlaces, the object", () => {
 			async (ctx) => {
 				const ref = await ctx.get(
 					RolePlaces,
-					{ under: ids.workspace(""), kind: "", containers: false, makes: "" },
+					{ under: ids.workspace(""), kind: "", containers: false, makes: "", activity: false },
 					{ readyTimeout: 500 },
 				);
 				(await ref.list.watch(ctx)).start(async () => {});
