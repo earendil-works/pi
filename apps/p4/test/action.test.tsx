@@ -489,11 +489,15 @@ function Both({ view: View }: { readonly view: (props: { one: BellHeld; two: Bel
 /** A bell as `Both` hands it on. */
 type BellHeld = Held<typeof BellKind.contract>;
 
-/** A page with both bells, their `ring` answering 0 (the cases' calls are their own promises). */
+/**
+ * A page with both bells, their `ring` answering 0 (the cases' calls are their own promises); a busy answer's report
+ * is allowed (cases call `run` beside a call out on purpose; the report's own cases count it).
+ */
 function bellsPage(): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			tree: TREE,
+			allowWarnings: "cases call run beside a call out on purpose",
 			serve: [
 				standIn(BellKind, ({ self }) => ({
 					rings: () => self.derive([], () => 0),

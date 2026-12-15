@@ -303,8 +303,8 @@ class HoldsWatch {
 	readonly #readKey: string;
 	readonly #errorText: (error: unknown) => string;
 	#last: readonly Hold<Contract, Read<Contract>>[] = [];
-	// Each reference's `Held` this component made before it subscribed (`heldOf`'s `own`): kept here, not by the
-	// reference, so a render React abandons leaves nothing behind.
+	// This component's current `Held` of each reference (`heldOf`'s `own`): kept here, not by the reference, so a render
+	// React abandons leaves nothing behind, and replaced at each change, so it keeps nothing superseded.
 	readonly #own = new WeakMap<object, HeldMemo>();
 
 	constructor(
@@ -374,7 +374,7 @@ class HoldsWatch {
 		return this.#last;
 	};
 
-	/** This component's own memo of `ref`'s `Held` (see `#own`). */
+	/** This component's memo of its current `Held` of `ref` (see `#own`). */
 	#ownOf(ref: object): HeldMemo {
 		let own = this.#own.get(ref);
 		if (own === undefined) {

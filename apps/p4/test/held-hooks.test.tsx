@@ -33,7 +33,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { Note, type NoteId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { type Hold, useHeld, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { memo, StrictMode, Suspense, useEffect, useLayoutEffect, useState } from "react";
@@ -42,6 +48,7 @@ import { createRoot } from "react-dom/client";
 import { readSetOf, readSetsKept } from "../src/api/v1/web/access.ts";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { TARGET_NAMES_TEXT } from "../src/things/target-names.ts";
+import { collected } from "./until.ts";
 
 const pi = ids.workspace("pi");
 const notebook = ids.thing("plans", NotesKind);
@@ -276,7 +283,7 @@ describe("a reference's read sets, renders abandoned", () => {
 		assert.equal(readSetsKept(ref), 1, "the abandoned renders' read sets kept");
 	});
 
-	it("hands a reader's first answer on at its subscription: the same `held` before and after", async () => {
+	it("keeps a reader's first answer across its subscription: the same `held` before and after", async () => {
 		const helds = new Set<unknown>();
 		function Holder() {
 			const hold = useHeld(Many, {}, NO_MEMBERS);
@@ -303,6 +310,125 @@ describe("a reference's read sets, renders abandoned", () => {
 		const ref = heldStoreOf(page.host).peek(Many, paramsKey({}))!;
 		await waitFor(() => assert.equal(readSetsKept(ref), 2, "both readers subscribed"));
 		assert.equal(helds.size, 1, "the reader's answer, the same across its subscription");
+	});
+});
+
+/** A contract of one member, a row whose `n` the test sets. */
+const Moving = plugin("test").remote("moving", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { row: obj({ n: int() }) },
+});
+
+/** A read of the row. */
+const ROW = ["row"] as const;
+
+// M3 recheck (Astra): a reader's own `Held` made before it subscribed was handed on as the shared one, so a second
+// reader of the same new read set changed its answer at its own subscription, and the first value stayed reachable
+// from the reader's memo after the values moved on.
+describe("a reference's read sets, readers new together and values moving on", () => {
+	let page: PageStandIns;
+	let row: ReturnType<typeof standInValue<{ n: number }>>;
+	beforeEach(async () => {
+		const value = standInValue({ n: 1 });
+		row = value;
+		page = await pageStandIns(
+			{
+				serve: [
+					{
+						serve: (host) =>
+							host.serve(Moving, (_params, _principal, _admitted, self) => ({ row: value.watch(self) }), {
+								admit: () => constant(allow({})),
+							}),
+					},
+				],
+			},
+			context,
+		);
+	});
+	afterEach(() => page.close(context));
+
+	/** Holds the reference with no read, so it is live before the readers come. */
+	function Anchor() {
+		const hold = useHeld(Moving, {}, NO_MEMBERS);
+		return <p>anchor {hold.kind}</p>;
+	}
+
+	it("keeps each of two readers' answer across their subscriptions when they mount together", async () => {
+		const answers = [new Set<unknown>(), new Set<unknown>()];
+		function Reader({ at }: { readonly at: 0 | 1 }) {
+			const hold = useHeld(Moving, {}, ROW);
+			useLayoutEffect(() => {
+				if (hold.kind === "ready") answers[at]!.add(hold);
+			}, [hold, at]);
+			return <p>{`${at}:${hold.kind === "ready" ? hold.held.data.row.n : hold.kind}`}</p>;
+		}
+		const show = (readers: boolean, phase: number) =>
+			page.render(
+				<>
+					<Anchor />
+					{readers ? (
+						<>
+							<Reader at={0} />
+							<Reader at={1} />
+						</>
+					) : null}
+					<p>phase {phase}</p>
+				</>,
+			);
+		show(false, 0);
+		await page.screen.findByText("anchor ready");
+		flushSync(() => show(true, 1));
+		await page.screen.findByText("1:1");
+		const ref = heldStoreOf(page.host).peek(Moving, paramsKey({}))!;
+		await waitFor(() => assert.equal(readSetsKept(ref), 2, "the anchor's read set and the readers'"));
+		flushSync(() => show(true, 2));
+		await page.screen.findByText("phase 2");
+		assert.deepEqual(
+			answers.map((each) => each.size),
+			[1, 1],
+			"each reader's one answer, the same across its subscription",
+		);
+	});
+
+	it("keeps no value the readers moved past while they stay subscribed", async () => {
+		let first: WeakRef<object>[] = [];
+		let second: WeakRef<object>[] = [];
+		function Reader({ id }: { readonly id: string }) {
+			const hold = useHeld(Moving, {}, ROW);
+			useLayoutEffect(() => {
+				if (hold.kind !== "ready" || id !== "A") return;
+				const kept = [new WeakRef(hold.held.data), new WeakRef(hold.held.data.row)];
+				if (hold.held.data.row.n === 1) first = kept;
+				if (hold.held.data.row.n === 2) second = kept;
+			}, [hold, id]);
+			return <p>{`${id}:${hold.kind === "ready" ? hold.held.data.row.n : hold.kind}`}</p>;
+		}
+		const show = (b: boolean) =>
+			page.render(
+				<>
+					<Anchor />
+					{b ? <Reader id="B" key="b" /> : null}
+					<Reader id="A" key="a" />
+				</>,
+			);
+		show(false);
+		await page.screen.findByText("A:1");
+		const ref = heldStoreOf(page.host).peek(Moving, paramsKey({}))!;
+		await waitFor(() => assert.equal(readSetsKept(ref), 2, "both read sets subscribed"));
+		row.set({ n: 2 });
+		await page.screen.findByText("A:2");
+		// B joins before A in the tree: from now on B makes each new `Held` and A takes the shared one.
+		show(true);
+		await page.screen.findByText("B:2");
+		for (let n = 3; n < 6; n++) {
+			row.set({ n });
+			await page.screen.findByText(`A:${n}`);
+			await page.screen.findByText(`B:${n}`);
+		}
+		assert.equal(await collected([...first, ...second]), true, "the values of 1 and 2, moved past, collected");
 	});
 });
 

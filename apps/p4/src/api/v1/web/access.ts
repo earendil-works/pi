@@ -235,10 +235,12 @@ export function readSetOf(read: readonly string[]): ReadSet {
 }
 
 /**
- * The `Held` of `ref` (of `Type`, grant `granted`) reading `read` (a `ReadSet`'s names) with `values` (in their order):
- * one object per reference, read set (`readKey`), grant and values, shared by every reader of the same members while
- * one of them holds it (`readerOf`); a reader not subscribed yet (a render React may still abandon) keeps its own in
- * `own`, which its subscription hands on, so nothing is kept for a render that never commits.
+ * The `Held` of `ref` (of `Type`, grant `granted`) reading `read` (a `ReadSet`'s names) with `values` (in their order),
+ * for a reader whose current one is `own.last`: its own while grant and values stay (its answer keeps its identity,
+ * also when another reader's became the shared one meanwhile), else the one its subscribed readers share (`readerOf`),
+ * else a new one, shared by them. So one object per reference, read set (`readKey`), grant and values serves every
+ * reader of the same members; a reader not subscribed yet (a render React may still abandon) makes no slot, and none
+ * keeps a superseded `Held`.
  */
 export function heldOf(
 	Type: Contract,
@@ -249,25 +251,42 @@ export function heldOf(
 	values: readonly unknown[],
 	own: HeldMemo,
 ): AnyHeld {
-	const slot = helds.get(ref)?.get(readKey) ?? own;
-	const last = slot.last;
-	if (last !== undefined && last.granted === granted && last.values.every((value, at) => Object.is(value, values[at])))
-		return last.held;
+	if (own.last !== undefined && tells(own.last, granted, values)) return own.last.held;
+	const slot = helds.get(ref)?.get(readKey);
+	own.last =
+		slot?.last !== undefined && tells(slot.last, granted, values)
+			? slot.last
+			: lastHeldOf(Type, ref, granted, read, values);
+	if (slot !== undefined) slot.last = own.last;
+	return own.last.held;
+}
+
+/** Whether `last` answers grant `granted` and `values`. */
+function tells(last: LastHeld, granted: ReadonlySet<string> | undefined, values: readonly unknown[]): boolean {
+	return last.granted === granted && last.values.every((value, at) => Object.is(value, values[at]));
+}
+
+/** A new `Held` of `ref` reading `read` with `values` under grant `granted`, with what it was made for. */
+function lastHeldOf(
+	Type: Contract,
+	ref: object,
+	granted: ReadonlySet<string> | undefined,
+	read: readonly string[],
+	values: readonly unknown[],
+): LastHeld {
 	const access = accessOf(Type, ref, granted);
 	const data = Object.fromEntries(read.map((member, at) => [member, values[at]]));
-	const held: AnyHeld = { data, can: access.can, plain: access.plain, [RESOURCE]: access.resource };
-	slot.last = { granted, values, held };
-	return held;
+	return { granted, values, held: { data, can: access.can, plain: access.plain, [RESOURCE]: access.resource } };
 }
 
 /**
- * A reader of `ref`'s `Held` of read set `readKey` (a component subscribed to it, `own` the `Held` it read before):
- * its `Held` kept until the answered call, the last reader's dropping it, so a reference keeps only its live readers'
- * read sets.
+ * A reader of `ref`'s `Held` of read set `readKey` (a component subscribed to it, `own.last` its current one): the
+ * slot its subscribed readers share, made by the first, whose current `Held` becomes the shared one (a reader that
+ * comes later, or a component's watch made anew, answers it); kept until the last reader's leaving drops it, so a
+ * reference keeps only its live readers' read sets.
  */
 export function readerOf(ref: object, readKey: string, own: HeldMemo): () => void {
 	const slot = slotOf(ref, readKey);
-	// The first reader's own `Held` becomes the shared one: the snapshot React read keeps its identity.
 	slot.last ??= own.last;
 	slot.readers += 1;
 	return () => {
@@ -293,7 +312,7 @@ type LastHeld = {
 	readonly held: AnyHeld;
 };
 
-/** Where a reader keeps its `Held` of one reference before it subscribes (see `heldOf`). */
+/** A reader's current `Held` of one reference (see `heldOf`). */
 export type HeldMemo = { last: LastHeld | undefined };
 
 /** One reference's `Held` of one read set, shared by its subscribed readers: its last one, and how many they are. */

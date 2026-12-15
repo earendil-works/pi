@@ -1,8 +1,8 @@
 // A component's calls (`useAction`, target §5, §18).
 // `run` takes one call at a time (a second answers `busy`), so a control pressed twice writes once; a busy answer is
 // reported once per visit (`reportWarning`, naming where `run` was called), so a call meant to overlap written with
-// `run` shows at once. While a call is out the page keeps its object held, so no linger or cap cancels it. A change of object starts a new visit, clean: an
-// earlier visit's call still answers its caller but changes nothing shown now.
+// `run` shows at once. While a call is out the page keeps its object held, so no linger or cap cancels it. A change of
+// object starts a new visit, clean: an earlier visit's call still answers its caller but changes nothing shown now.
 //
 // Each render derives its visit from the committed one, kept in a ref written at commit by a layout effect: a render
 // React abandons stores nothing, and a change of object renders nothing more than that change. The write comes before
@@ -80,9 +80,9 @@ export function useAction(of?: Owned): Action {
 	// The calls out per visit, by `seq`: made and written only by the calls, never read in a render. Busy is decided at
 	// the call: two presses in one turn see the same render.
 	const out = useRef<Map<number, number>>(undefined);
-	// Whether this visit's `run` reported a busy answer (`warnBusy`): one bit per visit, made with it and captured by its
-	// callbacks (a saved one reports for its own visit); it holds no object, and survives the visit's re-renders and
-	// language changes.
+	// Whether this visit's `run` reported a busy answer (`warnBusy`): one bit per visit, made with it and captured by
+	// its callbacks (a saved one reports for its own visit); it holds no object, and survives the visit's re-renders
+	// and language changes.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: one bit per visit, its key `seq`.
 	const warned = useMemo<Warned>(() => ({ warned: false }), [seq]);
 	const members = useMemo(() => {
