@@ -312,7 +312,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 			list: self.list("rows", self.get(ThingRows, { workspace, callerKey: callerKey(principal), kind, from }).rows)
 				.value,
 		}),
-		{ admit: admitPresentOrPi },
+		{ admit: admitPresentAtHeld },
 	);
 	host.serve(
 		ManagedThingsList,
@@ -756,7 +756,7 @@ function admitPresent(
  * `ThingsList`'s admission: `admitPresent`'s, where `""` (`PI_WORKSPACE`) is Pi, whatever its id, as `Workspace`'s
  * (the World resolves it for `Gives`, whose answer is keyed by Pi's id, and files the list's rows at Pi's).
  */
-function admitPresentOrPi(
+function admitPresentAtHeld(
 	{ workspace }: { readonly workspace: WorkspaceId },
 	principal: P4Principal,
 	self: AdmitSelf,

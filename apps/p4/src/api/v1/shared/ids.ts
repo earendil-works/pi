@@ -165,5 +165,8 @@ export const ViewId = str<ViewId>({ pattern: VIEW_ID_PATTERN });
  */
 export type ModalRouteId = Brand<string, "modal-route">;
 
-/** Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }` holds the root workspace. */
+/**
+ * Pi, whatever its id, for `Workspace`, `SelectionList` and `ThingsList` (`Workspace { workspace: PI_WORKSPACE }` holds
+ * the root workspace); never in a thing's params, whose workspace a kind reads as an id.
+ */
 export const PI_WORKSPACE = "" as WorkspaceId;

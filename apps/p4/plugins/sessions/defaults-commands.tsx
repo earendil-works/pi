@@ -17,6 +17,7 @@ import { locationPage } from "./change-location.tsx";
 import type { MakeDefaultCommandProps } from "./contract.web.ts";
 import { type Defaults, useDefaults } from "./defaults-write.ts";
 import { messages } from "./messages.ts";
+import { useNearestDefaultsAt } from "./nearest-defaults.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Set current model as default: a page with the holder's choice as its one pick. */
@@ -52,7 +53,7 @@ type Write = NonNullable<Defaults["write"]>;
 
 /** `MakeDefaultCommand`'s implementation: the handler while the holder shows a choice and the reader may write it. */
 export function MakeDefaultCommandView({ workspace, value, models }: MakeDefaultCommandProps) {
-	const { write } = useDefaults(workspace);
+	const { write } = useDefaults(workspace, workspace);
 	// The model's name as the models list it, else its id (one no longer offered).
 	const row =
 		value === null || value === undefined ? undefined : models?.find((each) => each.provider === value.provider);
@@ -80,19 +81,30 @@ function MakeDefaultPage(props: { readonly model: ModelChoice; readonly label: s
 
 /** `PlaceDefaultsCommands`' implementation: the handlers at `place` while the reader may write its defaults. */
 export function DefaultsCommandsView({ place }: { readonly place: WorkspaceId }) {
-	return <DefaultsHandlers defaults={useDefaults(place)} place={place} />;
+	return <DefaultsHandlers defaults={useDefaults(place, place)} listed={place} place={place} />;
 }
 
 /**
- * The handlers over `defaults`, the nearest at `place` and their write, held by the caller (Global's page hold holds
- * them through `PI_WORKSPACE` from its first render, before Pi's id, which the pages take, answers).
+ * The handlers over `defaults`, the nearest at `place` and their write, held by the caller with their list read at
+ * `listed` (Global's page hold reads it through `PI_WORKSPACE` from its first render, before Pi's id answers; their
+ * thing, and the pages, by Pi's id).
  */
-export function DefaultsHandlers({ place, defaults }: { readonly place: WorkspaceId; readonly defaults: Defaults }) {
+export function DefaultsHandlers({
+	place,
+	listed,
+	defaults,
+}: {
+	readonly place: WorkspaceId;
+	readonly listed: WorkspaceId;
+	readonly defaults: Defaults;
+}) {
 	const { write, nearest } = defaults;
 	const known = nearest.kind === "ready" ? nearest.defaults : undefined;
 	useCommand(
 		DefaultModel,
-		write === undefined ? undefined : () => ({ page: <DefaultModelPage place={place} write={write} /> }),
+		write === undefined
+			? undefined
+			: () => ({ page: <DefaultModelPage listed={listed} place={place} write={write} /> }),
 	);
 	useCommand(
 		DefaultLocation,
@@ -108,10 +120,21 @@ export function DefaultsHandlers({ place, defaults }: { readonly place: Workspac
 	return null;
 }
 
-/** Set default model…'s page: the models new sessions at `place` may use, the defaults' one checked. */
-function DefaultModelPage({ place, write }: { readonly place: WorkspaceId; readonly write: Write }) {
+/**
+ * Set default model…'s page: the models new sessions at `place` may use, the defaults' one checked, read live by the
+ * handler's keys (their list at `listed`, their thing at `place`), so the page shares the handler's holds.
+ */
+function DefaultModelPage({
+	place,
+	listed,
+	write,
+}: {
+	readonly place: WorkspaceId;
+	readonly listed: WorkspaceId;
+	readonly write: Write;
+}) {
 	const offered = useSessionModels(place, "new");
-	const { nearest } = useDefaults(place);
+	const nearest = useNearestDefaultsAt(listed, place);
 	if (offered.kind !== "ready" || nearest.kind !== "ready") return null;
 	return (
 		<ModelChoices

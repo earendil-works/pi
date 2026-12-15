@@ -7156,14 +7156,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: 'the World files a things list of `""` at Pi\'s id',
 		file: "src/things/world.ts",
-		find: "? { ...source, workspace: this.#resolved(source.workspace) }",
-		replace: "? source",
+		find: 'piWide || source.list === "things" ? { ...source, workspace: this.#resolved(source.workspace) } : source;',
+		replace: "piWide ? { ...source, workspace: this.#resolved(source.workspace) } : source;",
 		tests: ["test/things/list-objects.test.ts"],
 	},
 	{
 		rule: 'a things list of `""` admits one present in Pi',
 		file: "src/things/list-objects.ts",
-		find: "{ admit: admitPresentOrPi }",
+		find: "{ admit: admitPresentAtHeld }",
 		replace: "{ admit: admitPresent }",
 		tests: ["test/things/list-objects.test.ts"],
 	},

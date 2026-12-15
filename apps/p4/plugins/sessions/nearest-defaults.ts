@@ -30,14 +30,23 @@ const NONE = { kind: "ready", defaults: undefined, thing: undefined } as const;
 
 /** The nearest defaults at or above `workspace` (see `NearestDefaults`). */
 export function useNearestDefaults(workspace: WorkspaceId): NearestDefaults {
-	const listed = useThings(workspace, { kind: SessionDefaultsKind });
-	const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidden) : undefined;
+	return useNearestDefaultsAt(workspace, workspace);
+}
+
+/**
+ * `useNearestDefaults` with their list read at `listed` and their thing held at `at` (none: not held yet, loading):
+ * Global's list by `PI_WORKSPACE`, with the page's first holds, and its thing by Pi's id once that answered. A thing's
+ * params never take `""`: a kind reads their workspace as an id (the defaults' write places a location there).
+ */
+export function useNearestDefaultsAt(listed: WorkspaceId, at: WorkspaceId | undefined): NearestDefaults {
+	const list = useThings(listed, { kind: SessionDefaultsKind });
+	const row = list.kind === "ready" ? list.rows.findLast((each) => !each.hidden) : undefined;
 	const thing = row === undefined ? undefined : idOf(SessionDefaultsKind, row);
-	const hold = useThing(SessionDefaultsKind, workspace, thing, DEFAULTS);
+	const hold = useThing(SessionDefaultsKind, at ?? listed, at === undefined ? undefined : thing, DEFAULTS);
 	const defaults = hold.kind === "ready" ? hold.held.data.defaults : undefined;
 	const waiting = hold.kind === "ready" ? undefined : hold;
 	// The list's state but ready: a ready list's change of other rows changes no answer.
-	const listing = listed.kind === "ready" ? undefined : listed;
+	const listing = list.kind === "ready" ? undefined : list;
 	return useMemo((): NearestDefaults => {
 		switch (listing?.kind) {
 			case "loading":

@@ -4,10 +4,13 @@
 // into the nearest session defaults (`setFields`, the model alone); none of them is offered without Edit on the
 // defaults; Set default model… (`PlaceDefaultsCommands`) lists the models new sessions there may use (the providers'
 // `ModelChoices`, a stand-in here: its own tests are the providers plugin's) with the defaults' model as the current
-// one, a pick writing it. The platform is Windows here, so `mod` is Ctrl.
+// one, a pick writing it. At Global (the page hold's handlers, no holder's) the defaults' thing is held by Pi's id,
+// never by `""` (a kind reads a thing's workspace as an id: the location's write placed it at `""` and was refused),
+// and Set default model…'s page reads the defaults by the handler's keys, holding none of them anew. The platform is
+// Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { ListedProvider, ModelProviderV1, SessionModels } from "@earendil-works/p4/v1/providers";
@@ -30,6 +33,7 @@ import {
 	piKeysStandIn,
 	menuRows as rows,
 } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import { FIRST_DEFAULTS, SessionDefaultsKind } from "../contract.ts";
 import { MakeDefaultCommand, PlaceDefaultsCommands } from "../contract.web.ts";
 
@@ -114,6 +118,22 @@ async function openMenu(page: PageStandIns, title?: string): Promise<void> {
 	await openMenuWith(page, title);
 }
 
+/** The page's holds of the defaults: their thing's, and their lists'. */
+function defaultsHolds(
+	page: PageStandIns,
+	from = 0,
+): readonly { readonly contract: string; readonly params: unknown }[] {
+	return page.frames
+		.holds()
+		.slice(from)
+		.filter(
+			({ contract, params }) =>
+				contract === SessionDefaultsKind.name ||
+				(contract === "pi.things.things-list" && params.includes(SessionDefaultsKind.name)),
+		)
+		.map(({ contract, params }) => ({ contract, params: JSON.parse(params) }));
+}
+
 /** The model each `setFields` the page made wrote. */
 function written(page: PageStandIns): readonly unknown[] {
 	return page.log.calls.flatMap(({ method, params, args }) =>
@@ -123,9 +143,7 @@ function written(page: PageStandIns): readonly unknown[] {
 
 describe("the commands on the session defaults", () => {
 	let page: PageStandIns | undefined;
-	beforeEach(() => {
-		Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-	});
+	onPlatform("Win32");
 	afterEach(async () => {
 		const done = page;
 		page = undefined;
@@ -176,5 +194,25 @@ describe("the commands on the session defaults", () => {
 		await pick(page, "sonnet");
 		await waitFor(menuClosed);
 		await waitFor(() => assert.deepEqual(written(page!), [{ thing: DEFAULTS, args: { model: SONNET } }]));
+	});
+
+	it("Global's defaults thing is held by Pi's id, never by \"\"", async () => {
+		page = await opened();
+		page.render(<button data-holder="" type="button" />);
+		await openMenu(page, "Change default location…");
+		const things = defaultsHolds(page).filter(({ contract }) => contract === SessionDefaultsKind.name);
+		assert.ok(things.length > 0, "the defaults' thing held");
+		for (const { params } of things)
+			assert.deepEqual(params, { workspace: PI, thing: DEFAULTS }, "the defaults' thing by Pi's id");
+	});
+
+	it("Global's Set default model… holds none of the defaults anew", async () => {
+		page = await opened();
+		page.render(<button data-holder="" type="button" />);
+		await openMenu(page, "Set default model…");
+		const before = page.frames.holds().length;
+		await pick(page, "Set default model…");
+		await waitFor(() => assert.ok(rows().includes("sonnet"), rows().join(", ")));
+		assert.deepEqual(defaultsHolds(page, before), [], "the page reads the defaults by the handler's keys");
 	});
 });

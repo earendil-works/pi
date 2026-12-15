@@ -103,14 +103,15 @@ const INFO = ["info"] as const;
 export function SessionCommandsHold() {
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
 	const global = pi.kind === "ready" ? pi.held.data.info.workspace : undefined;
-	// Pi's defaults read through `PI_WORKSPACE`: their list goes with the page's first holds, not once Pi's id answered.
-	const defaults = useDefaults(PI_WORKSPACE);
+	// Pi's defaults listed through `PI_WORKSPACE`: their list goes with the page's first holds, not once Pi's id answered;
+	// their thing by Pi's id (a thing's params never take `""`: the write places a location at their workspace).
+	const defaults = useDefaults(PI_WORKSPACE, global);
 	useCommand(RestoreSession, () => ({ page: <PlacePage action="restore" kind={SessionWorkspace.name} /> }));
 	useCommand(
 		SwitchSession,
 		global === undefined ? undefined : () => ({ page: <SwitchPage current={undefined} place={global} /> }),
 	);
-	return global === undefined ? null : <DefaultsHandlers defaults={defaults} place={global} />;
+	return global === undefined ? null : <DefaultsHandlers defaults={defaults} listed={PI_WORKSPACE} place={global} />;
 }
 
 /** Switch session…'s page: the sessions right below `place`, `current` checked (see the file's head). */

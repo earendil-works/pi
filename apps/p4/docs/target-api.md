@@ -266,7 +266,8 @@ name, in `/v1`:
   and its parser, `plugin(...)`'s `thing`, `workspace`, `interface` and `kindName` (`Kind.name`, a
   `KindName`), the page's address parser, `plugin(...)`'s `view` and `app` (`ViewId`), `epochNow()` (the clock;
   `epochPlus(at, ms)` a time and a span, `epochOf(ms)` an outside library's ms, rounded; `NO_TIME` none), `PI_WORKSPACE`
-  (`""`: Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }`, `ThingsList { workspace: PI_WORKSPACE, ... }`),
+  (`""`: Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }`, `SelectionList { ..., workspace: PI_WORKSPACE }`,
+  `ThingsList { workspace: PI_WORKSPACE, ... }`; never a thing's params, whose workspace a kind reads as an id),
   and in tests `ids` (`/v1/testing`). Everything read back (params, rows, arguments, answers) comes typed through its
   schema; `idOf(Kind, row)` narrows a mixed row (`{ thing, kind }`) to `IdOf<typeof Kind>` by its kind, else
   `undefined` (for a union of kinds, `IdOfEither<A | B>`: either kind's id, never both).

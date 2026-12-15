@@ -1042,6 +1042,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "{row === undefined || files === undefined ? (",
 		tests: [`${S}/test/session-location.test.tsx`],
 	},
+	{
+		rule: "Global's defaults thing is held by Pi's id, never by \"\"",
+		file: `${S}/session-commands.tsx`,
+		find: "const defaults = useDefaults(PI_WORKSPACE, global);",
+		replace: "const defaults = useDefaults(PI_WORKSPACE, PI_WORKSPACE);",
+		tests: [`${S}/test/defaults-commands.test.tsx`],
+		fails: "the defaults' thing by Pi's id",
+	},
+	{
+		rule: "Set default model…'s page reads the defaults by the handler's keys",
+		file: `${S}/defaults-commands.tsx`,
+		find: "const nearest = useNearestDefaultsAt(listed, place);",
+		replace: "const nearest = useNearestDefaultsAt(place, place);",
+		tests: [`${S}/test/defaults-commands.test.tsx`],
+		fails: "the page reads the defaults by the handler's keys",
+	},
 ];
 
 await mutate(MUTATIONS);

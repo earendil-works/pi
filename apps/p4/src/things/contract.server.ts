@@ -850,15 +850,15 @@ export const OnPath = thingsPlugin.local("on-path", {
 });
 
 /**
- * Pi's id, for an object held as `""` (`Workspace`, `SelectionList`): one object for every holder, the World's (Pi is
+ * Pi's id, for an object held as `""` (`Workspace`, `SelectionList`, `ThingsList`'s admission): one object for every holder, the World's (Pi is
  * made before the World first opens and never goes, so its id is fixed for the store's life). Served with `Workspace`'s
  * sources (`workspace-object.ts`).
  */
 export const PiWorkspace = thingsPlugin.local("pi-workspace", { version: 1, params: {}, members: { pi: WorkspaceId } });
 
 /**
- * The id an object held for `workspace` (`Workspace`, `SelectionList`) is about: itself, or Pi's for `PI_WORKSPACE`
- * (`useWorkspace(PI_WORKSPACE)`).
+ * The id an object held for `workspace` (`Workspace`, `SelectionList`, `ThingsList`) is about: itself, or Pi's for
+ * `PI_WORKSPACE` (`useWorkspace(PI_WORKSPACE)`).
  */
 export function heldIdOf(workspace: WorkspaceId, self: Pick<AdmitSelf, "get">): Watchable<WorkspaceId> {
 	return workspace === PI_WORKSPACE ? self.get(PiWorkspace, {}).pi : constant(workspace);
