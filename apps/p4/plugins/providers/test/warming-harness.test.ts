@@ -57,6 +57,7 @@ async function open(
 	const warming = new CacheWarming({
 		warm: () => true,
 		harness: () => harness,
+		models: () => models,
 		busy: (delta) => {
 			busy += delta;
 		},

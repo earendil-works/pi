@@ -681,9 +681,11 @@ describe("the models in use after a refresh of their provider's models", () => {
 			await withSession(async ({ session, held, ctx }) => {
 				let harness: Harness | undefined;
 				let busy = 0;
+				const models = createModels();
 				const warming = new CacheWarming({
 					warm: () => true,
 					harness: () => harness,
+					models: () => models,
 					busy: (delta) => {
 						busy += delta;
 					},
@@ -699,7 +701,6 @@ describe("the models in use after a refresh of their provider's models", () => {
 					inUse.attach(objectsOf(session), onTestHost(effect.context));
 					const current = () => inUse.models(held.thing).find(({ id }) => id === model);
 					await eventually(current, (now) => now?.promptCache?.short === 300);
-					const models = createModels();
 					models.setProvider(inUse.provider(held));
 					const registry = createRegistry();
 					registry.install(defineExtension({ name: "cache", hooks: warming.hooks }));

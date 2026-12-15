@@ -37,6 +37,7 @@ import {
 	type UsageState,
 } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/p4/v1/worker/harness";
+import { collected } from "../../../test/until.ts";
 import { CacheWarming, type SentRequest } from "../cache-warming.ts";
 import type { ModelProviderV4, ProviderId } from "../contract.ts";
 import { heldProvider } from "../held-provider.ts";
@@ -152,6 +153,7 @@ beforeEach(() => {
 	const warming = new CacheWarming({
 		warm: (provider) => provider === P && state.warm,
 		harness: () => w.harness,
+		models: () => w.models,
 		busy: (delta) => {
 			state.busy += delta;
 		},
@@ -242,6 +244,31 @@ async function after(ms: number): Promise<void> {
 
 /** Five minutes' refresh delay: 90% of the lifetime (and at least ten seconds before it ends). */
 const SHORT_DELAY = 270_000;
+
+describe("what warming keeps of Durable's hooks", () => {
+	it("keeps no hook's api past its call: its agent holds every tool of the turn; a refresh goes through the host's Models", async () => {
+		const message = response();
+		w.warming.sent({ result: async () => message } as unknown as AssistantMessageEventStream, {
+			provider: P,
+			model: MODEL,
+			messages: SENT,
+			options: {},
+		});
+		await settled();
+		const handlers = w.warming.hooks![0]!.handlers as Partial<GenerationHooks>;
+		// A stand-in of Durable's per-invocation runtime, holding what its agent would (the turn's tools).
+		let api: HookApi | undefined = { conversationId: C, models: w.models, tools: [{}] } as unknown as HookApi;
+		const ref = new WeakRef(api);
+		await handlers.beforeRequest!({ messages: SENT }, api, context);
+		await handlers.afterResponse!(message, api, context);
+		await handlers.onRunEnd!(ANSWERED, api as never, context);
+		api = undefined;
+		assert.ok(await collected([ref]), "a hook's api let go once its call returned");
+		assert.equal(w.busy, 1, "warmed on, idle");
+		await after(SHORT_DELAY);
+		assert.equal(w.refreshes.length, 1, "refreshed through the host's Models");
+	});
+});
 
 describe("warming a conversation's cache entry", () => {
 	it("repeats the request before its entry expires, one token, without its auth; adds the spend; arms the next", async () => {

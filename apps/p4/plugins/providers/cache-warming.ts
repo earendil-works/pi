@@ -1,8 +1,9 @@
 // Prompt cache warming on a session's worker: before the cache entry a conversation's last request wrote expires, that
 // request is sent again with a one-token cap, while pi-ai's policy says it pays off. The request is remembered by its
-// response because only a byte-identical prompt hits the cache; a refresh goes through the harness's current `Models`,
-// so it takes the provider's auth at that moment and Use taken back refuses it. Nothing is durable: a reload or the
-// worker's stop ends every run, and the next response starts warming again.
+// response because only a byte-identical prompt hits the cache; a refresh goes through the current held providers with
+// Use (`WarmingHost.models`), so it takes the provider's auth at that moment and Use taken back refuses it. No hook's
+// `HookApi` is kept past its call: it holds its generation's agent, and with it every tool of the turn. Nothing is
+// durable: a reload or the worker's stop ends every run, and the next response starts warming again.
 //
 // Every time is counted from the entry: a request's entry is written when it is sent, and a refresh's when the refresh
 // is sent, only once it answered. A refresh is sent before the entry's safe deadline (pi-ai's delay plus half the margin
@@ -35,12 +36,12 @@ import {
 	getCacheWarmingRequestOptions,
 	getPromptCacheTtlMs,
 	type Harness,
-	type HookApi,
 	hook,
 	isCacheWarmingReplayable,
 	LiveDoc,
 	type Message,
 	type Model,
+	type Models,
 	recordUsage,
 	type SimpleStreamOptions,
 } from "@earendil-works/p4/v1/worker";
@@ -64,6 +65,11 @@ export type WarmingHost = {
 	warm(provider: ProviderId): boolean;
 	/** The session's Durable harness (`undefined`: not open, or closing). */
 	harness(): Harness | undefined;
+	/**
+	 * The `Models` a refresh goes through now: the providers of the model providers held with Use, under their ids, as
+	 * the harness's `Models` has them (the request's options carry the client identity the harness gave it).
+	 */
+	models(): Models;
 	/** Counts the conversations being warmed: a count keeps the worker alive. */
 	busy(delta: number): void;
 };
@@ -113,11 +119,6 @@ export class CacheWarming {
 	readonly #runs = new Map<ConversationId, Run>();
 	/** Each run with a refresh sent, by its refreshes' signal: `dispatchable` checks it where a refresh is dispatched. */
 	readonly #refreshing = new WeakMap<AbortSignal, Run>();
-	/**
-	 * The newest hook call's `HookApi`, whose `models` reads the harness's current `Models` at each access: one for the
-	 * worker, so no run keeps a finished task's for its hour.
-	 */
-	#api: HookApi | undefined;
 	#closed = false;
 	/**
 	 * Durable's hooks: each response starts its run, each request ends the one before, and the conversation's run's end
@@ -132,12 +133,10 @@ export class CacheWarming {
 			hook(GenerationTask, {
 				// Durable marked `pi.live.generation` before this: a refresh starting from here on sees it.
 				beforeRequest: (_request, api) => {
-					this.#api = api;
 					this.#end(api.conversationId);
 					return undefined;
 				},
 				afterResponse: (message, api) => {
-					this.#api = api;
 					this.#start(api.conversationId, message);
 				},
 				// The run that answered ended: any warmed run of the conversation is its, as the next run's first request
@@ -345,12 +344,13 @@ export class CacheWarming {
 		let message: AssistantMessage | undefined;
 		try {
 			const { model, messages, options } = run.request;
-			const models = this.#api?.models;
-			message = await models?.completeSimple(
-				model,
-				{ messages: [...messages] },
-				getCacheWarmingRequestOptions(options ?? {}, run.controller.signal),
-			);
+			message = await this.#host
+				.models()
+				.completeSimple(
+					model,
+					{ messages: [...messages] },
+					getCacheWarmingRequestOptions(options ?? {}, run.controller.signal),
+				);
 		} catch (error) {
 			if (!run.controller.signal.aborted)
 				reportError("providers: a prompt cache refresh", error, BACKGROUND_CONTEXT);

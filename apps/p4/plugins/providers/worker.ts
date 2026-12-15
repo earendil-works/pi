@@ -14,7 +14,7 @@ import {
 	reportError,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { loadProvider, WorkerBusy } from "@earendil-works/p4/v1/worker";
+import { createModels, loadProvider, WorkerBusy } from "@earendil-works/p4/v1/worker";
 import {
 	type InterfaceHeld,
 	SessionHarness,
@@ -51,9 +51,12 @@ export default defineFacet((host, self) => {
 		object.contribute(WorkerBusy, warmed);
 		/** The model providers given last with Use. */
 		let usable: readonly InterfaceHeld<typeof ModelProviderV4>[] = [];
+		/** Their providers, as the harness's `Models` has them, for warming's refreshes: renewed at each give. */
+		let refreshes = createModels();
 		const warming = new CacheWarming({
 			warm: (provider) => usable.find(({ thing }) => thing === provider)?.ref.promptCache.value.warm === true,
 			harness: () => (harness.value?.closing === false ? harness.value.durable : undefined),
+			models: () => refreshes,
 			busy: (delta) => warmed.set(warmed.value + delta),
 		});
 		object.open(
@@ -73,13 +76,16 @@ export default defineFacet((host, self) => {
 		thingHarness(object, ModelProviderV4, (things, objects) => {
 			usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
 			inUse.keep(usable);
+			const providers = usable.map((held) => inUse.provider(held));
+			refreshes = createModels();
+			for (const provider of providers) refreshes.setProvider(provider);
 			// A provider no longer held with Use ends its runs.
 			warming.reconcile();
 			return {
 				description: "The models this session's agents may use, with each one's provider and id.",
 				tools,
 				hooks: warming.hooks,
-				providers: usable.map((held) => inUse.provider(held)),
+				providers,
 				again: (refresh) => {
 					const stop = inUse.listen(refresh);
 					// "Keep cache warm" turned off ends the provider's runs at once, not at their next refresh.
