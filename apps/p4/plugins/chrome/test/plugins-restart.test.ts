@@ -89,7 +89,7 @@ async function ownersPage(
 	const url = new URL(link, origin);
 	await browser.size(viewport);
 	await browser.open(`${origin}${url.pathname}${url.search}${url.hash}`);
-	await browser.wait(present("[data-account-menu], [data-account-sheet], [data-place]"));
+	await browser.wait(present("[data-account], [data-place]"));
 	await browser.open(`${origin}${PLUGINS_PAGE}`);
 	await browser.wait(present("[data-chrome-plugins]"));
 	return browser;

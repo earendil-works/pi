@@ -2,7 +2,8 @@
 // connection and the account's name, nothing naming where the page is (that is the main area's); one row whatever the
 // names' length (a long workspace name only in the page's title row, truncated; the page never scrolls sideways); a
 // long account name, capped by the sidebar's width, leaves π and the switcher their share, each visible and clickable,
-// at 768 and 1280 px; the actions (the connection, the account) end at the bar's own end, on `/me` and on a workspace.
+// at 768 and 1280 px; the actions (the connection, the account) end at the bar's own end, on a page no app draws (a
+// place's Settings face) and on a workspace.
 // Home's bar (π first, the switcher, the account's name, the connection) is `top-bar.stand-ins.test.tsx`'s (ERNDL-1768).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -24,7 +25,7 @@ const SHOWN = `(() => {
 	return {
 		pi: shown(document.querySelector("[data-top-bar] [data-switcher-pi]")),
 		switcher: shown(document.querySelector("[data-top-bar] [data-switcher]")),
-		account: shown(document.querySelector("[data-top-bar] [data-account-menu]")),
+		account: shown(document.querySelector("[data-top-bar] [data-account]")),
 		overflow: document.documentElement.scrollWidth - innerWidth,
 		cap: (() => {
 			const probe = document.createElement("div");
@@ -58,7 +59,7 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 				const page = document.documentElement;
 				return {
 					bar: box("[data-top-bar]").height,
-					row: box("[data-top-bar] [data-account-menu]").height,
+					row: box("[data-top-bar] [data-account]").height,
 					titleEnd: box("[data-target-title]").right,
 					width: page.clientWidth,
 					scrollWidth: page.scrollWidth,
@@ -78,7 +79,7 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				async (page, { pi, A }) => {
 					await page.open(`/w/${pi}/${A}?app=p4-test-app.app`);
-					await page.browser.wait(`document.querySelector("[data-top-bar] [data-account-menu]") !== null`);
+					await page.browser.wait(`document.querySelector("[data-top-bar] [data-account]") !== null`);
 					await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent !== "Apps"`);
 					const parts = await page.browser.evaluate<Record<string, number>>(SHOWN);
 					for (const part of ["pi", "switcher", "account"]) {
@@ -88,7 +89,7 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 					// The account's name is capped by the sidebar's width (the token), whatever room is left.
 					assert.ok(parts.account! <= parts.cap!, JSON.stringify(parts));
 					assert.equal(
-						await page.browser.evaluate(`document.querySelector("[data-account-menu]").textContent.length`),
+						await page.browser.evaluate(`document.querySelector("[data-account]").textContent.length`),
 						115,
 					);
 					await page.browser.click("[data-switcher]");
@@ -105,13 +106,13 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
-					for (const path of ["/me", `/w/${pi}/${A}?app=p4-test-app.app`]) {
+					for (const path of [`/w/${pi}/${A}/settings`, `/w/${pi}/${A}?app=p4-test-app.app`]) {
 						await page.open(path);
-						await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+						await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 						const gap = await page.browser.evaluate<number>(`(() => {
 							const bar = document.querySelector("[data-top-bar]");
 							const end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingInlineEnd);
-							return Math.round(end - document.querySelector("[data-account-menu]").getBoundingClientRect().right);
+							return Math.round(end - document.querySelector("[data-account]").getBoundingClientRect().right);
 						})()`);
 						assert.equal(gap, 0, path);
 					}

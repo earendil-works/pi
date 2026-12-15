@@ -262,7 +262,7 @@ describe("a stack of sheets in one history entry", () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
 		opened(sheets, "p:places");
 		window.updateNavigationState();
-		historyOf(window).replace("/w/a?canonical", (state) => ({ ...(state as object) }));
+		historyOf(window).replace((_here, state) => ({ url: "/w/a?canonical", state: { ...(state as object) } }));
 		assert.deepEqual([sheets.stack, window.url, window.onStack()], [["p:places"], "/w/a?canonical", true]);
 		sheets.close("p");
 		window.updateNavigationState();
@@ -277,7 +277,7 @@ describe("a stack of sheets in one history entry", () => {
 		opened(sheets, "p:lower");
 		opened(sheets, "q:upper");
 		sheets.close("q");
-		historyOf(window).replace("/w/a?canonical", (state) => ({ ...(state as object) }));
+		historyOf(window).replace((_here, state) => ({ url: "/w/a?canonical", state: { ...(state as object) } }));
 		go(window, "/w/b");
 		await drained();
 		assert.deepEqual(
@@ -543,7 +543,7 @@ describe("a stack of sheets in one history entry", () => {
 		const failed = new Error("an entry's state could not be made");
 		assert.throws(
 			() =>
-				historyOf(window).replace("/bad", () => {
+				historyOf(window).replace(() => {
 					throw failed;
 				}),
 			(error) => error === failed,

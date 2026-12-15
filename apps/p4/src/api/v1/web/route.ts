@@ -2,10 +2,19 @@
 // of the app or view drawing the main area. A view or an app never writes the address: its host hands it a `ViewRoute`
 // over its piece. History steps go through the page's one history owner. Browser only, but `routeOf` and the formatters
 // are pure.
+//
+// The address has two parts: the page (its path and query) and the modal route drawn over it
+// (`?modal=<id>[/<segment>…]`, always last). What decides the page reads the page's part only (`useAddress`,
+// `useRoute`), so a step that opens, closes or changes the modal route renders nothing of the page and restarts none of
+// its effects; the modal route's host reads its own part (`useModalRouteAddress`). A modal route is one history entry:
+// opening it is a step, any change of its piece is made in place (`navigate` decides so from the address: the same page
+// under the same modal route), and Close goes back. A correction of the page (`redirect`) keeps the modal route; a step
+// to another page (`navigate`) drops it, unless the address it goes to names one; a host's replace (`replaceAddress`)
+// writes both parts as given.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { VIEW_ID_PATTERN } from "../index.ts";
-import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "../shared/ids.ts";
+import type { GroupId, ModalRouteId, PersonId, ThingId, ViewId, WorkspaceId } from "../shared/ids.ts";
 import { type HistoryWindow, historyOf } from "./page-history.ts";
 import { sheetsOf } from "./sheet.ts";
 
@@ -34,16 +43,15 @@ export type Face =
 export type AppChoice = Extract<Face, { readonly kind: "app" }>;
 
 /**
- * Where the page is: home (`/`, the app `?app=` names, `undefined` while it names none, and the app's piece), the
- * person's own page (`/me`), a target at its path (every workspace id from Pi down to `target.workspace`, the last) in
- * a face with its piece, a target by its ids alone (`at`: an arrival address, resolved on arrival, in a face, with
- * `from`, the app the link was made in, and its piece), or an address that is none of these (two choices among `?app=`,
- * `?view=` and `?from=`, a Settings face of a person or a group, which have none, and an arrival address no link
- * writes). `stray`: the Settings face carries a choice anyway (`?app=` or `?view=`), which the page host replaces away.
+ * Where the page is: home (`/`, the app `?app=` names, `undefined` while it names none, and the app's piece), a target
+ * at its path (every workspace id from Pi down to `target.workspace`, the last) in a face with its piece, a target by
+ * its ids alone (`at`: an arrival address, resolved on arrival, in a face, with `from`, the app the link was made in,
+ * and its piece), or an address that is none of these (two choices among `?app=`, `?view=` and `?from=`, a Settings
+ * face of a person or a group, which have none, and an arrival address no link writes). `stray`: the Settings face
+ * carries a choice anyway (`?app=` or `?view=`), which the page host replaces away. The modal route is no part of it.
  */
 export type Route =
 	| { readonly kind: "home"; readonly app: AppChoice | undefined; readonly piece: readonly string[] }
-	| { readonly kind: "me" }
 	| {
 			readonly kind: "target";
 			readonly path: readonly WorkspaceId[];
@@ -64,6 +72,16 @@ export type Route =
 
 /** A route of kind `kind`. */
 export type RouteOf<K extends Route["kind"]> = Extract<Route, { readonly kind: K }>;
+
+/**
+ * What the address names over its page (target §21, "Modal routes"): no modal route, the modal route registered as
+ * `modalRoute` with its piece, or a value naming none readably (a malformed escape, an id of other characters: the host
+ * says "Not available", as for an id no plugin registers).
+ */
+export type ModalRouteAddress =
+	| { readonly kind: "none" }
+	| { readonly kind: "modal-route"; readonly modalRoute: ModalRouteId; readonly piece: readonly string[] }
+	| { readonly kind: "malformed" };
 
 /**
  * What a view or an app gets from its host: its own segments parsed (`value`), what follows them (`inner`: the piece of
@@ -125,23 +143,57 @@ export const PIECE = "-";
 /** The segments the base reads after a path's ids; no id is one of them. */
 export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(["t", "p", "g", "settings", PIECE]);
 
-/** The page's route, following the browser's history. */
+/** The page's route, following the browser's history: the same object while the page's part of the address stays. */
 export function useRoute(): Route {
 	const at = useAddress();
 	return useMemo(() => routeOf(at), [at]);
 }
 
-/** The page's address (its path and query), following the browser's history: what `useRoute` reads. */
+/**
+ * The page's part of the address (its path and query, the modal route left out), following the browser's history: what
+ * `useRoute` reads. A step that changes only the modal route changes nothing it answers.
+ */
 export function useAddress(): string {
-	return useSyncExternalStore(subscribe, currentAddress);
+	return useSyncExternalStore(subscribe, currentPage);
 }
 
-/** The address the page is at. */
-function currentAddress(): string {
+/**
+ * The address the page is at: its path and query, the modal route among them (the page's one reader of `location`'s).
+ */
+export function currentAddress(): string {
 	return location.pathname + location.search;
 }
 
-/** `at` (a path and its query) as a route. */
+/** The page's part of the address the page is at. */
+function currentPage(): string {
+	return addressParts(currentAddress()).page;
+}
+
+/** The modal route the address names, following the browser's history: the same object while its part stays. */
+export function useModalRouteAddress(): ModalRouteAddress {
+	const raw = useSyncExternalStore(subscribe, currentModalRoute);
+	return useMemo(() => modalRouteOfValue(raw), [raw]);
+}
+
+/** The modal route `at` (a path and its query) names (see `ModalRouteAddress`). */
+export function modalRouteOf(at: string): ModalRouteAddress {
+	return modalRouteOfValue(addressParts(at).modalRoute);
+}
+
+/** The modal route's part of the address the page is at, as written (`undefined`: none). */
+function currentModalRoute(): string | undefined {
+	return addressParts(currentAddress()).modalRoute;
+}
+
+/**
+ * The page's part of `at` (a path and its query): `at` without its modal route. What the page draws is decided by it
+ * alone, so two addresses with one page part draw one page.
+ */
+export function pageOf(at: string): string {
+	return addressParts(at).page;
+}
+
+/** `at` (a path and its query) as a route; its modal route is no part of it. */
 export function routeOf(at: string): Route {
 	const url = new URL(at, "http://page");
 	const segments = segmentsOf(url.pathname);
@@ -153,7 +205,6 @@ export function routeOf(at: string): Route {
 	const app: AppChoice | undefined = appId === undefined ? undefined : { kind: "app", app: appId };
 	const view = choiceOf(asked.view);
 	const [first, ...after] = segments;
-	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
 	if (first === undefined) return { kind: "home", app, piece: [] };
 	if (first === PIECE) return { kind: "home", app, piece: after };
 	if (first === "at") return atRoute(after, asked, app, view, url.searchParams.get("from"));
@@ -259,27 +310,132 @@ export function homePath(piece: readonly string[], app?: ViewId): string {
 }
 
 /**
- * Goes to `path` without reloading the page: a new history entry, with a key of its own (`useScreenId`). With sheets
- * open, the new page takes the entry of their stack, which closes (`sheet.ts`).
+ * The address of page `page` (a path and its query, as `targetPath` or `homePath` write it) with modal route
+ * `modalRoute` over it at `piece` (its segments, none `""`, `.` or `..`: it throws for one, as the formatters do).
+ */
+export function modalRoutePath(page: string, modalRoute: ModalRouteId, piece: readonly string[] = []): string {
+	return withModalRoute(page, modalRouteValue(modalRoute, piece));
+}
+
+/**
+ * Goes to `path` without reloading the page: a new history entry. A step to another page has a key of its own
+ * (`useScreenId`) and drops the modal route, unless `path` names one. Over this very page, decided from the address:
+ * one that opens a modal route keeps the page's key, so the page under it stays its screen (its lists kept); one naming
+ * the modal route open (another piece of it: a section) changes it in place (`replaceModalRoute`), one history entry
+ * per modal route; one without the modal route closes it (`closeModalRoute`). With sheets open, the new page takes the
+ * entry of their stack, which closes (`sheet.ts`). The modal route is written last, whatever order `path` gives.
  */
 export function navigate(path: string): void {
-	// A screen's key lives only in this tab's history, never stored or compared across pages: random is enough.
-	historyOf(window).push(path, () => ({ [ENTRY]: crypto.randomUUID() }));
+	const to = addressParts(path);
+	const here = addressParts(currentAddress());
+	// The modal route over this very page, as written (also one naming none readably, which a link without it closes too).
+	const over = to.page === here.page ? here.modalRoute : undefined;
+	const open = modalRouteIdOf(over);
+	if (over === undefined) step(to);
+	else if (to.modalRoute === undefined) closeModalRoute();
+	else if (open !== undefined && modalRouteIdOf(to.modalRoute) === open) modalRouteInPlace(open, to.modalRoute);
+	else step(to);
+}
+
+/**
+ * `navigate`'s step to address `to` (see there): a new history entry, the page's key kept where only the modal route
+ * opens.
+ */
+function step(to: AddressParts): void {
+	historyOf(window).push(withModalRoute(to.page, to.modalRoute), (state) => {
+		// Read when the move is made (after a traversal on its way): the entry it is made from. Only the key comes
+		// along: a stack of sheets' marker never does, so a stack the step leaves closes.
+		const now = addressParts(currentAddress());
+		const kept = now.page === to.page && now.modalRoute !== to.modalRoute ? keyOf(state) : "";
+		// A screen's key lives only in this tab's history, never stored or compared across pages: random is enough.
+		return { [ENTRY]: kept || crypto.randomUUID() };
+	});
 }
 
 /**
  * Goes to `path` in place of where the page is: going back skips the path it left; at `path` already, it writes
  * nothing. For an address resolved or corrected in place (the app or view the page resolved written in, a malformed
- * piece replaced by the start), so no Back step lands on it again. The entry keeps its key and the rest of its state
- * (an open sheet's marker): it is the same screen (`useScreenId`), its lists kept, and a sheet open on it stays its
- * sheet.
+ * piece replaced by the start), so no Back step lands on it again. The modal route stays as the page's entry has it
+ * when the move is made (one `path` names takes its place), so a correction never opens or closes one. The entry keeps
+ * its key and the rest of its state (an open sheet's marker): it is the same screen (`useScreenId`), its lists kept,
+ * and a sheet open on it stays its sheet.
  */
 export function redirect(path: string): void {
-	// Where the entry already is, with its key, nothing is written: an effect that corrects the address may run again
-	// before the page renders the corrected one (StrictMode's replayed mount, a dependency changed meanwhile).
-	historyOf(window).replace(path, (state) =>
-		path === currentAddress() && keyOf(state) !== "" ? undefined : keyed(state),
+	const to = addressParts(path);
+	historyOf(window).replace((here, state) =>
+		correction(withModalRoute(to.page, to.modalRoute ?? addressParts(here).modalRoute), here, state),
 	);
+}
+
+/**
+ * Puts `path` in place of where the page is exactly as given, its page and its modal route (none: the modal route
+ * closes in place), written also where the page is already, so its entry change always comes: a host's replace (the
+ * host bridge's `navigate`), whose address is the whole of the page's. Unlike `redirect`, a correction of the page, it
+ * never keeps the modal route the entry has. The entry keeps its key and the rest of its state, as `redirect`'s.
+ */
+export function replaceAddress(path: string): void {
+	const { page, modalRoute } = addressParts(path);
+	const url = withModalRoute(page, modalRoute);
+	historyOf(window).replace((_here, state) => ({ url, state: keyed(state) }));
+}
+
+/**
+ * Opens modal route `modalRoute` at `piece` over the page shown when the move is made: a history step that keeps the
+ * page's screen (`navigate`), for code holding no link (a command). A link to it is `useModalRouteHref`'s.
+ */
+export function openModalRoute(modalRoute: ModalRouteId, piece: readonly string[] = []): void {
+	navigate(modalRoutePath(pageOf(currentAddress()), modalRoute, piece));
+}
+
+/**
+ * Changes the piece of modal route `modalRoute` in place, over the page's part as the entry has it when the move is
+ * made: a modal route's own `replace` (its section, a malformed piece's start), one history entry per modal route. Only
+ * while that entry still names that modal route: one closed meanwhile (or another opened) gets no write, so a late
+ * correction never brings it back.
+ */
+export function replaceModalRoute(modalRoute: ModalRouteId, piece: readonly string[]): void {
+	modalRouteInPlace(modalRoute, modalRouteValue(modalRoute, piece));
+}
+
+/**
+ * Closes the modal route the address names: the sheets open over it close first, then back to the entry below where it
+ * is this very page without the modal route (a traversal, so Forward opens it again), else in place, the entry keeping
+ * its key (`useScreenId`), so the page under it stays its screen. Through the page's history owner, decided when the
+ * move is made: a cold link's page, or one reloaded since the modal route opened, closes in place, never leaving the
+ * site nor loading the page anew; where no modal route is open by then, nothing moves.
+ */
+export function closeModalRoute(): void {
+	historyOf(window).backTo((here, state) => {
+		const { page, modalRoute } = addressParts(here);
+		return modalRoute === undefined
+			? undefined
+			: { url: page, state: { [ENTRY]: keyOf(state) || crypto.randomUUID() } };
+	});
+}
+
+/**
+ * Writes modal route value `value` (as written: `modalRoute`'s id, then its piece) in place over the page's part as the
+ * entry has it when the move is made, only while that entry names modal route `modalRoute` (see `replaceModalRoute`).
+ */
+function modalRouteInPlace(modalRoute: ModalRouteId, value: string): void {
+	historyOf(window).replace((here, state) => {
+		const { page, modalRoute: open } = addressParts(here);
+		return modalRouteIdOf(open) === modalRoute ? correction(withModalRoute(page, value), here, state) : undefined;
+	});
+}
+
+/**
+ * A correction in place of the entry at `here` (its path and query, its state `state`): to `url`, the entry's key and
+ * the rest of its state kept; where the entry already is, with its key, nothing is written: an effect that corrects the
+ * address may run again before the page renders the corrected one (StrictMode's replayed mount, a dependency changed
+ * meanwhile).
+ */
+function correction(
+	url: string,
+	here: string,
+	state: unknown,
+): { readonly url: string; readonly state: object } | undefined {
+	return url === here && keyOf(state) !== "" ? undefined : { url, state: keyed(state) };
 }
 
 /**
@@ -295,20 +451,28 @@ export function startPageHistory(): void {
 	startHistoryOf(window);
 }
 
-/** `startPageHistory`'s work on `window` (its tests give it a recorded one). */
+/**
+ * `startPageHistory`'s work on `window` (its tests give it a recorded one); an address typed with its modal route
+ * before the page's own query is written with the modal route last, in the same write.
+ */
 export function startHistoryOf(window: HistoryWindow): void {
 	sheetsOf(window);
-	historyOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));
+	historyOf(window).replace((here, state) => {
+		const { page, modalRoute } = addressParts(here);
+		const url = withModalRoute(page, modalRoute);
+		return keyOf(state) === "" || url !== here ? { url, state: keyed(state) } : undefined;
+	});
 }
 
 /**
  * The id of the screen a component is on, for a list's `view` (target §14: each screen keeps its own list ends): the
- * history entry's key. Back to an entry gives its lists the id they had there, so `useHeld` holds them again within
- * its linger with no fetch, and two entries of one address are two screens with their own ends. Components of one
- * screen asking for the same list with the same filters share it (one object, one window: a page more shows in both).
- * The open sheets' entry keeps its screen's key (`useSheet`), so a sheet opening changes no list. Every entry has a
- * key: `navigate` gives a new one, `redirect` keeps the entry's, and the page's entry gives the one the document loaded
- * on its own (`startPageHistory`), so two documents of one person are two screens.
+ * history entry's key. Back to an entry gives its lists the id they had there, so `useHeld` holds them again within its
+ * linger with no fetch, and two entries of one address are two screens with their own ends. Components of one screen
+ * asking for the same list with the same filters share it (one object, one window: a page more shows in both). The open
+ * sheets' entry keeps its screen's key (`useSheet`), so a sheet opening changes no list. Every entry has a key:
+ * `navigate` gives a step to another page a new one and keeps the page's where only the modal route opens, changes or
+ * closes; `redirect`, `replaceAddress` and `closeModalRoute` keep the entry's; the page's entry gives the one the
+ * document loaded on its own (`startPageHistory`), so two documents of one person are two screens.
  */
 export function useScreenId(): string {
 	return useSyncExternalStore(subscribe, currentEntry);
@@ -316,19 +480,87 @@ export function useScreenId(): string {
 
 const UNKNOWN = { kind: "unknown" } as const;
 
-const ME = { kind: "me" } as const;
+const MALFORMED = { kind: "malformed" } as const;
 
 const SETTINGS = { kind: "settings" } as const;
 
 const NONE = { kind: "none" } as const;
 
+/** The query field naming the modal route. */
+const MODAL = "modal";
+
+/**
+ * An address's two parts: the page's (its path and query without the modal route's field, the other fields as written,
+ * in order) and the modal route's value as written, still escaped (`undefined`: none).
+ */
+type AddressParts = { readonly page: string; readonly modalRoute: string | undefined };
+
+/**
+ * `at` (a path and its query) as its two parts (of two modal routes' fields, the first). Split before anything is
+ * decoded: a decoded value would read an escaped `/` (`%2F`) as a segment's end.
+ */
+function addressParts(at: string): AddressParts {
+	const start = at.indexOf("?");
+	if (start === -1) return { page: at, modalRoute: undefined };
+	let modalRoute: string | undefined;
+	const kept: string[] = [];
+	for (const field of at.slice(start + 1).split("&")) {
+		const equals = field.indexOf("=");
+		const name = equals === -1 ? field : field.slice(0, equals);
+		if (name !== MODAL) kept.push(field);
+		else modalRoute ??= equals === -1 ? "" : field.slice(equals + 1);
+	}
+	const path = at.slice(0, start);
+	return { page: kept.length === 0 ? path : `${path}?${kept.join("&")}`, modalRoute };
+}
+
+/**
+ * The address of page `page` (its path and query) with the modal route's value `modalRoute` (as written) last; none:
+ * `page`.
+ */
+function withModalRoute(page: string, modalRoute: string | undefined): string {
+	if (modalRoute === undefined) return page;
+	return `${page}${page.includes("?") ? "&" : "?"}${MODAL}=${modalRoute}`;
+}
+
+/**
+ * Modal route `modalRoute` at `piece` as the address writes it: its id, then its piece's segments (see `segmentsText`).
+ */
+function modalRouteValue(modalRoute: ModalRouteId, piece: readonly string[]): string {
+	return segmentsText([modalRoute, ...piece]).join("/");
+}
+
+/**
+ * The modal route a value as written names readably (`undefined`: none, or a value naming none: see
+ * `ModalRouteAddress`).
+ */
+function modalRouteIdOf(value: string | undefined): ModalRouteId | undefined {
+	const route = modalRouteOfValue(value);
+	return route.kind === "modal-route" ? route.modalRoute : undefined;
+}
+
+/**
+ * The modal route a value as written names (see `ModalRouteAddress`): its segments split as written, then each decoded,
+ * its empty ones dropped as a path's are; the first its id. A trust boundary: anything may be typed into an address.
+ */
+function modalRouteOfValue(raw: string | undefined): ModalRouteAddress {
+	if (raw === undefined) return NONE;
+	const segments = decodedSegments(raw.split("/"));
+	const [id, ...piece] = segments ?? [];
+	// The address's modal route id is made here, of a view id's characters (`VIEW_ID`).
+	const modalRoute = id !== undefined && VIEW_ID.test(id) ? (id as ModalRouteId) : undefined;
+	return modalRoute === undefined ? MALFORMED : { kind: "modal-route", modalRoute, piece };
+}
+
 /** A path's segments, decoded (`undefined`: a malformed escape, a trust boundary: anything may be typed). */
 function segmentsOf(pathname: string): string[] | undefined {
+	return decodedSegments(pathname.split("/"));
+}
+
+/** `written`'s segments decoded, the empty ones dropped (`undefined`: a malformed escape, typed into an address). */
+function decodedSegments(written: readonly string[]): string[] | undefined {
 	try {
-		return pathname
-			.split("/")
-			.filter((segment) => segment !== "")
-			.map(decodeURIComponent);
+		return written.filter((segment) => segment !== "").map(decodeURIComponent);
 	} catch {
 		return undefined;
 	}
@@ -390,9 +622,14 @@ function withChoice(path: string, face: Face): string {
  * parser drops an empty one, the browser resolves the dots): a piece's `format` broke its contract (`RouteShape`).
  */
 function pathOf(segments: readonly string[]): string {
+	return `/${segmentsText(segments).join("/")}`;
+}
+
+/** `segments` as written in an address (see `pathOf`), the same in a path and in the modal route's value. */
+function segmentsText(segments: readonly string[]): string[] {
 	const bad = segments.find((segment) => segment === "" || segment === "." || segment === "..");
 	if (bad !== undefined) throw new Error(`an address segment can't be "${bad}": ${segments.join("/")}`);
-	return `/${segments.map((segment) => encodeURIComponent(segment).replaceAll("%3A", ":")).join("/")}`;
+	return segments.map((segment) => encodeURIComponent(segment).replaceAll("%3A", ":"));
 }
 
 /** The field of `history.state` holding the entry's key. */

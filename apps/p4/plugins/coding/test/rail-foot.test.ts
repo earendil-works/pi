@@ -1,8 +1,10 @@
-// The rail's foot (`rail-foot.tsx`) in the coding app in a browser: on a desktop the person's account menu opens upward
-// (the foot sits at the window's bottom); on a phone ⚙ in the rail's drawer opens Pi's Settings face in the app taking
-// the drawer's entry (one replace); the gear from session settings to Global and back to the session through the real
-// drawer twice (phone). Its rules on page stand-ins, in milliseconds (the account menu and sheet, ⚙ in one
-// push and pressed there, none for a reader inert at Pi; the desktop's gear back to the session): `rail-foot.stand-ins.test.tsx`.
+// The rail's foot (`rail-foot.tsx`) in the coding app in a browser: on a desktop the person opens their own modal route
+// over the page shown, the account a rail's row in proportion (its initial an icon's 20 px in the icon column of the
+// rail's "+ New", its name where that row's label starts); on a phone ⚙ in the rail's drawer opens Pi's Settings face
+// in the app taking the drawer's entry (one replace); the gear from session settings to Global and back to the session
+// through the real drawer twice (phone). Its rules on page stand-ins, in milliseconds (the account's link, ⚙ in one
+// push and pressed there, none for a reader inert at Pi; the desktop's gear back to the session):
+// `rail-foot.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -21,21 +23,32 @@ const FOOT = "[data-coding-rail-foot]";
 const GEAR = `${FOOT} [data-coding-pi-settings]`;
 
 describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
-	it("opens the person's account menu upward (desktop)", async () => {
+	it("opens the person's own modal route over the page shown (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			const owner = await machineOwner(w.page.server, context);
 			await w.page.open(w.at([w.pi]));
 			await browser.wait(
-				`document.querySelector("${FOOT} [data-account-menu]")?.textContent.endsWith(${JSON.stringify(owner.name)})`,
+				`document.querySelector("${FOOT} [data-account]")?.textContent.endsWith(${JSON.stringify(owner.name)})`,
 			);
-			await browser.click(`${FOOT} [data-account-menu]`);
-			await browser.wait(`document.querySelector("[data-account-popup] [data-account-me]") !== null`);
-			// Upward: the foot sits at the window's bottom.
-			const popup = await browser.box("[data-account-popup]");
-			const trigger = await browser.box(`${FOOT} [data-account-menu]`);
-			assert.ok(popup.y + popup.height <= trigger.y + 1, "the account menu opens above its trigger");
+			// Review round 2 (the rail foot): a rail's row, the box of the rail's "+ New".
+			const [initial, name, icon, label] = await Promise.all(
+				[
+					`${FOOT} [data-account] [data-person-initial]`,
+					`${FOOT} [data-account] [data-person-initial] + *`,
+					"[data-coding-new] svg",
+					"[data-coding-new] span",
+				].map((selector) => browser.box(selector)),
+			);
+			assert.deepEqual(
+				[initial.width, initial.height, initial.x, name.x],
+				[20, 20, icon.x, label.x],
+				"its initial in the icon column, its name where the labels start",
+			);
+			await browser.click(`${FOOT} [data-account]`);
+			await browser.wait(`document.querySelector('[data-me="modal"]') !== null`);
+			assert.equal(await browser.evaluate(`location.search.endsWith("modal=pi.chrome.me")`), true);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

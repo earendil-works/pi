@@ -23,6 +23,7 @@ export const messages = commandsPlugin.messages({
 		// The keys editor (`keys-preference.tsx`, `keys-editor-hold.tsx`, `keys-editor.tsx`, `command-list.tsx`,
 		// `command-keys.tsx`, `key-recorder.tsx`, `keys-json.tsx`).
 		editorTitle: "Keyboard shortcuts",
+		keysGroup: "Keyboard",
 		editorSummaryNone: "Defaults",
 		editorSummary: (count: number) => (count === 1 ? "1 command changed by you" : `${count} commands changed by you`),
 		editorSkipped: (count: number) => (count === 1 ? "1 change skipped" : `${count} changes skipped`),

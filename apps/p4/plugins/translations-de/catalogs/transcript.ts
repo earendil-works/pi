@@ -104,7 +104,9 @@ export const catalog = {
 		runFurther: "Dieser Lauf liegt weiter zurück in der Unterhaltung.",
 		loadEarlier: "Frühere Nachrichten laden",
 		runGone: "Dieser Lauf ist nicht in dieser Unterhaltung.",
-		detail: "Detailgrad der Unterhaltung",
+		detailGroup: "Unterhaltung",
+		detail: "Detailgrad",
+		detailHint: "Wie viel von jedem Zug die Unterhaltung zeigt",
 		detailLevel: (level: number): string =>
 			level === 1 ? "Nur Antworten" : level === 2 ? "Standard" : level === 3 ? "Mit Gedanken" : "Jeder Schritt",
 		input: "Eingabe",

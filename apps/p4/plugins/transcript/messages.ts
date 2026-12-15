@@ -126,8 +126,10 @@ export const messages = transcriptPlugin.messages({
 		outputNotKept: "This call's output isn't kept after it ends.",
 		runningNow: "Running…",
 		copy: "Copy",
-		/** The detail level on /me: its title and each level's name. */
-		detail: "Transcript detail",
+		/** The detail level in the person's own modal route: its group, its title, what it means and each level's name. */
+		detailGroup: "Transcript",
+		detail: "Detail level",
+		detailHint: "How much of each turn the transcript shows",
 		detailLevel: (level: number): string =>
 			level === 1 ? "Answers only" : level === 2 ? "Standard" : level === 3 ? "With thinking" : "Every step",
 		message: "Message",

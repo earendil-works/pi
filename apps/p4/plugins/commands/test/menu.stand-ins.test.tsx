@@ -207,7 +207,7 @@ function PageHandlers() {
 	const sheet = useSheet();
 	// A handler that opens a sheet at once, and one that writes the address in place (a panel's close).
 	useCommand(OpenSheet, () => sheet.open("test"));
-	useCommand(MoveAway, () => redirect("/me"));
+	useCommand(MoveAway, () => redirect("/-/moved"));
 	// A page action's failed `Result`, as `useAction`'s `run` answers a refusal.
 	useCommand(Fails, () => Promise.resolve({ kind: "failed", error: "Not now" }));
 	useCommand(Throws, () => {
@@ -350,7 +350,7 @@ describe("the command menu", () => {
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.click(await row("Move away"));
 		await waitFor(menuGone);
-		await waitFor(() => assert.ok(at.history.url.endsWith("/me"), at.history.url));
+		await waitFor(() => assert.ok(at.history.url.endsWith("/-/moved"), at.history.url));
 	});
 
 	it("fills in the commands of a view that draws after it opened", async () => {

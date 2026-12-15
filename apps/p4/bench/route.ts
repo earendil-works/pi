@@ -1,11 +1,11 @@
 // The address's numbers (ERNDL-1254, ERNDL-1409, target §21): a navigation as the page makes it, the address parsed
 // into a route (`routeOf`) and its target's address formatted back (`targetPath`), over the addresses of target §21's
-// table (home, `/me`, a workspace, a thing, a person and a group at their full paths, each with an app or a view, with
-// and without a piece, a Settings face, an app's piece two levels deep, an app's tab key, an escaped id, an
-// unknown path). Measured: navigations per second (each sample 100,000 navigations, the first sample apart as cold) and
-// the JS heap allocated per navigation. Pure functions in one process: no server, nothing launched. Run from apps/p4
-// with Node 26, through heavy.sh bench (or `bench:compare`):
-//   node --conditions=source --disable-warning=ExperimentalWarning bench/route.ts
+// table (home, a workspace, a thing, a person and a group at their full paths, each with an app or a view, with and
+// without a piece, a Settings face, an app's piece two levels deep, an app's tab key, an escaped id, a modal route over
+// a page, an unknown path). Measured: navigations per second (each sample 100,000 navigations, the first sample apart
+// as cold) and the JS heap allocated per navigation. Pure functions in one process: no server, nothing launched. Run
+// from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`):   node --conditions=source
+// --disable-warning=ExperimentalWarning bench/route.ts
 
 import { performance } from "node:perf_hooks";
 import { routeOf, targetPath } from "../src/api/v1/web/route.ts";
@@ -14,7 +14,7 @@ import { benchResults } from "./support/result.ts";
 /** The addresses a navigation goes to, as target §21's table has them. */
 const ADDRESSES: readonly string[] = [
 	"/",
-	"/me",
+	"/?app=pi.home.app&modal=pi.chrome.me/sign-ins",
 	"/w/pi-0a1e/ws-7b1c",
 	"/w/pi-0a1e/ws-7b1c?app=acme.board.app",
 	"/w/pi-0a1e/ws-7b1c/settings",

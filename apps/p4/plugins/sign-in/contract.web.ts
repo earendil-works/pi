@@ -36,7 +36,7 @@ export async function signOut(context: Context): Promise<void> {
 
 /**
  * The id of the sign-in this page started with (its token kept in this tab's `PAGE_SIGN_IN_STORAGE`), `undefined`
- * signed out: how the page tells its own among a person's sign-ins (`/me`).
+ * signed out: how the page tells its own among a person's sign-ins (the person's own modal route).
  */
 export function pageSignIn(): SignInId | undefined {
 	const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);

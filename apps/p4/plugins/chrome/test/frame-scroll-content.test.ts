@@ -52,10 +52,10 @@ describe("a view's content in the main area (ERNDL-1186)", { skip: BROWSER_SKIP 
 					document.createElement("div"),
 					{ style: "position: fixed; inset: 0 0 auto 0; block-size: 120px; z-index: 9999; background: red" },
 				))`);
-				const menu = await browser.box("[data-top-bar] [data-account-menu]");
+				const menu = await browser.box("[data-top-bar] [data-account]");
 				const hit = await browser.evaluate<boolean>(
 					`Boolean(document.elementFromPoint(${menu.x + menu.width / 2}, ${menu.y + menu.height / 2})
-						?.closest("[data-account-menu]"))`,
+						?.closest("[data-account]"))`,
 				);
 				assert.equal(hit, true, "the bar's control takes the click");
 			});

@@ -1,7 +1,9 @@
-// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others.
-// They are tokens; their implementations come with the chrome's web facet (`Components`).
+// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, and the
+// person's own modal route (its id and its piece's shape, so another plugin links to one of its sections). The
+// components are tokens; their implementations come with the chrome's web facet (`Components`), as the modal route's
+// does (`modalRouteView`).
 
-import { plugin } from "@earendil-works/p4/v1/web";
+import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext, useLayoutEffect } from "react";
 import { ChromeChoice } from "./chrome-choice.ts";
 
@@ -10,8 +12,41 @@ export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
 export { rememberedTheme } from "./remembered-theme.ts";
 
-/** The plugin's names on the page: its component tokens. */
+/** The plugin's names on the page: its component tokens, its modal route. */
 const chromeWeb = plugin("pi.chrome");
+
+/**
+ * The person's own modal route (target §10, §21 "Modal routes"): their profile, their preferences, their sign-ins and
+ * Sign out, over whatever page shows (`?modal=pi.chrome.me[/<section>]`); the account opens it.
+ */
+export const MeModalRoute = chromeWeb.modalRoute("me");
+
+/**
+ * A section of the person's own modal route: their profile (their name, role and groups), their preferences (every
+ * `preferenceView`'s row, by group), their sign-ins.
+ */
+export type MeSection = { readonly kind: "profile" } | { readonly kind: "preferences" } | { readonly kind: "sign-ins" };
+
+/**
+ * Where the person's own modal route is: its start (a phone's list of sections, a desktop's first section) or a
+ * section.
+ */
+export type MeRoute = { readonly kind: "start" } | MeSection;
+
+/** The sections by their one segment, in the order the modal route lists them. */
+const SECTIONS: readonly MeSection["kind"][] = ["profile", "preferences", "sign-ins"];
+
+/** The piece of the person's own modal route: none at its start, else its section's one segment (its kind). */
+export const meRoute: RouteShape<MeRoute> = {
+	parse: (segments) => {
+		const [segment, ...rest] = segments;
+		if (segment === undefined) return { value: { kind: "start" }, inner: [] };
+		// A segment read back from the address (a trust boundary): one of the sections', alone.
+		const kind = SECTIONS.find((each) => each === segment);
+		return kind === undefined || rest.length > 0 ? undefined : { value: { kind }, inner: [] };
+	},
+	format: (value) => (value.kind === "start" ? [] : [value.kind]),
+};
 
 /**
  * One control for the window's title bar, rendered where it is declared (it keeps its context), shown in the bar after
@@ -67,11 +102,10 @@ export const AppTiles = chromeWeb.component<Record<never, never>>("app-tiles");
 export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-menu");
 
 /**
- * The person signed in, for an app that places their account itself (`appView`'s `frame: "own"`; the coding app at
- * its rail's foot): their initial in a circle and their name, the whole its button. A press opens the account: on a
- * desktop its menu (their own page, Sign out), on a phone its sheet (also the connection and the owner's Plugins chip
- * when there is something to say; a history entry). Nothing while signed out. `variant` `"compact"`: the initial
- * alone, the same button named by the person's name, also in a tooltip (a collapsed sidebar's).
+ * The person signed in, for an app that places their account itself (`appView`'s `frame: "own"`; the coding app at its
+ * rail's foot): their initial in a circle and their name, the whole a link to their own modal route (`MeModalRoute`,
+ * over the page shown: a history step), named by their name and what it opens. Nothing while signed out. `variant`
+ * `"compact"`: the initial alone, the person's name in a tooltip too (a collapsed sidebar's).
  */
 export const Account = chromeWeb.component<{ readonly variant?: ChromeVariant }>("account");
 

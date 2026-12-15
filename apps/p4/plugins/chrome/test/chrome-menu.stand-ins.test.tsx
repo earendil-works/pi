@@ -1,6 +1,7 @@
 // The chrome's account placed by an app in its title bar (`p4-test-app.own`, `frame: "own"`) on page stand-ins
-// (`chrome-stand-ins.tsx`; the browser's `chrome-menu.test.ts`, ERNDL-1768): on a desktop its menu, no sheet; on a
-// phone its button opens the account sheet. The browser keeps one run of each, the light scheme's, the entries seen.
+// (`chrome-stand-ins.tsx`; the browser's `chrome-menu.test.ts`, ERNDL-1768): a link opening the person's own modal
+// route over the page shown, its modal on a desktop, its sheet on a phone. The browser keeps one run of each, the light
+// scheme's.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -26,25 +27,21 @@ afterEach(async () => {
 /** The own app's page at `viewport`, its account in its title bar pressed. */
 async function pressedAccount(viewport: Viewport): Promise<PageStandIns> {
 	page = await chromeStandIns({ address: `/?app=${TestOwnApp}`, viewport }, context);
-	const account = "[data-own-account] [data-account-menu]";
+	const account = "[data-own-account] [data-account]";
 	await waitFor(() => assert.ok(document.querySelector(account) !== null, "the app's account"));
 	await page.user.click(document.querySelector<HTMLElement>(account)!);
 	return page;
 }
 
 describe("the chrome's account placed by an app, on stand-ins", () => {
-	it("gives the account as the desktop's menu on a desktop", async () => {
-		await pressedAccount(DESKTOP);
-		await waitFor(() =>
-			assert.ok(document.querySelector("[data-account-popup] [data-account-me]") !== null, "the account's menu"),
-		);
-		assert.ok(document.querySelector("[data-account-sheet]") === null, "no account sheet");
-	});
-
-	it("gives the account as the phone's button and sheet on a phone", async () => {
-		await pressedAccount(PHONE);
-		await waitFor(() =>
-			assert.ok(document.querySelector("[data-account-sheet] [data-account-me]") !== null, "the account's sheet"),
-		);
-	});
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "sheet" : "modal";
+		it(`gives the account as a link to the person's own modal route, its ${form}`, async () => {
+			const page = await pressedAccount(viewport);
+			await waitFor(() =>
+				assert.ok(document.querySelector(`[data-me="${form}"]`) !== null, `the modal route's ${form}`),
+			);
+			assert.equal(page.history.url, `/?app=${TestOwnApp}&modal=pi.chrome.me`);
+		});
+	}
 });

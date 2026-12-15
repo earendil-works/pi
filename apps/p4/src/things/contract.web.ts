@@ -1,5 +1,6 @@
 // The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
-// (`thing-page.ts`), apps (`appView`, `apps.ts`), the view host (`view-host.ts`), the hooks a kind's views use
+// (`thing-page.ts`), apps (`appView`, `apps.ts`), modal routes (`modalRouteView`, `modal-routes.ts`; what the page
+// draws over its main area, `modal-route-view.ts`), the view host (`view-host.ts`), the hooks a kind's views use
 // (`useThing`, `useWorkspace`; `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's
 // start from the thing it overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`,
 // `MakeState`). The page components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`,
@@ -77,6 +78,15 @@ export {
 } from "./lists-page.ts";
 export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 export { useMakeState } from "./make-state.ts";
+export { type ModalRouteShown, useModalRouteView } from "./modal-route-view.ts";
+export {
+	type ModalRouteProps,
+	ModalRoutes,
+	type ModalRouteView,
+	modalRouteView,
+	type RegisteredModalRoute,
+	type RegisteredModalRouteProps,
+} from "./modal-routes.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useKindIcon, useNames } from "./names.ts";
 export { type OverriddenStart, useOverriddenStart } from "./overridden-start.ts";
@@ -389,7 +399,7 @@ export const FromLabel = thingsWeb.component<{ readonly from: WorkspaceId | null
 
 /**
  * A person's details as they and the owners see them (target §10, §18): their name (with Rename for themself), the
- * owner flag and their groups; nothing for anyone else. The person page and `/me` show it.
+ * owner flag and their groups; nothing for anyone else. The person page and the person's own modal route show it.
  */
 export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>("person-details");
 

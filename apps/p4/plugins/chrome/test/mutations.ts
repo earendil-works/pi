@@ -37,7 +37,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/sign-in/contract.web.ts",
 		find: "if (!response.ok && response.status !== 401) throw",
 		replace: "if (false) throw",
-		tests: [`${C}/test/account-menu.test.ts`],
+		tests: [`${C}/test/account.test.ts`],
 	},
 	{
 		rule: "the sign-out route ends the request's own sign-in",
@@ -54,11 +54,11 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{
-		rule: "/me marks the row of the page's own sign-in",
+		rule: "the person's own modal route marks the row of the page's own sign-in",
 		file: "plugins/sign-in/contract.web.ts",
 		find: "return token === null ? undefined : signInOf(token);",
 		replace: "return token === null ? undefined : token;",
-		tests: [`${C}/test/me-page.test.ts`],
+		tests: [`${C}/test/me-modal-route.test.ts`],
 	},
 	{
 		rule: "MySignIns lists every sign-in of the person by last use",
@@ -82,11 +82,11 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sign-in/test/browser-label.test.ts"],
 	},
 	{
-		rule: "/me names a browser named neither in the reader's language",
-		file: `${C}/me-page.tsx`,
+		rule: "the person's own modal route names a browser named neither in the reader's language",
+		file: `${C}/me-modal-route.tsx`,
 		find: '\t\t\tlabel={row.label === "" ? t("aBrowser") : row.label}',
 		replace: "\t\t\tlabel={row.label}",
-		tests: [`${C}/test/me-page.test.ts`],
+		tests: [`${C}/test/me-modal-route.test.ts`],
 	},
 	{
 		rule: "a move is made when asked",
@@ -128,14 +128,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a replace whose state reads nothing writes nothing",
 		file: "src/api/v1/web/page-history.ts",
-		find: "\t\t\t\tif (state === undefined) return;\n",
-		replace: "",
+		find: "\t\t\t\tif (to !== undefined) this.#replace(to.url, to.state);\n",
+		replace: "\t\t\t\tthis.#replace(to?.url ?? this.#here(), to?.state ?? {});\n",
 		tests: ["test/page-history.test.ts"],
 	},
 	{
 		rule: "a stack's push is told it was made, by the write",
 		file: "src/api/v1/web/page-history.ts",
-		find: '\t\t\t\tif (move.kind === "push" && move.told !== undefined) this.later(move.told.made);\n',
+		find: "\t\t\t\tif (move.told !== undefined) this.later(move.told.made);\n",
 		replace: "",
 		tests: ["test/page-history.test.ts", "test/sheet.test.ts"],
 	},
@@ -323,8 +323,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a navigation asked during a traversal to where it lands renews that entry (page audit)",
 		file: "src/api/v1/web/page-history.ts",
-		find: '\t\t\tthis.#make(renews ? { kind: "replace", url: move.url, state: move.state } : move);\n',
-		replace: "\t\t\tthis.#make(move);\n",
+		find: '\t\t\t\tthis.#make({ kind: "replace", to: renewal(move.url, move.state) });\n',
+		replace: "\t\t\t\tthis.#make(move);\n",
 		tests: ["test/page-history.test.ts"],
 		fails: "renewed in place, no entry pushed",
 	},
@@ -373,23 +373,24 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the page's history starts its sheets before it keys the entry",
 		file: "src/api/v1/web/route.ts",
-		find: '\tsheetsOf(window);\n\thistoryOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));',
+		find: '\tsheetsOf(window);\n\thistoryOf(window).replace((here, state) => {\n\t\tconst { page, modalRoute } = addressParts(here);\n\t\tconst url = withModalRoute(page, modalRoute);\n\t\treturn keyOf(state) === "" || url !== here ? { url, state: keyed(state) } : undefined;\n\t});',
 		replace:
-			'\thistoryOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));\n\tsheetsOf(window);',
+			'\thistoryOf(window).replace((here, state) => {\n\t\tconst { page, modalRoute } = addressParts(here);\n\t\tconst url = withModalRoute(page, modalRoute);\n\t\treturn keyOf(state) === "" || url !== here ? { url, state: keyed(state) } : undefined;\n\t});\n\tsheetsOf(window);',
 		tests: ["test/sheet.test.ts"],
 	},
 	{
 		rule: "the page's history keys the entry the way back reaches",
 		file: "src/api/v1/web/route.ts",
-		find: '\thistoryOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));',
-		replace: '\tif (keyOf(window.history.state) === "") historyOf(window).replace(undefined, keyed);',
+		find: "\thistoryOf(window).replace((here, state) => {\n\t\tconst { page, modalRoute } = addressParts(here);",
+		replace:
+			'\tif (keyOf(window.history.state) === "") historyOf(window).replace((here, state) => {\n\t\tconst { page, modalRoute } = addressParts(here);',
 		tests: ["test/sheet.test.ts"],
 	},
 	{
 		rule: "the page's history writes no key an entry has",
 		file: "src/api/v1/web/route.ts",
-		find: '\thistoryOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));',
-		replace: "\thistoryOf(window).replace(undefined, keyed);",
+		find: '\t\treturn keyOf(state) === "" || url !== here ? { url, state: keyed(state) } : undefined;\n\t});',
+		replace: "\t\treturn { url, state: keyed(state) };\n\t});",
 		tests: ["test/sheet.test.ts"],
 	},
 	{
@@ -398,7 +399,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\twindow.addEventListener("popstate", popped);\n',
 		replace: "",
 		tests: [`${C}/test/history-moves.stand-ins.test.tsx`, "test/popstate-back.test.tsx"],
-		fails: 'querySelector("[data-account-popup]") === null',
+		fails: 'querySelector("[data-switcher-popup]") === null',
 	},
 	{
 		rule: "the phone shows no connection chip while connected",
@@ -415,10 +416,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/phone-bar.test.ts`],
 	},
 	{
-		rule: "the phone's account is a sheet",
-		file: `${C}/phone-bar.tsx`,
-		find: 'onClick={() => sheet.open("account")}',
-		replace: "onClick={() => undefined}",
+		rule: "the phone's account links to the person's own modal route",
+		file: `${C}/account.tsx`,
+		find: "iconStart={<PersonIcon />}",
+		replace: 'iconStart={<PersonIcon />} href="#"',
 		tests: [`${C}/test/phone-bar.test.ts`],
 	},
 	{
@@ -480,7 +481,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the desktop account name is capped by the sidebar's width",
-		file: "plugins/chrome/account-menu.module.css",
+		file: "plugins/chrome/account.module.css",
 		find: "max-inline-size: var(--semantic-dimension-size-sidebar);",
 		replace: "",
 		tests: ["plugins/chrome/test/top-bar.test.ts"],
@@ -519,28 +520,21 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/sign-out.ts`,
 		find: 'isChordError(error, "forbidden") ? "signOutRefused" : "signOutFailed"',
 		replace: '"signOutFailed" as const',
-		tests: [`${C}/test/account-menu.test.ts`],
+		tests: [`${C}/test/account.test.ts`],
 	},
 	{
 		rule: "a failed sign-out is said in the chrome's words",
 		file: `${C}/sign-out.ts`,
 		find: "throw new PluginError(",
 		replace: "throw error; void new PluginError(",
-		tests: [`${C}/test/account-menu.test.ts`, `${C}/test/corner-button.test.ts`],
+		tests: [`${C}/test/account.test.ts`, `${C}/test/corner-button.test.ts`],
 	},
 	{
-		rule: "a failed Sign out shows under it in the menu",
-		file: `${C}/account-menu.tsx`,
-		find: "<ErrorLine text={action.error} />",
-		replace: "",
-		tests: [`${C}/test/account-menu.test.ts`, `${C}/test/corner-button.test.ts`],
-	},
-	{
-		rule: "Sign out leaves its menu open",
-		file: `${C}/account-menu.tsx`,
-		find: "closeOnClick={false}",
-		replace: "",
-		tests: [`${C}/test/account-menu.test.ts`],
+		rule: "a failed Sign out shows under it at the person's own modal route's side navigation",
+		file: `${C}/me-modal-route.tsx`,
+		find: "</Button>\n\t\t\t\t\t\t\t\t\t<ErrorLine text={signOut.error} />",
+		replace: "</Button>",
+		tests: [`${C}/test/account.test.ts`, `${C}/test/corner-button.test.ts`],
 	},
 	{
 		rule: "the view's area is a stacking context of its own",
@@ -590,7 +584,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the view's boundary reports a view that throws",
 		file: `${C}/view-boundary.tsx`,
-		find: 'reportError("chrome: the page\'s view failed", error);',
+		find: "reportError(`chrome: $" + "{this.props.what} failed`, error);",
 		replace: "void error;",
 		tests: [`${C}/test/view-boundary.stand-ins.test.tsx`],
 	},
@@ -654,8 +648,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a navigation to where the page is makes no entry",
 		file: "src/api/v1/web/page-history.ts",
-		find: 'this.#ask({ kind: step === "renew" ? "replace" : step, url, state });',
-		replace: 'this.#ask({ kind: step === "renew" ? "push" : step, url, state });',
+		find: 'this.#ask(step === "push" ? { kind: "push", url, state } : { kind: "replace", to: renewal(url, state) });',
+		replace:
+			'this.#ask(step === "replace" ? { kind: "replace", to: renewal(url, state) } : { kind: "push", url, state });',
 		tests: ["test/page-history.test.ts", "test/sheet.test.ts"],
 	},
 	{
@@ -1290,8 +1285,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: only a replace hands anything on",
 		file: `${C}/entry-scroll.ts`,
-		find: 'if (event.navigationType !== "replace" || now === null) return;',
-		replace: "if (now === null) return;",
+		find: 'const replace = event.navigationType === "replace" && sameDrawing(from, to);',
+		replace: "const replace = sameDrawing(from, to);",
 		tests: [`${C}/test/entry-scroll.test.ts`],
 		fails: "scrollTop === 500",
 	},
@@ -1696,12 +1691,12 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/page-sheets.test.ts`],
 	},
 	{
-		rule: "ERNDL-1524: /me's heading marks an owner",
-		file: `${C}/me-page.tsx`,
-		find: '{me?.kind === "person" && me.owner ? (',
-		replace: "{false ? (",
-		tests: [`${C}/test/me-page.stand-ins.test.tsx`],
-		fails: "[data-me-owner]",
+		rule: "ERNDL-1524: the person's own modal route's profile says an owner's role",
+		file: `${C}/me-modal-route.tsx`,
+		find: 'value={me.owner ? t("owner") : t("member")}',
+		replace: 'value={t("member")}',
+		tests: [`${C}/test/me-modal-route.stand-ins.test.tsx`],
+		fails: "an owner's role",
 	},
 	{
 		rule: "the Plugins chip's href is under the host's link base",

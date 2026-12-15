@@ -1,29 +1,38 @@
 // The page's address (`src/api/v1/web/route.ts`): `routeOf` reads home with its app (`?app=`) and its piece after `-`,
-// `/me`, a target at its full path of workspace ids in a face (Settings, an app, a view, nothing named) with its piece
-// after `-` (a Settings face carrying a choice marked stray), and nothing else (both `?app=` and `?view=` anywhere, a
-// person's or group's Settings face, a reserved segment out of place, a home piece without `-`); an old `?pick=` is
-// no choice (another query);
-// an arrival address (`/at/w/<ws>…`: a target by its ids alone, in a face, with `?from=` or a choice, and its piece),
-// only in the forms a link writes (one choice at most, `from` bare or with Settings, never with a piece; a Settings face
-// with no other choice; none for a person or a group); `targetPath`, `atPath` and `homePath` write them back, so every
-// address round-trips (a view's or an app's id as it is in the query, `:` as it is in a segment), and they throw for a
-// segment `""`, `.` or `..`, which no address carries back; a malformed escape is no address; the reserved segments are
-// the base's.
+// a target at its full path of workspace ids in a face (Settings, an app, a view, nothing named) with its piece after
+// `-` (a Settings face carrying a choice marked stray), and nothing else (both `?app=` and `?view=` anywhere, a
+// person's or group's Settings face, a reserved segment out of place, a home piece without `-`, the old `/me`); an old
+// `?pick=` is no choice (another query); an arrival address (`/at/w/<ws>…`: a target by its ids alone, in a face, with
+// `?from=` or a choice, and its piece), only in the forms a link writes (one choice at most, `from` bare or with
+// Settings, never with a piece; a Settings face with no other choice; none for a person or a group); `targetPath`,
+// `atPath` and `homePath` write them back, so every address round-trips (a view's or an app's id as it is in the query,
+// `:` as it is in a segment), and they throw for a segment `""`, `.` or `..`, which no address carries back; a
+// malformed escape is no address; the reserved segments are the base's. The modal route (`?modal=<id>[/<segment>…]`) is
+// no part of the page's route: `pageOf` leaves it out, the other fields kept as written; `modalRouteOf` reads its id
+// and its piece split as written before each segment is decoded (an escaped `/` stays in its segment, a `+` is a `+`),
+// a value naming none readably as malformed; `modalRoutePath` writes it last, over any page, and it round-trips.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { homePath } from "@earendil-works/p4/v1/web";
 import type { Route } from "@earendil-works/p4/v1/web/kit";
-import { atPath, RESERVED_SEGMENTS, routeOf, targetPath, VIEW_ID } from "../src/api/v1/web/route.ts";
+import {
+	atPath,
+	modalRouteOf,
+	modalRoutePath,
+	pageOf,
+	RESERVED_SEGMENTS,
+	routeOf,
+	targetPath,
+	VIEW_ID,
+} from "../src/api/v1/web/route.ts";
 
 /** `route`'s address, as the formatters write it. */
 function pathOf(route: Route): string {
 	switch (route.kind) {
 		case "home":
 			return homePath(route.piece, route.app?.app);
-		case "me":
-			return "/me";
 		case "target":
 			return targetPath(route.path, route.target, route.face, route.piece);
 		case "at":
@@ -50,9 +59,9 @@ describe("routeOf", () => {
 		assert.deepEqual(routeOf("/-/x?pick=pi.coding.app"), { kind: "home", app: undefined, piece: ["x"] });
 	});
 
-	it("reads a home piece without `-`, /me with more and a bare /w as no address", () => {
+	it("reads a home piece without `-`, the old /me and a bare /w as no address", () => {
 		assert.deepEqual(routeOf("/x"), { kind: "unknown" });
-		assert.deepEqual(routeOf("/me"), { kind: "me" });
+		assert.deepEqual(routeOf("/me"), { kind: "unknown" });
 		assert.deepEqual(routeOf("/me/x"), { kind: "unknown" });
 		assert.deepEqual(routeOf("/w"), { kind: "unknown" });
 	});
@@ -209,7 +218,6 @@ describe("routeOf", () => {
 			"/",
 			"/?app=acme.board.app",
 			"/-/w.coding~v.pi.notes.notes?app=acme.board.app",
-			"/me",
 			"/w/pi?app=acme.board.app",
 			"/w/pi/coding/p3/deploy-fix?app=pi.coding.app",
 			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=pi.coding.app",
@@ -251,6 +259,64 @@ describe("routeOf", () => {
 			);
 		}
 		assert.equal(homePath(["tab", "..."]), "/-/tab/...", "three dots are a name");
+	});
+});
+
+describe("the modal route's part of the address", () => {
+	const pi = ids.workspace("pi");
+	const me = ids.modalRoute("pi.chrome.me");
+
+	it("is no part of the page's route: the page's part leaves it out, the other fields as written", () => {
+		const page = "/w/pi/a?app=pi.coding.app";
+		assert.equal(pageOf(`${page}&modal=pi.chrome.me/sign-ins`), page);
+		assert.equal(pageOf("/?modal=pi.chrome.me"), "/");
+		assert.equal(pageOf("/w/pi?modal=x&probe=p&w=a%2Eb"), "/w/pi?probe=p&w=a%2Eb", "another field as written");
+		assert.equal(pageOf("/w/pi?modality=1"), "/w/pi?modality=1", "a field of another name");
+		assert.deepEqual(routeOf(`${page}&modal=pi.chrome.me`), routeOf(page));
+		assert.deepEqual(routeOf("/no-such-screen?modal=pi.chrome.me"), { kind: "unknown" });
+	});
+
+	it("reads the modal route's id and its piece, its segments split before they are decoded", () => {
+		assert.deepEqual(modalRouteOf("/w/pi"), { kind: "none" });
+		assert.deepEqual(modalRouteOf("/?modal=pi.chrome.me"), { kind: "modal-route", modalRoute: me, piece: [] });
+		assert.deepEqual(modalRouteOf("/?app=a.app&modal=pi.chrome.me/sign-ins"), {
+			kind: "modal-route",
+			modalRoute: me,
+			piece: ["sign-ins"],
+		});
+		assert.deepEqual(
+			modalRouteOf("/?modal=pi.chrome.me/a%2Fb/c+d/%2B//e"),
+			{ kind: "modal-route", modalRoute: me, piece: ["a/b", "c+d", "+", "e"] },
+			"an escaped `/` stays in its segment, `+` is no space, an empty segment is dropped",
+		);
+		assert.deepEqual(modalRouteOf("/?modal=pi.chrome.me&modal=x.y"), {
+			kind: "modal-route",
+			modalRoute: me,
+			piece: [],
+		});
+	});
+
+	it("reads a value naming no modal route readably as malformed", () => {
+		for (const at of ["/?modal=", "/?modal", "/?modal=Pi.Chrome", "/?modal=pi.chrome.me/%E0%A4%A", "/?modal=a~b"])
+			assert.deepEqual(modalRouteOf(at), { kind: "malformed" }, at);
+	});
+
+	it("writes it last over any page, and reads back what it wrote", () => {
+		const page = targetPath(
+			[pi],
+			{ kind: "workspace", workspace: pi },
+			{ kind: "app", app: ids.view("acme.board.app") },
+		);
+		assert.equal(modalRoutePath(page, me), "/w/pi?app=acme.board.app&modal=pi.chrome.me");
+		assert.equal(modalRoutePath("/", me, ["sign-ins"]), "/?modal=pi.chrome.me/sign-ins");
+		assert.equal(modalRoutePath("/no-such-screen", me), "/no-such-screen?modal=pi.chrome.me");
+		const piece = ["a/b", "c d", "e:f", "+"];
+		const written = modalRoutePath(homePath([], ids.view("pi.home.app")), me, piece);
+		assert.equal(written, "/?app=pi.home.app&modal=pi.chrome.me/a%2Fb/c%20d/e:f/%2B");
+		assert.deepEqual(modalRouteOf(written), { kind: "modal-route", modalRoute: me, piece });
+		assert.equal(pageOf(written), "/?app=pi.home.app");
+		for (const bad of ["", ".", ".."])
+			assert.throws(() => modalRoutePath("/", me, [bad]), /an address segment can't be/, `"${bad}"`);
 	});
 });
 

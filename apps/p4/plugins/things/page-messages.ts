@@ -310,7 +310,7 @@ export const page = thingsPlugin.messages(
 			manage: "Manage",
 			moveOpen: "Move…",
 			move: "Move",
-			// The person and group pages (target §10) and `/me`'s details.
+			// The person and group pages (target §10) and the details in the person's own modal route.
 			personView: "Person",
 			groupView: "Group",
 			owner: "Owner",

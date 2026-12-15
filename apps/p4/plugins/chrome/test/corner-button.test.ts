@@ -1,14 +1,16 @@
 // The corner button (`corner-button.tsx`) in a browser: over a whole-page view, the viewport widening with the apps
 // sheet open takes the sheet and its history entry with it; no view's own layers cover it (its menu and sheet, a
-// workspace's and a thing's whole-page view, the secondary button: `corner-button.stand-ins.test.tsx`, ERNDL-1768). A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and in the sheet on a phone, the
-// page staying signed in; a second click signs out. In an app (ERNDL-1209) it keeps to the titlebar area's top and end,
+// workspace's and a thing's whole-page view, the secondary button: `corner-button.stand-ins.test.tsx`, ERNDL-1768). Its
+// "Your settings" opens the person's own modal route over the view, where a failed Sign out shows under it (at the side
+// navigation's foot on a wide viewport, below the sections' rows on a phone), the page staying signed in; a second
+// click signs out. In an app (ERNDL-1209) it keeps to the titlebar area's top and end,
 // at both widths. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
-import { chromePage, ERROR_TEXT, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
+import { chromePage, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
 
 describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -38,41 +40,30 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	}
 
 	// Astra, ERNDL-1271 round 1, must 2: the desktop corner never showed its action's error.
-	it("shows a failed Sign out under it in the corner's menu on a wide viewport, and signs out on a second click", async () => {
-		await chromePage("anna", async (page, { pi, A }) => {
-			await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
-			await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
-			await failSignOut(page, "network");
-			await page.browser.click("[data-corner-button]");
-			await page.browser.click("[data-corner-popup] [data-account-sign-out]");
-			// The menu stays open, the failure under Sign out.
-			await page.browser.wait(
-				`document.querySelector("[data-corner-popup] [data-error-line]")?.textContent === ${JSON.stringify(SIGN_OUT_FAILED)}`,
+	for (const viewport of [DESKTOP, PHONE])
+		it(`opens the person's own modal route, where a failed Sign out shows under it and a second click signs out (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			await chromePage(
+				"anna",
+				async (page, { pi, A }) => {
+					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+					await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
+					await failSignOut(page, viewport.phone ? 500 : "network");
+					await page.browser.click("[data-corner-button]");
+					await page.browser.click(
+						`${viewport.phone ? "[data-apps-sheet]" : "[data-corner-popup]"} [data-account-me]`,
+					);
+					await page.browser.click("[data-me] [data-me-sign-out]");
+					await page.browser.wait(
+						`document.querySelector("[data-me] [data-error-line]")?.textContent === ${JSON.stringify(SIGN_OUT_FAILED)}`,
+					);
+					assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
+					await restoreSignOut(page);
+					await page.browser.click("[data-me] [data-me-sign-out]");
+					await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+				},
+				{ viewport },
 			);
-			assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
-			await restoreSignOut(page);
-			await page.browser.click("[data-corner-popup] [data-account-sign-out]");
-			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 		});
-	});
-
-	it("shows a failed Sign out in the apps sheet on a phone, and signs out on a second click", async () => {
-		await chromePage(
-			"anna",
-			async (page, { pi, A }) => {
-				await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
-				await failSignOut(page, 500);
-				await page.browser.click("[data-corner-button]");
-				await page.browser.click("[data-apps-sheet] [data-account-sign-out]");
-				await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
-				assert.equal(await page.browser.evaluate(`document.querySelector("[data-apps-sheet]") !== null`), true);
-				await restoreSignOut(page);
-				await page.browser.click("[data-apps-sheet] [data-account-sign-out]");
-				await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
-			},
-			{ viewport: PHONE },
-		);
-	});
 
 	// Astra, ERNDL-1271 round 1, should 6: the sheet stayed open unseen on a desktop, and showed again on a phone.
 	it("closes the apps sheet and its history entry when the viewport widens", async () => {

@@ -1,7 +1,7 @@
 // The keys editor (`keys-editor.tsx`, `command-list.tsx`, `command-keys.tsx`, `key-recorder.tsx`, `keys-json.tsx`,
 // `keys-preference.tsx`, `keys-editor-hold.tsx`) on page stand-ins, off a Mac (Ctrl), a test plugin's commands declared
-// and the Pi's file's change contributed as `KeyRules` would: /me's row sums the person's entries up and opens the
-// editor in its sheet, Back closing it; every command is listed with its plugin's title, its keys and where each comes
+// and the Pi's file's change contributed as `KeyRules` would: the row of the person's settings sums the person's entries
+// up and opens the editor in its sheet, Back closing it; every command is listed with its plugin's title, its keys and where each comes
 // from (Default, From this Pi, Yours), a key also on another command says so, and a person's entry for a command no
 // plugin declares has a row of its own; an owner is told how the Pi's file stands (broken, entries skipped); the search reads titles, or a key pressed; + records a key (two steps within a
 // second) while the dispatcher runs nothing, Escape cancels and a key typed by name is added; × on yours takes it out of
@@ -64,7 +64,10 @@ function Handler() {
 	return null;
 }
 
-/** The editor as /me and the menu open it: the row, the hold that draws the sheet, a button standing in for the menu. */
+/**
+ * The editor as the person's settings and the menu open it: the row (titled as its registration), the hold that draws
+ * the sheet, a button standing in for the menu.
+ */
 function Page() {
 	const host = useHost();
 	const [focus] = useState(() => <button data-outside="" type="button" />);
@@ -72,7 +75,7 @@ function Page() {
 		<>
 			{focus}
 			<Handler />
-			<KeysPreference />
+			<KeysPreference description={undefined} label="Keyboard shortcuts" />
 			<KeysEditorHold />
 			<button data-change-keys="" onClick={() => openKeysEditor(host, Save.id)} type="button" />
 		</>
@@ -146,7 +149,7 @@ async function opened(
 	return page;
 }
 
-/** Opens the editor from /me's row. */
+/** Opens the editor from its row. */
 async function openEditor(open: PageStandIns): Promise<void> {
 	await open.user.click(await waitFor(() => found("[data-keys-open]")));
 	await waitFor(() => found(`[data-keys-editor] [data-key-command="${Save.id}"]`));
@@ -178,7 +181,7 @@ function written(open: PageStandIns): readonly unknown[] {
 }
 
 describe("the keys editor", () => {
-	it("is one row on /me summing up the entries, opening the editor in its sheet; Back closes it", async () => {
+	it("is one row summing up the entries, opening the editor in its sheet; Back closes it", async () => {
 		const open = await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
 		await waitFor(() =>
 			assert.equal(found("[data-keys-open]").textContent, "Keyboard shortcuts2 commands changed by you"),

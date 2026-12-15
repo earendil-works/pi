@@ -122,10 +122,13 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 		return this.#pi.browser;
 	}
 
-	/** Opens the shell's stand-in framing the Pi's `/me`, and waits for the frame's first message. */
-	readonly openShell = async (): Promise<void> => {
+	/**
+	 * Opens the shell's stand-in framing the Pi's page at `path` (by default `TestPi.page`), and waits for the frame's
+	 * first message.
+	 */
+	readonly openShell = async (path = this.#pi.page): Promise<void> => {
 		await this.#browser.size(DESKTOP);
-		await this.#browser.open(`${this.origin}/?src=${encodeURIComponent(`${this.#pi.origin}/me`)}`);
+		await this.#browser.open(`${this.origin}/?src=${encodeURIComponent(`${this.#pi.origin}${path}`)}`);
 		await this.#browser.wait("window.__got.length > 0");
 	};
 

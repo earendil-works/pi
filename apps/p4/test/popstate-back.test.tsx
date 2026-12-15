@@ -50,8 +50,8 @@ describe("Back told by popstate alone (page audit round 2, host bridge P1)", () 
 	it("moves the page's address back", async () => {
 		const { page } = await probe();
 		try {
-			navigate("/me");
-			await waitFor(() => assert.equal(shown("address"), "/me"));
+			navigate("/w/pi/other");
+			await waitFor(() => assert.equal(shown("address"), "/w/pi/other"));
 			page.back("popstate");
 			await waitFor(() => assert.equal(shown("address"), "/"));
 		} finally {
@@ -98,7 +98,7 @@ describe("Back told by popstate alone (page audit round 2, host bridge P1)", () 
 	it("closes an open menu", async () => {
 		const { page, got } = await probe();
 		try {
-			navigate("/me");
+			navigate("/w/pi/other");
 			got.openMenu!();
 			await waitFor(() => assert.equal(shown("menu"), "open"));
 			page.back("popstate");

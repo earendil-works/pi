@@ -56,7 +56,7 @@ describe("the view's boundary on stand-ins", () => {
 		history.pushState({ p4entry: crypto.randomUUID() }, "", `/-/throws?app=${TestOwnApp}`);
 		await waitFor(() => assert.ok(document.querySelector("[data-view-error]") !== null, "the view's error"));
 		await waitFor(() =>
-			assert.ok(document.querySelector("[data-title-bar] [data-account-menu]") !== null, "the chrome's own items"),
+			assert.ok(document.querySelector("[data-title-bar] [data-account]") !== null, "the chrome's own items"),
 		);
 		assert.ok(document.querySelector("[data-title-bar] [data-switcher-pi]") !== null, "the chrome's switcher");
 		assert.ok(document.querySelector("[data-own-bar]") === null, "the app's items gone");

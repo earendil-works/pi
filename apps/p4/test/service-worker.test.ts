@@ -2,9 +2,10 @@
 // (`test/worker-scope.ts`: in-memory caches, a network and a clock the case moves):
 // - an app page comes from the network; the kept page answers when the network fails or is slower than 3 s, and the
 //   network's page is still kept; with none kept a failure stays a network error;
-// - an app page is what route.ts's `routeOf` reads as one (`/`, `/me`, `/-/…`, `/w/<id>/…`, `/at/w/<id>/…`), checked
-//   side by side for route.test.ts's addresses and more; sign-in links, plugin routes, the installable files, other paths, non-GET
-//   requests, other origins and frames are the network's, untouched;
+// - an app page is what route.ts's `routeOf` reads as one (`/`, `/-/…`, `/w/<id>/…`, `/at/w/<id>/…`; the old `/me` no
+//   more), checked side by side for route.test.ts's addresses and more, a modal route in the query read by neither;
+//   sign-in links, plugin routes, the installable files, other paths, non-GET   requests, other origins and frames are
+//   the network's, untouched;
 // - only an app page (ok, basic, HTML, naming its base bundle) is kept, each condition on its own;
 // - keeping a page keeps the web surface's files it names in its version's cache, each fetched once;
 // - the web surface's files come from the cache first, a miss kept; the base hash is the network's;
@@ -37,7 +38,7 @@ beforeEach(() => {
 
 /** The network serves the app page at every app address used here, at base version `version`. */
 function serving(version: string, names: readonly string[] = []): void {
-	for (const path of ["/", "/me", "/w/pi/team"]) sw.answer(path, appPage(version, names));
+	for (const path of ["/", "/w/pi/f", "/w/pi/team"]) sw.answer(path, appPage(version, names));
 	for (const path of [`/_chord/web/base.${version}.js`, `/_chord/web/plugins.p${version}.js`, ...names])
 		sw.answer(path, file(`/* ${path} */`));
 	sw.answer("/tokens.css", file(":root {}", "text/css"));
@@ -92,6 +93,7 @@ describe("app pages", () => {
 		const paths = [
 			...["/", "/?app=pi.admin.app", "/-", "/-/plugins", "/-/w.coding~v.notes.notes/n1?app=pi.admin.app"],
 			...["/me", "/me/", "/me//", "/me/x", "/mex", "/x", "/w", "/w/", "/w//", "/what", "/-x"],
+			...["/?modal=pi.chrome.me/sign-ins", "/w/pi?app=pi.coding.app&modal=pi.chrome.me", "/x?modal=pi.chrome.me"],
 			...["/w/pi", "/w/pi/f?view=v", "/w/pi/f/settings", "/w/pi/f/p/leo", "/w/pi/f/g/kids/settings", "/w/pi/t"],
 			...["/w/pi/t/openai?view=logins.login", "/w/pi/coding/p3/deploy-fix/-/checklist?app=pi.coding.app"],
 			...["/w/t/x", "/w/pi/settings/x", "/w/%E0%A4%A", "/_p4/sign-in/owner/", "/x/acme.polls/export", "/sw.js"],
@@ -111,7 +113,7 @@ describe("app pages", () => {
 				`${path} is ${page ? "" : "not "}an app page`,
 			);
 		}
-		assert.equal(sw.fetch(navigation("/me/")).answer !== undefined, true, "/me/ is the person's own page");
+		assert.equal(sw.fetch(navigation("/me")).answer, undefined, "the old /me is no app page");
 		assert.equal(sw.fetch(navigation("/w")).answer, undefined, "a bare /w names no workspace");
 	});
 
@@ -123,6 +125,7 @@ describe("app pages", () => {
 			"/sw.js",
 			"/manifest.webmanifest",
 			"/icons/icon-192.png",
+			"/me",
 			"/mex",
 			"/what",
 			"/_chord/web/base",
@@ -174,8 +177,8 @@ describe("what is kept", () => {
 			"the page's files kept in its version's cache",
 		);
 		const before = sw.fetched.length;
-		await opened("/me");
-		assert.deepEqual(sw.fetched.slice(before), ["/me"], "a kept file is not fetched again");
+		await opened("/w/pi/f");
+		assert.deepEqual(sw.fetched.slice(before), ["/w/pi/f"], "a kept file is not fetched again");
 	});
 });
 

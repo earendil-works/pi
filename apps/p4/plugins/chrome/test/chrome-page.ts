@@ -15,10 +15,22 @@ import {
 	type StoreWrites,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { at, historyMoves, PAINTED, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { at, historyMoves, meOver, PAINTED, pathTo, piSettings, recordHistory } from "../../../test/page-tools.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { paging, personOf, type Tree, type Who } from "../../../test/test-app-page.ts";
-export { at, historyMoves, PAINTED, pathTo, personOf, recordHistory, type StoreWrites, type Tree, type Who };
+export {
+	at,
+	historyMoves,
+	meOver,
+	PAINTED,
+	pathTo,
+	personOf,
+	piSettings,
+	recordHistory,
+	type StoreWrites,
+	type Tree,
+	type Who,
+};
 
 /** A page signed in as `who`, its root the chrome; closed however `fn` ends. */
 export function chromePage(

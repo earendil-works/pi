@@ -1,6 +1,7 @@
 // The keys editor in a browser (`keys-preference.tsx`, `keys-editor-hold.tsx`, `keys-editor.tsx`, `command-list.tsx`,
-// `command-keys.tsx`, `key-recorder.tsx`), at both widths, light and dark: /me's row opens the editor in its wide sheet
-// (the full screen on a phone), and Back closes it; a key recorded with real key events is added as the person's key for
+// `command-keys.tsx`, `key-recorder.tsx`), at both widths, light and dark: the row in the person's settings (their own
+// modal route's Preferences, over Pi's Settings face) opens the editor in its wide sheet (the full screen on a phone),
+// and Back closes it, the settings still open; a key recorded with real key events is added as the person's key for
 // Actual text size, and once the sheet closed that key runs the command (the text size back to the page's own); on a
 // phone a command's sheet opens from its row, and every control the editor and the sheet offer is at least 44 px each
 // way (a text field keeps the kit's height: its row is the target). Skipped without `P4_BROWSER_TESTS=1` and
@@ -20,6 +21,7 @@ import {
 	SHOTS,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { meOver, piSettings } from "../../../test/page-tools.ts";
 
 let page: OpenedPage | undefined;
 
@@ -33,19 +35,17 @@ const RESET = "pi.chrome.text-reset";
 
 const EDITOR = `document.querySelector("[data-sheet-frame] [data-keys-editor]")`;
 
-/** `/me` as the owner, the keys' row drawn where it stays. */
+/** The person's settings at their Preferences as the owner, the keys' row drawn where it stays. */
 async function opened(viewport: Viewport, colorScheme: "light" | "dark" = "light"): Promise<Browser> {
 	page = await openPage({ plugins: [], as: owner, viewport, colorScheme }, context);
-	await page.open("/me");
-	// What loads above the row first (the groups), so a press lands where the row is for good.
-	await page.browser.wait(
-		`document.querySelector("[data-keys-open]") !== null && document.body.innerText.includes("Not in any group")`,
-	);
+	await page.open(meOver(await piSettings(page), "preferences"));
+	await page.browser.wait(`document.querySelector('[data-me-shown="preferences"] [data-keys-open]') !== null`);
+	// The settings come in as they open: a press lands where the row is for good.
 	await page.browser.settled("[data-keys-open]");
 	return page.browser;
 }
 
-/** Opens the editor from /me's row. */
+/** Opens the editor from its row. */
 async function openEditor(browser: Browser): Promise<void> {
 	await browser.click("[data-keys-open]");
 	await browser.wait(`${EDITOR} !== null`);
@@ -86,7 +86,7 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 	] as const) {
 		for (const colorScheme of ["light", "dark"] as const)
-			it(`opens from /me in its sheet, Back closing it (${name}, ${colorScheme})`, async () => {
+			it(`opens from the person's settings in its sheet, Back closing it (${name}, ${colorScheme})`, async () => {
 				const browser = await opened(viewport, colorScheme);
 				const before = await browser.history();
 				await openEditor(browser);
@@ -103,6 +103,10 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 				await browser.back();
 				await browser.wait(`${EDITOR} === null`);
 				assert.equal((await browser.history()).index, before.index, "back where it started");
+				assert.ok(
+					await browser.evaluate(`document.querySelector('[data-me-shown="preferences"]') !== null`),
+					"the settings still open",
+				);
 				assert.deepEqual(browser.errors, []);
 			});
 

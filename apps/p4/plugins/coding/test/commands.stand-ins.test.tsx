@@ -76,7 +76,8 @@ describe("New session", () => {
 	});
 
 	it("opens the app's own start at home outside the app", async () => {
-		page = await opened("/me");
+		// Pi's Settings face, a page the chrome draws with no app.
+		page = await opened(pathTo([PI], "/settings"));
 		await openMenu(page, "New session");
 		await pickRow(page, "New session");
 		await waitFor(() => assert.equal(page!.history.url, `/?app=${CodingApp}`));

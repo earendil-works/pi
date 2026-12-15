@@ -1,7 +1,7 @@
 // The main area's browser tests (`entry-*.test.ts`, `frame-scroll*.test.ts`): the tall view's pages
-// (`test/plugins/tall-view`: 40 px rows under a sticky head), the steps through the page's history, the main area's
-// position and the rows a view draws, a Back with steps run in the page as the view is drawn (`backTo`), and the page's
-// focus.
+// (`test/plugins/tall-view`: 40 px rows under a sticky head), a workspace's Settings face as the page they pass through
+// (drawn in the main area, its address never corrected), the steps through the page's history, the main area's position
+// and the rows a view draws, a Back with steps run in the page as the view is drawn (`backTo`), and the page's focus.
 
 import { type Browser, DESKTOP, type OpenedPage, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { at, chromePage, pathTo } from "./chrome-page.ts";
@@ -20,6 +20,15 @@ export const LOOKS = [
 
 /** The tall view's address on the workspace at `path`. */
 export const tall = (path: readonly string[]) => pathTo(path, "?view=p4-test-tall-view.tall");
+
+/**
+ * The Settings face of the workspace at `path`: a page drawn in the main area by no app, its address never corrected,
+ * which the main area's tests pass through.
+ */
+export const settingsOf = (path: readonly string[]) => pathTo(path, "/settings");
+
+/** Whether the Settings face is drawn. */
+export const SETTINGS_DRAWN = `document.querySelector("[data-things-settings]") !== null`;
 
 /** A page of the tall view `view` (`test/plugins/tall-view`) on A, drawn whole; `fn` gets its browser. */
 export async function tallPage(
@@ -99,7 +108,8 @@ export async function grow(browser: Browser, workspace: string): Promise<void> {
 }
 
 /**
- * Leaves the tall view of the workspace at `path` at `top` for `/me`, goes Back to it drawn with `rows` rows, too few
+ * Leaves the tall view of the workspace at `path` at `top` for that workspace's Settings face (a page drawn in the main
+ * area, its address never corrected), goes Back to it drawn with `rows` rows, too few
  * to reach `top`, and runs `then` (an async function's body) in the page as the view is drawn, with no round trip in
  * between: the restore waits for content only `QUIET_MS` (`restore.ts`), which a test's round trips could pass. `then`
  * has `main`, `view()`, `observed(element)` (once a size observer of its own saw `element`, by default the view: the
@@ -125,7 +135,7 @@ export async function backTo<T = unknown>(
 	await page.open(tall(path));
 	await drawn(browser, workspace);
 	await scroll(browser, top);
-	await go(page, "/me");
+	await go(page, settingsOf(path));
 	await rowsAtMount(browser, rows);
 	await browser.evaluate(`void (window.backToOutcome = undefined, (async () => {
 		const main = ${MAIN};

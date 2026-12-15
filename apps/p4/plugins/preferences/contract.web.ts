@@ -1,4 +1,5 @@
-// Preferences' page contract (`@earendil-works/p4/v1/web/preferences`): bindings and the registry of /me editors.
+// Preferences' page contract (`@earendil-works/p4/v1/web/preferences`): bindings and the registry of the rows the
+// person's own modal route lists in its Preferences section (the chrome's), by group.
 
 import {
 	type Context,
@@ -15,20 +16,32 @@ import { MyPreferences, readPreferenceValue } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { preferencesPlugin } from "./plugin.ts";
 
-/** An editor for a personal preference, shown on the signed-in person's /me page. */
+/**
+ * A personal preference's row in the person's own modal route: its title, the group it is listed in (a heading over the
+ * group's rows; none: with the others of none, last) and a line saying what it means, as data (the modal route groups
+ * and orders by them, and a grown group may later become a section of its own); its `component` draws its rows, given
+ * the title and the line as they read: a choice among values is the kit's `PickRow` (a menu on a desktop, a pick sheet
+ * on a phone), any other editor the plugin's own control in a `ValueRow` (`control`) or a `ValueRow` whose press opens
+ * it in a sheet of its own (the keys'), its failure under them.
+ */
 export type PreferenceView = {
 	readonly preference: Preference;
 	readonly title: MessageData;
-	readonly component: ComponentType;
+	readonly group?: MessageData;
+	readonly description?: MessageData;
+	readonly component: ComponentType<PreferenceRowProps>;
 };
 
-/** The /me preference editors in plugin and contribution order. */
+/** What a preference's `component` gets: its title and its line (`undefined`: none), in the person's language. */
+export type PreferenceRowProps = { readonly label: string; readonly description: string | undefined };
+
+/** The preferences' rows of the person's own modal route, in plugin and contribution order. */
 export const PreferenceViews = preferencesPlugin.registry<readonly PreferenceView[], readonly PreferenceView[]>(
 	"views",
 	{ version: 1 },
 );
 
-/** Adds the preference's editor to /me. */
+/** Adds the preference's row to the person's own modal route, in its group. */
 export function preferenceView(self: FacetSelf, entry: PreferenceView): void {
 	collect(self, PreferenceViews, [entry]);
 }

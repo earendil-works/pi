@@ -91,9 +91,12 @@ it says `signedOut`, numbered as the `hello` it answers, before its `ready`. The
   percent-encoded, an empty query dropped): a plain absolute path, at most 2,048 code points in that spelling, no `//`
   at its start, no backslash, control character or fragment, no `.` or `..` segment (also encoded). Its title is the
   document's, cut to 256 code points. The host never pushes an entry for a move within its Pi: it sends `navigate`, and
-  the page follows it without a reload, in that spelling (`/me?` is `/me`, `é` is `%C3%A9`): a key past the rule once
-  spelled so is refused as a key that isn't the page's (`'/me?q=' + 'é'.repeat(341)` is 347 code points as sent, 2,052
-  spelled); a `navigate` to where the page is, in that spelling, reports the route again.
+  the page follows it without a reload, in that spelling (`/w/a?` is `/w/a`, `é` is `%C3%A9`): a key past the rule once
+  spelled so is refused as a key that isn't the page's (`'/w/a?q=' + 'é'.repeat(341)` is 348 code points as sent,
+  2,053 spelled); a `navigate` to where the page is, in that spelling, reports the route again. A key is the page's
+  whole address, a modal route over it too (`?modal=…`, its last field): a `replace` writes it as given (one without
+  the modal route closes it in place), and every `navigate` the page follows is answered by a `route`, also one whose
+  write leaves the key as it was.
 - **`signIn`**: see "Signed out".
 - **`fileDrag`** (the apps): a drag out of the page carries text, which another app takes as words (Finder: a text
   clipping); with this capability it carries the files the page offers too, as the files themselves. In `dragstart`,

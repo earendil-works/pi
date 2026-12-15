@@ -1,4 +1,4 @@
-/* The phone's sheets (page-sheets.tsx): the apps and account sheets' groups of rows. Elanor's tokens only. */
+/* The phone's apps sheet (page-sheets.tsx): its groups of rows. Elanor's tokens only. */
 
 /* The sheets' groups: a small label over a list, the same gap between every group. */
 .groups {
@@ -16,15 +16,4 @@
 .label {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-label);
-}
-
-/* The account sheet's status lines (the Plugins chip, the connection): only what has something to say. */
-.status {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.status:empty {
-	display: none;
 }

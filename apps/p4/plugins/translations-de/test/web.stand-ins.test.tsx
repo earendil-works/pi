@@ -1,6 +1,7 @@
 // The German catalogs on page stand-ins at a desktop's width: on a device speaking German (`de-DE`), with the plugin's
-// page facet beside the chrome's, the person's own page (`/me`) is German, its texts from these catalogs: the language
-// choice "Browsersprache", this browser's sign-in "Dieser Browser", the theme's choice "Farbschema". In a browser
+// page facet beside the chrome's, the person's own modal route (`?modal=pi.chrome.me`) is German, its texts from these
+// catalogs: its sections' groups ("Du", "Deine Präferenzen"), the language's row "Browsersprache", this browser's
+// sign-in "Dieser Browser", the theme's row "Farbschema". In a browser
 // (`web.test.ts`): the shipped plugin discovered without a fixture, the page's `lang` (Chord's root element), German
 // chosen in the language choice, kept over a new document on an English device, and home's texts (ERNDL-1768).
 
@@ -82,7 +83,7 @@ describe("the German catalogs", () => {
 				people: [ANNA],
 				serve: [SIGN_INS],
 				builtIns: ["chrome", "things", "layout", "preferences", "translations-de"],
-				address: "/me",
+				address: "/?modal=pi.chrome.me/preferences",
 				language: "de-DE",
 				viewport: DESKTOP,
 			},
@@ -93,14 +94,16 @@ describe("the German catalogs", () => {
 		page.render(<Root />);
 		const language = '[data-preference-choice="pi.chrome.language"]';
 		await waitFor(() =>
-			assert.equal(document.querySelector(language)?.textContent, "Browsersprache", "the language choice"),
+			assert.equal(document.querySelector(language)?.textContent, "SpracheBrowsersprache", "the language's row"),
 		);
-		assert.match((await textOf("[data-this-browser]")) ?? "", /Dieser Browser/, "this browser's sign-in");
 		assert.equal(
-			document.querySelector('[data-preference-choice="pi.chrome.theme"]')?.getAttribute("aria-label"),
-			"Farbschema",
-			"the theme's choice",
+			document.querySelector('[data-preference-choice="pi.chrome.theme"]')?.textContent,
+			"FarbschemaSystem",
+			"the theme's row",
 		);
+		assert.ok(document.querySelector("[data-me]")?.textContent?.includes("Deine Präferenzen"), "its groups");
+		await page.user.click(document.querySelector<HTMLElement>('[data-me-section="sign-ins"]')!);
+		assert.match((await textOf("[data-this-browser]")) ?? "", /Dieser Browser/, "this browser's sign-in");
 		assert.deepEqual(page.errors, []);
 	});
 });

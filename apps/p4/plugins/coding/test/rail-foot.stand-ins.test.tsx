@@ -1,11 +1,11 @@
 // The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet (its `Account`) and the coding
-// app drawing the address (so ⚙ opens Settings in it, as the page's view host does): the person,
-// their account menu on a desktop (Escape closes it) and the account sheet on a phone (one entry, Back closes it); ⚙
-// for a reader present at Pi, opening Pi's Settings face in the app in one push, from an open sheet (the phone's drawer)
-// a replace of the sheet's entry, pressed while open, closing on the next press; none for a reader inert at Pi,
-// the person still there; the things switch before ⚙, pressed while things show, named by what a press does, its press
-// the switch's one call and no history step, none in the compact foot (the collapsed sidebar's). The menu opening upward
-// and the phone's real drawer: `rail-foot.test.ts`, in a browser.
+// app drawing the address (so ⚙ opens Settings in it, as the page's view host does): the person, a link to their own
+// modal route over the page shown (on a phone from the drawer, taking the drawer's entry; Back closes it); ⚙ for a
+// reader present at Pi, opening Pi's Settings face in the app in one push, from an open sheet (the phone's drawer) a
+// replace of the sheet's entry, pressed while open, closing on the next press; none for a reader inert at Pi, the
+// person still there; the things switch before ⚙, pressed while things show, named by what a press does, its press the
+// switch's one call and no history step, none in the compact foot (the collapsed sidebar's). The modal route opened
+// from the foot and the phone's real drawer: `rail-foot.test.ts`, in a browser.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,6 +18,7 @@ import { useRoute } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "../../../test/coding-stand-ins.tsx";
+import { meOver } from "../../../test/page-tools.ts";
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot } from "../rail-foot.tsx";
@@ -114,18 +115,18 @@ describe("the rail's foot", () => {
 		switched = [];
 	});
 
-	it("holds the account menu and toggles Global settings without leaving a second start entry (desktop)", async () => {
+	it("holds the account's link and toggles Global settings without leaving a second start entry (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot />);
 		const account = await waitFor(() => {
-			const trigger = document.querySelector<HTMLElement>("[data-coding-rail-foot] [data-account-menu]");
+			const trigger = document.querySelector<HTMLElement>("[data-coding-rail-foot] [data-account]");
 			assert.ok(trigger?.textContent?.endsWith("Anna") === true, "the person drawn");
 			return trigger!;
 		});
-		await page.user.click(account);
-		await waitFor(() => assert.ok(document.querySelector("[data-account-popup] [data-account-me]") !== null));
-		await page.user.keyboard("{Escape}");
-		await waitFor(() => assert.ok(document.querySelector("[data-account-popup]") === null));
+		assert.ok(
+			account.getAttribute("href")?.endsWith("modal=pi.chrome.me") === true,
+			"a link to their own modal route",
+		);
 		assert.equal(gear()?.dataset.codingPiSettings, "off");
 		const before = page.log.moves.length;
 		await page.user.click(gear()!);
@@ -141,23 +142,25 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("opens the account sheet as one entry, Back closing it; from the drawer ⚙ takes the drawer's entry (phone)", async () => {
+	it("opens the person's modal route from the drawer in its entry, Back closing it; ⚙ takes the drawer's entry too (phone)", async () => {
 		page = await opened(PHONE);
 		page.render(<Drawer />);
 		const start = page.history.index;
 		await page.user.click(await page.screen.findByText("Drawer"));
 		const account = await waitFor(() => {
-			const trigger = document.querySelector<HTMLElement>("[data-coding-rail-foot] [data-account-menu]");
+			const trigger = document.querySelector<HTMLElement>("[data-coding-rail-foot] [data-account]");
 			assert.ok(trigger !== null, "the foot drawn in the drawer");
 			return trigger;
 		});
 		assert.equal(page.history.index, start + 1, "the drawer is one entry");
 		await page.user.click(account);
-		await waitFor(() => assert.ok(document.querySelector("[data-account-sheet] [data-account-me]") !== null));
-		assert.equal(page.history.index, start + 1, "a sheet above the drawer pushes nothing");
+		// The modal route over the page shown (the chrome's frame draws it, not rendered here).
+		await waitFor(() => assert.equal(page!.history.url, meOver(START)));
+		assert.equal(page.history.index, start + 1, "the modal route takes the drawer's entry");
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-rail-foot]") === null, "the drawer closed"));
 		page.back();
-		await waitFor(() => assert.ok(document.querySelector("[data-account-sheet]") === null));
-		// Back closed the stack (the drawer with it): open the drawer again, then ⚙ from it.
+		await waitFor(() => assert.equal(page!.history.url, START));
+		// Back closed it (the drawer went as it opened): open the drawer again, then ⚙ from it.
 		await waitFor(() => assert.equal(page!.history.index, start));
 		await page.user.click(page.screen.getByText("Drawer"));
 		await waitFor(() => assert.ok(gear() !== null));
@@ -172,7 +175,7 @@ describe("the rail's foot", () => {
 		page = await opened(DESKTOP, "inert");
 		page.render(<Foot />);
 		await waitFor(() => {
-			const trigger = document.querySelector("[data-coding-rail-foot] [data-account-menu]");
+			const trigger = document.querySelector("[data-coding-rail-foot] [data-account]");
 			assert.ok(trigger?.textContent?.endsWith("Anna") === true, "the person drawn");
 		});
 		assert.ok(gear() === null);

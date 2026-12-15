@@ -1,17 +1,18 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
 // place, inset as the bar is (a whole-page view and an app placing the chrome's items to the window's edges), at both
-// widths (`/me` and an unknown path the chrome's own, home without an app saying there is nothing yet, the default app
-// held once from the page's start: `frame.stand-ins.test.tsx`, ERNDL-1768; the page's holds across navigations:
-// `workspace-switcher.stand-ins.test.tsx`, `hold-boundary.test.ts`). The page's view host is
-// bound to the chrome's own pages too: an open from `/me` pushes the target's arrival address, Back returns to `/me`
-// while its read is out (the late answer moves nothing), and a refusal shows Not available at the arrival address; one
-// owner binds it, so another reader of the page, mounted or gone, changes nothing. A thing's Settings face below the
-// title bar starts the edit of the name in it from its Rename row, at both widths (one `ThingTitleScope`). In an
-// app (ERNDL-1209) the bar, the desktop's and the phone's, keeps to the titlebar area: at its top, its height but at
-// least a touch target's, its content inside it and centred in it, marked for dragging; a whole-page view's area starts
-// at the area's top; in a browser the bar is full width at its own height. The main area's scrolling (ERNDL-1186):
-// `frame-scroll*.test.ts`. A page hold's title-bar item (`test/plugins/bar-hold`) shows in the bar's row on a page with
-// room for it and, the last item, folds into ⋯ first on a crowded bar, shown there when ⋯ opens, at both widths.
+// widths (an unknown path the chrome's own, home without an app saying there is nothing yet, the default app held once
+// from the page's start: `frame.stand-ins.test.tsx`, ERNDL-1768; the page's holds across navigations:
+// `workspace-switcher.stand-ins.test.tsx`, `hold-boundary.test.ts`). The page's view host is bound to the chrome's own
+// pages too: at an unknown path, the person's own modal route opens over it in place (no load), an open from there
+// pushes the target's arrival address, Back returns to the unknown path with the modal route while its read is out (the
+// late answer moves nothing), and a refusal shows Not available at the arrival address; one owner binds it, so another
+// reader of the page, mounted or gone, changes nothing. A thing's Settings face below the title bar starts the edit of
+// the name in it from its Rename row, at both widths (one `ThingTitleScope`). In an app (ERNDL-1209) the bar, the
+// desktop's and the phone's, keeps to the titlebar area: at its top, its height but at least a touch target's, its
+// content inside it and centred in it, marked for dragging; a whole-page view's area starts at the area's top; in a
+// browser the bar is full width at its own height. The main area's scrolling (ERNDL-1186): `frame-scroll*.test.ts`. A
+// page hold's title-bar item (`test/plugins/bar-hold`) shows in the bar's row on a page with room for it and, the last
+// item, folds into ⋯ first on a crowded bar, shown there when ⋯ opens, at both widths.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -44,7 +45,8 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					const { browser } = page;
 					const visible = (selector: string) =>
 						`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
-					await page.open("/me");
+					// A page with room for it: an unknown path, drawn by the chrome itself.
+					await page.open("/elsewhere");
 					await browser.wait(visible('[data-title-bar-slot="items"] [data-bar-hold]'));
 					// The global app's piece whose items crowd the bar: the hold's, the last in tree order, folds first.
 					await page.open("/-/bar?app=p4-test-app.global");
@@ -202,7 +204,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 					const { browser } = page;
 					const width = viewport.width;
 					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
-					await browser.wait(`document.querySelector("[data-top-bar] [data-account-menu]") !== null`);
+					await browser.wait(`document.querySelector("[data-top-bar] [data-account]") !== null`);
 					const middle = async (selector: string) => {
 						const box = await browser.box(selector);
 						return box.y + box.height / 2;
@@ -221,7 +223,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						[0, width, await token(browser, "--semantic-dimension-size-top-navigation")],
 					);
 					assert.equal((await browser.box("[data-top-bar] [data-switcher-pi]")).x, padding);
-					assert.equal(await end("[data-top-bar] [data-account-menu]"), width - padding);
+					assert.equal(await end("[data-top-bar] [data-account]"), width - padding);
 					assert.equal(
 						await browser.evaluate(
 							`getComputedStyle(document.querySelector("[data-top-bar]"))
@@ -244,12 +246,12 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 							where,
 						);
 						assert.equal(
-							await end("[data-top-bar] [data-account-menu]"),
+							await end("[data-top-bar] [data-account]"),
 							Math.min(width - padding, area.x + area.width),
 							where,
 						);
 						// The content in the bar's middle, which is the area's row where the area is high enough.
-						for (const selector of ["[data-top-bar] [data-switcher-pi]", "[data-top-bar] [data-account-menu]"]) {
+						for (const selector of ["[data-top-bar] [data-switcher-pi]", "[data-top-bar] [data-account]"]) {
 							const off = Math.abs((await middle(selector)) - (bar.y + bar.height / 2));
 							assert.ok(off <= 2, `${where}: ${selector}`);
 						}
@@ -281,24 +283,29 @@ describe("the page's view host on the chrome's own pages", { skip: BROWSER_SKIP 
 		);
 	}
 
-	// Astra, round 2: on `/me` nothing bound the page's host to the screen, so Back lost to the late answer.
-	it("an open from /me arriving, Back returns to /me: the arrival's late answer moves nothing", async () => {
+	// Astra, round 2: on the chrome's own page nothing bound the page's host to the screen, so Back lost to the late
+	// answer.
+	it("an open from an unknown path arriving, Back returns to it: the arrival's late answer moves nothing", async () => {
 		await chromePage(
 			"anna",
 			async (page, { N }) => {
 				await recordFrames(page);
 				await page.open("/no-such-screen");
 				await page.browser.wait(NOT_FOUND);
-				await page.browser.click("[data-account-menu]");
-				await page.browser.click("[data-account-me]");
+				// The person's own modal route over the unknown path: followed in place, the document kept.
+				await page.browser.evaluate("void (window.sameDocument = true)");
+				await page.browser.click("[data-account]");
+				await at(page, OVER_UNKNOWN);
 				await page.browser.wait(ME);
+				assert.equal(await page.browser.evaluate("window.sameDocument === true"), true, "no load");
 				await gateFrames(page, "pi.things.locate");
 				await open(page, N);
 				await gatedFrames(page);
 				const [pending] = await heldFrames(page);
 				if (pending?.kind !== "hold") throw new Error("the gate holds no Locate hold first");
-				// The open pushed the arrival address; Back returns to /me while its Locate is held back.
+				// The open pushed the arrival address; Back returns to the unknown path while its Locate is held back.
 				await page.browser.back();
+				await at(page, OVER_UNKNOWN);
 				await page.browser.wait(ME);
 				await releaseFrames(page);
 				await eventually(
@@ -311,26 +318,26 @@ describe("the page's view host on the chrome's own pages", { skip: BROWSER_SKIP 
 				await page.browser.evaluate(
 					"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))",
 				);
-				assert.equal(await page.browser.evaluate("location.pathname"), "/me");
+				assert.equal(await page.browser.evaluate("location.pathname + location.search"), OVER_UNKNOWN);
 			},
 			{ plugins: ["test/plugins/page-opener"] },
 		);
 	});
 
-	// Astra, round 2: a refusal on `/me` showed nothing.
-	it("shows an open's refusal from /me as Not available at the arrival address, Back returning to /me", async () => {
+	// Astra, round 2: a refusal on the chrome's own page showed nothing.
+	it("shows an open's refusal from an unknown path as Not available at the arrival address, Back returning", async () => {
 		await chromePage(
 			"anna",
 			async (page) => {
-				await page.open("/me");
-				await page.browser.wait(ME);
+				await page.open("/no-such-screen");
+				await page.browser.wait(NOT_FOUND);
 				const before = await page.browser.history();
 				await open(page, "missing-id");
 				await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
 				await at(page, "/at/w/missing-id");
 				assert.equal((await page.browser.history()).urls.length, before.urls.length + 1, "one step");
 				await page.browser.back();
-				await page.browser.wait(ME);
+				await page.browser.wait(NOT_FOUND);
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector("[data-things-not-available]") === null`),
 					true,
@@ -371,7 +378,11 @@ describe("the page's view host and the page's readers", { skip: BROWSER_SKIP }, 
 	});
 });
 
+/** The person's own modal route, drawn. */
 const ME = `document.querySelector("[data-me]") !== null`;
+
+/** The person's own modal route over an unknown path. */
+const OVER_UNKNOWN = "/no-such-screen?modal=pi.chrome.me";
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
 

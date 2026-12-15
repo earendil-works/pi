@@ -1,7 +1,8 @@
 // The chrome's page tests' world on page stand-ins (the browser's `chrome-page.ts`): the test app's tree (`A`, opening
 // with the test app, its children `C` and `O`, `N` below `A`, opening with the nested app, with a child `M`; a place
 // `Secret` beside them) seen by Anna (in `A` only), Kim (in `C` only) or Lea (in `O` only), on a page whose root is the
-// chrome's (`PageRoot`), the test app's page facet and the test plugins a case names beside it, at an address.
+// chrome's (`PageRoot`), the test app's page facet, the test plugins a case names and its own facets beside it, at an
+// address.
 
 import type { Context, P4Principal, PluginFacet } from "@earendil-works/p4/v1";
 import { ids, Place, type Viewport } from "@earendil-works/p4/v1/testing";

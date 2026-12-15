@@ -2,7 +2,7 @@
 // p4's history owner. Saying `push` or `replace` lets a host mirror the history without guessing from
 // `history.length`, which a push at the cap leaves.
 
-import { navigate, redirect } from "@earendil-works/p4/v1/web";
+import { navigate, replaceAddress } from "@earendil-works/p4/v1/web";
 import { isRouteKey, type RouteEntry, TITLE_MAX } from "./spec/schemas.ts";
 import { codePointsEnd } from "./spec/wire.ts";
 
@@ -44,9 +44,11 @@ export class PageRoute {
 
 	/**
 	 * Shows the route `key` (the host's `navigate`, its shape already checked) without a reload, in a new history entry
-	 * (`push`) or in place of the current one (`replace`), spelled as the page's address spells it (`/me?` is `/me`, an
-	 * `é` is `%C3%A9`); where the page is already, it reports its route again instead; whether `key` is a route of the
-	 * page's own, also as spelled so (else nothing happens).
+	 * (`push`) or in place of the current one (`replace`, exactly: the key is the page's whole address, its modal route
+	 * too), spelled as the page's address spells it (`/w/a?` is `/w/a`, an `é` is `%C3%A9`); where the page is already, it
+	 * reports its route again instead; whether `key` is a route of the page's own, also as spelled so (else nothing
+	 * happens). The move's entry change always reports its route, also one that leaves the key as it was (a modal route's
+	 * field written last), so the host's move is always settled.
 	 */
 	go(key: string, entry: RouteEntry): boolean {
 		// The key as sent first: what the URL parser would read as another origin's (`//evil.example`) never gets to it.
@@ -60,8 +62,10 @@ export class PageRoute {
 			this.again();
 			return true;
 		}
+		// The host waits for a `route` to settle the move it asked for: the entry change it makes reports, whatever it is.
+		this.#last = undefined;
 		if (entry === "push") navigate(address);
-		else redirect(address);
+		else replaceAddress(address);
 		return true;
 	}
 

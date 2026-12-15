@@ -86,6 +86,8 @@ import {
 	useInviteLinks,
 	useKeyedCommandScopes,
 	useMainCommandScope,
+	useModalRouteHref,
+	useModalRouteView,
 	useMove,
 	useMoveRead,
 	useOpensWith,
@@ -289,6 +291,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useCommandsVersion: () => useCommandsVersion(),
 	useKeyedCommandScopes: () => useKeyedCommandScopes("pane", PANES),
 	useMainCommandScope: () => useMainCommandScope(),
+	useModalRouteHref: () => useModalRouteHref(),
+	useModalRouteView: () => useModalRouteView(),
 	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, NO_READ, pickFirst, FIRST),
 	usePageSlot: () => usePageSlot(SLOT, "identity"),
 	usePageStep: () => {

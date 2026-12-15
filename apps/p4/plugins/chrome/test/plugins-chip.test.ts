@@ -55,7 +55,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 		try {
 			await recordFrames(page);
 			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 			assert.equal(await page.browser.evaluate(`${CHIP} === null`), true);
 			// The owner holds it from the page's start (the recording sees a hold when there is one).
 			await eventually(
@@ -104,7 +104,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			await writeFile(join(page.server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
 			await page.server.apply(context);
 			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 			assert.ok(await page.browser.evaluate(`${CHIP} === null`), "no chip while Kim is no owner");
 			const things = await thingsStore(page.server.host, context);
 			await things.setOwner({ person: kim!.person, owner: true }, context);

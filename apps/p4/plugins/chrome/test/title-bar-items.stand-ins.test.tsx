@@ -55,14 +55,14 @@ describe("the title bar's items on stand-ins", () => {
 		page = await chromeStandIns({ address: `/?app=${TestOwnApp}` }, context);
 		await drawn("[data-title-bar] [data-own-bar] [data-switcher]");
 		// The account draws once the person's hold answers, which may come after the switcher's.
-		await drawn("[data-title-bar] [data-own-account] [data-account-menu]");
+		await drawn("[data-title-bar] [data-own-account] [data-account]");
 		assert.equal(
 			document.querySelectorAll("[data-title-bar] [data-switcher-pi]").length,
 			1,
 			"the app's switcher, none of the chrome's",
 		);
 		assert.equal(
-			document.querySelectorAll("[data-title-bar] [data-account-menu]").length,
+			document.querySelectorAll("[data-title-bar] [data-account]").length,
 			1,
 			"the app's account, none of the chrome's",
 		);
@@ -110,7 +110,7 @@ describe("the title bar's items on stand-ins", () => {
 		assert.ok(!has("[data-title-bar-item]"), "no item container left");
 		await drawn("[data-title-bar] [data-switcher-pi]", "the chrome's own items");
 		assert.equal(slotOf("[data-switcher-pi]"), "start");
-		assert.equal(slotOf("[data-account-menu]"), "end");
+		assert.equal(slotOf("[data-account]"), "end");
 	});
 
 	it("shows the latest title mounted, alone, and the one before once it goes", async () => {

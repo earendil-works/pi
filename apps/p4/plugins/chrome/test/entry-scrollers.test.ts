@@ -9,7 +9,7 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, type Browser } from "@earendil-works/p4/v1/testing";
 import { beforeLoad } from "../../../test/transcript-page.ts";
 import { at, chromePage } from "./chrome-page.ts";
-import { drawn, go, LOOKS, MAIN, PLUGINS, scroll, tall } from "./tall-page.ts";
+import { drawn, go, LOOKS, MAIN, PLUGINS, scroll, settingsOf, tall } from "./tall-page.ts";
 
 /** The view's own pane. */
 const PANE = `document.querySelector("[data-tall-pane]")`;
@@ -70,7 +70,7 @@ describe("the scrollers inside the main area per history entry", { skip: BROWSER
 					await drawn(browser, A);
 					await withPane(browser);
 					// Drawn anew with its pane: the views read the root's mark as they mount.
-					await go(page, "/me");
+					await go(page, settingsOf([pi, A]));
 					await browser.back();
 					await at(page, tall([pi, A]));
 					await browser.wait(`${PANE} !== null`);
@@ -79,7 +79,7 @@ describe("the scrollers inside the main area per history entry", { skip: BROWSER
 					assert.ok(top > 0, "the pane scrolled");
 					await scroll(browser, 1000);
 					await browser.wait(`${MAIN}.scrollTop === 1000`);
-					await go(page, "/me");
+					await go(page, settingsOf([pi, A]));
 					assert.equal(await browser.evaluate(`${PANE} === null`), true, "the view unmounted");
 					await browser.evaluate(SAMPLE_AFTER_STEP);
 					await browser.back();

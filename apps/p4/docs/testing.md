@@ -555,7 +555,8 @@ direction and the phone's real drawer), at the one width its browser-only step n
   returns too early); release; assert `sentFrames` has no `follow` for those hold ids. The counts per open:
   `test/open-request-waves.test.ts`.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
-  open `/me`; click `[data-switcher]`, then `[data-switcher-popup] [data-switcher-app="<app>"]` (π is
+  open a page no app draws (Pi's Settings face: `piSettings(page)`, `test/page-tools.ts`); click `[data-switcher]`, then
+  `[data-switcher-popup] [data-switcher-app="<app>"]` (π is
   `[data-switcher-pi]`); over a whole-page view with no bar, `[data-corner-button]`, then in `[data-corner-popup]`
   (`[data-switcher-home]` there); assert what opened is visible (`plugins/chrome/test/switcher-view.test.ts`). An app
   not listed (`listed: false`) has no entry: open its address.

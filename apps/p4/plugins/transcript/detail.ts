@@ -1,4 +1,5 @@
-// How much of a turn the transcript shows, a setting on /me: the rest goes on its run's lines and into the steps view.
+// How much of a turn the transcript shows, a setting in the person's own modal route: the rest goes on its run's lines
+// and into the steps view.
 
 import { oneOf } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";

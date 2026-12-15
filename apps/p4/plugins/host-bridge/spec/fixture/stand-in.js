@@ -2806,7 +2806,7 @@
 	function navigate(path) {
 		history.pushState(null, "", path);
 	}
-	function redirect(path) {
+	function replaceAddress(path) {
 		history.replaceState(null, "", path);
 	}
 
@@ -2844,9 +2844,11 @@
 		}
 		/**
 		 * Shows the route `key` (the host's `navigate`, its shape already checked) without a reload, in a new history entry
-		 * (`push`) or in place of the current one (`replace`), spelled as the page's address spells it (`/me?` is `/me`, an
-		 * `é` is `%C3%A9`); where the page is already, it reports its route again instead; whether `key` is a route of the
-		 * page's own, also as spelled so (else nothing happens).
+		 * (`push`) or in place of the current one (`replace`, exactly: the key is the page's whole address, its modal route
+		 * too), spelled as the page's address spells it (`/w/a?` is `/w/a`, an `é` is `%C3%A9`); where the page is already,
+		 * it reports its route again instead; whether `key` is a route of the page's own, also as spelled so (else nothing
+		 * happens). The move's entry change always reports its route, also one that leaves the key as it was (a modal route's
+		 * field written last), so the host's move is always settled.
 		 */
 		go(key, entry) {
 			if (!isRouteKey(key)) return false;
@@ -2857,8 +2859,9 @@
 				this.again();
 				return true;
 			}
+			this.#last = void 0;
 			if (entry === "push") navigate(address);
-			else redirect(address);
+			else replaceAddress(address);
 			return true;
 		}
 		/** Stops following the route. */

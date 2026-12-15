@@ -9,8 +9,8 @@ import {
 	homePath,
 	Menu,
 	MenuIcon,
+	PersonIcon,
 	PiMark,
-	useAction,
 	useLinkHref,
 	useMessages,
 	useMessageText,
@@ -18,14 +18,14 @@ import {
 	useRegistry,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import type { PageShown } from "@earendil-works/p4/v1/web/kit";
-import { AccountItems } from "./account-menu.tsx";
+import { type PageShown, useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
+import { MeModalRoute } from "./contract.web.ts";
 import styles from "./corner-button.module.css";
 import { messages } from "./messages.ts";
 import { AppsSheet } from "./page-sheets.tsx";
 import { useSwitcherEntries } from "./switcher.ts";
 
-/** The corner button on a phone: it opens the apps sheet (Home, the apps, the account's entries). */
+/** The corner button on a phone: it opens the apps sheet (Home, the apps, the person's own modal route). */
 export function PhoneCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
@@ -47,13 +47,16 @@ export function PhoneCorner({ page }: { readonly page: PageShown }) {
 	);
 }
 
-/** The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓) and the account's entries. */
+/**
+ * The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓) and the person's own modal route
+ * over the page shown.
+ */
 export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const entries = useSwitcherEntries(page, useRegistry(Apps));
 	const href = useLinkHref();
-	const action = useAction();
+	const modalRouteHref = useModalRouteHref();
 	const popup = usePopup();
 	const drawing = page.kind === "app" ? page.app.id : undefined;
 	return (
@@ -92,7 +95,14 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 								))}
 							</Menu.Group>
 							<Menu.Separator />
-							<AccountItems action={action} />
+							<Menu.LinkItem
+								closeOnClick
+								data-account-me=""
+								href={modalRouteHref(MeModalRoute)}
+								icon={<PersonIcon />}
+							>
+								{t("me")}
+							</Menu.LinkItem>
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>

@@ -105,7 +105,7 @@ describe("the sign-in through Radius", () => {
 		const script = await signInPage();
 		const visit = (route: string) =>
 			open(script, `#${new URLSearchParams({ route })}`, { token: "token", open: "/" });
-		for (const route of ["/me", "/w/abc?view=a%2Fb&filter=c+d", "/?app=home.app"]) {
+		for (const route of ["/w/abc/settings", "/w/abc?view=a%2Fb&filter=c+d", "/?app=home.app&modal=pi.chrome.me"]) {
 			assert.deepEqual(await visit(route), [PUBLIC_ORIGIN + route]);
 		}
 		for (const route of ["//evil.test", "/\\evil.test", "https://evil.test", "/a/%2e%2e/b", "/a#b", SIGN_IN_ROUTE]) {

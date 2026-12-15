@@ -32,7 +32,7 @@ describe("the view's boundary", { skip: BROWSER_SKIP }, () => {
 					);
 					await shown("[data-view-error]");
 					await shown("[data-title-bar] [data-switcher-pi]");
-					await shown("[data-title-bar] [data-account-menu]");
+					await shown("[data-title-bar] [data-account]");
 					assert.equal(await browser.evaluate(`document.querySelector("[data-own-bar]") === null`), true);
 					// It renders again at another address: its own items, and none of the chrome's.
 					await browser.evaluate(

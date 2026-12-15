@@ -1,13 +1,16 @@
 // The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): the bar and the chrome's items around the view.
 // The page host is asked once (`usePageView`), so the frame knows the view's area before the view renders. The view
 // keeps one place in the tree whatever the frame shows around it, so it keeps its state. When an app's own view fails,
-// the chrome puts its own items back, the account among them, so the way Home stays with the app's controls gone.
-// The command menu's button is among the chrome's end items on a desktop (`TopBarActions`); on a phone, where those
-// leave the title only its least room, it is the frame's first item in the bar, folding into ⋯ after every screen's.
-// A page no app draws gets its title (`TargetTitle`, shown in the bar) and view in one `ThingTitleScope`, so a thing's
+// the chrome puts its own items back, the account among them, so the way Home stays with the app's controls gone. The
+// command menu's button is among the chrome's end items on a desktop (`TopBarActions`); on a phone, where those leave
+// the title only its least room, it is the frame's first item in the bar, folding into ⋯ after every screen's. A page
+// no app draws gets its title (`TargetTitle`, shown in the bar) and view in one `ThingTitleScope`, so a thing's
 // Settings face's Rename row starts the title's edit. The page's holds (`pageHold`) render here, outside every view,
 // for the page's life, inside the title bar's state and after the chrome: a hold's `TitleBarItem` shows in the bar on
-// every page, after the app's and the screen's items in tree order, so it folds into ⋯ before them.
+// every page, after the app's and the screen's items in tree order, so it folds into ⋯ before them. The modal route the
+// address names (`ModalRouteHost`) is drawn over whatever the frame shows, from the page's start; the frame reads only
+// the page's part of the address and keeps the main area's history entries apart (`EntryScroll`), so a modal route
+// opened, changed or closed renders nothing of the frame or the page.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
@@ -29,16 +32,16 @@ import {
 	useRoute,
 } from "@earendil-works/p4/v1/web/kit";
 import { ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
-import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppSwitcherPart } from "./app-switcher.tsx";
 import { ChromeChoice } from "./chrome-choice.ts";
 import { PageCommands } from "./commands.tsx";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
-import { useEntryScroll } from "./entry-scroll.ts";
+import { type MainShows, useEntryScroll } from "./entry-scroll.ts";
 import styles from "./frame.module.css";
 import { HoldBoundary } from "./hold-boundary.tsx";
-import { MePage } from "./me-page.tsx";
 import { messages } from "./messages.ts";
+import { ModalRouteHost } from "./modal-route-host.tsx";
 import { PhoneBarActions } from "./phone-bar.tsx";
 import { usePluginsChip } from "./plugins-chip.tsx";
 import { OwnBar, ShownPage } from "./shown-page.ts";
@@ -81,8 +84,8 @@ function Chrome() {
 	// shows it for a moment (a later address keeps the page drawn before it, chrome and all, until it is decided).
 	const [said, setSaid] = useState<boolean | undefined>(undefined);
 	// Whether a page was decided yet: only the first address's load draws no chrome. A later one keeps it, also once
-	// nothing is left to draw meanwhile (the app drawn before was removed), so what the bar holds (an open account
-	// sheet) stays.
+	// nothing is left to draw meanwhile (the app drawn before was removed), so what the bar holds (⋯'s open sheet)
+	// stays.
 	const [decided, setDecided] = useState(false);
 	if (!decided && page.kind !== "loading") setDecided(true);
 	const keptIn = page.kind === "app" && page.app.frame === "app" && said !== true;
@@ -105,7 +108,6 @@ function Chrome() {
 		[mainScope],
 	);
 	const whole = (page.kind === "target" && page.area === "page") || bare;
-	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
 	// Whether the page's view failed (`ViewBoundary`): an app that places the chrome's items itself placed them in that
 	// view, so the chrome puts its own into the bar while the failure shows.
 	const [failed, setFailed] = useState(false);
@@ -149,6 +151,7 @@ function Chrome() {
 										details={t("details")}
 										onFailed={setFailed}
 										title={t("stopped")}
+										what="the page's view"
 									>
 										<Shown current={page === next} page={page} />
 									</ViewBoundary>
@@ -158,9 +161,20 @@ function Chrome() {
 					</CommandScopeProvider>
 				</Layout.Main>
 				{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
+				<EntryScroll main={main} shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"} />
 			</Layout.Root>
+			<ModalRouteHost main={main} />
 		</ShownPage.Provider>
 	);
+}
+
+/**
+ * The main area's position and focus per history entry (`useEntryScroll`), apart from the frame: a step between
+ * entries renders it alone. After the main area in the tree, so its effects find the main area there.
+ */
+function EntryScroll({ main, shows }: { readonly main: RefObject<HTMLElement | null>; readonly shows: MainShows }) {
+	useEntryScroll(main, shows);
+	return null;
 }
 
 /**
@@ -172,13 +186,11 @@ function TitleScope({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * What the main area shows for `page`: `/me`, a note, or the page host's rendering (`current`: `page` is the page
- * decided for the address now, not one only still drawn).
+ * What the main area shows for `page`: a note, or the page host's rendering (`current`: `page` is the page decided for
+ * the address now, not one only still drawn).
  */
 function Shown({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	switch (page.kind) {
-		case "me":
-			return <MePage />;
 		case "unknown":
 			return <Note text="notFound" />;
 		case "nothing":

@@ -91,7 +91,7 @@ async function startedTurn(
 	pi.closeFirst(() => browser.close());
 	await browser.size(DESKTOP);
 	await browser.open(`${pi.origin}${pi.link}`);
-	await browser.wait(present("[data-account-menu]"));
+	await browser.wait(present("[data-account]"));
 	await browser.open(`${pi.origin}/w/${piId}?app=pi.coding.app`);
 	const field = "[data-coding-start-composer] [data-message]";
 	await browser.wait(present(field));

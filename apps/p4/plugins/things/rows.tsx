@@ -190,7 +190,7 @@ export function CheckRow({ label, checked, onChange, data }: CheckRowProps) {
  * A label and its value: with `onChoose` the whole row is its button and ends with ›, with `href` its link; with
  * `control`, the caller's control stands at its end in the value's place.
  */
-export function ValueRow({ label, value, control, onChoose, href, more, Icon, data }: ValueRowProps) {
+export function ValueRow({ label, description, value, control, onChoose, href, more, Icon, data }: ValueRowProps) {
 	const end = (
 		<span className={styles.end}>
 			{control ?? <span className={styles.value}>{value}</span>}
@@ -206,7 +206,7 @@ export function ValueRow({ label, value, control, onChoose, href, more, Icon, da
 			more={more}
 			onClick={onChoose}
 		>
-			<span className={styles.label}>{label}</span>
+			<Label description={description} label={label} />
 			{end}
 		</Item>
 	);
@@ -216,17 +216,18 @@ export function ValueRow({ label, value, control, onChoose, href, more, Icon, da
  * A label and the chosen value's label; a press opens `options` (the chosen one checked), a pick applies it at once
  * (`onPick`): a menu on a wide viewport, a small sheet of choices on a phone. Read only without `onPick`.
  */
-export function PickRow<V extends string>({ label, options, value, onPick, data }: PickRowProps<V>) {
+export function PickRow<V extends string>({ label, description, options, value, onPick, data }: PickRowProps<V>) {
 	const narrow = useNarrowViewport();
 	const shown = options.find((option) => option.value === value)?.label ?? "";
-	if (onPick === undefined) return <ValueRow data={data} label={label} value={shown} />;
-	const props = { label, options, value, onPick, shown, data };
+	if (onPick === undefined) return <ValueRow data={data} description={description} label={label} value={shown} />;
+	const props = { label, description, options, value, onPick, shown, data };
 	return narrow ? <PickSheetRow {...props} /> : <PickMenuRow {...props} />;
 }
 
 /** What a `PickRow`'s two forms take: its props and the chosen value's label. */
 type PickProps<V extends string> = {
 	readonly label: ReactNode;
+	readonly description: ReactNode | undefined;
 	readonly options: readonly PickOption<V>[];
 	readonly value: V;
 	readonly onPick: (value: V) => void;
@@ -234,11 +235,19 @@ type PickProps<V extends string> = {
 	readonly data: RowData | undefined;
 };
 
-/** The row's label and the chosen value's, then ›: the face both forms press. */
-function PickFace({ label, shown }: { readonly label: ReactNode; readonly shown: string }) {
+/** The row's label (its line under it) and the chosen value's, then ›: the face both forms press. */
+function PickFace({
+	label,
+	description,
+	shown,
+}: {
+	readonly label: ReactNode;
+	readonly description: ReactNode | undefined;
+	readonly shown: string;
+}) {
 	return (
 		<>
-			<span className={styles.label}>{label}</span>
+			<Label description={description} label={label} />
 			<span className={styles.end}>
 				<span className={styles.value}>{shown}</span>
 				<ChevronRightIcon />
@@ -248,13 +257,13 @@ function PickFace({ label, shown }: { readonly label: ReactNode; readonly shown:
 }
 
 /** A wide viewport's `PickRow`: Elanor's menu of the values. */
-function PickMenuRow<V extends string>({ label, options, value, onPick, shown, data }: PickProps<V>) {
+function PickMenuRow<V extends string>({ label, description, options, value, onPick, shown, data }: PickProps<V>) {
 	const popup = usePopup();
 	return (
 		<li className={styles.item}>
 			<Menu.Root popup={popup}>
 				<Menu.Trigger render={<button className={styles.row} data-iconless="" type="button" {...data} />}>
-					<PickFace label={label} shown={shown} />
+					<PickFace description={description} label={label} shown={shown} />
 				</Menu.Trigger>
 				<Menu.Portal>
 					<Menu.Positioner align="end" sideOffset={4}>
@@ -278,7 +287,7 @@ function PickMenuRow<V extends string>({ label, options, value, onPick, shown, d
 }
 
 /** A phone's `PickRow`: a small sheet titled by the label, one choice per value (✓ on the chosen); a pick closes it. */
-function PickSheetRow<V extends string>({ label, options, value, onPick, shown, data }: PickProps<V>) {
+function PickSheetRow<V extends string>({ label, description, options, value, onPick, shown, data }: PickProps<V>) {
 	const [open, setOpen] = useState(false);
 	return (
 		<li className={styles.item}>
@@ -290,7 +299,7 @@ function PickSheetRow<V extends string>({ label, options, value, onPick, shown, 
 				type="button"
 				{...data}
 			>
-				<PickFace label={label} shown={shown} />
+				<PickFace description={description} label={label} shown={shown} />
 			</button>
 			{open ? (
 				<SmallSheet data={{ "data-pick-sheet": "" }} kind="row" onClose={() => setOpen(false)}>

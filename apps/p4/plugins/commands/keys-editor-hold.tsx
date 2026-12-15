@@ -1,8 +1,8 @@
 // Where the keys editor opens (target §21, "Commands and keys"): a sheet of its own (`SheetFrame`'s `size: "wide"`; the
 // full screen on a phone), drawn by a page hold of the commands plugin while a page slot asks for it, so it opens over
-// any page: from /me's Keyboard shortcuts row, and from the command menu's "Change keys…" (`openKeysEditor` with the
-// command's id, the editor showing that command alone; the menu closes first, as a sheet opened over the menu's would
-// close with it). The sheet is its own history entry: Back closes it, and the slot with it.
+// any page: from the Keyboard shortcuts row of the person's settings, and from the command menu's "Change keys…"
+// (`openKeysEditor` with the command's id, the editor showing that command alone; the menu closes first, as a sheet
+// opened over the menu's would close with it). The sheet is its own history entry: Back closes it, the slot with it.
 
 import { plugin, SheetFrame, slotOf, type useHost, useMessages, usePageSlot } from "@earendil-works/p4/v1/web";
 import { useDialog } from "@earendil-works/p4/v1/web/kit";

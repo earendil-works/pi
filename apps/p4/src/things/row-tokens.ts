@@ -5,10 +5,10 @@
 // - `SwitchRow`: a label (a muted line under it with `description`) and a switch at the end; read only without
 //   `onChange`.
 // - `CheckRow`: a label and a checkbox at the end (a make step's "Start with").
-// - `ValueRow`: a label and its value at the end; with `onChoose`, the whole row its button with a › (it opens a
-//   picker, a sheet), with `href` its link; with `control`, a control of the caller's at the end instead (a model
-//   picker's trigger); with `more`, a ⋯ of its own at the end (its one sheet) beside the row's press, which then has
-//   no ›.
+// - `ValueRow`: a label (a muted line under it with `description`) and its value at the end; with `onChoose`, the whole
+//   row its button with a › (it opens a picker, a sheet), with `href` its link; with `control`, a control of the
+//   caller's at the end instead (a model picker's trigger); with `more`, a ⋯ of its own at the end (its one sheet)
+//   beside the row's press, which then has no ›.
 // - `PickRow`: a `ValueRow` whose press opens the values (the chosen one checked): a menu on a wide viewport, a small
 //   sheet of choices on a phone (its own history entry); `onPick` applies one.
 // - `InputRow`: a label (a muted line under it with `description`) and a text field at the end, typed in place; Enter
@@ -101,6 +101,8 @@ export type ValueRowProps = (
 	| { readonly href?: never; readonly onChoose?: () => void }
 ) & {
 	readonly label: ReactNode;
+	/** A muted line under the label saying what it means. */
+	readonly description?: ReactNode;
 	readonly value?: ReactNode;
 	readonly control?: ReactNode;
 	/** A ⋯ of its own at its end (its one sheet) beside the row's press, which then has no ›. */
@@ -122,6 +124,8 @@ export type PickOption<V extends string> = { readonly value: V; readonly label: 
 /** What a `PickRow` takes: its values are `V`s. */
 export type PickRowProps<V extends string> = {
 	readonly label: ReactNode;
+	/** A muted line under the label saying what it means. */
+	readonly description?: ReactNode;
 	readonly options: readonly PickOption<V>[];
 	readonly value: V;
 	readonly onPick?: (value: V) => void;

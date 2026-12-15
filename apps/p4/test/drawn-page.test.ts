@@ -1,15 +1,15 @@
-// What still draws while the next address loads (target §21; `drawnPage`, `useDrawnPage`, `PageView`'s `current`), in
-// a browser in the real frame, desktop and phone, on the app links probe (`test/plugins/app-link-probe/`) and a user
+// What still draws while the next address loads (target §21; `drawnPage`, `useDrawnPage`, `PageView`'s `current`), in a
+// browser in the real frame, desktop and phone, on the app links probe (`test/plugins/app-link-probe/`) and a user
 // plugin's app `other.app` written into the Pi's plugin root and applied while A's page waits for its `Locate`. It
 // follows the live registry, for the chrome's parts too (`useDrawingApp`, through `test/plugins/drawing-monitor`): an
-// app registered meanwhile is the app the kept page's opens go to, its links reading nothing; one whose plugin is removed is drawn
-// and bound no more, the chrome staying with what it holds (an open account sheet); one whose plugin is reloaded draws its new registration, never the old, and never corrects the
-// next page's address for a piece or a bar it changed, at any level of its piece (a view it hosts too); its own address
-// is corrected once drawn for it again, on Back, also with the app still mounted (Back before the next page is decided,
-// or C readable again after it was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its target; a
-// denied arrival ends the app bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is
-// corrected once, one history write, at the app's level and a hosted route's. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// app registered meanwhile is the app the kept page's opens go to, its links reading nothing; one whose plugin is
+// removed is drawn and bound no more, the chrome staying with what it draws (the person's own modal route); one whose
+// plugin is reloaded draws its new registration, never the old, and never corrects the next page's address for a piece
+// or a bar it changed, at any level of its piece (a view it hosts too); its own address is corrected once drawn for it
+// again, on Back, also with the app still mounted (Back before the next page is decided, or C readable again after it
+// was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its target; a denied arrival ends the app
+// bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is corrected once, one history
+// write, at the app's level and a hosted route's. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -286,7 +286,7 @@ for (const [form, viewport] of [
 							`document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="1"] [data-go]') !== null`,
 						);
 						// The frame's padding for an app placing the chrome's items, and whether the chrome's own are in the bar.
-						const bar = `[document.querySelector("[data-frame]").dataset.bar ?? "none", document.querySelector("[data-title-bar] [data-account-menu]") === null ? "none" : "chrome"]`;
+						const bar = `[document.querySelector("[data-frame]").dataset.bar ?? "none", document.querySelector("[data-title-bar] [data-account]") === null ? "none" : "chrome"]`;
 						assert.deepEqual(await page.browser.evaluate(bar), ["own", "none"]);
 						// A's page waits for its Locate while Other still draws C.
 						await gateFrames(page, LOCATE);
@@ -335,9 +335,10 @@ for (const [form, viewport] of [
 		}
 
 		// The chrome stays while the next address loads after the kept app is removed (target §21: "a later address keeps
-		// the page drawn before it, chrome and all"), so what it holds stays too: the account's sheet, a phone's.
+		// the page drawn before it, chrome and all"), so what it draws stays too: the person's own modal route, opened from
+		// the account, a phone's.
 		if (viewport.phone) {
-			it("keeps the chrome and its open account sheet while the next address loads after the kept app is removed", async () => {
+			it("keeps the chrome and the modal route it draws while the next address loads after the kept app is removed", async () => {
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
@@ -355,18 +356,18 @@ for (const [form, viewport] of [
 						await page.browser.click("[data-go]");
 						await at(page, `/at/w/${A}?from=other.app`);
 						await gatedFrames(page);
-						await press({ page }, "[data-account-menu]");
-						await page.browser.wait(`document.querySelector("[data-account-sheet]") !== null`);
+						await press({ page }, "[data-account]");
+						await page.browser.wait(`document.querySelector("[data-me]") !== null`);
 						await rm(file);
 						await page.server.apply(context);
 						await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 						await page.browser.evaluate(PAINTED);
 						assert.deepEqual(
 							await page.browser.evaluate(
-								`[document.querySelector("[data-title-bar] [data-account-menu]") !== null, document.querySelector("[data-account-sheet]") !== null, history.state?.p4sheet !== undefined]`,
+								`[document.querySelector("[data-title-bar] [data-account]") !== null, document.querySelector("[data-me]") !== null, location.search.endsWith("&modal=pi.chrome.me")]`,
 							),
 							[true, true, true],
-							"the chrome's bar, and the account sheet open in its history entry",
+							"the chrome's bar, and the modal route open over the address loading",
 						);
 						await releaseFrames(page);
 					},

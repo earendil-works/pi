@@ -1,8 +1,8 @@
 // The corner button (`corner-button.tsx`) on page stand-ins (`chrome-stand-ins.tsx`; the browser's
 // `corner-button.test.ts`, ERNDL-1768): over a whole-page view it stands alone, no bar, a secondary button (it showed
-// no background over a view's content), its menu Home, the apps and the account, Home going home where the bar is
-// back; over a thing's whole-page view too, an app picked showing the thing in it; on a phone it opens the apps sheet
-// with the account's entries, Back closing it where the page was.
+// no background over a view's content), its menu Home, the apps and the person's own modal route, Home going home where
+// the bar is back; over a thing's whole-page view too, an app picked showing the thing in it; on a phone it opens the
+// apps sheet with the person's own modal route, Back closing it where the page was.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -39,7 +39,7 @@ afterEach(async () => {
 });
 
 describe("the corner button on stand-ins", () => {
-	it("stands alone over a whole-page view: Home, the apps and the account in its menu", async () => {
+	it("stands alone over a whole-page view: Home, the apps and the person's own modal route in its menu", async () => {
 		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.whole` }, context);
 		await drawn("[data-whole]", "the whole-page view");
 		assert.ok(document.querySelector("[data-top-bar]") === null, "no bar");
@@ -47,7 +47,7 @@ describe("the corner button on stand-ins", () => {
 		assert.equal(document.querySelector<HTMLElement>("[data-corner-button]")?.dataset.hierarchy, "secondary");
 		await press(page, "[data-corner-button]");
 		await drawn('[data-corner-popup] [data-switcher-app="p4-test-app.global"]', "the apps");
-		await drawn("[data-corner-popup] [data-account-sign-out]", "the account");
+		await drawn("[data-corner-popup] [data-account-me]", "the person's own modal route");
 		await press(page, "[data-corner-popup] [data-switcher-home]");
 		await waitFor(() => assert.equal(new URL(page!.history.url, "http://pi.test").pathname, "/", "home"));
 		await drawn("[data-top-bar]", "the bar back");
@@ -73,10 +73,10 @@ describe("the corner button on stand-ins", () => {
 		await drawn("[data-top-bar]", "the bar back");
 	});
 
-	it("opens the apps sheet on a phone, with the account's entries", async () => {
+	it("opens the apps sheet on a phone, with the person's own modal route", async () => {
 		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.whole`, viewport: PHONE }, context);
 		await press(page, "[data-corner-button]");
-		await drawn("[data-apps-sheet] [data-account-me]", "the apps sheet with the account");
+		await drawn("[data-apps-sheet] [data-account-me]", "the apps sheet with the person's own modal route");
 		page.back();
 		await waitFor(() => assert.ok(document.querySelector("[data-apps-sheet]") === null, "the sheet closed"));
 		await at(page, `/w/${PI}/${A}?view=p4-test-app.whole`);

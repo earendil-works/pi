@@ -3,10 +3,11 @@
 // in Team's people sees their name, the person themself and the owners their details (`PersonDetails`), one run per
 // page person; an owner on another's page Make owner (`OwnerAct`), the header marked Owner live once made; a guest (a
 // Viewer by invite) sees a member through a group as anyone present does; on their own page the person gets "You",
-// Rename (the header follows by key) and the way to `/me`; the page holds `Person` only for the person themself or an
-// owner; where a person comes from is named by the located path (no names hold), their groups' managers in one names
-// hold. An owner's page and its mark, a row from above, and the details' one `Person` hold naming the groups:
-// `person-view.stand-ins.test.tsx`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Rename (the header follows by key) and the way to their sign-ins (the person's own modal route at its sign-ins, over
+// this page; the probe's page draws no chrome, so only its address is checked); the page holds `Person` only for the
+// person themself or an owner; where a person comes from is named by the located path (no names hold), their groups'
+// managers in one names hold. An owner's page and its mark, a row from above, and the details' one `Person` hold naming
+// the groups: `person-view.stand-ins.test.tsx`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -63,8 +64,11 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			);
 			const name = await w.store(async (store, ctx) => (await store.person(me, ctx))?.name);
 			assert.equal(name, "Anna Maria");
+			const page = await w.page.browser.evaluate<string>("location.pathname + location.search");
 			await w.page.browser.click("[data-things-person-account]");
-			await w.page.browser.wait(`location.pathname === "/me"`);
+			await w.page.browser.wait(
+				`location.pathname + location.search === ${JSON.stringify(`${page}&modal=pi.chrome.me/sign-ins`)}`,
+			);
 			assert.deepEqual(w.page.browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

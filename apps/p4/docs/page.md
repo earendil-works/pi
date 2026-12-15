@@ -10,6 +10,7 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | your `web.tsx` | `defineFacet((host, self) => …)`: `thingPage`, `workspacePage`, `workspaceView`, `appView`, `toolCard`, `pageHold`, `Components`, `Translations` |
 | `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
 | `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address, an arrival address resolved; links and moves to a target (`useLinks`) |
+| `src/things/modal-routes.ts`, `modal-route-view.ts` | modal routes (`modalRouteView`, the `ModalRoutes` registry) and what the page draws over its main area (`useModalRouteView`); the chrome's `modal-route-host.tsx` draws it |
 | `src/api/v1/web/{held,held-store,access,action,read-tracker,page-slot,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds and the page's store of references, their snapshots (`read`, `can`, `plain`), actions on a hold (`useAction`), the read-but-never-used check, page slots, the address, the link base and the links' listener, sheets, history, menus, the phone form |
 | `src/api/v1/web/{commands,command-scope,scope-walk,command-hooks,key-bindings,key-dispatch,key-events,pending-key,overlay-wrappers}.ts` (base) | commands and their keys: declarations, scopes and handlers, the walk, the bindings, the one key dispatcher and its pending step, the popup wrappers ("Commands and keys" below) |
 
@@ -683,6 +684,16 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   keep their own trigger and row sizes (32 px field triggers and rows).
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
+- **A modal route draws its own frame by the viewport** ("Modal routes" below): the person's own
+  (`plugins/chrome/me-modal-route.tsx`) is a modal from 48rem (the person as its head, the groups of sections in
+  Elanor's `SideNavigation` (`Group`, `GroupLabel`) at its start, Sign out at its foot over a hairline, the chosen
+  section beside it under a one-line head, one size whatever the section: `min(54rem, 100%)` by `min(36rem, …)`; the
+  chosen section's link is the popup's `initialFocus`; a nested sheet's `[data-nested-dialog-open]` dims it with
+  `--semantic-color-background-scrim`) and a sheet at the window's height below (`Drawer`, in pages: the head, the
+  groups as rows and Sign out below them, then a section with Back at its bar's start, its title centred, the close
+  button at the end, both 48 px targets, the bar clear of the window's controls as a `SheetFrame`'s drawer). A width
+  crossing 48rem swaps one for the other: its piece (the section) is in the address and stays; what it drew inside
+  goes with the frame it drew it in (a sign-in's open sheet closes, a section's scroll starts at the top).
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own
   (`parsePaneTree` reads it back). Hand the layout your whole tree and the panes you have (it hides the rest, never
   filter the tree) and apply each edit it hands to your tree as it is then: `onChange={(edit) => setTree((now) =>
@@ -712,7 +723,7 @@ stylesheets and fonts the page links outside the bundle. What it keeps, by reque
 
 | Request | Rule |
 | --- | --- |
-| a top-level navigation to an app address: `/`, `/me` (or `/me/`), `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
+| a top-level navigation to an app address: `/`, `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them (paths only: a modal route rides in the query) | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
 | `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
 | `/tokens.css`, `/fonts/…` | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
 | everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
@@ -753,7 +764,8 @@ const sheet = useSheet();
 - A menu or a popover is `/v1/web`'s `Menu`, `ContextMenu` or `Popover` (Elanor's, its root taking `usePopup()`), so it
   closes on Back and Forward and is an overlay the view under it gets no commands through ("Commands and keys").
 - A link to a target is `<a href={links.href(target, to?)}>` (`useLinks()`, "The address and links" below); a link to
-  another address of the page's own (home, `/me`) is `<a href={href(path)}>` (`useLinkHref()`); either `href` on
+  another address of the page's own (home) is `<a href={href(path)}>` (`useLinkHref()`), a modal route over the page
+  shown `<a href={modalRouteHref(id, piece)}>` (`useModalRouteHref()`, "Modal routes" below); any `href` on
   Elanor's link parts, and nothing else: no `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
   link under the host's link base too; a click with a modifier key or another button, a link with a `target` or
   `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_p4/…`) stay the browser's.
@@ -776,13 +788,80 @@ const sheet = useSheet();
   replace that would repeat the entry below goes back to it (a press focusing a pane, a view closed), so Back always
   moves. The limit: the entry it replaced stays ahead, so one later Forward lands on the screen already shown (no two
   entries in a row show one screen, but for that one). A place gone while shown is replaced by the nearest place
-  above. Full table: target-api §21 "Back, reload, links".
+  above. A modal route is one entry: opening it is a step; every change inside it (a section, the phone's Back to its
+  list, its route's `go` or `replace`) is in place; Close (or Back) goes back to the page under it, Forward reopening
+  it at its last section, or replaces in place where that entry is none of this document's (a cold link, a reload);
+  a link from inside it to another page is a step, Back reopening it. Full table: target-api §21 "Back, reload,
+  links".
+
+## Modal routes
+
+**Problem.** Some screens belong over whatever page shows, not in its place. The person's own settings (their profile,
+preferences, sign-ins) opened from the account must not take them away from the session they were in, and a reload,
+Back and a copied link must still show them. **Rule:** a modal route is a registered page part drawn over the main area
+by the chrome's frame, named by the address's last query field, one at a time, one history entry (target §21,
+"Modal routes"):
+
+```text
+/w/<pi>/<webshop>/<deploy-fix>?app=pi.coding.app                                  the session
+/w/<pi>/<webshop>/<deploy-fix>?app=pi.coding.app&modal=pi.chrome.me               the account over it: a step
+/w/<pi>/<webshop>/<deploy-fix>?app=pi.coding.app&modal=pi.chrome.me/sign-ins      a section chosen: in place
+Back, the close button or Escape                                                  the session, as it was
+Forward                                                                           the modal route again, at Sign-ins
+```
+
+- **Two parts:** the page (path and query) and the modal route. What decides the page reads the page's part alone
+  (`useRoute`, `useAddress`, `usePageView`, `useScreenId`), so opening, changing or closing a modal route renders
+  nothing of the page under it, restarts none of its effects and is no arrival for the main area (nothing put back, no
+  focus taken: the frame tells it by the entry's screen key and page address, on either event a traversal comes by). Its
+  host reads its own part (`useModalRouteView`, `/v1/web/kit`).
+- **Its id** is `<plugin>Plugin.modalRoute(short)`'s `ModalRouteId`, a brand of its own: no view or app id goes where it
+  goes, nor it where they go.
+- **Corrections keep it, steps drop it:** `redirect(path)` writes the page's part and keeps the modal route the entry
+  has when the move is made (one `path` names takes its place); `navigate(path)` to another page drops it unless `path`
+  names one. A host's replace (`replaceAddress`, the host bridge's) writes both parts exactly as given. The address
+  builders (`targetPath`, `homePath`, `atPath`) write pages only; `modalRoutePath(page, id, piece)` (the base's) puts a
+  modal route over one.
+- **Open it with a link:** `useModalRouteHref()(id, piece?)` (`/v1/web/kit`) over the page the address shows, under the
+  link base; the step keeps the page's screen key (its lists stay) and copies nothing else of the entry's state, so
+  from an open sheet it takes the sheet's entry and the sheet closes.
+- **Inside it, in place:** `navigate` decides from the address: a link to the same page under the same modal route id (a
+  section's `<a href>`, nothing marked on it) is a replace, one to the same page without it is Close. Its route's `go`
+  and `replace` are both in place (one entry per modal route: a modal route gets a view's `ViewRoute`, so a shared
+  section list or route helper works unchanged). Its own replace (`replaceModalRoute`, through its host) is written only
+  while the entry it is made on still names that modal route: a fallback that comes after a Close writes nothing.
+- **Close it with `close`** (`ModalRouteProps`; `closeModalRoute`): the sheets over it close first, then back to the
+  entry below where it is this page without the modal route and of this document (Forward opens it again), else in
+  place, the key kept (a cold link; after a reload, where a traversal would load the page anew). Every way out calls it:
+  the ×, Escape, a press beside it, a swipe.
+- **Escape:** the innermost active thing takes it. A field being edited inside a modal route (a rename) cancels its edit
+  and stops the key there (`event.stopPropagation()` in its `onKeyDown`: Base UI's dismissal listens on the document);
+  the next Escape closes the sheet or the modal route.
+
+```tsx
+// plugins/chrome/contract.web.ts and web.tsx (shortened)
+export const MeModalRoute = chromeWeb.modalRoute("me");
+modalRouteView(self, { id: MeModalRoute, component: MeModalRoutePart, route: meRoute });
+// plugins/chrome/account.tsx: the account, a link to the person's modal route over the page shown
+<ButtonLink aria-label={t("account", name)} href={useModalRouteHref()(MeModalRoute)}>{name}</ButtonLink>
+// plugins/chrome/me-modal-route.tsx: a section, a plain link `navigate` follows in place, at both widths
+<SideNavigation.Link href={href(MeModalRoute, meRoute.format(section))} ref={key === chosen?.key ? active : undefined}>
+  {title}
+</SideNavigation.Link>
+<Modal.Popup initialFocus={active}>…</Modal.Popup>
+```
+
+An id no plugin registers shows a dismissible "Not available"; a modal route that throws (its component or its piece's
+parse: the modal route's boundary holds both) shows its failure in a frame that closes as it would, another section
+trying again; nothing shows while the modal routes load. Sheets open over it (their entry carries its address), and
+Escape closes the innermost first.
 
 ## The address and links
 
 ```text
 /w/<pi>/<…>/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?app=<app> | ?view=<view>]
 /at/w/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?from=<app> | ?app=<app> | ?view=<view>]
+…[?|&]modal=<id>[/<segment>…]                 after either (and home's), last: a modal route over that page
 ```
 
 The first is the full address: `?app=` names the app drawing the main area (target §21), `?view=` a view and no app;
@@ -1068,7 +1147,7 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 | --- | --- |
 | A kind's page entry and view: `read`, `held.data`, `held.can`, `useAction(held)`, memoized rows | `plugins/notes/web.tsx`, `plugins/notes/notes-view.tsx` (`NotesScreen`) |
 | A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx` (`MeHold`, `PiHold`), `plugins/chrome/plugins-chip.tsx` (`OwnerPluginsHold`) |
-| `useHeld`, `useHeldEach` (the API, not `HeldStore`); a read set as a module constant | `src/api/v1/web/held.ts` (`useHeld`, `useHeldEach`), `plugins/chrome/me-page.tsx` (`LIST`) |
+| `useHeld`, `useHeldEach` (the API, not `HeldStore`); a read set as a module constant | `src/api/v1/web/held.ts` (`useHeld`, `useHeldEach`), `plugins/chrome/me-modal-route.tsx` (`LIST`) |
 | `useThing`, `useWorkspace` over `useHeld`; a hook of your own copies this shape | `src/things/thing-page.ts` (`useThing`, `useWorkspace`) |
 | A call's result, pending and error per resource | `src/api/v1/web/action.ts` (`useAction`) |
 | A page slot: data only, typed, optionally stored | `src/api/v1/web.ts` (`plugin(...).pageSlot`), `src/api/v1/web/page-slot.ts` (`usePageSlot`, `slotOf`) |
@@ -1077,13 +1156,15 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 | What still draws while the next address loads: one pure rule the frame follows (for its bar and the page it gives `PageView`) and the view host's binding, the very page back where nothing changed | `src/things/page-view.ts` (`drawnPage`, `useDrawnPage`) |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx` (`PhoneCorner`), `plugins/chrome/page-sheets.tsx` (`AppsSheet`), `plugins/things/sheet-frame.tsx` (`FramedSheet`) |
 | A popover from `/v1/web`'s wrapper, its open state the caller's (`popup`) | `plugins/things/picker-shell.tsx` (`PickerShell`) |
-| A menu from `/v1/web`'s wrapper on the caller's `usePopup`; a context menu noting its change in the same event (a copy of the answer, its link kept) | `plugins/chrome/account-menu.tsx` (`AccountPopup`), `plugins/transcript/send-menu.tsx` |
+| A menu from `/v1/web`'s wrapper on the caller's `usePopup`; a context menu noting its change in the same event (a copy of the answer, its link kept) | `plugins/chrome/corner-button.tsx` (`DesktopCorner`), `plugins/things/rows.tsx` (`PickMenuRow`), `plugins/transcript/send-menu.tsx` |
 | A sheet's frame as a modal command scope on its popup's element | `plugins/things/sheet-frame.tsx` (`FramedSheet`: `useOverlayCommandScope`) |
+| A modal route: its registration and piece, its two frames by the viewport, each popup a modal command scope (`useOverlayCommandScope`), sections chosen in place; its host in the frame | `plugins/chrome/contract.web.ts` (`MeModalRoute`, `meRoute`), `plugins/chrome/me-modal-route.tsx` (`MeModalRoutePart`, `DesktopMe`, `PhoneMe`), `plugins/chrome/modal-route-host.tsx` (`ModalRouteHost`, `Hosted`); the base's `src/things/modal-route-view.ts`, `src/api/v1/web/route.ts` (`navigate`, `modalRoutePath`, `replaceModalRoute`, `closeModalRoute`) |
+| A preference's row in the person's own modal route: a pick, saved at once, its failure under it | `plugins/chrome/theme.tsx` (`ThemePicker`), `plugins/transcript/detail-picker.tsx` (`DetailPicker`); `plugins/preferences/contract.web.ts` (`PreferenceView`: `group`, `description`) |
 | A link: each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `usePageStep`) |
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`), `src/api/v1/web/component-tokens.ts` (`defineComponent`), `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `held.can.<tick>` per row) |
-| An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/account-menu.tsx` (`AccountItems`) |
+| An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/me-modal-route.tsx` (Sign out in `DesktopMe`, `PhoneMe`) |
 | The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/coding/area-grid.ts` (`Areas`, `parseAreaGrid`), `plugins/coding/session-frame.tsx` |
 | The window's title bar: items rendered where declared, shown in the chrome's bar in tree order (an inert marker each), what doesn't fit folded into ⋯ (a container per item, moved, never mounted again) | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`, `plugins/chrome/title-bar-fold.ts`, `plugins/chrome/title-bar-more.tsx`; a screen's items `plugins/coding/main-header.tsx` (`HeaderItem`), the sidebar's control `plugins/coding/app-frame.tsx`; a control on every page `test/plugins/bar-hold/web.tsx`, the holds inside the bar's state `plugins/chrome/frame.tsx` (`Frame`) |
 | An app's chrome kept mounted (a drawer's `keepMounted`), each part holding what it draws; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-sections.tsx` (`OwnLevel`, `RowLevel`: a component per open level), `plugins/coding/rail-data.tsx` (`FRAME_LEVELS`) |
@@ -1093,7 +1174,7 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 | A sheet stacked over a form's sheet, rendered while its own `useSheet` has it open; a token drawing its own sheet and a token a form places (the folder and file pickers, Browse) | `plugins/files/picker.tsx`, `plugins/coding/project-make.tsx` |
 | Elanor's `Dropdown` and `SearchableDropdown` as they are, a check on the chosen item (`ItemIndicator`); the lists popovers at every width; a form's group against a toolbar's parts; skeletons while loading (for a ghost trigger's text, over a field trigger); the focus handed back after a list | `plugins/providers/model-picker.tsx` (`Group`, the loading triggers, `ModelTrigger`, `LevelTrigger`, `PickModel`, `ModelRow`, `PickLevel`), `plugins/providers/contract.web.ts` (`modelOffer`), `plugins/providers/return-focus.ts` |
 | A state that keeps messages from an answer, said above the composer's field: Elanor's `Notice`, a warning without a × (no model to answer) | `plugins/providers/contract.web.ts` (`useModelNotice`), `plugins/transcript/session-composer.tsx` (`StateNotice`), `plugins/transcript/composer.tsx` (`header`) |
-| Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/page-sheets.test.ts` ("the account sheet leaves nothing shown or hit-testable"), `plugins/chrome/test/history-moves.test.ts` |
+| Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/page-sheets.test.ts` ("the apps sheet leaves nothing shown or hit-testable"), `plugins/chrome/test/history-moves.test.ts` |
 
 ## Don't copy
 

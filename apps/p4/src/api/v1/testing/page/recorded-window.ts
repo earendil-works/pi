@@ -1,17 +1,30 @@
 // A browser's window as the page's history owner sees it, recorded for the owner's and the sheets' tests and for a page
 // stand-in's history. It moves as a browser's does: `navigation.traverseTo` lands in a later task and the person's own
 // traversal aborts it; a traversal's `popstate` may come alone (`traverse(delta, "popstate")`: WebKit's Back in a
-// cross-origin frame withholds the entry change). Ended (a page stand-in's close), a traversal on its way never lands
+// cross-origin frame withholds the entry change). An entry given as another document's (`sameDocument: false`) is one
+// from before a reload. Ended (a page stand-in's close), a traversal on its way never lands
 // and nothing moves the history any more.
 
 import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../../web/page-history.ts";
 import { ORIGIN } from "./origin.ts";
 
-/** One history entry: its address, its state, its slot's key and its own id (a new one at each replace). */
-export type Entry = { url: string; state: unknown; readonly key: string; id: string };
+/**
+ * One history entry: its address, its state, its slot's key, its own id (a new one at each replace), and whether it is
+ * the page's document's (one from before a reload is not).
+ */
+export type Entry = { url: string; state: unknown; readonly key: string; id: string; readonly sameDocument: boolean };
 
-/** An entry as the Navigation API names it: its key, its id, its index and its address in full (the origin's). */
-type NavigationEntry = { readonly key: string; readonly id: string; readonly index: number; readonly url: string };
+/**
+ * An entry as the Navigation API names it: its key, its id, its index, its address in full (the origin's) and whether
+ * it is the page's document's.
+ */
+type NavigationEntry = {
+	readonly key: string;
+	readonly id: string;
+	readonly index: number;
+	readonly url: string;
+	readonly sameDocument: boolean;
+};
 
 /** The recorded navigation: the owner's part, and taking a listener back (`useRoute`'s and the popups' own). */
 type RecordedNavigation = HistoryNavigation & {
@@ -49,7 +62,7 @@ export class RecordedWindow implements HistoryWindow {
 			this.#fire({ navigationType: "push", info: undefined });
 			const left = this.#current();
 			this.entries.splice(this.index + 1);
-			this.entries.push({ url: url ?? this.url, state, key: this.#key(), id: this.#id() });
+			this.entries.push({ url: url ?? this.url, state, key: this.#key(), id: this.#id(), sameDocument: true });
 			this.moves.push({ kind: "push", to: url ?? this.url });
 			this.index += 1;
 			this.#land("push", left);
@@ -114,16 +127,23 @@ export class RecordedWindow implements HistoryWindow {
 	} satisfies RecordedNavigation;
 
 	/**
-	 * A document loaded on `entries[index]`, by the navigation `activation` names (by default none: a fresh load);
-	 * `landed` is told each entry the page lands on (none told for the first).
+	 * A document loaded on `entries[index]`, by the navigation `activation` names (by default none: a fresh load), each
+	 * entry the page's document's unless given as another's; `landed` is told each entry the page lands on (none told
+	 * for the first).
 	 */
 	constructor(
-		entries: readonly { readonly url: string; readonly state?: unknown }[],
+		entries: readonly { readonly url: string; readonly state?: unknown; readonly sameDocument?: boolean }[],
 		index = entries.length - 1,
 		activation: HistoryNavigation["activation"] = null,
 		landed: (url: string) => void = () => {},
 	) {
-		this.entries = entries.map(({ url, state }) => ({ url, state: state ?? null, key: this.#key(), id: this.#id() }));
+		this.entries = entries.map(({ url, state, sameDocument = true }) => ({
+			url,
+			state: state ?? null,
+			key: this.#key(),
+			id: this.#id(),
+			sameDocument,
+		}));
 		this.index = index;
 		this.navigation.activation = activation;
 		this.#landed = landed;
@@ -214,8 +234,8 @@ export class RecordedWindow implements HistoryWindow {
 	}
 
 	/** `entry`, at `index`, as the Navigation API names it: its address in full. */
-	#named({ key, id, url }: Entry, index: number): NavigationEntry {
-		return { key, id, index, url: new URL(url, ORIGIN).href };
+	#named({ key, id, url, sameDocument }: Entry, index: number): NavigationEntry {
+		return { key, id, index, url: new URL(url, ORIGIN).href, sameDocument };
 	}
 
 	/**

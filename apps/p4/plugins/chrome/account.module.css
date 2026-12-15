@@ -1,0 +1,59 @@
+/* The account (account.tsx): in a desktop's bar at most a sidebar's width, shrinking within the bar's actions down to
+ * a few letters (always clickable), the person's name truncating with an ellipsis (the link's name stays whole).
+ * `Account`: a rail's row, the box of the rail's own rows and Elanor's side navigation link: the person's initial at an
+ * icon's size in the icon column, their name where the labels start, a row's height (32 px, 40 px on a phone), the
+ * name truncating; compact, a 32 px target centring the initial. Elanor's tokens only. */
+
+.trigger {
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	max-inline-size: var(--semantic-dimension-size-sidebar);
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.person {
+	--person-initial-size: var(--semantic-dimension-size-icon);
+	--person-initial-font: var(--semantic-typography-ui-tertiary);
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-decoration: none;
+}
+
+.compact {
+	flex: none;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	padding: 0;
+}
+
+@media (width < 48rem) {
+	.person {
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+.person:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.person:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+/* As the rail's own rows' focus. */
+.person:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}

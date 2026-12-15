@@ -1,7 +1,8 @@
 // The chrome's history moves on page stand-ins (`chrome-stand-ins.tsx`; the browser's `history-moves.test.ts`,
-// ERNDL-1768), each act's exact moves on a wide viewport: the account menu's own page one push; an app picked in the
-// switcher or the corner's menu a push to the place's arrival address in it, then a replace with the full one; π and
-// the corner's Home the same; the corner's own page one push. An open menu closes when the person goes Back.
+// ERNDL-1768), each act's exact moves on a wide viewport: the account one push (its link to the person's own modal
+// route over the page shown); an app picked in the switcher or the corner's menu a push to the place's arrival address
+// in it, then a replace with the full one; π and the corner's Home the same; the corner's own page one push. An open
+// menu closes when the person goes Back.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -9,9 +10,6 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { A, C, chromeStandIns, PI } from "./chrome-stand-ins.tsx";
-
-/** The account's own page, in its popup or its sheet. */
-const ACCOUNT_ME = ":is([data-account-popup], [data-account-sheet]) [data-account-me]";
 
 /** Clicks what `selector` matches, once drawn. */
 async function press(page: PageStandIns, selector: string): Promise<void> {
@@ -45,15 +43,14 @@ afterEach(async () => {
 });
 
 describe("the chrome's history moves on stand-ins", () => {
-	it("a menu's pick is one push on a wide viewport: the account menu, the switcher, π", async () => {
+	it("the account's link is one push on a wide viewport, the switcher's pick and π a push then a replace", async () => {
 		const p = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=p4-test-app.app` }, context);
 		page = p;
 		await waitFor(() => assert.ok(document.querySelector("[data-switcher]") !== null, "the switcher"));
 		let seen = p.log.moves.length;
-		await press(p, "[data-account-menu]");
-		await press(p, ACCOUNT_ME);
-		await at(p, "/me");
-		seen = moved(p, seen, ["push"], "the account menu's own page");
+		await press(p, "[data-account]");
+		await at(p, `/w/${PI}/${A}/${C}?app=p4-test-app.app&modal=pi.chrome.me`);
+		seen = moved(p, seen, ["push"], "the account's own modal route");
 		p.back();
 		await at(p, `/w/${PI}/${A}/${C}?app=p4-test-app.app`);
 		seen = p.log.moves.length;
@@ -84,7 +81,7 @@ describe("the chrome's history moves on stand-ins", () => {
 		p.back();
 		await press(p, "[data-corner-button]");
 		await press(p, "[data-corner-popup] [data-account-me]");
-		await at(p, "/me");
+		await at(p, `/w/${PI}/${A}?view=p4-test-app.whole&modal=pi.chrome.me`);
 		moved(p, seen, ["push"], "the corner's own page");
 	});
 
@@ -95,10 +92,12 @@ describe("the chrome's history moves on stand-ins", () => {
 		await press(p, "[data-switcher]");
 		await press(p, '[data-switcher-popup] [data-switcher-app="p4-test-app.app"]');
 		await at(p, "/?app=p4-test-app.app");
-		await press(p, "[data-account-menu]");
-		await waitFor(() => assert.ok(document.querySelector("[data-account-popup]") !== null, "the account menu open"));
+		await press(p, "[data-switcher]");
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-switcher-popup]") !== null, "the switcher's menu open"),
+		);
 		p.back();
 		await at(p, "/?app=p4-test-app.global");
-		await waitFor(() => assert.ok(document.querySelector("[data-account-popup]") === null, "the menu closed"));
+		await waitFor(() => assert.ok(document.querySelector("[data-switcher-popup]") === null, "the menu closed"));
 	});
 });

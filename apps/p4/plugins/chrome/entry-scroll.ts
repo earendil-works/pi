@@ -16,7 +16,15 @@
 // At an arrival with nothing focused, the main area takes the focus, so the scrolling keys scroll it (the document
 // doesn't). It is focusable only until another element takes the focus or the person presses in it, so a press in a
 // view's own pane lets the keys scroll that pane. The page only reads its navigation here: `page-history.ts` moves it.
+//
+// A move that only opens, closes or changes the modal route is no arrival: the page under the modal route is the one
+// drawn, so its arrival goes on at the new entry, and the main area is neither put back nor given the focus. It is told
+// by the screen (the entry's `p4entry` key, `useScreenId`, which such a move keeps) and the page's part of the address,
+// as the frame draws them, so a traversal told by `popstate` alone (WebKit in a cross-origin frame, the Radius shell's)
+// is decided as one told by `currententrychange`; two visits of one page are two screens, each put back where it was.
 
+import { useScreenId } from "@earendil-works/p4/v1/web";
+import { pageOf } from "@earendil-works/p4/v1/web/kit";
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EntryPositions, tabStorage } from "./entry-positions.ts";
 import { REACHED, restore, type Waiting } from "./restore.ts";
@@ -24,6 +32,9 @@ import { Scrollers, scrollerRecord } from "./scrollers.ts";
 
 /** What the main area shows: the page loading, a view in it (a scroller), or a whole-page view (no scroller). */
 export type MainShows = "loading" | "main" | "page";
+
+/** Where the frame last drew: the entry's id, its screen (`useScreenId`) and its address in full. */
+type Drawn = { readonly entry: string; readonly screen: string; readonly url: string };
 
 /** The entry the page is at, and how far its arrival got: its page loading, drawn, or a restore still waiting. */
 type Arrival =
@@ -38,6 +49,11 @@ type Arrival =
  */
 export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainShows): void {
 	const entry = useSyncExternalStore(subscribe, currentId);
+	const url = useSyncExternalStore(subscribe, currentUrl);
+	const screen = useScreenId();
+	// Where the frame drew last: an entry after it of the same screen and page, another modal route over it, is no
+	// arrival.
+	const drawn = useRef<Drawn | undefined>(undefined);
 	const [positions] = useState(() => new EntryPositions(tabStorage()));
 	const [kept] = useState(() => scrollerRecord(tabStorage()));
 	// The scrollers inside the main area: set by the first layout effect below, which the arrival's follows.
@@ -78,15 +94,17 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 		const stepping = (event: NavigateEvent) => {
 			if (event.navigationType !== "replace") leave();
 		};
-		// A replace keeping what draws the main area (the address but its piece: a view writing its route in place, as
-		// one may on mount) hands the entry's position and its arrival (a restore waiting goes on) to the new entry at
-		// once, before a step in the same task can leave it, also before the frame drew the replaced entry (a view
-		// writing its piece from a layout effect); a replace putting another target, app or view in place hands nothing
-		// on.
+		// A replace keeping what draws the main area (the address but its piece and its modal route: a view writing its
+		// route in place, as one may on mount, a modal route's section) hands the entry's position and its arrival (a
+		// restore waiting goes on) to the new entry at once, before a step in the same task can leave it, also before the
+		// frame drew the replaced entry (a view writing its piece from a layout effect); a replace putting another
+		// target, app or view in place hands nothing on. A move that changes only the modal route is decided where the frame
+		// draws (below), whichever event told it.
 		const replaced = (event: NavigationCurrentEntryChangeEvent) => {
 			const now = navigation.currentEntry;
-			if (event.navigationType !== "replace" || now === null) return;
-			if (!sameDrawing(event.from.url, now.url)) return;
+			if (now === null || event.navigationType !== "replace") return;
+			const [from, to] = [pageUrl(event.from.url), pageUrl(now.url)];
+			if (from === undefined || to === undefined || !sameDrawing(from, to)) return;
 			positions.move(event.from.id, now.id);
 			kept.move(event.from.id, now.id);
 			const at = arrival.current;
@@ -151,6 +169,15 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 	// does it.
 	useLayoutEffect(() => {
 		const element = main.current!;
+		const last = drawn.current;
+		drawn.current = { entry, screen, url };
+		// Only the modal route changed since the frame drew last (opened, closed, its piece, by any move and either event):
+		// the arrival and the focus decided go on at this entry; the entry left keeps its position.
+		if (last !== undefined && last.entry !== entry && modalRouteOnly(last, screen, url)) {
+			const at = arrival.current;
+			if (at?.entry === last.entry) arrival.current = { ...at, entry };
+			if (decided.current === last.entry) decided.current = entry;
+		}
 		const before = arrival.current;
 		if (before?.entry !== entry) {
 			if (before?.kind === "restoring") before.restore.stop();
@@ -188,17 +215,33 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 		decided.current = entry;
 		if (!document.hasFocus()) owed.current = true;
 		else if (!focusHeld(bodyHeld.current)) takeFocus(element);
-	}, [main, entry, shows, positions, kept]);
+	}, [main, entry, screen, url, shows, positions, kept]);
 }
 
 /**
- * Whether two addresses have the main area drawn the same way: the same address but its piece (`route.ts`: everything
- * after a `-` segment is the piece of what draws the main area), its query the same (`?app=`, `?view=`). A null or
- * malformed address (an opaque origin's) has none.
+ * Whether the entry at `url` of screen `screen` shows what `last` drew under another modal route (or none): the same
+ * screen and the same page, the address but its modal route. A sheet's entry has the address of the one under it: an
+ * arrival.
  */
-function sameDrawing(from: string | null, to: string | null): boolean {
-	if (from === null || to === null) return false;
-	const [a, b] = [new URL(from), new URL(to)];
+function modalRouteOnly(last: Drawn, screen: string, url: string): boolean {
+	if (last.screen !== screen || last.url === url || screen === "") return false;
+	const [before, after] = [pageUrl(last.url), pageUrl(url)];
+	return before !== undefined && after !== undefined && before.href === after.href;
+}
+
+/** The page's part of an entry's address (`pageOf`: its modal route left out); none for an opaque origin's. */
+function pageUrl(url: string | null): URL | undefined {
+	if (url === null || url === "") return undefined;
+	const at = new URL(url);
+	return new URL(pageOf(at.pathname + at.search), at.origin);
+}
+
+/**
+ * Whether two pages' addresses have the main area drawn the same way: the same address but its piece (`route.ts`:
+ * everything after a `-` segment is the piece of what draws the main area), its query the same (`?app=`, `?view=`). A
+ * malformed address has none.
+ */
+function sameDrawing(a: URL, b: URL): boolean {
 	if (a.search !== b.search && !sameQuery(a.searchParams, b.searchParams)) return false;
 	const [before, after] = [drawingPath(a.pathname), drawingPath(b.pathname)];
 	if (before === undefined || after === undefined) return false;
@@ -252,6 +295,11 @@ function currentId(): string {
 	return navigation.currentEntry?.id ?? "";
 }
 
+/** The current entry's address in full (`""` where it has none: an opaque origin). */
+function currentUrl(): string {
+	return navigation.currentEntry?.url ?? "";
+}
+
 /**
  * Whether an element holds the focus: one but the body, or the body where `bodyHeld` (a script focused it); the body is
  * the active element also where nothing is focused.
@@ -259,6 +307,14 @@ function currentId(): string {
 function focusHeld(bodyHeld: boolean): boolean {
 	const focused = document.activeElement;
 	return focused !== null && (focused !== document.body || bodyHeld);
+}
+
+/**
+ * Gives the main area `element` the focus where the page's document has it and nothing holds it (a modal route closed
+ * whose opener is gone), as an arrival does.
+ */
+export function focusMain(element: HTMLElement): void {
+	if (document.hasFocus() && !focusHeld(false)) takeFocus(element);
 }
 
 /**

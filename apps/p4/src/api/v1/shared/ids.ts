@@ -159,5 +159,11 @@ export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-
 export type ViewId = Brand<string, "view">;
 export const ViewId = str<ViewId>({ pattern: VIEW_ID_PATTERN });
 
+/**
+ * A modal route's id (target §21, "Modal routes"): a view id's characters (`VIEW_ID_PATTERN`), a brand of its own, so
+ * it goes nowhere a view's or an app's id goes. Made by `plugin(...).modalRoute` and the page's address parser.
+ */
+export type ModalRouteId = Brand<string, "modal-route">;
+
 /** Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }` holds the root workspace. */
 export const PI_WORKSPACE = "" as WorkspaceId;

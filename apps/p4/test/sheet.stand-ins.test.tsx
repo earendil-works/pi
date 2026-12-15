@@ -180,8 +180,8 @@ describe("a sheet beside a sibling correcting the address", () => {
 	// correction released it before the dialog connected again: the dialog closed, ended twice.
 	for (const [mode, to, layout] of [
 		["to the address the page is at", "/w/pi", false],
-		["to another address", "/me", false],
-		["in a layout effect", "/me", true],
+		["to another address", "/w/pi/other", false],
+		["in a layout effect", "/w/pi/other", true],
 	] as const) {
 		it(`stays open when the correction (${mode}) mounts before it; closes once when it goes`, async () => {
 			const page = await pageStandIns({ address: "/w/pi" }, context);

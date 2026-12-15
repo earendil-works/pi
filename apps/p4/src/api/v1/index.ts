@@ -689,6 +689,7 @@ export {
 	ItemKey,
 	KindName,
 	ManagedByKey,
+	type ModalRouteId,
 	NO_TIME,
 	PartyKey,
 	PersonId,

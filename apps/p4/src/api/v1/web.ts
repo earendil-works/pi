@@ -240,6 +240,7 @@ export {
 	type OnPiece,
 	type RouteShape,
 	redirect,
+	replaceAddress,
 	type Target,
 	useScreenId,
 	type ViewRoute,

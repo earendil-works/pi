@@ -287,8 +287,8 @@ card names its file opens with the file's chip (`call-parts.tsx`, `StepFile`).
 
 **How much of a turn shows is the reader's** (a personal preference):
 `DetailLevel` (`transcript/detail.ts`, `pi.transcript.detail`, 1 to 4, default 2), declared by the transcript's server
-facet and edited on /me (`detail-picker.tsx`); `committedRows` and `tailRows` take it. 1: only the turn's answer and its
-results (in-place ones join those after the answer); its notes (texts calls follow: `note` steps), thinking and calls
+facet and edited in the person's own modal route (`detail-picker.tsx`); `committedRows` and `tailRows` take it. 1: only
+the turn's answer and its results (in-place ones join those after the answer); its notes (texts calls follow: `note` steps), thinking and calls
 on one line per turn, and the answer being written has no row (it may still turn out to be a note) until it is
 committed. 2: as described above. 3: each answer's thinking a closed `thought` row of its own
 (`rows/thought-row.tsx`), only runs of calls on lines. 4: thinking open, and each call a `step` row of its own

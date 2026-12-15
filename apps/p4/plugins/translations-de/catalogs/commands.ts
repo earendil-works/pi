@@ -21,6 +21,7 @@ export const catalog = {
 		changeKeys: "Tasten ändern…",
 		failed: (title: string, why: string) => `${title} hat nicht geklappt: ${why}`,
 		editorTitle: "Tastenkürzel",
+		keysGroup: "Tastatur",
 		editorSummaryNone: "Standards",
 		editorSummary: (count: number) =>
 			count === 1 ? "1 Befehl von dir geändert" : `${count} Befehle von dir geändert`,

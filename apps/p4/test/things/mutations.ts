@@ -549,7 +549,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1504 the address's resolution is written in place: a cold link leaves no entry behind (in a browser)",
 		file: "src/api/v1/web/route.ts",
-		find: 'historyOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));',
+		find: 'historyOf(window).replace((here, state) => {\n\t\tconst { page, modalRoute } = addressParts(here);\n\t\tconst url = withModalRoute(page, modalRoute);\n\t\treturn keyOf(state) === "" || url !== here ? { url, state: keyed(state) } : undefined;\n\t});',
 		// Astra, ERNDL-1504 round 1 recheck: the first entry keyed by a push left `…/t/<tag>` behind its Settings.
 		replace: 'if (keyOf(window.history.state) === "") historyOf(window).push(location.href, keyed);',
 		tests: ["plugins/things/test/page-view.test.ts"],

@@ -8,7 +8,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Context, SIGN_IN_STORAGE, until } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { Browser, owner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { Browser, owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 
 /**
  * The guard of a setup or a case whose work is builds (a Pi's start, an apply): seconds in a checkout, about 170 s in
@@ -22,6 +22,11 @@ export type TestPi = {
 	readonly browser: Browser;
 	/** Where the server serves the page: `http://127.0.0.1:<port>`. */
 	readonly origin: string;
+	/**
+	 * A page of the Pi's the suites open and move through: Pi's Settings face (`/w/<pi>/settings`), drawn in the main
+	 * area by no app, its address never corrected, so the routes it reports are exactly the moves made.
+	 */
+	readonly page: string;
 	/** Closes the browser, then the server. */
 	close(context: Context): Promise<void>;
 };
@@ -85,6 +90,7 @@ async function signedIn(server: TestServer, context: Context): Promise<TestPi> {
 				),
 			context,
 		);
+		const { pi } = await thingsStore(server.host, context);
 		browser = await Browser.start();
 		const origin = `http://127.0.0.1:${server.port}`;
 		// Storage is the origin's: one document of the origin keeps the token, then every page there signs in with it.
@@ -97,6 +103,7 @@ async function signedIn(server: TestServer, context: Context): Promise<TestPi> {
 			server,
 			browser: opened,
 			origin,
+			page: `/w/${pi}/settings`,
 			close: async (ctx) => {
 				try {
 					await opened.close();

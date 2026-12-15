@@ -722,18 +722,18 @@
 	"plugins/backup/test/worker.test.ts": {
 		"seconds": 8.3
 	},
-	"plugins/chrome/test/account-menu.test.ts": {
+	"plugins/chrome/test/account.test.ts": {
 		"seconds": 78,
 		"parts": {
-			"the account menu": {
+			"the account and Sign out": {
 				"seconds": 75.7,
 				"children": {
 					"signs out: the page shows itself signed out, no error on the way": 6.8,
 					"shows a failed sign-out in the chrome's words under Sign out, stays signed in, and signs out on a second click": 7.6,
 					"says a sign-in the server won't end can't be ended here, and stays signed in": 8.9,
 					"says signing out failed while the server is gone": 6.4,
-					"truncates a long name on a desktop, whole as its text, the menu reachable": 14.4,
-					"shows a refusal whole under Sign out at 768 px beside the owner's two chips, again when reopened, the bar none": 31.7
+					"truncates a long name on a desktop, whole as its text, the modal route reachable": 14.4,
+					"shows a refusal whole under Sign out at 768 px beside the owner's two chips, the bar none": 31.7
 				}
 			}
 		}
@@ -967,8 +967,8 @@
 			"the page's view host on the chrome's own pages": {
 				"seconds": 43.3,
 				"children": {
-					"an open from /me arriving, Back returns to /me: the arrival's late answer moves nothing": 35.3,
-					"shows an open's refusal from /me as Not available at the arrival address, Back returning to /me": 8
+					"an open from an unknown path arriving, Back returns to it: the arrival's late answer moves nothing": 35.3,
+					"shows an open's refusal from an unknown path as Not available at the arrival address, Back returning": 8
 				}
 			},
 			"the page's view host and the page's readers": {
@@ -1008,8 +1008,8 @@
 			"the chrome's history, an address typed": {
 				"seconds": 14.7,
 				"children": {
-					"Home, /me typed, Back, Forward reaches /me": 6.9,
-					"Home with the account sheet open, /me typed, Back, Forward reaches /me": 7.7
+					"Home, a page typed, Back, Forward reaches it": 6.9,
+					"Home with the account sheet open, a page typed, Back, Forward reaches it": 7.7
 				}
 			},
 			"the chrome's history moves, made when asked": {
@@ -1043,10 +1043,10 @@
 	"plugins/chrome/test/locale-choice.test.ts": {
 		"seconds": 2.4
 	},
-	"plugins/chrome/test/me-page.test.ts": {
+	"plugins/chrome/test/me-modal-route.test.ts": {
 		"seconds": 55.6,
 		"parts": {
-			"the person's own page": {
+			"the person's own modal route": {
 				"seconds": 53.5,
 				"children": {
 					"lists their sign-ins one row each, this browser marked, and ends another (phone, light)": 7,
@@ -1388,7 +1388,7 @@
 			"the rail's foot, in a browser": {
 				"seconds": 52.7,
 				"children": {
-					"opens the person's account menu upward (desktop)": 17,
+					"opens the person's own modal route over the page shown (desktop)": 17,
 					"the gear goes from session settings to Global, then closes back to the session (phone)": 19.9,
 					"opens Pi's Settings face from the rail's drawer, taking the drawer's entry (phone)": 15.7
 				}

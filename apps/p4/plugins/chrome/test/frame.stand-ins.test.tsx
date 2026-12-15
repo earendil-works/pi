@@ -1,9 +1,10 @@
 // The frame (`frame.tsx`) on page stand-ins (`chrome-stand-ins.tsx`; the browser's `frame.test.ts`, ERNDL-1768): the bar
-// around the page's view; `/me` and an unknown path drawn by the chrome itself; the install's default app held once
-// from the page's start, whatever the address; with no app registered, home says there is nothing yet, the address as
-// it is; the main area is the main command scope, on its own element, whatever it shows; an app keeping the reader in
-// (`frame: "app"`, the chrome not said shown) switches the page-level commands off, one showing the chrome doesn't; a
-// page hold's title-bar item shows in the bar on every page, after the screen's items (the browser's fold: `frame.test.ts`).
+// around the page's view; an unknown path drawn by the chrome itself (the old `/me` among them); the install's default
+// app held once from the page's start, whatever the address; with no app registered, home says there is nothing yet,
+// the address as it is; the main area is the main command scope, on its own element, whatever it shows; an app keeping
+// the reader in (`frame: "app"`, the chrome not said shown) switches the page-level commands off, one showing the chrome
+// doesn't; a page hold's title-bar item shows in the bar on every page, after the screen's items (the browser's fold:
+// `frame.test.ts`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -121,19 +122,20 @@ describe("the frame on stand-ins", () => {
 		await drawn("[data-title-bar] [data-bar-item='f']", "the screen's items");
 		await drawn("[data-title-bar] [data-bar-hold]", "the hold's control");
 		assert.deepEqual(rowItems(), ["a", "b", "c", "d", "e", "?", "f", "hold"], "after the screen's, in tree order");
-		push("/me");
-		await drawn("[data-me]", "the person's own page");
+		push("/elsewhere");
+		await drawn("[data-note='notFound']", "the chrome's own page");
 		await waitFor(() => assert.deepEqual(rowItems(), ["hold"], "the hold's alone, still there"));
 	});
 
-	it("draws /me and an unknown path itself", async () => {
-		page = await chromeStandIns({ address: "/me" }, context);
-		await drawn("[data-me]", "the person's own page");
-		assert.deepEqual(page.errors, []);
-		await page.close(context);
-		page = await chromeStandIns({ address: "/me/elsewhere" }, context);
-		await drawn("[data-note='notFound']", "nothing here");
-		assert.equal(page.history.url, "/me/elsewhere", "the address as it is");
+	it("draws an unknown path itself, the old /me among them", async () => {
+		for (const address of ["/me", "/me/elsewhere"]) {
+			page = await chromeStandIns({ address }, context);
+			await drawn("[data-note='notFound']", "nothing here");
+			assert.equal(page.history.url, address, "the address as it is");
+			assert.deepEqual(page.errors, []);
+			await page.close(context);
+		}
+		page = undefined;
 	});
 
 	it("holds the install's default app from the page's start, whatever the address", async () => {

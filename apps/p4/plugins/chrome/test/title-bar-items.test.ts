@@ -34,7 +34,7 @@ describe("the title bar's items", { skip: BROWSER_SKIP }, () => {
 					await page.open(`/?app=${TestOwnApp}`);
 					await browser.wait(shown("[data-title-bar] [data-own-bar] [data-switcher]"));
 					// The account draws once the person's hold answers, which may come after the switcher's.
-					await browser.wait(shown("[data-title-bar] [data-own-account] [data-account-menu]"));
+					await browser.wait(shown("[data-title-bar] [data-own-account] [data-account]"));
 					assert.equal(await browser.evaluate(slotOf("[data-own-bar]")), "start", "the first item at the start");
 					assert.equal(await browser.evaluate(slotOf("[data-own-title]")), "title", "the title in its place");
 					assert.equal(await browser.evaluate(slotOf("[data-own-account]")), "items", "the others after it");
@@ -46,7 +46,7 @@ describe("the title bar's items", { skip: BROWSER_SKIP }, () => {
 						"the app's switcher, none of the chrome's",
 					);
 					assert.equal(
-						await browser.evaluate(`document.querySelectorAll("[data-title-bar] [data-account-menu]").length`),
+						await browser.evaluate(`document.querySelectorAll("[data-title-bar] [data-account]").length`),
 						1,
 						"the app's account, none of the chrome's",
 					);
@@ -67,7 +67,7 @@ describe("the title bar's items", { skip: BROWSER_SKIP }, () => {
 					const { browser } = page;
 					await page.open(`/-/long?app=${TestOwnApp}`);
 					await browser.wait(shown("[data-title-bar] [data-own-bar] [data-switcher]"));
-					await browser.wait(shown("[data-title-bar] [data-account-menu]"));
+					await browser.wait(shown("[data-title-bar] [data-account]"));
 					const fits = (selector: string) =>
 						`[...document.querySelectorAll(${JSON.stringify(selector)})].every((e) => e.scrollWidth <= e.clientWidth)`;
 					assert.equal(await browser.evaluate(fits('[data-title-bar-slot="start"]')), true, "the start whole");

@@ -1,6 +1,6 @@
-// The chrome plugin's web facet: the page's root (`PageRoot`, the frame) and the components and editors it offers.
-// Its page holds (`Me`, Pi, the owner's `pi.control.plugins`, the appearance) are held from the page's start for its
-// life.
+// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components and editors it offers, and the
+// person's own modal route. Its page holds (`Me`, Pi, the owner's `pi.control.plugins`, the appearance) are held from
+// the page's start for its life.
 
 import { defineFacet, PI_WORKSPACE, Translations } from "@earendil-works/p4/v1";
 import {
@@ -14,9 +14,9 @@ import {
 	useMe,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { PageRoot } from "@earendil-works/p4/v1/web/kit";
+import { modalRouteView, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
-import { AccountPart } from "./account-menu.tsx";
+import { AccountPart } from "./account.tsx";
 import { PlacedSwitcher } from "./app-switcher.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeMenuPart } from "./chrome-menu.tsx";
@@ -26,6 +26,8 @@ import {
 	AppSwitcher,
 	AppTiles,
 	ChromeMenu,
+	MeModalRoute,
+	meRoute,
 	PersonInitial,
 	PluginsPage,
 	TitleBarItem,
@@ -34,6 +36,7 @@ import {
 import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
 import { Language } from "./language-preference.ts";
+import { MeModalRoutePart } from "./me-modal-route.tsx";
 import { messages } from "./messages.ts";
 import { PersonInitialPart } from "./person-initial.tsx";
 import { chromePlugin } from "./plugin.ts";
@@ -60,6 +63,7 @@ export default defineFacet((_host, self) => {
 	]);
 	self.contribute(Translations, messages.translations);
 	self.contribute(PiSettings, { key: "plugins", order: 10, component: PluginsSettingRow });
+	modalRouteView(self, { id: MeModalRoute, component: MeModalRoutePart, route: meRoute });
 	pageHold(self, MeHold);
 	pageHold(self, PiHold);
 	pageHold(self, OwnerPluginsHold);
@@ -72,11 +76,21 @@ export default defineFacet((_host, self) => {
 	pageHold(self, ChromeCommandsHold);
 	pluginsCommands(self);
 	pageHold(self, PluginsCommandsHold);
-	preferenceView(self, { preference: Theme, title: messages.message("theme"), component: ThemePicker });
-	preferenceView(self, { preference: Language, title: messages.message("language"), component: LanguagePicker });
+	preferenceView(self, {
+		preference: Theme,
+		title: messages.message("theme"),
+		group: messages.message("appearance"),
+		component: ThemePicker,
+	});
+	preferenceView(self, {
+		preference: Language,
+		title: messages.message("language"),
+		group: messages.message("languageAndRegion"),
+		component: LanguagePicker,
+	});
 });
 
-/** Who the person is, held for the page's life (the account menu, the owner's chip, every `useMe`). */
+/** Who the person is, held for the page's life (the account, the owner's chip, every `useMe`). */
 function MeHold() {
 	useMe();
 	return null;

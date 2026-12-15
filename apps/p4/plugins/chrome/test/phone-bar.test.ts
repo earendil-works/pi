@@ -1,8 +1,8 @@
 // The phone's bar (`phone-bar.tsx`) in a browser: the app switcher (π and the drawing app's title), the account as an
-// icon opening the account sheet (its own page, Sign out), no connection chip while connected; every button a touch
-// target of at least 44 px (π and the switcher's trigger 40 px, a row's height), and the sheets' entries too; a long
-// workspace name is the page's title's, truncated within it, and the page never scrolls sideways. ⋯ on a phone:
-// `title-bar-more.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// icon linking to the person's own modal route (its sections, Sign out), no connection chip while connected; every
+// button and the account a touch target of at least 44 px (π and the switcher's trigger 40 px, a row's height), and the
+// modal route's rows too; a long workspace name is the page's title's, truncated within it, and the page never scrolls
+// sideways. ⋯ on a phone: `title-bar-more.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -27,30 +27,30 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Global"`);
 				await page.browser.wait(`document.querySelector("[data-connection]") === null`);
 				assert.equal(
-					await page.browser.evaluate(`document.querySelector("[data-account-menu]").getAttribute("aria-label")`),
-					"Account",
+					await page.browser.evaluate(
+						`document.querySelector("[data-account]").getAttribute("aria-label").endsWith(", your settings")`,
+					),
+					true,
 				);
 				// Mario on his phone, ERNDL-1271: 24 px icons, the account a desktop popup.
 				assert.deepEqual(
-					await page.browser.evaluate(SMALL_TARGETS("[data-top-bar] button:not([data-switcher], [hidden])")),
+					await page.browser.evaluate(
+						SMALL_TARGETS("[data-top-bar] :is(button:not([data-switcher], [hidden]), [data-account])"),
+					),
 					[],
 				);
 				assert.deepEqual(
 					await page.browser.evaluate(SMALL_TARGETS("[data-top-bar] [data-switcher], [data-switcher-pi]", 40)),
 					[],
 				);
-				await page.browser.click("[data-account-menu]");
-				await page.browser.wait(`document.querySelector("[data-sheet-frame] [data-account-me]") !== null`);
+				await page.browser.click("[data-account]");
+				await page.browser.wait(`document.querySelector("[data-me] [data-me-sign-out]") !== null`);
 				assert.deepEqual(
-					await page.browser.evaluate(
-						SMALL_TARGETS("[data-sheet-frame] a, [data-sheet-frame] [data-account-sign-out]"),
-					),
+					await page.browser.evaluate(SMALL_TARGETS("[data-me] :is([data-me-section], [data-me-sign-out])")),
 					[],
 				);
-				await page.browser.click("[data-sheet-close]");
-				await page.browser.wait(
-					`document.querySelector("[data-sheet-frame]") === null && history.state?.p4sheet === undefined`,
-				);
+				await page.browser.click("[data-me-close]");
+				await page.browser.wait(`document.querySelector("[data-me]") === null`);
 			},
 			{ viewport: PHONE },
 		);

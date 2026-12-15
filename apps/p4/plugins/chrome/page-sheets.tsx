@@ -1,47 +1,39 @@
-// The phone's sheets (target §21 "The chrome", phone): the account sheet and the apps sheet.
-// No entry is in two sheets the same bar opens. Each opens through `useSheet`, so Back closes it first; a pick
-// navigates, the new page taking the sheet's entry.
+// The phone's apps sheet (target §21 "The chrome", phone), the corner button's: Home, the apps and the person's own
+// modal route. It opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the sheet's
+// entry.
 
 import { Text } from "@earendil-works/elanor-react";
-import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import {
-	type Action,
 	Apps,
 	CheckIcon,
 	ChoiceRow,
-	ErrorLine,
 	homePath,
-	LogoutIcon,
 	PersonIcon,
 	PiMark,
 	RowList,
 	type Sheet,
 	SheetFrame,
-	useAction,
 	useLinkHref,
-	useMe,
 	useMessages,
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import type { PageShown } from "@earendil-works/p4/v1/web/kit";
-import { ConnectionStatus } from "./connection.tsx";
+import { type PageShown, useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
+import { MeModalRoute } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
-import { PluginsChip } from "./plugins-chip.tsx";
-import { signingOut } from "./sign-out.ts";
 import { useSwitcherEntries } from "./switcher.ts";
 
 /**
  * The apps sheet (the corner button's, on a phone, where no π is drawn): Home, the app switcher's apps, the drawing one
- * ✓, then the account's rows.
+ * ✓, then the person's own modal route over the page shown (no title bar, so no account, is drawn there).
  */
 export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const entries = useSwitcherEntries(page, useRegistry(Apps));
 	const text = useMessageText();
 	const linkHref = useLinkHref();
-	const action = useAction();
+	const modalRouteHref = useModalRouteHref();
 	const drawing = page.kind === "app" ? page.app.id : undefined;
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={t("menu")}>
@@ -68,8 +60,16 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 						))}
 					</RowList>
 				</section>
-				<AccountRows action={action} />
-				<ErrorLine text={action.error} />
+				<section className={styles.group}>
+					<RowList>
+						<ChoiceRow
+							data={{ "data-account-me": "" }}
+							href={modalRouteHref(MeModalRoute)}
+							Icon={PersonIcon}
+							name={t("me")}
+						/>
+					</RowList>
+				</section>
 			</div>
 		</SheetFrame>
 	);
@@ -78,47 +78,4 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 /** Home's icon in a row: the Pi mark at an icon's size. */
 function HomeMark() {
 	return <PiMark size={20} />;
-}
-
-/**
- * The account sheet (the phone's account button, an app's own 👤): who is signed in as its title; the Plugins
- * chip and the connection when there is something to say; their own page and Sign out; a failure
- * under them (the page stays signed in, Sign out offered again).
- */
-export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly chip: PluginsStatus }) {
-	const { t } = useMessages(messages);
-	const me = useMe();
-	const action = useAction();
-	return (
-		<SheetFrame onClose={() => sheet.close()} title={me?.kind === "person" ? me.name : t("account")}>
-			<div className={styles.groups} data-account-sheet="">
-				<div className={styles.status}>
-					{chip.kind === "none" ? null : <PluginsChip compact={false} state={chip} />}
-					<ConnectionStatus narrow />
-				</div>
-				<AccountRows action={action} />
-				<ErrorLine text={action.error} />
-			</div>
-		</SheetFrame>
-	);
-}
-
-/** The account's rows: the person's own page and Sign out (only what is about the person). */
-function AccountRows({ action }: { readonly action: Action }) {
-	const { t } = useMessages(messages);
-	const linkHref = useLinkHref();
-	return (
-		<section className={styles.group}>
-			<RowList>
-				<ChoiceRow data={{ "data-account-me": "" }} href={linkHref("/me")} Icon={PersonIcon} name={t("me")} />
-				<ChoiceRow
-					data={{ "data-account-sign-out": "" }}
-					disabled={action.pending}
-					Icon={LogoutIcon}
-					name={t("signOut")}
-					onChoose={() => action.run(signingOut)}
-				/>
-			</RowList>
-		</section>
-	);
 }

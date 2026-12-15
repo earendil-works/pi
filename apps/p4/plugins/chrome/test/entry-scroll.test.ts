@@ -17,7 +17,21 @@ import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { WITHHOLD_TRAVERSALS } from "../../../test/held-traversals.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { at, chromePage, pathTo } from "./chrome-page.ts";
-import { drawn, go, goTo, LISTENING, LOOKS, MAIN, PLUGINS, position, redirectTo, scroll, tall } from "./tall-page.ts";
+import {
+	drawn,
+	go,
+	goTo,
+	LISTENING,
+	LOOKS,
+	MAIN,
+	PLUGINS,
+	position,
+	redirectTo,
+	SETTINGS_DRAWN,
+	scroll,
+	settingsOf,
+	tall,
+} from "./tall-page.ts";
 
 describe("the main area's position per history entry", { skip: BROWSER_SKIP }, () => {
 	// Astra, review round 1: Back from a page still loading found the entry it went to taken already.
@@ -67,7 +81,7 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 					await go(page, tall([pi, A, C]));
 					await drawn(browser, C);
 					await scroll(browser, 300);
-					await go(page, "/me");
+					await go(page, settingsOf([pi, A]));
 					await browser.back();
 					await at(page, tall([pi, A, C]));
 					await drawn(browser, C);
@@ -127,7 +141,7 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 				await scroll(browser, 500);
 				await browser.wait(LISTENING);
 				const base = await browser.evaluate<number>("navigation.currentEntry.index");
-				await browser.click("[data-account-menu]");
+				await browser.click("[data-account]");
 				await browser.wait(`navigation.currentEntry.index === ${base + 1}`);
 				await browser.back();
 				await browser.wait(`navigation.currentEntry.index === ${base}`);
@@ -189,9 +203,9 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				await scroll(browser, 800);
-				await go(page, "/me");
+				await go(page, settingsOf([pi, A]));
 				await browser.reload();
-				await browser.wait(`document.querySelector("[data-me]") !== null`);
+				await browser.wait(SETTINGS_DRAWN);
 				await browser.back();
 				await at(page, tall([pi, A]));
 				await drawn(browser, A);
@@ -247,9 +261,9 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 				await drawn(browser, A);
 				await browser.wait(LISTENING);
 				await browser.evaluate(
-					`${MAIN}.scrollTop = 750; ${goTo(tall([pi, A, C]))}; ${MAIN}.scrollTop = 300; ${goTo("/me")}`,
+					`${MAIN}.scrollTop = 750; ${goTo(tall([pi, A, C]))}; ${MAIN}.scrollTop = 300; ${goTo(settingsOf([pi, A]))}`,
 				);
-				await at(page, "/me");
+				await at(page, settingsOf([pi, A]));
 				await browser.back();
 				await at(page, tall([pi, A, C]));
 				await drawn(browser, C);
@@ -271,8 +285,8 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				await browser.wait(LISTENING);
-				await browser.evaluate(`${MAIN}.scrollTop = 700; ${goTo("/me")}`);
-				await at(page, "/me");
+				await browser.evaluate(`${MAIN}.scrollTop = 700; ${goTo(settingsOf([pi, A]))}`);
+				await at(page, settingsOf([pi, A]));
 				await browser.back();
 				await drawn(browser, A);
 				await browser.wait(`${MAIN}.scrollTop === 700`);
@@ -287,13 +301,13 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await page.open("/me");
-				await browser.wait(`document.querySelector("[data-me]") !== null`);
+				await page.open(settingsOf([pi, A]));
+				await browser.wait(SETTINGS_DRAWN);
 				await browser.evaluate(`void (document.documentElement.dataset.tallSideways = "")`);
 				await go(page, tall([pi, A]));
 				await browser.wait(`document.querySelector("[data-tall-wide]") !== null`);
 				await browser.evaluate(`void (${MAIN}.scrollLeft = 420)`);
-				await go(page, "/me");
+				await go(page, settingsOf([pi, A]));
 				await browser.back();
 				await browser.wait(`document.querySelector("[data-tall-wide]") !== null`);
 				await browser.wait(`${MAIN}.scrollLeft === 420`);

@@ -17,6 +17,7 @@ import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import { DefaultApp } from "./default-app.ts";
 import { byKind, MakeElsewhere } from "./make-elsewhere.ts";
 import { messages } from "./messages.ts";
+import { serveModalRoutes } from "./modal-routes.ts";
 import { MoveOptions } from "./move-options.ts";
 import { pageHold, servePageHolds } from "./page-holds.ts";
 import { PageHostBinding } from "./page-view.ts";
@@ -72,6 +73,7 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	});
 	serveViewRegistries(host);
 	serveApps(host);
+	serveModalRoutes(host);
 	servePageHolds(host);
 	host.serve(Recommended, { compose: (table) => byPlace(table.flatMap(({ value }) => value)) });
 	host.serve(MakeElsewhere, { compose: (table) => byKind(table.flatMap(({ value }) => value)) });

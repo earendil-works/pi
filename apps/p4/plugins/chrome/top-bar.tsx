@@ -3,7 +3,7 @@
 
 import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
-import { AccountMenu } from "./account-menu.tsx";
+import { BarAccount } from "./account.tsx";
 import { ConnectionStatus } from "./connection.tsx";
 import { PluginsChip } from "./plugins-chip.tsx";
 
@@ -14,7 +14,7 @@ export function TopBarActions({ chip }: { readonly chip: PluginsStatus }) {
 			{chip.kind === "none" ? null : <PluginsChip compact={false} state={chip} />}
 			<ConnectionStatus narrow={false} />
 			<CommandMenuButton />
-			<AccountMenu />
+			<BarAccount />
 		</>
 	);
 }

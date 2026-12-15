@@ -1,4 +1,6 @@
-// The real personal language editor, the browser's language, and updates across sign-ins.
+// The real personal language row, the browser's language, and updates across sign-ins. The row is in the person's own
+// modal route's Preferences section (`LANGUAGE`, over home): a pick, its menu on a desktop, its sheet of choices on a
+// phone.
 
 import assert from "node:assert/strict";
 import { copyFile, mkdir, rm } from "node:fs/promises";
@@ -17,15 +19,23 @@ import {
 	person,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { meOver } from "../../../test/page-tools.ts";
 import { Language } from "../language-preference.ts";
+
+/** The person's own modal route at its Preferences section, the language's row there, over home. */
+const LANGUAGE = meOver("/", "preferences");
 
 const trigger = `[data-preference-choice="${Language.name}"]`;
 const choice = `document.querySelector(${JSON.stringify(trigger)})`;
 
+/** The language the row shows. */
+const shown = `${choice}?.querySelector('[class*="value"]')?.textContent`;
+
+/** Picks `value` from the language's row: its menu (a desktop) or its sheet of choices (a phone), closed again. */
 async function pick(browser: Browser, value: string) {
 	await browser.click(trigger);
-	await browser.wait(`${choice}?.getAttribute("aria-expanded") === "true"`);
-	await browser.click(`[data-preference-popup="${Language.name}"][data-open] [data-preference-option="${value}"]`);
+	await browser.click(`[data-pick-option="${value}"]`);
+	await browser.wait(`document.querySelector("[data-pick-option]") === null`);
 }
 
 async function languages(browser: Browser, locale: string) {
@@ -45,7 +55,7 @@ console.error = (...args) => error(...args.map(arg =>
 
 async function waitLanguage(browser: Browser, locale: string, label: string) {
 	await browser.wait(
-		`document.documentElement.lang === ${JSON.stringify(locale)} && ${choice}?.textContent === ${JSON.stringify(label)}`,
+		`document.documentElement.lang === ${JSON.stringify(locale)} && ${shown} === ${JSON.stringify(label)}`,
 	);
 }
 
@@ -61,8 +71,8 @@ async function signIn(browser: Browser, page: OpenedPage, person: PersonId, name
 	);
 	await browser.open(`${origin}/_p4/signed-in`);
 	await browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(signIn.token)})`);
-	await browser.open(`${origin}/me`);
-	await browser.wait('document.querySelector("[data-this-browser]") !== null');
+	await browser.open(`${origin}${LANGUAGE}`);
+	await browser.wait(`${choice} !== null`);
 }
 
 function assertNoUnexpectedErrors(browser: Browser) {
@@ -97,24 +107,18 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 			await withPage(viewport, async (page) => {
 				const { browser } = page;
 				await languages(browser, "de-DE");
-				await page.open("/me");
+				await page.open(LANGUAGE);
 				await waitLanguage(browser, "de", "Browsersprache");
-				assert.ok(
-					await browser.evaluate('document.querySelector("[data-me]").textContent.includes("Deine Anmeldungen")'),
-				);
-				// The probe offers no Theme translation: it still reads in English.
-				assert.equal(
-					await browser.evaluate(
-						'document.querySelector(\'[data-preference-choice="pi.chrome.theme"]\').getAttribute("aria-label")',
-					),
-					"Theme",
+				// The row's title, in German.
+				assert.ok(await browser.evaluate('document.querySelector("[data-me]").textContent.includes("Sprache")'));
+				// The probe offers no Theme translation: its row's title still reads in English.
+				await browser.wait(
+					`document.querySelector('[data-preference-choice="pi.chrome.theme"] [class*="label"]')?.textContent === "Theme"`,
 				);
 				await browser.evaluate("window.sameDocument = true");
 				await pick(browser, "en");
 				await waitLanguage(browser, "en", "English");
-				assert.ok(
-					await browser.evaluate('document.querySelector("[data-me]").textContent.includes("Your sign-ins")'),
-				);
+				assert.ok(await browser.evaluate('document.querySelector("[data-me]").textContent.includes("Language")'));
 				assert.equal(await browser.evaluate("window.sameDocument"), true);
 				await browser.reload();
 				await waitLanguage(browser, "en", "English");
@@ -131,12 +135,12 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 			DESKTOP,
 			async (page) => {
 				await languages(page.browser, "de-DE");
-				await page.open("/me");
+				await page.open(LANGUAGE);
 				await waitLanguage(page.browser, "en", "Browser language"); // No German catalog installed.
 				await page.server.host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose("fr", ctx), context, {
 					principal: page.as,
 				});
-				await page.open("/me");
+				await page.open(LANGUAGE);
 				await waitLanguage(page.browser, "en", "fr (not available)");
 				await pick(page.browser, "");
 				await waitLanguage(page.browser, "en", "Browser language");
@@ -153,20 +157,15 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 			await page.server.host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose("DE", ctx), context, {
 				principal: page.as,
 			});
-			await page.open("/me");
+			await page.open(LANGUAGE);
 			await waitLanguage(browser, "de", "Deutsch");
 			await browser.click(trigger);
-			await browser.wait(`${choice}?.getAttribute("aria-expanded") === "true"`);
-			const popup = `document.querySelector('[data-preference-popup="${Language.name}"][data-open]')`;
+			const option = `document.querySelector('[data-pick-option="de-DE-u-co-phonebk"]')`;
+			await browser.wait(`${option} !== null`);
+			assert.equal(await browser.evaluate(`${option}.textContent`), "de-DE-u-co-phonebk");
 			assert.equal(
 				await browser.evaluate(
-					`${popup}.querySelector('[data-preference-option="de-DE-u-co-phonebk"]').textContent`,
-				),
-				"de-DE-u-co-phonebk",
-			);
-			assert.equal(
-				await browser.evaluate(
-					`${popup}.querySelector('[data-preference-option="de-Latn-DE-variant1-variant2-variant3"]') === null`,
+					`document.querySelector('[data-pick-option="de-Latn-DE-variant1-variant2-variant3"]') === null`,
 				),
 				true,
 			);
@@ -179,7 +178,7 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 			async (page) => {
 				const { browser, server } = page;
 				await languages(browser, "en");
-				await page.open("/me");
+				await page.open(LANGUAGE);
 				await waitLanguage(browser, "en", "Browser language");
 				await mkdir(server.userRoot, { recursive: true });
 				const file = join(server.userRoot, "language-probe.web.ts");
@@ -212,7 +211,7 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 				await languages(kim, "en");
 				await signIn(other, page, page.as.person, page.as.name);
 				await signIn(kim, page, kimPerson.person, kimPerson.name);
-				await page.open("/me");
+				await page.open(LANGUAGE);
 				await waitLanguage(page.browser, "en", "Browser language");
 				await waitLanguage(other, "en", "Browser language");
 				await waitLanguage(kim, "en", "Browser language");
@@ -224,7 +223,7 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 				await waitLanguage(page.browser, "de", "Deutsch");
 				await other.wait('document.documentElement.lang === "de" && window.sameDocument === true');
 				assert.equal(await kim.evaluate("document.documentElement.lang"), "en");
-				await other.open(`http://127.0.0.1:${page.server.port}/me`);
+				await other.open(`http://127.0.0.1:${page.server.port}${LANGUAGE}`);
 				await waitLanguage(other, "de", "Deutsch");
 				await other.evaluate('window.languages = ["de"]; dispatchEvent(new Event("languagechange"))');
 				await pick(other, "");

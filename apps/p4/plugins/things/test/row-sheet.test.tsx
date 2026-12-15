@@ -1,6 +1,7 @@
 // `ConfirmSheet` (`row-sheet.tsx`) on page stand-ins (page audit round 2, things-b P1): while its act is out, Cancel,
 // Escape and a tap outside don't close it (a Delete cancelled then went ahead anyway); Back still ends it, and then
-// the act's context is aborted, so the code after its call sees it and acts on nothing off-screen.
+// the act's context is aborted, so the code after its call sees it and acts on nothing off-screen. A row's sheet
+// (`RowSheetView`): Escape in its name's field ends the edit alone (the field takes the key), the next closes it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -8,7 +9,7 @@ import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { ConfirmSheet } from "../row-sheet.tsx";
+import { ConfirmSheet, RowSheetView } from "../row-sheet.tsx";
 
 /** What the act saw once its call answered: whether its context was aborted by then. */
 let after: boolean | undefined;
@@ -68,6 +69,48 @@ describe("ConfirmSheet", () => {
 		answer();
 		await page.screen.findByText("closed");
 		assert.equal(after, false);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** A row's sheet with Rename, until it closes. */
+function Renaming() {
+	const [open, setOpen] = useState(true);
+	return open ? (
+		<RowSheetView Icon={() => null} line={null} onClose={() => setOpen(false)} onRename={async () => {}} title="Plan">
+			{({ rename }) => (
+				<button data-rename="" onClick={rename} type="button">
+					Rename
+				</button>
+			)}
+		</RowSheetView>
+	) : (
+		<p>closed</p>
+	);
+}
+
+// Review round 2 (A.7): Escape in a field closed the sheet with the edit.
+describe("a row's sheet's rename", () => {
+	let page: PageStandIns;
+
+	beforeEach(async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+	});
+
+	afterEach(() => page.close(context));
+
+	it("ends at Escape in its field, the sheet open; the next Escape closes the sheet", async () => {
+		page.render(<Renaming />);
+		await waitFor(() => assert.ok(shows("[data-rename]")));
+		await page.user.click(document.querySelector("[data-rename]")!);
+		await waitFor(() =>
+			assert.ok(document.activeElement?.hasAttribute("data-things-row-rename") === true, "the field focused"),
+		);
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(!shows("[data-things-row-rename]"), "the edit ended"));
+		assert.ok(shows("[data-things-row-sheet]"), "the sheet stays");
+		await page.user.keyboard("{Escape}");
+		await page.screen.findByText("closed");
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -144,7 +144,7 @@ a.row:hover {
 	white-space: nowrap;
 }
 
-/* A label with its muted line under it (a switch row's `description`). */
+/* A label with its muted line under it (a row's `description`). */
 .labelLines {
 	display: flex;
 	flex-direction: column;

@@ -120,7 +120,7 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			await app.move({ x: 600, y: 20 });
 			const path = await browser.evaluate<string>("location.pathname + location.search");
 			await browser.evaluate(
-				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" } }))`,
+				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "navigate", version: 1, key: "${pi.page}?tab=1", entry: "push" } }))`,
 			);
 			await app.frames(4);
 			await app.settled();
@@ -215,7 +215,9 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 					window.releaseGate();
 				});`,
 				async () => {
-					await shell.openShell();
+					// Home with its app named: decided and drawn with no answer of the server's, while the theme's hold
+					// (and every frame after it) is held back, so the page paints and answers ready.
+					await shell.openShell("/?app=pi.home.app");
 					assert.deepEqual((await shell.got())[0]?.message, {
 						kind: "hello",
 						version: VERSION,
@@ -279,7 +281,7 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			await shell.inFrame(`(() => {
 				dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
 				dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-				history.pushState(null, "", "/me?restore=1");
+				history.pushState(null, "", "${pi.page}?restore=1");
 				parent.postMessage({ channel: "pi-host", message: { kind: "marker" } }, "*");
 			})()`);
 			await browser.wait(`__got.some(({ data }) => data.message.kind === "marker")`);
@@ -296,7 +298,15 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 				`__got.filter(({ from }) => from === "frame")
 					.map(({ data: { message } }) => message.kind === "route" ? "route " + message.key : message.kind)`,
 			);
-			assert.deepEqual(framed, ["hello", "route /me", "ready", "hello", "marker", "route /me?restore=1", "ready"]);
+			assert.deepEqual(framed, [
+				"hello",
+				`route ${pi.page}`,
+				"ready",
+				"hello",
+				"marker",
+				`route ${pi.page}?restore=1`,
+				"ready",
+			]);
 			assert.equal(await shell.property("--titlebar-area-x"), "180px");
 			// The port and the window are separate queues: the hidden document's bye is waited for on its own.
 			await browser.wait("window.__ports.length === 1");
@@ -338,9 +348,9 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			// The href is the shell's page of home, and the page leaves the Ctrl click to the browser.
 			assert.deepEqual(ctrl, { href: base, prevented: false });
 			// A plain click moves the page in place, to its own route (the frame's origin).
-			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me", entry: "push" })`);
-			await shell.posted(`m.kind === "route" && m.key === "/me"`);
-			await shell.frameWait(`location.pathname === "/me"`);
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "${pi.page}", entry: "push" })`);
+			await shell.posted(`m.kind === "route" && m.key === "${pi.page}"`);
+			await shell.frameWait(`location.pathname === "${pi.page}"`);
 			await shell.inFrame(`document.querySelector("[data-switcher-pi]").click()`);
 			await shell.frameWait(`location.pathname === "/" && location.origin === ${JSON.stringify(pi.origin)}`);
 			// Without a link base the href is the route itself.

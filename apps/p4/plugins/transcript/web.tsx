@@ -112,5 +112,11 @@ export default defineFacet((host, self) => {
 	composerKeys(self);
 	menuCommands(self);
 	pageHold(self, DetailCommandHold);
-	preferenceView(self, { preference: DetailLevel, title: messages.message("detail"), component: DetailPicker });
+	preferenceView(self, {
+		preference: DetailLevel,
+		title: messages.message("detail"),
+		group: messages.message("detailGroup"),
+		description: messages.message("detailHint"),
+		component: DetailPicker,
+	});
 });

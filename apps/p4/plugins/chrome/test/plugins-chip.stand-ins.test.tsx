@@ -34,10 +34,10 @@ describe("the Plugins chip on stand-ins", () => {
 			context,
 		);
 		page.render(<Root />);
-		await waitFor(() => assert.ok(document.querySelector("[data-account-menu]") !== null, "the account shown"));
+		await waitFor(() => assert.ok(document.querySelector("[data-account]") !== null, "the account shown"));
 		await waitFor(() => assert.ok(document.querySelector("[data-note='nothingToShow']") !== null, "home"));
 		assert.ok(document.querySelector("[data-plugins-chip]") === null, "no chip");
-		// Me is in (the account menu shows): the page decided, and asked for no pi.control.plugins.
+		// Me is in (the account shows): the page decided, and asked for no pi.control.plugins.
 		assert.deepEqual(
 			page.frames.holds().filter(({ contract }) => contract === "pi.control.plugins"),
 			[],

@@ -173,7 +173,8 @@ describe("a person's own sign-ins", () => {
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});
-					// Followed, as `/me` follows it (a list has a value, and keeps its pages, only while followed).
+					// Followed, as the person's own modal route follows it (a list has a value, and keeps its pages, only while
+					// followed).
 					(await mine.list.watch(ctx)).start(async () => {});
 					const page = await until(mine.list, ({ rows }) => rows.length > 0, ctx);
 					assert.deepEqual(

@@ -3,8 +3,8 @@
 // (the whole screen on a phone), and Escape closes it with the focus back on the button; mod+K opens it, the arrows
 // move the highlight, Enter runs the highlighted row as a click does (Go to: two notebooks at Global, each opened at its
 // address); a row's ⋯ "Change keys…" opens the keys editor on its command; Back closes it whole, leaving no entry,
-// and so does mod+K pressed again. On a desktop the button is among the bar's end items (never folded), on /me and in
-// the coding app; on a phone the frame's first item in the bar. On a phone the coding app has the button at its
+// and so does mod+K pressed again. On a desktop the button is among the bar's end items (never folded), on a page the
+// chrome draws (Pi's Settings face) and in the coding app; on a phone the frame's first item in the bar. On a phone the coding app has the button at its
 // drawer's head, not in the bar: a press closes the drawer, then opens the menu, and a pick goes to the notebook. Skipped without `P4_BROWSER_TESTS=1`
 // and `CHROMIUM_BIN`.
 
@@ -25,6 +25,7 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { piSettings } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 
 let page: OpenedPage | undefined;
@@ -36,12 +37,14 @@ afterEach(async () => {
 
 type Opened = {
 	readonly page: OpenedPage;
+	/** Where it opened: Pi's Settings face. */
+	readonly here: string;
 	readonly session: WorkspaceId;
 	readonly notes: ThingId;
 	readonly plan: ThingId;
 };
 
-/** `/me` as the owner, with a session and the notebooks "Deploy notes" and "Deploy plan" at Global. */
+/** Pi's Settings face (a page the chrome draws) as the owner, with a session and the notebooks "Deploy notes" and "Deploy plan" at Global. */
 async function opened(viewport: Viewport, colorScheme: "light" | "dark" = "light"): Promise<Opened> {
 	page = await openPage({ plugins: [], as: owner, viewport, colorScheme }, context);
 	const store = await thingsStore(page.server.host, context);
@@ -53,9 +56,10 @@ async function opened(viewport: Viewport, colorScheme: "light" | "dark" = "light
 		store.make({ kind: NotesKind.name, workspace: store.pi, name, input: {}, by: BY }, context);
 	const notes = await notebook("Deploy notes");
 	const plan = await notebook("Deploy plan");
-	await page.open("/me");
+	const here = await piSettings(page);
+	await page.open(here);
 	await page.browser.wait(`document.querySelector("[data-command-menu-button]") !== null`);
-	return { page, session, notes, plan };
+	return { page, here, session, notes, plan };
 }
 
 /** Presses `key` (its DevTools description) with `modifiers` (Alt 1, Ctrl 2, Meta 4, Shift 8). */
@@ -173,14 +177,15 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`Back closes it whole, and so does mod+K pressed again (${name})`, async () => {
-			const { browser } = (await opened(viewport)).page;
+			const { page: opening, here } = await opened(viewport);
+			const { browser } = opening;
 			const before = await browser.history();
 			await press(browser, KEY_K, MOD);
 			await browser.wait(OPEN);
 			assert.equal((await browser.history()).index, before.index + 1, "the menu is one entry");
 			await browser.back();
 			await browser.wait(CLOSED);
-			await at(browser, "/me");
+			await at(browser, here);
 			assert.equal((await browser.history()).index, before.index);
 			await press(browser, KEY_K, MOD);
 			await browser.wait(OPEN);
@@ -195,7 +200,7 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		const { page: opening, session } = await opened(DESKTOP);
 		const { browser } = opening;
 		const IN_END = `document.querySelectorAll('[data-title-bar-slot="end"] [data-command-menu-button]').length === 1 && document.querySelectorAll("[data-command-menu-button]").length === 1`;
-		assert.equal(await browser.evaluate(IN_END), true, "/me: the chrome's end items");
+		assert.equal(await browser.evaluate(IN_END), true, "Pi's Settings face: the chrome's end items");
 		await opening.open(`/at/w/${session}?app=pi.coding.app`);
 		await browser.wait(`document.querySelector("[data-coding-rail-head]") !== null`);
 		await browser.wait(IN_END);

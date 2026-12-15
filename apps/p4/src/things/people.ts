@@ -351,8 +351,8 @@ export function setOwnerRefusal(
 }
 
 /**
- * Throws unless person `person` exists in `c` and is not an owner (`ownerNotRemoved`): an owner, the caller included, is
- * never removed nor signed out by another (target §10; one's own sign-ins end on `/me`).
+ * Throws unless person `person` exists in `c` and is not an owner (`ownerNotRemoved`): an owner, the caller included,
+ * is never removed nor signed out by another (target §10; one's own sign-ins end in the person's own modal route).
  */
 export function removableRefusal(c: Pick<Reads, "persons">, { person }: { readonly person: PersonId }): void {
 	const row = c.persons.get({ person });

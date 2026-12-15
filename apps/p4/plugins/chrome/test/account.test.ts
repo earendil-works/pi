@@ -1,8 +1,9 @@
-// The account menu (`account-menu.tsx`) in a browser: Sign out, which ends the page's sign-in and shows the page signed
-// out, no error shown on the way (who is signed in and their own page: `top-bar.stand-ins.test.tsx`, ERNDL-1768); a sign-out that
-// fails (the server erring or gone) or that the server refuses (another provider's sign-in) shows the chrome's words
-// beside the menu, the page stays signed in, and a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// The account (`account.tsx`) in a browser, a link to the person's own modal route, and Sign out there
+// (`me-modal-route.tsx`, at the side navigation's foot), which ends the page's sign-in and shows the page signed out,
+// no error shown on the way (who is signed in and where the link goes: `top-bar.stand-ins.test.tsx`, ERNDL-1768); a
+// sign-out that fails (the server erring or gone) or that the server refuses (another provider's sign-in) shows the
+// chrome's words under Sign out, the page stays signed in, and a second click signs out. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -24,17 +25,20 @@ const WATCH_ERRORS = `new MutationObserver(() => {
 	if (document.querySelector("[data-error-line], [data-view-error]") !== null) sessionStorage.setItem("flashed", "1");
 }).observe(document.body, { childList: true, subtree: true })`;
 
+/** Sign out in the person's own modal route. */
+const SIGN_OUT = "[data-me] [data-me-sign-out]";
+
 /** The page's token, `null` once forgotten. */
 const TOKEN = `localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`;
 
-describe("the account menu", { skip: BROWSER_SKIP }, () => {
+describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 	it("signs out: the page shows itself signed out, no error on the way", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 			await page.browser.evaluate(WATCH_ERRORS);
-			await page.browser.click("[data-account-menu]");
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
+			await page.browser.click("[data-account]");
+			await page.browser.click(SIGN_OUT);
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
 			assert.equal(await page.browser.evaluate(`sessionStorage.getItem("flashed")`), null);
@@ -45,22 +49,20 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	it("shows a failed sign-out in the chrome's words under Sign out, stays signed in, and signs out on a second click", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 			await failSignOut(page, 500);
-			await page.browser.click("[data-account-menu]");
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
+			await page.browser.click("[data-account]");
+			await page.browser.click(SIGN_OUT);
 			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 			assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
-			// The menu stayed open: Sign out is beside the failure, to try again.
+			// The modal route stays: Sign out is beside the failure, to try again.
 			assert.equal(
-				await page.browser.evaluate(
-					`document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-error-line]") !== null`,
-				),
+				await page.browser.evaluate(`document.querySelector("[data-me] [data-error-line]") !== null`),
 				true,
 			);
 			await restoreSignOut(page);
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
+			await page.browser.click(SIGN_OUT);
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
 		});
@@ -69,10 +71,10 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	it("says a sign-in the server won't end can't be ended here, and stays signed in", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 			await failSignOut(page, 403);
-			await page.browser.click("[data-account-menu]");
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
+			await page.browser.click("[data-account]");
+			await page.browser.click(SIGN_OUT);
 			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_REFUSED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 		});
@@ -81,10 +83,10 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	it("says signing out failed while the server is gone", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 			await page.server.stop(context);
-			await page.browser.click("[data-account-menu]");
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
+			await page.browser.click("[data-account]");
+			await page.browser.click(SIGN_OUT);
 			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
 			// The page logs its link's failures while the server is gone.
@@ -93,7 +95,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Astra, ERNDL-1271 round 2, must 3: a 115-character name widened the desktop page to 2116 px.
-	it("truncates a long name on a desktop, whole as its text, the menu reachable", async () => {
+	it("truncates a long name on a desktop, whole as its text, the modal route reachable", async () => {
 		const name = "W".repeat(115);
 		const page = await openPage(
 			{ plugins: [], as: { kind: "person", person: ids.person("anna"), name }, viewport: DESKTOP },
@@ -101,26 +103,22 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 		);
 		try {
 			await page.open("/");
-			await page.browser.wait(
-				`document.querySelector("[data-account-menu]")?.textContent === ${JSON.stringify(name)}`,
-			);
+			await page.browser.wait(`document.querySelector("[data-account]")?.textContent === ${JSON.stringify(name)}`);
 			const sizes = await page.browser.evaluate<{ end: number; width: number; scrollWidth: number }>(`({
-				end: document.querySelector("[data-account-menu]").getBoundingClientRect().right,
+				end: document.querySelector("[data-account]").getBoundingClientRect().right,
 				width: innerWidth,
 				scrollWidth: document.documentElement.scrollWidth,
 			})`);
 			assert.ok(sizes.end <= sizes.width && sizes.scrollWidth === sizes.width, JSON.stringify(sizes));
-			await page.browser.click("[data-account-menu]");
-			await page.browser.wait(
-				`document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]") !== null`,
-			);
+			await page.browser.click("[data-account]");
+			await page.browser.wait(`document.querySelector(${JSON.stringify(SIGN_OUT)}) !== null`);
 		} finally {
 			await page.close(context);
 		}
 	});
 
 	// Astra, ERNDL-1271 round 4: at 768 px beside Apply failed and Connected the failure read "This si…" in the bar.
-	it("shows a refusal whole under Sign out at 768 px beside the owner's two chips, again when reopened, the bar none", async () => {
+	it("shows a refusal whole under Sign out at 768 px beside the owner's two chips, the bar none", async () => {
 		const page = await openPage(
 			{
 				plugins: [],
@@ -138,10 +136,10 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-plugins-chip]")?.textContent === "Apply failed"`);
 			await page.browser.wait(`document.querySelector("[data-connection]")?.textContent === "Connected"`);
 			await failSignOut(page, 403);
-			await page.browser.click("[data-account-menu]");
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
+			await page.browser.click("[data-account]");
+			await page.browser.click(SIGN_OUT);
 			const READ = `(() => {
-				const line = document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-error-line]");
+				const line = document.querySelector("[data-me] [data-error-line]");
 				if (line === null) return null;
 				const box = line.getBoundingClientRect();
 				return {
@@ -150,18 +148,11 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 					bar: document.querySelector("[data-top-bar] [data-error-line]") === null,
 				};
 			})()`;
-			// The menu places itself again around its new line: within the window, the line whole.
-			await page.browser.wait(`${READ}?.text === ${JSON.stringify(SIGN_OUT_REFUSED)} && ${READ}.whole`);
-			assert.deepEqual(await page.browser.evaluate(READ), { text: SIGN_OUT_REFUSED, whole: true, bar: true });
-			// Closed and reopened, the menu still says why.
-			await page.browser.click("[data-account-menu]");
-			await page.browser.wait(`document.querySelector(":is([data-account-popup], [data-account-sheet])") === null`);
-			await page.browser.click("[data-account-menu]");
-			// The menu places itself again around its new line: within the window, the line whole.
+			// Within the window, the line whole (it wraps in the side navigation).
 			await page.browser.wait(`${READ}?.text === ${JSON.stringify(SIGN_OUT_REFUSED)} && ${READ}.whole`);
 			assert.deepEqual(await page.browser.evaluate(READ), { text: SIGN_OUT_REFUSED, whole: true, bar: true });
 			await restoreSignOut(page);
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
+			await page.browser.click(SIGN_OUT);
 			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
 			// The page logs the failed plugin's build.
 			page.browser.errors.splice(0);

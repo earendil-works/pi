@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { chromePage, pathTo } from "./chrome-page.ts";
-import { drawn, go, MAIN, PLUGINS, tall } from "./tall-page.ts";
+import { drawn, go, MAIN, PLUGINS, SETTINGS_DRAWN, settingsOf, tall } from "./tall-page.ts";
 
 describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 	// Opus, review round 22: holding the focus, the main area took a press in a view's own pane, whose keys then
@@ -23,8 +23,8 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await page.open("/me");
-				await browser.wait(`document.querySelector("[data-me]") !== null`);
+				await page.open(settingsOf([pi, A]));
+				await browser.wait(SETTINGS_DRAWN);
 				await browser.evaluate(`void (document.documentElement.dataset.tallWithPane = "")`);
 				await go(page, tall([pi, A]));
 				await browser.wait(`document.querySelector("[data-tall-pane]") !== null`);
@@ -94,7 +94,7 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A, C }) => {
 				const { browser } = page;
-				const menu = `document.querySelector("[data-top-bar] [data-account-menu]")`;
+				const menu = `document.querySelector("[data-top-bar] [data-account]")`;
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				await browser.evaluate(`${menu}.focus()`);

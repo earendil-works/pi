@@ -2,8 +2,9 @@
 // `pi.commands.log-keys`, the key log), handled by the menu's page hold at the page level; the key changes in effect
 // merged into the base's `KeyRules` (`key-rules.ts`); the command menu as the base's `CommandMenu` (where a handler's
 // `{ page }` answer goes) and the key log as its `KeyLog`; the menu's parts and its button for other plugins
-// (`CommandGroup`, `CommandItem`, `CommandMenuButton`, which the chrome places); the keys editor, a row on /me and its
-// sheet over any page (`keys-preference.tsx`, `keys-editor-hold.tsx`); and its texts.
+// (`CommandGroup`, `CommandItem`, `CommandMenuButton`, which the chrome places); the keys editor, a row in the person's
+// settings (their Preferences, under Keyboard) and its sheet over any page (`keys-preference.tsx`,
+// `keys-editor-hold.tsx`); and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, command, componentOf, pageHold, pluginTitle, SearchIcon } from "@earendil-works/p4/v1/web";
@@ -45,6 +46,11 @@ export default defineFacet((host, self) => {
 		}),
 	]);
 	pageHold(self, KeysEditorHold);
-	preferenceView(self, { preference: Keys, title: messages.message("editorTitle"), component: KeysPreference });
+	preferenceView(self, {
+		preference: Keys,
+		title: messages.message("editorTitle"),
+		group: messages.message("keysGroup"),
+		component: KeysPreference,
+	});
 	self.contribute(Translations, messages.translations);
 });

@@ -52,7 +52,7 @@ const CONTROL = `["aria-label", "aria-expanded", "aria-pressed"].map(name => doc
 
 /** A page expression: the focused element's test hook among the collapsed rail's controls, else its tag. */
 const FOCUSED =
-	"(() => { const e = document.activeElement; for (const a of ['data-switcher-pi', 'data-switcher', 'data-coding-rail-collapse', 'data-account-menu', 'data-coding-pi-settings']) if (e?.hasAttribute(a)) return a; return e?.tagName ?? null; })()";
+	"(() => { const e = document.activeElement; for (const a of ['data-switcher-pi', 'data-switcher', 'data-coding-rail-collapse', 'data-account', 'data-coding-pi-settings']) if (e?.hasAttribute(a)) return a; return e?.tagName ?? null; })()";
 
 /** A page expression: whether a tooltip naming a compact control shows `name`. */
 const tip = (name: string) =>
@@ -283,26 +283,30 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await openSession(w);
-			await browser.wait(shown(`${SIDEBAR} [data-account-menu]`));
+			await browser.wait(shown(`${SIDEBAR} [data-account]`));
 			// The bar's π, switcher and control where the expanded sidebar has them; the rail's names as it shows them.
 			const head = ["[data-switcher-pi]", "[data-switcher]", "[data-coding-rail-collapse]"];
 			const boxes = async () => Promise.all(head.map((selector) => browser.box(`${BAR} ${selector}`)));
 			const before = await boxes();
 			const app = await browser.text(`${BAR} [data-switcher]`);
 			const person = await browser.evaluate<string>(
-				`document.querySelector("${SIDEBAR} [data-account-menu] [data-person-initial]").nextElementSibling.textContent`,
+				`document.querySelector("${SIDEBAR} [data-account] [data-person-initial]").nextElementSibling.textContent`,
 			);
 			const gear = await browser.evaluate<string>(
 				`document.querySelector("${SIDEBAR} [data-coding-pi-settings]").getAttribute("aria-label")`,
 			);
 			await collapse(browser);
 			assert.deepEqual(await boxes(), before, "the title bar's π, switcher and control stay as they were");
+			// Review round 2 (the rail foot): the compact account a 32 px target, its initial an icon's 20 px, as the gear.
+			const target = await browser.box(`${SIDEBAR} [data-account]`);
+			const initial = await browser.box(`${SIDEBAR} [data-account] [data-person-initial]`);
+			assert.deepEqual([target.width, target.height, initial.width, initial.height], [32, 32, 20, 20]);
 			assert.equal(await browser.text(`${BAR} [data-switcher]`), app, "the switcher names the app");
 			assert.deepEqual(
 				await browser.evaluate(
-					`["[data-account-menu]", "[data-coding-pi-settings]"].map((s) => document.querySelector(${JSON.stringify(SIDEBAR)} + " " + s)?.getAttribute("aria-label") ?? null)`,
+					`["[data-account]", "[data-coding-pi-settings]"].map((s) => document.querySelector(${JSON.stringify(SIDEBAR)} + " " + s)?.getAttribute("aria-label") ?? null)`,
 				),
-				[person, gear],
+				[`${person}, your settings`, gear],
 			);
 			assert.equal(
 				await browser.evaluate(none(`${SIDEBAR} [data-coding-things-switch]`)),
@@ -310,12 +314,12 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 				"no things switch in the collapsed rail: no list to fill",
 			);
 			// By the keyboard, from the account to the gear and back, each showing its name in a tooltip.
-			await browser.evaluate(`document.querySelector("${SIDEBAR} [data-account-menu]").focus()`);
+			await browser.evaluate(`document.querySelector("${SIDEBAR} [data-account]").focus()`);
 			await tab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
 			await browser.wait(tip(gear));
 			await backTab(browser);
-			assert.equal(await browser.evaluate(FOCUSED), "data-account-menu");
+			assert.equal(await browser.evaluate(FOCUSED), "data-account");
 			await browser.wait(tip(person));
 			// The switcher still switches apps while collapsed.
 			await browser.click(`${BAR} [data-switcher]`);

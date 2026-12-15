@@ -7,9 +7,15 @@
 //
 // No two entries in a row show one address, so every Back moves the page: a navigation to where the page is renews the
 // current entry in place (a new key), and a replace giving the entry the address of the one below traverses back to it.
-// A stack's push tells its asker how it went in the operation that made it, never inferred from a later event. Page
-// code never cancels or intercepts a navigation, so the owner's traversals commit unless the person overtakes them; a
-// write the browser refuses (rate limit, state size) is reported, nothing more.
+// A way back (`backTo`, the modal route's close) leaves the sheets first, then traverses to the entry below where it is
+// at the address asked, so Forward comes back; else it replaces. A replace and a way back are decided from the entry
+// the move is made on (`Replacement`), so one asked while a traversal is on its way reads the entry it lands on. The
+// owner traverses only to an entry of this document (`sameDocument`): a traversal never loads the page anew, so after a
+// reload, whose entries below are another document's, both replace in place. The accepted limit: two entries in a row
+// may then show one address (the one from before the reload, the one replaced), one Back moving to the same page. A
+// stack's push tells its asker how it went in the operation that made it, never inferred from a later event. Page code
+// never cancels or intercepts a navigation, so the owner's traversals commit unless the person overtakes them; a write
+// the browser refuses (rate limit, state size) is reported, nothing more.
 //
 // `pushState` and `replaceState` fire the Navigation API's events synchronously, so callbacks are collected and called
 // once the outermost operation has written all its state, also when it threw: a callback starts from a coherent state.
@@ -21,7 +27,7 @@ import { BACKGROUND_CONTEXT, reportError } from "../index.ts";
 /** What the owner uses of the page's Navigation API. */
 export type HistoryNavigation = {
 	readonly currentEntry: { readonly key: string; readonly index: number; readonly url: string | null } | null;
-	entries(): readonly { readonly key: string; readonly url: string | null }[];
+	entries(): readonly { readonly key: string; readonly url: string | null; readonly sameDocument: boolean }[];
 	/**
 	 * How the document was loaded: the entry it was loaded from (`null` from another site; a reload's is the entry
 	 * itself). Absent before Chrome 123, where a page loaded on a stack's entry goes to its base as after a reload.
@@ -57,8 +63,14 @@ export type HistoryWindow = {
 /** An entry's state as a move writes it, from the current entry's state (any page code's: a trust boundary). */
 export type EntryState = (current: unknown) => object;
 
-/** A replace's state from the current entry's, or `undefined` when that entry needs no write. */
-export type ReplaceState = (current: unknown) => object | undefined;
+/**
+ * Where a replace or a way back goes and what it writes, decided when the move is made from the current entry's address
+ * (its path and query) and state (any page code's: a trust boundary); `undefined` when that entry needs no write.
+ */
+export type Replacement = (
+	here: string,
+	current: unknown,
+) => { readonly url: string; readonly state: object } | undefined;
 
 /** What a stack's push tells its asker: made, or not made (dropped while it waited, or refused). */
 export type Told = { readonly made: () => void; readonly notMade: () => void };
@@ -71,10 +83,14 @@ export type Told = { readonly made: () => void; readonly notMade: () => void };
  */
 export type NavigationStep = "push" | "replace" | "renew" | "stay";
 
-/** A move of the history; a stack's push carries what its asker is told. */
+/**
+ * A move of the history; a stack's push carries what its asker is told; a way back goes to the entry below where it
+ * is at its address, else replaces.
+ */
 type Move =
 	| { readonly kind: "push"; readonly url: string | undefined; readonly state: EntryState; readonly told?: Told }
-	| { readonly kind: "replace"; readonly url: string | undefined; readonly state: ReplaceState }
+	| { readonly kind: "replace"; readonly to: Replacement }
+	| { readonly kind: "back"; readonly to: Replacement }
 	| { readonly kind: "traverse"; readonly key: string };
 
 /** The `info` the owner's own traversals carry: a `navigate` event without it is someone else's (the person's). */
@@ -139,7 +155,7 @@ export class PageHistory {
 			const here = !this.#traversing && this.#isHere(url);
 			const step = this.#leave?.(here) ?? (here ? "renew" : "push");
 			if (step === "stay") return;
-			this.#ask({ kind: step === "renew" ? "replace" : step, url, state });
+			this.#ask(step === "push" ? { kind: "push", url, state } : { kind: "replace", to: renewal(url, state) });
 		});
 	}
 
@@ -165,11 +181,25 @@ export class PageHistory {
 	}
 
 	/**
-	 * The current entry's address and state in place (while a traversal is on its way: on the entry it lands on); a
-	 * state of `undefined` from `state`, read when the move is made, writes nothing.
+	 * The current entry's address and state in place, as `to` decides them when the move is made (while a traversal is on
+	 * its way: on the entry it lands on); `undefined` from it writes nothing.
 	 */
-	replace(url: string | undefined, state: ReplaceState): void {
-		this.operation(() => this.#ask({ kind: "replace", url, state }));
+	replace(to: Replacement): void {
+		this.operation(() => this.#ask({ kind: "replace", to }));
+	}
+
+	/**
+	 * Goes where `to` decides from the current entry, as Back would: the sheets leave first (an open stack closes, back
+	 * to the entry under it, as for a navigation to where the page is), then a traversal to the entry below where that
+	 * entry is at `to`'s address and of this document (so Forward comes back), else that address in place (`replace`).
+	 * Decided when the move is made (while a traversal is on its way: on the entry it lands on). Never off the site, and
+	 * never a load: the page sees only its own entries and traverses only to its own document's.
+	 */
+	backTo(to: Replacement): void {
+		this.operation(() => {
+			this.#leave?.(true);
+			this.#ask({ kind: "back", to });
+		});
 	}
 
 	/** A traversal to the entry `key` (a stack's close: the entry below it). */
@@ -192,6 +222,7 @@ export class PageHistory {
 			this.#make(move);
 			return;
 		}
+		// Anything but a replace waits in the order asked: a way back may traverse, so it is a step of its own.
 		if (move.kind !== "replace") {
 			this.#waiting.push(move);
 			return;
@@ -206,26 +237,30 @@ export class PageHistory {
 	#make(move: Move): void {
 		const { history, navigation } = this.#window;
 		switch (move.kind) {
-			case "push":
+			case "back": {
+				const to = move.to(this.#here(), history.state);
+				if (to === undefined) return;
+				const below = this.#entryBelow();
+				if (below !== undefined && sameAddress(new URL(to.url, below.url), below.url))
+					this.#make({ kind: "traverse", key: below.key });
+				else this.#replace(to.url, to.state);
+				return;
+			}
 			case "replace": {
-				// A replace that repeats the entry below it is made, then the page goes back to that entry: no two entries
-				// in a row show one screen, so one Back always moves (a view closed, a page gone up to where it was). Made
-				// first, so the page is at the new address at once, as with any replace, while the traversal is on its way.
-				const below = move.kind === "replace" ? this.#below(move.url) : undefined;
+				const to = move.to(this.#here(), history.state);
+				if (to !== undefined) this.#replace(to.url, to.state);
+				return;
+			}
+			case "push": {
 				const state = move.state(history.state);
-				if (state === undefined) return;
 				try {
-					if (move.kind === "push") history.pushState(state, "", move.url);
-					else history.replaceState(state, "", move.url);
+					history.pushState(state, "", move.url);
 				} catch (error) {
-					// Refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): reported, its asker
-					// told it was not made, nothing more; the moves after it are still made.
-					if (move.kind === "push" && move.told !== undefined) this.later(move.told.notMade);
-					reportError("p4 web: the browser refused a history write", error, BACKGROUND_CONTEXT);
+					if (move.told !== undefined) this.later(move.told.notMade);
+					refused(error);
 					return;
 				}
-				if (move.kind === "push" && move.told !== undefined) this.later(move.told.made);
-				if (below !== undefined) this.#make({ kind: "traverse", key: below });
+				if (move.told !== undefined) this.later(move.told.made);
 				return;
 			}
 			case "traverse": {
@@ -248,20 +283,53 @@ export class PageHistory {
 	}
 
 	/**
+	 * Writes `url` and `state` in place of the current entry. A replace that repeats the entry below it is made, then the
+	 * page goes back to that entry: no two entries in a row show one screen, so one Back always moves (a view closed, a
+	 * page gone up to where it was). Made first, so the page is at the new address at once, as with any replace, while
+	 * the traversal is on its way.
+	 */
+	#replace(url: string, state: object): void {
+		const below = this.#below(url);
+		try {
+			this.#window.history.replaceState(state, "", url);
+		} catch (error) {
+			refused(error);
+			return;
+		}
+		if (below !== undefined) this.#make({ kind: "traverse", key: below });
+	}
+
+	/**
 	 * The key of the entry below the current one where a replace to `url` would give the current entry that entry's
 	 * address (and a new one: a replace keeping the address, as on a stack of sheets' entry, which shares its base's
 	 * address, is never one); else `undefined`.
 	 */
-	#below(url: string | undefined): string | undefined {
+	#below(url: string): string | undefined {
+		const below = this.#entryBelow();
+		if (below === undefined) return undefined;
+		const to = new URL(url, below.url);
+		return !sameAddress(to, new URL(this.#here(), below.url)) && sameAddress(to, below.url) ? below.key : undefined;
+	}
+
+	/**
+	 * The entry below the current one, where the owner may traverse to it: its key and its address (none: the first the
+	 * page sees, one of no address, or one of another document, which a traversal would load anew: a reload's).
+	 */
+	#entryBelow(): { readonly key: string; readonly url: URL } | undefined {
 		const { navigation } = this.#window;
 		const current = navigation.currentEntry;
-		if (url === undefined || current === null || current.url === null) return undefined;
+		if (current === null || current.url === null) return undefined;
 		const below = navigation.entries()[current.index - 1];
-		if (below === undefined || below.url === null) return undefined;
-		const here = new URL(current.url, "http://page");
-		const to = new URL(url, here);
-		const back = new URL(below.url, here);
-		return !sameAddress(to, here) && sameAddress(to, back) ? below.key : undefined;
+		if (below === undefined || below.url === null || !below.sameDocument) return undefined;
+		return { key: below.key, url: new URL(below.url, new URL(current.url, "http://page")) };
+	}
+
+	/** The current entry's address: its path and query (none before the page has an entry: `""`). */
+	#here(): string {
+		const url = this.#window.navigation.currentEntry?.url;
+		if (url === null || url === undefined) return "";
+		const here = new URL(url, "http://page");
+		return here.pathname + here.search;
 	}
 
 	/**
@@ -275,8 +343,9 @@ export class PageHistory {
 		while (!this.#traversing && this.#waiting.length > 0) {
 			const move = this.#waiting.shift()!;
 			if (move.kind === "push" && move.told !== undefined) stacked = true;
-			const renews = move.kind === "push" && move.url !== undefined && !stacked && this.#isHere(move.url);
-			this.#make(renews ? { kind: "replace", url: move.url, state: move.state } : move);
+			if (move.kind === "push" && move.url !== undefined && !stacked && this.#isHere(move.url))
+				this.#make({ kind: "replace", to: renewal(move.url, move.state) });
+			else this.#make(move);
 		}
 	}
 
@@ -298,6 +367,19 @@ export function historyOf(window: HistoryWindow): PageHistory {
 		owners.set(window, owner);
 	}
 	return owner;
+}
+
+/** A navigation made in place of the current entry: `url`, its state made by `state` from the entry's. */
+function renewal(url: string, state: EntryState): Replacement {
+	return (_here, current) => ({ url, state: state(current) });
+}
+
+/**
+ * A write the browser refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): reported, nothing
+ * more; the moves after it are still made.
+ */
+function refused(error: unknown): void {
+	reportError("p4 web: the browser refused a history write", error, BACKGROUND_CONTEXT);
 }
 
 /** Whether `a` and `b` are one address of the page: the same origin, path and query (a fragment aside). */

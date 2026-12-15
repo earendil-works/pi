@@ -1,5 +1,5 @@
 // A page-level caller of the page's view host (test code, `plugins/chrome/test/`): a page hold, so it lives outside
-// every view and on the chrome's own pages too (`/me`, an unknown address), that opens the workspace a test names
+// every view and on the chrome's own pages too (an unknown address), that opens the workspace a test names
 // through `useLinks().open`, the page's host with no provider above. A test dispatches
 // `page-opener.open` on `window` with the workspace's id as `detail`; `data-page-opener` on the document marks it
 // ready.

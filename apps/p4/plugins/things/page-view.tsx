@@ -32,7 +32,6 @@ export function PageViewPart({ page, current }: { readonly page: PageShown; read
 function Drawn({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	switch (page.kind) {
 		case "loading":
-		case "me":
 		case "unknown":
 		case "nothing":
 			return null;

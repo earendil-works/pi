@@ -170,7 +170,10 @@ export function RowSheetView({ Icon, title, line, onClose, children, note, onRen
 										onChange={(event) => setEditing(event.currentTarget.value)}
 										onKeyDown={(event: KeyboardEvent) => {
 											if (event.key === "Enter") save();
-											if (event.key === "Escape") ended();
+											if (event.key !== "Escape") return;
+											// The field takes Escape (see `TitleInPlace`): it ends the edit, never also a dialog under it.
+											event.stopPropagation();
+											ended();
 										}}
 										value={editing}
 									/>

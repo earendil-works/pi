@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { at, chromePage } from "./chrome-page.ts";
-import { backTo, drawn, LOOKS, MAIN, PLUGINS, rowsAtMount } from "./tall-page.ts";
+import { backTo, drawn, LOOKS, MAIN, PLUGINS, rowsAtMount, settingsOf } from "./tall-page.ts";
 
 describe("a restore of the main area's position giving way", { skip: BROWSER_SKIP }, () => {
 	// Astra, review round 4: the page left in the task of a view's scroll kept the position the restore waited for.
@@ -17,8 +17,14 @@ describe("a restore of the main area's position giving way", { skip: BROWSER_SKI
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await backTo(page, [pi, A], 2000, 30, `await observed(); main.scrollTop = 65; goTo("/me");`);
-				await at(page, "/me");
+				await backTo(
+					page,
+					[pi, A],
+					2000,
+					30,
+					`await observed(); main.scrollTop = 65; goTo(${JSON.stringify(settingsOf([pi, A]))});`,
+				);
+				await at(page, settingsOf([pi, A]));
 				await rowsAtMount(browser, undefined);
 				await browser.back();
 				await drawn(browser, A);

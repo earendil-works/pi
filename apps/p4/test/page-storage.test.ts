@@ -294,7 +294,9 @@ async function signIns(page: OpenedPage): Promise<readonly SignInId[]> {
 	);
 }
 
-/** Revokes Anna's sign-in `signIn` as server code does (`/me` on another device alike): its links close. */
+/**
+ * Revokes Anna's sign-in `signIn` as server code does (her own modal route on another device alike): its links close.
+ */
 function revoke(page: OpenedPage, signIn: SignInId): Promise<boolean> {
 	return page.server.host.root(
 		async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ids.person("anna"), signIn }, ctx),

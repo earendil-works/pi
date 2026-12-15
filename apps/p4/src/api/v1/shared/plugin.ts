@@ -191,6 +191,8 @@ export type Plugin<P extends string> = {
 	view<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/** An app's id (target §21). */
 	app<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
+	/** A modal route's id (target §21, "Modal routes"): what the address's `?modal=` names first. */
+	modalRoute<const S extends string>(short: S): Brand<`${P}.${S}`, "modal-route">;
 	/**
 	 * A kind's name (a `KindName`) where no token names it: the name the things layer keeps the `Workspace` contract's
 	 * own rows under (`pi.things.workspace`).
@@ -259,9 +261,10 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 			return { ...declaration, name: key };
 		},
 		selection: (short, definition) => defineSelection(id(short), definition),
-		// A view's and an app's ids are made here.
+		// A view's, an app's and a modal route's ids are made here.
 		view: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,
 		app: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,
+		modalRoute: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "modal-route">,
 		// A kind's name is made here too, as `thing` and `workspace` make theirs.
 		kindName: (short) => id(short) as Brand<`${P}.${typeof short}`, "kind">,
 		role: (short, { label }) => pluginRole(id(short), label),

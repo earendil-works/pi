@@ -1,7 +1,7 @@
-// The top bar (`top-bar.tsx`) and the account menu (`account-menu.tsx`) on page stand-ins (`chrome-stand-ins.tsx`; the
-// browser's `top-bar.test.ts` and `account-menu.test.ts`, ERNDL-1768): at home π first, the switcher on home's app,
-// nothing naming where the page is, the account's name and the connection's word; the account menu names the person
-// and opens their own page.
+// The top bar (`top-bar.tsx`) and the account (`account.tsx`) on page stand-ins (`chrome-stand-ins.tsx`; the
+// browser's `top-bar.test.ts` and `account.test.ts`, ERNDL-1768): at home π first, the switcher on home's app,
+// nothing naming where the page is, the account's name and the connection's word; the account is a link named by the
+// person and what it opens, their own modal route over the page shown.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -34,22 +34,25 @@ describe("the top bar on stand-ins", () => {
 			"π comes first",
 		);
 		assert.ok(document.querySelector("[data-target-title]") === null, "nothing naming where the page is");
-		await waitFor(() => assert.equal(text("[data-account-menu]"), "Anna", "the account's name"));
+		await waitFor(() => assert.equal(text("[data-account]"), "Anna", "the account's name"));
 		await waitFor(() => assert.equal(text("[data-connection]"), "Connected", "the connection's word"));
 	});
 });
 
-describe("the account menu on stand-ins", () => {
-	it("names the person and opens their own page", async () => {
-		page = await chromeStandIns({ address: "/" }, context);
-		await waitFor(() => assert.ok(document.querySelector("[data-account-menu]") !== null, "the account"));
-		await page.user.click(document.querySelector<HTMLElement>("[data-account-menu]")!);
+describe("the account on stand-ins", () => {
+	it("names the person and opens their own modal route", async () => {
+		page = await chromeStandIns({ address: "/?app=p4-test-app.global" }, context);
+		const account = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-account]");
+			assert.ok(found !== null, "the account");
+			return found;
+		});
+		assert.equal(account.tagName, "A", "a link");
+		assert.equal(account.getAttribute("aria-label"), "Anna, your settings", "named");
+		await page.user.click(account);
 		await waitFor(() =>
-			assert.ok(text(":is([data-account-popup], [data-account-sheet])")?.includes("Signed in as Anna"), "named"),
+			assert.equal(page!.history.url, "/?app=p4-test-app.global&modal=pi.chrome.me", "their own page, over home"),
 		);
-		await page.user.click(
-			document.querySelector<HTMLElement>(":is([data-account-popup], [data-account-sheet]) [data-account-me]")!,
-		);
-		await waitFor(() => assert.equal(page!.history.url, "/me", "their own page"));
+		await waitFor(() => assert.ok(document.querySelector("[data-me]") !== null, "drawn"));
 	});
 });
