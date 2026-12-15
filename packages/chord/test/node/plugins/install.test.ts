@@ -1,15 +1,22 @@
 // Tests of installing (slice 7c §5, slice 12 §2, §5; decision "A plugin is a folder of a repository"): the npm
 // arguments, run at the package's install top (once for the plugins sharing it), the command overridable; a failure
 // and an abort reject; git dependencies with a ref, a plugin inside a repository of several reached by path;
-// repositories installed from git and npm (chord.plugins, scope folders, the refusals, claims and cleanup). Git
-// repositories and tarballs are local: no network.
+// repositories installed from git and npm (chord.plugins, scope folders, the refusals, claims and cleanup); the fetch
+// alone (`fetchPlugin`: nothing read, run or installed; an npm package's unpacked size bounded before extraction; an
+// abort kills the command's whole process group). Git repositories and tarballs are local: no network.
 
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, symlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../../src/context/index.ts";
-import { buildFacet, discoverPlugins, installDependencies, installPlugin } from "../../../src/node/plugins/index.ts";
+import {
+	buildFacet,
+	discoverPlugins,
+	fetchPlugin,
+	installDependencies,
+	installPlugin,
+} from "../../../src/node/plugins/index.ts";
 import { rejection } from "../../support.ts";
 import { gitRepository, KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
@@ -439,4 +446,104 @@ describe("installPlugin (slice 12 §5)", () => {
 		});
 		expect(await readdir(root)).toEqual([]);
 	});
+});
+
+/** A fake npm whose `pack` prints one tarball `name` unpacking to `size` bytes (and packs nothing). */
+async function packingNpm(dir: string, size: number): Promise<readonly string[]> {
+	const script = join(dir, "pack-npm.mjs");
+	await writeFiles(dir, {
+		"pack-npm.mjs": [
+			'import { writeFileSync } from "node:fs";',
+			`writeFileSync(${JSON.stringify(join(dir, "args.json"))}, JSON.stringify(process.argv.slice(2)));`,
+			`console.log(JSON.stringify([{ filename: "bob-clock-1.2.0.tgz", unpackedSize: ${size} }]));`,
+		].join("\n"),
+	});
+	return [process.execPath, script];
+}
+
+describe("fetchPlugin", () => {
+	it("writes a git repository at a ref into the folder and nothing else: no discovery, no dependencies", async () => {
+		const repository = await gitRepository(
+			"empty",
+			{ "package.json": JSON.stringify({ dependencies: { "left-pad": "1.0.0" } }), "readme.md": "" },
+			"v1",
+		);
+		const parent = await tempRoot();
+		const dir = join(parent, "package");
+		await fetchPlugin({ kind: "git", git: repository.url, ref: "v1" }, dir, context);
+		expect((await readdir(dir)).sort()).toEqual([".git", "package.json", "readme.md"]);
+		expect(await readdir(parent)).toEqual(["package"]);
+	});
+
+	it("packs an npm package without its scripts, refuses one over the bound before extracting it", async () => {
+		const tools = await tempRoot();
+		const parent = await tempRoot();
+		const dir = join(parent, "package");
+		const npmCommand = await packingNpm(tools, 300);
+		const fetching = fetchPlugin({ kind: "npm", npm: "@bob/clock", version: "1.2.0" }, dir, context, {
+			npmCommand,
+			maxUnpackedBytes: 299,
+		});
+		expect(await rejection(fetching)).toMatchObject({
+			message: expect.stringMatching(/pack @bob\/clock@1\.2\.0: unpacks to 300 bytes, more than 299$/),
+		});
+		expect(JSON.parse(await readFile(join(tools, "args.json"), "utf8"))).toContain("--ignore-scripts");
+		expect(await readdir(parent)).toEqual([]);
+	});
+
+	it("extracts an npm package within the bound", async () => {
+		const source = await tempRoot();
+		await writeFiles(source, {
+			"package.json": JSON.stringify({ name: "@bob/clock", version: "1.2.0" }),
+			"worker.ts": "export default { setup: () => {} };",
+		});
+		const packed = execFileSync("npm", ["pack", "--silent", "--pack-destination", source], {
+			cwd: source,
+			encoding: "utf8",
+		}).trim();
+		const parent = await tempRoot();
+		const dir = join(parent, "package");
+		await fetchPlugin({ kind: "npm", npm: "@bob/clock", version: `file:${join(source, packed)}` }, dir, context, {
+			maxUnpackedBytes: 1024 * 1024,
+		});
+		expect((await readdir(dir)).sort()).toEqual(["package.json", "worker.ts"]);
+		expect(await readdir(parent)).toEqual(["package"]);
+	});
+
+	it("refuses a source option before running anything", async () => {
+		const parent = await tempRoot();
+		expect(
+			await rejection(fetchPlugin({ kind: "git", git: "--upload-pack=x", ref: "v1" }, join(parent, "p"), context)),
+		).toMatchObject({ message: 'fetchPlugin: repository "--upload-pack=x" is refused' });
+		expect(await readdir(parent)).toEqual([]);
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"an abort kills the command's whole process group and awaits it before removing the folder",
+		async () => {
+			const tools = await tempRoot();
+			const pidFile = join(tools, "grandchild.pid");
+			// npm that starts a long child of its own (as npm runs git or tar), which writes its pid.
+			const grandchild = `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60_000);`;
+			const script = join(tools, "slow-npm.mjs");
+			await writeFiles(tools, {
+				"slow-npm.mjs": [
+					'import { spawn } from "node:child_process";',
+					`spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "inherit" });`,
+					"setTimeout(() => {}, 60_000);",
+				].join("\n"),
+			});
+			const parent = await tempRoot();
+			const { context: aborted, cancel } = withCancel(context);
+			const fetching = fetchPlugin({ kind: "npm", npm: "clock", version: "1.0.0" }, join(parent, "p"), aborted, {
+				npmCommand: [process.execPath, script],
+			});
+			const pid = Number(await vi.waitFor(() => readFile(pidFile, "utf8"), { timeout: 10_000 }));
+			cancel(new Error("stop"));
+			expect(await rejection(fetching)).toMatchObject({ name: "AbortError" });
+			// The grandchild held the command's output: the fetch settled only once it was gone (reaped soon after).
+			await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(/ESRCH/), { timeout: 10_000 });
+			expect(await readdir(parent)).toEqual([]);
+		},
+	);
 });

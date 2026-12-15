@@ -4016,6 +4016,14 @@ Order: the server, then every running worker by the same rules, then the clients
   install top's when that is another file): every discovery compares it, so other bytes (a first `package.json` too) ask
   for an install without an event, and an install counts the bytes its own discovery read, a later edit asking again; an
   install rebuilds every facet whose build bundled a package from that top. esbuild is an optional peer dependency.
+  A new repository comes from git (a shallow fetch of a ref) or npm (the packed package, its scripts not run,
+  extracted): `installPlugin` stages it in a hidden folder of the root, checks it as discovery sees it, renames it into
+  place and installs its dependencies; `fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` is its fetch
+  alone, for an app that checks a repository before anything reads it (an inert preview): it writes the repository
+  into `dir` and nothing else (no discovery, no naming, no dependencies), refusing an npm package whose `unpackedSize`
+  exceeds the bound before extracting it. Every command of an install (git, npm, tar) runs in a process group of its
+  own, killed with whatever it started and awaited when the context aborts, its output bounded to its last 64 KiB in a
+  failure's message.
 - **The reload loop:** the marks say what an apply would change, computed by comparing disk with what runs (decision
   "One file watcher: changed is what differs from what runs"), never latched from file events: a read (Windows reports
   one as an event), a `touch`, a `chmod`, a checkout or a save of the same bytes mark nothing, and a change and its

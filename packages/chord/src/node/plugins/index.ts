@@ -18,6 +18,8 @@ export {
 export { type BuiltScript, type EvaluateOptions, evaluateFacet, type HostPackages, pluginFile } from "./evaluate.ts";
 export { FacetCache, type FacetCacheOptions } from "./facet-cache.ts";
 export {
+	type FetchOptions,
+	fetchPlugin,
 	type InstallOptions,
 	type InstallPluginOptions,
 	installDependencies,
