@@ -116,7 +116,7 @@ export const catalog = {
 		runningNow: "Läuft…",
 		copy: "Kopieren",
 		message: "Nachricht",
-		placeholder: "Nachricht an den Agenten…",
+		placeholder: "Nachricht an Pi…",
 		placeholderTo: (name: string) => `Nachricht an ${name}…`,
 		restoresSubagent: "Senden stellt diesen Subagenten wieder her",
 		send: "Senden",

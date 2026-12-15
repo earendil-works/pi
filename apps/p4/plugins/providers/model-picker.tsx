@@ -1,8 +1,8 @@
 // The model picker (target §18; its token `ModelPicker` in `/v1/web/providers`), the one wherever a model is chosen.
 // Built on Elanor's `SearchableDropdown` and `Dropdown` as they are. A provider is named by its own name (its row's
 // `name`: "Personal Radius" and "Radius" apart, though both are Radius). The search takes the focus as the model's list
-// opens, except on a touch screen, where it would raise the keyboard. A ghost trigger shows ▾ as a field's does, so it
-// reads as a control, not as text.
+// opens, except on a touch screen, where it would raise the keyboard. A ghost trigger has no ▾ (Max's Composer spec,
+// its footer's pickers): its fill under the pointer says it is a control.
 
 import {
 	Button,
@@ -263,7 +263,7 @@ function ModelTrigger({
 	return (
 		<SearchableDropdown.Trigger {...props} {...triggerLook(variant)} className={partClass("model", variant)}>
 			{children}
-			{variant === "rows" ? <ChevronRightIcon className={styles.rowChevron} /> : <SearchableDropdown.Icon />}
+			{markOf(variant, <SearchableDropdown.Icon />)}
 		</SearchableDropdown.Trigger>
 	);
 }
@@ -277,9 +277,24 @@ function LevelTrigger({
 	return (
 		<Dropdown.Trigger {...props} {...triggerLook(variant)} className={partClass("thinking", variant)}>
 			{children}
-			{variant === "rows" ? <ChevronRightIcon className={styles.rowChevron} /> : <Dropdown.Icon />}
+			{markOf(variant, <Dropdown.Icon />)}
 		</Dropdown.Trigger>
 	);
+}
+
+/**
+ * A trigger's mark after its text in `variant`'s look: a form's `icon` (its list's ▾), a settings row's ›, none in a
+ * toolbar (Max's Composer spec: the footer's pickers show no ▾).
+ */
+function markOf(variant: ModelPickerVariant, icon: ReactNode): ReactNode {
+	switch (variant) {
+		case "field":
+			return icon;
+		case "rows":
+			return <ChevronRightIcon className={styles.rowChevron} />;
+		case "ghost":
+			return null;
+	}
 }
 
 /** Whether a choice has a thinking level to show: its model reasons, or is not offered (nothing says it doesn't). */

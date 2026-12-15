@@ -1,8 +1,9 @@
 /*
  * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's), ported from p3's transcript
- * plugin: the hang (`--transcript-composer-hang`, contract.web.ts), the chips, the suggestions, a phone's More for the
- * composer's buttons. The notices above the field are Elanor's `Notice`. Where the composer stands is its place's: a
- * conversation's view places it in the transcript's dock (`dock.module.css`). Elanor's tokens only.
+ * plugin: the hang (`--transcript-composer-hang`, contract.web.ts), the field's scrollbar, the chips, the suggestions,
+ * a phone's More for the composer's buttons. The notices above the field are Elanor's `Notice`. Where the composer
+ * stands is its place's: a conversation's view places it in the transcript's dock (`dock.module.css`). Elanor's tokens
+ * only.
  */
 
 /*
@@ -25,6 +26,17 @@
 .notices {
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+/*
+ * The field's scrollbar thumb in the spec's colour, an Elanor gap: Elanor's thumb is `border-primary`. Forced colours
+ * keep Elanor's system colour. The thumb is Base UI's, the only child of the scrollbar Elanor marks with
+ * `data-visibility`.
+ */
+@media not (forced-colors: active) {
+	.panel [data-composer-field] [data-visibility] > [data-orientation] {
+		background: var(--semantic-color-background-fill-primary-neutral);
+	}
 }
 
 .controls {

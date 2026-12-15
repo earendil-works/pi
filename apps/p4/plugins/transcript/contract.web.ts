@@ -112,7 +112,7 @@ export type ComposerProps = {
 	 * decides from `where` and its scope whether it works there); an app's own composer picks.
 	 */
 	readonly slots?: readonly ComposerPart["slot"][] | undefined;
-	/** The empty field's words: by default "Message the agent…" (a subagent's composer names it). */
+	/** The empty field's words: by default "Message Pi…" (a subagent's composer names it). */
 	readonly placeholder?: string | undefined;
 	/**
 	 * Sends the message: its words and mentions in order (a long paste and a quoted answer as their text), and how it

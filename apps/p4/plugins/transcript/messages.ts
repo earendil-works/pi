@@ -131,7 +131,7 @@ export const messages = transcriptPlugin.messages({
 		detailLevel: (level: number): string =>
 			level === 1 ? "Answers only" : level === 2 ? "Standard" : level === 3 ? "With thinking" : "Every step",
 		message: "Message",
-		placeholder: "Message the agent…",
+		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
 		// Above an archived subagent's composer: a send brings it back.
 		restoresSubagent: "Sending restores this subagent",

@@ -293,7 +293,8 @@ press and a release once there.
   model. No model to answer (none offered here, or the chosen model not offered: `useModelNotice`) is said above the
   field; so is an archived subagent's "Sending restores this subagent" to a reader with Archive (whose send calls
   `archiveAgent` first; without Archive, no composer there). At the footer's end the conversation's
-  figures (`ConversationFigures`, `figures.tsx`), always there: how full the context is (Elanor's `Meter` and
+  figures (`ConversationFigures`, `figures.tsx`), always there, in tertiary text with tabular figures, 16px apart (8px
+  in a narrow composer): how full the context is (Elanor's `Meter`, 48px, 32px narrow, grey until it warns, and
   "9.3K/128K" against the chosen model's `contextWindow`; a narrow composer leaves "/128K" out), the newest request's
   cache hit rate ("CH 99%") and what the conversation cost in whole dollars ("$0", "<$1", "$12"); empty before the
   first answer ("0/128K", "CH –", "$0"), a skeleton while one loads (and while the view isn't current: a failed one,
