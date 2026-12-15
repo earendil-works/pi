@@ -106,12 +106,11 @@ export class Cleanup {
 	}
 
 	/**
-	 * Removes person `person` from the Pi (an owner's act, target §10): what names them goes (`#forget`: their role
-	 * rows, memberships, marks, the invite links they made), their sign-ins end after the commit. The rows they set for
-	 * others, what they made and whom they brought in stay.
+	 * Removes people from the Pi (an owner's act or the end of enrollment). `#forget` takes what names them with them;
+	 * their sign-ins end after the commit. The rows they set for others, what they made and whom they brought in stay.
 	 */
-	async removePerson(tx: Tx, changes: Changes, person: PersonId): Promise<null> {
-		await this.#forget(tx, changes, [person]);
+	async removePeople(tx: Tx, changes: Changes, persons: readonly PersonId[]): Promise<null> {
+		await this.#forget(tx, changes, persons);
 		return null;
 	}
 
@@ -209,6 +208,8 @@ export class Cleanup {
 	async #forget(tx: Tx, changes: Changes, persons: readonly PersonId[]): Promise<void> {
 		const t = this.#t;
 		const parties = persons.map((person) => partyKey({ kind: "person", person }));
+		// Roster snapshots must no longer resolve any subject to a person who has been removed.
+		tx.deleteWhere(t.enrollments, (r) => inArray(r.person, persons));
 		tx.deleteWhere(t.groupMembers, (r) => inArray(r.person, persons));
 		tx.deleteWhere(t.roles, (r) => inArray(r.partyKey, parties));
 		// Their marks (the key's prefix).

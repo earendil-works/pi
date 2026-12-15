@@ -18,6 +18,7 @@
 import type {
 	GroupId,
 	KindName,
+	ManagedByKey,
 	PartyKey,
 	PersonId,
 	Schema,
@@ -86,6 +87,8 @@ export type ListReads = {
 	readonly c: Caches;
 	readonly kinds: () => Kinds;
 	readonly pickerRead: () => void;
+	/** Whether a roster group can be offered for new access. */
+	readonly verifiedGroupSource: (key: ManagedByKey) => boolean;
 	/** Counts one seek of an archive list's read (`archived-lists.ts`). */
 	readonly archivedSeek: () => void;
 	readonly now: () => number;

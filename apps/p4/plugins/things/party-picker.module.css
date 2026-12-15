@@ -1,0 +1,5 @@
+/* Keep room in a sheet for the search and acting on the chosen party. */
+.results {
+	max-block-size: min(34dvh, 18rem);
+	overscroll-behavior: contain;
+}

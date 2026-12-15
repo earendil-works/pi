@@ -97,6 +97,19 @@ export const CleanupSource = union([THING_SOURCE, PROVIDER_SOURCE, PLUGIN_SOURCE
 /** What a cleanup takes back the rows of (see `CleanupSource`). */
 export type CleanupSource = Static<typeof CleanupSource>;
 
+/** Namespace of provider names belonging to a plugin's synced groups. */
+export const GROUP_ROSTER_PREFIX = "synced-groups/";
+
+/** The plugin behind a synced group's provider name, without the provider deployment or organization. */
+export function groupRosterPlugin(provider: string): PluginName | undefined {
+	if (!provider.startsWith(GROUP_ROSTER_PREFIX)) return undefined;
+	const end = provider.indexOf("/", GROUP_ROSTER_PREFIX.length);
+	// The roster source names its declaring plugin immediately after the prefix.
+	return end > GROUP_ROSTER_PREFIX.length
+		? (provider.slice(GROUP_ROSTER_PREFIX.length, end) as PluginName)
+		: undefined;
+}
+
 /**
  * What a workspace opens with ("Opens with", as a `Face` names it): a view of its own, an app (holding below: the
  * page draws the workspace and those below it with that app), or nothing (`null`: its kind's own).

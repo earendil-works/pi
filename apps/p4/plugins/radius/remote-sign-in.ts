@@ -8,21 +8,26 @@
 
 import { type P4Principal, SIGN_IN_STORAGE, type StoreSelf } from "@earendil-works/p4/v1";
 import { type HttpRequest, People } from "@earendil-works/p4/v1/server";
-import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
+import { SIGN_IN_PREFIX, type SignInProvider, SignInProviders, SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { messages } from "./messages.ts";
+import { RADIUS_SIGN_IN_PROVIDER as PROVIDER, radiusPlugin } from "./plugin.ts";
 import { type MarkedPrincipal, principalOf } from "./remote-mark.ts";
-
-/** The provider's name, and so its route's prefix: the sign-in path the Radius shell knows. */
-export const PROVIDER = "radius";
 
 /** The provider's page and post. */
 const PATH = `${SIGN_IN_PREFIX}${PROVIDER}/`;
+
+/** The title for new owner sign-ins. Their identity is separate from the roster and has no route of its own. */
+export const RemoteOwnerSignIn = {
+	name: radiusPlugin.id("remote-owner"),
+	title: messages.message("remoteSignIn"),
+	routes: {},
+} satisfies SignInProvider;
 
 /** Contributes the provider on `self`; `owner` answers the principal this Pi is registered for now, if any. */
 export function serveRemoteSignIn(self: StoreSelf<P4Principal>, owner: () => MarkedPrincipal | undefined): void {
 	self.contribute(SignInProviders, {
 		name: PROVIDER,
-		title: messages.message("remoteSignIn"),
+		title: RemoteOwnerSignIn.title,
 		routes: {
 			"GET /": async (request) =>
 				vouched(request, owner()) === undefined
@@ -31,20 +36,22 @@ export function serveRemoteSignIn(self: StoreSelf<P4Principal>, owner: () => Mar
 			"POST /": async (request, ctx) => {
 				const principal = vouched(request, owner());
 				if (principal === undefined) return { kind: "error", status: 403 };
-				// The Pi's owner as the things store has them now.
+				// The relay has already proved who this is. The machine's owner cannot be removed, so issue without
+				// associating the Radius subject with a Pi person for subsequent roster sign-ins.
 				const person = await (await ctx.get(People, {})).owner({}, ctx);
-				const flow = await ctx.get(SignInFlow, {});
-				const subject = principal.principal;
-				await flow.identify({ provider: PROVIDER, subject, person: person.person }, ctx);
-				const done = await flow.complete(
-					// "Radius" names where the sign-in came from on the person's list of sign-ins: a product's name.
-					{ provider: PROVIDER, subject, name: person.name, makes: "none", label: "Radius", kind: "browser" },
+				const { token } = await (await ctx.get(SignIns, {})).issue(
+					{
+						...person,
+						provider: RemoteOwnerSignIn.name,
+						subject: principal.principal,
+						label: "Radius",
+						kind: "browser",
+					},
 					ctx,
 				);
-				if (done.kind !== "signed-in") return { kind: "error", status: 403 };
 				return {
 					kind: "json",
-					value: { token: done.issued.token, open: "/" },
+					value: { token, open: "/" },
 					headers: { "Cache-Control": "no-store" },
 				};
 			},

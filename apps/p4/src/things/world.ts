@@ -41,6 +41,7 @@ import {
 	type FollowObserver,
 	type GroupId,
 	type KindName,
+	type ManagedByKey,
 	type OrderedValueObserver,
 	type PartyKey,
 	type PersonId,
@@ -258,6 +259,8 @@ export type WorldSources = {
 	readonly marks: () => ReadonlyMap<string, TableItem<Mark>>;
 	readonly summaries: SummaryReads;
 	readonly selections: () => ReadonlyMap<string, TableItem<Selection>>;
+	/** Whether a roster group manager's source is verified now. */
+	readonly verifiedGroupSource: (key: ManagedByKey) => boolean;
 	/**
 	 * Reads an archive list in a transaction of the store's, calling `started` as its turn on the line comes and
 	 * `depends` with what the read depended on besides, before the transaction ends (`archived-lists.ts`).
@@ -320,6 +323,7 @@ export class World {
 	readonly #makeCatalog: () => MakeCatalog;
 	#catalog: MakeCatalog | undefined;
 	readonly #selections: () => ReadonlyMap<string, TableItem<Selection>>;
+	readonly #verifiedGroupSource: (key: ManagedByKey) => boolean;
 	/** The store attempt's context: what the World's own work after commits runs under. */
 	readonly #context: Context;
 	readonly #memos = new Map<WorkspaceId, Memo>();
@@ -456,7 +460,17 @@ export class World {
 	/** The World over caches `c`, reading what `sources` give, its own work under `context` (the store attempt's). */
 	constructor(
 		c: Caches,
-		{ kinds, catalog, marks, summaries, selections, archived, clock, machineOwner }: WorldSources,
+		{
+			kinds,
+			catalog,
+			marks,
+			summaries,
+			selections,
+			verifiedGroupSource,
+			archived,
+			clock,
+			machineOwner,
+		}: WorldSources,
 		context: Context,
 	) {
 		this.c = c;
@@ -464,6 +478,7 @@ export class World {
 		this.#kinds = kinds;
 		this.#makeCatalog = catalog;
 		this.#selections = selections;
+		this.#verifiedGroupSource = verifiedGroupSource;
 		this.#context = context;
 		this.#pulses = new Pulses((workspace) => this.#pathOf(workspace), context);
 		this.#clock = clock;
@@ -554,6 +569,11 @@ export class World {
 		this.#rolePlacesRecataloged();
 		this.#pulses.kindsChanged();
 		this.views.redeclared();
+	}
+
+	/** A roster source changed: only the people pickers offer synced groups. */
+	groupSourcesChanged(): void {
+		for (const [list, purpose] of this.#pickers) if (purpose === "people") this.#askList(list);
 	}
 
 	/**
@@ -787,6 +807,7 @@ export class World {
 			c: this.c,
 			kinds: this.#kinds,
 			pickerRead: this.#pickerRead,
+			verifiedGroupSource: this.#verifiedGroupSource,
 			archivedSeek: this.#archivedSeek,
 			now: () => this.#clock.now(),
 			machineOwner: this.#machineOwner,

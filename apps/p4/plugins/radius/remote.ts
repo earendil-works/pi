@@ -31,6 +31,7 @@ import {
 import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
 import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
+import { SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RadiusServerId, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
@@ -43,7 +44,7 @@ import { problemOf, REMOTE_OFF_FIX, SIGNED_OUT_FIX } from "./problems.ts";
 import { NO_ORIGINS, type RemoteOrigins } from "./relay-origins.ts";
 import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
-import { serveRemoteSignIn } from "./remote-sign-in.ts";
+import { RemoteOwnerSignIn, serveRemoteSignIn } from "./remote-sign-in.ts";
 
 /** Remote access: whether it is `on`, how it stands (`status`), and `setOn` (answered once stored; the link follows). */
 export const RadiusRemote = radiusPlugin.local("remote", {
@@ -197,6 +198,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 	});
 	contribute(host, radiusPlugin.id("remote-holder"), (object) => {
 		object.get(RadiusRemote, {});
+		object.contribute(SignInProviders, RemoteOwnerSignIn);
 	});
 }
 

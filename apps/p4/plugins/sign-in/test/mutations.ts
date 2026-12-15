@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for a refused sign-in link in a browser still signed in.
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for sign-in links and verified roster reconciliation.
 // Run by hand (with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sign-in/test/mutations.ts [--rule=<rule>...]
 
@@ -8,6 +8,14 @@ const S = "plugins/sign-in";
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "a historical owner mapping cannot take over a roster enrollment",
+		file: "src/things/plugin-people.ts",
+		find: "member.person === undefined || member.person === machineOwner",
+		replace: "member.person === undefined",
+		tests: [`${S}/test/flow.test.ts`],
+		fails: "the historical owner mapping cannot take over an enrollment",
+	},
 	{
 		rule: "a link's page posts with the sign-in the browser keeps",
 		file: `${S}/link-page.ts`,

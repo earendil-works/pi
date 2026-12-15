@@ -96,6 +96,34 @@ import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
+/** A plugin's roster scope. Its subjects have identities in `provider`, independent of `scope`. */
+export const PluginRosterScope = obj({ plugin: PluginName, provider: str({ min: 1 }), scope: str({ min: 1 }) });
+
+/** A plugin's roster scope (see `PluginRosterScope`). */
+export type PluginRosterScope = Static<typeof PluginRosterScope>;
+
+/** A connected source may sync a roster. A verified source has finished syncing it and can be offered for new roles. */
+export type PluginGroupSource = { readonly kind: "connected" | "verified"; readonly source: PluginRosterScope };
+
+/** Connected roster scopes by their group-manager keys. `null` withdraws a contribution. */
+export const PluginGroupSources = thingsPlugin.registry<
+	PluginGroupSource | null,
+	ReadonlyMap<string, TableItem<PluginGroupSource>>
+>("plugin-group-sources", { version: 2 });
+
+/** A verified group snapshot. Memberships name the subjects enrolled in the same scope. */
+export const PluginGroupSnapshot = obj({
+	source: PluginRosterScope,
+	groups: arr(obj({ subject: str({ min: 1 }), name: str({ min: 1, max: 200 }), members: arr(str({ min: 1 })) })),
+});
+
+/** A verified roster from one scope of a plugin. Subjects are stable across that plugin's scopes. */
+export const PluginPeopleSnapshot = obj({
+	source: PluginRosterScope,
+	exclude: opt(str()),
+	members: arr(obj({ subject: str({ min: 1 }), name: str({ min: 1, max: 200 }), person: opt(PersonId) })),
+});
+
 /**
  * Why a redemption was refused, as the link's page words it: no such link, a wrong secret, used up or revoked
  * (`invalid`: a spent link leaves no row); `expired`; its workspace or thing removed or archived (`gone`); its maker no
@@ -317,7 +345,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
 	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
 	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
-	version: 17,
+	// 18: `syncPluginPeople` and `syncPluginGroups`.
+	version: 18,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -497,6 +526,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), PersonId),
 		/** Renames a person (`Person.renamePerson`, their own; target §10); refused for none. */
 		renamePerson: method(obj({ person: PersonId, name: str({ min: 1, max: 200 }) })),
+		syncPluginPeople: method(PluginPeopleSnapshot, arr(obj({ subject: str(), person: PersonId }))),
+		syncPluginGroups: method(PluginGroupSnapshot),
 		/**
 		 * Removes person `person` from the Pi (`Person.removePerson`, an owner's; target §10), in one commit: their role
 		 * rows, group memberships, marks and the invite links they made go with their row, and their sign-ins end after
@@ -805,7 +836,8 @@ export const HasWorkspaceOfKind = thingsPlugin.local("has-workspace-of-kind", {
  */
 export const People = thingsPlugin.local("people", {
 	// 2: `named`, `owner`, `createPerson`, `setProviderGroups`, `redeemInvite`, `spendInvite` (the sign-in plugin's).
-	version: 2,
+	// 3: `syncPluginPeople` and `syncPluginGroups`.
+	version: 3,
 	params: {},
 	members: {
 		persons: queries(PersonName, { ofIds: obj({ persons: arr(PersonId) }) }),
@@ -815,6 +847,10 @@ export const People = thingsPlugin.local("people", {
 		owner: method(obj({}), PersonName),
 		/** Makes a person named `name`, made by `madeBy` (a sign-in provider's first sign-in of them); answers their id. */
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), PersonId),
+		/** Reconciles one verified roster without granting access. Returns the local person of each enrolled subject. */
+		syncPluginPeople: method(PluginPeopleSnapshot, arr(obj({ subject: str(), person: PersonId }))),
+		/** Applies the verified group snapshot of a connected plugin. */
+		syncPluginGroups: method(PluginGroupSnapshot),
 		/** Sets the groups provider `provider` puts `person` in (by name; see `ThingsStore.setProviderGroups`). */
 		setProviderGroups: method(obj({ provider: str(), person: PersonId, groups: arr(str({ min: 1, max: 200 })) })),
 		/** Redeems invite link `link` for a signed-in `person` or a newcomer named `name` (see `ThingsStore.redeemInvite`). */

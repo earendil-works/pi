@@ -140,8 +140,8 @@ const LinkRows = thingsPlugin.local("link-rows", {
 
 /** The persons and groups a picker offers one caller in a workspace (`PickerList`), "people" or "inviteGroup". */
 const PickerRows = thingsPlugin.local("picker-rows", {
-	// 2: `PickerList` 2's rows.
-	version: 2,
+	// 3: `PickerList` 3's rows.
+	version: 3,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });

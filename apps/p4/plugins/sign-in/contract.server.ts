@@ -21,7 +21,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-import type { HttpRequest, HttpResponse } from "@earendil-works/p4/v1/server";
+import { type HttpRequest, type HttpResponse, PluginRosterScope } from "@earendil-works/p4/v1/server";
 import { PersonSignIns } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";
 
@@ -134,7 +134,8 @@ const Completed = union([
  * identity.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	version: 1,
+	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins.
+	version: 2,
 	params: {},
 	members: {
 		complete: method(
@@ -151,6 +152,14 @@ export const SignInFlow = signInPlugin.local("flow", {
 		),
 		identify: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }), person: SignedInPerson })),
 		revokeIdentity: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }) })),
+		/** Reconciles a verified roster in one scope of a plugin and associates the resulting people with their identities. */
+		syncPeople: method(
+			obj({
+				source: PluginRosterScope,
+				exclude: opt(str()),
+				members: arr(obj({ subject: str({ min: 1 }), name: str({ min: 1, max: 200 }) })),
+			}),
+		),
 	},
 });
 

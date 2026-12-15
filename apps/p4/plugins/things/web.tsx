@@ -1,15 +1,7 @@
 // The things plugin's web facet: the page's components behind `/v1/web`'s tokens (target §18, §21) and the views of
 // persons and groups (target §10).
 
-import {
-	defineFacet,
-	GroupView,
-	type PersonId,
-	PersonView,
-	type ThingId,
-	Translations,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { defineFacet, GroupView, PersonView, Translations } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -49,6 +41,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
+import type { ComponentProps } from "react";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ConfirmPopover as ConfirmPopoverView } from "./confirm-popover.tsx";
@@ -122,15 +115,7 @@ export default defineFacet((_host, self) => {
 	targetCommands(self);
 });
 
-/** `Share`: the Settings faces' Share rows, without their heading (the sheet that shows them is titled Share). */
-function ShareSheetRows({
-	workspace,
-	thing,
-	here,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly thing?: ThingId;
-	readonly here?: ReadonlySet<PersonId>;
-}) {
-	return <ShareRows headed={false} here={here} thing={thing} workspace={workspace} />;
+/** `Share`: the Settings faces' Share rows, without their heading. */
+function ShareSheetRows(props: ComponentProps<typeof Share>) {
+	return <ShareRows {...props} headed={false} />;
 }

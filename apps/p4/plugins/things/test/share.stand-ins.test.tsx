@@ -13,6 +13,7 @@ import {
 	invalid,
 	type Party,
 	type PiPersonRow,
+	partyKey,
 	type ShareRow,
 	sessionOf,
 } from "@earendil-works/p4/v1";
@@ -248,32 +249,38 @@ describe("Share on stand-ins (desktop)", () => {
 			answers,
 		} satisfies Omit<PageStandInsOptions, "address" | "facets" | "viewport">;
 		await opened("share", {}, options);
-		const add = async (among: "people" | "agents", key: string, rung: string) => {
+		const add = async (key: string, rung: string) => {
 			await press("[data-things-share-actions] [data-things-add-people]");
-			if (among === "agents") await pick("[data-things-add-among]", "agents");
-			await press(`[data-things-pick="${key}"]`);
-			// ✓ on the one picked, Add no longer held.
+			const choice = await present(`[data-things-pick="${key}"]`);
+			assert.equal(choice.getAttribute("aria-current"), null);
+			if (key === partyKey(crew)) assert.equal(choice.lastElementChild?.textContent, "Group");
+			if (key === partyKey(kim)) assert.ok(choice.textContent?.endsWith("Kim"));
+			await page!.user.click(choice);
+			assert.ok((await present("[data-things-add-recipient]")).textContent);
+			assert.ok(document.querySelector("[data-things-picker-query]") === null, "selection closes the picker");
 			await present("[data-things-add-go]:not([disabled])");
 			await pick("[data-things-add-role]", rung);
 			await present(`[data-things-add-role="${rung}"]`);
+			if (key === partyKey(crew))
+				assert.equal((await present("[data-things-add-go]")).textContent, "Add Crew as Admin");
 			await press("[data-things-add-go]");
 			await waitFor(() => assert.ok(document.querySelector("[data-things-add-people-sheet]") === null, "added"));
 		};
 		const key = (party: Party) => shareRow(party, "", "viewer", null).partyKey;
-		await add("people", key(kim), "viewer");
+		await add(key(kim), "viewer");
 		await reads(key(kim), "Viewer");
-		await add("people", key(crew), "admin");
+		await add(key(crew), "admin");
 		await reads(key(crew), "Admin");
-		await add("agents", key(agents), "participant");
+		await add(key(agents), "participant");
 		await reads(key(agents), "Participant");
 		await page!.close(context);
 		page = undefined;
 		// One thing: Leo made an Admin of the board alone.
 		await opened("share-thing", { t: board }, options);
-		await add("people", key(leo), "admin");
+		await add(key(leo), "admin");
 		await reads(key(leo), "Admin");
 		assert.deepEqual(
-			writes(),
+			writes().filter(({ method }) => method !== "search"),
 			[
 				{
 					method: "setRole",

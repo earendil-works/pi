@@ -1,7 +1,22 @@
 /*
- * Share's rows (share-rows.tsx): the parties' list scrolls in a box of its own (dozens of people under the actions above
- * it), and a person here now has a dot on their initial. Elanor's tokens only.
+ * Share's rows: the access list scrolls in a box of its own, and a person here now has a dot on their initial.
+ * Elanor's tokens only.
  */
+
+@media (width < 48rem) {
+	.touchTarget {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+/* Keep the whole named grant readable even when the recipient's name is long. */
+.submit {
+	max-inline-size: 100%;
+	block-size: auto;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
 
 .list {
 	max-block-size: min(60dvh, 36rem);
@@ -9,8 +24,8 @@
 	overscroll-behavior: contain;
 }
 
-/* The actions or Private row already draw the divider above the scrolling list. */
-ul + .list > ul {
+/* The heading names the list above its first row. */
+.list > ul {
 	border-block-start: 0;
 }
 

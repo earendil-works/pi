@@ -68,6 +68,7 @@ import {
 	type KindHook,
 	KindHooks,
 	PersonsRemoved,
+	PluginGroupSources,
 	type RestoreId,
 	Selections,
 	ThingCleanups,
@@ -83,6 +84,7 @@ import {
 	asThing,
 	asWorkspace,
 	type Caller,
+	managedByKey,
 	managedByOf,
 	takenByRemoveMember,
 	WORKSPACE_KIND,
@@ -117,6 +119,8 @@ import {
 	setOwnerRefusal,
 } from "./people.ts";
 import { servePersonsRemoved } from "./persons-removed.ts";
+import { pluginGroupManager, rosterGrantRefusal, suspendPluginGroups, syncPluginGroups } from "./plugin-groups.ts";
+import { syncPluginPeople } from "./plugin-people.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { ThingRestores } from "./restores.ts";
@@ -201,6 +205,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const workspaceKinds = self.registry(WorkspaceKinds);
 		const interfaces = self.registry(ThingInterfaces);
 		const personsRemovedSteps = self.registry(PersonsRemoved);
+		const groupSources = self.registry(PluginGroupSources);
+		const verifiedGroupSource = (key: ManagedByKey) => groupSources.value.get(key)?.value.kind === "verified";
 		const cleanups = self.registry(ThingCleanups);
 		const runningCalls = self.registry(ThingCalls);
 		const calls = () => runningCalls.value;
@@ -312,11 +318,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// writes it again. It is no cache of the owner flag, which several persons may have and which changes: that is
 		// always read from the persons rows.
 		let machineOwner: PersonId | undefined;
-		// Opened before the store goes live (its caches loaded): Pi and the owner's person exist from the first start
-		// on, each made once (a start after the first writes nothing); the World works under the attempt's own context.
-		// Closed with the attempt: its watchers attach to the next attempt's World.
+		// Opened before the store goes live (its caches loaded): Pi and the owner's person are made once. The World
+		// works under the attempt's own context. Closed with the attempt: its watchers attach to the next World.
 		self.open(
 			async (ctx) => {
+				machineOwner = await self.tx(async (tx) => {
+					// Admissions can read the World as soon as it exists, so clear unverified memberships first.
+					suspendPluginGroups(tx, t, []);
+					const pi = await tree.ensurePi(tx);
+					const owner = await people.ensureOwner(tx, runtime.value.machine.user);
+					// The owner made at the first start holds Pi as Admin (target §11): the row the owner flag writes.
+					if (owner.kind === "made")
+						await roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner.person } });
+					return owner.person;
+				}, ctx);
 				const catalog = () => catalogOf(kindTable(), workspaceKinds.value);
 				world = new World(
 					caches,
@@ -326,6 +341,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						marks: () => marksRegistry.value,
 						summaries,
 						selections: () => selectionsRegistry.value,
+						verifiedGroupSource,
 						// At the store's turn: the caches and the World's memos are those of every earlier commit.
 						archived: (source, read) =>
 							self.tx(async (tx) => {
@@ -339,14 +355,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					},
 					ctx,
 				);
-				machineOwner = await self.tx(async (tx) => {
-					const pi = await tree.ensurePi(tx);
-					const owner = await people.ensureOwner(tx, runtime.value.machine.user);
-					// The owner made at the first start holds Pi as Admin (target §11): the row the owner flag writes.
-					if (owner.kind === "made")
-						await roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner.person } });
-					return owner.person;
-				}, ctx);
 				return world;
 			},
 			(opened) => opened.close(),
@@ -584,6 +592,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// A mark declared or gone: the views naming marks resolve again.
 		self.on(marksRegistry, () => world?.views.redeclared());
 		self.on(selectionsRegistry, () => world?.selectionsChanged());
+		// A roster's offers change even when no memberships or names did (for example an empty group).
+		self.on(groupSources, () => world?.groupSourcesChanged());
+		self.on(groupSources, async (_change, ctx) => {
+			// Suspension is access maintenance, not a roster write: it still runs during a restore.
+			await self.tx(
+				async (tx) =>
+					suspendPluginGroups(
+						tx,
+						t,
+						Array.from(groupSources.value.values(), ({ value }) => value),
+					),
+				ctx,
+			);
+		});
 		// A workspace kind registered or gone: its summary judged, the World's catalog follows it (and resolves its
 		// views again).
 		self.on(workspaceKinds, (_kinds, ctx) => {
@@ -781,6 +803,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							// A live workspace only (an archived one is no workspace until restored), server code's too.
 							liveRefusal(asks.reads, workspace);
 							roleRowRefusal(asks.reads, rowAt(workspace, thing), party);
+							rosterGrantRefusal(asks.reads, { at: thing ?? workspace, party, role }, verifiedGroupSource);
 							extrasRefusal(asks, { workspace, thing }, party, extras);
 						},
 					),
@@ -797,9 +820,23 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
 			renamePerson: (args, ctx) => write((tx) => people.renamePerson(tx, args), ctx),
+			syncPluginPeople: (args, ctx) =>
+				write((tx, changes) => syncPluginPeople(tx, changes, t, people, cleanup, args), ctx),
+			syncPluginGroups: (args, ctx) => {
+				const key = managedByKey(pluginGroupManager(args.source));
+				const registration = groupSources.value.get(key)?.value;
+				return write(async (tx, changes) => {
+					tx.check(() => {
+						// A disconnect followed by a reconnect may keep the key, but not the contribution.
+						if (registration === undefined || groupSources.value.get(key)?.value !== registration)
+							throw invalid("args", "things: the group source disconnected");
+					});
+					return syncPluginGroups(tx, changes, t, cleanup, args);
+				}, ctx);
+			},
 			removePerson: ({ caller, person }, ctx) =>
 				write(
-					(tx, changes) => cleanup.removePerson(tx, changes, person),
+					(tx, changes) => cleanup.removePeople(tx, changes, [person]),
 					ctx,
 					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
 				),

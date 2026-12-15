@@ -1,7 +1,7 @@
 // The `radius` sign-in provider (`remote-sign-in.ts`, over `remote-mark.ts`) on p4's real server against a fake relay
 // (`remote-world.ts`): a relayed visit signs the owner in (its page, then its post); a request not relayed is refused,
-// also one carrying marks or forwarded without the secret; the owner's `/chord` link stays open as the owner and ends
-// when the host link drops.
+// also one carrying marks or forwarded without the secret. Signing in as the owner does not take over a roster
+// member's identity or erase their direct grants. The owner's `/chord` link ends when the host link drops.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,8 +18,11 @@ import {
 	type WebSocketLike,
 	webSocketLink,
 } from "@earendil-works/p4/v1";
-import { owner as machineOwner, within } from "@earendil-works/p4/v1/testing";
+import { SignInFlow, SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { MySignIns } from "@earendil-works/p4/v1/sign-in";
+import { ids, owner as machineOwner, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
+import { messages } from "../messages.ts";
 import { named, OWNER, PUBLIC_ORIGIN, SHELL } from "./fake-relay.ts";
 import { type RemoteWorld, remoteWorld, SIGN_IN_ROUTE } from "./remote-world.ts";
 
@@ -126,6 +129,62 @@ describe("the sign-in through Radius", () => {
 			name: owner.name,
 			signIn: token.slice(0, token.indexOf(".")),
 		});
+		await w.t.host.root(
+			async (ctx) => {
+				const mine = await ctx.get(MySignIns, {});
+				const { rows } = await until(mine.list, ({ rows }) => rows.length > 0, within("the Radius sign-in", ctx));
+				assert.equal(rows[0]?.label, "Radius");
+				assert.deepEqual(rows[0]?.via, messages.message("remoteSignIn"));
+			},
+			context,
+			{ principal: owner },
+		);
+	});
+
+	it("keeps a default Radius roster member and their direct grant after that account opens the owner's link", async () => {
+		const flow = await w.t.host.get(SignInFlow, {}, context);
+		// The fake relay is on loopback. Apply the default gateway's verified roster through the real flow so its
+		// provider is exactly `radius`, not the fake gateway's separate namespace.
+		const source = { plugin: ids.plugin("pi.radius"), provider: "radius", scope: ORGANIZATION };
+		const member = { subject: OWNER.id, name: "Roster member" };
+		const snapshot = { source, members: [member] };
+		const signInMember = () =>
+			flow.complete(
+				{ provider: source.provider, ...member, makes: "none", label: "a browser", kind: "browser" },
+				context,
+			);
+		await flow.syncPeople(snapshot, context);
+		const enrolled = await signInMember();
+		assert.ok(enrolled.kind === "signed-in");
+		const store = await thingsStore(w.t.host, context);
+		const owner = await machineOwner(w.t, context);
+		const by = { kind: "person", person: owner.person } as const;
+		const party = { kind: "person", person: enrolled.person } as const;
+		await store.setRole({ workspace: store.pi, party, role: "viewer", source: by, by }, context);
+		const grants = await store.rolesOf(party, context);
+		assert.equal(grants.length, 1);
+
+		await w.online();
+		await flow.syncPeople({ ...snapshot, exclude: member.subject }, context);
+		const token = await relayedSignIn();
+		const whileConnected = await signInMember();
+		assert.ok(whileConnected.kind === "signed-in");
+		assert.equal(whileConnected.person, enrolled.person, "the owner's POST does not take over the roster identity");
+
+		// The account stopped connecting the Pi, so the next verified roster includes it again.
+		await flow.syncPeople(snapshot, context);
+		assert.equal((await store.person(enrolled.person, context))?.name, member.name, "the roster person stays");
+		assert.deepEqual(await store.rolesOf(party, context), grants, "the roster person's direct grant stays");
+		const signed = await signInMember();
+		assert.ok(signed.kind === "signed-in");
+		assert.equal(signed.person, enrolled.person);
+
+		await flow.revokeIdentity({ provider: source.provider, subject: member.subject }, context);
+		const signIns = await w.t.host.get(SignIns, {}, context);
+		assert.equal(await signIns.verify(signed.issued.token, context), null);
+		const remote = await signIns.verify(token, context);
+		assert.ok(remote?.kind === "person");
+		assert.equal(remote.person, owner.person, "revoking the roster identity does not end the owner's sign-in");
 	});
 
 	it("refuses its route to a request not relayed: direct, or forwarded without the secret", async () => {

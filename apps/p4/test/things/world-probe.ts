@@ -103,6 +103,7 @@ function sourcesOf(
 		marks: () => read.marks,
 		summaries,
 		selections: () => read.selections,
+		verifiedGroupSource: () => false,
 		archived,
 		clock,
 		machineOwner: () => PROBE_MACHINE_OWNER,

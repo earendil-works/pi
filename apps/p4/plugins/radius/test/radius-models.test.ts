@@ -282,11 +282,11 @@ function errorsOf(server: TestServer): string[] {
 	return server.errors.map((error) => (error.kind === "host" ? error.error.kind : error.kind));
 }
 
-/** Passes the newest deadline the gateway's check armed (its 30 s): its request aborts as a timeout's. */
+/** Lets 30 s elapse for the gateway check, even if a concurrent roster request armed a later deadline. */
 function passGatewayDeadline(armed: readonly { readonly ms: number; pass(): void }[]): void {
-	const deadline = armed.findLast(({ ms }) => ms === GATEWAY_MS);
-	assert.ok(deadline !== undefined, "the check armed its deadline");
-	deadline.pass();
+	const elapsed = armed.filter(({ ms }) => ms === GATEWAY_MS);
+	assert.ok(elapsed.length > 0, "the check armed its deadline");
+	for (const deadline of elapsed) deadline.pass();
 }
 
 describe("without a usable sign-in", () => {

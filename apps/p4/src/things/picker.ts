@@ -1,12 +1,11 @@
 // What the people picker offers (target §10, §14): the persons, groups and sessions' agents with a role in a workspace
 // where the caller is present (a role there: rows come down, None rows and Private places stop them), plus, for a role
 // in a workspace, the groups that workspace manages, also when they have a role nowhere; an owner every person and
-// group, and the agents as anyone else gets them. Anyone else comes by an invite link. One rule, read by key
-// (`AccessRules.offering`, `offers`): `offers`, the check `setRole` and an added member run at their write's turn
-// (`tx.check`, over the caches through the step), and the rows a picker shows: a pick no longer offered is refused by
-// the check.
+// group, and the agents as anyone else gets them. Roster groups are held out until their source has synced.
+// Anyone else comes by an invite link. The write checks the same offering at its turn (`tx.check`), except that
+// saved group grants remain editable if their roster loses its verification (`rosterGrantRefusal`).
 //
-// A picker's rows by purpose: "people", every person and group offered (a few hundred at most: no index walk), and
+// A picker's rows by purpose: "people", every person and group offered (including the enrolled rosters), and
 // "inviteGroup", the groups an invite from here may join (`inviteGroupRows`): whole lists the World keeps live
 // (`pickerList`, asked again by every commit that changes who is present anywhere, the page filtering by words).
 // The sessions' agents (`agentsList`) are a live World view too, but paged on the wire (tens of thousands in a team):
@@ -19,12 +18,14 @@
 import type { GroupId, ManagedByKey, PartyKey, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks, Who } from "./access-rules.ts";
 import { type AgentGrant, offeredAgents } from "./agents-offer.ts";
-import type { Reads, WorkspaceLine } from "./caches.ts";
+import type { GroupLine, Reads, WorkspaceLine } from "./caches.ts";
 import {
 	AGENT_KEY_PREFIX,
 	type Caller,
+	groupRosterPlugin,
 	type ManagedBy,
 	managedByKey,
+	managedByOf,
 	type Party,
 	partyKey,
 	partyOf,
@@ -33,6 +34,7 @@ import { foldName } from "./fold.ts";
 import { labelOf } from "./labels.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { AgentPickRow, PickerRow } from "./lists.ts";
+import { unverifiedRosterGroup } from "./plugin-groups.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed, RowKey } from "./world-rows.ts";
 
@@ -79,28 +81,38 @@ export function pickerList(r: ListReads, source: PickerSource, counted: () => vo
 		const rows = inviteGroupRows(r, workspace, asker);
 		const byKey = new Map(rows.map((row) => [row.partyKey, row]));
 		// A picker is keyed by party keys.
-		return { rows, rowOf: (key) => (byKey.has(key as PartyKey) ? groupRowOf(r, key as PartyKey) : undefined) };
+		return {
+			rows,
+			rowOf: (key) => {
+				const party = byKey.get(key as PartyKey)?.party;
+				return party?.kind === "group" ? groupRowOf(r, party.group) : undefined;
+			},
+		};
 	}
 	const who = r.rules.who(asker);
 	// An owner every person and group; anyone else what the rule offers them, the topmost of their places found once.
 	const offering = who.entries?.owner === true ? undefined : r.rules.offering(who);
 	const offered = (key: PartyKey) => offering === undefined || r.rules.offers(offering, key);
+	const managedHere = managedByKey({ kind: "workspace", workspace });
+	const offersGroup = (row: GroupLine) =>
+		!unverifiedRosterGroup(row, r.verifiedGroupSource) &&
+		// A workspace's own groups for a put-in there, also put in nowhere.
+		(row.managedByKey === managedHere || offered(partyKey({ kind: "group", group: row.group })));
 	const rowOf = (key: PartyKey): PickerRow | undefined => {
 		const party = partyOf(key);
 		if (party.kind === "person") return offered(key) ? personRowOf(r, party.person) : undefined;
 		if (party.kind !== "group") return undefined;
-		// A workspace's own groups for a put-in there, also put in nowhere.
-		return managesGroup(r.c, workspace, party.group) || offered(key) ? groupRowOf(r, key) : undefined;
+		const row = r.c.groups.get({ group: party.group });
+		return row !== undefined && offersGroup(row) ? groupRow(row) : undefined;
 	};
 	const rows: PickerRow[] = [];
 	for (const { person, name } of r.c.persons.rows()) {
 		counted();
 		if (offered(partyKey({ kind: "person", person }))) rows.push(personRow(person, name));
 	}
-	for (const { group, name } of r.c.groups.rows()) {
+	for (const row of r.c.groups.rows()) {
 		counted();
-		if (managesGroup(r.c, workspace, group) || offered(partyKey({ kind: "group", group })))
-			rows.push(groupRow(group, name));
+		if (offersGroup(row)) rows.push(groupRow(row));
 	}
 	// A picker is keyed by party keys.
 	return { rows, rowOf: (key) => rowOf(key as PartyKey) };
@@ -121,15 +133,28 @@ export function inviteGroupRows(r: ListReads, workspace: WorkspaceId, asker: Cal
 	if (who.entries?.owner === true) managers.push(managedByKey({ kind: "people" }));
 	const rows: PickerRow[] = [];
 	for (const key of managers) {
-		for (const { group, name } of r.c.groups.index("ofManager").get(key).values()) rows.push(groupRow(group, name));
+		for (const row of r.c.groups.index("ofManager").get(key).values()) rows.push(groupRow(row));
 	}
 	return rows;
 }
 
 /** A group's picker row. */
-export function groupRow(group: GroupId, name: string): PickerRow {
+function groupRow(row: {
+	readonly group: GroupId;
+	readonly name: string;
+	readonly managedByKey: ManagedByKey;
+}): PickerRow {
+	const { group, name } = row;
 	const party = { kind: "group", group } as const;
-	return { partyKey: partyKey(party), party, name, unnamed: false };
+	const manager = managedByOf(row.managedByKey);
+	const rosterPlugin = manager.kind === "provider" ? groupRosterPlugin(manager.name) : undefined;
+	return {
+		partyKey: partyKey(party),
+		party,
+		name,
+		unnamed: false,
+		...(rosterPlugin === undefined ? {} : { rosterPlugin }),
+	};
 }
 
 /** Person `person`'s picker row now (`undefined`: gone). */
@@ -138,12 +163,10 @@ function personRowOf(r: ListReads, person: PersonId): PickerRow | undefined {
 	return row === undefined ? undefined : personRow(person, row.name);
 }
 
-/** The picker row of group key `key` now (`undefined`: gone). */
-function groupRowOf(r: ListReads, key: PartyKey): PickerRow | undefined {
-	const party = partyOf(key);
-	if (party.kind !== "group") return undefined;
-	const row = r.c.groups.get({ group: party.group });
-	return row === undefined ? undefined : groupRow(party.group, row.name);
+/** The picker row of `group` now (`undefined`: gone). */
+function groupRowOf(r: ListReads, group: GroupId): PickerRow | undefined {
+	const row = r.c.groups.get({ group });
+	return row === undefined ? undefined : groupRow(row);
 }
 
 /** A person's picker row. */
