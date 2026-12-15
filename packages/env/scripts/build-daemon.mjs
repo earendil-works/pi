@@ -24,6 +24,10 @@ if (existsSync(cached)) {
 }
 
 const cargo = spawnSync("cargo", ["build", "--locked"], { cwd: DAEMON, stdio: "inherit" });
+if (cargo.error?.code === "ENOENT") {
+	console.error("The pi-env daemon is built with cargo, which is not installed: see https://rustup.rs");
+	process.exit(1);
+}
 if (cargo.error) throw cargo.error;
 if (cargo.status !== 0) process.exit(cargo.status ?? 1);
 place(BUILT, cached);
@@ -51,8 +55,12 @@ function listed(folder) {
 	);
 }
 
-/** The user's cache folder for daemon builds: %LOCALAPPDATA% on Windows, ~/Library/Caches on macOS, else ~/.cache. */
+/**
+ * The user's cache folder for daemon builds: `PI_ENV_DAEMON_CACHE` (test.sh passes the real one into its isolated home),
+ * else %LOCALAPPDATA% on Windows, ~/Library/Caches on macOS, ~/.cache elsewhere.
+ */
 function cacheFolder() {
+	if (process.env.PI_ENV_DAEMON_CACHE) return process.env.PI_ENV_DAEMON_CACHE;
 	const base =
 		process.platform === "win32"
 			? (process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"))
