@@ -451,8 +451,9 @@ press and a release once there.
   app's frame wrap their conversation in it, the start screen its block (`attach-drop.tsx`).
 
 **The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
-folder are chosen, the start screen (`look="phrase"`, picked for one session's make only: a pick never changes the
-Defaults it starts from), a project's make step, the session defaults' rows
+folder are chosen, the start screen (`look="phrase"`: "webshop on 🖥 build-box", the folder by its name, "Home" for a
+home, its full path in a tooltip and the words' description; picked for one session's make only: a pick never changes
+the Defaults it starts from), a project's make step, the session defaults' rows
 and where backups go (settings rows). It reads the machines through `useMachines` (`Machines`, the rows' `status`
 greying an offline one), the home through a held `Files { workspace, machine }` (its `home()`, asked once per reference
 and shared by every caller on the page), Recent through `RecentFolders { machine }` (held only while the choices show).

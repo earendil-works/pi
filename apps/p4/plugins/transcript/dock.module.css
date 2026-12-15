@@ -25,8 +25,9 @@
 
 /*
  * Narrow on a touch screen: more room, clear of the screen's rounded corners and its home indicator, 24px. Narrow is
- * the column's (42rem, `column.module.css`); its container is named in that module, so this asks the nearest container,
- * which is the column's: `dock.tsx` places the dock right in it.
+ * the column's (42rem, `column.module.css`); its container is named in that module, so this asks the nearest
+ * container, the column's host (`.host`): `dock.tsx` places the dock right in the column, which is no container. A
+ * container between them would take this query.
  */
 @container (inline-size <= 42rem) {
 	@media (pointer: coarse) {

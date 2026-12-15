@@ -345,7 +345,8 @@ The transcript opens with ordinary Read admission and says when a message cannot
   shows (left out, the session opens in its app; `test/plugins/coding-start-probe`). It is the session composer's
   equal: its parts, the attachments among them (held until the first send, then uploaded into the session it makes),
   and a drop zone from its mark to its field. It stands in the conversation's column (the transcript's
-  `TranscriptColumn`), so it fills its place's width and the place adds no side inset.
+  `TranscriptColumn`), so it fills its place's width; it stands where a session's composer does where its place is as
+  wide as a session's view and adds no side inset.
 - **The session frame** is a token too, `SessionFrame` (`/v1/web/coding`, `{ session }`): another app places a whole
   session in its pane as the coding app shows it (area with its side views, subagents' bar, composer), with a header of
   its own at the frame's top (the session's mark and name, who else is here, Things · N, the `SessionParts` header

@@ -263,27 +263,40 @@
 
 /*
  * The start screen (start.tsx): the main area's height, in it as a session's frame, its sides inset by the frame's rule
- * below (its composer's column pads itself); above and below it the screens' room (`.inset`'s). Its size is the
- * container its block's place reads (`.startPlace`).
+ * below (its composer's column pads itself); above and below it the screens' room (`.inset`'s). Its size is what its
+ * block's place reads (`.startPlace`, `cqb`).
  */
 .startScreen {
 	flex: 1;
-	container: start-screen / size;
+	container-type: size;
 	padding-block: var(--semantic-dimension-space-padding-x-large);
 }
 
 /*
  * Where the start's block stands: on a desktop with the field's middle about 40% down the screen, near the eye's centre
- * rather than under the title bar: 40% of the screen's height less the block's height down to that middle (13.5rem:
- * the mark, the question, the sentence and half an empty field), never above the screen's top. Placed from the screen's
- * height, not centred: what grows inside the block (a long prompt, the first-login card, a refusal) grows it
- * downwards, and the mark, the question and the field never move under a pointer. On a device worked by touch alone at
- * the top, where the on-screen keyboard takes the lower half (the condition of the composer's keyboard-up rules); a
- * narrow window with a pointer places it as a wide one.
+ * rather than under the title bar: 40% of the screen's height less the block's height down to that middle, never above
+ * the screen's top. That height is the block's parts (`.startComposer`, `.startHead`, `.startPlaces`, the composer's
+ * panel): its padding, the mark (`PiMark`'s 52px), the gaps between mark, question, sentence and field, the panel's
+ * padding; and 5.25rem for what has no token: the question's line, the sentence's line and half an empty field (a
+ * sentence wrapping onto two lines, or a heading of another size, moves the field off 40% by that much). Placed from
+ * the screen's height, not centred: what grows inside the block grows it downwards, so the mark and the question never
+ * move under a pointer (what comes above the field, the first-login card or a refusal, moves the field down with it).
+ * On a device worked by touch alone at the top, where the on-screen keyboard takes the lower half (the condition of the
+ * composer's keyboard-up rules); a narrow window with a pointer places it as a wide one.
  */
 @media not ((pointer: coarse) and (not (any-pointer: fine))) {
 	.startPlace {
-		padding-block-start: max(0px, 40cqb - 13.5rem);
+		--start-to-field-middle: calc(
+			var(--semantic-dimension-space-padding-medium) +
+			52px +
+			3 *
+			var(--semantic-dimension-space-gap-small) +
+			var(--semantic-dimension-space-gap-large) +
+			var(--semantic-dimension-space-padding-small) +
+			5.25rem
+		);
+
+		padding-block-start: max(0px, 40cqb - var(--start-to-field-middle));
 	}
 }
 
@@ -650,11 +663,12 @@
 }
 
 /*
- * Their icons (the place's folder, the ⌄s: Elanor's icon slots, the button's `aria-hidden` children) at the sentence's
- * type, as the folder pill's computer icon in its words (1.2em, `location-picker.module.css`): Elanor's 20px icons are
- * taller than the sentence's line, so they stood larger than the computer icon and below the words' middle.
+ * Where's icons (the place's folder, its ⌄) at the sentence's type, as the folder pill's (its phrase look sizes its
+ * own, `location-picker.module.css`): 1.2em, not Elanor's 20px, which stood larger than the words and below their
+ * middle. Elanor's Button has no icon-size knob: this reads its icon slots, the button's `aria-hidden` children (a
+ * change of its markup needs one here too).
  */
-.startPart :is(.whereTrigger, [data-sessions-location]) > [aria-hidden="true"] {
+.startPart .whereTrigger > [aria-hidden="true"] {
 	inline-size: 1.2em;
 	block-size: 1.2em;
 }

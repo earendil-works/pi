@@ -8,7 +8,7 @@
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type FolderPath, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
-import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
@@ -27,13 +27,12 @@ import {
 	useComponent,
 	useHeld,
 	useMessages,
-	useThings,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { FolderPicker } from "@earendil-works/p4/v1/web/files";
 import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./location-picker.module.css";
-import { shortened, useHome } from "./location-words.tsx";
+import { shortened, useHome, useThisDevice } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { RecentFolders } from "./own.ts";
 
@@ -55,8 +54,7 @@ export function LocationChoices({
 	readonly nullIsHome: boolean;
 	readonly onPick: (location: Location) => void;
 }) {
-	const devices = useThings(workspace, { kind: ThisDevice });
-	const device = devices.kind === "ready" ? (devices.rows[0]?.thing as MachineId | undefined) : undefined;
+	const device = useThisDevice(workspace);
 	const machinesHold = useMachines(workspace);
 	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
 	const [chosen, setChosen] = useState<MachineId | undefined>(value?.machine);

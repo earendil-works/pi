@@ -17,6 +17,16 @@
 	white-space: nowrap;
 }
 
+/*
+ * The phrase look's pill stands in a sentence, at its type: its ⌄ as large as the computer icon in its words (1.2em),
+ * not Elanor's 20px, which stood larger than the words and below their middle. Elanor's Button has no icon-size knob:
+ * this reads its icon slots, the button's `aria-hidden` children (a change of its markup needs one here too).
+ */
+.phrase > [aria-hidden="true"] {
+	inline-size: 1.2em;
+	block-size: 1.2em;
+}
+
 /* The phrase look's computer icon, inline before the machine's name, as tall as the text. */
 .machineIcon {
 	inline-size: 1.2em;

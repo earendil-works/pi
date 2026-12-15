@@ -399,8 +399,8 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 
 /**
  * A page expression: where the composer under `root` stands, in px to a 100th: its field's frame, its prompt's text,
- * the footer's first text and, while it shows, the first-login card's edges; and down the page, the question's top and
- * the field's middle as a share of the start screen's height (none outside it).
+ * the footer's first text and, while it shows, the first-login card's edges; and down the page, the question's top, its
+ * distance below the start screen's top and the field's middle as a share of that screen's height (none outside it).
  */
 const composerAt = (root: string) => `(() => {
 	const at = document.querySelector(${JSON.stringify(root)});
@@ -416,6 +416,7 @@ const composerAt = (root: string) => `(() => {
 	const screen = document.querySelector("[data-coding-start]")?.getBoundingClientRect();
 	return {
 		question: px(at.querySelector("h2")?.getBoundingClientRect().top ?? 0),
+		belowTop: screen === undefined ? undefined : px(at.querySelector("h2").getBoundingClientRect().top - screen.top),
 		middle: screen === undefined ? undefined : px(((field.top + field.bottom) / 2 - screen.top) / screen.height),
 		frame: [px(field.left), px(field.right)],
 		prompt: px(prompt.getBoundingClientRect().left + parseFloat(getComputedStyle(prompt).paddingLeft)),
@@ -427,6 +428,7 @@ const composerAt = (root: string) => `(() => {
 /** A composer's place as `composerAt` measures it. */
 type ComposerAt = {
 	readonly question: number;
+	readonly belowTop: number | undefined;
 	readonly middle: number | undefined;
 	readonly frame: readonly [number, number];
 	readonly prompt: number;
@@ -474,7 +476,10 @@ describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
 				assert.equal(asked.question, start.question, `${width}: the question stays as the card comes`);
 				// With a pointer the field's middle about 40% down the screen, a narrow window too; on a phone at the top.
 				const middle = start.middle ?? 0;
-				if (viewport.phone) assert.ok(middle < 0.4, `${width}: the field at the top, ${middle}`);
+				// At the top the question stands below the screen's and the block's padding, the mark and a gap (84px); placed
+				// as on a desktop, 100px further down.
+				if (viewport.phone)
+					assert.ok((start.belowTop ?? 0) < 120, `${width}: the block at the top, ${start.belowTop}`);
 				else assert.ok(Math.abs(middle - 0.4) < 0.03, `${width}: the field's middle 40% down, ${middle}`);
 				// A project's own view places the token in the app's inset under its header: the same column once the
 				// column is at its cap and centred.

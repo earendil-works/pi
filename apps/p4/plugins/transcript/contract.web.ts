@@ -102,9 +102,9 @@ export const SessionComposer = transcriptWeb.component<SessionComposerProps>("se
  * (inherited) on a place with room at its sides hangs the field out of it by its text inset (Elanor's `--composer-hang`
  * set to its `--composer-text-inset`, 16px), so its text and the footer's line up with the content around it; the
  * conversation's column (`TranscriptColumn`) sets it in a wide view, and a conversation's view places the composer in
- * `TranscriptDock`, in that column. Attributes for the placing view's
- * own rules: `data-composer` on the panel, `data-composer-field` on the field (the frame around the text and its
- * buttons) and `data-composer-footer` on the row below it. On a device worked by touch alone, the field focused means
+ * `TranscriptDock`, in that column. Attributes for the placing view's own rules: `data-composer` on the panel,
+ * `data-composer-field` on the field (the frame around the text and its buttons) and `data-composer-footer` on the row
+ * below it. On a device worked by touch alone, the field focused means
  * the on-screen keyboard is up: the footer hides (but for the composer's parts' buttons in it, pressed while writing),
  * and `TranscriptDock` leaves out its room below it, so the field stands 6px above the keyboard (the 6px the composer
  * keeps above and below itself). A press of a control inside the composer (a part's button, a notice's ×, Retry or
@@ -258,7 +258,8 @@ export type TranscriptColumnProps = {
  * a `Composer` in it hangs its field out by its text inset (its text and the footer's on the keylines), and
  * `--transcript-composer-hang-inset`, the length that field hangs out by: what stands beside the composer and should
  * line up with the field's edges takes `margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px))` (none
- * where narrow). It fills its place's width, and its place adds no side inset of its own.
+ * where narrow); a place that sets `--transcript-composer-hang` itself hangs the field but not what stands beside it.
+ * It fills its place's width: its host is an inline-size container, so a place sized to its content gives it none.
  */
 export const TranscriptColumn = transcriptWeb.component<TranscriptColumnProps>("transcript-column");
 
@@ -270,10 +271,11 @@ export type TranscriptDockProps = {
 /**
  * The transcript's dock: the area below the transcript's list that holds `children` (Max's Transcript spec, "Dock"), in
  * the conversation's column (`TranscriptColumn`), so `children` stand on the rows' keylines; in a wide view the
- * composer's field hangs out of it by its text inset (`--transcript-composer-hang`). Its foot is the room below the composer to the window's bottom edge (16px; 24px in a
- * narrow view on a touch screen; the bottom safe area an app's host gives and 6px where that is more; none with an
- * on-screen keyboard up, the field then 6px above it): it carries the chrome's `data-main-foot`, so the host leaves out
- * its own bottom padding. A conversation's view puts it last, after the transcript.
+ * composer's field hangs out of it by its text inset (`--transcript-composer-hang`). Its foot is the room below the
+ * composer to the window's bottom edge (16px; 24px in a narrow view on a touch screen; the bottom safe area an app's
+ * host gives and 6px where that is more; none with an on-screen keyboard up, the field then 6px above it): it carries
+ * the chrome's `data-main-foot`, so the host leaves out its own bottom padding. A conversation's view puts it last,
+ * after the transcript.
  */
 export const TranscriptDock = transcriptWeb.component<TranscriptDockProps>("transcript-dock");
 

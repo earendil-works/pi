@@ -67,10 +67,13 @@ export type LocationPickerProps = {
 	/** The words where `value` `null` is no location yet (a project's "Choose a folder"); none: This device's home. */
 	readonly empty?: MessageData;
 	/**
-	 * A ghost pill ("🖥 This device · ~ ▾": a restore's target), a ghost pill in a sentence, folder first, the icon at the
-	 * machine ("~/webshop on 🖥 build-box ▾": the start composer's "… that works in"), a settings row's value ("~ · This
-	 * device ›"), or a session header's line ("slayer · ~/code/pi": the line under its title), or a toolbar's ghost computer icon whose tooltip says
-	 * where ("slayer · ~/code/pi": a session composer's footer).
+	 * A ghost pill ("🖥 This device · ~ ▾": a restore's target); a ghost pill in a sentence at the sentence's type,
+	 * folder first by its name ("Home" for a home), the icon at the machine ("webshop on 🖥 build-box ▾": the start
+	 * composer's "… that works in"), the folder's full path its tooltip and its description, "on" marked
+	 * `data-sessions-location-joiner` for the placing view's own rules (the start composer's quiet words), read-only the
+	 * same words with the same path; a settings row's value ("~ · This device ›"); a session header's line ("slayer ·
+	 * ~/code/pi": the line under its title); or a toolbar's ghost computer icon whose tooltip says where ("slayer ·
+	 * ~/code/pi": a session composer's footer).
 	 */
 	readonly look: "pill" | "phrase" | "row" | "line" | "icon";
 };

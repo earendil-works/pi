@@ -403,6 +403,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 							/>
 						)}
 						<div className={styles.startHead}>
+							{/* 52px: the start screen's placement counts it (`coding.module.css`, `.startPlace`). */}
 							<PiMark size={52} />
 							<Heading level={2}>{t("whatToDo")}</Heading>
 							{/* One sentence: "Start a session in <place> that works in <folder on machine>", wrapping between its halves. */}
