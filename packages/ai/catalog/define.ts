@@ -145,7 +145,11 @@ export interface ModelsDevClassifierOptions<TApi extends ClassifierApi> {
 	api: TApi;
 	/** The models.dev API protocol pi's `api` speaks (e.g. "systemone"). Its base URL is used. */
 	protocol: string;
+	/** Replaces the base URL models.dev lists for `protocol`, for APIs that build the request URL from another base. */
+	baseUrl?: string;
 	compat?: ClassifierModel<TApi>["compat"];
+	/** Adjust or replace the mapped model. Return undefined to skip it. */
+	map?(model: ClassifierModel<TApi>, source: ModelsDevModel): ClassifierModel<TApi> | undefined;
 }
 
 /** Map one models.dev provider's decision models served on `protocol` onto pi classifier models. */
@@ -161,18 +165,20 @@ export function modelsDevClassifiers<TApi extends ClassifierApi>(
 		const contextWindow = source.source.limit?.input || source.contextWindow;
 		// Some models.dev entries list no limit; a classifier without one cannot be sized.
 		if (!served || !contextWindow) continue;
-		models.push({
+		const base: ClassifierModel<TApi> = {
 			type: "classifier",
 			id: source.id,
 			name: source.name || source.id,
 			api: options.api,
 			provider: ctx.providerId,
-			baseUrl: served.baseUrl,
+			baseUrl: options.baseUrl ?? served.baseUrl,
 			input: source.imageInput ? ["text", "image"] : ["text"],
 			cost: modelsDevCost(source.cost),
 			contextWindow,
 			...(options.compat && { compat: options.compat }),
-		});
+		};
+		const model = options.map ? options.map(base, source) : base;
+		if (model) models.push(model);
 	}
 	return models;
 }
