@@ -12,6 +12,7 @@ import {
 	type ModelInfo,
 	type PromptCache,
 	type PromptCacheChange,
+	type ProviderId,
 	type ProviderRows,
 	SessionModels,
 } from "./contract.ts";
@@ -89,18 +90,21 @@ export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly p
 export const ModelsRow = providersWeb.component<ModelsRowProps>("models-row");
 
 /**
- * What `PromptCacheSettings` takes: a model provider's prompt cache settings, and its `setPromptCache` (none: shown
- * read-only, for a reader without Manage or a part shown read-only).
+ * What `PromptCacheSettings` takes: the model provider (its thing's id), its prompt cache settings, and its
+ * `setPromptCache` (none: shown read-only, for a reader without Manage or a part shown read-only).
  */
 export type PromptCacheSettingsProps = {
+	readonly provider: ProviderId;
 	readonly promptCache: PromptCache;
 	readonly set: ((change: PromptCacheChange, context: Context) => Promise<PromptCache>) | undefined;
 };
 
 /**
- * A model provider's prompt cache settings in its Settings part (`ModelProviderV4`'s `promptCache`): a heading, then
- * "Cache retention  5 minutes ›" (or 1 hour) and the "Keep cache warm" switch, each changed at once; the refusal under
- * them. For the kinds whose models have prompt cache tiers (Anthropic's); any model provider kind's.
+ * A model provider's prompt cache settings in its Settings part (`ModelProviderV4`'s `promptCache`), shown only while
+ * its models have prompt cache tiers (pi-ai's `model.promptCache`, as the server reads them from the provider's
+ * definitions): a heading, then "Cache retention  Short (5 minutes) ›" (pi-ai's tiers, each with the lifetimes its
+ * models give it) and the "Keep cache warm" switch, each changed at once; the refusal under them. Any model provider
+ * kind's Settings part renders it.
  */
 export const PromptCacheSettings = providersWeb.component<PromptCacheSettingsProps>("prompt-cache-settings");
 

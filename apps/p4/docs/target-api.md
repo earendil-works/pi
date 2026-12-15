@@ -190,7 +190,7 @@ The contracts' names (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `CacheRetention`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `setPromptCache`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `setPromptCache`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -2058,15 +2058,20 @@ A kind implements version 4 to be offered to agents: a session's worker, `Sessio
 reported once per holder and registration) and its models are listed nowhere, until its plugin moves it on with
 `evolve(…, { implements: ModelProviderV4 })`; a new kind is born on version 4 (`implements: ModelProviderV4`), with no
 older history.
-`retention` is the lifetime the agents' requests ask their prompt cache entries for, on models with prompt cache tiers
-(pi-ai's `promptCache`: 5 minutes `short`, 1 hour `long`; Anthropic's, also through GitHub Copilot and Radius); a
-request that asks for its own (a compaction's `none`) keeps it. `warm` has a session's worker keep a conversation's
+`retention` (`PromptCacheRetention`) is the pi-ai retention tier the agents' requests ask for, `short` or `long`; how
+long each lasts is the model's (pi-ai's `model.promptCache`, seconds per tier), and pi-ai decides what it means per
+API; a model without that tier ignores it. A request that asks for its own (a compaction's `none`) keeps it. `warm` has a session's worker keep a conversation's
 entry warm (below). The built-in kinds keep the settings on their store's row (version 7), `pi.radius.models` (version
 4) and the test kind (version 3) as a thing value; `setPromptCache(value, change, ctx)` (`/v1/server/providers`)
-applies a change to a kind's thing value. The Settings part of a built-in kind whose models have tiers
-(`BuiltInProvider.promptCache`: anthropic, github-copilot, radius) and Radius's show them (`PromptCacheSettings {
-promptCache, set }`, `/v1/web/providers`: "Cache retention 5 minutes ›" and the "Keep cache warm" switch, changed at
-once with Manage). A built-in kind's live catalog is its pi-ai provider's
+applies a change to a kind's thing value. Which tiers a provider's models have is read on the server, never named by
+provider: `ModelProviderPromptCache { provider }` (`/v1/providers`, any signed-in person) has `tiers`, each
+`PromptCacheTier { retention, seconds }` its models offer, once, read from each listed model's definition through its
+kind's `ModelDefinitions` entry (whatever the kind) and again at each change of its models; none while no model has
+tiers, while they are read, and while a definition can't be read (reported). Its own object, so the model lists'
+holders never read definitions. Any kind's Settings part shows the settings with `PromptCacheSettings { provider,
+promptCache, set }` (`/v1/web/providers`), which holds those tiers and shows nothing without one: a heading, "Cache
+retention  Short (5 minutes) ›" (each tier named as pi-ai names it, with the lifetimes its models give it) and the
+"Keep cache warm" switch, changed at once with Manage; the built-in kinds' part and Radius's render it. A built-in kind's live catalog is its pi-ai provider's
 (`ProviderCatalog { providerType }`, the providers plugin's own, `plugins/providers/provider-catalog.ts`, shared by
 every account of the provider): pi-ai's shipped models with pi.dev's catalog of the provider over them
 (`/api/models/providers/<id>` at `ServerRuntime.modelCatalogOrigin`, `?types=` and pi-ai's `?pi-version=`), used only

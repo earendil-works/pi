@@ -41,6 +41,7 @@ export function RadiusModelsStatus({ held }: ThingSettingsProps<typeof RadiusMod
 
 /** The Settings part: see the file's head. */
 export function RadiusModelsSettings({
+	thing,
 	held,
 	readOnly,
 }: ThingSettingsProps<typeof RadiusModels, typeof SETTINGS_READ>) {
@@ -53,7 +54,11 @@ export function RadiusModelsSettings({
 				<GlobalRadius />
 			</RowList>
 			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
-			<PromptCacheSettings promptCache={promptCache} set={readOnly ? undefined : held.can.manage?.setPromptCache} />
+			<PromptCacheSettings
+				promptCache={promptCache}
+				provider={thing}
+				set={readOnly ? undefined : held.can.manage?.setPromptCache}
+			/>
 		</Stack>
 	);
 }

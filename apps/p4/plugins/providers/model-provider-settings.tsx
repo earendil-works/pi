@@ -1,5 +1,6 @@
-// A built-in model provider kind's Settings part: its models, their last refresh, its status, Refresh, Sign in again.
-// Refresh and Sign in again only with Manage, never where the part is shown read-only. "Models 16 ›" with its sheet
+// A built-in model provider kind's Settings part: its models, their last refresh, its status, Refresh, Sign in again,
+// and its prompt cache settings (shown where its models have prompt cache tiers). Refresh, Sign in again and the
+// prompt cache settings' changes only with Manage, never where the part is shown read-only. "Models 16 ›" with its sheet
 // (`ModelsRow`) is also any model provider kind's (`/v1/web/providers`).
 
 import { Button, Search, Stack, Text } from "@earendil-works/elanor-react";
@@ -18,7 +19,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
-import { type ComponentType, type ReactNode, useMemo, useState } from "react";
+import { type ComponentType, useMemo, useState } from "react";
 import type { ModelInfo } from "./contract.ts";
 import type { ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -38,12 +39,9 @@ const MODELS_SHEET = "models";
 
 /**
  * The Settings part shows the provider's models, when they were refreshed, Sign in again and Refresh (its provider's
- * name: the sheet's).
+ * name: the sheet's), and its prompt cache settings.
  */
-export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt"] as const;
-
-/** A provider whose models have prompt cache tiers: its Settings part also shows its prompt cache settings. */
-export const CACHED_SETTINGS_READ = [...SETTINGS_READ, "promptCache"] as const;
+export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt", "promptCache"] as const;
 
 /** The status line shows its sign-in status and where its sign-in comes from. */
 export const STATUS_READ = ["info", "source"] as const;
@@ -52,24 +50,8 @@ export const STATUS_READ = ["info", "source"] as const;
 export function modelProviderSettings(
 	flow: FlowName,
 ): ComponentType<ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>> {
-	return function Settings({ held, readOnly }) {
-		return <ModelProviderSettings flow={flow} held={held} readOnly={readOnly} />;
-	};
-}
-
-/** The Settings part of a kind whose models have prompt cache tiers (flow `flow`): also its prompt cache settings. */
-export function cachedProviderSettings(
-	flow: FlowName,
-): ComponentType<ThingSettingsProps<BuiltInModelProvider, typeof CACHED_SETTINGS_READ>> {
-	return function Settings({ held, readOnly }) {
-		return (
-			<ModelProviderSettings flow={flow} held={held} readOnly={readOnly}>
-				<PromptCacheSettingsView
-					promptCache={held.data.promptCache}
-					set={readOnly ? undefined : held.can.manage?.setPromptCache}
-				/>
-			</ModelProviderSettings>
-		);
+	return function Settings({ thing, held, readOnly }) {
+		return <ModelProviderSettings flow={flow} held={held} readOnly={readOnly} thing={thing} />;
 	};
 }
 
@@ -106,15 +88,14 @@ export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelPro
 /** The Settings part: see the file's head. */
 function ModelProviderSettings({
 	flow,
+	thing,
 	held,
 	readOnly,
-	children,
 }: {
 	readonly flow: FlowName;
+	readonly thing: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>["thing"];
 	readonly held: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>["held"];
 	readonly readOnly: boolean;
-	/** What it shows under its rows (a provider's prompt cache settings). */
-	readonly children?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const { info, models, modelsRefreshedAt: refreshed } = held.data;
@@ -167,7 +148,7 @@ function ModelProviderSettings({
 				)}
 			</RowList>
 			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
-			{children}
+			<PromptCacheSettingsView promptCache={held.data.promptCache} provider={thing} set={manage?.setPromptCache} />
 			{again !== undefined && sheet.isOpen(SIGN_IN_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("signInAgain")}>
 					<SignInForm

@@ -20,6 +20,7 @@ import { serveBuiltInKind } from "./model-provider.ts";
 import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
 import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
+import { servePromptCacheTiers } from "./prompt-cache-tiers.ts";
 import { serveProviderCatalog } from "./provider-catalog.ts";
 import { firstByKey } from "./registries.ts";
 import { serveSessionModels } from "./session-models.ts";
@@ -33,6 +34,7 @@ export default defineFacet((host, self) => {
 	serveProviderCatalog(host);
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);
+	servePromptCacheTiers(host);
 	serveSessionModels(host);
 	// The kinds are declared from `BUILT_IN_PROVIDERS` (pinned to pi-ai's providers by a test), each with its type,
 	// loaded once per load of this facet at its first use.

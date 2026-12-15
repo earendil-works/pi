@@ -220,18 +220,21 @@ export const ModelProviderV3 = evolveInterface(ModelProviderV2, (e) =>
 );
 
 /**
- * How long a prompt cache entry lives: `short` (5 minutes) or `long` (1 hour), on the models that offer both tiers
- * (pi-ai's `promptCache`: Anthropic's Claude models, also through GitHub Copilot and Radius).
+ * Which of pi-ai's prompt cache retention tiers a request asks for: `short` or `long`. How long each lasts is the
+ * model's (pi-ai's `model.promptCache`, in seconds); a model without that tier ignores it.
  */
-export const CacheRetention = oneOf("short", "long");
+export const PromptCacheRetention = oneOf("short", "long");
+
+/** Which of pi-ai's prompt cache retention tiers a request asks for (see `PromptCacheRetention`). */
+export type PromptCacheRetention = Static<typeof PromptCacheRetention>;
 
 /**
- * A model provider's prompt cache settings: how long its requests ask their cache entries to live (`retention`), and
+ * A model provider's prompt cache settings: which retention tier its requests ask for (`retention`), and
  * whether a session's worker keeps a conversation's entry warm (`warm`: before it expires, it sends the conversation's
  * last request again with a one-token cap, while pi-ai's policy says that pays off, for at most an hour after the
  * request, half an hour once the run settled). A request that asks for no caching itself (a compaction's) keeps that.
  */
-export const PromptCache = obj({ retention: CacheRetention, warm: bool() });
+export const PromptCache = obj({ retention: PromptCacheRetention, warm: bool() });
 
 /** A model provider's prompt cache settings (see `PromptCache`). */
 export type PromptCache = Static<typeof PromptCache>;
@@ -240,7 +243,7 @@ export type PromptCache = Static<typeof PromptCache>;
 export const DEFAULT_PROMPT_CACHE: PromptCache = { retention: "short", warm: true };
 
 /** A change of a model provider's prompt cache settings: the fields given, the others kept. */
-export const PromptCacheChange = obj({ retention: opt(CacheRetention), warm: opt(bool()) });
+export const PromptCacheChange = obj({ retention: opt(PromptCacheRetention), warm: opt(bool()) });
 
 /** A change of a model provider's prompt cache settings (see `PromptCacheChange`). */
 export type PromptCacheChange = Static<typeof PromptCacheChange>;
@@ -260,6 +263,28 @@ export const ModelProviderV4 = evolveInterface(ModelProviderV3, (e) =>
 /** A model provider's id: a thing of any kind implementing `pi.providers.model-provider`. */
 export type ProviderId = IdOf<typeof ModelProviderV4>;
 export const ProviderId = str<ProviderId>();
+
+/** One prompt cache retention tier a model offers, with how long its entries live (pi-ai's `model.promptCache`). */
+export const PromptCacheTier = obj({ retention: PromptCacheRetention, seconds: int({ min: 1 }) });
+
+/** One prompt cache retention tier a model offers (see `PromptCacheTier`). */
+export type PromptCacheTier = Static<typeof PromptCacheTier>;
+
+/**
+ * The prompt cache tiers model provider `provider`'s models offer (`tiers`: each tier and lifetime once, short first,
+ * then by lifetime), derived on the server from each listed model's definition (its kind's `ModelDefinitions` entry,
+ * whatever the kind) and again at each change of its models. None while no model has tiers, while they are being read,
+ * and while a definition can't be read: its Settings part then shows no prompt cache rows. Its own object, apart from
+ * the model lists, so a picker's or a session list's hold never reads the definitions. For any signed-in person: what
+ * `PromptCacheSettings` (`/v1/web/providers`) holds to show the rows.
+ */
+export const ModelProviderPromptCache = providersPlugin.remote("model-provider-prompt-cache", {
+	version: 1,
+	params: { provider: ProviderId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { tiers: arr(PromptCacheTier) },
+});
 
 /** A make's input: a person's finished sign-in, never a secret. */
 export const ModelProviderInput = obj({ attempt: AttemptId });
