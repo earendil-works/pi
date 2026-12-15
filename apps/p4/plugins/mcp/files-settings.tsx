@@ -323,7 +323,7 @@ function FileSignIn({
 	const finish = useCallback((attempt: AttemptId, context: Context) => edit.signIn({ attempt }, context), [edit]);
 	if (!kept && !asks) return null;
 	return (
-		<RowList>
+		<>
 			<SignInRow
 				finish={finish}
 				flow={MCP_FILES_FLOW}
@@ -335,16 +335,18 @@ function FileSignIn({
 				thing={thing}
 			/>
 			{kept ? (
-				<ActionRow
-					data={{ "data-mcp-sign-out": "" }}
-					disabled={action.pending}
-					Icon={LogoutIcon}
-					label={t("signOut")}
-					onChoose={() => action.run((ctx) => edit.signOut({ key }, ctx))}
-				/>
+				<RowList>
+					<ActionRow
+						data={{ "data-mcp-sign-out": "" }}
+						disabled={action.pending}
+						Icon={LogoutIcon}
+						label={t("signOut")}
+						onChoose={() => action.run((ctx) => edit.signOut({ key }, ctx))}
+					/>
+				</RowList>
 			) : null}
 			<ErrorLine text={action.error} />
-		</RowList>
+		</>
 	);
 }
 

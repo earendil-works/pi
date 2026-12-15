@@ -3,7 +3,7 @@
 // name follows the address's host, Make makes it (on a phone). Settings: an Editor sees the status line (Connected · 1
 // tool), the tools in their sheet, the Address with Save once changed, and Reconnect, visible; a server that can't be
 // reached says so with its details (on a desktop); a server asking for a sign-in offers Sign in, Auth's sign-in form in
-// a sheet, which connects it once the address the browser returned to is pasted, then Sign in again and Sign out (on a
+// place, its press the row (one press starts it), which connects it once the address the browser returned to is pasted, then Sign in again and Sign out (on a
 // phone). Read only, an Editor's and a Viewer's view are page stand-ins' (`server-settings.test.tsx`, ERNDL-1768).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -132,12 +132,13 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 			await w.probe("settings-thing", { t: server });
 			await w.shows(`[data-mcp-status="signIn"]`);
 			await w.shows(`[data-mcp-problem="signInNeeded"]`);
-			await w.page.browser.click(`[data-mcp-sign-in="ask"]`);
 			// The press opens the provider's page in a tab of its own: the test's own browser step follows it instead.
 			await w.page.browser.evaluate("window.open = () => null");
-			await w.shows("[data-providers-start]");
-			await w.page.browser.settled("[data-providers-start]");
-			await w.page.browser.click("[data-providers-start]");
+			const press = `[data-mcp-sign-in="ask"] [data-providers-start]`;
+			await w.shows(press);
+			await w.page.browser.settled(press);
+			await w.page.browser.click(press);
+			assert.ok(await w.gone("[role='dialog']"), "no sheet");
 			await w.shows("[data-providers-sign-in] [data-providers-open]");
 			await w.shows("[data-providers-doesnt-work]");
 			await w.page.browser.screenshot(join(SHOTS, "mcp-sign-in-phone.png"));
@@ -154,7 +155,7 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.type("[data-providers-prompt]", returned);
 			await w.page.browser.click("[data-providers-submit]");
 			await w.shows(`[data-mcp-status="connected"]`);
-			assert.ok(await w.gone("[data-providers-sign-in]"), "the sheet closed");
+			assert.ok(await w.gone(`[data-mcp-sign-in="ask"]`), "the sign-in went with the ask");
 			await w.shows(`[data-mcp-sign-in="again"]`);
 			await w.page.browser.screenshot(join(SHOTS, "mcp-signed-in-phone.png"));
 			await w.page.browser.click("[data-mcp-sign-out]");

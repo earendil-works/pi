@@ -2238,8 +2238,9 @@ adopted with the flow and thing it must be (`adopt({ attempt, flow, thing })`: a
 The attempt makes nothing: whoever adopts it checks (a make's Make, a tick). A flow its plugin replaced or removed (a
 reload) interrupts its running attempt and drops its unadopted result. Another plugin's page shows the sign-in with
 `SignInForm` (`/v1/web/auth`; `methods` narrows the methods it offers, the Pi's Radius connection's OAuth only; `label`
-and `press` its press, a button or a row; `forThing` starts it through the thing). Nothing starts until the person
-presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
+and `press` its press: a button, the methods as choice rows above it, or a row among rows with its `Icon`, a Settings
+part's sign-in in place, whose press with several methods shows them, each starting its own; `forThing` starts it
+through the thing). Nothing starts until the person presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
 (`CredentialMethod.browser`), opens that page in a new tab (a blank tab opened in the click, pointed at the address when
 it comes, closed when the flow shows anything else first; the address's link row stays for a browser that refuses the
 tab). The flow's choice of way (pi-ai's `select` prompt, its `default` a browser login over a headless one) is answered on
@@ -2253,7 +2254,7 @@ return finishes the sign-in in one step ("Waiting for you to sign in…"). Where
 Anthropic's among them, on a phone or another computer reaching Pi's public address: the browser lands on its own
 `localhost`, a page that can't load), pasting that page's address is step 2 from the start, saying which page to copy it
 from, with Sign in. What is pasted for an address (the address, its query, `code#state`, a bare code) goes to the flow
-as that address, which checks its state. "Doesn't work?" opens a sheet: the address the browser ended on, pasted (where
+as that address, which checks its state. "Doesn't work?" unfolds in place, under the steps: the address the browser ended on, pasted (where
 it isn't a step already), and the choice's other way in the person's words ("Use a code on another device", "Paste a
 code instead": the attempt started again on it, its pasted code then asked in place). The form starts with one way: its
 default after the press, the way asked for after "Doesn't work?", and after a failure what the failure allows: Try

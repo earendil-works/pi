@@ -2,7 +2,7 @@
 
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { AttemptId, FlowName } from "./contract.ts";
 
 const authWeb = plugin("pi.auth");
@@ -21,8 +21,13 @@ export type SignInFormProps = {
 	readonly methods?: readonly string[];
 	/** The press's words; omitted: "Sign in". */
 	readonly label?: string;
-	/** How the press is drawn: a button (omitted; a form's or a card's one call to act), or a row among rows. */
+	/**
+	 * How the press is drawn: a button (omitted; a form's or a card's one call to act, the methods as choice rows above
+	 * it), or a row among rows (a Settings part's: with several methods, pressing it shows them, each starting its own).
+	 */
 	readonly press?: "button" | "row";
+	/** The row press's icon. */
+	readonly Icon?: ComponentType;
 	/** A secondary action at the left of the press's row, then under a line, until the press (a card's Not now). */
 	readonly secondary?: ReactNode;
 	readonly onDone: (attempt: AttemptId) => void;

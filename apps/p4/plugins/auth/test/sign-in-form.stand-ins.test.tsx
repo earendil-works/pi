@@ -14,7 +14,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, type MessageData } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -72,7 +72,7 @@ afterEach(() => page?.close(context));
 /** The flows a person's sign-ins offer, each with its methods. */
 type Flows = {
 	flow: FlowName;
-	methods: { method: string; label: (typeof FLOWS)[number]["methods"][number]["label"]; browser?: true }[];
+	methods: { method: string; label: MessageData; browser?: true }[];
 }[];
 
 /**
@@ -202,7 +202,7 @@ describe("a sign-in whose return this browser reaches", () => {
 });
 
 describe(`"Doesn't work?"'s paste`, () => {
-	it("stays open with the paste and says why while the flow refuses it, and closes once it is taken", async () => {
+	it("stays unfolded with the paste and says why while the flow refuses it, and folds once it is taken", async () => {
 		let refuse = true;
 		const on = await pressed("http://localhost:8788/", waitingOn(RETURN), async () => {
 			if (refuse) throw new Error("That address is from another sign-in.");
@@ -211,18 +211,15 @@ describe(`"Doesn't work?"'s paste`, () => {
 		await on.user.click(await on.screen.findByRole("button", { name: "Doesn't work?" }));
 		await on.screen.findByText("Paste the address you ended up on");
 		await paste(on, "abc#xyz");
-		const sheet = () => document.querySelector("[data-providers-doesnt-work-sheet]");
+		const ways = () => document.querySelector("[data-providers-doesnt-work-ways]");
 		await waitFor(() =>
-			assert.equal(
-				sheet()?.querySelector("[data-error-line]")?.textContent,
-				"That address is from another sign-in.",
-			),
+			assert.equal(ways()?.querySelector("[data-error-line]")?.textContent, "That address is from another sign-in."),
 		);
-		const field = sheet()?.querySelector<HTMLInputElement>(`[data-providers-prompt="manual_code"]`);
+		const field = ways()?.querySelector<HTMLInputElement>(`[data-providers-prompt="manual_code"]`);
 		assert.equal(field?.value, "abc#xyz", "the paste is kept to correct");
 		refuse = false;
-		await on.user.click(sheet()!.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
-		await waitFor(() => assert.ok(sheet() === null, "closed once taken"));
+		await on.user.click(ways()!.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
+		await waitFor(() => assert.ok(ways() === null, "folded once taken"));
 		assert.equal(answers(on).length, 2);
 		assert.deepEqual(on.errors, []);
 	});
@@ -370,6 +367,54 @@ describe("the form's own calls and hold", () => {
 		opened.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null, "the failure's line"));
 		assert.ok(opened.screen.queryByText("Signing in…") === null, "no claim to sign in");
+	});
+});
+
+describe("the press as a row", () => {
+	/** The form as a row among rows, its flow offering `methods`, its attempt started by the method pressed. */
+	async function rowForm(methods: Flows[number]["methods"]): Promise<PageStandIns> {
+		const attempt = standInValue<Attempt | null>(null);
+		const started = (method: string): Attempt => ({ ...waitingOn(RETURN), method });
+		const opened = await pageStandIns(
+			{
+				// Auth's own facet, so the methods' labels (its messages here) render.
+				builtIns: ["things", "auth"],
+				serve: [signIns([{ flow: FLOW, methods }], attempt, started, async () => null)],
+			},
+			context,
+		);
+		page = opened;
+		window.open = () => null;
+		opened.render(
+			<SignInFormView flow={FLOW} label="Sign in again" name="Anthropic" onDone={() => {}} press="row" />,
+		);
+		return opened;
+	}
+
+	/** The starts the page sent. */
+	const starts = (on: PageStandIns) => on.log.calls.flatMap(({ method, args }) => (method === "start" ? [args] : []));
+
+	it("starts the one method at its press, its steps in place of the row", async () => {
+		const on = await rowForm(FLOWS[0]!.methods);
+		await on.user.click(await on.screen.findByRole("button", { name: "Sign in again" }));
+		await on.screen.findByText("Open Anthropic to sign in");
+		assert.deepEqual(starts(on), [{ flow: FLOW, method: "oauth", way: { kind: "default" } }]);
+		assert.ok(document.querySelector("[data-providers-start]") === null, "the row gave way to the steps");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("shows several methods at its press, nothing started, and starts the one pressed", async () => {
+		const on = await rowForm([
+			{ method: "oauth", label: messages.message("withBrowser"), browser: true },
+			{ method: "code", label: messages.message("pasteCode") },
+		]);
+		assert.ok(document.querySelector("[data-providers-method-item]") === null, "no choice rows before the press");
+		await on.user.click(await on.screen.findByRole("button", { name: "Sign in again" }));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-providers-method-start]").length, 2));
+		assert.deepEqual(starts(on), [], "nothing started by showing them");
+		await on.user.click(document.querySelector<HTMLButtonElement>('[data-providers-method-start="code"]')!);
+		await waitFor(() => assert.deepEqual(starts(on), [{ flow: FLOW, method: "code", way: { kind: "default" } }]));
+		assert.deepEqual(on.errors, []);
 	});
 });
 

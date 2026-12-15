@@ -927,13 +927,13 @@ const { list } = held.data;
 // wrong: closes whatever sheet is open when the answer lands
 const signed = await action.run((ctx) => edit.signIn({ attempt }, ctx));
 if (signed.kind === "done") sheet.close();
-// right: only while its own sheet is still open (plugins/mcp/server-settings.tsx)
+// right: only while its own sheet is still open
 if (signed.kind === "done" && sheet.isOpen(SIGN_IN_SHEET)) sheet.close();
 ```
 
-A sheet that may open again under its id meanwhile counts its openings and checks its own (`opening` in
-`plugins/auth/doesnt-work.tsx`); a make that answers after its sheet closed checks the same before it moves to what it
-made (`docs/recipes/rc-team/new-notebook.tsx`).
+A sheet that may open again under its id meanwhile checks that its own opening is still shown: a form drawn once per
+opening knows when its opening ended, and a make that answers after its sheet closed checks it before it moves to what
+it made (`docs/recipes/rc-team/new-notebook.tsx`).
 
 **A member read and never used** renders the component at every change of it (reported at its unmount, "Holds").
 

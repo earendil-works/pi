@@ -1,6 +1,7 @@
 // The sign-in form (`SignInForm` from `/v1/web/auth`): one flow's sign-in on the person's own page, as rows.
-// It starts nothing until the person presses Sign in. The server reads the page's origin from Chord's admission of the
-// link, so a browser sign-in comes back to Pi itself. The flow's choice of way is answered on the server by the start's
+// It starts nothing until the person presses Sign in (as a row among rows, with several methods the press first shows
+// them, each a press of its own). "Doesn't work?" unfolds its ways in place, under the steps. The server reads the
+// page's origin from Chord's admission of the link, so a browser sign-in comes back to Pi itself. The flow's choice of way is answered on the server by the start's
 // way (`SignInWay`), so no page answers it however many show the attempt. It resumes only the person's attempt of its
 // flow, thing and target. Leaving the form while the attempt runs cancels it. The credential is never in the page.
 
@@ -42,6 +43,7 @@ export function SignInFormView({
 	methods: only,
 	label,
 	press = "button",
+	Icon,
 	secondary,
 	onDone,
 	onUndone,
@@ -73,6 +75,10 @@ export function SignInFormView({
 			? attempt
 			: undefined;
 	const [method, setMethod] = useState<string | undefined>(undefined);
+	// The row press's methods shown, to pick one (a row press with several methods).
+	const [picking, setPicking] = useState(false);
+	// The attempt whose "Doesn't work?" is unfolded: another attempt (Try again, another way) shows it folded.
+	const [helpFor, setHelpFor] = useState<AttemptId | undefined>(undefined);
 	const chosen = method ?? mine?.method ?? methods?.[0]?.method;
 	const shown = mine !== undefined && mine.method === chosen ? mine : undefined;
 	const tab = useProviderTab(shown);
@@ -107,6 +113,7 @@ export function SignInFormView({
 	};
 	// Sign in: the default way, a tab for a browser method.
 	const signIn = (by: string) => {
+		setPicking(false);
 		openTab(by);
 		begin(by, BY_DEFAULT);
 	};
@@ -132,6 +139,12 @@ export function SignInFormView({
 		const returnTo = asked?.prompt === prompt && asked.type === "manual_code" ? asked.returnTo : undefined;
 		const sent = returnTo === undefined ? value : pastedReturn(value, returnTo);
 		return action.run((ctx) => sign!.answer({ prompt, value: sent }, ctx));
+	};
+	// "Doesn't work?"'s paste: taken, the ways fold while the flow finishes with it.
+	const answerFolding = async (prompt: PromptId, value: string) => {
+		const sent = await answer(prompt, value);
+		if (sent.kind === "done") setHelpFor(undefined);
+		return sent;
 	};
 	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make. The
 	// action's call outlives the component (`run` holds its own context, and its answer sets nothing shown).
@@ -170,10 +183,12 @@ export function SignInFormView({
 	const paste = pasted !== undefined && !offDefault && stranded === undefined ? pasted : undefined;
 	const inPlace = paste !== undefined ? null : asked;
 	const others = ours?.others ?? [];
+	const offersHelp = waiting && !offDefault && (paste !== undefined || others.length > 0);
+	const helping = offersHelp && helpFor === shown?.attempt;
 	const words = label ?? t("signIn");
 	return (
 		<div className={styles.form} data-providers-sign-in={flow}>
-			{methods.length > 1 && chosen !== undefined ? (
+			{press === "button" && methods.length > 1 && chosen !== undefined ? (
 				<RowList>
 					{methods.map(({ method: id, label: name }) => (
 						<ChoiceRow
@@ -208,11 +223,23 @@ export function SignInFormView({
 				<>
 					<RowList>
 						<ActionRow
-							data={{ "data-providers-start": "" }}
+							data={{ "data-providers-start": picking ? "open" : "" }}
 							disabled={action.pending}
+							Icon={Icon}
 							label={words}
-							onChoose={() => signIn(chosen)}
+							onChoose={() => (methods.length > 1 ? setPicking(!picking) : signIn(chosen))}
 						/>
+						{picking
+							? methods.map(({ method: id, label: name }) => (
+									<ActionRow
+										data={{ "data-providers-method-start": id }}
+										disabled={action.pending}
+										key={id}
+										label={text(name)}
+										onChoose={() => signIn(id)}
+									/>
+								))
+							: null}
 					</RowList>
 					{secondary === undefined ? null : <div className={styles.actions}>{secondary}</div>}
 				</>
@@ -235,17 +262,32 @@ export function SignInFormView({
 					</Stack>
 				</Stack>
 			)}
+			{helping && shown !== undefined ? (
+				<DoesntWork
+					onAnswer={answerFolding}
+					onOther={(other) => {
+						// Folded at once: the ended attempt's paste is no longer the step.
+						setHelpFor(undefined);
+						startOther(shown.method, other);
+					}}
+					others={others}
+					paste={paste}
+					pending={action.pending}
+					providerName={providerName}
+				/>
+			) : null}
 			{shown?.status !== "working" ? null : (
 				<div className={styles.actions}>
-					{waiting && !offDefault && (paste !== undefined || others.length > 0) ? (
-						<DoesntWork
-							onAnswer={answer}
-							onOther={(other) => startOther(shown.method, other)}
-							others={others}
-							paste={paste}
-							pending={action.pending}
-							providerName={providerName}
-						/>
+					{offersHelp && !helping ? (
+						<Button
+							data-providers-doesnt-work=""
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setHelpFor(shown.attempt)}
+							type="button"
+						>
+							{t("doesntWork")}
+						</Button>
 					) : null}
 					<Button
 						data-providers-cancel=""

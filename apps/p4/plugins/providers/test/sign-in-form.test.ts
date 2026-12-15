@@ -362,10 +362,10 @@ describe("Anthropic's browser login on a loopback page", { skip: BROWSER_SKIP },
 				await w.shows("[data-providers-doesnt-work]");
 				await b.settled("[data-providers-doesnt-work]");
 				await b.click("[data-providers-doesnt-work]");
-				await w.shows("[data-providers-doesnt-work-sheet] [data-providers-prompt]");
-				await b.settled("[data-providers-doesnt-work-sheet] [data-providers-prompt]");
-				await b.type("[data-providers-doesnt-work-sheet] [data-providers-prompt]", pasted(back, state));
-				await b.click("[data-providers-doesnt-work-sheet] [data-providers-submit]");
+				await w.shows("[data-providers-doesnt-work-ways] [data-providers-prompt]");
+				await b.settled("[data-providers-doesnt-work-ways] [data-providers-prompt]");
+				await b.type("[data-providers-doesnt-work-ways] [data-providers-prompt]", pasted(back, state));
+				await b.click("[data-providers-doesnt-work-ways] [data-providers-submit]");
 				await w.shows("[data-providers-done]");
 				assert.deepEqual(tokens.codes, ["pasted"]);
 				assert.deepEqual(b.errors, []);

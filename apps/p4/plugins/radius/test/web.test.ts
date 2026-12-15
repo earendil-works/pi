@@ -1,7 +1,7 @@
 // Global → Radius and Radius's models in Pi on the real server, against a stand-in Radius. Sign-in by device code and
 // sign-out (on a desktop), the two independent switches, the machines (added back, the sync turned off and a machine
-// added, on a phone: its install sheet and Back). In a session's area, the sign-in's "Doesn't work?" sheet is that open
-// alone, also with another pane focused. The read-only settings for non-owners and from a place below are page
+// added, on a phone: its install sheet and Back). In a session's area, the sign-in's "Doesn't work?" unfolds in place,
+// no history step and no pane focused, also with another pane focused. The read-only settings for non-owners and from a place below are page
 // stand-ins' (`account-settings.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -209,9 +209,9 @@ describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the Radius thing in a session's area", { skip: BROWSER_SKIP }, () => {
-	// Astra, ERNDL-1770 review round 3: "Doesn't work?" (the sign-in form's sheet), unmarked, focused the Radius thing's
-	// pane in place before its sheet, so Back closing the sheet landed on the thing instead of the transcript.
-	it("opens the sign-in's \"Doesn't work?\" sheet as that open alone, also with the transcript focused", async () => {
+	// Astra, ERNDL-1770 review round 3: "Doesn't work?", unmarked, focused the Radius thing's pane in place, so Back
+	// landed on the thing instead of the transcript. Unfolded in place, it is a control's act alone.
+	it("unfolds the sign-in's \"Doesn't work?\" in place, no history step, also with the transcript focused", async () => {
 		radius.oauth.approveAtOnce = false;
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
@@ -232,10 +232,8 @@ describe("the Radius thing in a session's area", { skip: BROWSER_SKIP }, () => {
 			await settledArea(page);
 			const seen = (await historyMoves(page)).length;
 			await browser.click("[data-providers-doesnt-work]");
-			await browser.settled("[data-providers-doesnt-work-sheet]");
-			assert.deepEqual((await historyMoves(page)).slice(seen), ["pushState"], "the sheet's step alone");
-			await browser.back();
-			await browser.wait(`document.querySelector("[data-providers-doesnt-work-sheet]") === null`);
+			await browser.settled("[data-providers-doesnt-work-ways]");
+			assert.deepEqual((await historyMoves(page)).slice(seen), [], "no history step");
 			await at(page, address(deployFix));
 		} finally {
 			await w.close();

@@ -7,7 +7,6 @@
 import { Button, Search, Stack, Text } from "@earendil-works/elanor-react";
 import type { FlowName } from "@earendil-works/p4/v1/auth";
 import {
-	ActionRow,
 	ErrorLine,
 	RefreshIcon,
 	RowList,
@@ -32,15 +31,12 @@ import { modelSearch } from "./search.ts";
 /** From how many models on the list offers a search field. */
 const SEARCH_FROM = 12;
 
-/** The sheet of Sign in again. */
-const SIGN_IN_SHEET = "sign-in-again";
-
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
 
 /**
  * The Settings part shows the provider's models, when they were refreshed, Sign in again and Refresh (its provider's
- * name: the sheet's), and its prompt cache settings.
+ * name: the sign-in's), and its prompt cache settings.
  */
 export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt", "promptCache"] as const;
 
@@ -101,7 +97,6 @@ function ModelProviderSettings({
 	const { t } = useMessages(messages);
 	const { info, models, modelsRefreshedAt: refreshed } = held.data;
 	const text = useMessageText();
-	const sheet = useSheet();
 	const action = useAction(held);
 	const manage = readOnly ? undefined : held.can.manage;
 	const again = manage?.signInAgain;
@@ -121,31 +116,23 @@ function ModelProviderSettings({
 					}
 					refreshedAt={refreshed}
 				/>
-				{again === undefined ? null : (
-					<ActionRow
-						data={{ "data-providers-sign-in-again": "" }}
-						Icon={RefreshIcon}
-						label={t("signInAgain")}
-						onChoose={() => sheet.open(SIGN_IN_SHEET)}
-					/>
-				)}
 			</RowList>
-			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
-			<PromptCacheSettingsView promptCache={held.data.promptCache} provider={thing} set={manage?.setPromptCache} />
-			{again !== undefined && sheet.isOpen(SIGN_IN_SHEET) ? (
-				<SheetFrame onClose={sheet.close} title={t("signInAgain")}>
+			{again === undefined ? null : (
+				// Sign in again in place: its press is the row, its steps show under it.
+				<div data-providers-sign-in-again="">
 					<SignInForm
 						flow={flow}
-						onDone={async (attempt) => {
-							const signed = await action.run((ctx) => again({ attempt }, ctx));
-							// Closed already (Back, the close button): nothing more to close.
-							if (signed.kind === "done" && sheet.isOpen(SIGN_IN_SHEET)) sheet.close();
-						}}
+						Icon={RefreshIcon}
+						label={t("signInAgain")}
 						name={info.providerName}
+						onDone={(attempt) => void action.run((ctx) => again({ attempt }, ctx))}
+						press="row"
 					/>
 					<ErrorLine text={action.error} />
-				</SheetFrame>
-			) : null}
+				</div>
+			)}
+			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
+			<PromptCacheSettingsView promptCache={held.data.promptCache} provider={thing} set={manage?.setPromptCache} />
 			<ErrorLine text={refreshing.error} />
 		</Stack>
 	);

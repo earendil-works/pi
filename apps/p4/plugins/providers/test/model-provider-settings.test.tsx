@@ -1,6 +1,5 @@
 // A model provider's Settings face: its own sign-in, its models' count following its models list, why they can't be
-// listed while so, and a Sign in again whose finished attempt `signInAgain` refuses says why inside its sheet, which
-// stays open; when its models were refreshed and Refresh, with Manage, for a provider with a live catalog (none for one
+// listed while so, and a Sign in again in place whose finished attempt `signInAgain` refuses says why under it; when its models were refreshed and Refresh, with Manage, for a provider with a live catalog (none for one
 // without), a refused Refresh saying why; its prompt cache settings, pi-ai's tiers named with the lifetimes the
 // provider's models give them (`ModelProviderPromptCache`), changed at once with Manage, unchangeable without, and
 // none while its models have no prompt cache tiers, whatever its kind.
@@ -72,11 +71,11 @@ function Provider({ thing }: { readonly thing: typeof personal }) {
 	);
 }
 
-/** The sign-in form's stand-in: a press that hands a finished attempt on (the form is the auth plugin's). */
-function FinishedSignIn({ onDone }: SignInFormProps) {
+/** The sign-in form's stand-in: its press's words, and a press that hands a finished attempt on (the form is Auth's). */
+function FinishedSignIn({ label, onDone }: SignInFormProps) {
 	return (
 		<button data-finished-sign-in="" onClick={() => onDone("attempt-1" as AttemptId)} type="button">
-			Finish
+			{label} (Finish)
 		</button>
 	);
 }
@@ -141,7 +140,7 @@ describe("a Radius model provider", () => {
 	it("keeps a provider's own sign-in", async () => {
 		page.render(<Provider thing={personal} />);
 		await page.screen.findByText("Signed in · subscription");
-		await page.screen.findByText("Sign in again");
+		await page.screen.findByText("Sign in again (Finish)");
 		await page.screen.findByText("Models");
 		assert.deepEqual(page.errors, []);
 	});
@@ -169,23 +168,19 @@ describe("a Radius model provider", () => {
 
 	it("shows no refresh time and no Refresh for models without a live catalog", async () => {
 		page.render(<Provider thing={personal} />);
-		await page.screen.findByText("Sign in again");
+		await page.screen.findByText("Sign in again (Finish)");
 		assert.ok(page.screen.queryByText("Models last refreshed") === null, "no refresh time");
 		assert.ok(page.screen.queryByText("Refresh") === null, "no Refresh");
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("says a refused Sign in again inside its sheet, which stays open", async () => {
+	it("says a refused Sign in again in place, under its form, no sheet", async () => {
 		page.render(<Provider thing={personal} />);
-		await page.user.click(await page.screen.findByText("Sign in again"));
-		await page.user.click(await page.screen.findByRole("button", { name: "Finish" }));
-		const sheetError = () =>
-			document
-				.querySelector("[data-finished-sign-in]")
-				?.closest("[role='dialog']")
-				?.querySelector("[data-error-line]")?.textContent;
-		await waitFor(() => assert.ok((sheetError() ?? "") !== "", "the refusal shows in the sheet"));
-		assert.ok(document.querySelector("[data-finished-sign-in]") !== null, "the sheet stays open");
+		await page.user.click(await page.screen.findByRole("button", { name: "Sign in again (Finish)" }));
+		const refusal = () =>
+			document.querySelector("[data-providers-sign-in-again] [data-error-line]")?.textContent ?? "";
+		await waitFor(() => assert.ok(refusal() !== "", "the refusal shows under the form"));
+		assert.ok(document.querySelector("[role='dialog']") === null, "no sheet");
 		assert.deepEqual(
 			page.log.calls.map(({ method }) => method),
 			["signInAgain"],

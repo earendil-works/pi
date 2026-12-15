@@ -1,5 +1,5 @@
 // The MCP server's Settings face: its status line (`McpServerStatus`) and its Settings part (`McpServerSettings`).
-// The Sign in sheet is the row's own: it goes with the server's HTTP address. A server signed in through a sign-in
+// The sign-in's rows are the server's own while it has an HTTP address, its steps in place under them. A server signed in through a sign-in
 // source (Radius's) offers Reconnect alone: its address and sign-in are the source's. Its alias is edited beside how it
 // is reached, saved by the same Save. One column, desktop and phone.
 
@@ -148,7 +148,7 @@ type Edit = Access<typeof McpServerKind.contract, "edit">;
 
 /**
  * How the server is reached and its alias (as edited, else the server's own, followed: another editor's change shows),
- * Save once changed, the sign-in's rows (`signIn`) with its sheet for an HTTP server, Reconnect.
+ * Save once changed, the sign-in's rows (`signIn`) with its steps in place for an HTTP server, Reconnect.
  */
 function Editing({
 	thing,
@@ -208,10 +208,10 @@ function Editing({
 					{t("save")}
 				</Button>
 			</div>
+			{transport.kind !== "http" || signIn === "none" ? null : (
+				<SignIn edit={edit} signIn={signIn} thing={thing} transport={transport} />
+			)}
 			<RowList>
-				{transport.kind !== "http" || signIn === "none" ? null : (
-					<SignIn edit={edit} signIn={signIn} thing={thing} transport={transport} />
-				)}
 				{signIn === "again" ? (
 					<ActionRow
 						data={{ "data-mcp-sign-out": "" }}

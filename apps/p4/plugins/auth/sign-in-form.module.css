@@ -145,8 +145,8 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The "Doesn't work?" sheet: the pasted address, then the other ways. */
-.sheet {
+/* "Doesn't work?" unfolded under the steps: the pasted address, then the other ways. */
+.ways {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);

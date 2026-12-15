@@ -218,7 +218,7 @@ describe("an MCP server's Settings with Edit", () => {
 		);
 	});
 
-	it("the sign-in sheet goes, with its history entry, when the server stops being reached over HTTP", async () => {
+	it("shows the sign-in in place, no sheet, and takes it away when the server stops being reached over HTTP", async () => {
 		const transport = standInValue<McpTransport | null>(AT_A);
 		page = await editable(
 			transport,
@@ -228,17 +228,11 @@ describe("an MCP server's Settings with Edit", () => {
 			}),
 		);
 		page.render(<EditPart />);
-		await page.user.click(await shown('[data-mcp-sign-in="ask"]'));
-		await shown("[data-fake-done]");
+		await shown('[data-mcp-sign-in="ask"] [data-fake-done]');
 		const before = page.log.moves.length;
 		transport.set({ kind: "stdio", command: "server", args: [] });
 		await waitFor(() => assert.ok(document.querySelector("[data-fake-done]") === null));
-		await waitFor(() =>
-			assert.deepEqual(
-				page!.log.moves.slice(before).map(({ kind }) => kind),
-				["traverse"],
-			),
-		);
+		assert.deepEqual(page.log.moves.slice(before), [], "no history entry to take back");
 		assert.deepEqual(page.errors, []);
 	});
 });
