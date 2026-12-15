@@ -64,12 +64,11 @@ describe("Fireworks model generation", () => {
 		const models = generateFireworksModels({
 			"deepseek-v4-flash-0731": [{ type: "toggle" }, { type: "effort", values: ["low", "high", "max"] }],
 			"deepseek-v4-flash-vision-exp": [{ type: "toggle" }, { type: "effort", values: ["low", "high", "max"] }],
-			"deepseek-v4-pro-0813": [{ type: "toggle" }, { type: "effort", values: ["high", "max"] }],
 			"qwen3p8-max": [{ type: "toggle" }],
 			"qwen3p8-2p4t-a95b": [{ type: "effort", values: ["low", "medium", "xhigh"] }],
 			"kimi-k2p6": [{ type: "toggle" }],
 		});
-		for (const id of ["deepseek-v4-flash-0731", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro-0813"]) {
+		for (const id of ["deepseek-v4-flash-0731", "deepseek-v4-flash-vision-exp"]) {
 			expect(models[`accounts/fireworks/models/${id}`].thinkingLevelMap).toEqual({
 				off: "none",
 				minimal: null,

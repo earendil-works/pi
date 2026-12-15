@@ -113,15 +113,8 @@ describe("xAI Responses provider", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("excludes retired and redundant models from the built-in catalog", () => {
-		for (const modelId of [
-			"grok-3",
-			"grok-3-fast",
-			"grok-4.20-0309-non-reasoning",
-			"grok-4.20-0309-reasoning",
-			"grok-build-0.1",
-			"grok-code-fast-1",
-		]) {
+	it("excludes redundant models from the built-in catalog", () => {
+		for (const modelId of ["grok-4.20-0309-non-reasoning", "grok-4.20-0309-reasoning"]) {
 			expect(Object.keys(XAI_MODELS)).not.toContain(modelId);
 		}
 	});

@@ -1,14 +1,7 @@
 import { defineProvider, mergeThinking, modelsDevModels } from "../define.ts";
 
-// Retired or unsuitable for pi's built-in catalog.
-const EXCLUDED_MODEL_IDS = new Set([
-	"grok-3",
-	"grok-3-fast",
-	"grok-4.20-0309-non-reasoning",
-	"grok-4.20-0309-reasoning",
-	"grok-build-0.1",
-	"grok-code-fast-1",
-]);
+// Redundant variants, left out of pi's built-in catalog.
+const EXCLUDED_MODEL_IDS = new Set(["grok-4.20-0309-non-reasoning", "grok-4.20-0309-reasoning"]);
 
 export default defineProvider({
 	id: "xai",

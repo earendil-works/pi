@@ -29,9 +29,6 @@ const KIMI_K3_COMPAT: OpenAICompletionsCompat = {
 // Fall back to verified support when models.dev omits effort metadata; this is
 // not an allowlist. Any Fireworks Messages model advertising effort uses adaptive thinking.
 const ADAPTIVE_THINKING_FALLBACK_MODELS = new Set([
-	"accounts/fireworks/models/deepseek-v4-flash-0731",
-	"accounts/fireworks/models/deepseek-v4-flash-vision-exp",
-	"accounts/fireworks/models/deepseek-v4-pro-0813",
 	"accounts/fireworks/models/qwen3p8-max",
 	"accounts/fireworks/models/qwen3p8-2p4t-a95b",
 ]);
@@ -77,7 +74,6 @@ export default defineProvider({
 			) {
 				mergeThinking(model, { off: "none" });
 			}
-			if (model.id === "accounts/fireworks/models/deepseek-v4-pro-0813") mergeThinking(model, { low: "low" });
 		}
 		if (model.id.includes("glm-5p2")) {
 			// GLM 5.2 and its fast router support off/high/max. Fireworks maps low
