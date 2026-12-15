@@ -23,8 +23,8 @@ import { type Caches, readsOf } from "./caches.ts";
 import type { RegisteredKind } from "./contract.server.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
-import { type KindsOver, kindsLookupOf } from "./lookup.ts";
-import { catalogOf, type MakeCatalog } from "./makes.ts";
+import { kindsLookupOf } from "./lookup.ts";
+import { catalogOf } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { offers } from "./picker.ts";
 import type { PolicyNow } from "./policy.ts";
@@ -88,15 +88,6 @@ export type CheckSources = {
 export class Checks {
 	readonly #c: Caches;
 	readonly #s: CheckSources;
-	/** The kinds and the Make catalog a check reads, built again when a registry's value changed. */
-	#kinds:
-		| {
-				readonly inputs: readonly unknown[];
-				readonly kinds: KindsOver;
-				readonly policy: PolicyNow;
-				readonly catalog: MakeCatalog;
-		  }
-		| undefined;
 
 	constructor(c: Caches, sources: CheckSources) {
 		this.#c = c;
@@ -115,38 +106,54 @@ export class Checks {
 	/** The access rules over the caches through a step check's `read` (memos for that one check). */
 	#rulesOf(read: CheckRead): AccessRules {
 		const reads = readsOf(this.#c, read);
-		const now = this.#kindsNow();
+		const registered = this.#s.kinds();
+		const policy = this.#s.policy();
+		const catalog = catalogs(registered)(this.#s.workspaceKinds())(policy);
 		// An uninstalled kind's ticks as the step sees them recorded.
-		const kinds = now.kinds((kind) => reads.forms.get({ kind })?.ticks);
+		const kinds = kindsLookups(registered)(this.#s.interfaces())(policy)((kind) => reads.forms.get({ kind })?.ticks);
 		return new AccessRules({
 			reads,
 			kinds: () => kinds,
-			policy: () => now.policy,
-			catalog: () => now.catalog,
+			policy: () => policy,
+			catalog: () => catalog,
 			accessOf: stepAccess(reads, kinds),
 			memo: stepRoles(),
 			context: this.#s.context(),
 		});
 	}
-
-	/**
-	 * The registries' kinds, the installed policy and the catalog now (a step check's: their current values), built
-	 * again when one of them changed (the policy by the snapshot's identity).
-	 */
-	#kindsNow() {
-		const inputs = [this.#s.kinds(), this.#s.workspaceKinds(), this.#s.interfaces(), this.#s.policy()] as const;
-		const known = this.#kinds;
-		if (known === undefined || inputs.some((value, i) => value !== known.inputs[i])) {
-			this.#kinds = {
-				inputs,
-				kinds: kindsLookupOf(inputs[0], inputs[2], inputs[3]),
-				policy: inputs[3],
-				catalog: catalogOf(inputs[0], inputs[1], inputs[3]),
-			};
-		}
-		return this.#kinds!;
-	}
 }
+
+/**
+ * `build` once per key, its answer kept by the key itself (a weak map): gone with the key, so nothing is kept past it.
+ * Nested, one level per registry value or snapshot a value is built from, it keeps nothing past any of them (a
+ * plugin's apply leaves its retired kind collectable while the store lives, a policy installed anew its old catalog),
+ * and nothing is built again per check; each level a call of one argument, so a check allocates nothing to look up.
+ */
+function weakCache<K extends object, T>(build: (key: K) => T): (key: K) => T {
+	const built = new WeakMap<K, T>();
+	return (key) => {
+		let value = built.get(key);
+		if (value === undefined) {
+			value = build(key);
+			built.set(key, value);
+		}
+		return value;
+	};
+}
+
+/** The kinds a check reads, by the kinds' and the interfaces' registry values and the policy (see `weakCache`). */
+const kindsLookups = weakCache((kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>) =>
+	weakCache((interfaces: OwnerHistories) =>
+		weakCache((policy: PolicyNow) => kindsLookupOf(kinds, interfaces, policy)),
+	),
+);
+
+/** The Make catalog a check reads, by the kinds' and the workspace kinds' registry values and the policy (see `weakCache`). */
+const catalogs = weakCache((kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>) =>
+	weakCache((workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>) =>
+		weakCache((policy: PolicyNow) => catalogOf(kinds, workspaceKinds, policy)),
+	),
+);
 
 /** The picker's check, at the write's turn: the picker offers `caller` the party there; refused with `notOffered`. */
 export function offerCheck({
