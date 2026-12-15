@@ -2,9 +2,9 @@
 // in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
 // didn't finish is tried again, and version 1's provider over the sign-in (made, or its make interrupted) goes for
 // Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
-// object, and Radius's models read nothing while signed out. Only OAuth signs the Pi in. A refresh for another
-// principal or organization asks for a sign-in again, an old access's tokens are refused, and a new choice or the
-// object's end stops the commands' sign-in. The machines: nobody makes one by hand, the sync makes a machine Radius
+// object, and Radius's models are checked by nothing while the Pi must sign in again. Only OAuth signs the Pi in. A
+// refresh for another principal or organization asks for a sign-in again, an old access's tokens are refused, and a
+// new choice or the object's end stops the commands' sign-in. The machines: nobody makes one by hand, the sync makes a machine Radius
 // lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing with the sync off, leaves
 // another organization's machines, remembers a hand delete until an owner adds it back (only a machine Radius lists),
 // syncs at once after an enrollment, a removal and the switch turned on, keeps what it knows across a reload; the
@@ -118,12 +118,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no provider made for five reads",
 	},
 	{
-		rule: "Radius's models read nothing while the Pi isn't signed in",
+		// Without the pause the schedule is never woken by the sign-in's changes: the check due once the Pi is usable
+		// again never comes, and the case's wait for it is what a timed-out case prints.
+		rule: "the schedule pauses while the Pi must sign in again",
 		file: `${R}/radius-models.ts`,
-		find: 'if (read.value.kind === "read" || login.account.value.status !== "signedIn") return;',
-		replace: 'if (read.value.kind === "read") return;',
-		tests: [`${R}/test/provider-sync.test.ts`],
-		fails: "nothing read while signed out",
+		find: 'self.on(login.account, async ({ value }) => gateway.usable(value.status === "signedIn"));',
+		replace: "self.on(login.account, async () => gateway.usable(true));",
+		tests: [`${R}/test/gateway-models.test.ts`],
+		fails: "checked once usable",
 	},
 	{
 		rule: "sign-out supersedes a pending identity check",

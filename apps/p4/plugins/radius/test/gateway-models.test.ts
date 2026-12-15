@@ -138,6 +138,8 @@ describe("a sign-in that must sign in again", () => {
 		const fetched = await signedInListed();
 		const access = (await accessUntil(w.t, (now) => now !== undefined, "signed in"))!;
 		const reported = reports(t);
+		// Named in the case's body (a wait begun inside the host's root is not its): a timed-out case prints it.
+		const onceUsable = within("checked once usable", context);
 		await w.holdingModels(async (ref, ctx) => {
 			const asked = w.radius.configs();
 			w.radius.oauth.refuseRefresh = true;
@@ -150,11 +152,7 @@ describe("a sign-in that must sign in again", () => {
 			w.radius.oauth.refuseRefresh = false;
 			// The same sign-in works again at its next bearer (its cool-down is over on the moved clock).
 			await access.token(ctx);
-			await until(
-				ref.modelsRefreshedAt,
-				(at) => at.kind === "refreshed" && at.at > fetched,
-				within("checked once usable", ctx),
-			);
+			await until(ref.modelsRefreshedAt, (at) => at.kind === "refreshed" && at.at > fetched, onceUsable);
 			assert.equal(w.radius.configs(), asked + 1, "one check, once usable");
 		});
 		assert.ok(
