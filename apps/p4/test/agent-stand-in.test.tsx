@@ -1,10 +1,11 @@
 // What `agent-stand-in.ts` serves for a session's agent thing on page stand-ins, held against what a real server's A
 // serves (a `testServer` with the answer writer, `test/plugins/transcript-answer`): each A held before the changes, the
-// same writes to both (two subagents registered, instructed, answered and reporting to main, both archived, one
-// restored, then main moved to a new conversation), and at each step every list in its order, the main conversation
-// and each conversation's choice (`ConversationChoice`) compared as served. The times are the writes' own, one sequence
-// for both, the two answers in one millisecond (a tie, broken by conversation); a row working where the session does
-// says none, as on stand-ins.
+// same writes to both (two subagents registered, the one with the smaller key answering first, so activity orders them
+// before their keys, then both instructed, answered and reporting to main, both archived, one restored, then main moved
+// to a new conversation), and at each step every list in its order, the main conversation and each conversation's
+// choice (`ConversationChoice`) compared as served. The times are the writes' own, one sequence for both, the two
+// answers in one millisecond (a tie, broken by conversation); a row working where the session does says none, as on
+// stand-ins.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -72,15 +73,13 @@ async function served(
 	ctx: Ctx<P4Principal>,
 	choiceCtx: Ctx<P4Principal>,
 ) {
-	const own = <R extends ConversationInfo>(row: R): R =>
+	const own = (row: ConversationInfo): ConversationInfo =>
 		isDeepStrictEqual(row.location, where) ? { ...row, location: null } : row;
-	const listed = async <R extends ConversationInfo>(
+	const listed = async (
 		list: Held["conversations"] | Held["subagents"],
 		timed: readonly Timed[],
-	): Promise<R[]> =>
-		(await until(list, (value) => value !== undefined && at(value.rows, timed), ctx)).rows.map((row) =>
-			own(row as R),
-		);
+	): Promise<ConversationInfo[]> =>
+		(await until(list, (value) => value !== undefined && at(value.rows, timed), ctx)).rows.map(own);
 	const subagents = step.conversations.filter(([conversation]) => step.names.has(conversation));
 	const archived = (conversation: ConversationKey) => step.archived.some(([each]) => each === conversation);
 	const choices = await Promise.all(
@@ -211,6 +210,23 @@ describe("a session's agent thing on stand-ins, against a real server's", () => 
 									main: ROOT_CONVERSATION,
 								},
 								"registered, not reported yet",
+							);
+							// The smaller key the newer: a subagents' order by key alone would leave it last.
+							const [fresh, other] = reviewer < next ? [reviewer, next] : [next, reviewer];
+							await writer.answer({ text: "Ready", conversation: fresh, at: 999 }, ctx);
+							lists.report([reportedRow(fresh, names.get(fresh)!, 999)]);
+							await alike(
+								{
+									conversations: [
+										[ROOT_CONVERSATION, 0],
+										[fresh, 999],
+										[other, 0],
+									],
+									archived: [],
+									names,
+									main: ROOT_CONVERSATION,
+								},
+								"activity orders the subagents before their keys",
 							);
 							// Instructed, answered in the same millisecond, each reporting to main after.
 							const instructed = 1_000;
