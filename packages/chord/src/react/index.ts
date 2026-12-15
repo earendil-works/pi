@@ -11,6 +11,7 @@ export {
 	usePageState,
 	useRefState,
 	useRegistry,
+	useSettled,
 	useWatch,
 } from "./hooks.ts";
 export { type ExternalStore, watchStore } from "./stores.ts";

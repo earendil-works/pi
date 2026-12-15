@@ -3,7 +3,8 @@
 // en: {...}, de: {...} })` returns a typed `t`. The first catalog defines the keys and their argument types; every
 // other catalog must have the same keys with the same signatures (a missing key, an unknown one or a wrong argument is
 // a type error); values are strings or functions (plurals, word order). `t` renders in a language: bound to a host's
-// (`useMessages`, `scope.messages`, `t.in`), or plain, in the render under way's, else in the first catalog.
+// (`useMessages`, `scope.messages`: `t.reading`, which reads it at each call), to one (`t.in`), or plain, in the render
+// under way's, else in the first catalog.
 // `t.message` builds a message as data (`{ namespace, key, params }`) for state, notices and errors, which each client
 // renders with `t.render` in its own language, checked at runtime (it crossed a link). A page renders a message of any
 // plugin (a denial, a tick's label) with `renderMessage`: the same lookup, over the declaration the plugin contributed
@@ -53,6 +54,11 @@ export type Messages<N extends string, M> = Translator<N, M> & {
 	message<K extends DataKeys<M>>(key: K, ...args: MessageArgs<M[K]>): MessageData<N, K>;
 	/** `t` in `language` (`undefined`: the first catalog). */
 	in(language: Language | undefined): Translator<N, M>;
+	/**
+	 * `t` in the language `language` returns at each call (`t` and `t.render`): a translator kept past a language change
+	 * (a mount's callback) renders the current one and keeps none.
+	 */
+	reading(language: () => Language | undefined): Translator<N, M>;
 };
 
 /** The catalog shape of a plugin's messages: what a translation fills (`const fr: MessagesOf<typeof t> = {...}`). */
@@ -98,6 +104,7 @@ export function defineMessages<const N extends string, M extends Catalog>(
 		translations,
 		message: (key: string, ...params: MessageParam[]) => ({ namespace, key, params }),
 		in: (language: Language | undefined) => translator<N, CatalogShape<M>>(source, () => language),
+		reading: (language: () => Language | undefined) => translator<N, CatalogShape<M>>(source, language),
 	}) as Messages<N, CatalogShape<M>>;
 }
 
