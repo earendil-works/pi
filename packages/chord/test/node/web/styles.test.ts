@@ -1,17 +1,18 @@
 // Tests of a page's plugin stylesheets (p3 step 0a: `PageStyles`, `styles.ts`) in a real browser (Chromium; skipped
-// without one), every frame recorded where it matters: a new stylesheet is fetched inactive before its plugin reloads and
-// applied with its new code (a slow one with a renamed class: no frame unstyled), beside its plugin's old one (the
+// without one), every frame recorded where it matters: a new stylesheet is fetched inactive before its plugin reloads
+// and applied with its new code (a slow one with a renamed class: no frame unstyled), beside its plugin's old one (the
 // cascade between plugins kept); a plugin whose new script fails never shows its new stylesheet, not even while another
 // plugin's loads; a stylesheet that fails is reported, the new code applied, and loaded again by the next update; a
 // reconnect tries a failed plugin's script again with its stylesheet; and the known limitation for UI an object
-// contributes while it restarts. Requests for plugin stylesheets are held back through DevTools. The cases that wait out
-// the 10 s bound are in styles-timeouts.test.ts (one file was the suite's slowest).
+// contributes while it restarts. Requests for plugin stylesheets are held back through DevTools. The cases that wait
+// out the 10 s bound are in styles-timeouts.test.ts (split so that no one file is the suite's slowest).
+
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { CHROMIUM } from "./browser.ts";
-import { color, freePort, linksOf, partPlugin, stylesheetPage, versionedEntry, webApp } from "./support.ts";
+import { color, linksOf, partPlugin, stylesheetPage, versionedEntry, webApp } from "./support.ts";
 
 /** A web plugin contributing a part `<p id="<id>" class="shared">` styled by its global stylesheet `css`. */
 function sharedPlugin(id: string, css: string): Record<string, string> {
@@ -177,8 +178,7 @@ describe.skipIf(CHROMIUM === undefined)("a page's plugin stylesheets", () => {
 	});
 
 	it("tries a failed plugin's script again at a reconnect, with its stylesheet, never one without the other", async () => {
-		const port = await freePort();
-		const first = await started({ k: partPlugin("part-k", "v1", ".k { color: rgb(1, 1, 1); }") }, port);
+		const first = await started({ k: partPlugin("part-k", "v1", ".k { color: rgb(1, 1, 1); }") });
 		await recordFrames("part-k");
 		await edit(first, "k", partPlugin("part-k", "v2", ".k { color: rgb(2, 2, 2); }", true));
 		await view.browser.wait('globalThis.errors.some((error) => error.kind === "plugins")');
@@ -186,7 +186,7 @@ describe.skipIf(CHROMIUM === undefined)("a page's plugin stylesheets", () => {
 		// The script may load now; the server restarts with the same set, and the page reconnects.
 		await view.browser.evaluate("globalThis.partReady = true");
 		await first.app.close(context);
-		const second = await webApp(await versionedEntry("1"), port, { dataDir: first.dataDir, root: first.root });
+		const second = await webApp(await versionedEntry("1"), first.port, { dataDir: first.dataDir, root: first.root });
 		try {
 			const frames = await framesUntil("v2 rgb(2, 2, 2)");
 			expect(

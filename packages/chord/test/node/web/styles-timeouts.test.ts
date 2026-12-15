@@ -1,6 +1,7 @@
-// Tests of a page's plugin stylesheets that wait out their 10 s bound in a real browser (Chromium; skipped without one):
-// one that loads past it applies later without another update; a stalled one ends the wait at 10 s, and at the
-// client's stop, which removes what it prepared. The rest are in styles.test.ts (one file was the suite's slowest).
+// Tests of a page's plugin stylesheets that wait out their 10 s bound in a real browser (Chromium; skipped without
+// one): one that loads past it applies later without another update; a stalled one ends the wait at 10 s, and at the
+// client's stop, which removes what it prepared. The rest are in styles.test.ts (split so that no one file is the
+// suite's slowest).
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";

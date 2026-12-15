@@ -424,5 +424,4 @@ export async function agreesWithReference(seed: number): Promise<void> {
 	expect(refusals).toBeGreaterThan(10);
 	expect(prefixes).toBeGreaterThan(10);
 	expect(groups).toBeGreaterThan(10);
-	// About 1.3 s alone; parallel test files on CI runners push it past the 5 s default.
 }

@@ -1,6 +1,6 @@
-// Tests of `read` on images without an image processor and of an image that changes while it is read, EXIF
-// orientation, `imageDimensions`, `toBase64`, and each image processor's Node entry. `read` with each image processor
-// is in tools-images-processors.test.ts (one file was the suite's slowest).
+// Tests of `read` on images without an image processor and of an image that changes while it is read, EXIF orientation,
+// `imageDimensions`, `toBase64`, and each image processor's Node entry. `read` with each image processor is in
+// tools-images-processors.test.ts (split so that no one file is the suite's slowest).
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";

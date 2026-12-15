@@ -1,6 +1,6 @@
 // SqliteStorage.commit() over its batch path (src/storage/sqlite/commit.ts): random batch calls compared against the
-// memory reference storage (seeds 1, 3, 5; seeds 2, 4, 6 in sqlite-commit-reference.test.ts, one file was the suite's
-// slowest), and the statement count of a call, which must not grow with its batches.
+// memory reference storage (seeds 1, 3, 5; seeds 2, 4, 6 in sqlite-commit-reference.test.ts, split so that no one file
+// is the suite's slowest), and the statement count of a call, which must not grow with its batches.
 
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/chord/sqlite";

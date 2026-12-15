@@ -3,7 +3,7 @@
 // start waits for the build; a broken entry fails every start; close keeps the files until its workers exited),
 // `close`, idle stops and `busy`, a worker's exit published only after its link's work ended, its incarnation in the
 // state before its first call is handled, and nothing kept of 1,000 addresses. Failures, `stop` and the rollout step
-// are in workers-failures, workers-stop and workers-rollout.test.ts (one file was the suite's slowest).
+// are in workers-failures, workers-stop and workers-rollout.test.ts (split so that no one file is the suite's slowest).
 
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

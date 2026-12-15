@@ -163,9 +163,9 @@ export function stylesheetPage() {
 		await browser.call("Fetch.disable");
 	}
 
-	/** A web app with `plugins` at `port`, the browser signed in and its parts shown. */
-	async function started(plugins: Record<string, Record<string, string>>, port?: number) {
-		const app = await webApp(await versionedEntry("1"), port ?? (await freePort()), { plugins });
+	/** A web app with `plugins` on a port the system picks, the browser signed in and its parts shown. */
+	async function started(plugins: Record<string, Record<string, string>>) {
+		const app = await webApp(await versionedEntry("1"), 0, { plugins });
 		await signIn(browser, app.app.ownerLink());
 		await browser.wait(`document.querySelectorAll("#parts > *").length === ${Object.keys(plugins).length}`);
 		return app;

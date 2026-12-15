@@ -2,7 +2,7 @@
 // workers (and without `principal.worker`), an owner refused (not strict JSON, the server's principal), two worker
 // kinds, `applyChanges`, a required root failing, a worker entry that does not build, bases built after the listen and
 // restart needed. The base code and its marks are in app-base-code.test.ts, export, import and delete per address in
-// app-export.test.ts (one file was the suite's slowest).
+// app-export.test.ts (split so that no one file is the suite's slowest).
 
 import { execFileSync } from "node:child_process";
 import {
