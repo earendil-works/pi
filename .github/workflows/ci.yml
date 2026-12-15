@@ -90,6 +90,18 @@ jobs:
           test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts
           plugins/translations-de/test/catalogs.test.ts test/entry-points.test.ts
           test/testing-register.test.ts test/plugin-api-boundary.test.ts test/plugin-kit.test.ts
+          test/plugin-scaffold.test.ts
+
+      # The type check covers the recipes and the example plugin; the example is the scaffold's output (regenerated
+      # into a scratch folder and compared, never written over) and its tests run as the recipes' do.
+      - name: p4 check, recipes and the example plugin
+        working-directory: apps/p4
+        run: |
+          npm run check
+          npm run test:recipes
+          npm run test:examples
+          npm run examples:write -- --out "$RUNNER_TEMP/hello"
+          diff -r "$RUNNER_TEMP/hello" examples/hello
 
   # The test hook (`/v1/testing/register`) leans on Node's experimental `stripTypeScriptTypes` and module hooks: its
   # test also runs on p4's floor (`engines.node`), beside the current Node 26 above.

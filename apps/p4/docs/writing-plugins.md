@@ -63,7 +63,7 @@ breaks the rules of steps 1 and 8, each finding with its fix.
 Edit, then apply: `pi__control__plugins__apply({})`, or **Apply** on the Plugins page. A folder source is watched; an
 edit is pending until applied. Find the recipe for what you want by its heading in `pi:recipes` (`docs/recipes.md`),
 the shape and its rules in `pi:plugins` §1, names in `pi:names`. A whole plugin to compare against: `examples/hello` in
-p4's folder (planned), the scaffold's output, checked and tested on every change of p4.
+p4's folder, the scaffold's output, checked and tested on every change of p4.
 
 ## 4. Grow it
 

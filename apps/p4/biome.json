@@ -42,7 +42,8 @@
 			"scripts/**",
 			"docs/recipes/**",
 			"*.json",
-			"!package-lock.json"
+			"!package-lock.json",
+			"!!examples"
 		]
 	}
 }

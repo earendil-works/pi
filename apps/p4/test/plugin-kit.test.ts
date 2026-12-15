@@ -3,7 +3,8 @@
 // p4's effective one (`tsc --showConfig`), and the Biome base's formatter and linter are `apps/p4/biome.json`'s (p4
 // keeps its own file: its WASM fallback, `scripts/biome-check.mjs`, reads no `extends`). A scratch repository outside
 // the checkout, p4 linked into its `node_modules`, extends both by the package's name as a plugin repository does:
-// TypeScript and Biome resolve them through `exports`, and both apply.
+// TypeScript and Biome resolve them through `exports`, and both apply. The tools and the Node a scaffolded repository
+// pins (`src/plugin-kit/pins.ts`) are p4's own.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -12,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { NODE_ENGINE, TOOL_PINS } from "../src/plugin-kit/pins.ts";
 
 /** This checkout's `apps/p4`. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
@@ -97,5 +99,19 @@ describe("the shipped config bases", () => {
 		const unformatted = await run("biome", ["check", "kept.ts"], root);
 		assert.notEqual(unformatted.code, 0);
 		assert.match(unformatted.output, /kept\.ts format/);
+	});
+
+	it("the scaffold's pins are the tools and the Node p4 is checked and tested with", async () => {
+		const root = JSON.parse(await readFile(join(REPO, "package.json"), "utf8")) as Record<
+			string,
+			Record<string, string>
+		>;
+		const own = JSON.parse(await readFile(join(APP, "package.json"), "utf8")) as Record<
+			string,
+			Record<string, string>
+		>;
+		const pinned = { ...root.devDependencies, ...own.devDependencies };
+		for (const [name, pin] of Object.entries(TOOL_PINS)) assert.equal(pin, pinned[name], name);
+		assert.equal(NODE_ENGINE, own.engines!.node);
 	});
 });

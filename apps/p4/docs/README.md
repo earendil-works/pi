@@ -122,7 +122,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Docs:** `writing-plugins.md` (about 3k), then the row above for what the plugin does; core where it sends you.
 - **Recipes:** "I want the smallest plugin: a counter" (the starter `p4 plugin new` writes, renamed).
 - **Source:** `docs/recipes/rc-counter/`; `config/` (the tsconfig and Biome bases); `src/api/v1/testing-register.ts`
-  (the tests' hook); `examples/hello` (planned: the scaffold's output).
+  (the tests' hook); `examples/hello` (the scaffold's output, `npm run examples:write`).
 - **Skip:** `things.md`, `base.md`, `sessions.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
