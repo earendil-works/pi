@@ -772,6 +772,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/start-apply.test.ts`],
 		fails: '[data-message]")?.textContent.includes("apply me") === true',
 	},
+	{
+		rule: "ERNDL-1810: a late answer of an upload whose state is gone never brings it back",
+		file: "plugins/transcript/uploads.ts",
+		find: "if (gone()) return settled();",
+		replace: "",
+		tests: [`${C}/test/start-apply.test.ts`],
+		fails: "nothing said",
+	},
+	{
+		rule: "ERNDL-1810: a late progress of an upload whose state is gone never brings it back",
+		file: "plugins/transcript/uploads.ts",
+		find: "if (abort.signal.aborted || gone()) return;",
+		replace: "if (abort.signal.aborted) return;",
+		tests: [`${C}/test/start-apply.test.ts`],
+		fails: "nothing said",
+	},
 ];
 
 await mutate(MUTATIONS);

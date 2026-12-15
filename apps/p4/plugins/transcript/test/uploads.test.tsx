@@ -293,14 +293,14 @@ describe("a draft's uploads", () => {
 		assert.deepEqual(uploads!.notices().unheld, ["crash.log", "new.txt"], "a send stopped at them says them all");
 	});
 
-	it("reads its notices from its own data alone: an edit of the draft makes none again, and no draft sent stays held", async () => {
+	it("keeps no draft sent: a message whose file left it before the send is let go", async () => {
 		const { uploads, store } = await opened();
 		const stop = uploads.follow();
 		const stopReading = uploads.subscribe(() => {
 			uploads.notices();
 			uploads.waiting();
 		});
-		// A large message whose file left it before it was sent, then another message.
+		// A large message whose file left it before it was sent, then another message; the uploads' data unchanged since.
 		const [chip] = uploads.hold([new File(["a"], "a.txt")]);
 		let rest: Message | undefined = ["sample words".repeat(30_000)];
 		store.edit([...rest, chip!]);
@@ -308,16 +308,22 @@ describe("a draft's uploads", () => {
 		assert.equal(uploads.state(chip!.id), undefined, "its file gone with its chip");
 		assert.equal(uploads.sending(rest).kind, "ready");
 		store.sent();
+		store.edit(["later"]);
+		store.sent();
+		uploads.notices();
+		const sent = new WeakRef(rest);
+		rest = undefined;
+		assert.ok(await collected([sent]), "the sent message is let go");
+		stopReading();
+		stop();
+	});
+
+	it("makes its notices once per upload data: an edit of the draft makes none again", async () => {
+		const { uploads, store } = await opened();
 		uploads.hold([{ name: "big.zip", size: ATTACH_MAX + 1 } as File]);
 		const notices = uploads.notices();
 		assert.deepEqual(notices.leftOut, ["big.zip"]);
 		store.edit(["later"]);
 		assert.equal(uploads.notices(), notices, "an edit makes no notices again");
-		store.sent();
-		stopReading();
-		stop();
-		const sent = new WeakRef(rest);
-		rest = undefined;
-		assert.ok(await collected([sent]), "the sent message is let go");
 	});
 });

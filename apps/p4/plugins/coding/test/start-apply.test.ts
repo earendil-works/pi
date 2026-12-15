@@ -2,7 +2,8 @@
 // browser: a held or failed file from before says at once, by its name, to attach it again, with no Retry; a send under
 // way, its upload out, waiting for its part's report, or not yet asked for (the apply came between Send and the
 // upload), comes back with those words, its upload aborted, never waiting on and never with an internal error; a
-// closed notice hides only the files it named.
+// closed notice hides only the files it named. In a session, an upload whose chip was removed after the apply stays
+// gone when the old code's try answers late (a progress, a failure), a send of words between or not.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -181,4 +182,60 @@ describe("held files across a plugin apply", { skip: BROWSER_SKIP }, () => {
 			await rm(root, { recursive: true, force: true });
 		}
 	});
+});
+
+describe("an upload in a session across a plugin apply", { skip: BROWSER_SKIP }, () => {
+	for (const sent of [false, true])
+		it(`never brings back an upload removed after the apply when its old try answers late${sent ? ", after a send of words" : ""}`, async () => {
+			const dir = join(await mkdtemp(join(tmpdir(), "p4-session-apply-")), "transcript");
+			await cp("plugins/transcript", dir, { recursive: true });
+			const w = await startWorld(DESKTOP, { plugins: [dir], leaveOut: ["transcript"] });
+			const { browser } = w.page;
+			const field = "[data-coding-session] [data-message]";
+			const upload = `${field} [data-chip-kind="upload"]`;
+			try {
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`${q("[data-coding-session] [data-composer-attach]")} !== null`);
+				await browser.settled(field);
+				// Its PUT held: the code before the apply keeps its try, which the code after can't abort.
+				await uploadsIn(browser, "hold");
+				await pasteFiles(browser, field, [plainFile("old.txt", "old")]);
+				await browser.wait("window.heldUploads.length === 1");
+				await apply(w, dir);
+				await browser.wait(`${count(upload)} === 1`);
+				await browser.settled(field);
+				for (let press = 0; press < 3; press++)
+					for (const type of ["rawKeyDown", "keyUp"] as const)
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "Backspace",
+							code: "Backspace",
+							windowsVirtualKeyCode: 8,
+						});
+				await browser.wait(`${count(upload)} === 0`);
+				if (sent) {
+					await browser.type(field, "Only words");
+					await browser.click("[data-coding-session] [data-composer-send]");
+					await browser.wait(
+						`${q("[data-coding-session] [data-transcript-user]")}?.textContent.includes("Only words") === true`,
+					);
+					// A late progress before the failure.
+					await browser.evaluate(
+						`window.heldUploads[0].request.upload.onprogress(new ProgressEvent("progress", { loaded: 2 }))`,
+					);
+				}
+				await browser.evaluate(`window.heldUploads[0].request.onerror(new ProgressEvent("error"))`);
+				await browser.settled(field);
+				assert.equal(
+					await browser.evaluate<boolean>(`${q("[data-upload-unheld]")} === null`),
+					true,
+					"nothing said",
+				);
+				assert.equal(await browser.evaluate<number>(count(upload)), 0, "no chip back");
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+				await rm(dirname(dir), { recursive: true, force: true });
+			}
+		});
 });
