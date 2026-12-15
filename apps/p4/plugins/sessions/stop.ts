@@ -6,9 +6,19 @@
 // The abort withdraws the people's typed queued messages and keeps everyone else's (the harness submits those with
 // `onAbort: "keep"`: nobody could send them again; a widget's send is kept too). It answers what it withdrew once the
 // run stopped, and each person's are then recorded in the conversation's `ReturnsDoc` until a composer of theirs takes
-// them back into the draft (`AgentConversation.returned`, `take`), on any device.
+// them back into the draft (`AgentConversation.returned`, `take`), on any device. The abort empties the queue in its
+// first commit, so from there the record must be written whatever the caller does: the stop runs in a context of its
+// own, which the caller's cancellation doesn't reach.
 
-import type { Context, JsonValue, PersonId } from "@earendil-works/p4/v1";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Context,
+	type JsonValue,
+	type PersonId,
+	reportError,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
 import {
 	type ConversationKey,
 	conversationId,
@@ -82,14 +92,31 @@ export async function observeReturns(
 /**
  * Stops conversation `conversation` of `open`'s session: counts the stop, aborts it (Durable's abort), and records the
  * people's queued messages it withdrew for their senders (`ReturnsDoc`). A drawn input (a widget's send) has no words to
- * take back and is kept through a Stop anyway (`inputDraft`).
+ * take back and is kept through a Stop anyway (`inputDraft`). Once called, the stop runs to its end (at most `STOP_MS`)
+ * also when `context` is cancelled: `context` bounds only the wait for it.
  */
-export async function stopConversation(
-	open: OpenHarness,
-	conversation: ConversationKey,
-	context: Context,
-): Promise<void> {
-	const id = conversationId(conversation);
+export function stopConversation(open: OpenHarness, conversation: ConversationKey, context: Context): Promise<void> {
+	const stopping = stopped(
+		open,
+		conversationId(conversation),
+		withAbortSignal(AbortSignal.timeout(STOP_MS), BACKGROUND_CONTEXT),
+	);
+	// A failure nobody waits for any more (the caller cancelled) is reported here; the caller gets it otherwise.
+	stopping.catch((error: unknown) => {
+		if (context.abortSignal?.aborted === true) reportError("sessions: a stop", error, BACKGROUND_CONTEXT);
+	});
+	return awaitWithContext(stopping, context);
+}
+
+/**
+ * How long a stop may take, from its count to its record: Durable's abort answers once the run's tasks ended, which an
+ * aborted model call or tool does at once; past a minute the withdrawn messages are not recorded (the queue stays
+ * emptied) and the stop is reported failed.
+ */
+const STOP_MS = 60_000;
+
+/** `stopConversation`'s work on conversation `id`, under the stop's own `context`. */
+async function stopped(open: OpenHarness, id: ConversationId, context: Context): Promise<void> {
 	await open.durable.commit(async (tx) => {
 		(await tx.doc(StopsDoc, id)).count++;
 	}, context);

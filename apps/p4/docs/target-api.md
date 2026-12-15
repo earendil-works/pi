@@ -1447,7 +1447,9 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
 - **Queued inputs** keep their entry in Durable's inbox and are placed as it. A Stop (`AgentConversation.abort`,
   Durable's abort) withdraws the people's typed messages; Durable's abort answers what it withdrew once the run stopped,
   and the Stop then records each person's in a conversation document of the sessions plugin's (in the worker's Durable
-  store) until a composer of theirs takes it back. `AgentConversation.returned` (followed state, under Send) is the caller's, in queue order, live, and
+  store) until a composer of theirs takes it back. The stop runs to its end in a context of its own once it started (a
+  minute at most): the abort empties the queue in its first commit, so a Stop call cancelled meanwhile still has its
+  record written. `AgentConversation.returned` (followed state, under Send) is the caller's, in queue order, live, and
   `take({ item })` takes one (one take wins, so of two composers or two devices one puts it back); the composer takes
   each as it arrives and puts it into the draft, several in queue order, on any device, after any reload. Edit and Cancel take a message back
   themselves and never reach the list. Everything else (a subagent's report, an agent's message, a plugin's news, a

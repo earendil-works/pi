@@ -133,7 +133,9 @@ the `conversation`) and gives what it shows its opener (`OpenConversationProvide
 
 A Stop (`stop.ts`, `stopConversation`) is a commit counting it in the conversation's `pi.sessions.stops`
 (`StopsDoc`), then Durable's abort, then a commit keeping the people's typed messages it withdrew (the abort answers
-them once the run stopped) in `pi.sessions.returns` (`ReturnsDoc`) for their senders' composers; an archive's empties what stays queued
+them once the run stopped) in `pi.sessions.returns` (`ReturnsDoc`) for their senders' composers, all three in a context
+of its own with a minute's deadline, so a Stop call cancelled after the abort's commit emptied the queue still writes
+the record; an archive's empties what stays queued
 after it (`emptyQueue`). A person's Stop (`AgentConversation.abort`) and an archive's (the subagents'
 follower) go through it, so the subagents' carriers report a stop that ended several inputs once (target §9,
 "Subagents"); the main agent's own `stop` of a subagent aborts directly, quieted.
