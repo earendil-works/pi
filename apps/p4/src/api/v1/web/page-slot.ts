@@ -35,7 +35,7 @@ import {
 	type Schema,
 	withAbortSignal,
 } from "../index.ts";
-import { type HoldingHost, heldStoreOf, paramsKey } from "./held-store.ts";
+import { heldStoreOf, paramsKey } from "./held-store.ts";
 
 /** What a page slot holds: data only, so a reload never keeps a function of old code. */
 export type SlotValue =
@@ -206,8 +206,8 @@ type Named = {
 };
 
 /** One page host's slots: each part's handle, and the stored ones' records. */
-export class Slots {
-	readonly #host: HoldingHost;
+export class Slots<P extends Principal = Principal> {
+	readonly #host: Host<P>;
 	readonly #storage: SlotStorageArea | undefined;
 	readonly #now: () => number;
 	/** Each slot name's live values (see `Named`). */
@@ -221,7 +221,7 @@ export class Slots {
 	/** Whether `#known` is writing the sets queued before the person was known (the records opened count as used). */
 	#flushing = false;
 
-	constructor(host: HoldingHost, storage: SlotStorageArea | undefined, now: () => number) {
+	constructor(host: Host<P>, storage: SlotStorageArea | undefined, now: () => number) {
 		this.#host = host;
 		this.#storage = storage;
 		this.#now = now;

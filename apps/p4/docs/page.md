@@ -274,6 +274,17 @@ const action = useAction(held);
   gives references back and takes them again (StrictMode's replayed mount) finds them (`HELD_LINGER_MS`,
   `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`). A call out on a reference (`useAction`'s) counts as a user
   until it settles (`HeldStore.keep`), so neither releases it.
+- **A plugin apply ends the linger.** Each move of the host's reloads (Chord's `reloadState`: an apply starting, then
+  ending) releases every lingering reference, and a reference a reader took last before the apply ended (before it or
+  during it) is given back at the turn's end once its last user leaves (a component's give, or a call's answer however
+  late), unless a reader takes it again in that turn (StrictMode's replayed mount). Each plugin generation's contracts
+  are its own objects, which the store files references under: a lingering one would keep a retired generation's code.
+  References in use, their follows and calls out are never cancelled. The exception to the 30 s: Back right after an
+  apply, to a screen shown before or during it, may load once.
+  A bound, not a leak: old UI still shown after the reload resolved (Chord's design §21 keeps a restarted object's old
+  attempt contributing until its successor is live) may take a reference of the retired generation once the apply
+  ended; the store can't tell that take from a new reader's, so it lingers as any and the retired generation goes when
+  the linger ends (at most 30 s), never growing (`test/held-apply.test.tsx`).
 - A contract whose holding counts lingers not at all: declared `plugin(name).remote(short, declaration, { linger:
   false })` (a session's `SessionPresence` and `SessionHere`: holding it is being here), a reference no component uses
   is given back at the turn's end unless taken again in it (StrictMode's replayed mount keeps it); a return asks anew.
