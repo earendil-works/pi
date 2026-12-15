@@ -1101,7 +1101,7 @@ every reference it took when it settles. A tool's `ToolExecutionApi` (`api.conve
 The harness plugin's extension `pi.harness.things` (`plugins/harness/agent-tools.ts`, over the things layer's lists and
 objects: `Locate`, `ThingsList`, `RolePlaces`, `Workspace`), installed in every conversation, its namespace
 `pi__things__workspace`, the `Workspace` contract's agent form ("What you can reach: things here and from
-above, and the workspaces you have a role in; showing a thing to the person you work for; renaming the session, a place
+above, and the workspaces you have a role in; showing a thing to the people viewing the session; renaming the session, a place
 or a thing; removing a place or a thing."):
 
 - **`pi__things__workspace__things({ workspace?, kind? })`**: things living at `workspace` (the session by default)
@@ -1132,18 +1132,14 @@ or a thing; removing a place or a thing."):
   session; agents Admin of a project in a team where they have no role also get the team, inert. `kind` takes a
   workspace kind's agent form ("… is no workspace kind here" otherwise) and answers only places of that kind. It
   reads only `RolePlaces`, and the kinds view only for `kind`.
-- **`pi__things__workspace__open({ thing })`**: shows a thing to the person whose message started the
-  turn. It checks the agents are let in on the thing at its own place (`ThingPlace`, then a `Locate` there), else as
-  `things` lists it (a `Locate` from the session: coming down to it); a hidden row counts at neither (it says what a
-  Hide holder would get were it shown, no way in), and the page's card and the session's area place a thing by the same
-  rule (section 18); every other case is one refusal
-  naming no place. The asker is the author of the run's first entry (Durable's `pi.live` `run.first`, read in a commit
-  that writes nothing): a person's input; a turn another session's agent, a subagent's report or Durable's own
-  continuation started is refused ("nobody to show it to"). It answers `{ opened: true, for: "<the asker's name>" }`
-  and, before that, writes its details `{ thing, to: { person, name } }`, so the call's live slot has them (where the
-  thing lives is the reader's to find: the card locates it as the reader).
-  Nothing else is stored: the page does the showing (section 18, "Tool cards": its card is `standalone` and opens the
-  thing for the asker by `arrived`).
+- **`pi__things__workspace__open({ thing })`**: shows a thing to everyone viewing the session. It checks the agents
+  are let in on the thing at its own place (`ThingPlace`, then a `Locate` there), else as `things` lists it (a `Locate`
+  from the session: coming down to it); a hidden row counts at neither (it says what a Hide holder would get were it
+  shown, no way in), and the page's card and the session's area place a thing by the same rule (section 18); every
+  other case is one refusal naming no place. It answers `{ opened: true }` and, before that, writes its details
+  `{ thing }`, so the call's live slot has them (where the thing lives is the reader's to find: the card locates it as
+  the reader). Nothing else is stored: the page does the showing (section 18, "Tool cards": its card is `standalone`
+  and every transcript that sees the call end opens the thing by `arrived`).
 - **`pi__things__workspace__rename({ name, workspace?, thing? })`**: renames, as the agents, the session itself
   (neither given), a place (`workspace`: its `Workspace.setName`) or a thing living at a place (`thing`:
   `Workspace.renameThing` there; `workspace` defaults to the session), so their role there decides (the Rename tick) and
@@ -5541,16 +5537,16 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   nothing. `reader` is the person reading (`undefined` for an agent), `side` the session area around the transcript.
   What it keeps is bounded by the calls running.
 - **The agents' `open`** (the harness's card, `plugins/harness/open-card.tsx`): an item card, Elanor's `FileCard`
-  (as the File pane's): the kind's icon, "Release checklist" (its press opens it), "shown to Anna", **Open**; a script's several
+  (as the File pane's): the kind's icon, "Release checklist" (its press opens it), "shown", **Open**; a script's several
   shown things a list of such cards, one row each. The thing named by the reader's own `Locate` where it lives
   (`ThingPlace`), where that lets them in; else from the session where its `Locate` does (a guest of the session sees a
   thing coming down to it, though they have no role where it lives); a hidden row never counts (what a Hide holder
   would get were it shown); the session's area places a thing so too (section 20). Open and the name's link go to it
   where it was located; a reader not let in sees "Showed
-  something", "Not available" and no Open; the asker's name from the details, else the turn's author ("shown" until it
-  loads). Open opens it in the session area
+  something", "Not available" and no Open. Open opens it in the session area
   (`useSessionSide().open(thing)`, focused), else through the view host. `standalone`; its `arrived` opens the thing
-  in the asker's session area without the focus (`open(thing, { focus: false })`); everyone else gets only the card.
+  in the session area of every transcript that saw the call end, without the focus (`open(thing, { focus: false })`):
+  everyone viewing the session then; whoever comes later gets the card.
 - **One card per tool name;** the first in plugin order wins, a second is reported.
 
 ### Mentions on the page

@@ -198,7 +198,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 					name: WORKSPACE_TOOLS,
 					description:
 						"What you can reach: things here and from above, and the workspaces you have a role in; " +
-						"showing a thing to the person you work for; renaming the session, a place or a thing; removing a " +
+						"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
 						"place or a thing.",
 				},
 				tools: [things(session), workspaces(), openTool(session), renameTool(session), removeTool(session)],

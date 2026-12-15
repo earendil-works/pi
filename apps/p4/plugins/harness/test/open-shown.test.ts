@@ -1,16 +1,13 @@
-// Who gets the agents' `open` (`open-shown.ts`, `openForAsker`): the person it was shown to, on a transcript inside a
-// session area, gets the thing opened there without the focus; anyone else reading, an agent, and a transcript with no
-// area open nothing; a call whose details were never seen (it ended with its script) opens by its argument and its
-// turn's author.
+// Who gets the agents' `open` (`open-shown.ts`, `openForViewers`): every transcript inside a session area that saw the
+// call end gets the thing opened there without the focus, whoever reads it; a transcript with no area opens nothing; a
+// call whose details were never seen (it ended with its script) opens by its argument.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { PersonId, SessionId, ThingId } from "@earendil-works/p4/v1";
+import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ArrivedCall, SessionSide } from "@earendil-works/p4/v1/web/transcript";
-import { OPEN_TOOL, openForAsker } from "../open-shown.ts";
+import { OPEN_TOOL, openForViewers } from "../open-shown.ts";
 
-const ANNA = "p-anna" as PersonId;
-const BOB = "p-bob" as PersonId;
 const PLAN = "t-plan" as ThingId;
 
 /** A session area recording what it was asked to open. */
@@ -24,32 +21,31 @@ const call = (over: Partial<ArrivedCall>): ArrivedCall => ({
 	name: OPEN_TOOL,
 	session: "s1" as SessionId,
 	args: { thing: PLAN },
-	details: { thing: PLAN, to: { person: ANNA, name: "Anna" } },
+	details: { thing: PLAN },
 	turn: undefined,
 	...over,
 });
 
 describe("who gets the agents' open", () => {
-	it("opens it for the person it was shown to, without the focus", () => {
+	it("opens it in every session area that saw the call end, without the focus", () => {
 		const { side, opened } = area();
-		openForAsker(call({}), { reader: ANNA, side });
-		assert.deepEqual(opened, [[PLAN, { focus: false }]]);
+		openForViewers(call({}), { side });
+		openForViewers(call({}), { side });
+		assert.deepEqual(opened, [
+			[PLAN, { focus: false }],
+			[PLAN, { focus: false }],
+		]);
 	});
 
-	it("opens nothing for anyone else, an agent, or a transcript with no session area", () => {
-		const { side, opened } = area();
-		openForAsker(call({}), { reader: BOB, side });
-		openForAsker(call({}), { reader: undefined, side });
-		openForAsker(call({}), { reader: ANNA, side: undefined });
+	it("opens nothing in a transcript with no session area", () => {
+		const { opened } = area();
+		openForViewers(call({}), { side: undefined });
 		assert.deepEqual(opened, []);
 	});
 
-	it("without details, opens by its argument for its turn's author only", () => {
+	it("without details, opens by its argument", () => {
 		const { side, opened } = area();
-		const turn = { kind: "person", person: ANNA, name: "Anna" } as const;
-		openForAsker(call({ details: undefined, turn }), { reader: BOB, side });
-		openForAsker(call({ details: undefined, turn: undefined }), { reader: ANNA, side });
-		openForAsker(call({ details: undefined, turn }), { reader: ANNA, side });
+		openForViewers(call({ details: undefined }), { side });
 		assert.deepEqual(opened, [[PLAN, { focus: false }]]);
 	});
 });

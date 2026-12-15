@@ -3135,7 +3135,7 @@ const AGENT_MAKE: readonly Mutation[] = [
 ];
 
 /** ERNDL-1547: the things plugin's extension for the agents (`agent-tools.ts`). */
-/** The agents' `open` (ERNDL-1314): its read check, its asker, and who gets its auto-open. */
+/** The agents' `open` (ERNDL-1314): its read check and its auto-open. */
 const OPEN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: open refuses a thing the agents can't reach (nothing named)",
@@ -3151,20 +3151,6 @@ const OPEN: readonly Mutation[] = [
 		find: "if (place !== undefined && (await letInFrom(place.workspace.value, thing, ctx))) return;",
 		replace: "",
 		tests: ["plugins/harness/test/open-tool.test.ts"],
-	},
-	{
-		rule: "ERNDL-1314: open shows only to a person who started the turn",
-		file: "plugins/harness/open-tool.ts",
-		find: 'if (author?.kind !== "person")',
-		replace: "if (author === undefined)",
-		tests: ["plugins/harness/test/open-tool.test.ts"],
-	},
-	{
-		rule: "ERNDL-1314: the auto-open is the asker's alone",
-		file: "plugins/harness/open-shown.ts",
-		find: "|| reader !== asker) return;",
-		replace: ") return;",
-		tests: ["plugins/harness/test/open-shown.test.ts"],
 	},
 	{
 		rule: "ERNDL-1314: the auto-open never takes the focus",

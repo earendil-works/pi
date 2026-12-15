@@ -1,10 +1,9 @@
-// The agents' `open` tool (target §6, "Looking around"): shows a thing to the person whose message started the turn.
-// On the worker it only checks (the agents are let in on the thing; a person started the turn) and answers; the opening
-// is the page's, from the call's `details`. Nothing is stored but the call.
+// The agents' `open` tool (target §6, "Looking around"): shows a thing to everyone viewing the session. On the worker it
+// only checks (the agents are let in on the thing) and answers; the opening is the page's, from the call's `details`:
+// every transcript that sees the call end opens it. Nothing is stored but the call.
 
 import {
 	agentTool,
-	type Context,
 	type Ctx,
 	forbidden,
 	Locate,
@@ -13,61 +12,39 @@ import {
 	NOT_ASKED,
 	obj,
 	type P4Principal,
-	type PersonId,
-	str,
 	ThingId,
 	ThingPlace,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { chord, LiveDoc, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
-import { inputAuthor } from "./contract.ts";
+import { chord } from "@earendil-works/p4/v1/worker";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { OPEN_TOOL, type OpenDetails } from "./open-shown.ts";
 
-/** What `open` answers: shown, to whom (the asker's name as their message carried it). */
-const Opened = obj({ opened: lit(true), for: str() });
+/** What `open` answers: shown. */
+const Opened = obj({ opened: lit(true) });
 
-/** `open`: shows thing `thing` to the person who started the turn (see the file's head). */
+/** `open`: shows thing `thing` to everyone viewing the session (see the file's head). */
 export function openTool(session: WorkspaceId) {
 	return defineTool({
 		name: OPEN_TOOL,
 		description:
-			"Shows a thing to the person whose message started this turn: it opens beside the conversation on their " +
-			"screen (without taking their focus), and the transcript shows a card with Open for everyone. `thing` is a " +
-			`row's \`thing\` from ${agentTool(Workspace.name, "things")}. Answers \`{ opened: true, for }\`, \`for\` ` +
-			"the person's name; refused when you can't reach the thing, or when no person started this turn.",
+			"Shows a thing to everyone viewing this session: it opens beside the conversation on their screens (without " +
+			"taking their focus), and the transcript shows a card with Open for anyone who comes later. `thing` is a " +
+			`row's \`thing\` from ${agentTool(Workspace.name, "things")}. Answers \`{ opened: true }\`; refused when ` +
+			"you can't reach the thing.",
 		parameters: obj({ thing: ThingId }),
 		structuredOutputSchema: Opened,
 		replay: "safe",
 		execute: async ({ thing }, api, context) => {
-			const to = await askerOf(api, context);
 			await chord(async (ctx) => checkReachable(thing, session, ctx), context);
-			const details: OpenDetails = { thing, to };
+			const details: OpenDetails = { thing };
 			// Before the result: the call's live slot carries them too (a script's nested call keeps no result details).
 			await api.details(details, context);
-			return { ...answered({ opened: true as const, for: to.name }), details };
+			return { ...answered({ opened: true as const }), details };
 		},
 	});
-}
-
-/**
- * The person whose message started the run this call is in: the author of the run's first entry (`pi.live`'s
- * `run.first`, the first input its boundary placed). Refused when that is no person's input (another session's agent,
- * a subagent's report, Durable's own continuation) or the run has none recorded.
- */
-async function askerOf(
-	api: ToolExecutionApi,
-	context: Context,
-): Promise<{ readonly person: PersonId; readonly name: string }> {
-	const first = (await api.snapshot(LiveDoc, api.conversationId, context))?.run?.first;
-	// The commit writes nothing and never reaches storage: a tool reads an entry only through one.
-	const entry = first === undefined ? undefined : await api.commit((tx) => tx.entry(first), context);
-	const author = inputAuthor(entry);
-	if (author?.kind !== "person")
-		throw forbidden("nobody to show it to: this turn was not started by a person's message");
-	return { person: author.person, name: author.name };
 }
 
 /**
