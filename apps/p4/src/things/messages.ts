@@ -77,6 +77,39 @@ export const messages = thingsPlugin.messages({
 		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",
 		notHere: "This is not here.",
 		close: "Close",
+		// Device policy (`policy.ts`): `by` is the layer that refuses ("admin", "organization", "pi"; "" none named).
+		policyNoMake: (by: string): string =>
+			by === "organization"
+				? "Your organization's policy doesn't allow making this."
+				: "Device policy doesn't allow making this.",
+		policyNotListed: (by: string): string =>
+			by === "organization"
+				? "Your organization's policy only allows what its files list."
+				: "Device policy only allows what its files list.",
+		policyNotAllowed: (by: string): string =>
+			by === "organization" ? "Not allowed by your organization's policy" : "Not allowed by device policy",
+		policyBeingChecked: "Being checked",
+		policyInvalid: (by: string): string =>
+			by === "organization"
+				? "Your organization's policy for this can't be applied, so it isn't available."
+				: "Device policy for this can't be applied, so it isn't available.",
+		policyGone: "This is gone.",
+		policyUnregistered: "Not available while its plugin isn't loaded.",
+		policyLocked: (by: string): string =>
+			by === "pi"
+				? "Set in pi.json"
+				: by === "organization"
+					? "Set by your organization's policy"
+					: "Set by device policy",
+		policyUnavailable: "The policy isn't applied yet. Try again in a moment.",
+		policyNotAppliedHere: "Not applied here",
+		policyLayerUnreadable: (by: string): string =>
+			by === "organization"
+				? "Your organization's policy can't be read: what it restricts isn't available."
+				: "Device policy can't be read: what it restricts isn't available.",
+		policyBadMatcher: "Not a web address with a host: the kind isn't available.",
+		policyWorkspaceKind: "Workspace kinds can't be restricted.",
+		policyNotRestrictable: "This kind can't be restricted.",
 		// A rename refused (the title renamed in place, `thing-title.tsx`).
 		renameFailed: (why: string) => `That didn't work: ${why}`,
 	},

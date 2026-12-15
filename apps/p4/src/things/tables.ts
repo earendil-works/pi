@@ -14,6 +14,7 @@ import {
 	int,
 	json,
 	KindName,
+	lit,
 	NO_TIME,
 	nul,
 	obj,
@@ -84,6 +85,21 @@ const ROW_FACTS = {
 	summary: json(unknown(), { version: 1 }),
 	summaryVersion: int(),
 };
+
+/**
+ * What a thing runs as its row stores it (`policy.ts` `ThingRuns`): a URL, or a program with its arguments and folder
+ * (`null`: the server's home).
+ */
+export const RunsStored = union([
+	obj({ kind: lit("url"), url: str() }),
+	obj({ kind: lit("command"), command: str(), args: arr(str()), folder: union([nul(), str()]) }),
+]);
+
+/** A thing's `runsState` (what it runs, `policy.ts`): no fact recorded yet (an older thing), as recorded. */
+export const UNJUDGED = 0;
+export const SET = 1;
+/** A change of what it runs is marked and not settled yet: the thing is closed for everyone until it is. */
+export const CHANGING = 2;
 
 /**
  * Every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its name, its own
