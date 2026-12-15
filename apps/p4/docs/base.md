@@ -14,11 +14,13 @@ session workers   one process per session, host Session({ session }): its own lo
 ```
 
 Beside them: the **supervisor** (restarts a crashed background server, 1 s doubled per crash in a row, at most 30 s:
-`src/supervisor.ts`; one that asked for a restart at once), the
+`src/supervisor.ts`; one that asked for a restart at once; a start that dies before it serves, once one served, again
+after 1, 2, 4, 8 and 16 s, then it gives up), the
 **`p4` command**, and **code-mode threads** inside a worker.
 
 | `src/` | What |
 | --- | --- |
+| `start-check.ts` | whether a restart would start: a checkout's lockfile installed, the built files its bases load not older than their sources, its server's and workers' entries loading (`ServerRuntime.startCheck`) |
 | `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `restore`) |
 | `stall-watch.ts` | `p4 server`'s watch on its own event loop: a check 5 s late or more is logged |
 | `local-socket.ts`, `local-pipe.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`); on Windows each a named pipe whose holder proves itself (`local-pipe.ts`) |
@@ -130,7 +132,9 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 - **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75); the
   supervisor starts it again at once, logged "the server restarts", no crash's wait. A foreground `p4 server` only
   stops: `ServerRuntime.supervised` says which (the server has its supervisor's IPC channel), and the owner's Restart on
-  the Plugins page (`pi.control.plugins`' `restart()`) is offered and accepted only where it is true. Each start first
+  the Plugins page (`pi.control.plugins`' `restart()`) is offered and accepted only where it is true. A restart for a
+  base change (that Restart, the agents' tool, `p4 restart`) first asks `ServerRuntime.startCheck` and is refused,
+  the server running on, where the checkout would not start (below, "Apply and restart"). Each start first
   takes the data staged to replace the Pi's (`stagedDir`): once marked complete (`completeStaged`, written last) each
   staged entry (`server/`, `workers/`, a restore's carry-over file) replaces its namesake; unmarked staged data is
   dropped, so a restore cut off leaves the Pi as it was. The backup's restore uses it (`plugins/backup/onboarding.ts`,
@@ -205,6 +209,27 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 things layer among it) and Chord; no plugin's file, a built-in's contract included (other plugins bundle it as a copy).
 `test/bases.test.ts` checks it. Files the server reads at its start (the fonts, the tokens, `src/web/public/`) are not
 among them: an edit of one applies with a restart that no apply names.
+
+**A restart never starts a checkout that would not start** (`src/start-check.ts`; target §21 "Plugins"). Before it
+restarts, the control plugin (and `p4 restart`) asks `ServerRuntime.startCheck`, which answers in a few seconds:
+
+- **installed:** `package-lock.json`'s packages are what npm installed (`node_modules/.package-lock.json`, written by
+  every `npm ci` and `npm install`): same version, source, integrity and link, none more or fewer, but a package
+  optional on another system; else "run `npm ci --ignore-scripts`";
+- **built:** no built file of a workspace package (`<package>/dist/`) that the server's or the workers' base loads
+  (Chord's scan, as the base records use) is older than its source in `<package>/src/`; each package's build rewrites
+  all its outputs (`tsc -p`, pi-ai's data copied), so an older output is a source written since the build; else "run
+  `npm run build`";
+- **loads:** `node <the command's flags> bin.ts --version` and `node <the workers' flags> worker.ts` exit 0: every
+  module of their static graphs resolves, links and evaluates as at a start (the 2026-12-15 incident: a checkout of a
+  newer main without a build, whose base imported a pi-ai `dist/` file only a build makes).
+
+Refused, the error lists each problem with what to run, and the server keeps running. A release is always ready.
+What no check sees (a start step failing: a store, a migration, a port) the supervisor meets: once a start of it
+served, a start that dies before it serves is started again, the same command line (a checkout's files are what is on
+disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died before it served (exit 1); starting it
+again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones (`FAILED_STARTS`,
+`ServerRuntime.failedStarts`): `p4 status`' "failed starts" row and the agents' restart answer say them, with the log.
 
 **One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply` (and
 the agents' `pi__control__plugins__apply`).
@@ -434,6 +459,7 @@ Under `apps/p4/`:
 | a command | `src/bin.ts` (usage, `status`), `src/local-socket.ts` (`ServerStatus`), `plugins/control/server.ts` |
 | how workers run | `plugins/runner/{local-runner,worker-process,server,worker}.ts`; `src/server.ts` (`usedRunner`, `startWorker`) |
 | apply, restart needed | `src/applying.ts`, `src/base-code.ts`, `test/apply.test.ts`, `test/bases.test.ts` |
+| a restart refused, the supervisor's tries | `src/start-check.ts`, `src/supervisor.ts`, `test/start-check.test.ts`, `test/command.test.ts` ("the supervisor") |
 | links and sign-ins at the route | `src/links.ts`, `src/route-recovery.ts`, `plugins/sign-in/sign-ins.ts` |
 | an API name | `target-api.md` §2, `test/entry-points.test.ts`, `test/api.test.ts` |
 | release, worker flags | `src/install.ts`, `test/release/release.test.ts` |

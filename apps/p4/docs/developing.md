@@ -49,6 +49,8 @@ After editing plugin files, apply them from a script: await tools.pi__control__p
   (or in your shell: node --conditions=source --disable-warning=ExperimentalWarning apps/p4/src/bin.ts apply --pi dev).
 If the apply says "restart needed", check (cd apps/p4 && npm run check), then restart from a script:
   await tools.pi__control__plugins__restart({}); your run goes on after it. Never p4 restart from your shell.
+  A restart is refused while the checkout isn't installed or built (after a pull or checkout): run what it says
+  (npm ci --ignore-scripts, npm run build at the repository's root), then restart again.
 Commit small, by explicit paths (docs/process.md).
 ```
 
@@ -90,6 +92,11 @@ Commit small, by explicit paths (docs/process.md).
      on the next worker, sees a newer server and answers `{ restarted: true }` without asking again; the run goes on
      from there.
 
+   Both first check that the server would start on the checkout as it is: its packages installed as
+   `package-lock.json` says, no built file its bases load older than its source, its code loading. If not, the
+   restart is refused, the server keeps running, and the answer says each problem and what to run (`npm ci
+   --ignore-scripts`, `npm run build` at the repository's root); `p4 restart` refuses the same way.
+
    The server closes and its supervisor starts it again at once on the new base; open pages come back on it (a page
    whose base changed reloads); the session's worker comes back and the agent's run goes on through Durable (a read
    cut off runs again, a write cut off answers `interrupted`).
@@ -119,8 +126,13 @@ session `p4dev restart --pi dev` is safe: it restarts another Pi.
 
 What the supervisor does (`src/supervisor.ts`) decides what you see:
 
-- **The server fails before it listens** (a syntax error, a throw in a start step): the supervisor gives up and ends.
-  The page says offline (the service worker keeps it) and stays so; `p4dev status --pi dev` says nothing runs.
+- **The server fails before it listens** (a syntax error, a throw in a start step) at the supervisor's first start:
+  the supervisor gives up and ends. The page says offline (the service worker keeps it) and stays so; `p4dev status
+  --pi dev` says nothing runs.
+- **It fails before it listens after a restart** (an earlier start served): the supervisor starts it again after 1,
+  2, 4, 8 and 16 s (`the server died before it served (exit 1); starting it again in 1000 ms (1 of 5)`), then gives
+  up and ends. A start that comes up after such tries says so: `p4dev status --pi dev`'s `failed starts` row, and the
+  agent's restart answer.
 - **It crashes after it listened:** the supervisor starts it again after 1 s, doubling per crash in a row up to 30 s
   (a minute up resets it). The log shows `the server exited with <code>; starting it again in <ms> ms`.
 
@@ -153,7 +165,8 @@ dev`). Once the server runs, the session resumes where it was; give its agent th
   run.
 - **Never leave a broken change in the checkout over a restart.** Set it aside first (above).
 - **Pulling** (`git pull --rebase`) changes the running Pi too: apply for plugin changes, restart when it says restart
-  needed; stored data migrates as each store opens.
+  needed; stored data migrates as each store opens. A pull that changed the lockfile or a package's sources needs `npm
+  ci --ignore-scripts` and `npm run build` before the restart, which refuses until then.
 - **By explicit paths:** other sessions of the same Pi may be editing the checkout.
 
 ## Several people and agents

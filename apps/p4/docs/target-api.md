@@ -1222,7 +1222,13 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   restart), which cuts it off; it is replay safe, so the next worker runs it again, finds a server started later than
   the one it memoized before asking (`started`, below) and answers `{ restarted: true }` without asking again. A call
   that answered at once would let the run go on into the closing server: its next model request fails on the closed
-  link. Refused, saying why, where no supervisor runs the server (`p4 server`: a restart would only stop it).
+  link. Refused, saying why, where no supervisor runs the server (`p4 server`: a restart would only stop it), and where
+  the server would not start on the checkout as it is now (`ServerRuntime.startCheck`, section 21 "Plugins": its
+  packages not installed as `package-lock.json` says, a built file its bases load older than its source, or its code
+  not loading): the server keeps running, and the error names each problem and what to run (`npm ci --ignore-scripts`,
+  `npm run build`). Its answer after a restart whose new server only served after its supervisor started it again
+  says how many starts died before it served, their exits and the server's log ("The server restarted, but 2 starts
+  died before it served (exit 1 at …) and its supervisor started it again; the server's log says why: …").
 - **Who may:** the session's agents while they hold Work on This device (the machine rule, section 14: their answer on
   the one This device thing at their session), asked at each call, so a role taken back or This device hidden in the
   session refuses the next call: "control: applying and restarting need Work on This device (the server's machine) for
@@ -1231,8 +1237,9 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
 - **On the server** the tools call `pi.control.agent-plugins { session }` (the control plugin's, not in its contract),
   admitted
   for that session's own worker only: `started` (when the server process started, one value across a plugin reload),
-  `apply()` answering `{ plugins, record }`, `restart()` answering `{}` before the server closes (the control plugin's
-  one restart rule with the owner's: refused where no supervisor runs the server, else the restart after the answer).
+  `failedStarts` and `log` (`ServerRuntime`'s), `apply()` answering `{ plugins, record }`, `restart()` answering `{}`
+  before the server closes (the control plugin's one restart rule with the owner's: refused where no supervisor runs
+  the server or where the checkout would not start, else the restart after the answer).
   The owner's `pi.control.plugins` (section 21) stays the owner's: it streams the whole plugin view.
 - **Cards** (the control plugin's web facet, section 18 "Tool cards"): both `standalone`, so an apply or a restart is a
   row of its own after the script that made it: "Applied plugin changes" or "Apply failed", "Restarted the server" or
@@ -5856,9 +5863,10 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
-The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 4;
+The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 5;
 its `modelCatalogOrigin` is where the server fetches live model catalogs: `P4_MODEL_CATALOG`'s origin, else pi.dev;
-`null` fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in) and
+`null` fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`,
+`failedStarts` and `log` are the restart's, section 21 "Plugins") and
 `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
 objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or directory, as the
 backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of work keeping the
@@ -7418,11 +7426,27 @@ number), `lastApply` (history: each host's outcome with its failures' lines, the
 stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply path, which `apply()`, `p4 apply` and an
 agent's shell share, in the data directory, so it outlives its requester and a restart; a requester gone after the
 rollout's first step leaves the rollout to run to its end, recorded), `apply()` (answering the record's `seq`) and, from
-the contract's version 2, `supervised` and `restart()` (refused `unavailable` where no supervisor runs the server; else
-it answers and restarts the server once the answer is out; version 1 is served too, so a page from before a restart
-binds until it reloads). The chip and the page read a plugin's state with one rule: `failingPlugins(failures)` (every
+the contract's version 2, `supervised` and `restart()` (refused `unavailable` where no supervisor runs the server, and
+where the server would not start on the checkout as it is now, below; else it answers and restarts the server once the
+answer is out; version 1 is served too, so a page from before a restart binds until it reloads). The chip and the page read a plugin's state with one rule: `failingPlugins(failures)` (every
 running host's current failures; the record is never read) and `pluginState(plugin, marks, failing)` (needs install,
 failed with `changedSince`, changed, loaded).
+
+**A restart never starts a checkout that would not start.** A checkout's server restarts on the files on disk now: an
+agent that checks out a newer commit without `npm ci` and `npm run build`, then restarts, would start a base importing
+a built file that isn't there, and the server would die before it served. So every restart for a base change (the
+owner's `restart()`, the agents' tool, `p4 restart`) first asks `ServerRuntime.startCheck(ctx)`: `{ kind: "ready" }`,
+or `{ kind: "unbuilt", problems }`, each problem saying what to run; refused, the server keeps running. It checks, in a
+few seconds, that the packages are installed as `package-lock.json` says (against npm's `node_modules/.package-lock.json`;
+a package optional on another system aside), that no built file of a workspace package the server's or the workers'
+base loads is older than its source (each package's build rewrites all its outputs), and that the server's command
+(`--version`) and the workers' entry load in a child process with a start's Node and flags. A release is always ready:
+its code changes only by an upgrade. What the check can't see (a start step failing: a store, a migration, a port) the
+supervisor meets: a start that dies before it serves (it told its supervisor it listens), once an earlier start of that
+supervisor served, is started again after 1, 2, 4, 8 and 16 s, then the supervisor gives up; a first start that never
+served still ends it at once (a busy port, another server). The same command line: the supervisor holds no older copy
+of the code, and a checkout's files are what is on disk. The start that serves gets the failed ones
+(`ServerRuntime.failedStarts`, with `log`): `p4 status` lists them, and the agents' restart says them.
 
 ### The chrome
 
