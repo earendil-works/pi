@@ -6441,7 +6441,7 @@ recorded none, takes it from its generation's checkpoint: in `finish`, the
 whole summary, which `finish` also records when it creates the tasks; in
 `drain`, only the answer, so the end reports reason `answer` with the answer
 as its last entry, also for a `terminate` round (the checkpoint keeps no
-more). A held outcome (section 5.5) keeps no checkpoint: such a run whose
+more). A held outcome (section 5.5) keeps no checkpoint: such an older held run whose
 generation faults while work it owns is still live ends, in the scheduler's
 final commit, with neither, so `unanswered` with reason `faulted`.
 
