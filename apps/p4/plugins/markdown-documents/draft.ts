@@ -3,7 +3,7 @@
 // storage is full (`evict: "last"`: the person's own words).
 
 import { int, nullable, obj, type Static, str } from "@earendil-works/p4/v1";
-import { documentsWeb } from "./web-plugin.ts";
+import { markdownDocumentsWeb } from "./web-plugin.ts";
 
 /** An edit not saved yet: the version it started from (`base`, what the save passes) and its Markdown. */
 const DraftValue = obj({ base: int({ min: 1 }), markdown: str() });
@@ -12,7 +12,7 @@ const DraftValue = obj({ base: int({ min: 1 }), markdown: str() });
 export type Draft = Static<typeof DraftValue>;
 
 /** Each document's edit not saved yet, by the document's id (`null`: not editing). */
-export const DocumentDraft = documentsWeb.pageSlot<Draft | null>("draft", {
+export const DocumentDraft = markdownDocumentsWeb.pageSlot<Draft | null>("draft", {
 	initial: null,
 	stored: { version: 1, schema: nullable(DraftValue), evict: "last" },
 });

@@ -21,7 +21,8 @@ export default defineFacet((host) => {
 	thingServer(host, DocumentKind, {
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(DocumentsStore, {});
-			// What the caller gets where they see the document (where it lives, its name) and that place's kind: for `send`.
+			// What the caller gets where they see the document (where it lives, its name) and that place's kind: for
+			// `send`.
 			const given = self.get(Gives, { workspace, callerKey: callerKeyOf(caller) }).answers;
 			const place = self.get(WorkspaceKindOf, { workspace }).kind;
 			const runtime = self.registry(ServerRuntime);

@@ -5142,7 +5142,7 @@ the people who open it: anything several people change, or that keeps data, is a
 
 ### Documents: Markdown the agents and people write
 
-The documents plugin's kind (`DocumentKind`, `pi.documents.document`, `/v1/documents`): one Markdown document (a plan, a
+The documents plugin's kind (`DocumentKind`, `pi.markdown-documents.document`, `/v1/markdown-documents`): one Markdown document (a plan, a
 report, notes), every version kept, written by the agents and by people. People read it as text, rendered without raw
 HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no counterpart here).
 
@@ -5164,17 +5164,17 @@ HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no cou
   document living in no session, for a person without Send on that session's agents, for a version it doesn't have and
   for a stretch outside its text. The server reads each quote from the version itself (cut at 2,000 code units), so a
   comment can't put words in the document's mouth, and places one input through the harness's `SessionInputs` as a
-  drawn input of `DocumentComments` (`pi.documents.comments`, data `{ document, name, version, comments }`, each comment
+  drawn input of `DocumentComments` (`pi.markdown-documents.comments`, data `{ document, name, version, comments }`, each comment
   with its `quote`), `whenBusy: "followUp"`, the `requestId` placing a retry once. The model reads the person's sender
   block, then `<document-comments document="…" name="…" version="…">` with a `<comment start end>` holding `<quote>` and
   `<text>` each, every word escaped.
-- **The agents' tools** (`pi__documents__document__*`, `worker.ts`): `make` (in the session or a place, its first
+- **The agents' tools** (`pi__markdown_documents__document__*`, `worker.ts`): `make` (in the session or a place, its first
   version optional), `read` (a version whole, answering the `version` a `write` passes as `base`), `write` (whole,
   from a `base`, which the agents' tool requires though the kind doesn't: a person's version saved since is refused
   instead of undone), `edit` (exact replacements); showing and removing are the things tools' `open` and `remove`. No
   prompt section: nothing comes back on its own, comments arrive as inputs. A mentioned document expands to its newest
   version's Markdown, its "Version N:" line counted in the mention's budget, the rest named in `cut` with `read`.
-- **The view** (`DocumentView`, `pi.documents.document`, `document-view.tsx`): a version rendered with Elanor's
+- **The view** (`DocumentView`, `pi.markdown-documents.document`, `document-view.tsx`): a version rendered with Elanor's
   `Markdown` under a bar stepping through the versions (its piece: none for the newest, else the version's number, so
   Back steps back). Each version shown is read once (`readVersion`): a version never changes, so its text can't go
   stale, and the newest's number is followed (`newest`). While the next version is read the text read last stays,
@@ -5189,7 +5189,7 @@ HTML, so Read gives the Markdown itself (an HTML widget's Source tick has no cou
   skipped; found, the comment's `start` and `end` cover just them, else the blocks whole (the server reads the quote, so
   a misread quotes too much, never words that aren't there). The comments not sent yet are a stored page slot per
   document, on one version at a time (`CommentDrafts`, `evict: "last"`), listed above the document with their words
-  highlighted (a CSS custom highlight, `pi-documents-comments`); Send calls `send` with them all and clears only those
+  highlighted (a CSS custom highlight, `pi-markdown-documents-comments`); Send calls `send` with them all and clears only those
   it sent; a refusal keeps them with its words. Send shows for every reader: whether the person may send to the
   session's agent is the server's answer. The transcript draws the input (`entryRenderer`): the document's chip, the
   version, each quote with its words.

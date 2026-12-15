@@ -125,8 +125,8 @@ first apply; a release records none, its code changes by an upgrade).
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
   zone for files); `mentions` (mention types: `@` in the composer,
   mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
-  model kind); `documents` (Markdown documents the agents and people write, every version kept, and a person's
-  comments on one sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
+  model kind); `markdown-documents` (Markdown documents the agents and people write, every version kept, and a
+  person's comments on one sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
   `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
   session's uploads folder; on a new-session screen held until the first send, then uploaded into the session it

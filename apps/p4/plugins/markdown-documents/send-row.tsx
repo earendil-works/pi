@@ -20,7 +20,7 @@ export function DocumentCommentsBody({ entry, session }: EntryRendererProps<Docu
 	const { document, name, version, comments } = entry.data;
 	const subject = useMemo(() => ({ workspace: session, thing: document }), [session, document]);
 	return (
-		<div className={styles.sent} data-documents-sent={document}>
+		<div className={styles.sent} data-markdown-documents-sent={document}>
 			<div className={styles.sentFrom}>
 				<MessageMention label={name} subject={subject} type={DOCUMENT_MENTION} />
 				<span className={styles.sentVersion}>{t("version", version)}</span>

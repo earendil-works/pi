@@ -2,10 +2,10 @@
 // no Comment without a selection; a selection inside one block gets Comment, its form quotes the words, Add lists the
 // comment, and Send sends the version and each comment's place in the Markdown (just the words, the bold the reader
 // doesn't see included; the blocks whole where the words can't be found), then clears them; a comment written while a
-// send was out stays; a refused send keeps them and says why; Remove and Clear; comments on another version than the one
-// shown take no new one and say so; comments not sent are still there when the view mounts again. In a browser:
+// send was out stays; a refused send keeps them and says why; Remove and Clear; comments on another version than the
+// one shown take no new one and say so; comments not sent are still there when the view mounts again. In a browser:
 // `comments.test.ts`. Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
-// plugins/documents/test/comments.stand-ins.test.tsx`.
+// plugins/markdown-documents/test/comments.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -56,9 +56,11 @@ function View({
 	return <DocumentScreen {...props} />;
 }
 
-/** Selects `words` in the drawn document's paragraph `paragraph` (from `from` to `to` of its text), as a person's drag. */
+/**
+ * Selects `words` in the drawn document's paragraph `paragraph` (from `from` to `to` of its text), as a person's drag.
+ */
 function select(paragraph: number, from: number, to: number): void {
-	const p = document.querySelectorAll("[data-documents-text] p")[paragraph]!;
+	const p = document.querySelectorAll("[data-markdown-documents-text] p")[paragraph]!;
 	const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
 	const texts: Text[] = [];
 	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) texts.push(node as Text);
@@ -83,35 +85,44 @@ function select(paragraph: number, from: number, to: number): void {
 
 /** Writes `text` as a comment on what is selected, and adds it. */
 async function comment(opened: PageStandIns, text: string): Promise<void> {
-	await waitFor(() => assert.ok(document.querySelector("[data-documents-comment]") !== null, "Comment offered"));
-	await opened.user.click(document.querySelector<HTMLElement>("[data-documents-comment]")!);
-	const field = await waitFor(() => document.querySelector<HTMLTextAreaElement>("[data-documents-comment-text]")!);
+	await waitFor(() =>
+		assert.ok(document.querySelector("[data-markdown-documents-comment]") !== null, "Comment offered"),
+	);
+	await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comment]")!);
+	const field = await waitFor(
+		() => document.querySelector<HTMLTextAreaElement>("[data-markdown-documents-comment-text]")!,
+	);
 	fireEvent.change(field, { target: { value: text } });
-	await opened.user.click(document.querySelector<HTMLElement>("[data-documents-comment-add]")!);
-	await waitFor(() => assert.ok(document.querySelector("[data-documents-comment-form]") === null, "the form closed"));
+	await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comment-add]")!);
+	await waitFor(() =>
+		assert.ok(document.querySelector("[data-markdown-documents-comment-form]") === null, "the form closed"),
+	);
 }
 
 /** The comments listed to send, as their count. */
 const listed = () =>
-	Number(document.querySelector("[data-documents-comments]")?.getAttribute("data-documents-comments") ?? 0);
+	Number(
+		document.querySelector("[data-markdown-documents-comments]")?.getAttribute("data-markdown-documents-comments") ??
+			0,
+	);
 
 /** Opens the view over `PLAN` with `read`, drawn. */
 async function opened(read: ReturnType<typeof readOf>): Promise<PageStandIns> {
 	page = await pageStandIns({ builtIns: ["things"] }, context);
 	page.render(<View newest={1} read={read} shown="newest" />);
-	await waitFor(() => assert.equal(document.querySelectorAll("[data-documents-text] p").length, 2));
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-markdown-documents-text] p").length, 2));
 	return page;
 }
 
 describe("a comment", () => {
 	it("is offered only for a selection in the document", async () => {
 		await opened(readOf([PLAN], []));
-		assert.ok(document.querySelector("[data-documents-comment]") === null, "nothing selected: no Comment");
+		assert.ok(document.querySelector("[data-markdown-documents-comment]") === null, "nothing selected: no Comment");
 		select(0, 9, 14);
-		await waitFor(() => assert.ok(document.querySelector("[data-documents-comment]") !== null));
+		await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-comment]") !== null));
 		document.getSelection()!.removeAllRanges();
 		document.dispatchEvent(new window.Event("selectionchange"));
-		await waitFor(() => assert.ok(document.querySelector("[data-documents-comment]") === null));
+		await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-comment]") === null));
 	});
 
 	it("quotes the words, is listed, and is sent with its place in the Markdown, bold included; then cleared", async () => {
@@ -119,16 +130,16 @@ describe("a comment", () => {
 		const view = await opened(readOf([PLAN], sent));
 		// "the first step": its bold is in the Markdown, not in what the reader selected.
 		select(0, 5, 19);
-		await waitFor(() => assert.ok(document.querySelector("[data-documents-comment]") !== null));
-		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comment]")!);
+		await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-comment]") !== null));
+		await view.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comment]")!);
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-documents-quote]")?.textContent, "the first step"),
+			assert.equal(document.querySelector("[data-markdown-documents-quote]")?.textContent, "the first step"),
 		);
-		const field = document.querySelector<HTMLTextAreaElement>("[data-documents-comment-text]")!;
+		const field = document.querySelector<HTMLTextAreaElement>("[data-markdown-documents-comment-text]")!;
 		fireEvent.change(field, { target: { value: "Which step first?" } });
-		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comment-add]")!);
+		await view.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comment-add]")!);
 		await waitFor(() => assert.equal(listed(), 1));
-		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-send]")!);
+		await view.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comments-send]")!);
 		await waitFor(() => assert.equal(listed(), 0, "cleared once sent"));
 		const start = PLAN.indexOf("the **first**");
 		const end = PLAN.indexOf(" step.") + " step".length;
@@ -148,7 +159,7 @@ describe("a comment", () => {
 		const view = await opened(readOf([PLAN], sent));
 		select(1, 0, 16);
 		await comment(view, "Which rest?");
-		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-send]")!);
+		await view.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comments-send]")!);
 		await waitFor(() => assert.equal(sent.length, 1));
 		const start = PLAN.indexOf("Then");
 		assert.deepEqual(sent[0]?.comments, [{ start, end: PLAN.length, text: "Which rest?" }]);
@@ -162,18 +173,18 @@ describe("a comment", () => {
 		const view = await opened(readOf([PLAN], sent, () => answers[asked++]!.promise));
 		select(0, 0, 4);
 		await comment(view, "First");
-		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-send]")!);
+		await view.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comments-send]")!);
 		await waitFor(() => assert.equal(sent.length, 1));
 		select(0, 9, 14);
 		await comment(view, "Second, while the first went");
 		answers[0]!.resolve(null);
 		await waitFor(() => assert.equal(listed(), 1, "only the one sent is cleared"));
-		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-send]")!);
+		await view.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comments-send]")!);
 		await waitFor(() => assert.equal(sent.length, 2));
-		answers[1]!.reject(new Error("documents: you may not send to this session's agent"));
+		answers[1]!.reject(new Error("markdown-documents: you may not send to this session's agent"));
 		await waitFor(() =>
 			assert.match(
-				document.querySelector("[data-documents-comments] [data-error-line]")?.textContent ?? "",
+				document.querySelector("[data-markdown-documents-comments] [data-error-line]")?.textContent ?? "",
 				/may not send/,
 			),
 		);
@@ -188,11 +199,11 @@ describe("a comment", () => {
 		select(0, 9, 14);
 		await comment(view, "Two");
 		await waitFor(() => assert.equal(listed(), 2));
-		await view.user.click(document.querySelector<HTMLElement>('[data-documents-draft-remove="0"]')!);
+		await view.user.click(document.querySelector<HTMLElement>('[data-markdown-documents-draft-remove="0"]')!);
 		await waitFor(() => assert.equal(listed(), 1));
-		assert.match(document.querySelector("[data-documents-draft]")?.textContent ?? "", /Two/);
-		await view.user.click(document.querySelector<HTMLElement>("[data-documents-comments-clear]")!);
-		await waitFor(() => assert.ok(document.querySelector("[data-documents-comments]") === null));
+		assert.match(document.querySelector("[data-markdown-documents-draft]")?.textContent ?? "", /Two/);
+		await view.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-comments-clear]")!);
+		await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-comments]") === null));
 		assert.deepEqual(view.errors, []);
 	});
 
@@ -200,19 +211,19 @@ describe("a comment", () => {
 		const read = readOf([PLAN, `${PLAN}\n\nMore.`], []);
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		page.render(<View newest={2} read={read} shown={1} />);
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-documents-text] p").length, 2));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-markdown-documents-text] p").length, 2));
 		select(0, 0, 4);
 		await comment(page, "On version 1");
 		page.render(<View newest={2} read={read} shown="newest" />);
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-documents-text] p").length, 3));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-markdown-documents-text] p").length, 3));
 		assert.match(
-			document.querySelector("[data-documents-comments]")?.textContent ?? "",
+			document.querySelector("[data-markdown-documents-comments]")?.textContent ?? "",
 			/on version 1: send or clear/,
 		);
 		select(0, 0, 4);
 		// The selection is followed, but no Comment: the comments to send are on version 1.
-		await waitFor(() => assert.ok(document.querySelector("[data-documents-selected]") !== null));
-		assert.ok(document.querySelector("[data-documents-comment]") === null);
+		await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-selected]") !== null));
+		assert.ok(document.querySelector("[data-markdown-documents-comment]") === null);
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -222,10 +233,10 @@ describe("a comment", () => {
 		select(0, 0, 4);
 		await comment(view, "Kept");
 		view.render(<p>elsewhere</p>);
-		await waitFor(() => assert.ok(document.querySelector("[data-documents-comments]") === null));
+		await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-comments]") === null));
 		view.render(<View newest={1} read={read} shown="newest" />);
 		await waitFor(() => assert.equal(listed(), 1));
-		assert.match(document.querySelector("[data-documents-draft]")?.textContent ?? "", /Kept/);
+		assert.match(document.querySelector("[data-markdown-documents-draft]")?.textContent ?? "", /Kept/);
 		assert.deepEqual(view.errors, []);
 	});
 });

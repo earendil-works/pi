@@ -7,8 +7,8 @@ import { type RefObject, useLayoutEffect } from "react";
 import type { DraftComment } from "./comment-drafts.ts";
 import { BLOCK } from "./source-range.ts";
 
-/** The highlight's name, which `documents.module.css` styles (`::highlight(pi-documents-comments)`). */
-const NAME = "pi-documents-comments";
+/** The highlight's name, which `documents.module.css` styles (`::highlight(pi-markdown-documents-comments)`). */
+const NAME = "pi-markdown-documents-comments";
 
 /** Highlights `comments`' words in `content` while it shows them (none: nothing highlighted). */
 export function useCommentHighlights(content: RefObject<HTMLElement | null>, comments: readonly DraftComment[]): void {

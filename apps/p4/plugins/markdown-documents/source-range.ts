@@ -6,8 +6,8 @@
 // the quote from the source (`sends.ts`), so a selection this misreads quotes too much, never words that aren't there.
 
 /** The attribute on each block's marker: where the block starts in the Markdown; `BLOCK_END` where it ends. */
-export const BLOCK = "data-documents-block";
-export const BLOCK_END = "data-documents-block-end";
+export const BLOCK = "data-markdown-documents-block";
+export const BLOCK_END = "data-markdown-documents-block-end";
 
 /** A stretch of the Markdown, in UTF-16 code units (`end` past its last), and the words selected for it. */
 export type SourceRange = { readonly start: number; readonly end: number; readonly selected: string };

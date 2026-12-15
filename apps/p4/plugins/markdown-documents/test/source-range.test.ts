@@ -1,7 +1,8 @@
-// Where selected words lie in a document's Markdown (`source-range.ts`, `wordsIn`): found as they are, or with the inline
-// markup the reader doesn't see skipped (bold, inline code), white space runs read as one, a list's and a heading's line
-// marks skipped between lines but a number the reader sees mid-line kept; not found across a link's address, where the
-// comment covers its blocks whole. A selection in a drawn document: `document-view.stand-ins.test.tsx`.
+// Where selected words lie in a document's Markdown (`source-range.ts`, `wordsIn`): found as they are, or with the
+// inline markup the reader doesn't see skipped (bold, inline code), white space runs read as one, a list's and a
+// heading's line marks skipped between lines but a number the reader sees mid-line kept; not found across a link's
+// address, where the comment covers its blocks whole. A selection in a drawn document:
+// `document-view.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

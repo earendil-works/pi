@@ -24,13 +24,13 @@ import { messages as backup } from "@earendil-works/p4/v1/backup";
 import { messages as coding } from "@earendil-works/p4/v1/coding";
 import { messages as commands } from "@earendil-works/p4/v1/commands";
 import { messages as control } from "@earendil-works/p4/v1/control";
-import { messages as documents } from "@earendil-works/p4/v1/documents";
 import { messages as environments } from "@earendil-works/p4/v1/environments";
 import { messages as files } from "@earendil-works/p4/v1/files";
 import { messages as harness } from "@earendil-works/p4/v1/harness";
 import { messages as home } from "@earendil-works/p4/v1/home";
 import { messages as htmlWidgets } from "@earendil-works/p4/v1/html-widgets";
 import { messages as loginImport } from "@earendil-works/p4/v1/login-import";
+import { messages as documents } from "@earendil-works/p4/v1/markdown-documents";
 import { messages as mcp } from "@earendil-works/p4/v1/mcp";
 import { messages as mentions } from "@earendil-works/p4/v1/mentions";
 import { messages as notes } from "@earendil-works/p4/v1/notes";
@@ -61,7 +61,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"coding/messages.ts": coding,
 	"commands/messages.ts": commands,
 	"control/messages.ts": control,
-	"documents/messages.ts": documents,
+	"markdown-documents/messages.ts": documents,
 	"environments/messages.ts": environments,
 	"files/messages.ts": files,
 	"harness/messages.ts": harness,
