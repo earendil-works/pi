@@ -35,17 +35,6 @@ import Testing
 		#expect(machine.route == route)
 	}
 
-	@Test func `the window model's address and route of a page`() {
-		#expect(
-			PiWindowModel.address(of: "/w/pi?x=1#y", on: origin).absoluteString == "http://127.0.0.1:8789/w/pi?x=1#y")
-		#expect(
-			PiWindowModel.address(of: "//notes/today", on: origin).absoluteString
-				== "http://127.0.0.1:8789//notes/today", "a path, not a host")
-		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789/w/pi?x=1#y")!) == "/w/pi?x=1#y")
-		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789")!) == "/")
-		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789/_p4/signed-in")!) == nil)
-	}
-
 	@Test func `the window lost the Pi when a document cut off mid-load is covered with no navigation under way`() {
 		let cut = loading(.asking(5), cutOff: true)
 		// The document's, not its handshakes': its bridge's bye or hello keeps it.

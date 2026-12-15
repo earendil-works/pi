@@ -19,9 +19,6 @@ import WebKit
 /// Where p4's page reads its sign-in token: the origin's local storage under this key (p4's `SIGN_IN_STORAGE`).
 let signInStorageKey = "pi.sign-in"
 
-/// p4's page that answers 200 to a valid sign-in as `Bearer`, 401 otherwise (p4's `SIGNED_IN_PATH`).
-let signedInPath = "/_p4/signed-in"
-
 /// What `/_p4/signed-in` says of the sign-in kept in the document's storage.
 enum KeptSignIn: Equatable {
 	/// It accepted this one.
@@ -164,7 +161,7 @@ private let documentCheck = """
 /// request may take, in milliseconds.
 private func arguments(_ origin: URL) -> [String: Any] {
 	[
-		"origin": Origin(origin)?.serialized ?? "", "path": signedInPath, "key": signInStorageKey,
+		"origin": Origin(origin)?.serialized ?? "", "path": PageRoute.signedInPath, "key": signInStorageKey,
 		"timeout": Int(CommandChannel.timeout / .milliseconds(1)),
 	]
 }

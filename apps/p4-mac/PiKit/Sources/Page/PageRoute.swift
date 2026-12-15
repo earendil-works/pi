@@ -1,0 +1,44 @@
+// Where a page of a Pi is: its route (the path, query and fragment of a page on the Pi's origin, as the window keeps it
+// and loads it again), the address a route has on the Pi's origin, and p4's own path the app signs in at
+// (`/_p4/signed-in`), whose page and every other one under `/_p4/` belong to the app's own steps, never a route. Origins
+// compare as a browser serializes them (Origin.swift: a missing port is the scheme's default).
+
+import Foundation
+
+/// The routes and addresses of a Pi's pages.
+enum PageRoute {
+	/// p4's page that answers 200 to a valid sign-in as `Bearer`, 401 otherwise (p4's `SIGNED_IN_PATH`).
+	static let signedInPath = "/_p4/signed-in"
+
+	/// The route of `url`: its path, query and fragment, none under `/_p4/` (only the app's own steps use those).
+	static func route(of url: URL) -> String? {
+		let path = url.path(percentEncoded: true)
+		let route =
+			(path.isEmpty ? "/" : path) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+			+ (url.fragment(percentEncoded: true).map { "#" + $0 } ?? "")
+		return route.hasPrefix("/_p4/") ? nil : route
+	}
+
+	/// `origin` + `route` (a path with its query and fragment), on the origin whatever the route holds (`//notes` is a
+	/// path here); the root if that is no address.
+	static func address(of route: String, on origin: URL) -> URL {
+		guard let pi = Origin(origin) else { return origin }
+		return URL(string: pi.serialized + route) ?? origin
+	}
+
+	/// Whether `url` is on `origin`; never before the app connected (no origin).
+	static func sameOrigin(_ url: URL, _ origin: URL?) -> Bool {
+		guard let origin, let piOrigin = Origin(origin) else { return false }
+		return Origin(url) == piOrigin
+	}
+
+	/// Whether `url` is a page of the Pi at `origin`: on that origin, not one of the app's own steps under `/_p4/`.
+	static func isPage(_ url: URL, of origin: URL) -> Bool {
+		sameOrigin(url, origin) && route(of: url) != nil
+	}
+
+	/// Whether `url` is `/_p4/signed-in` on `origin`.
+	static func isSignInDocument(_ url: URL, of origin: URL) -> Bool {
+		sameOrigin(url, origin) && url.path(percentEncoded: true) == signedInPath
+	}
+}

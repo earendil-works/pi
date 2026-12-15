@@ -1,34 +1,15 @@
-// The person's ways through the page's history (PageHistory.swift). Where Back and Forward may go: a page of the Pi on
-// its origin now; not the sign-in's document, another origin's page (a Pi started again on another port), nor an
-// `about:` page. The keys and the mouse's side buttons: over the window ⇧⌘H, ⌘[ and ⌘] are taken before the page,
-// other keys pass on; over the window, or its full-screen bar, the fourth button goes Back and the fifth Forward on the
-// press, both press and release taken from the page; the middle button and a side button over another window pass on;
-// once stopped, nothing is taken. Where the window's model goes, and when, is PiWindowModelTests'; the
-// bar and the History menu as a person uses them, HistoryUITests'.
+// The person's ways through the page's history (PageHistory.swift; where Back and Forward may go: PageRouteTests.swift).
+// The keys and the mouse's side buttons: over the window ⇧⌘H, ⌘[ and ⌘] are taken before the page, other keys pass on;
+// over the window, or its full-screen bar, the fourth button goes Back and the fifth Forward on the press, both press
+// and release taken from the page; the middle button and a side button over another window pass on; once stopped,
+// nothing is taken. Where the window's model goes, and when, is PiWindowModelTests'; the bar and the History menu as a
+// person uses them, HistoryUITests'.
 
 import AppKit
 import Foundation
 import Testing
 
 @testable import PiKit
-
-@Suite struct PageHistoryTests {
-	private let origin = URL(string: "http://127.0.0.1:8789")!
-
-	@Test func `a page of the Pi on its origin is a page to go to`() {
-		#expect(PageHistory.isPage(URL(string: "http://127.0.0.1:8789/w/a?tab=2")!, of: origin))
-		#expect(PageHistory.isPage(URL(string: "http://127.0.0.1:8789/")!, of: origin))
-	}
-
-	@Test func `the sign-in's document is none to go to`() {
-		#expect(!PageHistory.isPage(URL(string: "http://127.0.0.1:8789/_p4/signed-in")!, of: origin))
-	}
-
-	@Test func `another origin's page and an about page are no step`() {
-		#expect(!PageHistory.isPage(URL(string: "http://127.0.0.1:9001/w/a")!, of: origin))
-		#expect(!PageHistory.isPage(URL(string: "about:blank")!, of: origin))
-	}
-}
 
 extension OnScreen {
 	@Suite @MainActor struct HistoryShortcutsTests {

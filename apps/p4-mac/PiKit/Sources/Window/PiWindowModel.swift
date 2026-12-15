@@ -666,36 +666,21 @@ final class PiWindowModel {
 		case .open(let origin):
 			_ = page.load(
 				URLRequest(
-					url: origin.appending(path: signedInPath), timeoutInterval: CommandChannel.timeout / .seconds(1)))
+					url: origin.appending(path: PageRoute.signedInPath),
+					timeoutInterval: CommandChannel.timeout / .seconds(1)))
 		case .load(let origin, let route):
-			_ = page.load(Self.address(of: route, on: origin))
+			_ = page.load(PageRoute.address(of: route, on: origin))
 		case .reload(let origin, let route):
 			// The current address only if it is one of the Pi's pages: after a crash before the route's document
 			// committed it is still the sign-in's, whose load the decider cancels now.
-			if let url = address, PageHistory.isPage(url, of: origin) {
+			if let url = address, PageRoute.isPage(url, of: origin) {
 				_ = page.reload()
 			} else {
-				_ = page.load(Self.address(of: route, on: origin))
+				_ = page.load(PageRoute.address(of: route, on: origin))
 			}
 		default:
 			break
 		}
-	}
-
-	/// `origin` + `route` (a path with its query and fragment), on the origin whatever the route holds (`//notes` is a
-	/// path here: Astra, review round 37); the root if that is no address.
-	nonisolated static func address(of route: String, on origin: URL) -> URL {
-		guard let pi = Origin(origin) else { return origin }
-		return URL(string: pi.serialized + route) ?? origin
-	}
-
-	/// The route of `url`: its path, query and fragment, none under `/_p4/` (only the app's own steps use those).
-	nonisolated static func route(of url: URL) -> String? {
-		let path = url.path(percentEncoded: true)
-		let route =
-			(path.isEmpty ? "/" : path) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
-			+ (url.fragment(percentEncoded: true).map { "#" + $0 } ?? "")
-		return route.hasPrefix("/_p4/") ? nil : route
 	}
 
 	/// The route the window shows of its Pi, for the window to load again when it comes back to it: the page's, else
@@ -728,8 +713,8 @@ final class PiWindowModel {
 
 	/// The page's route, if the web view holds a page of the Pi the state names.
 	private var route: String? {
-		guard let url = address, PageNavigation.sameOrigin(url, state.origin) else { return nil }
-		return Self.route(of: url)
+		guard let url = address, PageRoute.sameOrigin(url, state.origin) else { return nil }
+		return PageRoute.route(of: url)
 	}
 
 	/// The address of the document the web view shows, moves inside it included: its history's current entry's.
@@ -779,7 +764,7 @@ final class PiWindowModel {
 			case .back: page.backForwardList[-1]
 			case .forward: page.backForwardList[1]
 			}
-		return item.flatMap { PageHistory.isPage($0.url, of: shown.origin) ? $0 : nil }
+		return item.flatMap { PageRoute.isPage($0.url, of: shown.origin) ? $0 : nil }
 	}
 
 	/// Whether the person's Home goes anywhere: while the page is shown.
@@ -855,7 +840,7 @@ final class PiWindowModel {
 			// The document before is gone, with its dialogs.
 			dialogs.cancelOpen()
 			// By the history's entry: `page.url` may be a load's not yet committed (Astra, review round 39).
-			let document = address.map { PageNavigation.sameOrigin($0, state.origin) } ?? false
+			let document = address.map { PageRoute.sameOrigin($0, state.origin) } ?? false
 			apply(.committed(document: document, settled: true))
 		case .finished:
 			// The page's process ending reports one with no address first; `crashed` follows, and a document that said

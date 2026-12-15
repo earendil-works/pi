@@ -142,7 +142,7 @@ extension OnScreen {
 					guard let url = window.contentView?.anyWebView?.backForwardList.currentItem?.url else {
 						return false
 					}
-					return url.port == pi.port && PiWindowModel.route(of: url) == route
+					return url.port == pi.port && PageRoute.route(of: url) == route
 				}
 				scene.value.pi = .local(name: "one")
 				try await until("the route it showed before it left loaded again") { shows(one, "/w/one?tab=2") }

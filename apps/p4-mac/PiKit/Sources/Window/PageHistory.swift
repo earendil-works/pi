@@ -4,7 +4,7 @@
 // Back is the person's Back inside the window's Pi, as a browser's Back button gives it, over WebKit's back-forward
 // list, which the page's history owner already follows as the person's own (an open sheet closes first). Back goes to
 // the item right behind the current one, Forward to the one right ahead, as WebKit's own Back and its swipe do, but
-// only to a page of the Pi on its origin now (`PageHistory.isPage`; `PiWindowModel.step`, `go`). The list holds more
+// only to a page of the Pi on its origin now (`PageRoute.isPage`; `PiWindowModel.step`, `go`). The list holds more
 // than the person's steps: every sign-in leaves the app's `/_p4/signed-in` in it (a fresh window's list is
 // `[/_p4/signed-in, /w/abc]`), which never says `ready`. Back stops there: what lies behind is the history of a sign-in
 // before, a Pi that started again on another port, or a document that was signed out, which WebKit's back-forward
@@ -36,12 +36,6 @@ enum PageHistory {
 	/// A way through the history.
 	enum Direction {
 		case back, forward
-	}
-
-	/// Whether `url` is a page of the Pi at `origin`, where Back or Forward may go: on that origin, not one of the
-	/// app's own steps under `/_p4/`.
-	static func isPage(_ url: URL, of origin: URL) -> Bool {
-		PageNavigation.sameOrigin(url, origin) && PiWindowModel.route(of: url) != nil
 	}
 }
 

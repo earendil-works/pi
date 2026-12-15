@@ -31,13 +31,15 @@ final class PageNavigation: WebPage.NavigationDeciding {
 		case .none:
 			return .cancel
 		case .signInDocument(let origin):
-			return action.target != nil && Self.isSignInDocument(url, of: origin) ? .allow : .cancel
+			return action.target != nil && PageRoute.isSignInDocument(url, of: origin) ? .allow : .cancel
 		case .pi(let origin):
 			// A link for a new window (`target="_blank"`) has no target frame: one a person follows opens in the
 			// browser, also one to the Pi's own pages, until the app opens those in a window of its own (ERNDL-1207;
 			// Opus, review round 24).
 			if action.target != nil {
-				if Self.sameOrigin(url, origin) { return Self.isSignInDocument(url, of: origin) ? .cancel : .allow }
+				if PageRoute.sameOrigin(url, origin) {
+					return PageRoute.isSignInDocument(url, of: origin) ? .cancel : .allow
+				}
 				if url.scheme == "about" { return .allow }
 			}
 			if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") {
@@ -45,16 +47,5 @@ final class PageNavigation: WebPage.NavigationDeciding {
 			}
 			return .cancel
 		}
-	}
-
-	/// Whether `url` is `/_p4/signed-in` on `origin`.
-	private static func isSignInDocument(_ url: URL, of origin: URL) -> Bool {
-		sameOrigin(url, origin) && url.path(percentEncoded: true) == signedInPath
-	}
-
-	/// Whether `url` is on `origin` (Origin.swift: a missing port is the scheme's default).
-	nonisolated static func sameOrigin(_ url: URL, _ origin: URL?) -> Bool {
-		guard let origin, let piOrigin = Origin(origin) else { return false }
-		return Origin(url) == piOrigin
 	}
 }
