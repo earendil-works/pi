@@ -41,7 +41,13 @@ import {
 	type ListenAddress,
 } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
-import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
+import {
+	createPlugins,
+	type FacetCache,
+	type PluginsError,
+	type PluginsState,
+	type RolloutStep,
+} from "@earendil-works/chord/plugins";
 import { type BuildMemo, type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
 import {
@@ -127,6 +133,11 @@ export type ServerOptions = {
 	 * without one, the server builds its own (Chord's decision "A build memo for test harnesses").
 	 */
 	readonly memo?: BuildMemo;
+	/**
+	 * Plugin facets kept across the test run's processes (`testServer`'s, when the run made one); without one, the server
+	 * builds every facet (Chord's decision "A facet build cache for test harnesses").
+	 */
+	readonly facetCache?: FacetCache;
 	/**
 	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), a restart server code asked for
 	 * (`restart`: close, exit `RESTART_EXIT`, so a supervisor starts it again at once), or a failed store (`failed`:
@@ -291,6 +302,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,
+					...(options.facetCache === undefined ? {} : { cache: options.facetCache }),
 					onError: (error) => options.onError({ kind: "plugins", error }),
 				},
 				context,

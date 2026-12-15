@@ -55,6 +55,7 @@ import {
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
+import { FACETS } from "./facet-cache.ts";
 import { testSignIns } from "./identities.ts";
 
 /**
@@ -134,6 +135,7 @@ export async function testPlugin(
 				kinds: Object.keys(KINDS),
 				platform: KINDS[facet.kind].platform,
 				stubs: facet.stubs ?? [],
+				...(FACETS === undefined ? {} : { cache: FACETS }),
 				hostStubs: (tested, store) => {
 					if (worker === undefined) return serverStubs(tested, store, dirs, home, context);
 					if (worker.facet.server !== undefined)
@@ -281,7 +283,13 @@ function workerStubs(
 export async function workerScripts(root: string, context: Context): Promise<readonly PluginScript[]> {
 	// One build, closed at once: the watcher it starts has nothing to report before then.
 	const plugins = createPlugins(
-		{ roots: [{ path: root, required: true }], api: PLUGIN_API, kinds: KINDS, onError: () => {} },
+		{
+			roots: [{ path: root, required: true }],
+			api: PLUGIN_API,
+			kinds: KINDS,
+			...(FACETS === undefined ? {} : { cache: FACETS }),
+			onError: () => {},
+		},
 		context,
 	);
 	try {
@@ -465,6 +473,7 @@ async function startTestServer(
 				worker: WORKER,
 				workerIdleMs: idleMs,
 				memo: MEMO,
+				...(FACETS === undefined ? {} : { facetCache: FACETS }),
 				facets: [
 					{ name: "pi.test-sign-in", facet: signIns.facet },
 					...(options.leaveOut?.includes("chrome") === true

@@ -11,6 +11,7 @@ import { KINDS } from "../../../app.ts";
 import { PLUGIN_API, PLUGINS } from "../../../install.ts";
 import { SERVER_MODULES } from "../../../server.ts";
 import { WORKER_MODULES } from "../../../worker.ts";
+import { FACETS } from "./facet-cache.ts";
 
 /** The API modules each facet kind's process has. */
 const MODULES = { server: SERVER_MODULES, worker: WORKER_MODULES } as const;
@@ -84,12 +85,9 @@ async function build(
 	context: Context,
 ): Promise<PluginFacet<P4Principal>> {
 	return discovered(real, root, context, async (plugin, plugins) => {
-		const built = await buildFacet(
-			plugin,
-			kind,
-			{ hostPackages: Object.keys(modules), platform: KINDS[kind].platform, plugins, api: PLUGIN_API },
-			context,
-		);
+		const options = { hostPackages: Object.keys(modules), platform: KINDS[kind].platform, plugins, api: PLUGIN_API };
+		const build = () => buildFacet(plugin, kind, options, context);
+		const built = await (FACETS === undefined ? build() : FACETS.facet(plugin, kind, options, build, context));
 		if (built.kind === "failed") throw new Error(`pluginFacet: ${real} failed to build:\n${built.errors.join("\n")}`);
 		return { name: plugin.name, facet: evaluateFacet<P4Principal>(built, { hostPackages: modules, plugin }) };
 	});
