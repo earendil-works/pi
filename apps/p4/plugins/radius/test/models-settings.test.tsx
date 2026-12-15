@@ -134,19 +134,23 @@ async function opened(ticks: readonly string[]): Promise<PageStandIns> {
 	);
 }
 
-beforeEach(() => {
+/** The stand-ins' values as each case starts. */
+function reset(): void {
 	info = standInValue<ModelProviderInfo>(SIGNED_IN);
 	rows.set(MODELS);
 	refreshedAt.set(NOT_YET);
 	refreshes = "ok";
-});
+}
 
-afterEach(() => page.close(context));
-
+// Hooks inside each describe: the stand-in files share one process (testing.md "Running the suite"), and a root hook
+// would run after every other file's cases too.
 describe("Radius's models' Settings face", () => {
 	beforeEach(async () => {
+		reset();
 		page = await opened(["manage", "read"]);
 	});
+
+	afterEach(() => page.close(context));
 
 	it("opens Global → Radius instead of offering a sign-in, even with Manage on the provider", async () => {
 		page.render(<Provider />);
@@ -207,6 +211,10 @@ describe("Radius's models' Settings face", () => {
 });
 
 describe("when Radius's models were last refreshed", () => {
+	beforeEach(reset);
+
+	afterEach(() => page.close(context));
+
 	/** The refresh time's row's value now. */
 	const refreshed = () => document.querySelector("[data-providers-models-refreshed]")?.textContent ?? "";
 
