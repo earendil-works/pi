@@ -65,13 +65,19 @@ const referenceArtifacts: readonly ReferenceArtifact[] = [
 				heading: "Providers",
 				intro: "Each key under `providers` is a provider ID. A built-in provider ID changes that provider. Any other ID adds a provider, which needs `baseUrl` and an `api` at provider or model level.",
 				schema: ModelsJsonSchemas.provider,
-				links: { models: "#models", modelOverrides: "#model-overrides", compat: "#compatibility" },
+				links: {
+					models: "#models",
+					modelOverrides: "#model-overrides",
+					imageModelOverrides: "#image-model-overrides",
+					classifierModelOverrides: "#classifier-model-overrides",
+					compat: "#compatibility",
+				},
 			},
 			{
 				heading: "Models",
 				intro: [
 					'Each `models` entry adds a model to the provider. `type` says what the model is for: `"chat"` (the default) for conversations, `"image"` for image generation, `"classifier"` for decision models. An entry whose `type` and `id` match an existing model replaces it; a chat model and a decision model may share an `id`.',
-					"The provider `api` applies to chat models. Image and decision models set `api` themselves, or take it from the provider's model of the same type and `id`.",
+					"The provider `api` applies to chat models. Image and decision models set `api` themselves, unless they replace the provider's model of the same type and `id`, whose `api` they keep. A built-in API of another model type is rejected.",
 				].join("\n\n"),
 			},
 			{
@@ -87,26 +93,25 @@ const referenceArtifacts: readonly ReferenceArtifact[] = [
 			{
 				heading: "### Classifier models",
 				schema: ModelsJsonSchemas.models.classifier,
-				links: { inputLimits: "#input-limits", compat: "#compatibility" },
+				links: { inputLimits: "#input-limits", compat: "#typesafe-system-one" },
 			},
 			{
 				heading: "Model overrides",
-				intro: 'Each `modelOverrides` key is the ID of a built-in or extension model. The entry\'s `type` (omitted: `"chat"`) selects which model with that ID it changes; unknown IDs are ignored. Object fields, such as `cost`, merge with the model\'s value field by field; other fields replace it.',
-			},
-			{
-				heading: "### Chat model overrides",
-				schema: ModelsJsonSchemas.modelOverrides.chat,
+				intro: "Each `modelOverrides` key is the ID of a built-in or extension chat model. Unknown IDs are ignored. Object fields, such as `cost`, merge with the model's value field by field; other fields replace it. `imageModelOverrides` and `classifierModelOverrides` do the same for image and decision models, so a chat model and an image model with the same ID can each be changed.",
+				schema: ModelsJsonSchemas.modelOverride,
 				links: { inputLimits: "#input-limits", compat: "#compatibility" },
 			},
 			{
 				heading: "### Image model overrides",
-				schema: ModelsJsonSchemas.modelOverrides.image,
+				intro: "Each `imageModelOverrides` key is the ID of an image model.",
+				schema: ModelsJsonSchemas.imageModelOverride,
 				links: { inputLimits: "#input-limits" },
 			},
 			{
 				heading: "### Classifier model overrides",
-				schema: ModelsJsonSchemas.modelOverrides.classifier,
-				links: { inputLimits: "#input-limits", compat: "#compatibility" },
+				intro: "Each `classifierModelOverrides` key is the ID of a decision model.",
+				schema: ModelsJsonSchemas.classifierModelOverride,
+				links: { inputLimits: "#input-limits", compat: "#typesafe-system-one" },
 			},
 			{
 				heading: "Input limits",

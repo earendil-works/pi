@@ -186,13 +186,12 @@ describe("ModelRuntime classifiers", () => {
 	});
 
 	// #11223
-	it("applies modelOverrides with type classifier, including headers", async () => {
+	it("applies classifierModelOverrides, including headers", async () => {
 		const runtime = await createRuntime({
 			providers: {
 				typesafe: {
-					modelOverrides: {
+					classifierModelOverrides: {
 						"jev-latest": {
-							type: "classifier",
 							name: "Jev (renamed)",
 							contextWindow: 2000,
 							inputLimits: { images: { maxPerRequest: 2 } },
@@ -210,7 +209,7 @@ describe("ModelRuntime classifiers", () => {
 		expect(request.headers.get("x-classifier")).toBe("yes");
 	});
 
-	it("applies a modelOverrides entry without type to chat models only", async () => {
+	it("applies modelOverrides to chat models only", async () => {
 		const runtime = await createRuntime({
 			providers: {
 				typesafe: { modelOverrides: { "jev-latest": { name: "Chat name", headers: { "X-Chat": "yes" } } } },
@@ -220,5 +219,136 @@ describe("ModelRuntime classifiers", () => {
 
 		const request = await captureImageRequest(runtime, "typesafe", "jev-latest");
 		expect(request.headers.has("x-chat")).toBe(false);
+	});
+
+	it("requires api on a new classifier entry and keeps it on a replacing one", async () => {
+		const runtime = await createRuntime({
+			providers: { typesafe: { models: [{ type: "classifier", id: "jev-next", contextWindow: 1000 }] } },
+		});
+		expect(runtime.getError()).toContain('no "api" specified. Set it on the classifier model.');
+	});
+
+	it("rejects a built-in API of another model type", async () => {
+		const runtime = await createRuntime({
+			providers: {
+				home: {
+					baseUrl: "http://grace:4000/v1",
+					apiKey: "home-key",
+					models: [{ type: "classifier", id: "chatty", api: "openai-completions", contextWindow: 1000 }],
+				},
+			},
+		});
+		expect(runtime.getError()).toContain('"openai-completions" is a chat API. Remove "type" or set it to "chat".');
+	});
+
+	it("gives classifier models only the System One fields of the provider compat", async () => {
+		const runtime = await createRuntime({
+			providers: {
+				home: {
+					baseUrl: "http://grace:4000/v1",
+					apiKey: "home-key",
+					compat: { supportsStore: false, imageInput: "state-image-urls" },
+					models: [{ type: "classifier", id: "jev", api: "typesafe-system-one", contextWindow: 1000 }],
+				},
+			},
+		});
+		expect(runtime.getModelOfType("classifier", "home", "jev")?.compat).toEqual({ imageInput: "state-image-urls" });
+	});
+
+	it("uses the base provider's classifier implementation only for the APIs it lists", async () => {
+		// Cloudflare's own implementation fills in the account ID; pi-ai's generic one would not.
+		const runtime = await createRuntime({
+			providers: {
+				"cloudflare-workers-ai": {
+					models: [
+						{
+							type: "classifier",
+							id: "@cf/acme/clef-tuned",
+							api: "cloudflare-workers-ai-system-one",
+							baseUrl: "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai",
+							contextWindow: 1000,
+						},
+						{
+							type: "classifier",
+							id: "jev-direct",
+							api: "typesafe-system-one",
+							baseUrl: "https://jev.test/v1",
+							contextWindow: 1000,
+						},
+					],
+				},
+			},
+		});
+		await runtime.setRuntimeApiKey("cloudflare-workers-ai", "cf-key");
+		const urls: string[] = [];
+		const fetch = async (input: string | URL | Request) => {
+			urls.push(String(input));
+			return Response.json({
+				answers: { approved: { type: "noul", noul: 0.8 } },
+				result: { answers: { approved: { type: "noul", noul: 0.8 } } },
+				success: true,
+			});
+		};
+		for (const id of ["@cf/acme/clef-tuned", "jev-direct"]) {
+			const model = runtime.getModelOfType("classifier", "cloudflare-workers-ai", id)!;
+			const result = await runtime.classify(model, context, { fetch, env: { CLOUDFLARE_ACCOUNT_ID: "acct" } });
+			expect(result.errorMessage).toBeUndefined();
+		}
+		expect(urls).toEqual([
+			"https://api.cloudflare.com/client/v4/accounts/acct/ai/run",
+			"https://jev.test/v1/systemone",
+		]);
+	});
+
+	it("reports an unknown classifier API instead of sending it to the base provider", async () => {
+		const runtime = await createRuntime({
+			providers: {
+				typesafe: {
+					models: [
+						{
+							type: "classifier",
+							id: "typo",
+							api: "openai-decision",
+							baseUrl: "https://x.test",
+							contextWindow: 1000,
+						},
+					],
+				},
+			},
+		});
+		await runtime.setRuntimeApiKey("typesafe", "secret");
+		const fetch = vi.fn(async () => Response.json({}));
+		const result = await runtime.classify(runtime.getModelOfType("classifier", "typesafe", "typo")!, context, {
+			fetch,
+		});
+		expect(fetch).not.toHaveBeenCalled();
+		expect(result.errorMessage).toContain('has no classifier implementation for "openai-decision"');
+	});
+
+	it("lets override headers win over extension model headers", async () => {
+		const runtime = await createRuntime({
+			providers: { "ext-jev": { classifierModelOverrides: { jev: { headers: { "X-Route": "replacement" } } } } },
+		});
+		// The extension brings no classifiers map: pi-ai's built-in typesafe-system-one serves the model.
+		runtime.registerProvider("ext-jev", {
+			baseUrl: "https://ext.test/v1",
+			apiKey: "ext-key",
+			models: [
+				{
+					type: "classifier",
+					id: "jev",
+					name: "Jev",
+					api: "typesafe-system-one",
+					input: ["text", "image"],
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+					contextWindow: 1000,
+					headers: { "X-Route": "original" },
+				},
+			],
+		});
+
+		const request = await captureImageRequest(runtime, "ext-jev", "jev");
+		expect(request.url).toBe("https://ext.test/v1/systemone");
+		expect(request.headers.get("x-route")).toBe("replacement");
 	});
 });

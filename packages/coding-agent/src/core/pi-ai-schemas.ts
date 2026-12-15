@@ -6,6 +6,8 @@
 import {
 	type ProviderCompat,
 	ProviderCompatSchema as ProviderCompatJsonSchema,
+	type SystemOneCompat,
+	SystemOneCompatSchema as SystemOneCompatJsonSchema,
 } from "@earendil-works/pi-ai/providers/compat-schema";
 import {
 	type ModelCost,
@@ -24,6 +26,7 @@ import {
 import { Type } from "typebox";
 
 export const ProviderCompatSchema = Type.Unsafe<ProviderCompat>(ProviderCompatJsonSchema);
+export const SystemOneCompatSchema = Type.Unsafe<SystemOneCompat>(SystemOneCompatJsonSchema);
 export const ModelCostSchema = Type.Unsafe<ModelCost>(ModelCostJsonSchema);
 export const ModelInputLimitsSchema = Type.Unsafe<ModelInputLimits>(ModelInputLimitsJsonSchema);
 export const ModelInputModalitySchema = Type.Unsafe<ModelInputModality>(ModelInputModalityJsonSchema);

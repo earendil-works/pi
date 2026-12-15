@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryCredentialStore } from "../src/auth/credential-store.ts";
+import { getClassifierApiProvider } from "../src/compat.ts";
 import { createModels, createProvider, getModelType } from "../src/models.ts";
 import {
 	builtinModels,
@@ -51,6 +52,37 @@ const context: ClassifierContext = {
 };
 
 describe("Models with classifier models", () => {
+	it("lists the classifier and image APIs a created provider implements", () => {
+		const result = async (model: ClassifierModel<ClassifierApi>): Promise<ClassifierResult> => ({
+			api: model.api,
+			provider: model.provider,
+			model: model.id,
+			answers: {},
+			stopReason: "stop",
+			timestamp: 0,
+		});
+		const provider = createProvider({
+			id: "lister",
+			auth: {},
+			models: [],
+			classifiers: { "test-classifier": { classify: result }, "unset-classifier": undefined },
+		});
+		expect(provider.classifierApis).toEqual(["test-classifier"]);
+		expect(provider.imageApis).toBeUndefined();
+	});
+
+	it("registers every built-in classifier API in the compat registry", () => {
+		for (const api of [
+			"typesafe-system-one",
+			"cloudflare-workers-ai-system-one",
+			"llama-cpp-classify",
+			"openai-decisions",
+			"pi-decision",
+		]) {
+			expect(getClassifierApiProvider(api)?.api, api).toBe(api);
+		}
+	});
+
 	it("keeps chat and classifier entries with the same provider and id separate", async () => {
 		const chat = chatModel("test", "shared");
 		const classifier = classifierModel("test", "shared");

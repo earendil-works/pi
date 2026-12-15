@@ -6,7 +6,8 @@
 
 - Added the `markdown.showLinkUrls` setting ("Show link URLs" in `/settings`) to print link targets next to clickable links
 - Added `ModelRuntime.dispose()`, which stops a model runtime's catalog refreshes and auth resolution and resolves when its credential writes in progress have finished. `AgentSessionRuntime` calls it on a model runtime that a session replacement retires; a factory that gives every session the same model runtime keeps it usable, and must not return a retired one again ([#11692](https://github.com/earendil-works/pi/issues/11692))
-- Added decision and image models to `models.json`: entries declare them with `"type": "classifier"` or `"type": "image"`, on any provider: every built-in decision and image API (`typesafe-system-one`, `openai-decisions`, `llama-cpp-classify`, `openrouter-images`, ...) now serves providers that have no implementation of their own, as the chat APIs do. An entry without `type` on such an API is rejected instead of becoming a chat model. Older pi versions ignore `type` and add such an entry as a chat model ([#12140](https://github.com/earendil-works/pi/issues/12140))
+- Added decision and image models to `models.json`: entries declare them with `"type": "classifier"` or `"type": "image"` and their own `api`, on any provider. Every built-in decision and image API serves providers without an implementation of their own, as the chat APIs do; a provider's own implementation still wins. An entry on a built-in API of another model type is rejected instead of becoming a broken model. Older pi versions ignore `type` and add such an entry as a chat model ([#12140](https://github.com/earendil-works/pi/issues/12140))
+- Added `imageModelOverrides` and `classifierModelOverrides` to `models.json` providers: the `modelOverrides` of image and decision models ([#11223](https://github.com/earendil-works/pi/issues/11223))
 
 ### Changed
 
@@ -26,7 +27,8 @@
 - Fixed the footer walking every session entry on every frame to find the session name: the lookup keeps its answer and walks only entries appended since ([#11567](https://github.com/earendil-works/pi/issues/11567), [#13078](https://github.com/earendil-works/pi/pull/13078))
 - Fixed an OAuth login still being lost when pi exits during an OAuth token refresh after `/new`, `/resume`, `/fork` or an RPC `new_session`: exit waited only for the current session's credential writes. A replaced session's model runtime now starts no new OAuth refresh, and exit waits for the refreshes it already started ([#11692](https://github.com/earendil-works/pi/issues/11692))
 - Fixed the startup update check for git packages installed over ssh drawing ssh's passphrase prompt over the TUI when no ssh agent holds the key: git commands whose output pi reads now run ssh with `BatchMode=yes` unless `GIT_SSH_COMMAND` is set ([#8417](https://github.com/earendil-works/pi/issues/8417), [#13081](https://github.com/earendil-works/pi/pull/13081))
-- Fixed `modelOverrides` and their `headers` being ignored for decision and image models: an override with `"type": "classifier"` or `"type": "image"` changes the model of that type; one without `type` changes the chat model, as before ([#11223](https://github.com/earendil-works/pi/issues/11223))
+- Fixed `models.json` override `headers` losing to a header of the same name on an extension's model definition, although override metadata wins; override headers now apply last
+- Fixed a decision model with an API its provider does not implement being sent to the provider's classifier anyway (on llama.cpp, a misspelled API ran `llama-cpp-classify`): it now fails with "has no classifier implementation"
 
 ## [1.10.0] - 2026-12-11
 

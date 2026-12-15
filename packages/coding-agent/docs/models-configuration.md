@@ -22,12 +22,14 @@ Each key under `providers` is a provider ID. A built-in provider ID changes that
 | `authHeader` | boolean | `false` | Whether to send the resolved API key as Authorization: Bearer. |
 | `models` | [`object[]`](#models) |  |  |
 | `modelOverrides` | [object](#model-overrides) |  |  |
+| `imageModelOverrides` | [object](#image-model-overrides) |  |  |
+| `classifierModelOverrides` | [object](#classifier-model-overrides) |  |  |
 
 ## Models
 
 Each `models` entry adds a model to the provider. `type` says what the model is for: `"chat"` (the default) for conversations, `"image"` for image generation, `"classifier"` for decision models. An entry whose `type` and `id` match an existing model replaces it; a chat model and a decision model may share an `id`.
 
-The provider `api` applies to chat models. Image and decision models set `api` themselves, or take it from the provider's model of the same type and `id`.
+The provider `api` applies to chat models. Image and decision models set `api` themselves, unless they replace the provider's model of the same type and `id`, whose `api` they keep. A built-in API of another model type is rejected.
 
 ### Chat models
 
@@ -69,7 +71,7 @@ The provider `api` applies to chat models. Image and decision models set `api` t
 | `type` | `"image"` |  | Required. An image generation model. |
 | `id` | string |  | Required. Model ID sent to the API. |
 | `name` | string |  | Display name, also matched by --model patterns. |
-| `api` | string |  | API for this model. The provider api applies to chat models only; without this field the model takes the api of the provider's model of the same type and ID, or of another model of that type. |
+| `api` | string |  | API for this model. Required unless the entry replaces the provider's model of the same type and ID, whose api it then keeps; the provider api applies to chat models only. |
 | `baseUrl` | string |  | Overrides the provider baseUrl. |
 | `input` | `("text" \| "image")[]` | `["text"]` |  |
 | `inputLimits` | [object](#input-limits) |  |  |
@@ -95,7 +97,7 @@ The provider `api` applies to chat models. Image and decision models set `api` t
 | `type` | `"classifier"` |  | Required. A decision model. |
 | `id` | string |  | Required. Model ID sent to the API. |
 | `name` | string |  | Display name, also matched by --model patterns. |
-| `api` | string |  | API for this model. The provider api applies to chat models only; without this field the model takes the api of the provider's model of the same type and ID, or of another model of that type. |
+| `api` | string |  | API for this model. Required unless the entry replaces the provider's model of the same type and ID, whose api it then keeps; the provider api applies to chat models only. |
 | `baseUrl` | string |  | Overrides the provider baseUrl. |
 | `input` | `("text" \| "image")[]` | `["text"]` |  |
 | `inputLimits` | [object](#input-limits) |  |  |
@@ -113,18 +115,17 @@ The provider `api` applies to chat models. Image and decision models set `api` t
 | `cost.tiers[].cacheWrite` | number |  | Required. Cache-write cost in USD per million tokens. |
 | `headers` | object |  | Request headers. Values resolve like apiKey. |
 | `contextWindow` | number |  | Required. Context window in tokens. |
-| `compat` | [object](#compatibility) |  | Provider and model compatibility overrides. |
+| `compat` | [object](#typesafe-system-one) |  | Compatibility settings for System One classifier APIs. |
 
 ## Model overrides
 
-Each `modelOverrides` key is the ID of a built-in or extension model. The entry's `type` (omitted: `"chat"`) selects which model with that ID it changes; unknown IDs are ignored. Object fields, such as `cost`, merge with the model's value field by field; other fields replace it.
-
-### Chat model overrides
+Each `modelOverrides` key is the ID of a built-in or extension chat model. Unknown IDs are ignored. Object fields, such as `cost`, merge with the model's value field by field; other fields replace it. `imageModelOverrides` and `classifierModelOverrides` do the same for image and decision models, so a chat model and an image model with the same ID can each be changed.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"chat"` | `"chat"` | Changes the chat model with this ID. |
 | `name` | string |  | Display name, also matched by --model patterns. |
+| `reasoning` | boolean |  | Whether the model supports thinking. |
+| `thinkingLevelMap` | object |  | Provider value sent for each thinking level. A string is sent to the provider; null hides the level. Levels left out use the provider's default value for off through high; xhigh and max are opt-in and only offered when mapped to a string. |
 | `input` | `("text" \| "image")[]` |  |  |
 | `inputLimits` | [object](#input-limits) |  |  |
 | `cost` | object |  |  |
@@ -139,21 +140,20 @@ Each `modelOverrides` key is the ID of a built-in or extension model. The entry'
 | `cost.tiers[].output` | number |  | Required. Output cost in USD per million tokens. |
 | `cost.tiers[].cacheRead` | number |  | Required. Cache-read cost in USD per million tokens. |
 | `cost.tiers[].cacheWrite` | number |  | Required. Cache-write cost in USD per million tokens. |
-| `headers` | object |  | Request headers. Values resolve like apiKey. |
-| `reasoning` | boolean |  | Whether the model supports thinking. |
-| `thinkingLevelMap` | object |  | Provider value sent for each thinking level. A string is sent to the provider; null hides the level. Levels left out use the provider's default value for off through high; xhigh and max are opt-in and only offered when mapped to a string. |
 | `promptCache` | object |  | Best-effort prompt cache lifetime in seconds for the short and long retention tiers. Pi warms only tiers with a known lifetime. |
 | `contextWindow` | number |  | Context window in tokens. |
 | `maxTokens` | number |  | Maximum output tokens. |
 | `samplingParams` | object |  | Fields merged into every request body. Applies only to OpenAI-compatible APIs. |
 | `samplingParamsByThinkingLevel` | object |  | samplingParams per thinking level, merged over samplingParams. |
+| `headers` | object |  | Request headers. Values resolve like apiKey. |
 | `compat` | [object](#compatibility) |  | Provider and model compatibility overrides. |
 
 ### Image model overrides
 
+Each `imageModelOverrides` key is the ID of an image model.
+
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"image"` |  | Required. Changes the image generation model with this ID. |
 | `name` | string |  | Display name, also matched by --model patterns. |
 | `input` | `("text" \| "image")[]` |  |  |
 | `inputLimits` | [object](#input-limits) |  |  |
@@ -174,9 +174,10 @@ Each `modelOverrides` key is the ID of a built-in or extension model. The entry'
 
 ### Classifier model overrides
 
+Each `classifierModelOverrides` key is the ID of a decision model.
+
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"classifier"` |  | Required. Changes the decision model with this ID. |
 | `name` | string |  | Display name, also matched by --model patterns. |
 | `input` | `("text" \| "image")[]` |  |  |
 | `inputLimits` | [object](#input-limits) |  |  |
@@ -194,7 +195,7 @@ Each `modelOverrides` key is the ID of a built-in or extension model. The entry'
 | `cost.tiers[].cacheWrite` | number |  | Required. Cache-write cost in USD per million tokens. |
 | `headers` | object |  | Request headers. Values resolve like apiKey. |
 | `contextWindow` | number |  | Context window in tokens. |
-| `compat` | [object](#compatibility) |  | Provider and model compatibility overrides. |
+| `compat` | [object](#typesafe-system-one) |  | Compatibility settings for System One classifier APIs. |
 
 ## Input limits
 

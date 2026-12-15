@@ -239,12 +239,24 @@ export interface Provider<TApi extends Api = Api> {
 	): AssistantMessageEventStream;
 	cancelDeferred?(model: Model<TApi>, handle: DeferredHandle, options?: DeferredCancelOptions): Promise<void>;
 
+	/**
+	 * The image APIs `generateImages` implements. Unset means unknown: callers treat the provider as
+	 * implementing every image API it is asked for.
+	 */
+	imageApis?: readonly ImageApi[];
+
 	/** Present when the provider supports dedicated image models. Never rejects. */
 	generateImages?(
 		model: ImageModel<ImageApi>,
 		context: ImagesContext,
 		options?: ImagesOptions,
 	): Promise<AssistantImages>;
+
+	/**
+	 * The classifier APIs `classify` implements. Unset means unknown: callers treat the provider as
+	 * implementing every classifier API it is asked for.
+	 */
+	classifierApis?: readonly ClassifierApi[];
 
 	/** Present when the provider supports structured classifier models. Never rejects. */
 	classify?(
@@ -1250,6 +1262,7 @@ export function createProvider<TApi extends Api = Api>(input: CreateProviderOpti
 		};
 	}
 	if (images && imageImplementations.length > 0) {
+		provider.imageApis = Object.keys(images).filter((api) => images[api] !== undefined);
 		provider.generateImages = async (model, context, options) => {
 			const implementation = images[model.api];
 			if (!implementation) {
@@ -1265,6 +1278,7 @@ export function createProvider<TApi extends Api = Api>(input: CreateProviderOpti
 		};
 	}
 	if (classifiers && classifierImplementations.length > 0) {
+		provider.classifierApis = Object.keys(classifiers).filter((api) => classifiers[api] !== undefined);
 		provider.classify = async (model, context, options) => {
 			const implementation = classifiers[model.api];
 			if (!implementation) {
