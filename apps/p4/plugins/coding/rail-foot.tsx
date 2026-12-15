@@ -1,6 +1,7 @@
 // The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the sidebar's collapse control (a desktop's),
 // the things switch and ⚙. ⚙ opens Pi's Settings face with no read: Pi is on every path the app shows. The collapsed
-// sidebar has no things switch: the list it would fill is hidden.
+// sidebar has no things switch: the list it would fill is hidden; its ⚙ moves above the control, so the control stays
+// where it was, at the foot's bottom start.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
@@ -29,8 +30,28 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
 	const compact = frame.kind === "sidebar" && frame.collapsed;
+	const settings =
+		info?.present === true ? (
+			<FootToggle
+				compact={compact}
+				label={t("globalSettings")}
+				mark={{ "data-coding-pi-settings": closeGlobal === undefined ? "off" : "on" }}
+				onToggle={() => {
+					if (closeGlobal === undefined)
+						return links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS_FACE);
+					// Opening takes the drawer's history entry. Close replaces the page under it instead.
+					if (frame.kind === "drawer") frame.close();
+					closeGlobal();
+				}}
+				pressed={closeGlobal !== undefined}
+			>
+				<SettingsIcon />
+			</FootToggle>
+		) : null;
+	// The collapse control keeps its slot (the second child) in both states, so React keeps the element and its focus.
 	return (
 		<div className={styles.railFoot} data-coding-rail-foot="">
+			{compact ? settings : null}
 			{frame.kind === "sidebar" ? frame.collapse : null}
 			{compact ? null : (
 				<FootToggle
@@ -43,23 +64,7 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 					<LayersIcon />
 				</FootToggle>
 			)}
-			{info?.present === true ? (
-				<FootToggle
-					compact={compact}
-					label={t("globalSettings")}
-					mark={{ "data-coding-pi-settings": closeGlobal === undefined ? "off" : "on" }}
-					onToggle={() => {
-						if (closeGlobal === undefined)
-							return links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS_FACE);
-						// Opening takes the drawer's history entry. Close replaces the page under it instead.
-						if (frame.kind === "drawer") frame.close();
-						closeGlobal();
-					}}
-					pressed={closeGlobal !== undefined}
-				>
-					<SettingsIcon />
-				</FootToggle>
-			) : null}
+			{compact ? null : settings}
 		</div>
 	);
 }

@@ -6172,7 +6172,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   the main area's top, below the window's title bar (18rem by default, Elanor's `Sidebar`); its collapse control
   (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while collapsed) starts its foot, the same
   element in both states; ⌘K's Show sidebar and Hide sidebar do the same. Collapsed, it is a narrow rail keeping the
-  open sidebar's inset: the expand control and ⚙, one above the other, each named in a tooltip at its inline end (no
+  open sidebar's inset: ⚙ above the expand control, which stays where it was at the foot's bottom start, each named in a tooltip at its inline end (no
   things switch: no list to fill); the list hidden, not unmounted (the tree has no compact form; hidden, it keeps its
   holds, folds and scroll position), so the main area takes the width; it collapses and opens at once, never animated,
   no history step, and the focus stays on the control. When expanded its border resizes by drag or arrow keys; reopening

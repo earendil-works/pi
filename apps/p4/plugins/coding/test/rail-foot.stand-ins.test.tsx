@@ -1,7 +1,7 @@
 // The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet and the coding app drawing the
 // address (so ⚙ opens Settings in it, as the page's view host does): no account (the chrome's title bar has it); the
-// sidebar's collapse control the frame gives it first, then the things switch and ⚙ (the collapsed sidebar's: the
-// control over ⚙, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
+// sidebar's collapse control the frame gives it first, then the things switch and ⚙ (the collapsed sidebar's: ⚙
+// over the control, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
 // the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
 // closing on the next press; none for a reader inert at Pi; the things switch before ⚙, pressed while things show,
 // named by what a press does, its press the switch's one call and no history step. The phone's real drawer:
@@ -216,11 +216,11 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("has the expand control over ⚙ in the collapsed sidebar's foot, no things switch (desktop)", async () => {
+	it("has ⚙ over the expand control in the collapsed sidebar's foot, no things switch (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot frame={{ kind: "sidebar", collapsed: true, collapse: COLLAPSE }} />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
-		assert.deepEqual(controls(), ["collapse", "⚙"]);
+		assert.deepEqual(controls(), ["⚙", "collapse"]);
 		assert.deepEqual(page.errors, []);
 	});
 });

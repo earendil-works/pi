@@ -135,7 +135,7 @@
 	padding-inline: var(--rail-start) var(--rail-end);
 }
 
-/* The compact rail's foot: the expand control over Pi's ⚙. */
+/* The compact rail's foot: Pi's ⚙ over the expand control, which stays at the foot's bottom start. */
 .sidebar[data-collapsed] .railFoot {
 	flex-direction: column;
 }

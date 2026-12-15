@@ -1,5 +1,5 @@
 // The coding app's frame (`app-frame.tsx`) on page stand-ins (`coding-stand-ins.tsx`): the sidebar's collapse control in
-// the rail's foot, first while expanded, over ⚙ while collapsed, named by what a press does with `aria-expanded`;
+// the rail's foot, first while expanded, under ⚙ while collapsed, named by what a press does with `aria-expanded`;
 // collapsing and opening the sidebar moves no history (neither is a step); a desktop's title bar holds no item of the
 // app, the owner's Plugins chip at its end while a plugin changed. The frame in a browser on the real server: `app-frame.test.ts`
 // (ERNDL-1768).
@@ -48,7 +48,7 @@ function foot(): string[] {
 }
 
 describe("the coding app's sidebar", () => {
-	it("has its collapse control in the rail's foot: first while expanded, over ⚙ while collapsed (desktop)", async () => {
+	it("has its collapse control in the rail's foot: first while expanded, under ⚙ while collapsed (desktop)", async () => {
 		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: DESKTOP }, context);
 		await present(`${FOOT} [data-coding-pi-settings]`);
 		assert.deepEqual(foot(), ["collapse", "things", "⚙"]);
@@ -59,7 +59,7 @@ describe("the coding app's sidebar", () => {
 		await page.user.click(control);
 		await waitFor(() => assert.equal(document.querySelector(COLLAPSE)?.getAttribute("aria-expanded"), "false"));
 		assert.equal(document.querySelector(COLLAPSE)?.getAttribute("aria-label"), "Expand sidebar");
-		assert.deepEqual(foot(), ["collapse", "⚙"]);
+		assert.deepEqual(foot(), ["⚙", "collapse"]);
 		assert.deepEqual(page.errors, []);
 	});
 

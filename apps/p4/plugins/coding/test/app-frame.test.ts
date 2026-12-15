@@ -7,8 +7,8 @@
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
 // the phone's drawer starts its content below them.
 // The desktop's sidebar collapses to a rail and opens again by one control in the rail's foot that keeps the focus;
-// the choice is kept per person on the device; the collapsed rail keeps its expand control over Pi's ⚙, ⚙ named in a
-// tooltip (the things switch left out), the list hidden with its scroll position and folds kept, the start screen's
+// the choice is kept per person on the device; the collapsed rail keeps Pi's ⚙ over its expand control, the control
+// staying where it was, ⚙ named in a tooltip (the things switch left out), the list hidden with its scroll position and folds kept, the start screen's
 // composer in place; the phone keeps its drawer. No history step as it collapses and opens, the control's place in the
 // foot, and the owner's Plugins chip at the bar's end, are page stand-ins' (`app-frame.stand-ins.test.tsx`, ERNDL-1768).
 
@@ -277,7 +277,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps its expand control over Pi's ⚙ in the collapsed rail, ⚙ named in a tooltip, no things switch, no account (desktop)", async () => {
+	it("keeps Pi's ⚙ over its expand control in the collapsed rail, the control where it was, ⚙ named in a tooltip, no things switch, no account (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -285,24 +285,26 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			const gear = await browser.evaluate<string>(
 				`document.querySelector("${SIDEBAR} [data-coding-pi-settings]").getAttribute("aria-label")`,
 			);
+			const open = await browser.box(COLLAPSE);
 			await collapse(browser);
 			const [control, settings] = [
 				await browser.box(COLLAPSE),
 				await browser.box(`${SIDEBAR} [data-coding-pi-settings]`),
 			];
-			assert.ok(control.y + control.height <= settings.y, "the expand control over ⚙");
+			assert.deepEqual([control.x, control.y], [open.x, open.y], "the control where it was");
+			assert.ok(settings.y + settings.height <= control.y, "⚙ over the expand control");
 			assert.equal(
 				await browser.evaluate(none(`${SIDEBAR} [data-coding-things-switch]`)),
 				true,
 				"no things switch in the collapsed rail: no list to fill",
 			);
 			assert.equal(await browser.evaluate(none(`${SIDEBAR} [data-account]`)), true, "the account is the bar's");
-			// By the keyboard, from the control to the gear and back, the gear showing its name in a tooltip.
+			// By the keyboard, from the control up to the gear and back, the gear showing its name in a tooltip.
 			await browser.evaluate(`document.querySelector(${JSON.stringify(COLLAPSE)}).focus()`);
-			await tab(browser);
+			await backTab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
 			await browser.wait(tip(gear));
-			await backTab(browser);
+			await tab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse");
 			assert.deepEqual(browser.errors, []);
 		} finally {
@@ -310,7 +312,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("scrolls a short compact rail to its focused gear without moving the main area at large text sizes", async () => {
+	it("scrolls a short compact rail to its focused control without moving the main area at large text sizes", async () => {
 		// The rail below the title bar shorter than its foot at twice the text size.
 		const w = await codingWorld({ ...DESKTOP, height: 220 });
 		try {
@@ -320,14 +322,16 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate('void (document.documentElement.style.fontSize = "200%")');
 			const width = (await browser.box(SIDEBAR)).width;
 			await collapse(browser);
-			// From the collapse control the gear is next, below it in the compact foot.
-			await tab(browser);
+			// Up to the gear above it in the compact foot, then back down to the control at the foot's bottom.
+			await backTab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
+			await tab(browser);
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse");
 			const scroll = await browser.evaluate<[number, number]>(`(() => {
 				const sidebar = document.querySelector("${SIDEBAR}");
 				return [sidebar.scrollTop, sidebar.closest("main").scrollTop];
 			})()`);
-			assert.equal(scroll[1], 0, "focusing the gear does not scroll the page's main area");
+			assert.equal(scroll[1], 0, "focusing the control does not scroll the page's main area");
 			assert.ok(scroll[0] > 0, "only the compact rail scrolls");
 			await browser.click(`${SIDEBAR} [data-coding-pi-settings]`);
 			await browser.wait(shown('[data-coding-pi-settings="on"]'));
