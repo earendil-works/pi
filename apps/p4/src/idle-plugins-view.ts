@@ -15,7 +15,7 @@ import { parseSource, requestOf, sourceKey, sourceLabel } from "./plugin-sources
 export function idlePluginsView(failures: PluginFailures): ServerRuntime["plugins"] {
 	const applied: AppliedIdentity = { kinds: {} };
 	const rows = pluginRows(
-		{ discovery: { plugins: [], problems: [] }, verdicts: [], rows: [], locations: new Map() },
+		{ discovery: { plugins: [], shadowed: [], problems: [] }, verdicts: [], rows: [], locations: new Map() },
 		applied,
 	);
 	return {

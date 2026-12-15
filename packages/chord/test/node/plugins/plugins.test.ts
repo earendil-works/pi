@@ -4529,3 +4529,173 @@ describe("one scan for a start: rescans of parts, ignored names and test folders
 		}
 	});
 });
+
+describe("roots in a stack: specificity (ERNDL-1839)", () => {
+	const KINDS = {
+		server: { platform: "node", hostPackages: [] },
+		worker: { platform: "node", hostPackages: [] },
+	} as const;
+	const facet = (label: string) => `export default { setup() { return ${JSON.stringify(label)}; } };`;
+	const stopsAtServer: RolloutStep = {
+		name: "server",
+		kinds: ["server"],
+		reload: async () => {
+			throw new Error("stopped");
+		},
+	};
+	const quiet = (kinds: readonly string[]): RolloutStep => ({
+		name: kinds.join(),
+		kinds,
+		reload: async () => ({ hosts: [] }),
+	});
+
+	/** The component over two roots of the stack "owner" (the Pi's own first), what it reported. */
+	const stacked = async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		await settleFileEvents();
+		const reported: PluginsError[] = [];
+		const roots: PluginRoot[] = [
+			{ path: own, stack: "owner" },
+			{ path: shared, stack: "owner" },
+		];
+		const plugins = createPlugins({ roots, kinds: KINDS, onError: (error) => reported.push(error) }, context);
+		return { own, shared, plugins, reported };
+	};
+
+	/** A discovery that builds nothing (its plugin is unknown): a scoped apply of another plugin, as far as `a` goes. */
+	const discoverOnly = (plugins: Plugins) =>
+		expect(plugins.installDependencies("unknown", context)).rejects.toThrow('no plugin "unknown"');
+
+	/** The files `script`'s build read. */
+	const inputsOf = ({ built }: { readonly built: Build.BuiltFacet }) =>
+		built.kind === "script" ? built.inputs.map(({ file }) => file) : [];
+
+	it("pairs a kind's first set with the build of the copy that wins now, after a rollout stopped before it: both ways (R4-1)", async () => {
+		for (const way of ["own arrives", "own goes"] as const) {
+			const { own, shared, plugins } = await stacked();
+			try {
+				await writeFiles(join(shared, "a"), { "worker.ts": facet("shared") });
+				if (way === "own goes") await writeFiles(join(own, "a"), { "worker.ts": facet("own") });
+				await settleFileEvents();
+				// Builds `a`'s worker facet; the rollout stops before the worker set is made.
+				const stopped = await plugins.apply([stopsAtServer, quiet(["worker"])], context);
+				expect(stopped.stopped?.step).toBe("server");
+				expect(plugins.current("worker")).toBeUndefined();
+				if (way === "own arrives") await writeFiles(join(own, "a"), { "worker.ts": facet("own") });
+				else rmSync(join(own, "a"), { recursive: true });
+				await settleFileEvents();
+				await discoverOnly(plugins);
+				const winner = join(way === "own arrives" ? own : shared, "a");
+				const [script] = await plugins.scripts("worker", context);
+				expect(script!.plugin.dir).toBe(winner);
+				expect(inputsOf(script!)).toEqual([join(winner, "worker.ts")]);
+				await plugins.apply([quiet(["server", "worker"])], context);
+				expect(inputsOf(plugins.current("worker")![0]!)).toEqual([join(winner, "worker.ts")]);
+				expect(plugins.state.value.dirty).toEqual([]);
+			} finally {
+				plugins.close();
+			}
+		}
+	});
+
+	it("keeps a copy from a shadowed linked plugin the root's own: own arrives, goes, then the shared folder goes", async () => {
+		const { own, shared, plugins } = await stacked();
+		const elsewhere = await realpath(await tempRoot());
+		try {
+			await writeFiles(join(elsewhere, "a"), {
+				"contract.ts": 'export const label = "one";',
+				"server.ts": facet("a"),
+			});
+			symlinkSync(join(elsewhere, "a"), join(shared, "a"));
+			await writeFiles(join(shared, "b"), {
+				"server.ts": 'import { label } from "../a/contract.ts";\nexport default { setup() { return label; } };',
+			});
+			await settleFileEvents();
+			const steps = [quiet(["server"])];
+			await plugins.scripts("server", context);
+			const dirty = async () => {
+				await plugins.changedBase(context);
+				return plugins.state.value.dirty;
+			};
+			const editContract = async (label: string) => {
+				await writeFile(join(elsewhere, "a", "contract.ts"), `export const label = "${label}";`);
+				expect(await dirty()).toContain("b");
+				await plugins.apply(steps, context);
+				expect(await dirty()).toEqual([]);
+			};
+			// Own `a` arrives: the shared one is shadowed, and `b`'s copy of its contract stays legal in a fresh build.
+			await writeFiles(join(own, "a"), { "server.ts": facet("own") });
+			await plugins.apply(steps, context);
+			expect(plugins.discovery.shadowed.map(({ plugin }) => plugin.dir)).toEqual([join(elsewhere, "a")]);
+			const fresh = await plugins.build(["b"], context);
+			expect(fresh.facets.map(({ plugin, kind }) => [plugin, kind])).toEqual([["b", "script"]]);
+			await editContract("two");
+			// Own `a` goes: the shared one wins and is built.
+			rmSync(join(own, "a"), { recursive: true });
+			const back = await plugins.apply(steps, context);
+			expect(back.stopped).toBeUndefined();
+			expect(plugins.current("server")!.find(({ plugin }) => plugin.name === "a")!.plugin.dir).toBe(
+				join(elsewhere, "a"),
+			);
+			await editContract("three");
+			// The shared folder goes: `b` read a file of a plugin directory gone, and is latched as a reader.
+			unlinkSync(join(shared, "a"));
+			const latched = await plugins.build([], context);
+			expect(latched.removed).toEqual(["a"]);
+			expect(latched.facets.map(({ plugin, kind }) => [plugin, kind])).toEqual([["b", "failed"]]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("asks for no install when another copy wins the name, packaged or not, both ways; nor when it comes and goes again (R4-2)", async () => {
+		for (const packaged of ["own", "shared"] as const) {
+			const { own, shared, plugins } = await stacked();
+			try {
+				const copy = (root: string, label: string) =>
+					root === (packaged === "own" ? own : shared)
+						? writePlugin(root, "a", { "server.ts": facet(label) }, { version: label })
+						: writeFiles(join(root, "a"), { "server.ts": facet(label) });
+				await copy(own, "1.0.0");
+				await copy(shared, "2.0.0");
+				await settleFileEvents();
+				const marks = async () => {
+					await plugins.apply([quiet(["server"])], context);
+					return plugins.state.value;
+				};
+				expect(await marks()).toMatchObject({ dirty: [], install: [] });
+				rmSync(join(own, "a"), { recursive: true });
+				expect(await marks()).toMatchObject({ dirty: [], install: [] });
+				expect(plugins.current("server")![0]!.plugin.dir).toBe(join(shared, "a"));
+				await copy(own, "3.0.0");
+				expect(await marks()).toMatchObject({ dirty: [], install: [] });
+				rmSync(join(own, "a"), { recursive: true });
+				expect(await marks()).toMatchObject({ dirty: [], install: [] });
+			} finally {
+				plugins.close();
+			}
+		}
+	});
+
+	it("keeps a root's stack with its last complete listing when its discovery finds no descriptor", async () => {
+		await deaf(async () => {
+			const { own, shared, plugins, reported } = await stacked();
+			try {
+				const manifest = join(await writePlugin(own, "a", { "server.ts": facet("own") }), "package.json");
+				await writePlugin(shared, "a", { "server.ts": facet("shared") });
+				await plugins.scripts("server", context);
+				io.unavailable.add(`readFile ${manifest}`);
+				await plugins.apply([quiet(["server"])], context);
+				expect(reported.map(({ kind }) => kind)).toEqual(["compare_failed"]);
+				expect(plugins.discovery.shadowed.map(({ plugin, by }) => [plugin.dir, by])).toEqual([
+					[join(shared, "a"), join(own, "a")],
+				]);
+				expect(plugins.discovery.problems).toEqual([]);
+			} finally {
+				io.unavailable.clear();
+				plugins.close();
+			}
+		});
+	});
+});

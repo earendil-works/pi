@@ -12,8 +12,10 @@ export {
 	type DiscoveryOptions,
 	type DiscoveryProblem,
 	discoverPlugins,
+	type NameClaim,
 	type Plugin,
 	type PluginRoot,
+	type ShadowedPlugin,
 } from "./discover.ts";
 export { type BuiltScript, type EvaluateOptions, evaluateFacet, type HostPackages, pluginFile } from "./evaluate.ts";
 export { FacetCache, type FacetCacheOptions } from "./facet-cache.ts";

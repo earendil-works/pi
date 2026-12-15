@@ -135,6 +135,8 @@ export type ServerRoot = {
 	readonly only?: readonly string[];
 	readonly origin: PluginOrigin;
 	readonly layer?: OwnerLayer;
+	/** Chord's `PluginRoot.stack`: the two owner roots' "owner" (the Pi's own copy of a Chord name shadows the shared). */
+	readonly stack?: string;
 };
 
 /** What the server's start takes. */
@@ -147,7 +149,8 @@ export type ServerOptions = {
 	 * The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
 	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing), each with
 	 * where its plugins come from (`origin`: the shipped ones `"earendil"`) and, for the two owner roots, its layer (the
-	 * Pi's own copy of a plugin's name shadows the shared one's).
+	 * Pi's own copy of a plugin's name shadows the shared one's) and Chord's `stack` "owner" (of two copies of a Chord
+	 * name, the Pi's own loads, the other shadowed).
 	 */
 	readonly roots: readonly ServerRoot[];
 	/**

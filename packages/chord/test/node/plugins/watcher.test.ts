@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { type BuiltFacet, buildFacet } from "../../../src/node/plugins/build.ts";
-import { discoverPlugins, type Plugin, type PluginRoot } from "../../../src/node/plugins/discover.ts";
+import { discoverPlugins, type Plugin, type PluginRoot, pathOwners } from "../../../src/node/plugins/discover.ts";
 import { type PluginsState, PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered, expectCollected } from "../../support.ts";
@@ -38,7 +38,7 @@ function watcherOf(roots: readonly PluginRoot[], base: readonly string[] = []) {
 		await watcher.treesScanned(context);
 		const seen = watcher.discoverySnapshot();
 		const discovery = await discoverPlugins(roots, { kinds: KINDS }, context);
-		watcher.know(discovery, seen);
+		watcher.know(discovery, pathOwners(discovery), seen);
 		return discovery;
 	};
 	/** Plugin `name` as the last discovery found it. */
@@ -431,10 +431,31 @@ describe("the plugin set", () => {
 		await writeFiles(root, { "other/worker.ts": "" });
 		await watcher.verify(context);
 		// A discovery that started before the latest raise leaves it.
-		watcher.know(discovery, seen);
+		watcher.know(discovery, pathOwners(discovery), seen);
 		expect((await marks()).set).toBe(true);
 		await discover();
 		expect((await marks()).set).toBe(false);
+		watcher.close();
+	});
+});
+
+describe("shadowed plugins own their paths (ERNDL-1839)", () => {
+	it("raises nothing for an edit in a shadowed plugin's folder; a facet file added there raises set", async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		await writeFiles(own, { "a/worker.ts": "" });
+		await writeFiles(shared, { "a/worker.ts": "", "a/lib.ts": "" });
+		const { watcher, discover, build, run, marks } = watcherOf([
+			{ path: own, stack: "owner" },
+			{ path: shared, stack: "owner" },
+		]);
+		expect((await discover()).shadowed.map(({ plugin }) => plugin.dir)).toEqual([join(shared, "a")]);
+		await run([await build("a", "worker", [join(own, "a", "worker.ts")])], ["worker"]);
+		await writeFile(join(shared, "a", "lib.ts"), "export const edited = 1;");
+		await writeFiles(join(shared, "a"), { "notes.md": "" });
+		expect(await marks()).toMatchObject({ dirty: [], set: false });
+		await writeFiles(join(shared, "a"), { "server.ts": "" });
+		expect(await marks()).toMatchObject({ dirty: [], set: true });
 		watcher.close();
 	});
 });

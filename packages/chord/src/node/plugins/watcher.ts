@@ -68,13 +68,13 @@ export type DiscoverySnapshot = { readonly set: number };
 
 /**
  * What a build started from: the latched marks' count then, the file watcher's layout then (what its view is taken
- * from), the discovery then (a plugin directory gone since means a copy of it is no longer the app's), and the test
- * folders skipped then (a build that read from one is made again: its start's layout did not list it).
+ * from), the plugins owning paths then (a plugin directory gone since means a copy of it is no longer the app's), and
+ * the test folders skipped then (a build that read from one is made again: its start's layout did not list it).
  */
 export type BuildStart = {
 	readonly since: number;
 	readonly layout: Layout;
-	readonly discovery: Discovery;
+	readonly owners: readonly Plugin[];
 	readonly skipped: ReadonlySet<string>;
 };
 
@@ -137,9 +137,10 @@ export class PluginWatcher extends Source {
 	#retiredInstall = 0;
 	/** The latest raise of `set` not yet cleared (0: none). */
 	#set = 0;
-	#discovery: Discovery = { plugins: [], problems: [] };
-	/** The last discovery's plugins by name, directory plugins by directory, single-file plugins by file. */
+	#discovery: Discovery = { plugins: [], shadowed: [], problems: [] };
+	/** The last discovery's plugins by name; of the plugins owning paths, directory ones by directory, files by file. */
 	#plugins = new Map<string, Plugin>();
+	#owners: readonly Plugin[] = [];
 	#byDirectory = new Map<string, Plugin>();
 	#byFile = new Map<string, Plugin>();
 	/** The plugin repositories linked from outside the roots, watched as trees. */
@@ -223,26 +224,28 @@ export class PluginWatcher extends Source {
 	 * The plugins discovery found: marks are for them, and for the ones still running (a removal to ship; their records
 	 * go when it ships); a removed plugin, or one that is a single file now, loses what is installed for it; `set` clears
 	 * when the discovery read every root (`seen`; `undefined`: a root kept its last listing) and no raise came after it
-	 * started. Their packages are wanted (through links), their discovered bytes the latest until a scan started after
-	 * it read them (asked for now); install tops no plugin has any more are dropped; their repositories linked from
-	 * outside the roots are watched as trees.
+	 * started. `owners` (`pathOwners`: the shadowed plugins too) own their paths: an edit inside one asks for nothing
+	 * but its folder's entries, their repositories linked from outside the roots are watched as trees, their install
+	 * tops kept. The discovered plugins' packages are wanted (through links), their discovered bytes the latest until a
+	 * scan started after it read them (asked for now).
 	 */
-	know(discovery: Discovery, seen: DiscoverySnapshot | undefined): void {
+	know(discovery: Discovery, owners: readonly Plugin[], seen: DiscoverySnapshot | undefined): void {
 		// A discovery ending after the close (its apply abandoned) leaves nothing.
 		if (this.#closed) return;
 		this.#discovery = discovery;
+		this.#owners = owners;
 		this.#plugins = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
 		this.#byDirectory = new Map();
 		this.#byFile = new Map();
-		for (const plugin of discovery.plugins) {
+		for (const plugin of owners) {
 			if (plugin.layout === "directory") this.#byDirectory.set(plugin.dir, plugin);
 			else for (const file of Object.values(plugin.facets)) this.#byFile.set(file, plugin);
 		}
-		this.#retireTops(discovery.plugins);
+		this.#retireTops(owners);
 		if (seen !== undefined && this.#set === seen.set) this.#set = 0;
 		// Linked repositories first: their manifests' reread needs their trees held.
-		this.#watchLinked(discovery.plugins);
-		this.#skipTests(discovery.plugins);
+		this.#watchLinked(owners);
+		this.#skipTests(owners);
 		this.#packages.know(discovery.plugins);
 		this.#changed();
 	}
@@ -256,7 +259,7 @@ export class PluginWatcher extends Source {
 			await this.treesScanned(context);
 			if (plugin.layout === "directory") await this.#files.listed(plugin.dir, context);
 		}
-		return { since: this.#count, layout: this.#files.layout(), discovery: this.#discovery, skipped: this.#tests };
+		return { since: this.#count, layout: this.#files.layout(), owners: this.#owners, skipped: this.#tests };
 	}
 
 	/**
@@ -280,7 +283,7 @@ export class PluginWatcher extends Source {
 		const tests = testFoldersRead(built, start.skipped);
 		if (tests.length > 0) {
 			for (const dir of tests) this.#testsRead.add(dir);
-			this.#skipTests(this.#discovery.plugins);
+			this.#skipTests(this.#owners);
 			await this.#files.rescan(
 				tests.map((path): ScanTarget => ({ kind: "tree", path })),
 				context,
@@ -296,7 +299,7 @@ export class PluginWatcher extends Source {
 		);
 		if (listedSince) return "again";
 		const view = viewOf(plugin, built, start.layout, end);
-		this.#kept.set(built, { since: start.since, owners: this.#ownersOf(built.copied, start.discovery), view });
+		this.#kept.set(built, { since: start.since, owners: this.#ownersOf(built.copied, start.owners), view });
 		return "kept";
 	}
 
@@ -409,7 +412,7 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * After a discovery, latches the plugins whose running facets copied a file of a plugin directory `before` had and
-	 * `now` has not (a contract copied by relative path, its plugin gone): their code is no longer the app's, and a build
+	 * `now` has not (the plugins owning paths: a contract copied by relative path, its plugin gone): their code is no longer the app's, and a build
 	 * builds them though no one names them (`readers`) until their mark clears. A single-file plugin has no directory of
 	 * its own.
 	 */
@@ -551,15 +554,15 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * The plugin directories of `discovery` (a build's start) that `copied` files lie in: what `#staleOnArrival` checks,
-	 * kept instead of the whole discovery.
+	 * The directories of `start` (the plugins owning paths at a build's start) that `copied` files lie in: what
+	 * `#staleOnArrival` checks, kept instead of the whole list.
 	 */
-	#ownersOf(copied: readonly string[], discovery: Discovery): string[] {
+	#ownersOf(copied: readonly string[], start: readonly Plugin[]): string[] {
 		if (copied.length === 0) return [];
 		const dirs =
-			discovery === this.#discovery
+			start === this.#owners
 				? this.#byDirectory
-				: new Set(discovery.plugins.flatMap((plugin) => (plugin.layout === "directory" ? [plugin.dir] : [])));
+				: new Set(start.flatMap((plugin) => (plugin.layout === "directory" ? [plugin.dir] : [])));
 		const owners = new Set<string>();
 		for (const file of copied)
 			for (let at = dirname(file); at !== dirname(at); at = dirname(at))

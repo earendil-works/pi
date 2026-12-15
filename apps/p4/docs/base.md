@@ -59,8 +59,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
   in `pi/pis/<name>`), or one directory with `--dir`, and its plugin roots, resolved once (`PiDirs.plugins`): its
   config's, then the family folder's (`pi/plugins`); `--dir` its own alone. The server's roots are them in order after
-  the built-ins, so a plugin of one name loads from the Pi's own (Chord's discovery takes the first root's and
-  reports the other as a problem).
+  the built-ins, in one stack ("owner"), so a plugin of one name loads from the Pi's own and the other is shadowed:
+  listed apart, no problem (Chord's roots in a stack; a broken own copy keeps the name, its problem shown).
   The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
   `docs/platform-paths.json` pins `piDirsOn` (`test/files.test.ts`). On macOS no variable is read: the Mac app,
   started from Finder, would not see them. The supervisor's server opens the real paths the command resolved

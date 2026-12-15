@@ -29,8 +29,11 @@ import {
 	mergeRootListings,
 	type Plugin,
 	type PluginRoot,
+	pathOwners,
+	type RootDiscovery,
 	type RootListing,
 	samePlugin,
+	stackOf,
 } from "./discover.ts";
 import type { HostPackages } from "./evaluate.ts";
 import type { FacetCache } from "./facet-cache.ts";
@@ -41,10 +44,11 @@ import { type PluginsState, PluginWatcher } from "./watcher.ts";
 /** What `createPlugins` takes. */
 export type PluginsOptions = {
 	/**
-	 * The directories plugins are listed in, in order: the first root's plugin wins a duplicate name. A root marked
-	 * `required` (`{ path, required: true }`, the app's own) makes `load` reject when one of its plugins fails; one marked
-	 * `installed` (shipped with the app: changed only by an upgrade, which restarts) is listed once, never watched and
-	 * never read at an apply (D26, D210). Every other root is source.
+	 * The directories plugins are listed in, in order: the first root's plugin wins a duplicate name (a problem, or, when
+	 * both roots are of one `stack`, the later one shadowed). A root marked `required` (`{ path, required: true }`, the
+	 * app's own) makes `load` reject when one of its plugins fails; one marked `installed` (shipped with the app: changed
+	 * only by an upgrade, which restarts) is listed once, never watched and never read at an apply (D26, D210). Every
+	 * other root is source.
 	 */
 	readonly roots: readonly PluginRoot[];
 	/**
@@ -236,7 +240,9 @@ class PluginsComponent implements Plugins {
 	readonly #options: PluginsOptions;
 	readonly #watcher: PluginWatcher;
 	readonly #runtime: PluginRuntime;
-	#discovery: Discovery = { plugins: [], problems: [] };
+	#discovery: Discovery = { plugins: [], shadowed: [], problems: [] };
+	/** The plugins of the last discovery that own paths (`pathOwners`): what builds' copy rules and the marks read. */
+	#owners: readonly Plugin[] = [];
 	#discovered = false;
 	/** The first discovery while under way: every first use meanwhile waits for it, none lists again (D207). */
 	#first: Promise<void> | undefined;
@@ -299,10 +305,9 @@ class PluginsComponent implements Plugins {
 	}
 
 	async build(names: readonly string[], context: Context): Promise<Built> {
-		const before = new Map(this.#discovery.plugins.map((plugin) => [plugin.name, plugin]));
 		// Discovery runs again in full (an installed root's kept): whatever discovery would find, a build finds, whatever
-		// events came (D191).
-		await this.#discover(context);
+		// events came (D191). `before`: the discovery it replaced.
+		const before = await this.#discover(context);
 		const now = this.#discovery.plugins;
 		const kept = new Set(now.map((plugin) => plugin.name));
 		// Removed: what the last discovery had, and what still runs (a removal an earlier rollout did not deliver).
@@ -566,10 +571,11 @@ class PluginsComponent implements Plugins {
 	 * Discovers the plugins again, every root listed but an installed one (listed once, D191, D210), each call through the
 	 * watcher's limiter; the changes of the plugin set seen until now clear. A root whose listing found no descriptor
 	 * keeps its last complete listing, and its path is reported once (`compare_failed`), and the set mark stays (what it
-	 * stands for may be in that root); one with none yet fails the discovery (the next use tries again, D207). The component's close ends it: no call starts after it, the caller's
-	 * wait ends, nothing is published.
+	 * stands for may be in that root); one with none yet fails the discovery (the next use tries again, D207). The
+	 * component's close ends it: no call starts after it, the caller's wait ends, nothing is published. Answers the
+	 * plugins of the discovery it replaced, by name.
 	 */
-	async #discover(context: Context): Promise<void> {
+	async #discover(context: Context): Promise<ReadonlyMap<string, Plugin>> {
 		// `withCancel` gives its context a signal.
 		const live = withAbortSignal(this.#own.context.abortSignal!, context);
 		// After the roots' first scans: whatever came or went after them, the watcher sees as a change of the set.
@@ -579,24 +585,42 @@ class PluginsComponent implements Plugins {
 		// Closed as the listings came in: nothing is published.
 		live.abortSignal?.throwIfAborted();
 		this.#listings = listings;
-		const previous = this.#discovery.plugins;
-		this.#discovery = mergeRootListings(listings);
+		const previous = new Map(this.#discovery.plugins.map((plugin) => [plugin.name, plugin]));
+		const previousOwners = this.#owners;
+		const roots = this.#options.roots;
+		this.#discovery = mergeRootListings(
+			listings.map((discovery, index): RootDiscovery => ({ discovery, stack: stackOf(roots[index]!) })),
+		);
+		this.#owners = pathOwners(this.#discovery);
 		this.#discovered = true;
-		// A facet no longer discovered (its plugin gone, or only its file) loses its builds, those under way too: a facet
-		// added again is built anew, never served an old build.
-		const facets = facetKeys(this.#discovery);
-		for (const keys of [this.#built.keys(), this.#latest.keys()]) {
-			for (const key of keys) {
-				if (facets.has(key)) continue;
-				this.#built.delete(key);
-				this.#latest.delete(key);
-			}
-		}
+		this.#dropBuilds(previous);
 		// A root without an answer may hold the change the set mark stands for: it stays (D207).
-		this.#watcher.know(this.#discovery, unread.length === 0 ? seen : undefined);
+		this.#watcher.know(this.#discovery, this.#owners, unread.length === 0 ? seen : undefined);
 		// Every discovery, a build's or an install's: the running readers of a plugin directory gone are marked.
-		this.#watcher.markReaders(previous, this.#discovery.plugins);
+		this.#watcher.markReaders(previousOwners, this.#owners);
 		if (unread.length > 0) this.#options.onError({ kind: "compare_failed", paths: unread, error });
+		return previous;
+	}
+
+	/**
+	 * Drops the builds, those under way too, of each facet no longer discovered (its plugin gone, or only its file) and of
+	 * each plugin whose record changed since `previous` (another directory, root or requiredness: another root's copy
+	 * wins its name): a facet found again is built anew, and a kind's first set never pairs a record with another
+	 * record's build. Sets made already keep their scripts; the plugin is dirty there until an apply ships it.
+	 */
+	#dropBuilds(previous: ReadonlyMap<string, Plugin>): void {
+		const facets = facetKeys(this.#discovery);
+		const drop = (key: string): void => {
+			this.#built.delete(key);
+			this.#latest.delete(key);
+		};
+		for (const keys of [this.#built.keys(), this.#latest.keys()])
+			for (const key of keys) if (!facets.has(key)) drop(key);
+		for (const plugin of this.#discovery.plugins) {
+			const before = previous.get(plugin.name);
+			if (before === undefined || samePlugin(before, plugin)) continue;
+			for (const kind of Object.keys(this.#options.kinds)) drop(facetKey(plugin.name, kind));
+		}
 	}
 
 	/**
@@ -664,7 +688,7 @@ class PluginsComponent implements Plugins {
 	#discoverFirst(context: Context): Promise<void> {
 		if (this.#discovered) return Promise.resolve();
 		if (this.#first === undefined) {
-			const first = this.#discover(this.#own.context);
+			const first = this.#discover(this.#own.context).then(() => {});
 			const forget = (): void => {
 				if (this.#first === first) this.#first = undefined;
 			};
@@ -727,17 +751,18 @@ class PluginsComponent implements Plugins {
 		const { kinds, publicPath, api } = this.#options;
 		// Discovery finds facet files of the app's kinds only.
 		const { platform, hostPackages } = kinds[kind]!;
+		const owners = this.#owners;
 		const options = {
 			hostPackages,
 			platform,
-			plugins: this.#discovery.plugins,
+			// Shadowed plugins too: a repository linked into the root stays the root's while another root's copy wins.
+			plugins: owners,
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),
 		} as const;
 		const key = facetKey(plugin.name, kind);
 		const build = ++this.#builds;
 		this.#latest.set(key, build);
-		const discovery = this.#discovery;
 		const cache = this.#options.cache;
 		let built: BuiltFacet;
 		// Once more when it read from a test folder the watcher skipped: built again with that folder listed.
@@ -752,10 +777,10 @@ class PluginsComponent implements Plugins {
 		// A newer build may have started while the watcher looked again.
 		if (this.#latest.get(key) !== build) return built;
 		this.#built.set(key, built);
-		if (discovery !== this.#discovery) {
+		if (owners !== this.#owners) {
 			// A discovery ran while it built: a plugin it copied a file of may be gone already (`build`'s own check ran
 			// before this build said what it used).
-			this.#watcher.markReaders(discovery.plugins, this.#discovery.plugins);
+			this.#watcher.markReaders(owners, this.#owners);
 		}
 		return built;
 	}

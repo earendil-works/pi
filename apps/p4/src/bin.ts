@@ -373,13 +373,15 @@ async function startedServer(
 				INSTALLED
 					? { path: PLUGINS, required: true, installed: true, origin: "earendil" }
 					: { path: PLUGINS, required: true, origin: "earendil" },
-				// The Pi's own plugin root first (`PiDirs.plugins`): Chord takes a plugin of one name from the first root, and
-				// p4's selection the Pi's own copy of a manifest name over the shared one's.
+				// The Pi's own plugin root first (`PiDirs.plugins`), then the family's, in one stack: of two plugins of one
+				// Chord name the Pi's own loads, and the other is shadowed (no problem); p4's selection takes the Pi's own
+				// copy of a manifest name over the shared one's.
 				...dirs.plugins.map((path, at) => ({
 					path,
 					required: false,
 					origin: "yours" as const,
 					layer: at === 0 ? ("own" as const) : ("shared" as const),
+					stack: "owner",
 				})),
 			],
 			// A checkout's bases are recorded for an apply's answer (this script is the server's own code); a release's not.

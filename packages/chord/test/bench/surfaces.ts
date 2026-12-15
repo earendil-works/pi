@@ -231,11 +231,11 @@ async function hold(): Promise<Side["held"]> {
 		package: undefined,
 	};
 	const before = await settled();
-	watcher.know({ plugins: [plugin], problems: [] }, watcher.discoverySnapshot());
+	watcher.know({ plugins: [plugin], shadowed: [], problems: [] }, [plugin], watcher.discoverySnapshot());
 	await watcher.built(plugin, built, await watcher.building(plugin, context), context);
 	watcher.firstSet("web", [{ plugin, built }]);
 	const kept = await settled();
-	watcher.know({ plugins: [], problems: [] }, watcher.discoverySnapshot());
+	watcher.know({ plugins: [], shadowed: [], problems: [] }, [], watcher.discoverySnapshot());
 	// Its removal shipped: its record goes.
 	watcher.retired([`${plugin.name}\u0000web`]);
 	const forgotten = await settled();

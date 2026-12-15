@@ -5731,3 +5731,48 @@ Refines "References share one wire hold".
   what a plugin may import); or select folders during discovery in the original root.
 - **Decision:** `PluginRoot.only` selects by plugin folder name before roots are merged (design §21). Excluded folders
   do not ask for discovery. A file copied from one is still a tracked input. No change to builds or the cache.
+
+## Roots in a stack: a Pi's own plugins over the shared ones (ERNDL-1839, 2026-12-15; the owner approved it)
+
+- **Problem:** every Pi lists two owner roots after the built-ins, its own (`~/.config/pi/server/dev/plugins`) and the
+  family's shared one (`~/.config/pi/plugins`). Of two copies of `acme-polls`, the Pi's own should win, as skills and
+  prompts take the most specific copy, and that is no error. Discovery kept the first root's copy and reported the other
+  as a problem (`plugin "acme-polls" is in … already`), so the Plugins page listed it as not loaded; an app could not
+  tell that problem from a real one (a problem has no kind and no name). And a broken own copy (an invalid
+  `package.json`) was no plugin, so the shared copy won the name and the Pi ran it silently.
+- **Rule:** a root may name a `stack`; of the roots of one stack, the earlier is more specific. In
+  `mergeRootListings`, each plugin in roots order: its name held by a kept plugin of another stack, of none, or of its
+  own root is a problem as before; so is an overlap with a path already owned (a shadow's too: one physical path has one
+  owner); its name held by an earlier root of its stack, or claimed by such a root's problem, makes it `shadowed`
+  (`{ plugin, by }`), listed apart from problems; else it is kept. A problem claims a name (`NameClaim`) where it is a
+  folder that would have been a plugin: a repository folder that is no plugin claims its name and every name below it,
+  a listed folder or a single-file group exactly its name; a root's claims join its stack after the whole root is
+  merged, so only earlier roots' count. A broken more specific copy therefore keeps the name: nothing loads under it at
+  discovery, its problem shows. This is discovery's rule; a build that fails at a reload still keeps the plugin's loaded
+  facet (old code kept, not the other copy chosen again).
+  - Problems carry the listing they came from: `root` and, in a root of repositories, `entry`, the top-level folder or
+    link (a merge's problem its losing plugin's first segment, two for a scope). An app attributes a problem to a
+    source by that, never by real path: an invalid `package.json` behind a link reports the link's target, a missing
+    listed folder keeps its lexical path, and an own alias of an admin's folder yields the owner root's overlap problem
+    at the admin's path.
+  - A shadowed plugin owns its paths (`pathOwners`): the copy rules (a repository linked into the root stays the
+    root's), the watcher's maps (an edit inside it asks for nothing, a facet file coming or going raises `set`), the
+    readers rule (no plugin directory gone while it is shadowed). It is never built and in no set. Install records stay
+    by name, the winner's.
+  - **A winner change drops the name's builds:** a discovery whose record of a name is not `samePlugin` with the one
+    before it (another copy wins, or it moved) drops that name's `#built` and `#latest`, before any kind's first set
+    pairs the new record with the old copy's build (a probe: an apply built `a.worker` and stopped before the worker set
+    existed; an own `a` arrived; the first `scripts("worker")` paired `own/a` with `shared/a/worker.ts`). Sets made
+    already keep their scripts and stay dirty until an apply takes the name.
+  - **What is installed, per physical plugin:** kept by name with the directory, packaged or not. Another directory
+    under a name (a link flipped to a fresh copy, another copy winning in a stack, both ways) counts its package as
+    installed as found, or none; the same directory with a first `package.json` asks for an install as before; an
+    install that ends writes only where the record's directory is the one it ran in. Without it, removing a Pi's own
+    unpackaged copy left the shared packaged one asking for an install, and every updated source would show "Needs
+    install".
+- **Rejected:** a tagged duplicate problem (`{ kind: "duplicate", name, winner }`) with the app's selection hiding
+  duplicates between its own roots and excluding the shared copy of a broken own one: it works, but every app rebuilds
+  the rule as a filter over problems, where Chord already decides which root wins a name.
+- **Cost:** in the merge, one map lookup per plugin and, for a stacked plugin, one walk of its name's prefixes over the
+  repository claims; nothing at builds or scans. `discoverPlugins`, `discoverRepository` (unstacked) and the component
+  merge the same way; a root whose listing found no descriptor keeps its last listing with its stack.

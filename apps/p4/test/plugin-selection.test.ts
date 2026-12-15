@@ -259,7 +259,7 @@ describe("PluginSelection", () => {
 	}
 
 	/** A discovery of `plugins`. */
-	const discovery = (...plugins: Plugin[]): Discovery => ({ plugins, problems: [] });
+	const discovery = (...plugins: Plugin[]): Discovery => ({ plugins, shadowed: [], problems: [] });
 
 	const polls = JSON.stringify({ name: "acme.polls", version: "1.0.0", title: "Polls", description: "x" });
 

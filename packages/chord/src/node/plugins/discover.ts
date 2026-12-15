@@ -6,8 +6,10 @@
 // `<name>.<kind>.<ext>` at the top of a root that is no repository are single-file plugins grouped by name. A plugin is
 // known by its folder's path inside its root (`acme-suite/polls`): its name, the first root's winning. Its dependencies
 // are those of the nearest `package.json` at or above its facet files inside its repository, installed at that file's
-// install top. Plugins never overlap (a root inside another root's plugin): the earlier root's plugin is kept. Nothing
-// parses or runs plugin code. A call that finds no descriptor (EMFILE, ENFILE) observed nothing: it is never taken for
+// install top. Plugins never overlap (a root inside another root's plugin): the earlier root's plugin is kept. Roots of
+// one stack (`PluginRoot.stack`, a Pi's own plugins over the shared ones) shadow: the more specific root's plugin of a
+// name, or its broken folder of that name, wins it, and the other is listed apart from problems. Nothing parses or runs
+// plugin code. A call that finds no descriptor (EMFILE, ENFILE) observed nothing: it is never taken for
 // a missing entry or an invalid manifest, and the root it was listing has no answer.
 
 import type { Dirent, Stats } from "node:fs";
@@ -21,7 +23,8 @@ import { contentHash } from "./base-inputs.ts";
 /**
  * A root plugins are listed in: a path (a source root), or a path marked `required` (a plugin of it failing at `load`
  * is fatal) and `installed` (shipped with the app, which changes it only by an upgrade that restarts: listed once by
- * the plugins component, never watched, never read at an apply; D26, D210). Chord infers neither from the path.
+ * the plugins component, never watched, never read at an apply; D26, D210), in a `stack`. Chord infers none of them
+ * from the path.
  */
 export type PluginRoot =
 	| string
@@ -31,6 +34,13 @@ export type PluginRoot =
 			readonly installed?: boolean;
 			/** Discover just these plugin folders by name (`notes`, `suite/polls`); a missing one is a problem. */
 			readonly only?: readonly string[];
+			/**
+			 * The stack this root belongs to: of roots in one stack, the earlier is more specific. A plugin whose name an
+			 * earlier root of its stack holds or claims (a plugin, or a broken folder of that name) is shadowed: not loaded,
+			 * listed apart from problems. Between roots of different stacks, or without one, a taken name stays a problem. A
+			 * string, so an app can keep groups that never shadow each other.
+			 */
+			readonly stack?: string;
 	  };
 
 /** Whether `root` is marked `installed`. */
@@ -80,12 +90,30 @@ export type Plugin = {
 export type DiscoveryProblem = {
 	readonly path: string;
 	readonly error: string;
+	/** The real path of the root whose listing reported it (a merge problem: the losing plugin's root). */
 	readonly root: string;
 	readonly required: boolean;
+	/**
+	 * The top-level entry of that root it came from: a repository folder or a link (`acme-polls`, `@acme/polls`), or a
+	 * single-file plugin's name; none for a root that is one repository or a problem at the root itself.
+	 */
+	readonly entry?: string;
+	/** What it claims in its root's stack, when it is a folder that would have been a plugin or a repository. */
+	readonly claim?: NameClaim;
 };
 
-/** What discovery found: the plugins by name, and the paths it reported. */
-export type Discovery = { readonly plugins: readonly Plugin[]; readonly problems: readonly DiscoveryProblem[] };
+/** What a broken folder claims in its stack: exactly its name, or a repository's name and every name below it. */
+export type NameClaim = { readonly kind: "exact" | "repository"; readonly name: string };
+
+/** A plugin a more specific root of its stack shadows: not loaded, no problem. `by`: the path of what holds the name. */
+export type ShadowedPlugin = { readonly plugin: Plugin; readonly by: string };
+
+/** What discovery found: the plugins by name, those shadowed by specificity, and the paths it reported. */
+export type Discovery = {
+	readonly plugins: readonly Plugin[];
+	readonly shadowed: readonly ShadowedPlugin[];
+	readonly problems: readonly DiscoveryProblem[];
+};
 
 /** What discovery takes besides the roots: the app's facet kinds (`["server", "worker", "web", "tui"]`). */
 export type DiscoveryOptions = { readonly kinds: readonly string[] };
@@ -96,22 +124,23 @@ const NODE_IO = discoveryIo((call) => call());
 /**
  * Lists every root: its repositories' plugins and its single-file plugins. Reported, not plugins: a repository with
  * no plugin found, an invalid `package.json` or `chord.plugins`, a listed folder without a facet file, a folder whose
- * path is no plugin name, two files of one facet kind, a name an earlier root has already, a plugin inside or around an
- * earlier one's directory (or files); a single-file plugin named like a plugin of its root loses to it; a required
- * root that does not exist. With `only`, just the named folders (no single-file plugins), a name that is no plugin
- * folder reported. A missing root that is not required is empty. Plugins sorted by name. Rejects with Node's
- * error when a call found no descriptor (EMFILE, ENFILE): what it could not read is no answer.
+ * path is no plugin name, two files of one facet kind, a name an earlier root has already (but one of its stack:
+ * shadowed), a plugin inside or around an earlier one's directory (or files); a single-file plugin named like a plugin
+ * of its root loses to it; a required root that does not exist. With `only`, just the named folders (no single-file
+ * plugins), a name that is no plugin folder reported. A missing root that is not required is empty. Plugins sorted by
+ * name. Rejects with Node's error when a call found no descriptor (EMFILE, ENFILE): what it could not read is no
+ * answer.
  */
 export async function discoverPlugins(
 	roots: readonly PluginRoot[],
 	options: DiscoveryOptions,
 	context: Context,
 ): Promise<Discovery> {
-	const listings: Discovery[] = [];
+	const listings: RootDiscovery[] = [];
 	for (const root of roots) {
 		const listed = await listPluginRoot(root, options, NODE_IO, context);
 		if (listed.kind === "unknown") throw listed.error;
-		listings.push(listed.discovery);
+		listings.push({ discovery: listed.discovery, stack: stackOf(root) });
 	}
 	return mergeRootListings(listings);
 }
@@ -189,25 +218,97 @@ class UnknownRead extends Error {
 	}
 }
 
-/** The roots' discoveries merged in order (`discoverPlugins`' rules for names and paths two roots have). */
-export function mergeRootListings(listings: readonly Discovery[]): Discovery {
-	const plugins = new Map<string, Plugin>();
+/** The stack `root` belongs to, if any. */
+export function stackOf(root: PluginRoot): string | undefined {
+	return typeof root === "string" ? undefined : root.stack;
+}
+
+/** One root's listing and the stack of its root (`PluginRoot.stack`), in roots order. */
+export type RootDiscovery = { readonly discovery: Discovery; readonly stack: string | undefined };
+
+/**
+ * The roots' discoveries merged in order (`discoverPlugins`' rules for names and paths two roots have): a plugin whose
+ * name an earlier root of its stack holds or claims is shadowed, one whose name another kept plugin holds or whose
+ * paths overlap one kept or shadowed is a problem (one owner per path, a shadow's too).
+ */
+export function mergeRootListings(listings: readonly RootDiscovery[]): Discovery {
+	const plugins = new Map<string, { readonly plugin: Plugin; readonly at: number }>();
+	const shadowed: ShadowedPlugin[] = [];
 	const problems: DiscoveryProblem[] = [];
 	const owners = new PathOwners();
-	for (const listed of listings) {
-		problems.push(...listed.problems);
-		for (const plugin of listed.plugins) {
-			const error = duplicate(plugin, plugins, owners);
+	const claims = new Map<string, StackClaims>();
+	for (const [at, { discovery, stack }] of listings.entries()) {
+		problems.push(...discovery.problems);
+		const claimed = stack === undefined ? undefined : claims.get(stack);
+		for (const plugin of discovery.plugins) {
+			const held = plugins.get(plugin.name);
+			const ofStack =
+				held !== undefined && held.at < at && stack !== undefined && listings[held.at]!.stack === stack;
+			const error = held !== undefined && !ofStack ? taken(plugin, held.plugin) : overlap(plugin, owners);
 			if (error !== undefined) {
-				problems.push({ path: pathOf(plugin), error, root: plugin.root, required: plugin.required });
+				problems.push({
+					path: pathOf(plugin),
+					error,
+					root: plugin.root,
+					required: plugin.required,
+					...entryOf(plugin),
+				});
 				continue;
 			}
-			plugins.set(plugin.name, plugin);
+			const by = ofStack ? pathOf(held.plugin) : claimed?.claiming(plugin.name);
 			owners.add(plugin);
+			if (by !== undefined) shadowed.push({ plugin, by });
+			else plugins.set(plugin.name, { plugin, at });
+		}
+		// A root's claims count for the later roots of its stack only, never for a neighbour in its own listing.
+		if (stack === undefined) continue;
+		const stackClaims = claimed ?? new StackClaims();
+		claims.set(stack, stackClaims);
+		for (const problem of discovery.problems)
+			if (problem.claim !== undefined) stackClaims.add(problem.claim, problem.path);
+	}
+	const sorted = [...plugins.values()]
+		.map(({ plugin }) => plugin)
+		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+	return { plugins: sorted, shadowed, problems };
+}
+
+/**
+ * The names a stack's earlier roots claim with broken folders (`NameClaim`), each with the claiming problem's path: a
+ * repository claim covers its name and every name below it (`suite` covers `suite/polls`, `@acme/polls` never
+ * `@acme/polls2`).
+ */
+class StackClaims {
+	readonly #exact = new Map<string, string>();
+	readonly #repositories = new Map<string, string>();
+
+	/** Adds `claim`, made by the problem at `path` (an earlier claim of a name is kept). */
+	add(claim: NameClaim, path: string): void {
+		const claims = claim.kind === "exact" ? this.#exact : this.#repositories;
+		if (!claims.has(claim.name)) claims.set(claim.name, path);
+	}
+
+	/** The path of the problem claiming `name`, if one does. */
+	claiming(name: string): string | undefined {
+		const exact = this.#exact.get(name);
+		if (exact !== undefined || this.#repositories.size === 0) return exact;
+		for (let end = name.indexOf("/"); ; end = name.indexOf("/", end + 1)) {
+			const by = this.#repositories.get(end === -1 ? name : name.slice(0, end));
+			if (by !== undefined || end === -1) return by;
 		}
 	}
-	const sorted = [...plugins.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-	return { plugins: sorted, problems };
+}
+
+/**
+ * A problem's `entry` for `plugin` losing at a merge: its name's first segment (two for `@scope/name`), when its root
+ * is no single repository (its repository is a folder of the root; a single-file plugin's is the root, its name one
+ * segment).
+ */
+function entryOf(plugin: Plugin): { readonly entry?: string } {
+	if (plugin.layout === "file") return { entry: plugin.name };
+	if (plugin.repo === plugin.root) return {};
+	const parts = plugin.name.split("/");
+	return { entry: parts.slice(0, plugin.name.startsWith("@") ? 2 : 1).join("/") };
 }
 
 /**
@@ -230,7 +331,8 @@ export async function discoverRepository(
 	}
 	// The rules a root's listing applies between its plugins (one owner per path, one plugin per name), so an install
 	// refuses what discovery would leave out.
-	return mergeRootListings([{ plugins: pluginsOf(found), problems: problemsOf(found, at) }]);
+	const discovery = { plugins: pluginsOf(found), shadowed: [], problems: problemsOf(found, at, undefined) };
+	return mergeRootListings([{ discovery, stack: undefined }]);
 }
 
 /**
@@ -241,6 +343,14 @@ export type RootContext = { readonly root: string; readonly required: boolean; r
 /** The key of `plugin`'s facet of `kind`, `plugin\u0000kind`: how builds and their records of a facet are keyed. */
 export function facetKey(plugin: string, kind: string): string {
 	return `${plugin}\u0000${kind}`;
+}
+
+/**
+ * The plugins of `discovery` that own paths: the kept ones and the shadowed ones (their folders are on disk: a copy of
+ * one's file is still its root's, an edit inside one is no edit of another plugin's).
+ */
+export function pathOwners(discovery: Discovery): Plugin[] {
+	return [...discovery.plugins, ...discovery.shadowed.map(({ plugin }) => plugin)];
 }
 
 /** The facets `discovery` found, each by its `facetKey`. */
@@ -283,61 +393,66 @@ async function listRoot(
 ): Promise<Discovery> {
 	const entries = await entriesOf(path, io);
 	if (entries === undefined && required) {
-		return { plugins: [], problems: [{ path, error: "the required root does not exist", root: path, required }] };
+		const problem = { path, error: "the required root does not exist", root: path, required };
+		return { plugins: [], shadowed: [], problems: [problem] };
 	}
 	const root = entries === undefined ? path : await io.realpath(path);
 	const at = { root, required, kinds };
 	const manifests = new Manifests(io);
 	const own = entries === undefined ? undefined : listingOf(await manifests.of(root));
 	// A root's package.json that can't be read says nothing of its folders: none is taken under another rule.
-	if (own?.kind === "invalid") return { plugins: [], problems: [{ path: root, error: own.error, root, required }] };
+	if (own?.kind === "invalid") {
+		return { plugins: [], shadowed: [], problems: [{ path: root, error: own.error, root, required }] };
+	}
 	// Each selected folder the listing accounts for (a plugin or its problem) leaves this set.
 	const missing = only === undefined ? undefined : new Set(only);
-	const found =
-		own?.kind === "listed"
-			? await manifestPlugins(root, "", own.listed, at, manifests, missing)
-			: await repositoryPlugins(entries?.dirs ?? [], at, manifests, context, missing);
-	const plugins = pluginsOf(found);
-	const problems = problemsOf(found, at);
+	const listed = own?.kind === "listed" ? await manifestPlugins(root, "", own.listed, at, manifests, missing) : undefined;
+	const { plugins, problems } =
+		listed === undefined
+			? await repositoryPlugins(entries?.dirs ?? [], at, manifests, context, missing)
+			: { plugins: pluginsOf(listed), problems: problemsOf(listed, at, undefined) };
 	if (missing !== undefined) {
 		for (const name of missing) {
 			const error = `only: "${name}" is not a plugin folder of this root`;
 			problems.push({ path: root, root, required, error });
 		}
-		return { plugins, problems };
+		return { plugins, shadowed: [], problems };
 	}
-	if (entries === undefined || own?.kind === "listed") return { plugins, problems };
+	if (entries === undefined || own?.kind === "listed") return { plugins, shadowed: [], problems };
 	const files = singleFilePlugins(entries.files, at);
 	problems.push(...files.problems);
 	for (const plugin of files.plugins) {
 		const other = plugins.find((each) => each.name === plugin.name);
 		if (other === undefined) plugins.push(plugin);
-		else {
-			const error = `plugin "${plugin.name}" is in ${other.dir} already`;
-			problems.push({ path: pathOf(plugin), error, root, required });
-		}
+		else problems.push({ path: pathOf(plugin), error: taken(plugin, other), root, required, entry: plugin.name });
 	}
-	return { plugins, problems };
+	return { plugins, shadowed: [], problems };
 }
 
-/** The plugins of a root of repositories, visiting just the repositories of selected folders with `only`. */
+/**
+ * The plugins of a root of repositories and their problems, each from its repository's `entry`, visiting just the
+ * repositories of selected folders with `only`.
+ */
 async function repositoryPlugins(
 	dirs: readonly ListedDir[],
 	at: RootContext,
 	manifests: Manifests,
 	context: Context,
 	missing?: Set<string>,
-): Promise<Found[]> {
+): Promise<{ plugins: Plugin[]; problems: DiscoveryProblem[] }> {
 	const selected =
 		missing === undefined
 			? undefined
 			: new Set([...missing].map((name) => name.split("/", name.startsWith("@") ? 2 : 1).join("/")));
-	const found: Found[] = [];
+	const plugins: Plugin[] = [];
+	const problems: DiscoveryProblem[] = [];
 	for (const { real, name } of await repositoriesOf(dirs, manifests.io, context)) {
 		if (selected !== undefined && !selected.has(name)) continue;
-		found.push(...(await repositoryAt(real, name, at, manifests, missing)));
+		const found = await repositoryAt(real, name, at, manifests, missing);
+		plugins.push(...pluginsOf(found));
+		problems.push(...problemsOf(found, at, name));
 	}
-	return found;
+	return { plugins, problems };
 }
 
 /**
@@ -363,39 +478,53 @@ async function repositoriesOf(
 	return repositories;
 }
 
-/** A plugin found, or why a directory is none. */
+/** A plugin found, or why a directory is none (and the name it claims in its root's stack, if it claims one). */
 type Found =
 	| { readonly kind: "plugin"; readonly plugin: Plugin }
-	| { readonly kind: "problem"; readonly path: string; readonly error: string };
+	| { readonly kind: "problem"; readonly path: string; readonly error: string; readonly claim?: NameClaim };
 
 /** The plugins among `found`. */
 function pluginsOf(found: readonly Found[]): Plugin[] {
 	return found.flatMap((each) => (each.kind === "plugin" ? [each.plugin] : []));
 }
 
-/** The problems among `found`, each in the root of `at`. */
-function problemsOf(found: readonly Found[], at: RootContext): DiscoveryProblem[] {
-	return found.flatMap((each) =>
-		each.kind === "problem" ? [{ path: each.path, error: each.error, ...rootOf(at) }] : [],
-	);
+/** The problems among `found`, each in the root of `at`, from its top-level `entry` (none: a root that is one). */
+function problemsOf(found: readonly Found[], at: RootContext, entry: string | undefined): DiscoveryProblem[] {
+	return found.flatMap((each): DiscoveryProblem[] => {
+		if (each.kind !== "problem") return [];
+		const { path, error, claim } = each;
+		return [
+			{
+				path,
+				error,
+				...rootOf(at),
+				...(entry === undefined ? {} : { entry }),
+				...(claim === undefined ? {} : { claim }),
+			},
+		];
+	});
+}
+
+/** Why `plugin` loses to `other`, kept already with its name. */
+function taken(plugin: Plugin, other: Plugin): string {
+	return `plugin "${plugin.name}" is in ${other.dir} already`;
 }
 
 /**
- * Why `plugin` loses to one kept already (`plugins` by name, `owners` by path), or `undefined`: its name is taken, or
- * its directory (a single-file plugin: its files) lies inside or around a kept plugin's (overlapping roots). Plugins
- * never overlap, so every path has one owner, for builds and the watcher alike.
+ * Why `plugin` loses to a plugin whose paths `owners` holds, or `undefined`: its directory (a single-file plugin: its
+ * files) lies inside or around one kept or shadowed (overlapping roots). Plugins never overlap, so every path has one
+ * owner, for builds and the watcher alike.
  */
-function duplicate(plugin: Plugin, plugins: ReadonlyMap<string, Plugin>, owners: PathOwners): string | undefined {
-	const other = plugins.get(plugin.name);
-	if (other !== undefined) return `plugin "${plugin.name}" is in ${other.dir} already`;
+function overlap(plugin: Plugin, owners: PathOwners): string | undefined {
 	const overlapped = owners.overlapping(plugin);
 	if (overlapped === undefined) return undefined;
 	return `plugin "${plugin.name}" overlaps plugin "${overlapped.name}" (${pathOf(overlapped)}): plugins never lie inside one another`;
 }
 
 /**
- * The paths of the plugins kept so far: a directory plugin's directory, a single-file plugin's files (single-file
- * plugins share their root, never a file). A check walks the new plugin's paths' ancestors, never the plugins.
+ * The paths of the plugins kept or shadowed so far: a directory plugin's directory, a single-file plugin's files
+ * (single-file plugins share their root, never a file). A check walks the new plugin's paths' ancestors, never the
+ * plugins.
  */
 class PathOwners {
 	/** The kept directory plugins by directory. */
@@ -549,7 +678,7 @@ function listingOf(manifest: Manifest): PluginListing {
 
 /**
  * The plugins of the repository in `dir` (a real path), named `name` in its root: its `chord.plugins` folders; without
- * a list itself, its facet files at its top or in `src/`; else a problem.
+ * a list itself, its facet files at its top or in `src/`; else a problem claiming the repository's names.
  */
 async function repositoryAt(
 	dir: string,
@@ -558,16 +687,22 @@ async function repositoryAt(
 	manifests: Manifests,
 	missing?: Set<string>,
 ): Promise<Found[]> {
+	const claim: NameClaim = { kind: "repository", name };
 	const own = listingOf(await manifests.of(dir));
-	if (own.kind === "invalid") return [{ kind: "problem", path: dir, error: own.error }];
+	if (own.kind === "invalid") return [{ kind: "problem", path: dir, error: own.error, claim }];
 	if (own.kind === "listed") return manifestPlugins(dir, name, own.listed, at, manifests, missing);
 	if (missing !== undefined && !missing.delete(name)) return [];
 	const top = await facetsIn(dir, at.kinds, manifests.io);
 	const facets = top.kind === "none" ? await facetsIn(join(dir, SOURCE_FOLDER), at.kinds, manifests.io) : top;
 	if (facets.kind === "none") {
-		return [{ kind: "problem", path: dir, error: "no plugin found: list your plugins in chord.plugins" }];
+		return [{ kind: "problem", path: dir, error: "no plugin found: list your plugins in chord.plugins", claim }];
 	}
-	return [await pluginAt(dir, name, facets, dir, at, manifests)];
+	return [claiming(await pluginAt(dir, name, facets, dir, at, manifests), claim)];
+}
+
+/** `found` claiming `claim` when it is a problem (`undefined`: it claims nothing). */
+function claiming(found: Found, claim: NameClaim | undefined): Found {
+	return found.kind === "problem" && claim !== undefined ? { ...found, claim } : found;
 }
 
 /** The facet files at a folder's top: none (or no folder), them by kind, or two of one kind (why it is no plugin). */
@@ -611,8 +746,10 @@ async function manifestPlugins(
 	missing?: Set<string>,
 ): Promise<Found[]> {
 	const io = manifests.io;
+	// A repository's problem claims its names; the root's own (`name` ""), none.
+	const claim: NameClaim | undefined = name === "" ? undefined : { kind: "repository", name };
 	const problem = (error: string): Found[] => [
-		{ kind: "problem", path: dir, error: `package.json: chord.plugins ${error}` },
+		claiming({ kind: "problem", path: dir, error: `package.json: chord.plugins ${error}` }, claim),
 	];
 	if (!Array.isArray(listed) || !listed.every((each) => typeof each === "string")) {
 		return problem("is not a list of plugin folders");
@@ -646,22 +783,26 @@ async function manifestPlugins(
 	if (folders.size === 0) return problem("lists no plugin folder");
 	const found: Found[] = [];
 	for (const folder of sorted) {
+		const named = nameOf(folder);
+		// A listed folder that is no plugin claims exactly its name.
+		const exact: NameClaim | undefined = named === "" ? undefined : { kind: "exact", name: named };
+		const refused = (path: string, error: string) => found.push(claiming({ kind: "problem", path, error }, exact));
 		const info = await io.stat(folder).catch(unlessUnknown);
 		if (info?.isDirectory() !== true) {
-			found.push({ kind: "problem", path: folder, error: "listed in chord.plugins, not a directory" });
+			refused(folder, "listed in chord.plugins, not a directory");
 			continue;
 		}
 		const real = await io.realpath(folder);
 		if (!within(dir, real)) {
-			found.push({ kind: "problem", path: folder, error: "listed in chord.plugins, links out of the repository" });
+			refused(folder, "listed in chord.plugins, links out of the repository");
 			continue;
 		}
 		const facets = await facetsIn(real, at.kinds, io);
 		if (facets.kind === "none") {
-			found.push({ kind: "problem", path: real, error: "listed in chord.plugins, has no facet file" });
+			refused(real, "listed in chord.plugins, has no facet file");
 			continue;
 		}
-		found.push(await pluginAt(real, nameOf(folder), facets, dir, at, manifests));
+		found.push(claiming(await pluginAt(real, named, facets, dir, at, manifests), exact));
 	}
 	return found;
 }
@@ -963,12 +1104,14 @@ function singleFilePlugins(
 	for (const [name, kinds] of groups) {
 		const first = join(at.root, [...kinds.values()][0]![0]!);
 		if (!isPluginName(name) || name.startsWith("@")) {
-			problems.push({ path: first, error: `"${name}" is no plugin name`, ...rootOf(at) });
+			problems.push({ path: first, error: `"${name}" is no plugin name`, ...rootOf(at), entry: name });
 			continue;
 		}
 		const twice = [...kinds].find(([, named]) => named.length > 1);
 		if (twice !== undefined) {
-			problems.push({ path: first, error: `two ${twice[0]} facets: ${twice[1].join(", ")}`, ...rootOf(at) });
+			const error = `two ${twice[0]} facets: ${twice[1].join(", ")}`;
+			// Claims exactly its name: a repository of a later root holding `name/polls` is no copy of it.
+			problems.push({ path: first, error, ...rootOf(at), entry: name, claim: { kind: "exact", name } });
 			continue;
 		}
 		const facets = Object.fromEntries([...kinds].map(([kind, [file]]) => [kind, join(at.root, file!)]));

@@ -68,7 +68,7 @@ function snapshotOf(folders: readonly Folder[]): SelectionSnapshot {
 		verdict,
 		switch: null,
 	}));
-	const discovery = { plugins: candidates.map(({ plugin }) => plugin), problems: [] };
+	const discovery = { plugins: candidates.map(({ plugin }) => plugin), shadowed: [], problems: [] };
 	return {
 		discovery,
 		verdicts,

@@ -3984,7 +3984,8 @@ Order: the server, then every running worker by the same rules, then the clients
   the folders its `chord.plugins` lists (a glob following links inside it), or, without the list, one plugin whose facet
   files are at its top or in `src/`; no `package.json` per plugin. Chord names a plugin by its folder's path inside its
   root (`notes`, `acme-suite/polls`): builds, marks, reload reports and installs know it by that; found by directory
-  listing (no source parsing; the first root wins a path). How plugins name what they declare is the app's (p4:
+  listing (no source parsing; the first root wins a path, of roots in one stack the more specific one: "Discovery"
+  below). How plugins name what they declare is the app's (p4:
   `plugin("<name>")`); dependencies between plugins resolve by contract name at runtime. A plugin carries the contracts
   it was written against (decision "Contracts come from where the plugin's code came from"): plugins of one root import
   each other's files by relative path (copied into the importer's script); others take contracts as an npm dependency at
@@ -4095,18 +4096,21 @@ Order: the server, then every running worker by the same rules, then the clients
     rollout brings, a revert to what the build read matches it.
   - **Installs** are computed too: a plugin asks for one while the bytes of its `package.json` (with its install top's
     when that is another file) are not the ones installed (as first found, or as its last install read them); a revert
-    clears. The bytes are the last discovery's (read through links as discovery reads them, every file on the way
-    watched) until a scan asked for at that discovery has read them whatever their stamps (one it could not reach or
-    read keeps them until the next discovery); links are followed component by component, a linked directory's too. An
-    install counts what its discovery read as installed at once, whatever its caller does next, then verifies: an edit
-    made while it ran asks again. **`set`** (discover again) is latched: raised when an entry comes or goes where
-    discovery looks (outside every plugin: anything under a root or a repository linked into one from outside it,
-    limited with `only` to the selected folders and the entries and manifests on the way to them; a
-    plugin's folder or its `src/`, a facet file at its top or in its `src/`, a single-file plugin's file) or a
-    `package.json` a plugin installs from, or its repository's, holds other bytes through its links (each of a group
-    edited together; an edit of the file it links to, or a link switched to other bytes); cleared by a discovery that
-    read every root and started after it. An install top no discovered plugin has any more is forgotten (a build started
-    before its last install counts as stale when it runs).
+    clears. What is installed is kept per physical plugin (its name and directory): a plugin found at another directory
+    under its name (a link flipped to a fresh copy, another root's copy winning the name) is a new copy, its package
+    installed as found (none, when it has none); a first `package.json` added in place asks for an install; an install
+    that ends credits a plugin only while it is still at the directory it ran in. The bytes are the last discovery's
+    (read through links as discovery reads them, every file on the way watched) until a scan asked for at that discovery
+    has read them whatever their stamps (one it could not reach or read keeps them until the next discovery); links are
+    followed component by component, a linked directory's too. An install counts what its discovery read as installed at
+    once, whatever its caller does next, then verifies: an edit made while it ran asks again. **`set`** (discover again)
+    is latched: raised when an entry comes or goes where discovery looks (outside every plugin: anything under a root or
+    a repository linked into one from outside it, limited with `only` to the selected folders and the entries and
+    manifests on the way to them; a plugin's folder or its `src/`, a facet file at its top or in its `src/`, a
+    single-file plugin's file) or a `package.json` a plugin installs from, or its repository's, holds other bytes
+    through its links (each of a group edited together; an edit of the file it links to, or a link switched to other
+    bytes); cleared by a discovery that read every root and started after it. An install top no discovered plugin has
+    any more is forgotten (a build started before its last install counts as stale when it runs).
   - **`base`** names changes of base code (the app restarts its hosts), the files, in order (empty when none), that
     differ from the bytes a running base artifact read (each base bundle hashes what its loader hands esbuild; the
     server's own code is recorded after the start by bundling its entry, nothing written or run), are gone, or are
@@ -4141,15 +4145,30 @@ Order: the server, then every running worker by the same rules, then the clients
     otherwise now is built again with its new record: its files moved, or another root wins it with the same files
     (its import rules and `load`'s requiredness are that root's); a directory plugin whose `package.json` has other
     bytes asks for an install (every plugin using that `package.json`), and one that became a single-file plugin loses
-    its install mark (it has no manifest to install from). Discovery follows the file watcher's read rules: each of its
-    calls takes a descriptor of the watcher's limiter under the build's context and the component's close (no call
-    starts after the close, and a caller waiting for the discovery stops at once); a call that finds no descriptor is
-    no answer, never a missing entry or an invalid manifest: the root it was listing keeps its last complete listing
-    whole (its path goes into the `compare_failed` report) and `set` stays until a discovery reads every root (the
-    change it stands for may be in that root), and a discovery of a root with no complete listing yet fails (the next
-    use tries again); a facet file gone since a kept listing fails its build, the plugin keeping its loaded facet. First
-    uses at once share one first discovery. It costs about 2 ms per build for a plugin root of 19 plugins, 4 ms for 48,
-    8 ms for 100 (`benchmarks.md`).
+    its install mark (it has no manifest to install from). **Roots in a stack** (`{ path, stack }`, ERNDL-1839: a Pi's
+    own plugin root over the family's shared one, as skills and prompts take the most specific copy): of the roots of
+    one stack the earlier is more specific, and a plugin whose name an earlier root of its stack holds, or claims with a
+    broken folder, is shadowed: listed apart (`shadowed`, with the path of what holds the name), no problem, never
+    built. A repository folder that is no plugin (an invalid `package.json` or `chord.plugins`, no facet file) claims
+    its name and every name below it (`suite` covers `suite/polls`, `@acme/polls` never `@acme/polls2`); a listed folder
+    or a single-file group that is no plugin claims exactly its name; a root's claims count for the later roots of its
+    stack only. So a broken more specific copy keeps the name: nothing loads under it at discovery and its problem shows
+    (unlike a build that fails at a reload, which keeps the plugin's loaded facet: old code kept, not discovery taking
+    the other copy again). Between roots of different stacks or of none a taken name stays a problem; an overlap is a
+    problem before any shadowing, so one physical path has one owner. A shadowed plugin still owns its paths: an edit
+    inside it asks for nothing, a facet file coming or going raises `set`, a copy of one of its files stays its root's.
+    A problem names the root whose listing reported it and, in a root of repositories, the top-level `entry` it came
+    from (a repository folder or a link, `acme-polls`; a merge's problem its losing plugin's), so an app attributes a
+    problem by listing, never by real path. A record that changed under a name (another copy wins it, or it moved) drops
+    the name's builds at that discovery, those under way too, before any kind's first set reads them. Discovery follows
+    the file watcher's read rules: each of its calls takes a descriptor of the watcher's limiter under the build's
+    context and the component's close (no call starts after the close, and a caller waiting for the discovery stops at
+    once); a call that finds no descriptor is no answer, never a missing entry or an invalid manifest: the root it was
+    listing keeps its last complete listing whole (its path goes into the `compare_failed` report) and `set` stays until
+    a discovery reads every root (the change it stands for may be in that root), and a discovery of a root with no
+    complete listing yet fails (the next use tries again); a facet file gone since a kept listing fails its build, the
+    plugin keeping its loaded facet. First uses at once share one first discovery. It costs about 2 ms per build for a
+    plugin root of 19 plugins, 4 ms for 48, 8 ms for 100 (`benchmarks.md`).
   - A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in order (server, workers,
     clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent tool) is the app's. One
     base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in slice
