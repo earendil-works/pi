@@ -1363,10 +1363,11 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
   context, such as a summary or a handoff (Durable's own user messages), may have no sender, and the model infers none;
   a block inside an input's text does not change its sender.
 - **Queued inputs** keep their entry in Durable's inbox and are placed as it. A Stop (`AgentConversation.abort`,
-  Durable's abort) withdraws the people's; each sender's composer follows its own queued messages to their end
-  (`AgentConversation.settled({ submission })`: `placed` or `withdrawn`, once the input left the queue, also for a
-  page loaded while it is queued) and puts one withdrawn not by its sender there (Edit, Cancel) back into the draft,
-  several in the order queued, whoever pressed Stop. Everyone else's (a subagent's report, an agent's message, a
+  Durable's abort) withdraws the people's; each sender's composer follows the queue live and, when one of its own
+  queued messages leaves it (also one queued before the page loaded), asks where it stands
+  (`AgentConversation.end({ submission })`: `queued`, `placed` or `withdrawn`, answered at once from the input's
+  record) and puts one withdrawn not by its sender there (Edit, Cancel) back into the draft, several in the order
+  queued, whoever pressed Stop, while a page of theirs shows the conversation. Everyone else's (a subagent's report, an agent's message, a
   plugin's news) the harness submits with Durable's `onAbort: "keep"` (`inputDraft`): nobody could send it again, so
   it stays queued and the next input places it before itself. A subagent archived has its queue emptied, kept inputs
   too (nobody places a put-away conversation's queue).
@@ -3346,7 +3347,7 @@ What the session does with it:
   Send is the people's tick, so they refuse them (`forbidden`), and their code submits through `SessionHarness` with an
   author of its own. `withdraw({ item })` (`Withdraw`: a queued item's id in Durable's `pi.inbox`) takes back a queued
   input, only its sender's (the item's author is the caller, by person), never a Stop holder's (Stop withdraws every
-  person's queued input at once, each sender's composer taking theirs back through `settled`; one person's message is
+  person's queued input at once, each sender's composer taking theirs back through `end`; one person's message is
   theirs alone), through
   Durable's abort of a queued submission:
   `withdrawn`, or `gone` when it is not queued (the run took it, or a Stop withdrew it), nothing changed. The worker

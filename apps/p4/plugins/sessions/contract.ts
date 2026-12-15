@@ -544,12 +544,12 @@ export const Withdraw = obj({ item: int({ min: 1 }) });
 export const Withdrawal = oneOf("withdrawn", "gone");
 
 /**
- * How a queued input left the queue (`AgentConversation.settled`): `placed` (its run took it) or `withdrawn` (a Stop,
- * or its sender, took it out before it ran).
+ * Where an input of the conversation stands now (`AgentConversation.end`): still `queued`, `placed` (its run took it)
+ * or `withdrawn` (a Stop, or its sender, took it out before it ran).
  */
-export const QueueEnd = oneOf("placed", "withdrawn");
+export const QueueEnd = oneOf("queued", "placed", "withdrawn");
 
-/** How a queued input left the queue (see `QueueEnd`). */
+/** Where an input of the conversation stands now (see `QueueEnd`). */
 export type QueueEnd = Static<typeof QueueEnd>;
 
 /**
@@ -557,15 +557,17 @@ export type QueueEnd = Static<typeof QueueEnd>;
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
  * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only
- * by its sender), `settled` (Send: once an input of the conversation leaves the queue, whether it was placed or
- * withdrawn, so a sender's composer takes back a message a Stop withdrew) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants
+ * by its sender), `end` (Send: where an input of the conversation stands now, queued, placed or withdrawn, answered at
+ * once: a sender's composer asks it when its message leaves the queue, and takes back one a Stop withdrew) and `abort`
+ * (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants
  * each one the caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// 5: `settled`. An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 5,
+	// 6: `end` (5's `settled` waited for the input to leave the queue). An older holder waits `contract_mismatch` (a page
+	// from before reloads).
+	version: 6,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -575,12 +577,12 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		image: method(ImageRef, bytes()),
 		submit: method(Send),
 		withdraw: method(Withdraw, Withdrawal),
-		settled: method(obj({ submission: int({ min: 1 }) }), QueueEnd),
+		end: method(obj({ submission: int({ min: 1 }) }), QueueEnd),
 		abort: method(),
 	},
 	ticks: {
 		read: { gives: ["view", "entries", "image"] },
-		send: { gives: ["submit", "withdraw", "settled"] },
+		send: { gives: ["submit", "withdraw", "end"] },
 		stop: { gives: ["abort"] },
 	},
 });

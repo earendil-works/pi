@@ -93,7 +93,7 @@ export async function conversationStandIn(
 						image: answer("image"),
 						submit: answer("submit"),
 						withdraw: answer("withdraw"),
-						settled: answer("settled"),
+						end: answer("end"),
 						abort: (ctx: Context) =>
 							calls.answer({ contract: AgentConversation.name, params, method: "abort", args: undefined }, ctx),
 					};

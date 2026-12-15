@@ -147,7 +147,7 @@ describe("admission by the agent thing's ticks", () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const reading = ["entries", "image", "read", "view"];
-		const writing = ["abort", "entries", "image", "read", "send", "settled", "stop", "submit", "view", "withdraw"];
+		const writing = ["abort", "end", "entries", "image", "read", "send", "stop", "submit", "view", "withdraw"];
 		await s.n.role(session, agent, person, "viewer");
 		assert.deepEqual(await grantedTo(ann), reading);
 		await s.n.role(session, agent, person, "participant");
@@ -535,7 +535,7 @@ describe("taking back a queued message", () => {
 });
 
 describe("a Stop", () => {
-	it("withdraws the people's queued messages, each one's end telling its sender so; keeps anyone else's for the next run", async () => {
+	it("withdraws the people's queued messages, each one's end saying so; keeps anyone else's for the next run", async () => {
 		const ann = await s.n.person("Ann");
 		const bob = await s.n.person("Bob");
 		const harness = await w.harness(context);
@@ -568,8 +568,7 @@ describe("a Stop", () => {
 				within("three queued", ctx),
 			)) as ConversationView;
 			const [pnpm, bobs] = queuedIds(view);
-			// Asked while queued: each answers once its input leaves the queue.
-			const ends = [feed.settled({ submission: pnpm! }, ctx), feed.settled({ submission: bobs! }, ctx)];
+			assert.equal(await feed.end({ submission: pnpm! }, ctx), "queued");
 			const stopping = withTicks(feed, "stop")!.abort(ctx);
 			await until(
 				feed.view,
@@ -579,7 +578,8 @@ describe("a Stop", () => {
 			// The run waits for the model, which hears no abort here: it answers, and the stop completes.
 			gate.resolve();
 			await stopping;
-			assert.deepEqual(await Promise.all(ends), ["withdrawn", "withdrawn"], "each sender's, withdrawn");
+			const ends = [await feed.end({ submission: pnpm! }, ctx), await feed.end({ submission: bobs! }, ctx)];
+			assert.deepEqual(ends, ["withdrawn", "withdrawn"], "each sender's, withdrawn");
 			// The next input places the kept news before it, and its run answers both.
 			await feed.submit({ parts: ["again"], whenBusy: "steer", requestId: "r5" }, ctx);
 			await harness.durable.waitForIdle(ctx);
@@ -591,7 +591,12 @@ describe("a Stop", () => {
 			assert.deepEqual(said, ["first", "CI passed", "again"]);
 			// One that ran: placed.
 			const placed = await harness.submit(undefined, { text: "later", requestId: "ci-2", author: news }, ctx);
-			assert.equal(await feed.settled({ submission: placed }, ctx), "placed");
+			await until(
+				feed.view,
+				(value) => !queuedIds(value as ConversationView | null).includes(placed),
+				within("placed", ctx),
+			);
+			assert.equal(await feed.end({ submission: placed }, ctx), "placed");
 		});
 	});
 });

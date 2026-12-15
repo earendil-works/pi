@@ -132,16 +132,15 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const result = await found.durable.abortSubmission(queued.id, ctx, id);
 					return result === "aborted" ? "withdrawn" : "gone";
 				},
-				// Once `submission` (an input of this conversation) has left the queue: placed, or withdrawn before it ran (a
-				// Stop, its sender). Waits on the followed view (each queue change is one); it tells no more than that, so
-				// anyone with Send may ask.
-				settled: async ({ submission }, ctx) => {
+				// Where `submission` (an input of this conversation) stands now, from its record: answered at once (the page
+				// asks once it saw the input leave the queue). It tells no more than that, so anyone with Send may ask.
+				end: async ({ submission }, ctx) => {
 					const { harness: found } = await open(ctx);
-					await until(followed.raw, (raw) => queuedItem(raw, submission) === undefined, ctx);
 					// Schema-checked: an id Durable's submissions may hold (a number; `submission` answers none for no input).
 					const record = await (await found.durable.submission(submission as SubmissionId, ctx))?.status(ctx);
 					if (record === undefined || record.conversationId !== id)
 						throw invalid("args", `sessions: no input ${submission} of this conversation`);
+					if (record.status === "queued") return "queued";
 					return record.status === "unanswered" && record.reason === "aborted" && record.entry === undefined
 						? "withdrawn"
 						: "placed";

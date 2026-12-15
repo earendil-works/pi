@@ -174,13 +174,13 @@ references, mentions' expansions emptied), `entries(query)` (earlier pages, at m
 `submit({ parts, whenBusy, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
 `steer`, at its next step, or `followUp`, once the run ended), `withdraw({ item })` (takes back a queued input, by its item id in
 `pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when the run already took it from the
-queue), `settled({ submission })` (once an input left the queue: `placed` or `withdrawn`), `abort()`. One local object per
-conversation follows Durable's view once, however many people read it. Its contract is at version 5: a page's holder
+queue), `end({ submission })` (where an input stands now: `queued`, `placed` or `withdrawn`), `abort()`. One local object per
+conversation follows Durable's view once, however many people read it. Its contract is at version 6: a page's holder
 built against an older version gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
 person: any of their sign-ins), never a holder of Stop: Stop withdraws every person's queued input at once (each
-sender's composer follows its own to their end, `settled`, and puts one a Stop withdrew back into the draft, in queue
+sender's composer sees its own leave the queue, asks `end`, and puts one a Stop withdrew back into the draft, in queue
 order, `transcript/taken-back.tsx`; agents' and plugins' inputs are kept queued for the next run, Durable's `onAbort:
 "keep"`), a person's own
 message is theirs alone. The session's own worker and the server are refused, as for `submit`.

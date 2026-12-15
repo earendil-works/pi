@@ -38,11 +38,11 @@ afterEach(async () => {
 const ANSWERS: StandInAnswers = ({ method, args }) =>
 	method === "check"
 		? (args as { mentions: unknown[] }).mentions.map(() => "readable")
-		: method === "settled"
+		: method === "end"
 			? ends
 			: null;
 
-/** How each queued message's end answers (`settled`): a case that stops sets `withdrawn`. */
+/** Where a message that left the queue stands (`end`): a case that stops sets `withdrawn`. */
 let ends: "placed" | "withdrawn" = "placed";
 
 /**
@@ -358,9 +358,17 @@ describe("the composer on page stand-ins", () => {
 				{ from: { kind: "person", person: ids.person("bob"), name: "Bob" }, text: "Bob's" },
 				context,
 			);
+			await waitFor(() =>
+				assert.equal(document.querySelectorAll("[data-transcript-user]").length, 3, "three queued"),
+			);
+			assert.equal(calls("end").length, 0, "nothing asked while they wait");
+			// The Stop: the run ends and the queue empties.
+			await probe().stopped({ text: "half" }, context);
+			await probe().busy({ on: false }, context);
+			await probe().clearQueue({}, context);
 			await waitFor(() => assert.match(field(), /use pnpm[\s\S]*and run the tests/, "both, in the order queued"));
 			assert.doesNotMatch(field(), /Bob/, "Bob's stays his");
-			assert.equal(calls("settled").length, 2, "only the reader's own are followed");
+			assert.equal(calls("end").length, 2, "only the reader's own are asked about");
 			assert.deepEqual(w!.page.errors, []);
 		} finally {
 			ends = "placed";

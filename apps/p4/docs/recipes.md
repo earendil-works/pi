@@ -2176,7 +2176,7 @@ Its agents live in its fixed agent thing; a person with Send there writes to the
 (`/v1/sessions`), one conversation of the session on its worker: `submit({ parts, whenBusy, requestId })` (Send:
 words, and mentions as
 `{ kind: "mention", type, subject, label }`; `whenBusy` how it reaches an agent that is working, `"steer"` at its next
-step or `"followUp"` once its run ended), `abort()` (Stop), `settled({ submission })` (how a queued input left the queue). The first hold
+step or `"followUp"` once its run ended), `abort()` (Stop), `end({ submission })` (where a queued input stands now). The first hold
 starts the worker.
 
 ```ts
