@@ -33,14 +33,25 @@ import { framePath } from "../own.ts";
 const BRIDGE = "<script>(() => {";
 
 describe("framedPage", () => {
-	it("puts the bridge at the top of the head, else after the doctype, else first, leaving the rest as stored", () => {
+	it("puts the bridge right after a leading doctype, else first, leaving the rest as stored", () => {
 		const withHead = '<!doctype html><html><head lang="en"><title>t</title></head><body>b</body></html>';
-		const framed = framedPage(withHead);
-		assert.ok(framed.startsWith(`<!doctype html><html><head lang="en">${BRIDGE}`));
-		assert.ok(framed.endsWith("</script><title>t</title></head><body>b</body></html>"));
+		assert.ok(framedPage(withHead).startsWith(`<!doctype html>${BRIDGE}`));
+		assert.ok(framedPage(withHead).endsWith(`</script>${withHead.slice("<!doctype html>".length)}`));
 		assert.ok(framedPage("<!DOCTYPE html>\n<p>x</p>").startsWith(`<!DOCTYPE html>${BRIDGE}`));
+		assert.ok(
+			framedPage("<!-- a note -->\n<!doctype html><p>x</p>").startsWith(`<!-- a note -->\n<!doctype html>${BRIDGE}`),
+		);
 		assert.ok(framedPage("<p>x</p>").startsWith(BRIDGE));
 		assert.ok(framedPage("<p>x</p>").endsWith("</script><p>x</p>"));
+	});
+
+	it("never puts it inside the widget's own markup: a `<head>` in a comment or an attribute is no place", () => {
+		const commented = "<!doctype html><!-- <head> --><html><head><title>t</title></head></html>";
+		assert.ok(framedPage(commented).startsWith(`<!doctype html>${BRIDGE}`));
+		assert.ok(framedPage(commented).endsWith("</script><!-- <head> --><html><head><title>t</title></head></html>"));
+		const quoted = '<html><head data-x=">"><title>t</title></head></html>';
+		assert.ok(framedPage(quoted).startsWith(BRIDGE));
+		assert.ok(framedPage(quoted).endsWith(`</script>${quoted}`));
 	});
 });
 

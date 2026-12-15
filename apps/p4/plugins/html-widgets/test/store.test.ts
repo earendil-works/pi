@@ -1,6 +1,6 @@
-// The HTML widgets store (`store.ts`): a store version 1 of the errors table wrote (each error `{ text, at }`, no
-// reporter) opens with version 2, its errors read as none, so a Pi that kept widgets' errors before opens after the
-// update.
+// The HTML widgets store (`store.ts`): the errors table's version 2 migrates version 1, its history's base (no store kept
+// this table at version 1): a store version 1 wrote (each error `{ text, at }`, no reporter) opens with version 2, its
+// errors read as none.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";

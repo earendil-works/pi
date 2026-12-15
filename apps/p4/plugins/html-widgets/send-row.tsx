@@ -18,8 +18,9 @@ export function WidgetSendBody({ entry, session }: EntryRendererProps<WidgetSend
 	const { t } = useMessages(messages);
 	const { widget, name, version, json } = entry.data;
 	const subject = useMemo(() => ({ workspace: session, thing: widget }), [session, widget]);
-	// The server sent it only as JSON (`sends.ts`): two spaces deep for the reader.
-	const shown = useMemo(() => JSON.stringify(JSON.parse(json), null, 2), [json]);
+	// The server sends it as compact JSON of a bounded depth (`sends.ts`): two spaces deep for the reader. Stored text
+	// all the same: one that doesn't lay out shows as it is.
+	const shown = useMemo(() => laidOut(json), [json]);
 	return (
 		<div className={styles.send} data-html-widgets-send={widget}>
 			<div className={styles.sendFrom}>
@@ -31,4 +32,13 @@ export function WidgetSendBody({ entry, session }: EntryRendererProps<WidgetSend
 			</pre>
 		</div>
 	);
+}
+
+/** `json` laid out two spaces deep, or as it is when it doesn't parse or lay out (stored text: a trust boundary). */
+function laidOut(json: string): string {
+	try {
+		return JSON.stringify(JSON.parse(json), null, 2);
+	} catch {
+		return json;
+	}
 }

@@ -8,6 +8,7 @@ import { WidgetKind, WidgetSend, WidgetView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { htmlWidgetsPlugin } from "./plugin.ts";
 import { WidgetSendBody } from "./send-row.tsx";
+import { WidgetMake } from "./widget-make.tsx";
 import { WidgetRoute } from "./widget-route.ts";
 import { WIDGET_READ, WidgetScreen } from "./widget-view.tsx";
 
@@ -16,6 +17,7 @@ export default defineFacet((_host, self) => {
 	thingPage(self, WidgetKind, {
 		title: messages.message("kindTitle"),
 		icon: CodeIcon,
+		make: { component: WidgetMake },
 		views: [
 			{
 				id: WidgetView,

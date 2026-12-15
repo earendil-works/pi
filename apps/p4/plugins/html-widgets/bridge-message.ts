@@ -1,7 +1,7 @@
 // What a framed widget's bridge posts, as the view takes it (`frame.ts` writes it): a trust boundary, every field
 // checked. Values past their bounds are no message, or an answer that says so, so that no call waits on them.
 
-import { ERROR_MAX, RUN_VALUE_MAX, SEND_MAX } from "./contract.ts";
+import { type AskId, ERROR_MAX, RUN_VALUE_MAX, SEND_MAX } from "./contract.ts";
 import { BRIDGE_CHANNEL, type BridgeMessage } from "./own.ts";
 
 /** A message from a framed widget as the bridge sends it, or `undefined` for anything else. */
@@ -18,7 +18,10 @@ export function bridgeMessage(data: unknown): BridgeMessage | undefined {
 		case "ready":
 			return { kind: "ready" };
 		case "answer":
-			return isId(message.id) && typeof message.ok === "boolean" ? answerOf(message.id, message) : undefined;
+			// The id is the frame's text: the hub settles only an ask of that frame with it (`frames.ts`).
+			return isId(message.id) && typeof message.ok === "boolean"
+				? answerOf(message.id as AskId, message)
+				: undefined;
 		case "send":
 			if (!isId(message.id) || typeof message.json !== "string" || message.json === "") return undefined;
 			return { kind: "send", id: message.id, json: message.json };
@@ -28,7 +31,7 @@ export function bridgeMessage(data: unknown): BridgeMessage | undefined {
 }
 
 /** An answer to ask `id`: what its code returned, or what it threw; a value past `RUN_VALUE_MAX` says so. */
-function answerOf(id: string, message: Record<string, unknown>): BridgeMessage | undefined {
+function answerOf(id: AskId, message: Record<string, unknown>): BridgeMessage | undefined {
 	if (message.ok === false) {
 		const error = typeof message.error === "string" ? message.error.slice(0, ERROR_MAX) : "";
 		return { kind: "answer", answer: { id, ok: false, error } };

@@ -4482,7 +4482,8 @@ await http.close(ctx);                                // before host.close: drai
 - **A request's scope:** one `host.root` with its principal (an explicit `undefined`: anonymous; an anonymous scope
   gets no remote object served here, `forbidden` → 403) spans matching, wraps, the route and the response until its
   body is written or abandoned; its signal aborts on disconnect. `HttpRequest`: `method`, `path`, `params`, `query`,
-  `headers`, `origin`, `provenance`, `nonce`, `json(limit?)` (1 MiB; 400, 413), `body(limit?)`.
+  `headers`, `origin`, `provenance`, `framer` (the origin allowed to frame its page, a relay's shell), `nonce`,
+  `json(limit?)` (1 MiB; 400, 413), `body(limit?)`.
 - **Patterns** (D8): exact segments, `:name`, a trailing `/*`; decoded segments with `/`, `\`, NUL, `.` or `..` are
   400; the most specific match wins segment by segment; a pattern from two contributions is a reported conflict, the
   first by plugin name wins; `HEAD` falls back to `GET`; no route: 404. A route is a function or `{ handler, page?,

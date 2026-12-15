@@ -1,5 +1,6 @@
 // The plans of the HTML widgets store's named queries (testing.md rule 6), as SQLite runs them: `versions.ofWidget` (its
-// first page and the page after a bookmark) and `errors.ofWidget` read the key; neither sorts in a temporary B-tree.
+// first page and the page after a bookmark), `versions.one` and `errors.ofWidget` read the key; none sorts in a
+// temporary B-tree.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -56,6 +57,7 @@ describe("the plans of the HTML widgets store's queries", () => {
 			);
 			await assertPlans(recording, [
 				["versions.ofWidget", pages(widgetsStore.versions.ofWidget, { widget }), undefined],
+				["versions.one", first(widgetsStore.versions.one, { widget, version: 2 }), undefined],
 				["errors.ofWidget", first(widgetsStore.errors.ofWidget, { widget }), undefined],
 			]);
 		} finally {

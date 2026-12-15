@@ -1,7 +1,7 @@
 // The HTML widgets plugin's own names, which its facets share: not its public API, so no other plugin imports them.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import type { ErrorReport, FrameAnswer, WidgetId } from "./contract.ts";
+import type { ErrorReport, FrameAnswer, FrameSeen, WidgetId } from "./contract.ts";
 import { htmlWidgetsPlugin } from "./plugin.ts";
 
 /** The widget route's path: below it, the widget's workspace, its id and the version's number. */
@@ -56,4 +56,9 @@ export function tag(name: string, attributes: Readonly<Record<string, string>>, 
 		.join(" ");
 	const inside = body.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 	return `<${name} ${said}>${inside}</${name}>`;
+}
+
+/** Whether two reports of a frame say the same: its size and whether it is in front. */
+export function sameSeen(a: FrameSeen, b: FrameSeen): boolean {
+	return a.width === b.width && a.height === b.height && a.visible === b.visible;
 }

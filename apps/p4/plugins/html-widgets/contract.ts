@@ -6,6 +6,7 @@
 
 import {
 	arr,
+	type Brand,
 	bool,
 	Caller,
 	described,
@@ -123,7 +124,8 @@ export const WidgetErrors = obj({ version: WidgetVersion, errors: arr(WidgetErro
 export type WidgetErrors = Static<typeof WidgetErrors>;
 
 /** One open frame of a widget: an id its view mints for each version it loads, never reused. */
-export const FrameId = str({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" });
+export type FrameId = Brand<string, "pi.html-widgets.frame">;
+export const FrameId = str<FrameId>({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" });
 
 /**
  * One open frame of a widget as `frames` lists it, from its first report on: its id, who has it open (a person's
@@ -152,6 +154,8 @@ export const RUN_VALUE_MAX = 1024 * 1024;
 
 /** How long `run` waits for a frame's answer when the caller names no time, and the longest it may name. */
 export const RUN_WAIT_MS = 10_000;
+
+/** The longest `run` may name to wait for a frame's answer. */
 export const RUN_WAIT_MAX_MS = 60_000;
 
 /** What `run` takes: the frame, the body of an async function to run in it, and how long to wait for its answer. */
@@ -182,7 +186,8 @@ export const RunAnswer = union([
 export type RunAnswer = Static<typeof RunAnswer>;
 
 /** An ask's id: the server's, one per `run`. */
-export const AskId = str({ min: 1, max: 64 });
+export type AskId = Brand<string, "pi.html-widgets.ask">;
+export const AskId = str<AskId>({ min: 1, max: 64 });
 
 /** Code a frame is asked to run: the ask's id and the code. */
 export const FrameAsk = obj({ id: AskId, code: str({ max: RUN_CODE_MAX }) });
@@ -224,7 +229,7 @@ export const SendArgs = obj({
  * beside it); the main agent reads it as their message. A changed shape is a new entry kind.
  */
 export type WidgetSendData = {
-	readonly widget: string;
+	readonly widget: WidgetId;
 	readonly name: string;
 	readonly version: number;
 	readonly json: string;
@@ -304,6 +309,8 @@ export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
 
 /** A widget's id: a thing of `WidgetKind`. */
 export type WidgetId = IdOf<typeof WidgetKind>;
+
+/** A widget's id as a schema (see `WidgetId`). */
 export const WidgetId = str<WidgetId>();
 
 /**
