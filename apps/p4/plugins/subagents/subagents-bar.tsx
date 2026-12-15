@@ -35,17 +35,18 @@ export function SubagentsBarView({
 	readonly conversation: ConversationKey;
 }) {
 	const hold = useSessionAgent(session, BAR_READ);
-	if (hold.kind !== "ready") return null;
-	const { subagents, archivedSubagents, main } = hold.held.data;
 	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), has no main
 	// conversation yet, or has no subagents, archived ones neither.
+	if (hold.kind !== "ready") return null;
+	const { subagents, archivedSubagents, main } = hold.held.data;
 	if (main === null || (subagents.rows.length === 0 && archivedSubagents.rows.length === 0)) return null;
 	return <Bar main={main} rows={subagents.rows} session={session} shown={conversation} />;
 }
 
 /**
  * What the summary reads of A: its subagents, archived ones too (the summary stays while any is), and which
- * conversation is main.
+ * conversation is main. The archived list is held here, not in a child drawn only once none is left unarchived: the
+ * summary and its open list stay mounted as the last one is archived (`page.md` "Holds" would remount them).
  */
 const BAR_READ = ["subagents", "archivedSubagents", "main"] as const;
 
@@ -179,10 +180,12 @@ const SETTLE_MS = 1500;
 
 /**
  * The counts the summary shows: the current ones while any subagent runs (a start shows at once), else the last ones
- * with a run until the subagents rested for `SETTLE_MS`.
+ * with a run until the subagents rested for `SETTLE_MS`; the current ones at once for any other change, and once none
+ * is left unarchived (an archived run shows no more).
  */
 function useSettled(counts: Counts): Counts {
 	const working = counts.running > 0;
+	const none = counts.running + counts.failed + counts.done === 0;
 	const [rested, setRested] = useState(counts);
 	useEffect(() => {
 		if (working) {
@@ -192,7 +195,7 @@ function useSettled(counts: Counts): Counts {
 		const timer = setTimeout(() => setRested(counts), SETTLE_MS);
 		return () => clearTimeout(timer);
 	}, [counts, working]);
-	return working ? counts : rested;
+	return working || none || rested.running === 0 ? counts : rested;
 }
 
 /** One of the summary's words: its key, its text, and whether it counts failures (the negative colour). */

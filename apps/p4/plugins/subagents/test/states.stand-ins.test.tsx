@@ -49,12 +49,14 @@ describe("a subagent's states on the page, on stand-ins", () => {
 			await present(`${host.root} [data-subagents-bar]`);
 			agent.archive(reviewer);
 			// Only archived ones left: the summary stays, saying so, and its list opens on the archived ones.
+			const summary = await present(`${host.root} [data-subagents-summary]`);
 			await waitFor(() =>
-				assert.ok(text(`${host.root} [data-subagents-summary]`).includes("all archived"), "the summary says so"),
+				assert.equal(summary.getAttribute("aria-label"), "Subagents: all archived", "the summary says so"),
 			);
-			await page.user.click(await present(`${host.root} [data-subagents-summary]`));
+			await page.user.click(summary);
 			await present(`[data-subagents-archived] [data-subagents-row="reviewer"]`);
 			await page.user.keyboard("{Escape}");
+			await waitFor(() => assert.ok(document.querySelector("[data-subagents-list]") === null, "the list closed"));
 			await page.user.click(await present(`${host.root} [data-transcript-sender-open="${reviewer}"]`));
 			await present(`${host.root} [data-subagent-title="${reviewer}"]`);
 			await waitFor(() =>
@@ -64,6 +66,35 @@ describe("a subagent's states on the page, on stand-ins", () => {
 				),
 			);
 		});
+
+	it("the last subagent archived with the list open: the summary says so at once, the archived fold opens (desktop)", async () => {
+		const host = HOSTS[0]!;
+		w = await subagentsStandIns({ address: host.address(""), viewport: DESKTOP }, context);
+		const { page, subagent, agent } = w;
+		await present(`${host.root} [data-composer]`);
+		const reviewer = await subagent("reviewer");
+		const summary = await present(`${host.root} [data-subagents-summary]`);
+		await page.user.click(summary);
+		const fold = await present(`[data-subagents-list] [data-subagents-archived-fold]`);
+		assert.equal(fold.getAttribute("aria-expanded"), "false", "closed while one is not archived");
+		agent.archive(reviewer);
+		// The list stays open, its fold opening on the archived one; the summary says so without the run's hold.
+		await present(`[data-subagents-list] [data-subagents-archived] [data-subagents-row="reviewer"]`);
+		assert.equal(summary.isConnected, true, "the summary stayed");
+		assert.equal(summary.getAttribute("aria-label"), "Subagents: all archived");
+		assert.ok(document.activeElement !== null && document.activeElement !== document.body, "the focus is not lost");
+		// Restored: its name again, the fold closed.
+		agent.archive(reviewer, false);
+		await waitFor(() => assert.equal(summary.getAttribute("aria-label"), "reviewer"));
+		await waitFor(() =>
+			assert.equal(
+				document
+					.querySelector("[data-subagents-list] [data-subagents-archived-fold]")
+					?.getAttribute("aria-expanded"),
+				"false",
+			),
+		);
+	});
 
 	// The desktop's run stays in the browser.
 	it("the main agent's instructions stay as written once main moved (phone)", async () => {

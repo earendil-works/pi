@@ -3330,8 +3330,8 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
     there is no hover; where a press opens a tab) and Main open it in place.
     Archive (A's Archive tick) shows in its time's place on hover and keyboard focus, always where there is no hover;
     Archive all for Done with two or more (not while a name filter is typed). Past eight a name filter on top. The
-    archived ones are one more section at the end, its label a fold (`archivedSubagents`, read whole, followed only
-    while open), each with Restore. Stopping is the subagent's own composer's, as for the main one. Not in the rail.
+    archived ones are one more section at the end, its label a fold (`archivedSubagents`, read whole, as the bar holds
+    it), open from the start while every subagent is archived, each with Restore. Stopping is the subagent's own composer's, as for the main one. Not in the rail.
   - **A subagent's tab** (`SubagentPane`, the subagents plugin's side entry, `opens: "open"`, a tab per subagent:
     `~side/pi.subagents.pane/<conversation>`): its transcript over its composer beside the conversation the area
     shows, so the person watches it work and writes to it without leaving where they are; named by the subagent's

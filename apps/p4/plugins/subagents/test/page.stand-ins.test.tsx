@@ -225,7 +225,7 @@ describe("subagents on the page, on stand-ins", () => {
 				else await onMain(host);
 				// Archived: it opens all the same, its composer saying a send restores it.
 				agent.archive(reviewer);
-				await gone(`${host.root} [data-subagents-bar]`);
+				await present(`${host.root} [data-subagents-summary] [data-subagents-count="archived"]`);
 				await page.user.click(await present(sender));
 				await opened_();
 				const composer = tab ? `[data-subagents-pane="${reviewer}"]` : host.root;
