@@ -20,6 +20,12 @@
 	box-sizing: border-box;
 }
 
+/* The notices above the field (Elanor's `Notice`): their words select; their buttons don't (Elanor's own rule). */
+.notices {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 .controls {
 	justify-content: flex-end;
 }

@@ -198,7 +198,7 @@ function FrameBody({
 				<div className={styles.conversation}>
 					{/* A read mark the server refused (not for being lower: that one is done). */}
 					{markError === undefined ? null : (
-						<Notice.Root data-notice="warning" semantic="warning">
+						<Notice.Root className={styles.notice} data-notice="warning" semantic="warning">
 							<Notice.Icon />
 							<Notice.Title>{markError}</Notice.Title>
 						</Notice.Root>

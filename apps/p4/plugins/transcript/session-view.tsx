@@ -57,7 +57,7 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<readonly 
 			<AttachDrop to={composer}>
 				<div className={styles.view} data-transcript-session={session}>
 					{error === undefined ? null : (
-						<Notice.Root data-notice="warning" semantic="warning">
+						<Notice.Root className={styles.notice} data-notice="warning" semantic="warning">
 							<Notice.Icon />
 							<Notice.Title>{error}</Notice.Title>
 						</Notice.Root>

@@ -279,7 +279,7 @@ function SignInAgain({
 	const { t } = useMessages(messages);
 	return (
 		<StepCard step={`sign-in-again-${account.why}`} title={t("setupTitle")}>
-			<Notice.Root live={false} semantic="warning">
+			<Notice.Root className={styles.notice} live={false} semantic="warning">
 				<Notice.Icon />
 				<Notice.Title>{t(account.why)}</Notice.Title>
 			</Notice.Root>

@@ -261,7 +261,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		() => (
 			<>
 				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
-					<Composer.Header>
+					<Composer.Header className={styles.notices}>
 						{stateText === undefined ? null : (
 							<Notice.Root data-composer-state="" key={stateText} live={stateLive} semantic="warning">
 								<Notice.Icon />

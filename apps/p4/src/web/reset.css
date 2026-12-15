@@ -25,21 +25,24 @@ html {
 	background: var(--semantic-color-background-canvas);
 }
 
-/* Safari (macOS and iOS) reads only `-webkit-user-select`, and Chord's build adds no prefixes. */
+/*
+ * Safari (macOS and iOS) reads only `-webkit-user-select`, and Chord's build adds no prefixes. No cursor here: the
+ * initial `cursor: auto` shows the text cursor only over text that can be selected or edited (WebKit, Blink and Gecko
+ * all check `user-select`), so the cursor follows what content opts in to. A `cursor: default` here would inherit
+ * into that content and hide it.
+ */
 body {
 	height: 100%;
 	margin: 0;
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
-	cursor: default;
 	-webkit-user-select: none;
 	user-select: none;
 }
 
 /* WebKit can refuse editing or caret placement inside `user-select: none`. */
 :where(input, textarea, [contenteditable], [role="textbox"]) {
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }

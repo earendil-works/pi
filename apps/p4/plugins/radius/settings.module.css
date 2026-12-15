@@ -44,3 +44,9 @@
 .dot[data-ok] {
 	background: var(--semantic-color-icon-positive);
 }
+
+/* Why the account must sign in again: its words select. */
+.notice {
+	-webkit-user-select: text;
+	user-select: text;
+}

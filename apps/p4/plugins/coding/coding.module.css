@@ -660,3 +660,9 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-label);
 }
+
+/* A session frame's notice (a refused read mark): its words select. */
+.notice {
+	-webkit-user-select: text;
+	user-select: text;
+}

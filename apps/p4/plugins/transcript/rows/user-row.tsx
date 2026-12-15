@@ -98,7 +98,7 @@ export function UserMessage(props: {
 				<Message.Info>
 					{/* Room for the "Not sent yet" clock on the reader's own: the time doesn't shift when it goes. */}
 					{own ? <Message.Status /> : null}
-					<Message.Time dateTime={sent.dateTime} />
+					<Message.Time className={styles.saidTime} dateTime={sent.dateTime} />
 				</Message.Info>
 			)}
 		</>

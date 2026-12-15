@@ -238,6 +238,8 @@
 
 .sheetNote[role="alert"] {
 	color: var(--semantic-color-text-negative);
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* The File pane at a folder: what it is, and the button that opens it in the Files pane. */

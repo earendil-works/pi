@@ -528,7 +528,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   Safe areas with a fallback: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
 - **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link
   or a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
-  iOS) reads only the prefixed one. The cursor stays the page's arrow over content; only fields show the text cursor:
+  iOS) reads only the prefixed one. Set no cursor for it: the page keeps the initial `cursor: auto`, which shows the
+  text cursor over selectable text only, so the cursor follows the opt-in (a `cursor: default` around content hides it):
   ```css
   .body {
   	-webkit-user-select: text;
