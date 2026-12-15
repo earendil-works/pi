@@ -2630,7 +2630,10 @@ validation and copies the v2 kernel added around Delta.
   attempt `broken` instead of waiting for what cannot come; `HostError` `query_failed` carries `query` (the table's
   name for `self.query`, the named query's label otherwise), not `table`; a live query's range is part of its shape;
   staging's recorded handles say whether they stand for a table or a named query of the object, so a table given
-  to a reader and a named query given to `self.query` fail the reload in staging and keep the old code.
+  to a reader and a named query given to `self.query` fail the reload in staging and keep the old code. A
+  reference's members other than its followed and ordered ones are such handles too (ERNDL-1854: a reference to a
+  contract with an ordered or followed member handed back itself for any other member, so a list over its named
+  query failed the reload in staging while the start loaded it).
 - **Slice 14, second part: admission, a route's admission, a delete per plugin (built 2026-11-15 as `slice-14.md`
   §2 and §6 say; owner's decisions of 2026-11-14 in `apps/p3/docs/decisions.md`: "Admission hands the factory its
   data", "Slice 0 changes Chord first"):** supersedes design §7's "there is no async activation guard" and §3's

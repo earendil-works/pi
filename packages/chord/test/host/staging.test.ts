@@ -1,10 +1,11 @@
 // Tests of staging (slice 7b §2, per plugin since slice 7c): a reload's setups and recorded factories; each kind of
 // throw keeps the failing plugin on its old code, reported; recorded declarations decide an object's fate; a list's
-// options are checked as an attempt checks them (ERNDL-1411).
+// options are checked as an attempt checks them (ERNDL-1411); a reference's named query is what a list reads, beside
+// its ordered and followed members (ERNDL-1854).
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { event, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import { event, hostKind, int, listOf, local, method, obj, queries, remote, str } from "../../src/contracts/index.ts";
 import { defineDocument } from "../../src/documents/index.ts";
 import {
 	createHost,
@@ -18,11 +19,12 @@ import {
 import { defineJob } from "../../src/jobs/index.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { constant } from "../../src/state/index.ts";
+import { query } from "../../src/store/query.ts";
 import { tableSqlName } from "../../src/store/sql.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
-import { flushed, memoryStore, Server } from "../support.ts";
-import { Runtime, rowsOf, Screen, Source, sourcePlugin } from "./fixtures/ordered.ts";
+import { flushed, following, memoryStore, Server } from "../support.ts";
+import { type Row, Rows, Runtime, rowsOf, Screen, Source, sourcePlugin } from "./fixtures/ordered.ts";
 
 const Store = local("app.store", { version: 1, params: {}, members: { label: str(), bump: method(undefined, int()) } });
 
@@ -327,6 +329,84 @@ describe("staging: a list's options (ERNDL-1411)", () => {
 			["value", "value,more"],
 		]);
 		await host.close(context);
+	});
+});
+
+describe("staging: a reference's named query beside its ordered or followed members (ERNDL-1854)", () => {
+	const Name = obj({ name: str() });
+	const Names = defineTable("names", { version: 1, columns: { name: str() }, key: ["name"] });
+	/** A roster: its names as a named query, beside an ordered member and a followed one. */
+	const Roster = local("app.roster", {
+		version: 1,
+		params: {},
+		members: { names: queries(Name, { all: obj({}) }), people: Rows, shown: listOf(Name), add: method(str()) },
+	});
+	/** A screen of the roster's names, read through the reference's named query. */
+	const Shown = local("app.shown", { version: 1, params: {}, members: { names: listOf(Name), more: method() } });
+
+	const roster: PluginFacet = {
+		name: "@test/roster",
+		facet: defineFacet((h) =>
+			h.serve(Roster, (_, self) => {
+				const table = self.table(Names);
+				const names = self.queries(
+					table,
+					{ map: (row) => row },
+					{
+						all: (_args: Record<string, never>) => query(Names),
+					},
+				);
+				return {
+					names,
+					people: self.ordered<Row>(new Runtime(rowsOf("ab")).attach),
+					shown: self.list("shown", [[names.all, {}]]).value,
+					add: async (name, ctx) => {
+						await self.tx(async (tx) => tx.put(table, { name }), ctx);
+						return null;
+					},
+				};
+			}),
+		),
+	};
+	/** The screen's plugin, its list over what `source` gives (a new facet each call: a reload restarts the screen). */
+	const shown = (source: (self: StoreSelf) => unknown): PluginFacet => ({
+		name: "@test/shown",
+		facet: defineFacet((h) =>
+			h.serve(Shown, (_, self) => {
+				// Plugin code is bundled without type checks.
+				const list = self.list("names", [[source(self) as ReturnType<typeof named>, {}]], { first: 10 });
+				return { names: list.value, more: (ctx) => list.more(ctx) };
+			}),
+		),
+	});
+	const named = (self: StoreSelf) => self.get(Roster, {}).names.all;
+
+	it("a list over the reference's named query reloads; the reference whole or an own table is still refused", async () => {
+		const store = await memoryStore();
+		const host = createHost({ store, onError: () => {} });
+		await host.load([roster, shown(named)], context);
+		const [list, rosterRef] = [
+			await following(await host.get(Shown, {}, context), "names"),
+			await host.get(Roster, {}, context),
+		];
+		await rosterRef.add("ada", context);
+		await flushed();
+		expect(list.names.value.rows).toEqual([{ name: "ada" }]);
+		// Staging rehearses the live screen's new factory: the reference's named query is what a list reads.
+		expect((await host.reload([roster, shown(named)], context)).failed).toEqual([]);
+		await rosterRef.add("bob", context);
+		await flushed();
+		expect(list.names.value.rows).toEqual([{ name: "ada" }, { name: "bob" }]);
+		// What an attempt refuses, staging still refuses: the reference itself, and a table of the screen's own.
+		const refusal =
+			'app.shown: self.list "names" reads a named query; a table of this object is read with self.query';
+		const whole = await failedReload(host, [roster, shown((self) => self.get(Roster, {}))]);
+		expect(whole.message).toBe(`plugin "@test/shown", app.shown: ${refusal}`);
+		const own = await failedReload(host, [roster, shown((self) => self.table(Names))]);
+		expect(own.message).toBe(`plugin "@test/shown", app.shown: ${refusal}`);
+		expect(list.names.value.rows).toEqual([{ name: "ada" }, { name: "bob" }]);
+		await host.close(context);
+		await store.close(context);
 	});
 });
 

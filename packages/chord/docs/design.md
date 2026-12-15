@@ -3714,7 +3714,10 @@ type ReloadReport = {
   attempt makes without effects (declared twice; persisted data outside a stable identity; contributions outside a
   host-lifetime object; a document or job at an older version, or at its version with another schema), and hands out
   inert handles (`self.queries`, `self.liveQuery` and `self.count` among them: a recorded `exposes` makes or changes
-  no column-set binding; a column set is checked when a read opens, not by the closure rule). **An admitted type**
+  no column-set binding; a column set is checked when a read opens, not by the closure rule). A reference's handle
+  knows its followed and ordered members (the list rule's and a list's); any other member of it, a named query
+  among them, is an inert handle a reader takes, as on a reference without such members (a reader given the
+  reference itself, or a table, is refused as an attempt refuses it). **An admitted type**
   (slice 14 §2.5): its new `admit` runs against a recording `self` of what an admission declares with; its new
   factory is rehearsed with the object's current admitted value only when that value was decided under an
   `admission` schema of the new one's fingerprint. Otherwise (another fingerprint; an object denied, parked or

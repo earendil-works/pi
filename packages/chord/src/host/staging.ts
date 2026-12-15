@@ -516,11 +516,12 @@ class RecordingSelf {
 		const { followed, members: declared } = currentVersion(Type);
 		if (followed.size === 0 && declared.ordered.size === 0) return INERT;
 		// Its followed members are followed members to the list rule (decision 138), its ordered members what a list
-		// takes; anything else of it is inert.
+		// takes; any other member is `INERT`, as on a reference without those (a named query of it is what a reader
+		// takes: ERNDL-1854).
 		const members = new Map<string, never>();
 		for (const member of followed) members.set(member, this.#recorded(followedMemberNode(member, Type.name)));
 		for (const member of declared.ordered.keys()) members.set(member, INERT_ORDERED);
-		return inert((handle) => handle, members);
+		return inert(() => INERT, members);
 	}
 
 	registry(R: Registry<unknown, unknown>): RegistryValueSource {
