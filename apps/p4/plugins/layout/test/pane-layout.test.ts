@@ -485,7 +485,6 @@ describe("a divider's drag and the stored grid", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	// Opus, ERNDL-1744 audit: a drag wrote browser storage at every pointer move.
 	it("shows the sizes live and writes the host's stored grid once, as the drag ends (desktop)", async () => {
 		await paging("anna", async (page, { pi, A, person }) => {
 			const grid = {

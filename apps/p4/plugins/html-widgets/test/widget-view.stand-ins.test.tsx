@@ -127,8 +127,6 @@ describe("the widget view's frame", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	// Astra, review round: a moved pane reloads an iframe, which loaded its one-time address again (401): the frame
-	// asks a new one for its second load.
 	it("asks a new address when the frame loads a second time (its pane moved, the widget reloaded itself)", async () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		let asked = 0;
@@ -149,8 +147,6 @@ describe("the widget view's frame", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	// Opus and Astra, review round: a call of the frame's link restarted the bridge's listener, dropping the errors it
-	// had queued; a version changed before the batch went dropped them too.
 	it("reports what a frame hit when the version shown changes before its batch went", async () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		const reports: { version: number; texts: string[] }[] = [];
