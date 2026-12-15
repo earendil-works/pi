@@ -1491,7 +1491,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if ((mode & 0o020) !== 0 && gid !== group) {",
 		replace: "if ((mode & 0o020) !== 0) {",
 		tests: ["test/files.test.ts"],
-		fails: "take a config and plugin root the user's private group may write to",
+		fails: "check what is in it, then chmod g-w it",
 	},
 	{
 		rule: "a config directory another group may write to is refused",
@@ -1499,7 +1499,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if ((mode & 0o020) !== 0 && gid !== group) {",
 		replace: "if (false) {",
 		tests: ["test/files.test.ts"],
-		fails: "refuse a config another group of the user's may write to",
+		fails: "a config another group may write is refused",
 	},
 	{
 		rule: "a picked port that is no port number is refused",
@@ -1507,7 +1507,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (!(typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535)) {\n\t\tthrow new Error(`p4: ',
 		replace: "if (false) {\n\t\tthrow new Error(`p4: ",
 		tests: ["test/files.test.ts"],
-		fails: "refuses a picked port that is no port number",
+		fails: "a picked port of 0 is refused",
 	},
 	{
 		rule: "a Pi's plugin roots: its own config folder's first, then the family folder's",

@@ -300,7 +300,11 @@ describe("a Pi's directories", () => {
 			await mkdir(dirs.config, { recursive: true });
 			await chown(dirs.config, process.getuid!(), SHARED_GROUP!);
 			await chmod(dirs.config, 0o775);
-			await assert.rejects(openPiDirs(dirs), /group \d+ may write to .*chmod g-w/);
+			await assert.rejects(
+				openPiDirs(dirs),
+				/group \d+ may write to .*chmod g-w/,
+				"a config another group may write is refused",
+			);
 		},
 	);
 
@@ -377,7 +381,11 @@ describe("a Pi", () => {
 		await mkdir(dataDir);
 		for (const port of ["0", "65536", "1.5", '"80"', "null"]) {
 			await writeFile(join(dataDir, "port.json"), `{ "port": ${port} }`);
-			await assert.rejects(pickedPort(dataDir), /"port" must be a port number/, port);
+			await assert.rejects(
+				pickedPort(dataDir),
+				/"port" must be a port number/,
+				`a picked port of ${port} is refused`,
+			);
 		}
 		await rm(join(dataDir, "port.json"));
 		assert.equal(await pickedPort(dataDir), undefined);

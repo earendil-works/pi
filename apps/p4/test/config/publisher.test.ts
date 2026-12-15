@@ -132,7 +132,7 @@ describe("a config file's publisher", () => {
 		t.mock.timers.tick(SETTLE_MS);
 		await settled();
 		const kept = p.publisher.state!;
-		assert.equal(kept.layers.pi.kind, "read");
+		assert.equal(kept.layers.pi.kind, "read", "the last good value is kept");
 		assert.deepEqual(
 			kept.layers.pi.kind === "read" && kept.layers.pi.sources[0],
 			{ source: { kind: "file", path: PI }, value: { a: 1 }, kept: true },
