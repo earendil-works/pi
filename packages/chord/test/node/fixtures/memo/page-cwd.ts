@@ -1,7 +1,7 @@
 // A child of build-memo.test.ts (Astra, worker bases round 3): two web surfaces on the relative entry `./page.ts`, one
 // without a memo and one with, asked to build in a directory `first`, the process moving to `second` (another
 // `page.ts`) in the same turn. The memo builds a relative entry every time, and starts that build in the turn it was
-// asked, so both read `first`'s page, as two surfaces without a memo do. Exits 1 when they differ.
+// asked, so both read `first`'s page, as two surfaces without a memo do. Prints the page it expects and what each read.
 
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,8 +26,7 @@ try {
 	process.chdir(second);
 	const [plain, memoized] = await Promise.all(builds);
 	const read = (built: typeof plain) => (built.kind === "built" ? [...built.inputs.keys()] : built.kind);
-	console.log(JSON.stringify({ without: read(plain), withMemo: read(memoized) }));
-	process.exitCode = JSON.stringify(read(plain)) === JSON.stringify(read(memoized)) ? 0 : 1;
+	console.log(JSON.stringify({ expected: join(first, "page.ts"), without: read(plain), withMemo: read(memoized) }));
 } finally {
 	process.chdir(root);
 	without.close();

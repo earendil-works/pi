@@ -419,9 +419,9 @@ describe("worker bases", () => {
 		const { stdout } = await execFileAsync(process.execPath, ["--conditions=source", "--no-warnings", child], {
 			cwd: root,
 		});
-		const read = JSON.parse(stdout) as { without: string[]; withMemo: string[] };
-		expect(read.withMemo).toEqual(read.without);
-		expect(read.without).toEqual([expect.stringMatching(/first-[^/]+\/page\.ts$/)]);
+		const read = JSON.parse(stdout) as { expected: string; without: string[]; withMemo: string[] };
+		expect(read.without).toEqual([read.expected]);
+		expect(read.withMemo).toEqual([read.expected]);
 	});
 
 	// Astra, round 3: esbuild drops a `..` after a link lexically while the kernel follows the link, so the memo's real
