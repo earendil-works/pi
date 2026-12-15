@@ -610,6 +610,28 @@ sees.
 **Reload:** what survives is in tables and documents; writables start over. Reload every facet you touch while in
 use (a list open, a worker running), in a test.
 
+**An apply leaves nothing of the old code.** An apply replaces a plugin's facets while the page, the server and the
+workers run on; the old generation is collected only once nothing reaches any of it, and one closure of it kept
+anywhere keeps its whole script (every module-level value of it). Chord and the base drop what they kept of it; your
+code must too:
+- What your code leaves running or kept beyond the call that made it (a listener, timer, observer, pending wait,
+  subscription, a value handed to a page-wide store, a callback kept beyond its render: an effect's cleanup, a memo or
+  callback whose inputs don't change, a ref) is removed by the effect or attempt that made it, or made in a scope that
+  holds only what it uses: its own hook or function. All closures one call makes share one scope (V8 keeps every
+  value any of them uses), so a callback made once in a render keeps every value that render's other closures use.
+- Another plugin's entries (a registry's components, its connectors, cards and parts) are read by id where they are
+  used, inside the component that draws them or the call that runs them, from the registry as it is then; never kept
+  in page state, a first render's closure, a memoized component's props or a native object's fields. An
+  `observe(...)` answers the value at its start beside `detach`: keep `detach`, not the value.
+- Values in page state, page slots and named contexts are data, never code.
+- Heavyweight resources (a socket, a worker, a blob URL) are released explicitly, not left to collection.
+- Global registrations that can't be undone (a `customElements.define`, a prototype patch) are never made in a facet.
+
+The check is a test that swaps the plugin and asserts the old generation collected: a token in the facet script's
+scope held by a `WeakRef` (any closure of that generation kept keeps it), collected after the apply (in a page,
+DevTools' `HeapProfiler.collectGarbage`). Examples: `plugins/coding/test/session-area-swap.test.ts`,
+`plugins/chrome/test/entry-scrollers-swap.test.ts`; the footguns (§9) show the shapes.
+
 **State is read-only.** Values handed to Chord (state, admissions, params, arguments, results) and values read from
 it are shared and immutable by contract (nothing enforces it): never change one, never copy one to protect it; make a
 new one, as Chord compares by identity. Change things through methods; the accepted change comes back as state. A page
@@ -713,6 +735,27 @@ await ctx.get(Workspace, { workspace: "w1" });
 // right: the key function, and a test's ids from `/v1/testing`
 held.line(partyKey({ kind: "person", person: ann.person }));
 await ctx.get(Workspace, { workspace: ids.workspace("w1") });
+```
+
+Old code kept after an apply (§7, "An apply leaves nothing of the old code"):
+
+```tsx
+// A callback made once in a render that also reads another plugin's entries: the first render's entries stay with it
+const entries = useRegistry(SessionParts);
+const open = useMemo(() => (part: string) => latest.current.open(part), []); // keeps render 1's `entries`
+useLayoutEffect(() => void (latest.current = { entries, act }));
+// right: made in a function of its own, which holds only what it is given
+const open = useMemo(() => opener(latest), []);
+
+// Another plugin's component as a prop of a memoized component: kept by the memo and React's previous render
+<PaneContent entry={entry} />; // memo(...) drawing <entry.component />
+// right: its id, read by the component that draws it, from the registry
+<PaneContent part={entry.part} />; // const entry = useSidePart(part); <entry.component />
+
+// A native object keeping what it read at its open
+this.#observation = this.#connectors.observe(observer, context); // { value, detach }: the first connectors stay
+// right
+this.#unfollow = this.#connectors.observe(observer, context).detach;
 ```
 
 On the page, a hook of your own that answers an object literal made in render, or a context's value made so, is a
