@@ -11,10 +11,14 @@ import { type Detail, groupsNotes } from "./detail.ts";
 import { RowCache } from "./row-cache.ts";
 import { CallCache, committedRows, type Row } from "./rows.ts";
 
-/** What one detail level's rows were last built from, the rows, and the caches they are kept in. */
+/**
+ * What one detail level's rows were last built from, the rows, and the caches they are kept in. The cards are held
+ * weakly: a level not shown now would keep the tool cards of its last build (other plugins' code) for the
+ * conversation's life; a collected map is none the registry has now, so it compares unequal.
+ */
 type Built = {
 	readonly items: readonly TranscriptItem[];
-	readonly cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined;
+	readonly cards: WeakRef<ReadonlyMap<string, TableItem<ToolCardEntry>>> | undefined;
 	readonly session: SessionId;
 	readonly revealEntry: EntryId | undefined;
 	readonly rows: readonly Row[];
@@ -54,7 +58,7 @@ export function sharedRows(
 	if (
 		last !== undefined &&
 		last.items === items &&
-		last.cards === cards &&
+		sameCards(last.cards, cards) &&
 		last.session === session &&
 		last.revealEntry === target
 	)
@@ -69,6 +73,18 @@ export function sharedRows(
 		detail,
 		target,
 	);
-	variants[variant] = { items, cards, session, revealEntry: target, rows, caches };
+	variants[variant] = {
+		items,
+		cards: cards === undefined ? undefined : new WeakRef(cards),
+		session,
+		revealEntry: target,
+		rows,
+		caches,
+	};
 	return rows;
+}
+
+/** Whether `kept` (a build's cards, held weakly) is `cards`: none both, or the same map, not collected since. */
+function sameCards(kept: Built["cards"], cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined): boolean {
+	return cards === undefined ? kept === undefined : kept?.deref() === cards;
 }
