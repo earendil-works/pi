@@ -1,7 +1,8 @@
 // The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the sidebar's collapse control (a desktop's),
-// the things switch and ⚙. ⚙ opens Pi's Settings face with no read: Pi is on every path the app shows. The collapsed
-// sidebar has no things switch: the list it would fill is hidden; its ⚙ moves above the control, so the control stays
-// where it was, at the foot's bottom start.
+// the things switch and ⚙ (named Settings). ⚙ opens Pi's Settings face with no read: Pi is on every path the app shows;
+// its You group leads on to the person's own modal route, so the one gear reaches both. The collapsed sidebar has no
+// things switch: the list it would fill is hidden; its ⚙ moves above the control, so the control stays where it was,
+// at the foot's bottom start.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
@@ -34,7 +35,7 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 		info?.present === true ? (
 			<FootToggle
 				compact={compact}
-				label={t("globalSettings")}
+				label={t("settings")}
 				mark={{ "data-coding-pi-settings": closeGlobal === undefined ? "off" : "on" }}
 				onToggle={() => {
 					if (closeGlobal === undefined)

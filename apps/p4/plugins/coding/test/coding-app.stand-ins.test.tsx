@@ -231,9 +231,7 @@ describe("the coding app's main area on stand-ins", () => {
 			context,
 		);
 		await present(`[data-coding-rail="${P3}"]`);
-		await page.user.click(
-			await present('[data-coding-pi-settings][aria-label="Global settings"][aria-pressed="false"]'),
-		);
+		await page.user.click(await present('[data-coding-pi-settings][aria-label="Settings"][aria-pressed="false"]'));
 		await present(`[data-coding-hosted-settings] [data-things-workspace-settings="${PI}"]`);
 		await page.user.click(await present('[data-coding-pi-settings][aria-pressed="true"]'));
 		await waitFor(() => assert.equal(page!.history.url, session));

@@ -6,10 +6,10 @@
 // their initial) and the reader's
 // own row named "(you)"; then by role, owners first, then by name (`hereFirst`, `shareOrder`). Each row has its kind's
 // icon, its name, its role and where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's
-// sheet: its name (a link to its page where that admits the reader), its role (the role menu for a Share holder, an
-// owner's locked), where it is set, and why, and for an owner reading another person's row Make owner or Remove as
-// owner (`OwnerAct`). Past `FILTER_FROM` parties a filter by name above the list; the list scrolls in a box of its own.
-// Open invite links (`LinkRows`) sit with the other sharing controls.
+// sheet: its name (a link to its page where that admits the reader; on the reader's own row their account instead),
+// its role (the role menu for a Share holder, an owner's locked), where it is set, and why, and for an owner reading
+// another person's row Make owner or Remove as owner (`OwnerAct`). Past `FILTER_FROM` parties a filter by name above
+// the list; the list scrolls in a box of its own. Open invite links (`LinkRows`) sit with the other sharing controls.
 
 import { Button, Heading, Stack } from "@earendil-works/elanor-react";
 import {
@@ -48,7 +48,8 @@ import {
 	usePeople,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useAllPeople } from "@earendil-works/p4/v1/web/kit";
+import { MeModalRoute, meRoute } from "@earendil-works/p4/v1/web/chrome";
+import { useAllPeople, useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, createElement, memo, useEffect, useMemo, useRef, useState } from "react";
 import { AddPeople, AddPeopleDialog } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
@@ -326,11 +327,11 @@ function RoleLine({
 
 /**
  * A party's sheet (the one rule for every row, groups mock 12-13): the head (its icon, its name, its role and where it
- * is set), Open its page (a person's or a group's, where it admits the reader), Role (a pick of the rungs, Use inherited
- * where one comes from above; the plugin roles as check rows), why it has the role, for an owner reading another
- * person's row Make owner or Remove as owner (`OwnerAct`), then its removal for a Share holder: "Remove from here" for
- * a role set here, "Not here" for one from above (they stop coming in here and keep it above); an owner's row has none
- * (owners reach every place).
+ * is set), Open its page (a person's or a group's, where it admits the reader; Your account on the reader's own row),
+ * Role (a pick of the rungs, Use inherited where one comes from above; the plugin roles as check rows), why it has the
+ * role, for an owner reading another person's row Make owner or Remove as owner (`OwnerAct`), then its removal for a
+ * Share holder: "Remove from here" for a role set here, "Not here" for one from above (they stop coming in here and keep
+ * it above); an owner's row has none (owners reach every place).
  */
 function PartySheet({
 	row,
@@ -364,7 +365,16 @@ function PartySheet({
 	const placeName = origins.get(workspace) ?? "";
 	const name = label(row.party, row.name);
 	const offered = row.party.kind === "agent" ? roles.agents : roles.people;
+	const me = useMe();
+	const own = me?.kind === "person" && row.party.kind === "person" && row.party.person === me.person;
+	const modalHref = useModalRouteHref();
 	const target = row.opens ? targetOf(row.party, workspace) : undefined;
+	// The reader's own row leads to their account, the one place they edit themself, not to their person page.
+	const opens = own
+		? { label: t("yourAccount"), href: modalHref(MeModalRoute, meRoute.format(PROFILE)) }
+		: target === undefined
+			? undefined
+			: { label: t("openPage", name), href: links.href(target) };
 	const editable = share !== undefined && !row.owner;
 	// Use inherited is offered only with the party's own row here (what `unsetRole` removes): its rung from above, the
 	// World's (held while the sheet shows and offers it).
@@ -382,12 +392,9 @@ function PartySheet({
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;
 	const removal = !editable ? undefined : row.from === null ? "remove" : "notHere";
-	const me = useMe();
 	// An owner reading another person's row (on their own nothing is offered, so nothing is held).
 	const owning =
-		me?.kind === "person" && me.owner && row.party.kind === "person" && row.party.person !== me.person
-			? row.party.person
-			: undefined;
+		me?.kind === "person" && me.owner && row.party.kind === "person" && !own ? row.party.person : undefined;
 	return (
 		<RowSheet
 			data={{ "data-things-party-sheet": row.partyKey }}
@@ -408,11 +415,11 @@ function PartySheet({
 			{() => (
 				<>
 					<RowList>
-						{target === undefined ? null : (
+						{opens === undefined ? null : (
 							<ValueRow
 								data={{ "data-things-party-open": row.partyKey }}
-								label={t("openPage", name)}
-								href={links.href(target)}
+								label={opens.label}
+								href={opens.href}
 							/>
 						)}
 						{editable ? (
@@ -500,6 +507,9 @@ function PersonOwnerAct({ person }: { readonly person: PersonId }) {
 		</RowList>
 	);
 }
+
+/** The profile section of the person's own modal route: where the reader's own row leads. */
+const PROFILE = { kind: "profile" } as const;
 
 /** Use inherited's value among the role's picks (no rung is named so). */
 const INHERIT = "inherit";

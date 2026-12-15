@@ -68,6 +68,7 @@ import {
 	workspaceFaceOf,
 } from "@earendil-works/p4/v1/web/kit";
 import { memo, type ReactNode, useMemo, useState } from "react";
+import { AccountRows } from "./account-rows.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { OpensWithRow, useOpensWithChoices } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
@@ -149,6 +150,12 @@ function Face({
 		<div className={styles.face} data-things-workspace-settings={workspace}>
 			<SettingsUp to={parent} />
 			{titled === "host" ? null : <Head parent={parentName} workspace={workspace} />}
+			{pi && me?.kind === "person" ? (
+				<>
+					<RowHeading>{t("you")}</RowHeading>
+					<AccountRows />
+				</>
+			) : null}
 			{shown === undefined ? null : (
 				<>
 					<RowHeading>{t("things")}</RowHeading>

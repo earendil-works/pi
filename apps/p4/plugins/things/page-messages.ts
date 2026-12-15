@@ -326,8 +326,12 @@ export const page = thingsPlugin.messages(
 			// The group page's Delete question.
 			deleteGroupText: (name: string, members: number) =>
 				`${members === 0 ? `Nobody is in ${name}.` : members === 1 ? `Its member leaves ${name} and stays in this Pi.` : `Its ${members} members leave ${name} and stay in this Pi.`} The roles and open invite links of ${name} go. This can't be undone.`,
+			// The reader's account rows (`account-rows.tsx`): Pi's Settings face's You group, their own page, their own
+			// party sheet's way there.
 			account: "Account",
-			yourSignIns: "Your sign-ins",
+			profile: "Profile",
+			preferences: "Preferences",
+			yourAccount: "Your account",
 			managedByNamed: (name: string) => `Managed by ${name}`,
 			managedElsewhere: "Managed by a workspace elsewhere",
 			managedByOwners: "Managed by the owners",

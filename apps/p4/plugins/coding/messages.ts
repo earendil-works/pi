@@ -43,7 +43,6 @@ export const messages = codingPlugin.messages({
 		expandRail: "Expand sidebar",
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
-		globalSettings: "Global settings",
 		// The rail's top row.
 		new: "New",
 		searchMessages: "Search messages",

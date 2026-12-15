@@ -41,7 +41,6 @@ export const catalog = {
 		expandRail: "Seitenleiste ausklappen",
 		resizeRail: "Größe der Seitenleiste ändern",
 		settings: "Einstellungen",
-		globalSettings: "Globale Einstellungen",
 		new: "Neu",
 		searchMessages: "Nachrichten suchen",
 		clearSearch: "Suche leeren",
