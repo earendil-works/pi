@@ -3059,9 +3059,57 @@ import { TallyNote } from "./contract.ts";
 - One renderer per entry kind: the first in plugin order wins, a second is reported. A kind with none renders its model
   message as a person's message if it carries one, else nothing.
 - The renderer gets `session` and `conversation` beside the entry: it renders inside that conversation's transcript.
+- To name a thing or a file in it, draw the chip a message draws: `<MessageMention type={thingMentionType(TallyKind).name}
+  subject={{ workspace: session, thing }} label={name} />` (`/v1/web/transcript`; `thingMentionType` from
+  `/v1/mentions`), never a link of your own.
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another plugin's entry kind". See: target
 [§18](target-api.md#18-reusing-built-ins).
+
+### I want to put an input in front of a session's agent from server code
+
+A webhook (CI finished), a reminder, a page's send: server code places an input in the session's main conversation
+through the harness's `SessionInputs`, as the server. It starts a run like a person's message (or waits behind the
+running one: `whenBusy`), and the model reads the author's sender block before the text. Give it your own entry kind and
+the transcript draws it as the author's message with your renderer's body:
+
+```ts
+// acme-ci/server.ts
+import { type Ctx, type P4Principal, type SessionId } from "@earendil-works/p4/v1";
+import { SessionInputs } from "@earendil-works/p4/v1/harness";
+import { type ServerRuntime } from "@earendil-works/p4/v1/server";
+import { CiRun } from "./contract.ts"; // ciPlugin.entry<{ status: string; url: string }>("run")
+
+/** Tells session `session`'s agent that a CI run ended. */
+export async function told(
+  runtime: { readonly value: ServerRuntime },
+  session: SessionId,
+  run: { readonly status: string; readonly url: string; readonly deliveryId: string },
+  ctx: Ctx<P4Principal>,
+): Promise<void> {
+  await runtime.value.host.root(async (root) =>
+    (await root.get(SessionInputs, { session })).submit({
+      text: `CI ${run.status}: ${run.url}`,
+      author: { kind: "plugin", plugin: "acme.ci", name: "CI" },   // a person only from their own signed-in call
+      entry: { kind: CiRun.kind, data: { status: run.status, url: run.url } },
+      requestId: run.deliveryId,                                    // a retried webhook is placed once
+      whenBusy: "steer",
+    }, root), ctx);
+}
+```
+```tsx
+// acme-ci/web.tsx: the body under the sender line ("CI")
+entryRenderer(self, CiRun, ({ entry }) => <a href={entry.data.url}>{`Run ${entry.data.status}`}</a>);
+```
+
+- Only the server is admitted (`runtime` is `self.registry(ServerRuntime)` in the facet's object): who sent it is your
+  code's decision, so take a person only from their own signed-in call (`ctx.principal`), never from a request's body.
+- `entry` takes no mentions and none of the kinds the transcript draws itself; without it the input is the harness's
+  own `pi.harness.input`, drawn as a message.
+
+Test: `apps/p4/plugins/harness/test/inputs.test.ts`; the drawn message,
+`apps/p4/plugins/transcript/test/transcript-view.stand-ins.test.tsx`, "draws a drawn input". See: target
+[§6](target-api.md#who-sent-an-input), "Inputs from server code".
 
 ### I want my kind to be mentionable
 

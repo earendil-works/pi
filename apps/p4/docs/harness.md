@@ -227,7 +227,7 @@ is `chord`'s, never `hold`'s.
 
 The open harness (`SessionHarness`) gives the same objects (`objects`, `undefined` while no live pair is applied) and
 `ready(ctx)`, for work done as the agents outside a part. Its `submit(conversation, { text, requestId, author,
-whenBusy?, mentions? }, ctx)` (`whenBusy` Durable's: `steer`, or `followUp` when left out) takes the send's one
+whenBusy?, mentions?, entry? }, ctx)` (`whenBusy` Durable's: `steer`, or `followUp` when left out) takes the send's one
 deadline (`READY_MS` from its start), waits for one `ready`, then calls `mentions(deadline, ctx)`: the mentions plugin expands a send's mentions there, as the agents, by that deadline
 (target §6, "Mentions"), each in a call scope of the session's worker of its own; a thing's mention opens the thing
 for the call with `getThing`, as a tool does (nothing is held for a mentionable kind). It answers the text to place
@@ -235,6 +235,28 @@ for the call with `getThing`, as a tool does (nothing is held for a mentionable 
 their places in it; the harness places that text (`inputDraft`). Each image of the expansions is fitted to the conversation's model before the input is
 stored (Durable's `fitImages` with the model's `imageLimits`, as a tool result's); one that can't be fitted is left out
 with a note after it.
+
+### Inputs from server code
+
+A plugin's server code puts an input in front of a session's agent (a page's send, a webhook's news) through the
+harness's `SessionInputs { session }` (`/v1/harness`), served on the session's worker for the server alone: its
+`submit({ conversation?, text, author, entry?, requestId, whenBusy? })` is `SessionHarness.submit` (`inputs.ts`). The
+author is the caller's decision: `{ kind: "plugin", plugin, name }` for the plugin's own news, a person only where
+the plugin took them from their own signed-in call. `entry` places the input as the plugin's own entry kind, drawn by
+its `entryRenderer` as that author's message (target §6, "Who sent an input"; recipes.md "I want to put an input in
+front of a session's agent from server code"). Reach it as the server through `ServerRuntime`'s host:
+
+```ts
+// html-pages/sends.ts: a page's send, by the person whose signed-in frame sent it
+await host.root(async (root) =>
+	(await root.get(SessionInputs, { session })).submit({
+		text: `<page-send page="${page}" name="${name}" version="${version}">${json}</page-send>`,
+		author: { kind: "person", person: principal.person, name: principal.name },
+		entry: { kind: PageSend.kind, data: { page, name, version, json } },
+		requestId,
+		whenBusy: "followUp",
+	}, root), ctx);
+```
 
 ### Tools
 

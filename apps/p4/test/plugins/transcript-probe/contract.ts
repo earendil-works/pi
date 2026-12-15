@@ -105,6 +105,11 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 */
 		foreign: method(obj({ text: str(), queued: bool() })),
 		/**
+		 * A drawn input by `from` (the harness's `inputDraft` with the probe note's kind, its data `{ from: note, text }`),
+		 * saying `text`: appended, or `queued` as a follow-up.
+		 */
+		drawn: method(obj({ from: InputAuthor, note: str(), text: str(), queued: bool() })),
+		/**
 		 * Starts a compaction (its status in `pi.live.compactions`), or ends it: its entry appended and its status gone
 		 * in one commit, as a compaction its generation owns ends.
 		 */

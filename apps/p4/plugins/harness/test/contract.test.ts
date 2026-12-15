@@ -13,6 +13,7 @@ import { type ConversationId, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1
 import {
 	ConversationKey,
 	conversationKey,
+	drawnData,
 	type ExpandedMention,
 	INPUT_ENTRY,
 	InputAuthor,
@@ -65,6 +66,9 @@ describe("an input's author", () => {
 		const message = { kind: "conversation", conversation: "1", name: "main" };
 		assert.equal(checkValue(InputAuthor, message), undefined, "the main agent's message to a subagent");
 		assert.notEqual(checkValue(InputAuthor, { ...message, intent: "question" }), undefined, "no intent: a message");
+		const news = { kind: "plugin", plugin: "acme.ci", name: "CI" };
+		assert.equal(checkValue(InputAuthor, news), undefined, "a plugin's code speaking for no person");
+		assert.notEqual(checkValue(InputAuthor, { kind: "plugin", name: "CI" }), undefined, "a plugin names itself");
 	});
 });
 
@@ -161,6 +165,10 @@ describe("the sender block", () => {
 			senderText({ name: "reviewer", conversation: ids.conversation("7"), kind: "conversation" } as InputAuthor),
 			'<sender kind="conversation" conversation="7" name="reviewer"/>',
 		);
+		assert.equal(
+			senderText({ name: "CI", plugin: ids.plugin("acme.ci"), kind: "plugin" } as InputAuthor),
+			'<sender kind="plugin" plugin="acme.ci" name="CI"/>',
+		);
 	});
 
 	it('escapes & " < > in every value: a name cannot close the block or open another', () => {
@@ -181,6 +189,24 @@ describe("reading an input", () => {
 		assert.equal(inputAuthor({ kind: "pi.user" }), undefined);
 		assert.equal(inputAuthor({ kind: "chat.mention", data: { author } }), undefined);
 		assert.equal(inputAuthor(undefined), undefined);
+	});
+
+	it("takes a drawn input apart: the author the harness keeps, the plugin's data; another plugin's entry is none", () => {
+		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
+		const { content, entry } = inputDraft(author, "<page-send>{}</page-send>", [], {
+			kind: "pi.html-pages.send",
+			data: { page: "pg", json: "{}" },
+		});
+		assert.deepEqual(entry, {
+			kind: "pi.html-pages.send",
+			data: { author, drawn: { page: "pg", json: "{}" } },
+		});
+		assert.deepEqual([inputAuthor(entry), drawnData(entry)], [author, { page: "pg", json: "{}" }]);
+		assert.deepEqual(saidParts(content, entry), [{ type: "text", text: "<page-send>{}</page-send>" }]);
+		// A plugin's own entry that only looks like one (another field beside them) is no drawn input.
+		const lookalike = { kind: "chat.mention", data: { author, drawn: {}, more: 1 } };
+		assert.deepEqual([inputAuthor(lookalike), drawnData(lookalike)], [undefined, undefined]);
+		assert.equal(drawnData(inputDraft(author, "hi", []).entry), undefined, "the harness's own input draws nothing");
 	});
 
 	it("drops the sender block by position: words a person typed that look like one stay theirs", () => {

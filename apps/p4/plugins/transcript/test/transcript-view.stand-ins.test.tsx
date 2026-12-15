@@ -234,6 +234,37 @@ describe("the transcript on page stand-ins", () => {
 		assert.deepEqual(w!.page.errors, []);
 	});
 
+	it("draws a drawn input as its author's message, its body by its kind's renderer, committed and queued", async () => {
+		await world();
+		// A plugin's news: a person's would be the reader's here, where the page knows no reader.
+		const ci = { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" } as const;
+		await probe().drawn({ from: ci, note: "page", text: "picked a", queued: false }, context);
+		await probe().busy({ on: true }, context);
+		await probe().drawn({ from: ci, note: "page", text: "picked b", queued: true }, context);
+		w!.show();
+		await waitFor(() =>
+			assert.equal(document.querySelectorAll("[data-transcript-drawn] [data-probe-note]").length, 2),
+		);
+		assert.deepEqual(
+			[...document.querySelectorAll("[data-transcript-drawn] [data-probe-note]")].map((note) => note.textContent),
+			["page: picked a", "page: picked b"],
+			"the renderer gets the plugin's data, the author apart",
+		);
+		assert.deepEqual(
+			userRows().map(({ align, sender }) => ({ align, sender })),
+			[
+				{ align: "start", sender: "CI" },
+				{ align: "start", sender: "CI" },
+			],
+			"each by its author, from the harness's record",
+		);
+		assert.ok(
+			[...document.querySelectorAll("[data-transcript-user]")].at(-1)?.textContent?.includes("Queued"),
+			"the queued one with its note",
+		);
+		assert.deepEqual(w!.page.errors, []);
+	});
+
 	// Ramiz's c6fedb0e8 (p3), ERNDL-1485: a run of queued messages is one sender's, queued the same way.
 	it("puts one Queued note on each run of one sender queued the same way", async () => {
 		await world();

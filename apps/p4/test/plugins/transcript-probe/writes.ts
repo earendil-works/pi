@@ -153,6 +153,23 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 			);
 			return null;
 		},
+		drawn: async ({ from, note, text, queued }, ctx) => {
+			const draft = inputDraft(from, text, [], { kind: ProbeNote.kind, data: { from: note, text } });
+			const harness = await durable(ctx);
+			if (queued) {
+				await (await harness.root(ctx)).submit({ ...draft, whenBusy: "followUp" }, ctx);
+				return null;
+			}
+			await harness.commit(
+				(tx) =>
+					tx.appendEntry(MAIN, {
+						...draft.entry,
+						model: [{ role: "user", content: draft.content, timestamp: now() }],
+					}),
+				ctx,
+			);
+			return null;
+		},
 		queue: async ({ text, from }, ctx) => {
 			const root = await (await durable(ctx)).root(ctx);
 			await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx);

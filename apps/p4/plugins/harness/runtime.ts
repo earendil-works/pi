@@ -45,7 +45,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { AgentParts, type Owners, type Plugins, type Tables } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
-import { type ConversationKey, conversationId, type ExpandedMention, inputDraft } from "./contract.ts";
+import { type ConversationKey, conversationId, type ExpandedMention, INPUT_ENTRY, inputDraft } from "./contract.ts";
 import {
 	type Deadline,
 	HarnessPlugins,
@@ -335,7 +335,12 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		locations,
 		env: (location, context) => opened.value.parts.env(location, context),
 		ready,
-		submit: async (conversation, { text, requestId, author, whenBusy, mentions }, context) => {
+		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry }, context) => {
+			// A drawn input records no mentions: their expansions would reach the model with nothing to draw them.
+			if (entry !== undefined && mentions !== undefined)
+				throw invalid("args", "harness: an input placed as its own entry takes no mentions");
+			if (entry !== undefined && RESERVED_KINDS.has(entry.kind))
+				throw invalid("args", `harness: ${entry.kind} is an entry kind the transcript draws itself`);
 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
 			const deadline = epochPlus(epochNow(), READY_MS);
 			await ready(context);
@@ -350,12 +355,23 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			return (await target.submit({ ...inputDraft(author, expanded.text, placed), requestId, whenBusy }, context))
-				.id;
+			const draft = inputDraft(author, expanded.text, placed, entry);
+			return (await target.submit({ ...draft, requestId, whenBusy }, context)).id;
 		},
 	};
 	self.contribute(SessionHarness, harness);
 }
+
+/** Entry kinds no drawn input takes: Durable's own and the harness's input, which the transcript draws itself. */
+const RESERVED_KINDS: ReadonlySet<string> = new Set([
+	INPUT_ENTRY,
+	"pi.user",
+	"pi.assistant",
+	"pi.tool-result",
+	"pi.compaction",
+	"pi.reset",
+	"pi.system",
+]);
 
 /**
  * `mentions` with each image of their expansions fitted to `target`'s model (Durable's `fitImages`, as a tool's result

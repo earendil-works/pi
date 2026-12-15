@@ -182,7 +182,8 @@ for earlier entries at every scroll frame), and so does a watch of the view that
 `EntryRecord`); it holds a window of the newest 50 to 100 entries. Rows are built from the entries only when they
 change, never per token; the streaming answer and queued
 inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
-card with `toolCard(self, name, card)`.
+card with `toolCard(self, name, card)`; a drawn input of its kind (placed by the harness with its author) is a message
+by that author, the renderer drawing its body (`rows/entry-row.tsx`, `DrawnBody`; queued in `rows/live-rows.tsx`).
 
 **The rows** (`rows.ts`): an answer's text is an `answer` row (Elanor's Markdown, `answer-markdown.tsx`, its foot once
 final; the files, people and things it names drawn as their chips, target-api §18 "An answer's mentions"); a run of the
@@ -350,7 +351,9 @@ await feed!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ct
 
 A request id is its sender's own, a new `uuidv7()` (`/v1`) per input: a retry with the same id sends once. The server and the session's own worker may
 hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
-author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
+author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own, and
+server code's (a page's send, a webhook) through the harness's `SessionInputs` (harness.md, "Inputs from server
+code").
 
 **Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `pi.harness.input`
 (`INPUT_ENTRY`) with `{ author, mentions? }` (`InputAuthor`: a person, another session's agent, a subagent), and the

@@ -329,3 +329,8 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
+
+/* A drawn input's body (a page's send): the renderer's own content inside the bubble, as wide as the bubble lets it. */
+.drawnBody {
+	min-inline-size: 0;
+}
