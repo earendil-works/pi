@@ -266,10 +266,10 @@ describe("a view kept mounted on a phone, on stand-ins", () => {
 		await page.user.click(await present(`[data-coding-chip='${CHAT}'] button[role='tab']`));
 		await waitFor(() => assert.equal(chatHidden(), false, "Chat shows"));
 		await waitFor(() => assert.ok(field.closest(`[data-coding-strip-kept='${PLAN}']`) !== null, "Plan kept, hidden"));
-		assert.equal(document.querySelector("[data-kept-card]"), field, "the same mount");
+		assert.ok(document.querySelector("[data-kept-card]") === field, "the same mount");
 		await page.user.click(await present(`[data-coding-chip='${PLAN}'] button[role='tab']`));
 		await waitFor(() => assert.ok(field.closest(`[data-coding-strip-body='${PLAN}']`) !== null, "Plan shows"));
-		assert.equal(document.querySelector("[data-kept-card]"), field, "the same mount, shown");
+		assert.ok(document.querySelector("[data-kept-card]") === field, "the same mount, shown");
 		assert.equal(field.value, "kept", "its state kept");
 		assert.equal(chatHidden(), true, "the transcript hidden");
 		assert.deepEqual(page.errors, []);

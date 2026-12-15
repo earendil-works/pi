@@ -110,7 +110,7 @@ describe("a pane kept mounted", () => {
 			await page.user.click(document.querySelector(tab("p"))!);
 			const other = await field("p");
 			assert.ok(drawn(other), "p shows");
-			assert.equal(document.querySelector("[data-text='k']"), kept, "k's content is the same mount");
+			assert.ok(document.querySelector("[data-text='k']") === kept, "k's content is the same mount");
 			assert.ok(!drawn(kept), "k is hidden");
 			assert.equal(kept.value, "kept", "k's state survives");
 			if (viewport === PHONE)
@@ -121,8 +121,8 @@ describe("a pane kept mounted", () => {
 				);
 			await page.user.type(other, "gone");
 			await page.user.click(document.querySelector(tab("k"))!);
-			await waitFor(() => assert.equal(document.querySelector("[data-text='p']"), null, "p is unmounted"));
-			assert.equal(document.querySelector("[data-text='k']"), kept, "k shows the same mount again");
+			await waitFor(() => assert.ok(document.querySelector("[data-text='p']") === null, "p is unmounted"));
+			assert.ok(document.querySelector("[data-text='k']") === kept, "k shows the same mount again");
 			assert.ok(drawn(kept), "k shows");
 			assert.equal(kept.value, "kept");
 			assert.equal(removal.removed(), false, "k never left the document");
@@ -140,8 +140,8 @@ describe("a pane kept mounted", () => {
 			await field("p");
 			assert.ok(document.querySelector("[data-pane-kept='k']") !== null, "k is kept, hidden");
 			await page.user.click(document.querySelector("[data-pane-close='k']")!);
-			await waitFor(() => assert.equal(document.querySelector("[data-text='k']"), null, "k is unmounted"));
-			assert.equal(document.querySelector("[data-pane-kept]"), null, "its element is gone");
+			await waitFor(() => assert.ok(document.querySelector("[data-text='k']") === null, "k is unmounted"));
+			assert.ok(document.querySelector("[data-pane-kept]") === null, "its element is gone");
 			assert.ok(drawn(await field("p")), "p still shows");
 			assert.deepEqual(page.errors, []);
 		});
