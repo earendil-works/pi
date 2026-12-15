@@ -645,15 +645,15 @@ describe("page slots while the person is unknown", () => {
 		slots.handle(plain, "p");
 		slots.handle(last, "p").set("draft");
 		good.set(true);
-		await waitFor(() =>
-			assert.deepEqual(JSON.parse(storage.getItem(record(anna, last.name, "p")) ?? "null"), {
-				version: 1,
-				lastUse: 2,
-				value: "draft",
-				evict: "last",
-			}),
-		);
+		// Waited for until written, then read once: a wrong eviction fails at once, with its difference.
+		await waitFor(() => assert.ok(storage.getItem(record(anna, last.name, "p")) !== null));
 		other.release();
+		assert.deepEqual(JSON.parse(storage.getItem(record(anna, last.name, "p"))!), {
+			version: 1,
+			lastUse: 2,
+			value: "draft",
+			evict: "last",
+		});
 	});
 });
 
