@@ -398,13 +398,16 @@ class ImportRules {
 					// of honouring the `__esModule` an ESM namespace is wrapped with (§3).
 					if (args.kind === "entry-point") return { path: this.#entry };
 					if (args.pluginData === RESOLVING) return undefined;
-					const resolved = await this.#resolve(args.path, args.importer, args.kind);
+					// A scoped stylesheet is named relative to the plugin (its map's name): its imports resolve from its
+					// file, by its absolute path.
+					const importer = args.namespace === SCOPED_CSS ? resolve(this.#own.dir, args.importer) : args.importer;
+					const resolved = await this.#resolve(args.path, importer, args.kind);
 					if (resolved.kind === "error") return { errors: [{ text: resolved.text }] };
 					if (resolved.kind === "external") return { path: args.path, external: true };
 					if (resolved.kind === "api-file") return this.#publishedFile(args.path, resolved);
 					const found = await builder.resolve(resolved.kind === "path" ? resolved.path : args.path, {
 						kind: args.kind,
-						importer: args.importer,
+						importer,
 						resolveDir: args.resolveDir,
 						pluginData: RESOLVING,
 					});

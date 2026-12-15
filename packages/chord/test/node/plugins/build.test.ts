@@ -247,6 +247,22 @@ describe("building a facet: the import table", () => {
 		expect(css).toContain(`url("/assets/${built.assets[0]!.name}")`);
 	});
 
+	it("resolves a CSS module's @import of a declared dependency from the module's own file", async () => {
+		const root = await tempRoot();
+		const dir = await writePlugin(
+			root,
+			"web",
+			{
+				"web.ts": 'import styles from "./sub/x.module.css";\nexport default { setup: () => styles };',
+				"sub/x.module.css": '@import "theme/reset.css";\n.a { color: red; }',
+			},
+			{ dependencies: { theme: "1.0.0" } },
+		);
+		await writePackage(dir, "theme", { "reset.css": "body { color: pink; }" });
+		const { plugin } = await discovered(root, "web");
+		expect(script(await buildFacet(plugin, "web", BROWSER, context)).css?.text).toContain("pink");
+	});
+
 	it("gives a plain stylesheet's url() an asset", async () => {
 		const root = await tempRoot();
 		await writePlugin(root, "web", {
