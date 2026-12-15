@@ -45,6 +45,7 @@ function ImportCard() {
 	const onTick = useCallback((row: string, ticked: boolean) => setChanged((now) => new Map(now).set(row, ticked)), []);
 	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? true;
 	const picked = (found?.rows ?? []).filter(tickedOf);
+	// Look is offered once the importer is held.
 	const look = async () => {
 		if (importer === undefined) return;
 		setOutcome(undefined);
@@ -91,7 +92,7 @@ function ImportCard() {
 				{action.error === undefined ? null : <Text data-login-import-error="">{action.error}</Text>}
 				<Stack align="start" direction="row" gap="small">
 					{found === undefined || found.rows.length === 0 ? (
-						<Button data-login-import-look="" disabled={action.pending} onClick={look}>
+						<Button data-login-import-look="" disabled={importer === undefined || action.pending} onClick={look}>
 							{action.pending ? t("looking") : t("look")}
 						</Button>
 					) : (
