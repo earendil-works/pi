@@ -3,11 +3,12 @@
 // the plugin's web bundle; the view posts its code into the frame, and the inline bridge (`frame.ts`) runs it, gives it
 // the channel to the view and hands it what the widget asked of `pi.state` meanwhile.
 //
-// A change runs the widget's function on a Delta draft of what the frame shows, posts the ops it recorded and shows them
-// at once. It stays on top of every value the server pushes until the server said which revision holds it and a pushed
-// value is at least that revision; refused, it is dropped and the promise rejects. Each change is replayed on its own
-// over a pushed value: one that no longer applies (another person removed what it changes) is dropped and rejects, the
-// others stay. A widget only draws from `watch` and changes through `change`: the optimism is this module's.
+// A change runs the widget's function on a Delta draft of what the frame shows, posts the ops it recorded, then shows
+// them: posted before any watcher runs, so a watcher that changes the state again posts after it, in order. It stays on
+// top of every value the server pushes until the server said which revision holds it and a pushed value is at least
+// that revision; refused, it is dropped and the promise rejects. Each change is replayed on its own over a pushed value:
+// one that no longer applies (another person removed what it changes) is dropped and rejects, the others stay. A widget
+// only draws from `watch` and changes through `change`: the optimism is this module's.
 
 import { applyImmutable, type Draft, type Op, track } from "@earendil-works/chord/delta";
 
@@ -55,10 +56,15 @@ export function stateBridge(channel: StateChannel): WidgetStateApi {
 	const watchers = new Set<(state: State, info: StateInfo) => void>();
 	const loaded: ((state: State) => void)[] = [];
 	let changes = 0;
+	// Bumped at every showing: a watcher that changed the state meanwhile showed a newer one, which the watchers left
+	// already got, so the older showing stops there.
+	let showings = 0;
 	const unconfirmed = () => batches.filter((batch) => batch.revision === undefined).length;
 	const tell = (state: State) => {
+		const showing = ++showings;
 		const info = { pending: unconfirmed() };
 		for (const watcher of [...watchers]) {
+			if (showing !== showings) return;
 			try {
 				watcher(state, info);
 			} catch (error) {
@@ -144,8 +150,8 @@ export function stateBridge(channel: StateChannel): WidgetStateApi {
 			const settled = new Promise<void>((resolve, reject) => {
 				batches.push({ id, ops, revision: undefined, resolve, reject });
 			});
-			show();
 			channel.post({ kind: "change", id, ops });
+			show();
 			return settled;
 		},
 	};

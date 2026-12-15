@@ -4,7 +4,7 @@
 // another person's value keeps an unconfirmed change on top; a refusal takes it back and rejects; a change asked before
 // the state loaded waits for it; a change that changes nothing posts nothing, and one whose function throws shows
 // nothing; a pushed value that one change no longer applies to drops that change alone (it rejects), the frame going
-// on.
+// on; a watcher that changes the state again posts after the change it saw.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -164,5 +164,26 @@ describe("a change", () => {
 		assert.deepEqual(b.seen.at(-1), { state: { b: 1 }, info: { pending: 1 } });
 		b.push({ kind: "changed", id: lastChange(b)?.id, ok: true, revision: 3 });
 		await next;
+	});
+
+	// Astra, review round 3: the change was posted after its showing, so a watcher's change posted first.
+	it("is posted before its watchers run: a watcher that changes n from 1 to 2 leaves the server at 2", () => {
+		const b = bridged();
+		b.push(state({ n: 0 }, 1));
+		b.api.watch((value) => {
+			if (value.n === 1)
+				void b.api.change((draft) => {
+					draft.n = 2;
+				});
+		});
+		void b.api.change((draft) => {
+			draft.n = 1;
+		});
+		const posted = b.posted.filter(({ kind }) => kind === "change").map(({ ops }) => ops as unknown[][]);
+		assert.deepEqual(posted, [[["s", ["n"], 1]], [["s", ["n"], 2]]], "in the order made");
+		// The server applies them in the order posted.
+		const server: Record<string, unknown> = { n: 0 };
+		for (const [, , n] of posted.flat()) server.n = n;
+		assert.deepEqual([server, b.api.value, b.seen.at(-1)?.state], [{ n: 2 }, { n: 2 }, { n: 2 }]);
 	});
 });
