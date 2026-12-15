@@ -50,4 +50,13 @@ describe("runCommand", () => {
 		cancel(new Error("stop"));
 		expect(await rejection(command)).toMatchObject({ message: "stop" });
 	});
+
+	it("rejects a command that can't start with its spawn error, or with the context's reason when cancelled", async () => {
+		const missing = () => runCommand("no-such-command-chord-test", [], process.cwd(), "the step", context);
+		expect(await rejection(missing())).toMatchObject({ code: "ENOENT" });
+		const { context: cancelled, cancel } = withCancel(context);
+		const running = runCommand("no-such-command-chord-test", [], process.cwd(), "the step", cancelled);
+		cancel(new Error("stop"));
+		expect(await rejection(running)).toMatchObject({ message: "stop" });
+	});
 });

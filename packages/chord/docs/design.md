@@ -4021,8 +4021,8 @@ Order: the server, then every running worker by the same rules, then the clients
   place and installs its dependencies; `fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` is its fetch
   alone, for an app that checks a repository before anything reads it (an inert preview): it writes the repository
   into `dir` (made: an existing one is refused) and nothing else (no discovery, no naming, no dependencies), refusing
-  an npm package whose entries hold more than the bound extracted (summed from the tarball's tar headers, as npm sums
-  `unpackedSize`) before extracting it. Every command of an install (git, npm, tar) runs in a process group of its
+  an npm package whose archive holds more than the bound decompressed (its entries with their tar headers, counted from
+  the gzip stream: the most extracting it can write, whatever the headers claim) before extracting it. Every command of an install (git, npm, tar) runs in a process group of its
   own (`command.ts`; a process tree through `taskkill` on Windows), killed with whatever it started and awaited, its
   killer too, when the context aborts (rejecting with its reason), its output bounded to its last 64 KiB in a failure's
   message.

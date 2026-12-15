@@ -9,8 +9,12 @@
 // runs in a process group of its own, killed with everything it started and awaited when the context aborts
 // (`command.ts`).
 
+import { once } from "node:events";
+import { createReadStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { createGunzip } from "node:zlib";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
 import { runCommand } from "./command.ts";
@@ -22,7 +26,6 @@ import {
 	pluginListing,
 	type RootContext,
 } from "./discover.ts";
-import { unpackedSize } from "./tarball.ts";
 
 /** What installs take: the npm command (`["npm"]` by default, e.g. `["pnpm"]`); git and tar are run as `git`, `tar`. */
 export type InstallOptions = { readonly npmCommand?: readonly string[] };
@@ -36,8 +39,9 @@ export type InstallPluginOptions = InstallOptions & {
 /** What `fetchPlugin` takes besides the source: the npm command, and the most bytes an npm package may unpack to. */
 export type FetchOptions = InstallOptions & {
 	/**
-	 * The most bytes an npm package's entries may hold extracted (its unpacked size, summed from the packed tarball's
-	 * headers as npm sums its `unpackedSize`): a larger one is refused before it is extracted. None: no bound.
+	 * The most bytes an npm package's archive may hold decompressed (its entries with their tar headers: the most
+	 * extracting it can write, a little more than npm's `unpackedSize`): a larger one is refused before it is extracted.
+	 * None: no bound.
 	 */
 	readonly maxUnpackedBytes?: number;
 };
@@ -120,8 +124,8 @@ export async function installPlugin(
  * Fetches `source`'s repository into `dir` (made here: its parent must exist, it must not; a relative one from the
  * working directory) and does nothing else: no discovery, no naming, no dependencies, nothing of the repository read or
  * run. From git a shallow fetch of the ref, checked out; from npm the packed package (`npm pack --ignore-scripts`, in a
- * hidden folder beside `dir`, removed after), refused when its entries hold more than `options.maxUnpackedBytes`
- * extracted, then extracted. Refused: a source option (`-…`), an invalid package name, an existing `dir` (left as it
+ * hidden folder beside `dir`, removed after), refused when its archive holds more than `options.maxUnpackedBytes`
+ * decompressed, then extracted. Refused: a source option (`-…`), an invalid package name, an existing `dir` (left as it
  * is). On a failure or an abort (rejecting with the context's reason) the folder it made is removed, every command's
  * process group killed and awaited first.
  */
@@ -288,8 +292,8 @@ async function clone(url: string, ref: string, dir: string, context: Context): P
 
 /**
  * npm package `name` at `version` packed (`npm pack`, its scripts not run) into a hidden folder beside `dir`, refused
- * when its entries hold more than `options.maxUnpackedBytes` extracted, and extracted into `dir` (empty); the packed
- * folder removed. npm's output is not read: the folder holds the one tarball it packed.
+ * when its archive holds more than `options.maxUnpackedBytes` decompressed, and extracted into `dir` (empty); the
+ * packed folder removed. npm's output is not read: the folder holds the one tarball it packed.
  */
 async function unpack(
 	name: string,
@@ -306,16 +310,51 @@ async function unpack(
 		await runCommand(command, args, packed, what, context);
 		const tarballs = (await readdir(packed)).filter((each) => each.endsWith(".tgz"));
 		const [tarball] = tarballs;
-		if (tarball === undefined || tarballs.length > 1)
+		if (tarball === undefined || tarballs.length > 1) {
 			throw new Error(`${what}: packed ${tarballs.length} tarballs, not one`);
+		}
 		const file = join(packed, tarball);
 		const max = options.maxUnpackedBytes;
-		if (max !== undefined) {
-			const size = await unpackedSize(file, max, context);
-			if (size > max) throw new Error(`${what}: unpacks to more than ${max} bytes`);
+		if (max !== undefined && (await archiveSize(file, max, what, context)) > max) {
+			throw new Error(`${what}: unpacks to more than ${max} bytes`);
 		}
 		await runCommand("tar", ["-xzf", file, "--strip-components=1", "-C", dir], packed, `extracting ${name}`, context);
 	} finally {
 		await rm(packed, { recursive: true, force: true });
 	}
+}
+
+/** What stops `archiveSize`'s read once past its bound: an intended end, told apart from a failure by identity. */
+const PAST_BOUND = new Error("past the bound");
+
+/**
+ * The bytes the gzipped archive `file` holds decompressed, read until past `max` (then the count so far): the most
+ * extracting it can write, whatever its tar headers say. Rejects naming `what` when it can't be read or isn't gzip, and
+ * with the context's reason when that aborts; the file is closed before it settles.
+ */
+async function archiveSize(file: string, max: number, what: string, context: Context): Promise<number> {
+	const input = createReadStream(file);
+	let total = 0;
+	try {
+		await pipeline(
+			input,
+			createGunzip(),
+			async (archive: AsyncIterable<Buffer>) => {
+				for await (const chunk of archive) {
+					total += chunk.length;
+					if (total > max) throw PAST_BOUND;
+				}
+			},
+			context.abortSignal === undefined ? {} : { signal: context.abortSignal },
+		);
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		if (error !== PAST_BOUND) {
+			const why = error instanceof Error ? error.message : String(error);
+			throw new Error(`${what}: the packed archive can't be read: ${why}`, { cause: error });
+		}
+	} finally {
+		if (!input.closed) await once(input, "close");
+	}
+	return total;
 }

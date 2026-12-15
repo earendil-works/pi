@@ -597,7 +597,7 @@ export const messages = defineMessages("bob.stats", {
   included), a plugin path the app has already, an existing directory, a ref or name starting with `-`.
 - `plugins.fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` is the fetch alone: the repository written
   into `dir` (a new folder), nothing discovered, named or installed, an npm package refused before extraction when it
-  unpacks to more than `maxUnpackedBytes`. An app that shows a repository before trusting it checks the folder, then
+  unpacks to more than `maxUnpackedBytes` (its archive's bytes decompressed, headers included). An app that shows a repository before trusting it checks the folder, then
   installs its dependencies with `installDependencies` once the person agreed.
 - Removing is deleting the directory. To update, install another ref (a new directory) or delete and install again.
 

@@ -46,25 +46,28 @@ export async function runCommand(
 		stream.setEncoding("utf8");
 		stream.on("data", (text: string) => output.push(text));
 	}
-	const closed = new Promise<number | null>((resolve, reject) => {
-		child.on("error", reject);
-		child.on("close", resolve);
+	// Settles with how the command ended, its spawn failing (a missing executable) too: the killer is joined either way.
+	const ended = new Promise<Ended>((resolve) => {
+		child.on("error", (error) => resolve({ kind: "failed", error }));
+		child.on("close", (code) => resolve({ kind: "closed", code }));
 	});
 	let killing: Promise<void> | undefined;
 	const kill = () => {
 		killing = killTree(child);
 	};
 	signal?.addEventListener("abort", kill, { once: true });
-	let code: number | null;
-	try {
-		code = await closed;
-	} finally {
-		signal?.removeEventListener("abort", kill);
-		await killing;
-	}
+	const end = await ended;
+	signal?.removeEventListener("abort", kill);
+	await killing;
 	signal?.throwIfAborted();
-	if (code !== 0) throw new Error(`${what} failed (exit ${code}): ${output.snapshot().text.trim()}`);
+	if (end.kind === "failed") throw end.error;
+	if (end.code !== 0) throw new Error(`${what} failed (exit ${end.code}): ${output.snapshot().text.trim()}`);
 }
+
+/** How a command ended: closed with its exit code (null: killed by a signal), or failed to spawn. */
+type Ended =
+	| { readonly kind: "closed"; readonly code: number | null }
+	| { readonly kind: "failed"; readonly error: Error };
 
 /** How long Windows' `taskkill` may take before the command is killed alone. */
 const TASKKILL_MS = 10_000;
@@ -93,11 +96,12 @@ function killTree(child: ChildProcess): Promise<void> {
 			windowsHide: true,
 			timeout: TASKKILL_MS,
 		});
-		const done = (failed: boolean) => {
-			if (failed && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+		// The command alone, while it lives: the killer failed to start, failed, or ran past its bound.
+		const fallback = () => {
+			if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
 			resolve();
 		};
-		killer.once("error", () => done(true));
-		killer.once("close", (code) => done(code !== 0));
+		killer.once("error", fallback);
+		killer.once("close", (code) => (code === 0 ? resolve() : fallback()));
 	});
 }
