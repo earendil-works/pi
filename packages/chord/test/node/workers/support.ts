@@ -1,18 +1,19 @@
 // Test support for the workers component (slice 10 §3, §4): a server routing `Session` to forked fixture workers, the
-// fixture plugins copied into a temporary root, each address's start data (its behaviour) chosen by the test.
+// fixture plugins copied into a temporary root, each address's start data (its behaviour) chosen by the test, and the
+// helpers the workers test files share (the grace shortened, gate directories, a state entry, a rollout's hosts).
 
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { afterEach } from "vitest";
+import { afterEach, onTestFinished, vi } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { remote, str } from "../../../src/contracts/index.ts";
 import { createHost, type Host, type HostError, type PluginFacet } from "../../../src/host/index.ts";
 import * as chord from "../../../src/index.ts";
 import type { JsonValue } from "../../../src/json.ts";
-import { createPlugins, type Plugins } from "../../../src/node/plugins/index.ts";
+import { createPlugins, type Plugins, type RolloutHost } from "../../../src/node/plugins/index.ts";
 import {
 	createWorkers,
 	type Workers,
@@ -191,6 +192,62 @@ export async function until(ready: () => boolean): Promise<void> {
 		}
 	} finally {
 		done();
+	}
+}
+
+/** A step's hosts as `[host, what]`. */
+export function listed(hosts: readonly RolloutHost[]) {
+	return hosts.map((entry) => [
+		entry.host,
+		entry.kind === "reloaded"
+			? entry.report.plugins
+			: entry.kind === "stopped"
+				? "stopped"
+				: (entry.error as Error).message,
+	]);
+}
+
+/** The state entry of `id`. */
+export const stateOf = (state: unknown, id: string) =>
+	(state as Record<string, { status: string; pid?: number; incarnation?: string; error?: { message: string } }>)[
+		`session|${id}`
+	];
+
+/** The workers component's source: its timers are the ones `shortGrace` shortens. */
+const WORKERS_SOURCE = fileURLToPath(new URL("../../../src/node/workers/workers.ts", import.meta.url));
+
+/**
+ * Runs the workers component's grace (the 5 s a stopping child, or one whose link is gone, gets before its tree is
+ * killed) for 300 ms in this test: a test of what follows the kill need not wait it out (each of these waited 5 to
+ * 10 s). Only that timer changes, told by its length and its caller's file: the host's reload drain waits 5 s too.
+ */
+export function shortGrace(): void {
+	const original = globalThis.setTimeout;
+	const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+		fn: () => void,
+		delay?: number,
+		...args: unknown[]
+	) => {
+		const grace = delay === 5_000 && new Error().stack?.includes(WORKERS_SOURCE) === true;
+		return original(fn, grace ? 300 : delay, ...args);
+	}) as typeof setTimeout);
+	onTestFinished(() => spy.mockRestore());
+}
+
+/** A temporary directory for the files that open a fixture worker's gates (`connectAfter`, `loadAfter`). */
+export async function gateDir(): Promise<string> {
+	const dir = await mkdtemp(join(tmpdir(), "chord-workers-gate-"));
+	onTestFinished(() => rm(dir, { recursive: true, force: true }));
+	return dir;
+}
+
+/** Whether process `pid` lives. */
+export function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
 	}
 }
 

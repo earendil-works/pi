@@ -323,7 +323,7 @@ directory in place and the old one aside. After (4) succeeded, `server.archive` 
   import, with a queued import seeing the table its successor migrated; activated owners released when the import is
   refused; no store.
 - `node/app/archive.test.ts`: the server part packed and unpacked into staging; refusals leave nothing.
-- `node/app/app.test.ts`: export, import (copy, refuse, replace) and delete carry the server's records and rows; the
+- `node/app/app-export.test.ts`: export, import (copy, refuse, replace) and delete carry the server's records and rows; the
   ordering (undone before the commit, kept after an unknown outcome, delete on the server first, an orphan directory
   removed by a repeated delete).
 - Example `test/examples/66-host-data.ts`: a server document and table rows keyed by a worker host address travel
