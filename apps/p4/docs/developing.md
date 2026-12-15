@@ -193,7 +193,9 @@ apply, then reload.
 - **Never leave a broken change in the checkout over a restart.** Set it aside first (above).
 - **Pulling** (`git pull --rebase`) changes the running Pi too: apply for plugin changes, restart when it says restart
   needed; stored data migrates as each store opens. A pull that changed the lockfile or a package's sources needs `npm
-  ci --ignore-scripts` and `npm run build` before the restart, which refuses until then.
+  ci --ignore-scripts` and `npm run build` before the restart, which refuses until then. When the applied control
+  plugin needs a newer base than the one running ("the server runs an older base than this control plugin"), it
+  refuses its restart: restart once with `pi-roam-dev restart --pi dev` from a terminal (it checks first).
 - **By explicit paths:** other sessions of the same Pi may be editing the checkout.
 
 ## Several people and agents

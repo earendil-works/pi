@@ -238,32 +238,44 @@ things layer among it) and Chord; no plugin's file, a built-in's contract includ
 `test/bases.test.ts` checks it. Files the server reads at its start (the fonts, the tokens, `src/web/public/`) are not
 among them: an edit of one applies with a restart that no apply names.
 
-**A restart never starts a checkout that would not start** (`src/start-check.ts`; target §21 "Plugins"). Before it
-restarts, the control plugin (and `pi-roam restart`) asks `ServerRuntime.startCheck`, which answers in a few seconds:
+**A restart never starts a checkout that would not start** (`src/start-check.ts`; target §21 "Plugins"). A checkout
+moved to a newer commit without `npm ci` and `npm run build` imports built files that are missing or old; restarted,
+its server dies before it serves. So before it restarts, the control plugin asks `ServerRuntime.startCheck`, and
+`pi-roam restart`, before it stops anything, `commandStartCheck` (the same, and the supervisor's load too: it starts a new
+supervisor). They answer in a few seconds:
 
 - **installed:** `package-lock.json`'s packages are what npm installed (`node_modules/.package-lock.json`, written by
   every `npm ci` and `npm install`): same version, source, integrity and link, none more or fewer, but a package
   optional on another system; else "run `npm ci --ignore-scripts`";
-- **built:** no built file of a workspace package (`<package>/dist/`) that the server's or the workers' base loads
-  (Chord's scan, as the base records use) is older than its source in `<package>/src/`; each package's build rewrites
-  all its outputs (`tsc -p`, pi-ai's data copied), so an older output is a source written since the build; else "run
-  `npm run build`";
-- **loads:** `node <the command's flags> bin.ts --version` and `node <the workers' flags> worker.ts` exit 0: every
-  module of their static graphs resolves, links and evaluates as at a start (the 2026-12-15 incident: a checkout of a
-  newer main without a build, whose base imported a pi-ai `dist/` file only a build makes).
+- **built:** no built file of a workspace package (`<package>/dist/`) that a started process's base loads (Chord's
+  scan, as the base records use) is older than its source in `<package>/src/`; each package's build rewrites all its
+  outputs (`tsc -p`, pi-ai's data copied), so an older output is a source written since the build; else "run `npm run
+  build`";
+- **loads:** `node <the command's flags> bin.ts --version`, `node <the workers' flags> worker.ts` (and for `pi-roam restart`
+  `supervisor.ts` without arguments) exit 0: every module of their static graphs resolves, links and evaluates as at
+  a start;
+- **unchanged meanwhile:** no file of those graphs and no lockfile was written while the check ran (base-code.ts's
+  `editedSince` rule); else "try again". An edit after the check is not covered: nothing freezes a checkout between
+  the check and the start.
 
-Refused, the error lists each problem with what to run, and the server keeps running. A release is always ready.
+Refused, the error lists each problem with what to run, and the server keeps running. A caller gone or the deadline
+passed (3 minutes, the scans') never answers ready; the check's children are killed (`SIGKILL`). A release is always
+ready. On a server still running the base before the check (the control plugin applied after a pull, before the
+restart that loads its base) the control plugin refuses its restart: a person restarts once with `pi-roam restart` in a
+terminal, which checks first.
 A restart is refused the same way while the device policy over plugins has a problem the start would refuse
 (`startCheck`'s `policy`: the server's live view of the file, read again once the checkout's check answered, so a file
 gone bad meanwhile still refuses it). `pi-roam restart` reads and compiles the config itself as a start does, so it also
 refuses a config the start would refuse for another reason (an unreadable device policy `pi.json`, an untrusted
 config folder): the running server can't see those through its reader, which keeps the last good file.
-What no check sees (a start step failing: a store, a migration, a port) the supervisor meets: once a start of it
-served, a start that dies before it serves is started again, the same command line (a checkout's files are what is on
-disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died before it served (exit 1); starting it
-again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones (`FAILED_STARTS`,
-`ServerRuntime.failedStarts`): `pi-roam status`' "failed starts" row and the agents' restart answer say them, with the
-log. A plugin that isn't required and fails at the start (on the server, or in the page's first build) is left out and
+What no check sees (an edit after it, a start step failing: a store, a migration, a
+port) the supervisor meets: once a start of it served, a start that dies before it serves (a restart's exit before
+serving too: only a serving server asks for one) is started again, the same command line (a checkout's files are
+what is on disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died before it served (exit 1);
+starting it again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones
+(`FAILED_STARTS`, `ServerRuntime.failedStarts`): `pi-roam status`' "failed starts" row and the agents' restart answer say
+them, with the log; a server that doesn't report them (an older checkout's) shows no such row.
+A plugin that isn't required and fails at the start (on the server, or in the page's first build) is left out and
 told once to the log (`plugin_failed`: `pi-roam: plugin_failed: pi.ssh on the server: <lines>`, by its manifest's name);
 the status's `failing` names the plugins failing now on the server and in the page, and `pi-roam start`, `pi-roam
 restart` and `pi-roam status` print it with the log's path (`failing: pi.ssh (the Plugins page, or …/server.log)`) while
@@ -685,7 +697,7 @@ Under `apps/p4/`:
 | a command | `src/bin.ts` (usage, `status`), `src/local-socket.ts` (`ServerStatus`), `plugins/control/server.ts` |
 | how workers run | `plugins/runner/{local-runner,worker-process,server,worker}.ts`; `src/server.ts` (`usedRunner`, `startWorker`) |
 | apply, restart needed | `src/applying.ts`, `src/base-code.ts`, `test/apply.test.ts`, `test/bases.test.ts` |
-| a restart refused, the supervisor's tries | `src/start-check.ts`, `src/supervisor.ts`, `test/start-check.test.ts`, `test/command.test.ts` ("the supervisor") |
+| a restart refused, the supervisor's tries | `src/start-check.ts`, `src/supervisor.ts`, `plugins/control/restart.ts`, `test/start-check.test.ts`, `test/command.test.ts` ("the supervisor"), `plugins/control/test/older-base.test.ts` |
 | links and sign-ins at the route | `src/links.ts`, `src/route-recovery.ts`, `plugins/sign-in/sign-ins.ts` |
 | an API name | `target-api.md` §2, `test/entry-points.test.ts`, `test/api.test.ts` |
 | release, worker flags | `src/install.ts`, `test/release/release.test.ts` |

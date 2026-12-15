@@ -1782,13 +1782,15 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   restart), which cuts it off; it is replay safe, so the next worker runs it again, finds a server started later than
   the one it memoized before asking (`started`, below) and answers `{ restarted: true }` without asking again. A call
   that answered at once would let the run go on into the closing server: its next model request fails on the closed
-  link. Refused, saying why, where no supervisor runs the server (`pi-roam server`: a restart would only stop it), and
-  where the server would not start on the checkout as it is now (`ServerRuntime.startCheck`, section 21 "Plugins": its
-  packages not installed as `package-lock.json` says, a built file its bases load older than its source, or its code not
-  loading): the server keeps running, and the error names each problem and what to run (`npm ci --ignore-scripts`, `npm
-  run build`). Its answer after a restart whose new server only served after its supervisor started it again says how
-  many starts died before it served, their exits and the server's log ("The server restarted, but 2 starts died before
-  it served (exit 1 at …) and its supervisor started it again; the server's log says why: …").
+  link. Refused, saying why, where no supervisor runs the server (`pi-roam server`: a restart would only stop it), and where
+  the server would not start on the checkout as it is now (`ServerRuntime.startCheck`, section 21 "Plugins": its
+  packages not installed as `package-lock.json` says, a built file its bases load older than its source, or its code
+  not loading): the server keeps running, and the error names each problem and what to run (`npm ci --ignore-scripts`,
+  `npm run build`); also on a server still running the base before that check (this plugin applied after a pull,
+  before the restart): a person restarts it once with `pi-roam restart` in a terminal. Its answer after a restart whose
+  new server only served after its supervisor started it again says how many starts died before it served, their
+  exits and the server's log ("The server restarted, but 2 starts died before it served (exit 1 at …) and its
+  supervisor started it again; the server's log says why: …").
 - **`pi__control__plugins__config({ check? })`**: the server's config files as `pi-roam config` prints them (section
   28): per file its layers and sources, the parts its display lets show (the rest `(set)`), its problems and each
   owner's entries; `check: true` reads every file again first and waits for every owner's report (`checked`). Its text
@@ -1814,9 +1816,10 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
 - **On the server** the tools call `pi.control.agent-plugins { session }` (the control plugin's, not in its contract),
   admitted
   for that session's own worker only: `started` (when the server process started, one value across a plugin reload),
-  `failedStarts` and `log` (`ServerRuntime`'s), `apply()` answering `{ plugins, record }`, `restart()` answering `{}`
+  `start()` (version 8: the new server's `failedStarts` and `log`, asked only after a restart),
+  `apply()` answering `{ plugins, record }`, `restart()` answering `{}`
   before the server closes (the control plugin's one restart rule with the owner's: refused where no supervisor runs
-  the server or where the checkout would not start, else the restart after the answer), `config()`, `list()` (every
+  the server, on a base without `startCheck`, or where the start would fail, else the restart after the answer), `config()`, `list()` (every
   listed plugin, as `pi-roam plugin list` reads them), `switch()` (through `ServerRuntime.plugins.change`, as the
   owner's; both version 4) and the plugin sources' methods (version 5: `sources`, `install`, `removeSource`, `update`,
   `retrySource`, `checkUpdates`, over `pi.control.sources`) and `new` (version 7: `makeAndInstall`,
@@ -8973,21 +8976,25 @@ example `examples/hello` is the scaffold's output, kept equal and tested.
 **A restart never starts a checkout that would not start.** A checkout's server restarts on the files on disk now: an
 agent that checks out a newer commit without `npm ci` and `npm run build`, then restarts, would start a base importing
 a built file that isn't there, and the server would die before it served. So every restart for a base change (the
-owner's `restart()`, the agents' tool, `pi-roam restart`) first asks `ServerRuntime.startCheck(ctx)`: `{ kind: "ready"
-}`, `{ kind: "unbuilt", problems }`, each problem saying what to run, or `{ kind: "policy", problems }` while the device
-policy's file has a problem the start would refuse (each with its file, place and reason, as the Plugins page says them;
-`pi-roam restart` reads and compiles the config itself, as a start does); refused, the server keeps running. It checks,
-in a few seconds, that the packages are installed as `package-lock.json` says (against npm's
-`node_modules/.package-lock.json`; a package optional on another system aside), that no built file of a workspace
-package the server's or the workers' base loads is older than its source (each package's build rewrites all its
-outputs), and that the server's command (`--version`) and the workers' entry load in a child process with a start's Node
-and flags. A release is always ready: its code changes only by an upgrade. What the check can't see (a start step
-failing: a store, a migration, a port) the supervisor meets: a start that dies before it serves (it told its supervisor
-it listens), once an earlier start of that supervisor served, is started again after 1, 2, 4, 8 and 16 s, then the
-supervisor gives up; a first start that never served still ends it at once (a busy port, another server). The same
-command line: the supervisor holds no older copy of the code, and a checkout's files are what is on disk. The start that
-serves gets the failed ones (`ServerRuntime.failedStarts`, with `log`): `pi-roam status` lists them, and the agents'
-restart says them.
+owner's `restart()`, the agents' tool) first asks `ServerRuntime.startCheck(ctx)`: `{ kind: "ready" }`, or `{ kind:
+"unbuilt", problems }`, each problem saying what to run, or `{ kind: "policy", problems }` while the device
+policy has a problem the start would refuse; refused, the server keeps running; `pi-roam restart` asks the same
+before it stops anything, also of the new supervisor it starts, and reads and compiles the config as a start does. It checks, in a few seconds, that the packages are
+installed as `package-lock.json` says (against npm's `node_modules/.package-lock.json`; a package optional on another
+system aside), that no built file of a workspace package a started process's base loads is older than its source
+(each package's build rewrites all its outputs), that the server's command (`--version`) and the workers' entry (and
+for `pi-roam restart` the supervisor's) load in a child process with a start's Node and flags, and that none of those files
+and no lockfile was written while it ran ("try again"). A caller gone or its deadline passed never answers ready. An
+edit after the check is not covered. A release is always ready: its code changes only by an upgrade. The control
+plugin applied after a pull runs on the previous base until the restart that loads its own: there, with no check in
+that base, it refuses its restart, and a person restarts once with `pi-roam restart` in a terminal. What the check can't
+see (an edit after it, a start step failing: a store, a migration, a port) the supervisor meets: a start that dies
+before it serves (it told its supervisor it listens; a restart's exit before that counts as dying), once an earlier
+start of that supervisor served, is started again after 1, 2, 4, 8 and 16 s, then the supervisor gives up; a first
+start that never served still ends it at once (a busy port, another server). The same command line: the supervisor
+holds no older copy of the code, and a checkout's files are what is on disk. The start that serves gets the failed
+ones (`ServerRuntime.failedStarts`, with `log`): `pi-roam status` lists them (a server of an older checkout reports none),
+and the agents' restart says them.
 
 **The manifest's judgement.** At each discovery the base reads every folder's `plugin.json` and maker through its one
 reader of a plugin's files (`readPluginFile`, `/v1/server`: by what the file is, never a path; its real path inside the
