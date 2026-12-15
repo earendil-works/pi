@@ -4,7 +4,7 @@
 
 import { followedNames } from "@earendil-works/chord";
 import { useHost, watchStore } from "@earendil-works/chord/react";
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { messageOf, useErrorText } from "../../../things/texts.ts";
 import {
 	BACKGROUND_CONTEXT,
@@ -159,15 +159,7 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 		kept.current = now;
 		setLeases(now);
 	}, [store, Type, joined, readKey]);
-	useEffect(
-		() => () => {
-			// The reconcile above ran at mount (effects run in order), so takes are kept. Given back at once, in order: a
-			// StrictMode replay takes them again from the linger in the same turn, before the store keeps its cap.
-			for (const take of kept.current!.taken.values()) take.give();
-			kept.current = undefined;
-		},
-		[],
-	);
+	useGivenBackAtUnmount(kept);
 	// The leases are this host's, contract's and read set's, as the reconcile takes them: a component moved under
 	// another host, asking another contract or reading other members, shows what that one holds.
 	const own = leases?.store === store && leases.Type === Type && leases.readKey === readKey ? leases.taken : undefined;
@@ -185,15 +177,17 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	// renders it not (its holder decides the page, the view below reads the members itself).
 	const watched = who.kind === "carrier" ? NO_MEMBERS : names;
 	const watchedKey = who.kind === "carrier" ? "" : readKey;
-	// This hook call's current `Held` of each reference it reads (`heldOf`'s `own`), across its watches of one read set:
-	// a watch made anew (a source loaded or gone, a change of language) answers each kept reference as the one before.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: one map per read set, its key `watchedKey`.
-	const memos = useMemo(() => new Map<object, HeldMemo>(), [watchedKey]);
+	// The watch of the last commit, written at commit only: a watch made anew (a source loaded or gone, a change of
+	// language) answers each reference both read as that one did; one a render React abandons is never written here.
+	const committed = useRef<HoldsWatch | undefined>(undefined);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `watchedKey` is `watched` by value.
 	const watch = useMemo(
-		() => new HoldsWatch(store, Type, same, watched, watchedKey, errorText, memos),
-		[store, Type, same, watchedKey, errorText, memos],
+		() => new HoldsWatch(store, Type, same, watched, watchedKey, errorText, committed.current),
+		[store, Type, same, watchedKey, errorText],
 	);
+	useLayoutEffect(() => {
+		committed.current = watch;
+	}, [watch]);
 	const answers = useSyncExternalStore(watch.subscribe, watch.snapshot, watch.snapshot) as readonly Hold<C, R>[];
 	// One tracker per hook call, made at its first tracked render (where its call site's stack is taken); none under a
 	// page hold.
@@ -204,6 +198,22 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	const reads = tracking ? tracker.current : undefined;
 	useEffect(() => reads?.mount(), [reads]);
 	return reads === undefined ? answers : reads.wrap(answers);
+}
+
+/**
+ * Gives `kept`'s takes back at the unmount. A hook of its own: the cleanup lives as long as the component, and a
+ * closure made in `useHeldOf` would keep that render's whole scope (its sources, watch and answers) alive with it.
+ */
+function useGivenBackAtUnmount(kept: { current: Leases | undefined }): void {
+	useEffect(
+		() => () => {
+			// The reconcile ran at mount (effects run in order), so takes are kept. Given back at once, in order: a
+			// StrictMode replay takes them again from the linger in the same turn, before the store keeps its cap.
+			for (const take of kept.current!.taken.values()) take.give();
+			kept.current = undefined;
+		},
+		[kept],
+	);
 }
 
 /** The params of a hook call with their Map keys, built once. */
@@ -307,10 +317,10 @@ class HoldsWatch {
 	readonly #readKey: string;
 	readonly #errorText: (error: unknown) => string;
 	#last: readonly Hold<Contract, Read<Contract>>[] = [];
-	// The hook call's current `Held` of each reference (`heldOf`'s `own`): kept by the hook call, not by the reference,
-	// so a render React abandons leaves nothing behind; replaced at each change and pruned to this watch's references at
-	// its subscription, so it keeps nothing superseded or left.
-	readonly #own: Map<object, HeldMemo>;
+	// The hook call's current `Held` of each of this watch's references (`heldOf`'s `own`): kept by the watch, not by
+	// the reference, so a render React abandons leaves nothing behind; replaced at each change, so it keeps nothing
+	// superseded; its own cells, copied from the committed watch it follows, so nothing it reads reaches that one.
+	readonly #own = new Map<object, HeldMemo>();
 
 	constructor(
 		store: HeldStore,
@@ -319,15 +329,21 @@ class HoldsWatch {
 		read: readonly string[],
 		readKey: string,
 		errorText: (error: unknown) => string,
-		own: Map<object, HeldMemo>,
+		before: HoldsWatch | undefined,
 	) {
-		this.#own = own;
 		this.#store = store;
 		this.#Type = Type;
 		this.#sources = sources;
 		this.#read = read;
 		this.#readKey = readKey;
 		this.#errorText = errorText;
+		// Each reference the committed watch of this read set answered keeps its `Held` here (a copy of the pointer).
+		if (before === undefined || before.#readKey !== readKey) return;
+		for (const source of sources) {
+			if (source.kind !== "held") continue;
+			const cell = before.#own.get(source.ref);
+			if (cell !== undefined) this.#own.set(source.ref, { last: cell.last });
+		}
 	}
 
 	/** Follows every source's state and read members until the returned call. */
@@ -363,9 +379,6 @@ class HoldsWatch {
 				: [],
 		);
 		resync();
-		// The memos of references this watch doesn't read go (a watch before it read them).
-		const kept = new Set<object>(this.#sources.flatMap((source) => (source.kind === "held" ? [source.ref] : [])));
-		for (const ref of this.#own.keys()) if (!kept.has(ref)) this.#own.delete(ref);
 		return () => {
 			stopped = true;
 			for (const end of states) end();

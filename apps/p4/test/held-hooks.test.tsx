@@ -10,8 +10,8 @@
 // commit. A reference keeps a `Held` per read set its readers read now, one per set in any order, none for a render
 // that never commits; a hook call keeps its answer while it is the same, across its subscription and its watch made
 // anew (a source loaded or gone, the language changed) beside a second reader, and keeps no value moved past or entry
-// gone. Each case ends with the page's errors empty: an answer made anew per snapshot would loop React ("Maximum update
-// depth exceeded").
+// gone, nor any reference an update React abandoned tried. Each case ends with the page's errors empty: an answer made
+// anew per snapshot would loop React ("Maximum update depth exceeded").
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -47,7 +47,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { type Hold, useHeld, useHeldEach, useMessages, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { memo, StrictMode, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { memo, StrictMode, Suspense, startTransition, useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { readSetOf, readSetsKept } from "../src/api/v1/web/access.ts";
@@ -982,33 +982,40 @@ describe("a reader's answer across its watch made anew, two readers of one read 
 			assert.equal(new Set(teams).size, 1, "the list's one Team answer");
 		});
 
-	it("keeps nothing of an entry gone once the page released it (useHeldEach)", async () => {
-		let root: WeakRef<object> | undefined;
-		function List({ drop, n }: { readonly drop: boolean; readonly n: number }) {
-			const holds = useHeldEach(
-				Workspace,
-				drop ? [{ workspace: place }] : [{ workspace: pi }, { workspace: place }],
-				INFO,
-			);
-			const first = holds[0]!;
-			useLayoutEffect(() => {
-				if (!drop && first.kind === "ready") root = new WeakRef(first.held.data.info);
-			}, [drop, first]);
-			return (
-				<p>{`list ${holds.map((hold) => (hold.kind === "ready" ? hold.held.data.info.name : hold.kind)).join(",")} ${n}`}</p>
-			);
-		}
-		page.render(<List drop={false} n={0} />);
-		await page.screen.findByText("list Root,Team 0");
-		flushSync(() => page.render(<List drop n={1} />));
-		await page.screen.findByText("list Team 1");
-		// More commits: React's spare copy of the component holds the earlier answers no more.
-		for (let n = 2; n < 5; n++) flushSync(() => page.render(<List drop n={n} />));
-		const store = heldStoreOf(page.host);
-		store.drain();
-		assert.equal(store.peek(Workspace, paramsKey({ workspace: pi })), undefined, "Root released");
-		assert.equal(await collected([root!]), true, "Root's info, its entry gone, collected while the list stays");
-	});
+	for (const warm of [false, true])
+		it(`keeps nothing of an entry gone once the page released it (useHeldEach, ${warm ? "its first render ready" : "loading at first"})`, async () => {
+			let root: WeakRef<object> | undefined;
+			function List({ drop, n }: { readonly drop: boolean; readonly n: number }) {
+				const holds = useHeldEach(
+					Workspace,
+					drop ? [{ workspace: place }] : [{ workspace: pi }, { workspace: place }],
+					INFO,
+				);
+				const first = holds[0]!;
+				useLayoutEffect(() => {
+					if (!drop && first.kind === "ready") root = new WeakRef(first.held.data.info);
+				}, [drop, first]);
+				return (
+					<p>{`list ${holds.map((hold) => (hold.kind === "ready" ? hold.held.data.info.name : hold.kind)).join(",")} ${n}`}</p>
+				);
+			}
+			// Warm: Root and Team live before the list mounts, so its first render reads them (a closure kept from it
+			// would keep Root's answer).
+			if (warm) {
+				page.render(<Places places={[pi, place]} />);
+				await page.screen.findByText("ready,ready");
+			}
+			page.render(<List drop={false} n={0} />);
+			await page.screen.findByText("list Root,Team 0");
+			flushSync(() => page.render(<List drop n={1} />));
+			await page.screen.findByText("list Team 1");
+			// More commits: React's spare copy of the component holds the earlier answers no more.
+			for (let n = 2; n < 5; n++) flushSync(() => page.render(<List drop n={n} />));
+			const store = heldStoreOf(page.host);
+			store.drain();
+			assert.equal(store.peek(Workspace, paramsKey({ workspace: pi })), undefined, "Root released");
+			assert.equal(await collected([root!]), true, "Root's info, its entry gone, collected while the list stays");
+		});
 
 	it("keeps each reader's answer across a change of language", async () => {
 		const answers = [new Set<unknown>(), new Set<unknown>()];
@@ -1047,6 +1054,158 @@ describe("a reader's answer across its watch made anew, two readers of one read 
 		);
 	});
 });
+
+/** Twenty places under Root, each a workspace a reader may try. */
+const TRIED = Array.from({ length: 20 }, (_, at) => ids.workspace(`tried-${at}`));
+
+// M3 recheck (Astra, part 3): a hook call's memos lived in one map across its watches, and a watch made for an update
+// React abandoned wrote into it: every reference such an update tried stayed reachable from the mounted reader.
+describe("a mounted reader's updates React abandons", () => {
+	let page: PageStandIns;
+	beforeEach(async () => {
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: TRIED.map((workspace) => ({
+						workspace,
+						kind: ids.kind("pi.coding.project"),
+						name: workspace,
+					})),
+				},
+			},
+			context,
+		);
+	});
+	afterEach(() => page.close(context));
+
+	/** The weak references to `TRIED`'s references, warm and then given back to the linger (none holds them). */
+	async function warmed(show: (warm: boolean) => void): Promise<WeakRef<object>[]> {
+		show(true);
+		await page.screen.findByText(TRIED.map(() => "ready").join(","));
+		const store = heldStoreOf(page.host);
+		const refs = TRIED.map((workspace) => new WeakRef(store.peek(Workspace, paramsKey({ workspace }))!));
+		flushSync(() => show(false));
+		await waitFor(() => assert.equal(store.lingering, TRIED.length, "the tried places linger"));
+		return refs;
+	}
+
+	/** Drains the store and answers how many of `refs` (all but the last tried: React may keep its last render) live. */
+	async function kept(refs: readonly WeakRef<object>[]): Promise<number> {
+		await new Promise((resolve) => setImmediate(resolve));
+		const store = heldStoreOf(page.host);
+		store.drain();
+		assert.ok(
+			TRIED.every((workspace) => store.peek(Workspace, paramsKey({ workspace })) === undefined),
+			"the tried places released",
+		);
+		const earlier = refs.slice(0, -1);
+		await collected(earlier);
+		return earlier.filter((ref) => ref.deref() !== undefined).length;
+	}
+
+	for (const mode of ["transition", "suspend"] as const)
+		it(`keeps no reference a ${mode === "transition" ? "cancelled transition" : "suspended urgent update"} tried (useHeld)`, async () => {
+			const tried = new Set<WorkspaceId>();
+			let go: (workspace: WorkspaceId) => void = () => {};
+			const Reader = memo(function Reader({ workspace }: { readonly workspace: WorkspaceId }) {
+				const hold = useHeld(Workspace, { workspace }, INFO);
+				if (hold.kind !== "ready") return <p>reader {hold.kind}</p>;
+				const name = hold.held.data.info.name;
+				if (workspace !== pi) {
+					tried.add(workspace);
+					throw STALLED;
+				}
+				return <p>reader {name}</p>;
+			});
+			function Parent() {
+				const [workspace, setWorkspace] = useState(pi);
+				useLayoutEffect(() => {
+					go = setWorkspace;
+				});
+				return (
+					<Suspense fallback={<p>waiting</p>}>
+						<Reader workspace={workspace} />
+					</Suspense>
+				);
+			}
+			const show = (warm: boolean) =>
+				page.render(
+					<>
+						<Parent />
+						{warm ? <Places places={TRIED} /> : null}
+					</>,
+				);
+			const refs = await warmed(show);
+			await page.screen.findByText("reader Root");
+			// A cancelled transition goes back to Root after each; urgent updates suspend one after another (the fallback
+			// shown, the reader's committed render kept hidden), back to Root once counted.
+			for (const workspace of TRIED) {
+				if (mode === "transition") {
+					startTransition(() => go(workspace));
+					await waitFor(() => assert.ok(tried.has(workspace), "the update read its answer"));
+					flushSync(() => go(pi));
+				} else flushSync(() => go(workspace));
+			}
+			assert.equal(tried.size, TRIED.length);
+			assert.equal(await kept(refs), 0, "no reference an abandoned update tried kept");
+			flushSync(() => go(pi));
+			await page.screen.findByText("reader Root");
+		});
+
+	it("keeps no reference a cancelled transition of a list tried (useHeldEach)", async () => {
+		const tried = new Set<unknown>();
+		let go: (more: readonly WorkspaceId[]) => void = () => {};
+		const Reader = memo(function Reader({ more }: { readonly more: readonly WorkspaceId[] }) {
+			const holds = useHeldEach(
+				Workspace,
+				[pi, ...more].map((workspace) => ({ workspace })),
+				INFO,
+			);
+			if (holds.some((hold) => hold.kind !== "ready")) return <p>reader loading</p>;
+			const names = holds.map((hold) => (hold.kind === "ready" ? hold.held.data.info.name : hold.kind));
+			if (more.length > 0) {
+				tried.add(more);
+				throw STALLED;
+			}
+			return <p>reader {names.join(",")}</p>;
+		});
+		function Parent() {
+			const [more, setMore] = useState<readonly WorkspaceId[]>(NONE_MORE);
+			useLayoutEffect(() => {
+				go = setMore;
+			});
+			return (
+				<Suspense fallback={<p>waiting</p>}>
+					<Reader more={more} />
+				</Suspense>
+			);
+		}
+		const show = (warm: boolean) =>
+			page.render(
+				<>
+					<Parent />
+					{warm ? <Places places={TRIED} /> : null}
+				</>,
+			);
+		const refs = await warmed(show);
+		await page.screen.findByText("reader Root");
+		// Each place alone after Root, in a transition the list never commits.
+		for (const workspace of TRIED) {
+			const more = [workspace];
+			startTransition(() => go(more));
+			await waitFor(() => assert.ok(tried.has(more), "the update read its answers"));
+			flushSync(() => go(NONE_MORE));
+		}
+		await page.screen.findByText("reader Root");
+		assert.equal(await kept(refs), 0, "no reference an abandoned update tried kept");
+	});
+});
+
+/** No place after Root. */
+const NONE_MORE: readonly WorkspaceId[] = [];
 
 describe("a refused hold", () => {
 	let page: PageStandIns;
