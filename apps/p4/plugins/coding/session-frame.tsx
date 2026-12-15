@@ -54,6 +54,7 @@ import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
+import { useShownThings } from "./shown-things.ts";
 
 /** Where the frame is drawn: in the coding app, or placed by another app, which gives it its header. */
 const FramePlace = createContext<"app" | "placed">("app");
@@ -164,6 +165,8 @@ function FrameBody({
 	const placed = useContext(FramePlace) === "placed";
 	// Showing the session is being here (`SessionPresence`), with or without a header to say who else is.
 	useHeld(SessionPresence, { session }, NO_READ);
+	// What the agents show the people viewing the session opens in this area.
+	useShownThings(session, moves.side);
 	const things = useSessionThings(session);
 	const thingsButton = useMemo(
 		() =>

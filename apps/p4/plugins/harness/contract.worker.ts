@@ -62,6 +62,8 @@ export {
 	type InterfaceHeld,
 	type SessionObjects,
 } from "./harness-part.ts";
+// What shows a thing to the people viewing the session (the things tools' `open` emits through it; another part may).
+export { Shows } from "./shown-things.ts";
 export {
 	type ExactPart,
 	type InterfaceHarness,

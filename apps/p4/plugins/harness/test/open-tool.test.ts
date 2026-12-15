@@ -1,5 +1,6 @@
 // The agents' `open` tool (`open-tool.ts`) on a real session's worker with a faux model, called from a script (it is
-// behind code mode): a thing in the session is shown to everyone viewing it, also from a turn no person started; its
+// behind code mode): a thing in the session is shown to everyone viewing it (emitted on the worker's `Shows`, which
+// every page showing the session hears through `ShownThings`), also from a turn no person started; its
 // call's details (written before it answers) name the thing; a thing at a place elsewhere where the agents have a role is shown too; one they can't reach
 // is refused with the one refusal (gone alike), and so is one hidden in the session (a hidden row is no way in) whose
 // home they have no role at. Mutation rules: `test/mutations.ts` (`open-tool`).
@@ -24,6 +25,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
 import { OPEN_TOOL } from "../open-shown.ts";
+import { Shows } from "../shown-things.ts";
 import { thingsExtension } from "./world.ts";
 
 let t: TestServer;
@@ -77,11 +79,19 @@ async function script(code: string): Promise<{ readonly isError: boolean; readon
 }
 
 describe("open from a script", () => {
-	it("shows a thing in the session", async () => {
+	it("shows a thing in the session: emitted to every page viewing it", async () => {
 		const plan = await notebook(h.workspace, "Plan");
-		const { isError, text } = await script(`return await tools.pi__things__workspace__open({ thing: "${plan}" });`);
-		assert.equal(isError, false, text);
-		assert.deepEqual(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)), { opened: true });
+		// Held while the call runs, as a page showing the session holds `ShownThings`.
+		await h.host.root(async (ctx) => {
+			const heard = Promise.withResolvers<unknown>();
+			await (await ctx.get(Shows, {})).shown.on(({ value }) => heard.resolve(value), ctx);
+			const { isError, text } = await script(
+				`return await tools.pi__things__workspace__open({ thing: "${plan}" });`,
+			);
+			assert.equal(isError, false, text);
+			assert.deepEqual(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)), { opened: true });
+			assert.deepEqual(await heard.promise, { thing: plan });
+		}, context);
 	});
 
 	it("shows a thing from a turn another session's agent started: no person asked", async () => {

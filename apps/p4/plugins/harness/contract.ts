@@ -18,6 +18,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	ThingId,
 	TypedPath,
 	union,
 	unknown,
@@ -349,4 +350,27 @@ export const SessionInputs = harnessPlugin.remote("inputs", {
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: { submit: method(ServerInput) },
+});
+
+/** A thing the agents showed (`pi__things__workspace__open`): its id. */
+export const ShownThing = obj({ thing: ThingId });
+
+/** A thing the agents showed (see `ShownThing`). */
+export type ShownThing = Static<typeof ShownThing>;
+
+/**
+ * What the agents show the people viewing session `session` (the things tools' `open`), on its worker: each `shown`
+ * event is a thing for every session area showing the session when it comes to open beside it, without taking the
+ * focus, whichever conversation the area shows (a subagent's too). An event, never kept: a page opening the session
+ * later gets only the call's card. Its tick is named like the agent thing's Read (`admitBySessionAccess`), which every
+ * holder has.
+ */
+export const ShownThings = harnessPlugin.remote("shown-things", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { shown: ShownThing },
+	ticks: { read: { gives: ["shown"] } },
 });

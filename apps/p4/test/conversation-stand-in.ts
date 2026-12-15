@@ -12,18 +12,21 @@
 // case's `answers` (so pages before Durable's window are the case's). The messages a Stop withdrew (`returned`, `take`)
 // are kept as the sessions plugin keeps them, in a conversation document of their own in the same harness, followed
 // per person; a case writes them (`returns`) and the composer's takes remove them, each recorded and let through by the
-// case's answer. Built-in plugins' tests only.
+// case's answer. What the agents show the people viewing the session (`ShownThings`) is served there too, its events
+// emitted by the case (`show`). Built-in plugins' tests only.
 
 import {
 	allow,
 	type Context,
 	constant,
+	type EventSource,
 	type JsonValue,
 	type PersonId,
 	type SessionId,
+	type ThingId,
 	type TickName,
 } from "@earendil-works/p4/v1";
-import { conversationId } from "@earendil-works/p4/v1/harness";
+import { conversationId, type ShownThing, ShownThings } from "@earendil-works/p4/v1/harness";
 import { Mentions } from "@earendil-works/p4/v1/mentions";
 import { AgentConversation, type Returned } from "@earendil-works/p4/v1/sessions";
 import type { StandIn } from "@earendil-works/p4/v1/testing/page";
@@ -32,6 +35,10 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, Harness, MemoryStorage, type Observer } from "@earendil-works/pi-durable";
 import { type AnswerWrites, answerWrites } from "./plugins/transcript-answer/writes.ts";
 import { type ProbeWrites, probeClock, probeWrites } from "./plugins/transcript-probe/writes.ts";
+
+/** `ShownThings`' tick for a reader with Read, and none for one without. */
+const READ: "read"[] = ["read"];
+const NO_READ: "read"[] = [];
 
 /** `Mentions`' tick for a reader with Send, and none for one without. */
 const SEND: "send"[] = ["send"];
@@ -59,6 +66,10 @@ export type ConversationStandIn = {
 	 * commit (as the sessions plugin's Stop does once the run stopped).
 	 */
 	returns(rows: readonly ReturnRow[], context: Context): Promise<void>;
+	/** Shows `thing` to every page showing the session now, as the agents' `open` does (`ShownThings`' event). */
+	show(thing: ThingId): void;
+	/** How many `ShownThings` objects are live now (a page showing the session holds one): what `show` reaches. */
+	showing(): number;
 	/** Closes the harness (its observations end with it): a case's teardown, after its page closed. */
 	close(context: Context): Promise<void>;
 };
@@ -98,6 +109,11 @@ export async function conversationStandIn(
 		context,
 	);
 	await harness.root(context);
+	// The event sources of the `ShownThings` objects live now: `show` emits on each.
+	const shows = new Set<EventSource<ShownThing>>();
+	const show = (thing: ThingId) => {
+		for (const shown of shows) shown.emit({ thing });
+	};
 	const standIn: StandIn = {
 		session,
 		serve: (host, calls) => {
@@ -108,6 +124,23 @@ export async function conversationStandIn(
 					check: (args, ctx) => calls.answer({ contract: Mentions.name, params, method: "check", args }, ctx),
 				}),
 				{ admit: () => constant(allow({ granted: ticks.includes("send") ? SEND : NO_SEND })) },
+			);
+			host.serve(
+				ShownThings,
+				(_params, _principal, _admitted, self) => {
+					const shown = self.events<ShownThing>();
+					self.open(
+						async () => {
+							shows.add(shown);
+							return null;
+						},
+						() => {
+							shows.delete(shown);
+						},
+					);
+					return { shown: () => shown };
+				},
+				{ admit: () => constant(allow({ granted: ticks.includes("read") ? READ : NO_READ })) },
 			);
 			host.serve(
 				AgentConversation,
@@ -164,7 +197,13 @@ export async function conversationStandIn(
 	};
 	return {
 		standIn,
-		writes: answerWrites(async () => harness),
+		writes: answerWrites(
+			async () => harness,
+			// The probe's things are a test's text: ids of things it made.
+			async (things) => {
+				for (const thing of things) show(thing as ThingId);
+			},
+		),
 		probe: probeWrites(async () => harness, probeClock()),
 		harness,
 		returns: async (rows, ctx) => {
@@ -172,6 +211,8 @@ export async function conversationStandIn(
 				(await tx.doc(ReturnsDoc, ROOT_CONVERSATION_ID)).items.push(...rows);
 			}, ctx);
 		},
+		show,
+		showing: () => shows.size,
 		close: (ctx) => harness.close(ctx),
 	};
 }

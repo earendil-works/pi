@@ -7,6 +7,7 @@ import { HarnessPlugins, HarnessSettings, HeldThings, SessionHarness, SessionSet
 import { serveInputs } from "./inputs.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { harnessRuntime } from "./runtime.ts";
+import { serveShownThings } from "./shown-things.ts";
 import { serveThingParts } from "./thing-parts.ts";
 
 export default defineFacet((host) => {
@@ -20,4 +21,5 @@ export default defineFacet((host) => {
 	serveThingParts(host);
 	serveAgentTools(host);
 	serveInputs(host);
+	serveShownThings(host);
 });

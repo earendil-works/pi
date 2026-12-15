@@ -1,7 +1,8 @@
 // The agents' `open` in the session's area (ERNDL-1314) on page stand-ins (`coding-stand-ins.tsx`), at a phone's width
 // and a desktop's, the session's conversation Durable's own (`test/conversation-stand-in.ts`): a script's `open` for the
 // reader, written as Durable writes it, opens every thing it showed without the focus (no history move), whether the
-// page saw its calls only ended or only in the script's result; on a phone Things · N's row tap opens a thing as a view,
+// page saw its calls only ended or only in the script's result; a page showing a subagent's transcript gets what the
+// agents show too (it reaches every page viewing the session); on a phone Things · N's row tap opens a thing as a view,
 // focused (a step), its ⋯ the row's one sheet (a desktop's coding app has no Things · N: a placed frame's header has). The open as the call ends, its unseen chip or its pane shown at once, and the
 // card's Open in a browser: `open-area.test.ts` (ERNDL-1768).
 
@@ -53,16 +54,22 @@ function cards(names: readonly string[]) {
 	}));
 }
 
-/** Deploy fix's page at `viewport` with `things` in it, its conversation's `open` cards drawn. */
+/**
+ * Deploy fix's page at `viewport` with `things` in it, its conversation's `open` cards drawn; with `subagent`, showing a
+ * subagent's conversation (a branch of the session's tree) instead of the main one.
+ */
 async function deployFix(
 	viewport: typeof PHONE,
 	things: ReturnType<typeof cards>,
 	conversation: boolean,
+	subagent?: "subagent",
 ): Promise<PageStandIns> {
 	if (conversation) conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
+	const key = subagent === undefined ? undefined : await conversations!.writes.branch({}, context);
+	const path = at([PI, P3, DEPLOY_FIX]);
 	page = await codingStandIns(
 		{
-			address: at([PI, P3, DEPLOY_FIX]),
+			address: key === undefined ? path : path.replace("?", `/-/~c/${key}?`),
 			viewport,
 			...(conversations === undefined ? {} : { conversations: [conversations] }),
 			facets: [{ name: "chrome-kinds", facet: chromeKinds }],
@@ -115,6 +122,20 @@ for (const viewport of [PHONE, DESKTOP]) {
 			await new Promise((frame) => requestAnimationFrame(frame));
 			await writes.shown({ call: "s2", things: more, to: ANNA, step: "settle" }, context);
 			await waitFor(() => assert.ok(tabs(more), "the second script's things open"));
+			assert.equal(page!.log.moves.length, moves, "no focus taken: no history move");
+			assert.deepEqual(page!.errors, []);
+		});
+
+		// Mario: the agents' open reaches every page viewing the session, not only those showing the call's conversation.
+		it(`opens what the agents show on a page showing a subagent's transcript (${form})`, async () => {
+			const notes = cards(["Plan"]);
+			await deployFix(viewport, notes, true, "subagent");
+			await present("[data-transcript]");
+			// The page holds what the agents show (an event reaches the holders there when it is emitted).
+			await waitFor(() => assert.equal(conversations!.showing(), 1, "held"));
+			const moves = page!.log.moves.length;
+			conversations!.show(notes[0]!.thing);
+			await waitFor(() => assert.ok(tabs([notes[0]!.thing]), "opened beside the subagent's transcript"));
 			assert.equal(page!.log.moves.length, moves, "no focus taken: no history move");
 			assert.deepEqual(page!.errors, []);
 		});

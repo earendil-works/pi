@@ -3145,11 +3145,11 @@ const OPEN: readonly Mutation[] = [
 		tests: ["plugins/harness/test/open-tool.test.ts"],
 	},
 	{
-		rule: "ERNDL-1314: the auto-open never takes the focus",
-		file: "plugins/harness/open-shown.ts",
-		find: "side.open(thing, { focus: false });",
-		replace: "side.open(thing);",
-		tests: ["plugins/harness/test/open-shown.test.ts"],
+		rule: "ERNDL-1314: what the agents show opens without taking the focus",
+		file: "plugins/coding/shown-things.ts",
+		find: "side.open(value.thing, { focus: false })",
+		replace: "side.open(value.thing)",
+		tests: ["plugins/coding/test/open-area.stand-ins.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1314: a running script's calls are told though the transcript never saw them run",
