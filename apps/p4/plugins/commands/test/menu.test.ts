@@ -75,8 +75,14 @@ type Key = { readonly key: string; readonly code: string; readonly keyCode: numb
 const KEY_K: Key = { key: "k", code: "KeyK", keyCode: 75 };
 const DOWN: Key = { key: "ArrowDown", code: "ArrowDown", keyCode: 40 };
 const UP: Key = { key: "ArrowUp", code: "ArrowUp", keyCode: 38 };
-/** Chromium's headless shell says it runs on a Mac here: `mod` is Meta. */
-const MOD = 4;
+/** DevTools' modifier bits. */
+const CTRL = 2;
+const META = 4;
+
+/** `mod`'s modifier bit on `browser`'s device, as the page reads it: Meta on Apple's, Ctrl elsewhere. */
+async function modOf(browser: Browser): Promise<number> {
+	return (await browser.evaluate<boolean>(`/^(Mac|iPhone|iPad|iPod)/.test(navigator.platform)`)) ? META : CTRL;
+}
 
 const OPEN = `document.querySelector("[data-command-menu] input") === document.activeElement`;
 const CLOSED = `document.querySelector("[data-command-menu]") === null`;
@@ -129,7 +135,8 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		it(`mod+K opens it, the arrows move, Enter runs the highlighted row (${name})`, async () => {
 			const { page: opening, plan } = await opened(viewport);
 			const { browser } = opening;
-			await press(browser, KEY_K, MOD);
+			const mod = await modOf(browser);
+			await press(browser, KEY_K, mod);
 			await browser.wait(OPEN);
 			await browser.type("[data-command-menu] input", "deploy");
 			await browser.wait(GO_TO_SHOWN);
@@ -162,7 +169,8 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 
 		it(`a row's ⋯ "Change keys…" closes the menu and opens the settings' keys on that command (${name})`, async () => {
 			const { browser } = (await opened(viewport)).page;
-			await press(browser, KEY_K, MOD);
+			const mod = await modOf(browser);
+			await press(browser, KEY_K, mod);
 			await browser.wait(OPEN);
 			await browser.type("[data-command-menu] input", "log key");
 			await browser.wait(`document.querySelector('[data-command-more="pi.commands.log-keys"]') !== null`);
@@ -184,17 +192,18 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		it(`Back closes it whole, and so does mod+K pressed again (${name})`, async () => {
 			const { page: opening, here } = await opened(viewport);
 			const { browser } = opening;
+			const mod = await modOf(browser);
 			const before = await browser.history();
-			await press(browser, KEY_K, MOD);
+			await press(browser, KEY_K, mod);
 			await browser.wait(OPEN);
 			assert.equal((await browser.history()).index, before.index + 1, "the menu is one entry");
 			await browser.back();
 			await browser.wait(CLOSED);
 			await at(browser, here);
 			assert.equal((await browser.history()).index, before.index);
-			await press(browser, KEY_K, MOD);
+			await press(browser, KEY_K, mod);
 			await browser.wait(OPEN);
-			await press(browser, KEY_K, MOD);
+			await press(browser, KEY_K, mod);
 			await browser.wait(CLOSED);
 			assert.equal((await browser.history()).index, before.index);
 			assert.deepEqual(browser.errors, []);
