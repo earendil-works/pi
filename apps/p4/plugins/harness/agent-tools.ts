@@ -5,7 +5,7 @@
 // it: the thing's own (an MCP server's, its tools naming it), else its kind's or its interface's (`toolsIn`), read from the agent the call's task phase resolved: what `api()` shows for
 // that same agent (a selection changed while a script runs can reach this call before the script's own lookups);
 // `workspaces` the places they have a role in, each with that role and its path, and the ancestors of those places
-// where they have none, inert (named, nothing else); `open` shows a thing to the person who started the turn
+// where they have none, inert (named, nothing else); `open` shows a thing to the people viewing the session
 // (`open-tool.ts`); `rename` renames the session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing
 // or a workspace (`remove-tool.ts`); `archive` and `restore` archive a workspace and bring it back (`archive-tool.ts`);
 // the section `where` says where the session is and what the agents may make there
