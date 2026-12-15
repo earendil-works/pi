@@ -1,7 +1,7 @@
 // The session area's page tests' world and tools (`session-area.test.ts` on a desktop, `session-strip.test.ts` on a
 // phone): the coding world with `test/plugins/coding-side`'s entries and cards, its page recording history; notes made
 // in Deploy fix; an entry the owner's single-file plugin adds and removes; the addresses, the history moves, the area's
-// groups and waits; a view split off its group by a drag of its tab; the stored area's record.
+// groups and waits; the stored area's record.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -71,43 +71,6 @@ export function visible(page: OpenedPage, selector: string): Promise<boolean> {
 /** Waits until the session's area is drawn for good (its panes laid out), so a click lands on what it aims at. */
 export function settledArea(page: OpenedPage): Promise<void> {
 	return page.browser.settled("[data-coding-area]");
-}
-
-/**
- * Drags pane `pane`'s tab onto the `edge` of its group's body (by default the right one), as the person splits a view
- * off beside or under the others: it ends in a group of its own there. A drag moves no history.
- */
-export async function splitOff(page: OpenedPage, pane: string, edge: "right" | "bottom" = "right"): Promise<void> {
-	await settledArea(page);
-	const tab = await page.browser.box(`[data-coding-area] [data-pane-tab="${pane}"] [role="tab"]`);
-	const body = await page.browser.box(
-		`[data-coding-area] [data-pane-group]:has([data-pane-tab="${pane}"]) > [data-pane-body]`,
-	);
-	const mouse = (type: string, x: number, y: number) =>
-		page.browser.call("Input.dispatchMouseEvent", {
-			type,
-			button: "left",
-			buttons: type === "mouseReleased" ? 0 : 1,
-			clickCount: 1,
-			x,
-			y,
-		});
-	const [fromX, fromY] = [tab.x + tab.width / 2, tab.y + tab.height / 2];
-	// Inside the edge's share of the body (the layout's `EDGE`, a quarter): a split there.
-	const [toX, toY] =
-		edge === "right"
-			? [body.x + body.width - 8, body.y + body.height / 2]
-			: [body.x + body.width / 2, body.y + body.height - 8];
-	await mouse("mousePressed", fromX, fromY);
-	await mouse("mouseMoved", fromX, fromY + 40);
-	await page.browser.wait(`document.querySelector("[data-pane-ghost]") !== null`);
-	await mouse("mouseMoved", toX, toY);
-	await mouse("mouseReleased", toX, toY);
-	await page.browser.wait(`document.querySelector("[data-pane-ghost]") === null`);
-	await page.browser.wait(
-		`document.querySelector('[data-coding-area] [data-pane-tab="${pane}"]')?.closest("[data-pane-group]")?.querySelectorAll("[data-pane-tab]").length === 1`,
-	);
-	await settledArea(page);
 }
 
 /** The number of groups in the session's area (a desktop's panes). */

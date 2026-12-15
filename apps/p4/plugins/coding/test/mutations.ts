@@ -13,7 +13,7 @@
 // root at home, the sheet's route moves, the rail's holds and its rows' cost; ERNDL-1438's: a folder picked fills
 // the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed grouped
 // with its own tabs, the pending tab's place taken by the next pending view, a side entry only `open` opens not in the
-// "+" menu; and the "+" menu's: a pick opens in its group, an entry with one tab offered only while it isn't open. A
+// "+" menu; and the "+" menu's: a pick placed from its group, an entry with one tab offered only while it isn't open. A
 // rail dialog keeping its row's levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a
 // dialog's call made in that time can't tell held from lingering on either tier without a sleep (ERNDL-1768). Run
 // by hand (through `heavy.sh test`; the
@@ -324,12 +324,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "only an entry the menu opens is in it",
 	},
 	{
-		rule: "a view picked from a group's + menu opens in that group",
+		rule: "a view picked from a group's + menu is placed from that group",
 		file: `${C}/area-grid.ts`,
-		find: "const into = picked ?? groupFor(grid, view, options.placement);",
-		replace: "const into = groupFor(grid, view, options.placement);",
+		find: "if (picked !== undefined) return openPicked({ ...grid, views, unseen }, pane, picked, options);",
+		replace: "",
 		tests: AREA_GRID,
-		fails: "a tab beside Chat, not split under it",
+		fails: "the picked group split",
 	},
 	{
 		rule: "the + menu offers an entry with one tab only while it isn't open",

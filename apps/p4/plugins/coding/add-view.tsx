@@ -1,9 +1,10 @@
 // The "+" that adds a view to a session's area (target §20, "The session frame"): Elanor's menu of the side entries the
 // person opens (`opens: "menu"`), each by its icon and title, in plugin order. An entry with one tab is offered only
 // while it isn't open, so a pick never closes anything; an entry with a tab per piece always. On a desktop a "+" ends
-// each tab group's tabs and its pick opens in that group (`AddViewButton`); on a phone a "+" chip follows the strip's
-// views and its pick is placed by the area's rule (`AddViewChip`). With nothing to offer there is no "+". The menu is
-// `/v1/web`'s: it closes when the page traverses, and keys pressed in it never reach the view under it.
+// each tab group's tabs and its pick opens from that group by the entry's placement (`AddViewButton`); on a phone a "+"
+// chip follows the strip's views and its pick is placed by the area's rule (`AddViewChip`). With nothing to offer there
+// is no "+". The menu is `/v1/web`'s: it closes when the page traverses, and keys pressed in it never reach the view
+// under it.
 
 import { Chip, IconButton } from "@earendil-works/elanor-react";
 import { AddIcon, Menu, useMessages, useMessageText } from "@earendil-works/p4/v1/web";
@@ -18,7 +19,7 @@ export function addable(menu: readonly SidePart[], open: ReadonlySet<string>): r
 	return menu.filter((entry) => entry.tabs === "each" || !open.has(entry.part));
 }
 
-/** The desktop's "+" at the end of group `group`'s tabs: `entries` (none: no "+"), a pick added to that group. */
+/** The desktop's "+" at the end of group `group`'s tabs: `entries` (none: no "+"), a pick placed from that group. */
 export function AddViewButton({
 	group,
 	entries,

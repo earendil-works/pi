@@ -1,6 +1,6 @@
 // The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
 // `file-view.tsx`, the viewers, `spot.ts`, `file-preview.tsx`; the world `files-world.ts`), what only a browser has: a
-// pick from the "+" after Chat's tab opens the Files pane there at the session's location (the "+" offers no File
+// pick from the "+" after Chat's tab opens the Files pane beside it at the session's location (the "+" offers no File
 // pane); on a desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push) as the
 // pending tab (its title in italics), in a group of its own beside the chat's, the Files pane staying in sight, the
 // file the tree's current row; the next file takes the pending tab's place in place (a replace), Back landing on the
@@ -239,7 +239,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.equal(
 				await page.browser.evaluate<number>(`document.querySelectorAll("[data-pane-group]").length`),
-				2,
+				3,
 				"the file in a pane of its own, beside the chat's",
 			);
 			assert.ok(
@@ -256,7 +256,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			seen = await moved(page, seen, ["replaceState"], "the next file in the pending tab's place, in place");
 			assert.ok(
 				await page.browser.evaluate<boolean>(
-					`document.querySelectorAll("[data-pane-group]").length === 2 && document.querySelector(${JSON.stringify(tab(w, join(w.dir, "src", "app.ts")))}) === null && document.querySelector(${JSON.stringify(`${tab(w, join(w.dir, "a.txt"))}[data-pane-pending]`)}) !== null`,
+					`document.querySelectorAll("[data-pane-group]").length === 3 && document.querySelector(${JSON.stringify(tab(w, join(w.dir, "src", "app.ts")))}) === null && document.querySelector(${JSON.stringify(`${tab(w, join(w.dir, "a.txt"))}[data-pane-pending]`)}) !== null`,
 				),
 				"the next file in the pending tab's place",
 			);

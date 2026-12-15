@@ -645,8 +645,8 @@ export type SideOpens = "menu" | "open";
  * Where a side entry opens when it isn't open yet: `beside` the transcript (with the views opened before it), `below`
  * it (a split under the transcript, a terminal's place), or `grouped` (with the entry's other tabs, else in a group of
  * its own split off right beside the transcript: an open file's place, files together next to the chat, the Files pane
- * staying in sight). An entry the person adds from a group's "+" menu opens in that group instead. Where the person
- * moves it afterwards is kept.
+ * staying in sight). An entry the person adds from a group's "+" menu is placed from that group instead of the
+ * transcript's (`beside` joins the group right of it, if there is one). Where the person moves it afterwards is kept.
  */
 export type SidePlacement = "beside" | "below" | "grouped";
 

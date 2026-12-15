@@ -1,7 +1,7 @@
 // A session's area (target §20, "The session frame"): under the session's header, the transcript and every view
 // opened in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a
 // desktop it is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as
-// tabs and panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view to that group
+// tabs and panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view from that group
 // (`add-view.tsx`). On a phone one view shows at a time under the session's strip (`session-strip.tsx`), its views
 // followed by a "+" chip. A side entry renders over its piece; a thing is shown where it lives where the reader is let
 // in there, else seen from the session (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view,

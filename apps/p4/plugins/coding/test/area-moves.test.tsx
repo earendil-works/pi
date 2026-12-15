@@ -4,8 +4,8 @@
 // the view's `seen` and put the view's unseen mark back); a move inside a view of a side entry with a tab per piece
 // focuses that piece's tab, the first one staying open; the pending tab opens in a step, the next pending one takes its
 // place in place while it is shown, and the person's keep (a change of the tree) keeps it, the next pending one then a
-// tab of its own; an entry picked from a group's "+" menu opens in that group, a step, and with no group named (a
-// phone's strip) where its placement says.
+// tab of its own; an entry picked from a group's "+" menu is placed from that group (one placed below under it), a
+// step, and with no group named (a phone's strip) where its placement says.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -176,7 +176,7 @@ describe("the area's moves", () => {
 		await waitFor(() => assert.deepEqual(moved.at(-1), { piece: ["~side", Z.part, "c"], how: "push" }, "a step"));
 	});
 
-	it("adds an entry picked from a group's + menu to that group in a step, else where its placement says", async () => {
+	it("adds an entry picked from a group's + menu placed from that group in a step, else where its placement says", async () => {
 		stored = FRESH_AREA;
 		page = await pageStandIns({ viewport: DESKTOP }, context);
 		let act: AreaActions | undefined;
@@ -209,14 +209,15 @@ describe("the area's moves", () => {
 		assert.deepEqual(moved, [{ piece: ["~side", X.part], how: "push" }], "a step");
 		assert.equal(groupsOf(stored.tree).length, 2, "split off beside");
 		assert.notEqual(groupOf(stored.tree, paneOfView(X))?.paneGroup, chat);
-		// Y is placed below the transcript; picked from Chat's group, it is a tab there.
-		act!.add(Y.part, chat);
+		// Y is placed below; picked from X's group, it splits off under X's, not under the transcript.
+		act!.add(Y.part, groupOf(stored.tree, paneOfView(X))!.paneGroup);
 		await waitFor(() => assert.equal(focused, paneOfView(Y), "Y shown"));
 		assert.deepEqual(moved.at(-1), { piece: ["~side", Y.part], how: "push" }, "a step");
+		const right = stored.tree.kind === "split" ? stored.tree.children[1] : undefined;
 		assert.deepEqual(
-			groupOf(stored.tree, TRANSCRIPT)?.tabs,
-			[TRANSCRIPT, paneOfView(Y)],
-			"a tab of the picked group",
+			right?.kind === "split" && [right.direction, groupsOf(right).map((group) => group.tabs)],
+			["column", [[paneOfView(X)], [paneOfView(Y)]]],
+			"under the picked group",
 		);
 	});
 });

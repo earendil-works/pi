@@ -9,8 +9,9 @@
 // read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
 // group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed
 // `grouped` (an open file) with its entry's other tabs, else in a group split off right beside the transcript's; every
-// other view beside the transcript; a view the person adds from a group's "+" menu opens in that group, whatever its
-// entry's placement. Where the person moves a view afterwards is kept. Plain data and pure functions:
+// other view beside the transcript. A view the person adds from a group's "+" menu takes its entry's placement from
+// that group instead: `below` in a group split under it, any other beside it (a tab of the group right of it, else a
+// group split off to its right). Where the person moves a view afterwards is kept. Plain data and pure functions:
 // where a view opens (`openView`, the placement rule), what the layout's edit changes (`arranged`, applied to the whole
 // stored tree, views whose entry the registry lacks included), what a close leaves (`closeViews`), what the address's
 // focused view makes of the grid (`withFocused`).
@@ -112,15 +113,14 @@ export function paneOfView(view: AreaView): PaneId {
 
 /**
  * `grid` with `view` opened (the placement rule): a view open already stays where it is, active in its group when
- * `focus`, and opened `kept` it is kept (no longer its group's pending tab); else it goes as a tab into `group` where
- * that names one of the tree's (the person's pick from its "+" menu: it becomes the group that last took a view, but
- * the transcript's), else
- * into the group the rule picks (`groupFor`): one `placement`d `below` into a new group split under the transcript's
- * (`belowTranscript`); one `placement`d `grouped` as a tab of the group holding its entry's other tabs, else into a new
- * group split off right beside the transcript's (`besideTranscript`); any other as a tab of the group that last took a
- * view other than the transcript, else of the first group without the transcript, else (the first time) into a group
- * split off to the transcript's right, the transcript keeping `TRANSCRIPT_SHARE`. Opened `pending`, it is its group's
- * pending tab (the layout's `openPending`): in the place of that group's pending tab, whose view goes, active. A new tab is otherwise
+ * `focus`, and opened `kept` it is kept (no longer its group's pending tab). One the person picked from group `group`'s
+ * "+" menu (where `group` names one of the tree's) opens from that group (`openPicked`). Else it goes into the group the
+ * rule picks (`groupFor`): one `placement`d `below` into a new group split under the transcript's (`belowGroup`); one
+ * `placement`d `grouped` as a tab of the group holding its entry's other tabs, else into a new group split off right
+ * beside the transcript's (`besideGroup`); any other as a tab of the group that last took a view other than the
+ * transcript, else of the first group without the transcript, else (the first time) into a group split off to the
+ * transcript's right, the transcript keeping `TRANSCRIPT_SHARE`. Opened `pending`, it is its group's pending tab (the
+ * layout's `openPending`): in the place of that group's pending tab, whose view goes, active. A new tab is otherwise
  * active when `focus`, or when its group isn't `focusedGroup` (the one the person looks at keeps what it shows);
  * without `focus` the view is unseen until shown. Its piece is `view`'s. `placement` left out: `beside`; `tab` left
  * out: a new view kept, an open one as it was.
@@ -144,14 +144,11 @@ export function openView(
 	}
 	const unseen = options.focus ? grid.unseen : [...grid.unseen, pane];
 	const picked = groupsOf(grid.tree).find((group) => group.paneGroup === options.group);
-	const into = picked ?? groupFor(grid, view, options.placement);
+	if (picked !== undefined) return openPicked({ ...grid, views, unseen }, pane, picked, options);
+	const into = groupFor(grid, view, options.placement);
 	// A view under the transcript, or grouped with its own, is no group's other views join: the last group stays the
-	// one beside. A group the person picked took a view as a move into it does (`arranged`), but the transcript's: views
-	// opened later never cover the chat.
-	const beside =
-		picked !== undefined
-			? !picked.tabs.includes(TRANSCRIPT)
-			: options.placement === undefined || options.placement === "beside";
+	// one beside.
+	const beside = options.placement === undefined || options.placement === "beside";
 	if (options.tab === "pending" && into !== undefined) {
 		const { tree, replaced } = openPending(grid.tree, pane, into.paneGroup);
 		const kept = viewEntries({ ...grid, views }).filter(([each]) => each !== replaced);
@@ -171,6 +168,53 @@ export function openView(
 		unseen,
 		lastThing: beside ? groupOf(tree, pane)!.paneGroup : grid.lastThing,
 	};
+}
+
+/**
+ * `grid` (holding the view of `pane` already) with `pane` opened from group `picked`, the person's pick from its "+"
+ * menu, kept: `placement`d `below` in a new group split under `picked` (`belowGroup`, `picked` keeping
+ * `TRANSCRIPT_ABOVE_SHARE`); `grouped` as a tab of `picked`; any other beside it: a tab of the group directly right of
+ * it (`rightOf`), else in a new group split off to its right (`besideGroup`), that group then the one that last took a
+ * view. Its tab is active as `openView` says.
+ */
+function openPicked(
+	grid: AreaGrid,
+	pane: PaneId,
+	picked: PaneGroup,
+	options: {
+		readonly focus: boolean;
+		readonly focusedGroup: PaneGroupId | undefined;
+		readonly placement?: SidePlacement;
+	},
+): AreaGrid {
+	const from = picked.paneGroup;
+	const tab = (group: PaneGroupId) => withTab(grid.tree, group, pane, options.focus || group !== options.focusedGroup);
+	switch (options.placement) {
+		case "below":
+			return { ...grid, tree: belowGroup(grid.tree, pane, from) };
+		case "grouped":
+			return { ...grid, tree: tab(from) };
+		case "beside":
+		case undefined: {
+			const right = rightOf(grid.tree, from);
+			const tree = right === undefined ? besideGroup(grid.tree, pane, from) : tab(right);
+			return { ...grid, tree, lastThing: groupOf(tree, pane)!.paneGroup };
+		}
+	}
+}
+
+/**
+ * The group directly right of group `group` in `tree`: the first group of the node after the nearest row split's child
+ * holding it; `undefined` where none is right of it.
+ */
+function rightOf(tree: PaneNode, group: PaneGroupId): PaneGroupId | undefined {
+	if (tree.kind === "group") return undefined;
+	const at = tree.children.findIndex((child) => groupsOf(child).some((each) => each.paneGroup === group));
+	if (at < 0) return undefined;
+	const inner = rightOf(tree.children[at]!, group);
+	if (inner !== undefined || tree.direction !== "row") return inner;
+	const next = tree.children[at + 1];
+	return next === undefined ? undefined : groupsOf(next)[0]?.paneGroup;
 }
 
 /**
@@ -208,9 +252,9 @@ function placedTree(
 		return withTab(tree, into.paneGroup, pane, options.focus || into.paneGroup !== options.focusedGroup);
 	switch (options.placement) {
 		case "below":
-			return belowTranscript(tree, pane);
+			return belowGroup(tree, pane, groupOf(tree, TRANSCRIPT)!.paneGroup);
 		case "grouped":
-			return besideTranscript(tree, pane);
+			return besideGroup(tree, pane, groupOf(tree, TRANSCRIPT)!.paneGroup);
 		case "beside":
 		case undefined:
 			return firstSplit(openPane(tree, pane, TRANSCRIPT));
@@ -223,33 +267,31 @@ function sameEntry(kept: AreaView | undefined, view: AreaView): boolean {
 }
 
 /**
- * `tree` with `pane` in a new group split off right beside the transcript's (halving the transcript's share; the first
- * split of the area leaves the transcript `TRANSCRIPT_SHARE`), the transcript's group keeping its tab in use: `pane`
- * joins it as a tab not in use first, as the layout splits only a pane already in the tree (`splitPane`).
+ * `tree` with `pane` in a new group split off right beside group `from` (halving its share; the first split of the area
+ * leaves the transcript `TRANSCRIPT_SHARE`), `from` keeping its tab in use: `pane` joins it as a tab not in use first,
+ * as the layout splits only a pane already in the tree (`splitPane`).
  */
-function besideTranscript(tree: PaneNode, pane: PaneId): PaneNode {
-	const transcript = groupOf(tree, TRANSCRIPT)!.paneGroup;
-	const split = splitPane(withTab(tree, transcript, pane, false), pane, transcript, "right");
+function besideGroup(tree: PaneNode, pane: PaneId, from: PaneGroupId): PaneNode {
+	const split = splitPane(withTab(tree, from, pane, false), pane, from, "right");
 	return groupsOf(tree).length === 1 ? firstSplit(split) : split;
 }
 
-/** The transcript's share of the height when a view placed `below` splits off under it. */
+/** The share of the height a group keeps when a view placed `below` splits off under it (the transcript's, mostly). */
 export const TRANSCRIPT_ABOVE_SHARE = 0.65;
 
 /**
- * `tree` with `pane` in a new group under the transcript's, the transcript's group keeping `TRANSCRIPT_ABOVE_SHARE`
- * of what the two hold. The layout splits only a pane already in the tree (`splitPane`): `pane` is opened first, and
- * every group's tab in use is put back after, as opening and moving it on changed the tab in use of the group it
- * passed through.
+ * `tree` with `pane` in a new group under group `from`, which keeps `TRANSCRIPT_ABOVE_SHARE` of what the two hold. The
+ * layout splits only a pane already in the tree (`splitPane`): `pane` is opened first, and every group's tab in use is
+ * put back after, as opening and moving it on changed the tab in use of the group it passed through.
  */
-function belowTranscript(tree: PaneNode, pane: PaneId): PaneNode {
-	const transcript = groupOf(tree, TRANSCRIPT)!.paneGroup;
-	const placed = splitPane(openPane(tree, pane, TRANSCRIPT), pane, transcript, "bottom");
+function belowGroup(tree: PaneNode, pane: PaneId, from: PaneGroupId): PaneNode {
+	const anchor = groupsOf(tree).find((group) => group.paneGroup === from)!;
+	const placed = splitPane(openPane(tree, pane, anchor.active ?? anchor.tabs[0]!), pane, from, "bottom");
 	const restored = groupsOf(tree).reduce(
 		(next, group) => (group.active === null ? next : activatePane(next, group.active)),
 		placed,
 	);
-	return withShare(restored, transcript, groupOf(restored, pane)!.paneGroup, TRANSCRIPT_ABOVE_SHARE);
+	return withShare(restored, from, groupOf(restored, pane)!.paneGroup, TRANSCRIPT_ABOVE_SHARE);
 }
 
 /** `tree` with the split holding groups `first` and `second` side by side giving `first` `share` of their two shares. */

@@ -80,9 +80,9 @@ export type AreaActions = {
 	/** The view `pane` was shown to the person: no longer unseen. */
 	seen(pane: PaneId): void;
 	/**
-	 * Side entry `part` picked from a "+" menu: opens it with the focus, as a tab of group `group` (the band the menu
-	 * is on), or placed by the area's rule where no group is named (the phone's strip); one open already is focused
-	 * where it is.
+	 * Side entry `part` picked from a "+" menu: opens it with the focus, placed from group `group` (the band the menu
+	 * is on: below it, or beside it), or by the area's rule where no group is named (the phone's strip); one open
+	 * already is focused where it is.
 	 */
 	add(part: string, group?: PaneGroupId): void;
 	/** Shows the area of `conversation` (a subagent's; `null`: the main one), its transcript focused. */
@@ -250,8 +250,8 @@ type Asked =
 	| { readonly kind: "thing"; readonly thing: ThingId };
 
 /**
- * Opens `asked` in the area, as a tab of group `group` where one is named (the person's pick from its "+" menu), else
- * placed by the area's rule (`openView`), as the pending tab or kept: with the focus (the default) it becomes the
+ * Opens `asked` in the area, placed from group `group` where one is named (the person's pick from its "+" menu), else
+ * by the area's rule (`openView`), as the pending tab or kept: with the focus (the default) it becomes the
  * focused view (see `show`; a pending tab shown that the next one replaces, in place); without, it stays unseen until
  * shown. An entry the registry doesn't have opens nothing. A value left out keeps the view where it was, else its
  * start.

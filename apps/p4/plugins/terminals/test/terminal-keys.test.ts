@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { address, settledArea } from "../../../test/coding-area.ts";
-import { noErrors, openPane, screenShows, shownLive, terminalsWorld, typeLine } from "./terminals-world.ts";
+import { addView } from "../../../test/page-tools.ts";
+import { noErrors, PANE, screenShows, shownLive, terminalsWorld, typeLine } from "./terminals-world.ts";
 
 /** Ctrl held, in DevTools' modifier bits. */
 const CTRL = 2;
@@ -23,7 +24,7 @@ describe("a terminal's keys off a Mac", { skip: BROWSER_SKIP }, () => {
 			await page.open(address(w.path));
 			await page.browser.wait(`navigator.platform === "Win32"`);
 			await settledArea(page);
-			await openPane(w);
+			await addView(page, PANE);
 			await page.browser.click("[data-terminals-new]");
 			await shownLive(w);
 			await typeLine(w, "cat -v");
