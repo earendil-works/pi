@@ -154,17 +154,16 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   root's applies: an apply during it sees the claimed, still empty directory as a broken folder, which in a stacked
   root claims the name.
 - `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache?, hostExports? }, ctx)`
-  (`testing.ts`): the
-  plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
-  listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the
-  folder above a scope folder `@scope` for a repository inside one; a `package.json` above it that can't be read fails
-  the test), built as production builds it (`kinds` by default `[kind]`; `api` required when `modules` hold versioned
-  API modules) and evaluated with `modules`,
-  loaded on a new host with a `:memory:` store beside `stubs`; every registry with contributions and no provider after
-  the load is served by a collecting facet, again until no new one appears (`t.contributions(R)`: its entries).
-  `t.unserved()` lists the names requests wait for unbound that nobody serves, `t.root(fn, ctx, { principal })` runs as
-  any principal, `t.errors` holds what the host reported, `t.close(ctx)`. With `cache` (a `FacetCache`) the facet is
-  taken from it while a kept one fits.
+  (`testing.ts`): the plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest
+  repository above it listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as
+  the root; the folder above a scope folder `@scope` for a repository inside one; a `package.json` above it that can't
+  be read fails the test), built as production builds it (`kinds` by default `[kind]`; `api` required when `modules`
+  hold versioned API modules) and evaluated with `modules`, loaded on a new host with a `:memory:` store beside `stubs`;
+  every registry with contributions and no provider after the load is served by a collecting facet, again until no new
+  one appears (`t.contributions(R)`: its entries). `t.unserved()` lists the names requests wait for unbound that nobody
+  serves, `t.root(fn, ctx, { principal })` runs as any principal, `t.errors` holds what the host reported,
+  `t.close(ctx)`. With `cache` (a `FacetCache`) the facet is taken from it while a kept one fits; with `hostExports` its
+  build checks its ES imports of host packages, as `createPlugins`' do.
 - `FacetCache` (`facet-cache.ts`, a test harness's; decision "A facet build cache for test harnesses"): `new
   FacetCache({ dir, under })` over the test run's own directory and the directories the run never changes (a
   checkout), `facet(plugin, kind, options, ctx)` gives the facet `buildFacet` makes: for a plugin whose root, folder,

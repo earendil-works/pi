@@ -6085,7 +6085,9 @@ and "A watch waits through a first failure" (natives).
   at once (1.8 s one after another; the largest, `/v1/server`, `/v1/web`, `/v1/web/kit` and Elanor, 230-270 ms each),
   again nothing; a p4 server's start went from 720-890 ms to 930-1,110 ms and its first apply (the page's and the
   workers' sets) from 2.4-3.1 s to 3.2-3.6 s, once per server process. In a test process the reads are shared by every
-  test server (see the measurement with the change's tests).
+  test server: reads per test file (one process, a warm facet cache) with one owner per server, then one per process:
+  `server.test.ts` 105 then 12, `skeleton.test.ts` 46 then 12, `test-harness.test.ts` 62 then 3, the search plugin's
+  `worker.test.ts` 21 then 3.
 - **Rejected:**
   - evaluating the host package in the build's process to list its names (a page's packages don't run in Node: CSS
     imports, the DOM);
@@ -6094,5 +6096,6 @@ and "A watch waits through a first failure" (natives).
   - checking only the app's API modules (a missing Elanor or Base UI name is the same mistake);
   - a check after the build over its output's property reads (`(0, x.name)`): minified code names nothing reliably,
     and esbuild already locates the import;
-  - a cheaper read with the package's own imports external, following each `export *` (about 0.3 s instead of 1.05 s
-    for p4's): it adds a resolver of its own for the follow, for a cost paid once per server process.
+  - a cheaper read with the package's own imports external, following each `export *` (about 0.3 s against 1.56 s
+    for p4's reads one after another): it adds a resolver of its own for the follow, for a cost paid once per server
+    process.
