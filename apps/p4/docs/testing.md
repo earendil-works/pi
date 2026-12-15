@@ -761,8 +761,10 @@ every host with its holder, a plugin in `src/`, a removal naming no folder or ev
 than twice, a failed first load, a kept-old failed staging on the server and on the page (and a rejected generation
 that leaked, reported with its path), a removal, a late contribution of a restarted object, a memoized child given
 another plugin's handler as a prop next to one reading it itself (both within the bar), nothing left behind). Their
-cost in a gate: COST. What a plugin must do to pass is the plugin guide's rule on what outlives its owner (`plugins.md`
-§7).
+cost in a gate, measured on a 32-CPU machine through `scripts/test.ts` (Chromium's own CPU not counted): the
+controls about 3 minutes wall and 4 minutes CPU, `together` and `idle` about 30 s wall and a minute CPU each, `alone`
+about 8 minutes wall and 14 minutes CPU in one process (13 s a built-in), split into shards by its recorded timings.
+What a plugin must do to pass is the plugin guide's rule on what outlives its owner (`plugins.md` §7).
 
 ## Footguns
 
