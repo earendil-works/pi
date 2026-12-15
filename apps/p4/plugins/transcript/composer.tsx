@@ -42,7 +42,6 @@ import {
 	pastedValue,
 	quotedValue,
 	renderChip,
-	saidValue,
 	spokenLabel,
 	toParts,
 	toText,
@@ -99,9 +98,6 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		if (stop === undefined) return;
 		void overlap(stop).then((result) => {
 			if (result.kind === "failed") store.failed(result.error);
-			// The reader's own queued messages the stop took back, back into the draft in the order they were queued.
-			else if (result.kind === "done")
-				for (const back of result.value) store.takenBack(saidValue(back.said, back.mentions));
 		});
 	}, [store]);
 	// The mention the text at the open trigger names: a send makes it a chip.

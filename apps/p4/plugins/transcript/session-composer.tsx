@@ -52,6 +52,7 @@ import { conversationDraft } from "./draft.ts";
 import { ConversationFigures } from "./figures.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
+import { TakenBack } from "./taken-back.tsx";
 import { useTouch } from "./touch.ts";
 import { useSliceSubscribe } from "./transcript-context.ts";
 
@@ -183,33 +184,34 @@ function Wired(
 		[checker],
 	);
 	const where = useMemo<MentionWhere>(() => ({ workspace: session, session, conversation }), [session, conversation]);
-	// Stop's `abort`, its answer the reader's own messages it withdrew (each sender gets theirs back).
-	const abort = feed.can.stop?.abort;
+	// Stop's `abort`: the reference's own method, one function while Stop stays.
+	const stop = feed.can.stop?.abort;
 	const reader = useMe();
 	const person = reader?.kind === "person" ? reader.person : undefined;
-	const stop = useMemo<ComposerProps["stop"]>(
-		() => abort && (async (ctx) => (await abort({}, ctx)).withdrawn.filter((back) => back.person === person)),
-		[abort, person],
-	);
 	// Where the composer goes, a refused or failed agent thing or choice says so (the transcript's hold is ready).
 	const missing = hold.kind === "ready" ? own : hold;
 	if (missing?.kind === "failed") return <ErrorLine text={missing.error} />;
 	if (missing?.kind === "unavailable") return <ErrorLine text={missing.why ?? t("composerUnavailable")} />;
 	// Both held first: the field never shows before what the reader may do there is known (Configure, Archive).
 	if (hold.kind !== "ready" || restore === undefined) return null;
+	const draft = conversationDraft(session, conversation);
 	return (
-		<Composer
-			draft={conversationDraft(session, conversation)}
-			where={where}
-			send={send}
-			check={check}
-			stop={busy ? stop : undefined}
-			footer={footer}
-			notice={choice.notice}
-			placeholder={name === undefined ? undefined : t("placeholderTo", name)}
-			header={header}
-			ref={field}
-		/>
+		<>
+			{/* The reader's own queued messages a Stop withdraws come back into this draft. */}
+			{person === undefined ? null : <TakenBack draft={draft} live={model.live} person={person} send={sender} />}
+			<Composer
+				draft={draft}
+				where={where}
+				send={send}
+				check={check}
+				stop={busy ? stop : undefined}
+				footer={footer}
+				notice={choice.notice}
+				placeholder={name === undefined ? undefined : t("placeholderTo", name)}
+				header={header}
+				ref={field}
+			/>
+		</>
 	);
 }
 

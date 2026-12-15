@@ -124,8 +124,10 @@ function feed(admit: Admit<typeof AgentConversation, P4Principal>): StandIn {
 						calls.answer({ contract: AgentConversation.name, params, method: "submit", args }, ctx),
 					withdraw: (args, ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "withdraw", args }, ctx),
-					abort: (args, ctx) =>
-						calls.answer({ contract: AgentConversation.name, params, method: "abort", args }, ctx),
+					settled: (args, ctx) =>
+						calls.answer({ contract: AgentConversation.name, params, method: "settled", args }, ctx),
+					abort: (ctx) =>
+						calls.answer({ contract: AgentConversation.name, params, method: "abort", args: null }, ctx),
 				}),
 				{ admit },
 			),

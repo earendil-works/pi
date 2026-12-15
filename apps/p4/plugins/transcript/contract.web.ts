@@ -19,7 +19,7 @@ import type {
 	ThingId,
 } from "@earendil-works/p4/v1";
 import { collect } from "@earendil-works/p4/v1";
-import type { ConversationKey, InputAuthor, Location, SentMention } from "@earendil-works/p4/v1/harness";
+import type { ConversationKey, InputAuthor, Location } from "@earendil-works/p4/v1/harness";
 import type { MentionAvailability, MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ImageReference, SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import {
@@ -133,11 +133,9 @@ export type ComposerProps = {
 	readonly send: (parts: readonly SendPart[], whenBusy: WhenBusy, context: Context) => Promise<unknown>;
 	/**
 	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
-	 * stops then (not while something is written). Read when pressed, as `send`. It answers the person's own queued
-	 * messages the stop took back, in the order they were queued: each goes back into the draft (its words and mentions),
-	 * before what is written there, as Edit puts one back.
+	 * stops then (not while something is written). Read when pressed, as `send`.
 	 */
-	readonly stop?: ((context: Context) => Promise<readonly TakenBack[]>) | undefined;
+	readonly stop?: ((context: Context) => Promise<unknown>) | undefined;
 	/**
 	 * Whether the session's agent may read each mention now (`Mentions.check`): given where a session's worker is held
 	 * already (the session's composer), so asking never starts one. The composer asks 300 ms after its set of mentions
@@ -287,9 +285,6 @@ export type PathChipProps = { readonly path: string; readonly label?: string };
  * tool's).
  */
 export const PathChip = transcriptWeb.component<PathChipProps>("path-chip");
-
-/** A message taken back into its sender's draft: what it said, with its mentions at their places. */
-export type TakenBack = { readonly said: string; readonly mentions: readonly SentMention[] };
 
 /** What `MessageMention` is placed with: a mention's type, its subject (checked against the type's schema) and label. */
 export type MessageMentionProps = {

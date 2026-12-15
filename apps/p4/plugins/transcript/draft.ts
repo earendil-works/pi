@@ -50,6 +50,13 @@ export type DraftStore = {
 	readonly takenBack: (message: Message) => void;
 	/** Calls `focus` when a message is taken back into the draft (`takenBack`); answers how to stop. */
 	readonly onTakenBack: (focus: () => void) => () => void;
+	/**
+	 * Queued item `item` is withdrawn by its sender here (Edit, Cancel): its withdrawal is theirs, so a Stop's take-back
+	 * (`taking`) leaves it be. Kept by the running code, for the page's life.
+	 */
+	readonly takes: (item: number) => void;
+	/** Whether queued item `item` was withdrawn by its sender here (`takes`). */
+	readonly taking: (item: number) => boolean;
 	/** A stop or a withdrawal failed for `reason`. */
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */
@@ -130,6 +137,7 @@ type Restored = { readonly send: number; readonly message: Message };
  */
 function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): DraftStore {
 	const focusers = new Set<() => void>();
+	const taken = new Set<number>();
 	let shown: { readonly words: Message; readonly state: DraftState; readonly draft: Draft } | undefined;
 	const read = (): Draft => {
 		const stored = words.read();
@@ -212,6 +220,10 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 				focusers.delete(focus);
 			};
 		},
+		takes: (item) => {
+			taken.add(item);
+		},
+		taking: (item) => taken.has(item),
 		failed: (reason) => change({ failure: reason }),
 		dismiss: () => {
 			if (state.read().failure !== undefined) change({ failure: undefined });

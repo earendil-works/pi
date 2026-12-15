@@ -38,19 +38,12 @@ afterEach(async () => {
 const ANSWERS: StandInAnswers = ({ method, args }) =>
 	method === "check"
 		? (args as { mentions: unknown[] }).mentions.map(() => "readable")
-		: method === "abort"
-			? { withdrawn: WITHDRAWN }
+		: method === "settled"
+			? ends
 			: null;
 
-/**
- * What a Stop withdrew, as the worker answers it: the reader's two queued steers, in queue order, and Bob's, which is
- * his to get back, never the reader's.
- */
-const WITHDRAWN = [
-	{ person: ANNA, said: "use pnpm", mentions: [] },
-	{ person: ids.person("bob"), said: "Bob's own", mentions: [] },
-	{ person: ANNA, said: "and run the tests", mentions: [] },
-];
+/** How each queued message's end answers (`settled`): a case that stops sets `withdrawn`. */
+let ends: "placed" | "withdrawn" = "placed";
 
 /**
  * The probe's page on Deploy fix at `query`, drawn: the reader's ticks on its conversations (`ticks`), Anna in its
@@ -354,15 +347,24 @@ describe("the composer on page stand-ins", () => {
 		}
 	});
 
-	it("a Stop puts the reader's own queued messages it withdrew back into the draft, in queue order; no one else's", async () => {
-		await opened("");
-		await present("[data-composer] [data-message]");
-		await probe().busy({ on: true }, context);
-		await w!.page.user.click(await present("[data-composer-stop]"));
-		await waitFor(() => assert.equal(calls("abort").length, 1));
-		await waitFor(() => assert.match(field(), /use pnpm[\s\S]*and run the tests/, "both, in the order queued"));
-		assert.doesNotMatch(field(), /Bob/, "Bob's stays his");
-		assert.deepEqual(w!.page.errors, []);
+	it("puts the reader's own queued messages a Stop withdrew back into the draft, in queue order; no one else's", async () => {
+		ends = "withdrawn";
+		try {
+			await opened("");
+			await present("[data-composer] [data-message]");
+			await probe().busy({ on: true }, context);
+			for (const text of ["use pnpm", "and run the tests"]) await probe().queue({ from: READER, text }, context);
+			await probe().queue(
+				{ from: { kind: "person", person: ids.person("bob"), name: "Bob" }, text: "Bob's" },
+				context,
+			);
+			await waitFor(() => assert.match(field(), /use pnpm[\s\S]*and run the tests/, "both, in the order queued"));
+			assert.doesNotMatch(field(), /Bob/, "Bob's stays his");
+			assert.equal(calls("settled").length, 2, "only the reader's own are followed");
+			assert.deepEqual(w!.page.errors, []);
+		} finally {
+			ends = "placed";
+		}
 	});
 
 	// The browser's run keeps an input method's Escape and the run the abort stops.

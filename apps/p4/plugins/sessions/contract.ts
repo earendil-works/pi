@@ -33,14 +33,7 @@ import {
 	viewer,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import {
-	ConversationKey,
-	Location,
-	LocationInput,
-	ModelChoice,
-	SentMention,
-	ToolsAllowlist,
-} from "@earendil-works/p4/v1/harness";
+import { ConversationKey, Location, LocationInput, ModelChoice, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
 import { MentionPart } from "@earendil-works/p4/v1/mentions";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
@@ -551,36 +544,27 @@ export const Withdraw = obj({ item: int({ min: 1 }) });
 export const Withdrawal = oneOf("withdrawn", "gone");
 
 /**
- * A person's queued message a Stop withdrew, handed back to them: who sent it, and what they said with its mentions at
- * their places (as the queued item held them), for their composer's draft.
+ * How a queued input left the queue (`AgentConversation.settled`): `placed` (its run took it) or `withdrawn` (a Stop,
+ * or its sender, took it out before it ran).
  */
-export const Withdrawn = obj({ person: PersonId, said: str(), mentions: arr(SentMention) });
+export const QueueEnd = oneOf("placed", "withdrawn");
 
-/** A person's queued message a Stop withdrew (see `Withdrawn`). */
-export type Withdrawn = Static<typeof Withdrawn>;
-
-/**
- * What a Stop answers: the people's queued messages it withdrew, in the order they were queued (each person's goes back
- * to their composer). Anyone else's (a subagent's report, another agent's message, a plugin's news) stays queued for
- * the next run: nobody could send it again.
- */
-export const Stopped = obj({ withdrawn: arr(Withdrawn) });
-
-/** What a Stop answers (see `Stopped`). */
-export type Stopped = Static<typeof Stopped>;
+/** How a queued input left the queue (see `QueueEnd`). */
+export type QueueEnd = Static<typeof QueueEnd>;
 
 /**
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
  * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only
- * by its sender) and `abort` (Stop: answers the people's queued messages it withdrew, `Stopped`). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants
+ * by its sender), `settled` (Send: once an input of the conversation leaves the queue, whether it was placed or
+ * withdrawn, so a sender's composer takes back a message a Stop withdrew) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants
  * each one the caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// 5: `abort` answers what it withdrew. An older holder waits `contract_mismatch` (a page from before reloads).
+	// 5: `settled`. An older holder waits `contract_mismatch` (a page from before reloads).
 	version: 5,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
@@ -591,11 +575,12 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		image: method(ImageRef, bytes()),
 		submit: method(Send),
 		withdraw: method(Withdraw, Withdrawal),
-		abort: method(obj({}), Stopped),
+		settled: method(obj({ submission: int({ min: 1 }) }), QueueEnd),
+		abort: method(),
 	},
 	ticks: {
 		read: { gives: ["view", "entries", "image"] },
-		send: { gives: ["submit", "withdraw"] },
+		send: { gives: ["submit", "withdraw", "settled"] },
 		stop: { gives: ["abort"] },
 	},
 });
