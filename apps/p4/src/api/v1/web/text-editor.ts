@@ -25,9 +25,11 @@ import {
 import { Decoration, type DecorationSet, EditorView, keymap, WidgetType } from "@codemirror/view";
 import { useMessages } from "@earendil-works/chord/react";
 import { tags } from "@lezer/highlight";
-import { createElement, useLayoutEffect, useRef } from "react";
+import { createElement, Fragment, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { ErrorLine } from "../../../things/contract.web.ts";
 import { messages } from "../../../things/messages.ts";
 import type { ShownCursor } from "../../../things/text-session.ts";
+import { useErrorText } from "../../../things/texts.ts";
 import type { CollabText } from "./collab-text.ts";
 
 /** What `TextEditor` takes: an open text (`useCollabText`'s), its language, and the label a screen reader names it by. */
@@ -45,6 +47,9 @@ const FromSession = Annotation.define<boolean>();
 /** Whether the person may type: reconfigured as Write comes and goes. */
 const READ_ONLY = new Compartment();
 
+/** The name a screen reader gives the editor: reconfigured as it changes (the page's language), keeping the editor. */
+const LABEL = new Compartment();
+
 /** Others' cursors, as the session places them now. */
 const setCursors = StateEffect.define<readonly ShownCursor[]>();
 
@@ -57,7 +62,13 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 	const { t } = useMessages(messages);
 	const parent = useRef<HTMLDivElement>(null);
 	const views = useRef<EditorView>(undefined);
-	const agentName = t("textAgent");
+	// The last edit refused for good (past the text's bound, Write gone, an edit nobody could confirm): its words shown
+	// under the editor until the person types again. A ref beside it, so typing clears it without a render a keystroke.
+	const [refusal, setRefusal] = useState<{ readonly error: unknown }>();
+	const refused = useRef(false);
+	// The word naming an unnamed agent's caret, as the latest render has it: carets drawn from now on take it.
+	const agentName = useRef(t("textAgent"));
+	agentName.current = t("textAgent");
 	// Whether the person may type, as the latest render has it: a new editor starts with it.
 	const writing = useRef(writable);
 	// Before the effect making the editor: a grant change reconfigures the editor there is (keeping its history and
@@ -66,6 +77,11 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 		writing.current = writable;
 		views.current?.dispatch({ effects: READ_ONLY.reconfigure(readOnly(writable)) });
 	}, [writable]);
+	const labelNow = useRef(label);
+	useLayoutEffect(() => {
+		labelNow.current = label;
+		views.current?.dispatch({ effects: LABEL.reconfigure(labelled(label)) });
+	}, [label]);
 	useLayoutEffect(() => {
 		const element = parent.current;
 		if (element === null) return;
@@ -88,15 +104,19 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 					// Reconfigured by the effect above, which follows Write.
 					READ_ONLY.of(readOnly(writing.current)),
 					EditorView.lineWrapping,
-					EditorView.contentAttributes.of({ "aria-label": label }),
+					LABEL.of(labelled(labelNow.current)),
 					history(),
 					keymap.of([...defaultKeymap, ...historyKeymap]),
 					language === "markdown" ? [markdown(), syntaxHighlighting(MARKDOWN_COLOURS)] : [],
-					cursorsField(agentName),
+					cursorsField(() => agentName.current),
 					THEME,
 					EditorView.updateListener.of((update) => {
 						for (const transaction of update.transactions) {
 							if (!transaction.docChanged || transaction.annotation(FromSession) === true) continue;
+							if (refused.current) {
+								refused.current = false;
+								setRefusal(undefined);
+							}
 							const correction = session.edit(transaction.changes);
 							// No dispatch inside an update: the correction follows on the next microtask.
 							if (correction !== undefined) queueMicrotask(() => apply(view, correction));
@@ -115,8 +135,11 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 				view.dispatch({ effects: setCursors.of(session.cursors()) });
 			},
 			cursors: () => view.dispatch({ effects: setCursors.of(session.cursors()) }),
-			// The view shows the text as the owner kept it; the refusal's words are the screen's (its `CollabText`).
-			refused: () => {},
+			// The view shows the text as the owner kept it (the refused edit taken back); the words say why.
+			refused: (error) => {
+				refused.current = true;
+				setRefusal({ error });
+			},
 		});
 		view.dispatch({ effects: setCursors.of(session.cursors()) });
 		views.current = view;
@@ -126,8 +149,21 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 			view.destroy();
 			holder.remove();
 		};
-	}, [session, language, label, agentName]);
-	return createElement("div", { className, "data-text-editor": "", ref: parent });
+	}, [session, language]);
+	return createElement(
+		Fragment,
+		null,
+		createElement("div", { className, "data-text-editor": "", ref: parent }),
+		// Its words in a boundary of their own: reading them may suspend (a catalog loading), which above the editor
+		// would hide it and end its layout effects (a new editor, its undo history lost).
+		createElement(Suspense, { fallback: null }, refusal === undefined ? null : createElement(RefusalLine, refusal)),
+	);
+}
+
+/** A refused edit's words for people, under the editor. */
+function RefusalLine({ error }: { readonly error: unknown }) {
+	const errorText = useErrorText();
+	return createElement(ErrorLine, { text: errorText(error) });
 }
 
 /**
@@ -142,6 +178,11 @@ function shadowOf(element: HTMLElement): ShadowRoot {
 	return shadow;
 }
 
+/** The editor's name for screen readers. */
+function labelled(label: string): Extension {
+	return EditorView.contentAttributes.of({ "aria-label": label });
+}
+
 /** The editor's read-only state for a person who may write (`writable`) or not. */
 function readOnly(writable: boolean): Extension {
 	return EditorState.readOnly.of(!writable);
@@ -153,11 +194,12 @@ function apply(view: EditorView, changes: ChangeSet): void {
 }
 
 /** Others' cursors as decorations: a selection's stretch tinted, a caret with the name above it; `agent` names an agent's. */
-function cursorsField(agent: string): StateField<DecorationSet> {
+function cursorsField(agent: () => string): StateField<DecorationSet> {
 	return StateField.define<DecorationSet>({
 		create: () => Decoration.none,
 		update: (cursors, transaction) => {
-			for (const effect of transaction.effects) if (effect.is(setCursors)) return decorationsOf(effect.value, agent);
+			for (const effect of transaction.effects)
+				if (effect.is(setCursors)) return decorationsOf(effect.value, agent());
 			// The person's own edits move them until the session places them again.
 			return transaction.docChanged ? cursors.map(transaction.changes) : cursors;
 		},
@@ -271,8 +313,8 @@ const THEME: Extension = EditorView.theme({
 		backgroundColor: "var(--p4-text-colour)",
 		color: "var(--semantic-color-text-on-primary-fill)",
 		fontFamily: "var(--semantic-font-family-ui)",
-		fontSize: "11px",
-		lineHeight: "16px",
+		fontSize: "var(--semantic-typography-ui-label-font-size)",
+		lineHeight: "var(--semantic-typography-ui-label-line-height)",
 		whiteSpace: "nowrap",
 		pointerEvents: "none",
 		userSelect: "none",

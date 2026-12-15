@@ -18,13 +18,17 @@ export const BatchSeq = int({ min: 1 });
 export const Counter = int({ min: 1 });
 
 /**
- * A batch the owner applied: its counter, the client and batch it came from, and the mutations it applied (those it
- * dropped are left out, so a row replays the same on every copy). Tag 0.
+ * Batch `seq` of client `client`, taken by the owner: its counter and the mutations it applied (those it dropped left
+ * out, so a row replays the same on every copy; none when it dropped them all: the row is still the evidence that the
+ * batch was taken, so a retry of it changes nothing). Tag 0.
  */
-export const EditRow = tuple([lit(0), Counter, ClientNumber, BatchSeq, arr(Mutation, { min: 1 })]);
+export const EditRow = tuple([lit(0), Counter, ClientNumber, BatchSeq, arr(Mutation)]);
 
-/** A client given its number (persisted with the log, so no number is given twice). Tag 1. */
-export const JoinRow = tuple([lit(1), Counter, ClientNumber]);
+/**
+ * A client given its number, for caller `who` (its caller key): a member of the text from here on, its batches taken in
+ * order. Persisted with the log, so no number is given twice and a member's evidence survives restarts. Tag 1.
+ */
+export const JoinRow = tuple([lit(1), Counter, ClientNumber, str({ min: 1 })]);
 
 /**
  * The ids made anew (`text-fold.ts`): from here on the text is one fresh run of lineage `lineage`. Every copy folds the
@@ -32,15 +36,18 @@ export const JoinRow = tuple([lit(1), Counter, ClientNumber]);
  */
 export const FoldRow = tuple([lit(2), Counter, str()]);
 
-/** One row of the log (see `EditRow`, `JoinRow`, `FoldRow`). */
-export const TextRow = union([EditRow, JoinRow, FoldRow]);
+/** A client gone: its session closed with nothing pending, so no batch of it can come any more. Tag 3. */
+export const LeaveRow = tuple([lit(3), Counter, ClientNumber]);
+
+/** One row of the log (see `EditRow`, `JoinRow`, `FoldRow`, `LeaveRow`). */
+export const TextRow = union([EditRow, JoinRow, FoldRow, LeaveRow]);
 
 /** One row of the log (see `TextRow`). */
 export type TextRow = Static<typeof TextRow>;
 
 /**
- * The log window clients follow: the text's `lineage` (its ids' history: another one means the ids were made anew, so
- * a client resyncs from a snapshot), the counter before the first row kept (`first`), and the newest rows.
+ * The log window clients follow: the text's `lineage` (its ids' history: another one means the ids were made anew), the
+ * counter before the first row kept (`first`), and the newest rows.
  */
 export const TextLog = obj({ lineage: str(), first: int({ min: 0 }), rows: arr(TextRow) });
 
@@ -55,34 +62,55 @@ export const SavedIds = obj({
 	startCounterValues: arr(int()),
 });
 
-/**
- * A text's whole state at a counter: its lineage, the last client number given (`clients`), the text and its ids. What
- * a source stores and what `textOpen` answers (with the caller's new number beside it).
- */
-export const TextSnapshot = obj({
+/** The parts of a state every snapshot has: its lineage, counter, the last client number given, the text and its ids. */
+const SnapshotFields = {
 	lineage: str(),
 	counter: int({ min: 0 }),
 	clients: int({ min: 0 }),
 	text: str(),
 	ids: SavedIds,
-});
+};
+
+/** A text's whole state at a counter, as `textOpen` answers it: no member's caller key or evidence goes out. */
+export const TextSnapshot = obj(SnapshotFields);
 
 /** A text's whole state (see `TextSnapshot`). */
 export type TextSnapshot = Static<typeof TextSnapshot>;
 
-/** What `textOpen` answers: the state now and the caller's new client number on it. */
-export const TextOpened = obj({ snapshot: TextSnapshot, client: ClientNumber });
+/** A member as stored: its client number, its caller key, and the last batch the owner took from it (0: none). */
+export const StoredMember = tuple([ClientNumber, str({ min: 1 }), int({ min: 0 })]);
+
+/** A text's whole state as a source stores it: a snapshot and its members, in the order they joined. */
+export const StoredSnapshot = obj({ ...SnapshotFields, members: arr(StoredMember) });
+
+/** A text's whole state as stored (see `StoredSnapshot`). */
+export type StoredSnapshot = Static<typeof StoredSnapshot>;
+
+/**
+ * What `textOpen` answers: the state now, the caller's client number on it, and the last batch of that client the
+ * owner took (0 for a new number): what a client reopening knows of its own batches, whatever happened meanwhile.
+ */
+export const TextOpened = obj({ snapshot: TextSnapshot, client: ClientNumber, taken: int({ min: 0 }) });
 
 /** What `textOpen` answers (see `TextOpened`). */
 export type TextOpened = Static<typeof TextOpened>;
 
-/** A text's state at a counter, as both sides keep it (persistent: rows answer new states). */
+/** A member of a text: its caller key and the last batch the owner took from it. */
+export type Member = { readonly who: string; readonly seq: number };
+
+/**
+ * A text's state at a counter, as both sides keep it. The text is persistent (rows answer new states sharing the
+ * rest). `members` is the one mutable part: a map shared along a state's line, changed only as the last act of a step
+ * (after every check that can refuse it) and by `applyRow`; a source whose commit failed rebuilds its state from
+ * storage. A client keeps only what it saw join (it needs none of it).
+ */
 export type LogState = {
 	readonly lineage: string;
 	readonly counter: number;
 	/** The last client number given. */
 	readonly clients: number;
 	readonly text: TextState;
+	readonly members: Map<number, Member>;
 };
 
 /** What applying a row did: the new state and the changes it made to the text, in order. */
@@ -101,27 +129,42 @@ export function applyRow(state: LogState, row: TextRow): RowApplied {
 				text = applied.state;
 				changes.push(applied.change);
 			}
+			const member = state.members.get(row[2]);
+			if (member !== undefined) state.members.set(row[2], { who: member.who, seq: row[3] });
 			return { state: { ...state, counter: row[1], text }, changes };
 		}
 		case 1:
+			state.members.set(row[2], { who: row[3], seq: 0 });
 			return { state: { ...state, counter: row[1], clients: Math.max(state.clients, row[2]) }, changes: [] };
 		case 2:
 			// The text stays as it is: only its ids change.
 			return { state: { ...folded(state, row[2]), counter: row[1] }, changes: [] };
+		case 3:
+			state.members.delete(row[2]);
+			return { state: { ...state, counter: row[1] }, changes: [] };
 	}
 }
 
-/** `snapshot` as a state: O(n) once, on a join or a resync. */
+/** `snapshot` as a client's state (no members): O(n) once, on a join or a resync. */
 export function stateOfSnapshot(snapshot: TextSnapshot): LogState {
 	return {
 		lineage: snapshot.lineage,
 		counter: snapshot.counter,
 		clients: snapshot.clients,
+		// The schema's arrays are readonly; `loadCompact` only reads them.
 		text: { ids: IdList.loadCompact(snapshot.ids as CompactSavedIdList), text: textOf(snapshot.text) },
+		members: new Map(),
 	};
 }
 
-/** `state` as a snapshot: O(n) once, on a `textOpen` or a store's fold. */
+/** `stored` as the owner's state, its members in the order they joined: O(n) once, on a load. */
+export function stateOfStored(stored: StoredSnapshot): LogState {
+	const state = stateOfSnapshot(stored);
+	for (const [client, who, seq] of stored.members) state.members.set(client, { who, seq });
+	return state;
+}
+
+/** `state` as a snapshot: O(n) once, on a `textOpen`. */
 export function snapshotOf(state: LogState): TextSnapshot {
 	return {
 		lineage: state.lineage,
@@ -132,9 +175,11 @@ export function snapshotOf(state: LogState): TextSnapshot {
 	};
 }
 
-/** Whether `row` is batch `seq` of client `client`. */
-export function isBatch(row: TextRow, client: number, seq: number): boolean {
-	return row[0] === 0 && row[2] === client && row[3] === seq;
+/** `state` as a source stores it: O(n) once, at a checkpoint or a fold. */
+export function storedOf(state: LogState): StoredSnapshot {
+	const members: [number, string, number][] = [];
+	for (const [client, { who, seq }] of state.members) members.push([client, who, seq]);
+	return { ...snapshotOf(state), members };
 }
 
 /** A row's counter. */
@@ -142,11 +187,15 @@ export function counterOf(row: TextRow): number {
 	return row[1];
 }
 
-/** What the owner made of a batch: its new state and the row it commits, none when every mutation was dropped. */
-export type BatchApplied = { readonly state: LogState; readonly row: TextRow | undefined };
+/** What the owner made of a step: its new state and the row it commits. */
+export type Step = { readonly state: LogState; readonly row: TextRow };
 
-/** Batch `seq` of client `client` applied by the owner to `state`: its mutations in order, those it can't anchor dropped. */
-export function applyBatch(state: LogState, client: number, seq: number, mutations: readonly Mutation[]): BatchApplied {
+/**
+ * Batch `seq` of client `client` applied by the owner to `state`: its mutations in order, those it can't anchor
+ * dropped, and the row recording them (an empty one when it dropped all). Its member's evidence is `take`'s, the
+ * step's last act.
+ */
+export function applyBatch(state: LogState, client: number, seq: number, mutations: readonly Mutation[]): Step {
 	let text = state.text;
 	const applied: Mutation[] = [];
 	for (const mutation of mutations) {
@@ -155,14 +204,27 @@ export function applyBatch(state: LogState, client: number, seq: number, mutatio
 		text = result.state;
 		applied.push(mutation);
 	}
-	if (applied.length === 0) return { state, row: undefined };
 	const counter = state.counter + 1;
 	return { state: { ...state, counter, text }, row: [0, counter, client, seq, applied] };
 }
 
-/** A new client on `state`: its number, never given before, and the row that records it. */
-export function joined(state: LogState): BatchApplied & { readonly client: number } {
+/** Records batch `seq` of `client` as taken in `state`: a step's last act (see `LogState`). */
+export function take(state: LogState, client: number, seq: number): void {
+	const member = state.members.get(client);
+	if (member !== undefined) state.members.set(client, { who: member.who, seq });
+}
+
+/** A new member of `state` for caller `who`: its number, never given before, and the row that records it. */
+export function joined(state: LogState, who: string): Step & { readonly client: number } {
 	const counter = state.counter + 1;
 	const client = state.clients + 1;
-	return { state: { ...state, counter, clients: client }, row: [1, counter, client], client };
+	state.members.set(client, { who, seq: 0 });
+	return { state: { ...state, counter, clients: client }, row: [1, counter, client, who], client };
+}
+
+/** Member `client` of `state` gone, and the row that records it. */
+export function left(state: LogState, client: number): Step {
+	const counter = state.counter + 1;
+	state.members.delete(client);
+	return { state: { ...state, counter }, row: [3, counter, client] };
 }

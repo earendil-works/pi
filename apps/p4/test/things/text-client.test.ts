@@ -19,13 +19,17 @@ import {
 	applyBatch,
 	joined,
 	type LogState,
+	type StoredSnapshot,
 	snapshotOf,
 	stateOfSnapshot,
+	storedOf,
 	type TextLog,
 	type TextOpened,
 	type TextRow,
+	take,
 } from "../../src/things/text-log.ts";
 import { applyMutation, type Mutation, stateOf, textOf } from "../../src/things/text-mutations.ts";
+import { appended, CHECKPOINT_AT_LEAST, KEPT_AFTER_CHECKPOINT } from "../../src/things/text-source.ts";
 
 /** A seeded generator (mulberry32): the same seed, the same run. */
 function random(seed: number): () => number {
@@ -53,25 +57,31 @@ class Owner {
 	readonly folds: number[] = [];
 
 	constructor(text: string, window: number, options: { readonly folds?: boolean } = {}) {
-		this.state = { lineage: "l1", counter: 0, clients: 0, text: stateOf(text, "0.0") };
+		this.state = { lineage: "l1", counter: 0, clients: 0, text: stateOf(text, "0.0"), members: new Map() };
+		this.stored = { log: { lineage: "l1", first: 0, rows: [] }, snapshot: storedOf(this.state), weight: 0 };
 		this.window = window;
 		this.#watch = options.folds === true ? foldWatch() : undefined;
 		this.publish();
 	}
 
-	open(again?: { lineage: string; client: number }): TextOpened {
-		// A client resyncing on the same lineage keeps its number: no join, nobody pushed out of the window.
-		if (again !== undefined && again.lineage === this.state.lineage)
-			return { snapshot: snapshotOf(this.state), client: again.client };
-		const { state, row, client } = joined(this.state);
-		this.commit(state, row!);
-		return { snapshot: snapshotOf(this.state), client };
+	/** A member reopening keeps its number and learns its last batch taken; anyone else joins. */
+	open(again?: { client: number }): TextOpened {
+		const member = again === undefined ? undefined : this.state.members.get(again.client);
+		if (again !== undefined && member !== undefined)
+			return { snapshot: snapshotOf(this.state), client: again.client, taken: member.seq };
+		const { state, row, client } = joined(this.state, "page");
+		this.commit(state, row);
+		return { snapshot: snapshotOf(this.state), client, taken: 0 };
 	}
 
+	/** Takes a member's batch once, in order, as the server's owner does; another lineage or a stranger: resync. */
 	edit(lineage: string, client: number, seq: number, mutations: readonly Mutation[]): number | "resync" {
-		if (lineage !== this.state.lineage) return "resync";
+		const member = this.state.members.get(client);
+		if (member === undefined || lineage !== this.state.lineage) return "resync";
+		if (seq <= member.seq) return this.state.counter;
 		const { state, row } = applyBatch(this.state, client, seq, mutations);
-		if (row !== undefined) this.commit(state, row);
+		take(state, client, seq);
+		this.commit(state, row);
 		if (this.#watch !== undefined && foldDue(this.state, mutations.length, this.#watch)) this.fold();
 		return state.counter;
 	}
@@ -91,7 +101,16 @@ class Owner {
 	private commit(state: LogState, row: TextRow): void {
 		this.state = state;
 		this.rows.push(row);
+		this.stored.weight = appended(this.stored.log, this.stored.snapshot, state, row, this.stored.weight);
 		this.publish();
+	}
+
+	/** The log and snapshot as `documentSource` would keep them: what a page opening now reads, both. */
+	readonly stored: { log: TextLog; snapshot: StoredSnapshot; weight: number };
+
+	/** The bytes a page opening now reads (as the text codec writes them): the snapshot `textOpen` answers and the log. */
+	openBytes(): number {
+		return JSON.stringify(snapshotOf(this.state)).length + JSON.stringify(this.stored.log).length;
 	}
 
 	private publish(): void {
@@ -157,7 +176,7 @@ function step(owner: Owner, page: Page, rand: () => number, lose: number, folds 
 	}
 	if (page.resync && page.call === undefined) {
 		page.resync = false;
-		show(page, page.client.resync(owner.open(page.client)));
+		show(page, page.client.resync(owner.open(page.client)).changes);
 		page.seen = owner.logs.length - 1;
 		return;
 	}
@@ -173,7 +192,7 @@ function step(owner: Owner, page: Page, rand: () => number, lose: number, folds 
 		const answer = owner.edit(lineage, client, seq, mutations);
 		if (rand() < lose) page.client.failed(seq);
 		else if (answer === "resync") resyncAnswered(owner, page, lineage, seq);
-		else page.client.answered(seq, answer);
+		else page.client.answered(seq);
 		return;
 	}
 	// A log value at or after the last one seen: values between are folded away.
@@ -204,7 +223,7 @@ function settle(owner: Owner, pages: Page[]): void {
 		for (const page of pages) {
 			if (page.resync && page.call === undefined) {
 				page.resync = false;
-				show(page, page.client.resync(owner.open(page.client)));
+				show(page, page.client.resync(owner.open(page.client)).changes);
 				page.seen = owner.logs.length - 1;
 			}
 			if (page.call !== undefined) {
@@ -212,7 +231,7 @@ function settle(owner: Owner, pages: Page[]): void {
 				page.call = undefined;
 				const answer = owner.edit(lineage, client, seq, mutations);
 				if (answer === "resync") resyncAnswered(owner, page, lineage, seq);
-				else page.client.answered(seq, answer);
+				else page.client.answered(seq);
 				busy = true;
 			}
 			const batch = page.resync ? undefined : page.client.send();
@@ -334,9 +353,9 @@ describe("the owner's batch rule", () => {
 		const numbers = [owner.open().client, owner.open().client, owner.open().client];
 		assert.deepEqual(numbers, [1, 2, 3]);
 		assert.deepEqual(owner.rows, [
-			[1, 1, 1],
-			[1, 2, 2],
-			[1, 3, 3],
+			[1, 1, 1, "page"],
+			[1, 2, 2, "page"],
+			[1, 3, 3, "page"],
 		]);
 	});
 });
@@ -356,7 +375,8 @@ describe("the client", () => {
 		page.doc = more.apply(page.doc);
 		page.client.edit(more);
 		assert.equal(page.client.send(), undefined, "one batch at a time");
-		page.client.answered(batch.seq, owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations) as number);
+		owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations);
+		page.client.answered(batch.seq);
 		assert.deepEqual(page.client.send()!.mutations, [[0, "1.0", 4, " you"]], "the run goes on in the same bunch");
 	});
 
@@ -377,10 +397,10 @@ describe("the client", () => {
 		page.client.edit(ChangeSet.of({ from: 1, insert: "X" }, 2));
 		page.doc = page.client.text;
 		const batch = page.client.send()!;
-		const counter = owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations) as number;
+		owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations);
 		const received = page.client.receive(owner.log());
 		assert.deepEqual(received, { kind: "changes", changes: undefined });
-		page.client.answered(batch.seq, counter);
+		page.client.answered(batch.seq);
 		assert.equal(page.client.pending, false);
 	});
 
@@ -395,7 +415,8 @@ describe("the client", () => {
 		const again = page.client.send()!;
 		assert.deepEqual(again.mutations, batch.mutations, "sent again as it was");
 		const before = owner.state.counter;
-		page.client.answered(again.seq, owner.edit(again.lineage, again.client, again.seq, again.mutations) as number);
+		owner.edit(again.lineage, again.client, again.seq, again.mutations);
+		page.client.answered(again.seq);
 		assert.equal(owner.state.counter, before, "nothing committed");
 		show(page, (page.client.receive(owner.log()) as { changes: ChangeSet | undefined }).changes);
 		assert.equal(page.client.pending, false);
@@ -412,13 +433,11 @@ describe("the client", () => {
 			other.client.edit(ChangeSet.of({ from: other.doc.length, insert: word }, other.doc.length));
 			other.doc = other.client.text;
 			const batch = other.client.send()!;
-			other.client.answered(
-				batch.seq,
-				owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations) as number,
-			);
+			owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations);
+			other.client.answered(batch.seq);
 		}
 		assert.deepEqual(behind.client.receive(owner.log()), { kind: "resync" });
-		show(behind, behind.client.resync(owner.open(behind.client)));
+		show(behind, behind.client.resync(owner.open(behind.client)).changes);
 		settle(owner, [behind, other]);
 		assert.equal(owner.state.text.text.toString(), "mine one two three ");
 		assert.equal(behind.client.text.toString(), owner.state.text.text.toString());
@@ -461,7 +480,7 @@ describe("a long history", () => {
 		if (page.resync && page.call === undefined) {
 			page.resync = false;
 			const started = performance.now();
-			const changes = page.client.resync(owner.open(page.client));
+			const { changes } = page.client.resync(owner.open(page.client));
 			REMAPS.push(performance.now() - started);
 			if (changes !== undefined) page.doc = changes.apply(page.doc);
 			page.seen = owner.logs.length - 1;
@@ -480,7 +499,7 @@ describe("a long history", () => {
 			const answer = owner.edit(lineage, client, seq, mutations);
 			for (const log of owner.logs.slice(before)) WIRE.push(JSON.stringify(log.rows.at(-1) ?? []).length);
 			if (answer === "resync") resyncAnswered(owner, page, lineage, seq);
-			else page.client.answered(seq, answer);
+			else page.client.answered(seq);
 			return;
 		}
 		page.seen = page.seen + Math.floor(rand() * (owner.logs.length - page.seen));
@@ -517,7 +536,13 @@ describe("a long history", () => {
 
 	/** A text of `length` characters whose ids are `runs` runs, as many edits leave them. */
 	function manyRuns(length: number, runs: number): LogState {
-		let state: LogState = { lineage: "l", counter: 0, clients: 1, text: stateOf("x".repeat(length), "0.0") };
+		let state: LogState = {
+			lineage: "l",
+			counter: 0,
+			clients: 1,
+			text: stateOf("x".repeat(length), "0.0"),
+			members: new Map(),
+		};
 		const step = Math.floor(length / runs);
 		const mutations: Mutation[] = [];
 		for (let i = 1; i < runs; i++) {
@@ -613,10 +638,9 @@ describe("a long history", () => {
 			}
 			author.caret = Math.min(author.caret, author.area.length);
 			const folds = owner.folds.length;
-			const open = JSON.stringify(snapshotOf(owner.state)).length;
+			const open = owner.openBytes();
 			for (let i = 0; i < 3; i++) move(owner, authors[Math.floor(rand() * 3)]!.page, rand);
-			if (owner.folds.length > folds)
-				opens.push({ before: open, after: JSON.stringify(snapshotOf(owner.state)).length });
+			if (owner.folds.length > folds) opens.push({ before: open, after: owner.openBytes() });
 		}
 		settle(
 			owner,
@@ -636,18 +660,25 @@ describe("a long history", () => {
 		const sorted = [...WIRE].sort((a, b) => a - b);
 		const end = measureIds(owner.state);
 		console.log(
-			`at the end: ${end.present} present runs, ${end.deleted} deleted, ids ${end.bytes} bytes; open ${JSON.stringify(snapshotOf(owner.state)).length} bytes`,
+			`at the end: ${end.present} present runs, ${end.deleted} deleted, ids ${end.bytes} bytes; open ${owner.openBytes()} bytes (snapshot ${JSON.stringify(snapshotOf(owner.state)).length}, log ${JSON.stringify(owner.stored.log).length})`,
 		);
 		console.log(
 			`${edits} edits, ${text.length} characters, ${owner.folds.length} folds (${owner.folds.map((ms) => ms.toFixed(2)).join(", ")} ms); ` +
-				`open before and after a fold: ${opens.map(({ before, after }) => `${before} → ${after}`).join(", ")} bytes; ` +
+				`open (snapshot + log) before and after a fold: ${opens.map(({ before, after }) => `${before} → ${after}`).join(", ")} bytes; ` +
 				`rows: median ${sorted[sorted.length >> 1]} bytes, 99th ${sorted[Math.floor(sorted.length * 0.99)]}; ` +
 				`remaps: max ${Math.max(...REMAPS).toFixed(2)} ms`,
 		);
 		assert.ok(owner.folds.length > 0, "the ids were folded");
 		console.log(foldCosts("the document at the end", owner.state));
 		const last = opens.at(-1)!;
-		assert.ok(last.after < text.length * 1.3 + 1_024, "a folded document opens at about the text's size");
+		assert.ok(last.after < text.length * 1.3 + 24 * 1024, "a folded document opens at about the text's size");
+		// The log's bound: rows up to the text's weight (at least `CHECKPOINT_AT_LEAST`) before a checkpoint, plus the
+		// newest `KEPT_AFTER_CHECKPOINT` after one; a fold is always a checkpoint.
+		const log = JSON.stringify(owner.stored.log).length;
+		assert.ok(
+			log < Math.max(CHECKPOINT_AT_LEAST, text.length) + KEPT_AFTER_CHECKPOINT + 4096,
+			`the log is ${log} bytes`,
+		);
 	});
 });
 
@@ -677,7 +708,8 @@ describe("tombstones", () => {
 			});
 			const batch = page.client.send();
 			if (batch === undefined) continue;
-			page.client.answered(batch.seq, owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations) as number);
+			owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations);
+			page.client.answered(batch.seq);
 			const received = page.client.receive(owner.log());
 			if (received.kind === "changes") show(page, received.changes);
 		}
@@ -735,6 +767,160 @@ describe("a large paste", () => {
 			assert.ok(inserted <= BATCH_TEXT_MAX, `a batch inserts ${inserted} code units`);
 			assert.ok(bytes < 1024 * 1024, `a batch is ${bytes} bytes on the wire`);
 		}
+	});
+});
+
+describe("a batch taken once", () => {
+	it("is not written twice when its answer was lost and a fold left the window (Astra)", () => {
+		const owner = new Owner("ab", 1);
+		const a = open(owner);
+		a.client.edit(ChangeSet.of({ from: 1, insert: "mine" }, 2));
+		a.doc = a.client.text;
+		const batch = a.client.send()!;
+		owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations);
+		a.client.failed(batch.seq);
+		owner.fold();
+		// Another join pushes the fold's row out of the one-row window.
+		owner.open();
+		assert.equal(a.client.receive(owner.log()).kind, "resync");
+		a.resync = true;
+		settle(owner, [a]);
+		assert.equal(owner.state.text.text.toString(), "amineb");
+		assert.equal(a.doc.toString(), "amineb");
+	});
+
+	for (const delivery of ["retry", "late answer", "fold"] as const) {
+		it(`never deletes a later insert into a committed delete's range again (${delivery}; Astra)`, () => {
+			const owner = new Owner("abcd", 64);
+			const a = open(owner);
+			const b = open(owner);
+			a.client.edit(ChangeSet.of({ from: 1, to: 3 }, 4));
+			a.doc = a.client.text;
+			b.client.edit(ChangeSet.of({ from: 2, insert: "!" }, 4));
+			b.doc = b.client.text;
+			const deletion = a.client.send()!;
+			const insert = b.client.send()!;
+			owner.edit(deletion.lineage, deletion.client, deletion.seq, deletion.mutations);
+			owner.edit(insert.lineage, insert.client, insert.seq, insert.mutations);
+			b.client.answered(insert.seq);
+			assert.equal(owner.state.text.text.toString(), "a!d");
+			if (delivery === "fold") owner.fold();
+			if (delivery === "retry") a.client.failed(deletion.seq);
+			else {
+				const received = a.client.receive(owner.log());
+				a.seen = owner.logs.length - 1;
+				if (received.kind === "changes") show(a, received.changes);
+				a.client.answered(deletion.seq);
+			}
+			settle(owner, [a, b]);
+			assert.equal(owner.state.text.text.toString(), "a!d", "the delete committed only once");
+			assert.equal(a.doc.toString(), "a!d", "A converged");
+		});
+	}
+
+	it("goes in once when a paste of several batches lost an answer across a missed fold (Astra)", () => {
+		const owner = new Owner("", 1);
+		const a = open(owner);
+		const paste = `${"a".repeat(BATCH_TEXT_MAX - 1)}😀b`;
+		a.client.edit(ChangeSet.of({ from: 0, insert: paste }, 0));
+		a.doc = a.client.text;
+		const batch = a.client.send()!;
+		owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations);
+		a.client.failed(batch.seq);
+		owner.fold();
+		owner.open();
+		a.resync = true;
+		settle(owner, [a]);
+		assert.equal(owner.state.text.text.toString(), paste);
+	});
+
+	it("never comes to life again on a retry when the owner dropped all of it", () => {
+		const owner = new Owner("abcdefghijklmnopqrstuvwxyz", 64);
+		const a = open(owner);
+		const b = open(owner);
+		// A deletes "bcd"; meanwhile B types far more than the delete's slack into it: the owner drops A's delete.
+		a.client.edit(ChangeSet.of({ from: 1, to: 4 }, 26));
+		b.client.edit(ChangeSet.of({ from: 2, insert: "0123456789ABC" }, 26));
+		const insert = b.client.send()!;
+		owner.edit(insert.lineage, insert.client, insert.seq, insert.mutations);
+		const deletion = a.client.send()!;
+		const counter = owner.state.counter;
+		owner.edit(deletion.lineage, deletion.client, deletion.seq, deletion.mutations);
+		assert.equal(owner.state.counter, counter + 1, "an empty row: the evidence that it was taken");
+		// B deletes its insert again, so A's delete would now fit its slack; A's answer was lost and it retries.
+		const text = owner.state.text.text.toString();
+		b.doc = b.client.text;
+		b.client.answered(insert.seq);
+		a.client.failed(deletion.seq);
+		const again = a.client.send()!;
+		owner.edit(again.lineage, again.client, again.seq, again.mutations);
+		assert.equal(owner.state.text.text.toString(), text, "the retry changed nothing");
+	});
+
+	it("gives up only the batches it sent when the owner no longer knows the client", () => {
+		const owner = new Owner("ab", 64);
+		const a = open(owner);
+		a.client.edit(ChangeSet.of({ from: 1, insert: "sent" }, 2));
+		const batch = a.client.send()!;
+		a.client.failed(batch.seq);
+		a.client.edit(ChangeSet.of({ from: 0, insert: "kept " }, 6));
+		// The owner forgot the client (it left, or was evicted at a fold): the reopen gives it a new number.
+		owner.state.members.delete(a.client.client);
+		const { unconfirmed } = a.client.resync(owner.open(a.client));
+		assert.equal(unconfirmed, 1);
+		a.doc = a.client.text;
+		settle(owner, [a]);
+		assert.equal(owner.state.text.text.toString(), "kept ab");
+	});
+});
+
+describe("anchors", () => {
+	/** `page`'s person replaces `from` to `to` with `insert`, as their editor would. */
+	const type = (page: Page, from: number, to: number, insert: string) => {
+		const changes = ChangeSet.of({ from, to, insert: textOf(insert) }, page.doc.length);
+		page.doc = changes.apply(page.doc);
+		show(page, page.client.edit(changes));
+	};
+
+	/** The text `range` names in `page`'s text, or its kind. */
+	const named = (page: Page, range: ReturnType<TextClient["rangeOf"]>) =>
+		range.kind === "range" ? page.client.text.sliceString(range.from, range.to) : range.kind;
+
+	it("move with the edits around and inside them, and say so once all they named was deleted", () => {
+		const owner = new Owner("one two three", 64);
+		const [a, b] = [open(owner), open(owner)];
+		const two = a.client.anchor(4, 7);
+		type(b, 0, 0, "zero ");
+		type(b, 10, 10, "X");
+		settle(owner, [a, b]);
+		assert.equal(named(a, a.client.rangeOf(two)), "tXwo");
+		type(b, 9, 13, "");
+		settle(owner, [a, b]);
+		assert.equal(named(a, a.client.rangeOf(two)), "deleted");
+	});
+
+	it("are found across the last fold, by position, and lost before an older one", () => {
+		const owner = new Owner("one two three", 64);
+		const [a, b] = [open(owner), open(owner)];
+		const two = a.client.anchor(4, 7);
+		// A types inside it before the fold reaches it: its own pending edit is mapped too.
+		type(a, 5, 5, "w");
+		owner.fold();
+		type(b, 0, 0, "zero ");
+		settle(owner, [a, b]);
+		const range = a.client.rangeOf(two);
+		assert.equal(named(a, range), "twwo");
+		assert.ok(
+			range.kind === "range" && range.anchor.lineage === owner.state.lineage,
+			"named anew in the new lineage",
+		);
+		owner.fold();
+		settle(owner, [a, b]);
+		assert.equal(a.client.rangeOf(two).kind, "lost", "two folds ago");
+		assert.ok(
+			range.kind === "range" && named(a, a.client.rangeOf(range.anchor)) === "twwo",
+			"the renamed one is found",
+		);
 	});
 });
 

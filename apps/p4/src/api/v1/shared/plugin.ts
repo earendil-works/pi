@@ -130,7 +130,7 @@ export type Plugin<P extends string> = {
 	textServer<K extends ThingKind, S extends string>(
 		Kind: K,
 		text: TextMembers<S>,
-		options: ThingTextOptions<K>,
+		options?: ThingTextOptions<K>,
 	): ThingText<K, S>;
 	/** A workspace kind (target §8). */
 	workspace<const I extends Schema>(short: string, declaration: WorkspaceDeclaration<I>): WorkspaceKind<Static<I>>;
@@ -262,7 +262,7 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 			// Declaration policy: another plugin's kind is another bundle's object, which this plugin never serves.
 			if (pluginOfName(Kind.name) !== (name as string))
 				throw new Error(`plugin "${name}": text "${text.short}" is of kind ${Kind.name}, another plugin's`);
-			return defineThingText(Kind, text, options, { local, document: defineDocument });
+			return defineThingText(Kind, text, options ?? {}, { local, document: defineDocument });
 		},
 		workspace: (short, declaration) => defineWorkspace(id(short), declaration),
 		interface: (short, declaration) => thingsInterface(id(short), declaration, remote),

@@ -13,6 +13,7 @@ import {
 	type TextLog,
 	type TextOpened,
 	type TextRow,
+	take,
 } from "../src/things/text-log.ts";
 import { stateOf } from "../src/things/text-mutations.ts";
 import type { TextCursor, TextEditArgs, TextEdited } from "../src/things/thing-text.ts";
@@ -29,7 +30,7 @@ export class TextOwnerStandIn {
 
 	/** An owner whose text is `text`. */
 	constructor(text: string) {
-		this.state = { lineage: "l1", counter: 0, clients: 0, text: stateOf(text, "0.0") };
+		this.state = { lineage: "l1", counter: 0, clients: 0, text: stateOf(text, "0.0"), members: new Map() };
 	}
 
 	/** The text members of a held object, named for a text `text` (`textOpen`, `textEdit`, …), on `self`. */
@@ -39,13 +40,14 @@ export class TextOwnerStandIn {
 			text: () => this.log.watch(self),
 			textCursors: () => this.cursors!,
 			textOpen: async (): Promise<TextOpened> => {
-				const join = joined(this.state);
+				const join = joined(this.state, "person:page");
 				this.#commit(join.state, join.row);
-				return { snapshot: snapshotOf(this.state), client: join.client };
+				return { snapshot: snapshotOf(this.state), client: join.client, taken: 0 };
 			},
 			textEdit: async (batch: TextEditArgs): Promise<TextEdited> => {
 				this.batches.push(batch);
 				const applied = applyBatch(this.state, batch.client, batch.seq, batch.mutations);
+				take(applied.state, batch.client, batch.seq);
 				this.#commit(applied.state, applied.row);
 				return { kind: "applied", counter: this.state.counter };
 			},
@@ -55,7 +57,7 @@ export class TextOwnerStandIn {
 
 	/** Another client types `insert` at the end of the text: committed and published as the owner would. */
 	type(insert: string): void {
-		const join = joined(this.state);
+		const join = joined(this.state, "person:other");
 		this.#commit(join.state, join.row);
 		const length = this.state.text.text.length;
 		const after = length === 0 ? null : this.state.text.ids.at(length - 1);

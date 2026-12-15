@@ -152,6 +152,9 @@ export const messages = thingsPlugin.messages({
 		// A shared text's refusals (`thing-text.ts`).
 		textTooLong: "The text would be longer than it may be.",
 		// An agent's caret in a shared text (`TextEditor`): agents have no name of their own there.
+		textUnconfirmed: "Edits made while this page was away for long could not be confirmed and were not kept.",
+		textSplitsCharacter: "A replacement would split a character.",
+		textMoved: "The text was reorganised meanwhile: try again.",
 		textAgent: "Agent",
 		textNotFound: "A replacement's text is not in the text.",
 		textNotUnique: "A replacement's text is in the text more than once.",

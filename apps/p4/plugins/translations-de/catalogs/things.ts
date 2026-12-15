@@ -142,6 +142,10 @@ export const catalog = {
 					: "Etwas darin wird von der Geräterichtlinie gehalten: verschiebe es zuerst hinaus.",
 		renameFailed: (why: string) => `Das hat nicht funktioniert: ${why}`,
 		textTooLong: "Der Text wäre länger als erlaubt.",
+		textUnconfirmed:
+			"Bearbeitungen, während diese Seite lange weg war, konnten nicht bestätigt werden und wurden nicht übernommen.",
+		textSplitsCharacter: "Eine Ersetzung würde ein Zeichen teilen.",
+		textMoved: "Der Text wurde inzwischen neu geordnet: versuche es erneut.",
 		textAgent: "Agent",
 		textNotFound: "Der zu ersetzende Text steht nicht im Text.",
 		textNotUnique: "Der zu ersetzende Text steht mehrmals im Text.",

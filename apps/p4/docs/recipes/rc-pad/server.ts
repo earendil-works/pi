@@ -6,7 +6,7 @@ import { PadKind, PadText } from "./contract.ts";
 import { padPlugin } from "./plugin.ts";
 
 /** Every pad's text, in the base's store (`documentSource`, the default source). */
-const Text = padPlugin.textServer(PadKind, PadText, { version: 1 });
+const Text = padPlugin.textServer(PadKind, PadText);
 
 export default defineFacet((host) => {
 	thingServer(host, PadKind, {
@@ -14,7 +14,7 @@ export default defineFacet((host) => {
 		implement: ({ thing, caller, self }) => {
 			const text = Text.at(self, thing, caller);
 			// An agent's replacement shows on every page as its cursor, named by its session, for a moment.
-			return { ...text.members, replace: ({ edits }, ctx) => text.replace(edits, ctx) };
+			return { ...text.members, replace: async ({ edits }, ctx) => (await text.replace(edits, ctx)).counter };
 		},
 	});
 });

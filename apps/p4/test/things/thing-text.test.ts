@@ -27,11 +27,14 @@ import {
 	type ThingId,
 	until,
 	viewer,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import { documentSource, type SourceEdits, thingServer } from "@earendil-works/p4/v1/server";
-import { type KindServer, kindServer, Place, within } from "@earendil-works/p4/v1/testing";
-import { textOf } from "../../src/things/text-mutations.ts";
-import { AGENT_CURSOR_MS, type ShownCursor, TextSession } from "../../src/things/text-session.ts";
+import { type KindServer, kindServer, Place, refused, within } from "@earendil-works/p4/v1/testing";
+import { TextAnchor, TextQuote } from "../../src/things/text-anchor.ts";
+import { type Mutation, textOf } from "../../src/things/text-mutations.ts";
+import { AGENT_CURSOR_MS, CURSOR_GONE_MS, type ShownCursor, TextSession } from "../../src/things/text-session.ts";
+import { KEPT_AFTER_CHECKPOINT } from "../../src/things/text-source.ts";
 import { TextReplacement } from "../../src/things/thing-text.ts";
 import { collected, eventually } from "../until.ts";
 import { BY, type Person } from "./kind-server.ts";
@@ -46,10 +49,14 @@ const PadText = pad.text("text");
 const Pad = pad.thing("pad", {
 	version: 1,
 	state: { ...PadText.state },
-	methods: { ...PadText.methods, replace: method(obj({ edits: arr(TextReplacement) }), int({ min: 0 })) },
+	methods: {
+		...PadText.methods,
+		replace: method(obj({ edits: arr(TextReplacement) }), int({ min: 0 })),
+		quote: method(obj({ anchors: arr(TextAnchor) }), arr(TextQuote)),
+	},
 	events: { ...PadText.events },
 	ticks: {
-		read: { label: label("read"), gives: [...PadText.reads], atLeast: viewer },
+		read: { label: label("read"), gives: ["quote", ...PadText.reads], atLeast: viewer },
 		write: { label: label("write"), gives: ["read", "replace", ...PadText.writes], atLeast: participant },
 	},
 });
@@ -61,7 +68,6 @@ const OUTSIDE = new Map<ThingId, SourceEdits>();
 const SOURCES: WeakRef<object>[] = [];
 
 const PadServer = pad.textServer(Pad, PadText, {
-	version: 1,
 	maxLength: 10_000_000,
 	source: ({ thing, store }) => {
 		const source = {
@@ -81,7 +87,11 @@ const server = defineFacet((host) => {
 		texts: [PadServer],
 		implement: ({ thing, caller, self }) => {
 			const text = PadServer.at(self, thing, caller);
-			return { ...text.members, replace: ({ edits }, ctx) => text.replace(edits, ctx) };
+			return {
+				...text.members,
+				replace: async ({ edits }, ctx) => (await text.replace(edits, ctx)).counter,
+				quote: ({ anchors }, ctx) => text.quote(anchors, ctx),
+			};
 		},
 	});
 });
@@ -479,5 +489,259 @@ describe("memory", () => {
 			OPEN.splice(OPEN.indexOf(editor), 1);
 		});
 		assert.ok(await collected(sessions), "the closed session is gone");
+	});
+});
+
+describe("retries, folds and leaving (Astra's probes)", () => {
+	it("keeps the followed log bounded across repeated folds", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const start = await ref.textOpen!({}, ctx);
+			// One small text rewritten over and over: each call 256 mutations, many folds.
+			let old = "seeded";
+			const edits: { old: string; new: string }[] = [];
+			for (let i = 0; i < 128; ++i) {
+				const next = i % 2 === 0 ? "orange" : "seeded";
+				edits.push({ old, new: next });
+				old = next;
+			}
+			await k.holding(agent, k.pi, thing, async (held, actx) => {
+				for (let i = 0; i < 20; ++i) await held.replace!({ edits }, actx);
+			});
+			const log = ref.text!.value;
+			assert.notEqual(log.lineage, start.snapshot.lineage);
+			assert.ok(log.first > 0, "the rows before a fold left the log");
+			const bytes = JSON.stringify(log).length;
+			assert.ok(bytes < KEPT_AFTER_CHECKPOINT * 2, `the log is ${bytes} bytes`);
+		});
+	});
+
+	it("keeps a 100 KB pad's open bounded through 100,000 mutations at its tail", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		const holders = await k.holders([ann, ben], k.pi, thing);
+		try {
+			const a = holders.held[0]!;
+			const seed = `${"x".repeat(99_999)}!`;
+			await eventually(() => OUTSIDE.has(thing), Boolean);
+			await OUTSIDE.get(thing)!.setText(seed, a.ctx);
+			const opened = await Promise.all(holders.held.map(({ ref, ctx }) => ref.textOpen!({}, ctx)));
+			const edits = Array.from({ length: 128 }, (_, i) =>
+				i % 2 === 0 ? { old: "!", new: "?" } : { old: "?", new: "!" },
+			);
+			await k.holding(agent, k.pi, thing, async (worker, ctx) => {
+				for (let i = 0; i < 391; i++) {
+					if (i % 10 === 9) {
+						await worker.replace!({ edits }, ctx);
+						continue;
+					}
+					const actor = holders.held[i % 2]!;
+					const client = opened[i % 2]!.client;
+					const mutations: Mutation[] = [];
+					for (let j = 0; j < 128; j++) {
+						const bunch = `${client.toString(36)}.${(128 * i + j).toString(36)}`;
+						mutations.push([2, "0.0", 99_998, bunch, 0, "+"], [4, bunch, 0, bunch, 0, 1]);
+					}
+					const lineage = actor.ref.text!.value.lineage;
+					const result = await actor.ref.textEdit!({ client, seq: i + 1, lineage, mutations }, actor.ctx);
+					assert.equal(result.kind, "applied");
+				}
+			});
+			const after = await a.ref.textOpen!({}, a.ctx);
+			assert.equal(after.snapshot.text.length, seed.length);
+			const log = JSON.stringify(a.ref.text!.value).length;
+			const snapshot = JSON.stringify(after.snapshot).length;
+			console.log(
+				`a 100 KB pad after 100,096 mutations: open ${snapshot + log} bytes (snapshot ${snapshot}, log ${log})`,
+			);
+			assert.ok(log < seed.length + KEPT_AFTER_CHECKPOINT + 4096, `the log is ${log} bytes`);
+		} finally {
+			await holders.release();
+		}
+	});
+
+	it("sends a pending edit when the session is closed before its frame came", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const { context, cancel } = withCancel(ctx);
+			const frames: (() => void)[] = [];
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					open: (args, c) => ref.textOpen!(args, c),
+					edit: (args, c) => ref.textEdit!(args, c),
+					select: (args, c) => ref.textSelect!(args, c),
+				},
+				undefined,
+				(fn) => {
+					frames.push(fn);
+					return () => {};
+				},
+				context,
+			);
+			session.edit(ChangeSet.of({ from: 6, insert: "!" }, 6));
+			await session.close().finally(() => cancel(new Error("unmounted")));
+			assert.equal(await PadServerRead(ref, ctx), "seeded!");
+		});
+	});
+
+	it("refuses a server replacement with a lone surrogate, writing nothing", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		await k.holding(agent, k.pi, thing, async (ref, ctx) => {
+			await refused(
+				ref.replace!({ edits: [{ old: "seeded", new: "\ud83d" }] }, ctx),
+				"invalid",
+				"textSplitsCharacter",
+			);
+		});
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => assert.equal(await PadServerRead(ref, ctx), "seeded"));
+	});
+
+	it("keeps a person's committed change when an outside edit comes with its base", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const editor = await editorOn(ref, ctx);
+			type(editor, 0, 0, "A ");
+			assert.equal(await settled([editor], ref, ctx), "A seeded");
+			await eventually(() => OUTSIDE.has(thing), Boolean);
+			// On disk "seeded" became "seeded\nfrom disk" meanwhile.
+			await OUTSIDE.get(thing)!.setText("seeded\nfrom disk", ctx, { base: "seeded" });
+			assert.equal(await settled([editor], ref, ctx), "A seeded\nfrom disk");
+		});
+	});
+
+	it("drops a vanished person's caret on an idle text", async (t) => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: Date.now() });
+			const editor = await editorOn(ref, ctx);
+			const { client, snapshot } = await ref.textOpen!({}, ctx);
+			await ref.textSelect!({ client, lineage: snapshot.lineage, selection: [null, 0, null, 0] }, ctx);
+			await eventually(() => editor.cursors.length === 1, Boolean);
+			t.mock.timers.tick(CURSOR_GONE_MS + 1);
+			await new Promise((resolve) => setImmediate(resolve));
+			assert.equal(editor.cursors.length, 0, "the editor was told at the expiry");
+		});
+	});
+
+	it("keeps no caller of a closed editor on a pad held open", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			for (let i = 0; i < 20; i++) {
+				const editor = await editorOn(ref, ctx);
+				await editor.session.close();
+				OPEN.splice(OPEN.indexOf(editor), 1);
+			}
+			// Every one left: the owner keeps none of them (a reopen under an old number joins anew), across a reload too.
+			const { client } = await ref.textOpen!({}, ctx);
+			assert.equal(client, 21);
+			await k.reload();
+			await until(ref.state, (state) => state.kind === "live", within("held again", ctx));
+			const again = await ref.textOpen!({ lineage: ref.text!.value.lineage, client: 3 }, ctx);
+			assert.notEqual(again.client, 3, "a member that left is not one any more");
+		});
+	});
+
+	it("reads one snapshot while a delayed reopen waits, however many rows come meanwhile", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const first = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			let reopens = 0;
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					open: async (args, c) => {
+						if (args.client !== undefined) {
+							reopens++;
+							first.resolve();
+							await release.promise;
+						}
+						return ref.textOpen!(args, c);
+					},
+					select: (args, c) => ref.textSelect!(args, c),
+				},
+				undefined,
+				(fn) => {
+					const at = setImmediate(fn);
+					return () => clearImmediate(at);
+				},
+				ctx,
+			);
+			try {
+				// An 80 KB replacement checkpoints the rows the session had not taken yet away: it reopens.
+				await k.holding(agent, k.pi, thing, (held, actx) =>
+					held.replace!({ edits: [{ old: "seeded", new: "x".repeat(80_000) }] }, actx),
+				);
+				await first.promise;
+				for (let i = 0; i < 5; i++) await ref.textOpen!({}, ctx);
+				await new Promise((resolve) => setImmediate(resolve));
+				assert.equal(reopens, 1);
+			} finally {
+				release.resolve();
+				await session.close();
+			}
+		});
+	});
+
+	it("sends a cursor again on the new lineage even when its new ids spell the same", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const a = await editorOn(ref, ctx);
+			const b = await editorOn(ref, ctx);
+			a.session.select(0, 1);
+			await eventually(() => b.session.cursors().length === 1, Boolean);
+			const old = ref.text!.value.lineage;
+			const edits = Array.from({ length: 128 }, (_, i) =>
+				i % 2 === 0 ? { old: "ded", new: "DED" } : { old: "DED", new: "ded" },
+			);
+			await k.holding(agent, k.pi, thing, (held, actx) => held.replace!({ edits }, actx));
+			assert.notEqual(ref.text!.value.lineage, old);
+			await eventually(() => b.session.cursors().filter((cursor) => !cursor.agent).length === 1, Boolean);
+		});
+	});
+});
+
+describe("anchors on the server", () => {
+	it("quote the text now, say deleted once all of it went, and are refused on a lineage the text has left", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const editor = await editorOn(ref, ctx);
+			const seed = editor.session.anchor(0, 4);
+			const tail = editor.session.anchor(4, 6);
+			type(editor, 2, 2, "_");
+			await settled([editor], ref, ctx);
+			assert.deepEqual(await ref.quote!({ anchors: [seed] }, ctx), [
+				{ kind: "text", from: 0, to: 5, text: "se_ed" },
+			]);
+			type(editor, 5, 7, "");
+			await settled([editor], ref, ctx);
+			assert.deepEqual(await ref.quote!({ anchors: [tail] }, ctx), [{ kind: "deleted" }]);
+			// A fold, the agent rewriting a word of its own: the anchor's lineage is gone; the session finds it again.
+			type(editor, 5, 5, " x");
+			await settled([editor], ref, ctx);
+			const edits = Array.from({ length: 128 }, (_, i) =>
+				i % 2 === 0 ? { old: " x", new: " y" } : { old: " y", new: " x" },
+			);
+			const before = ref.text!.value.lineage;
+			await k.holding(agent, k.pi, thing, (held, actx) => held.replace!({ edits }, actx));
+			assert.notEqual(ref.text!.value.lineage, before);
+			await refused(ref.quote!({ anchors: [seed] }, ctx), "invalid", "textMoved");
+			await eventually(() => editor.session.rangeOf(seed).kind === "range", Boolean);
+			const range = editor.session.rangeOf(seed);
+			assert.ok(range.kind === "range");
+			assert.deepEqual(await ref.quote!({ anchors: [range.anchor] }, ctx), [
+				{ kind: "text", from: 0, to: 5, text: "se_ed" },
+			]);
+		});
 	});
 });

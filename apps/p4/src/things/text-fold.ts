@@ -41,7 +41,17 @@ export function measureIds(state: LogState): IdsMeasure {
 		if (run.isDeleted) deleted++;
 		else present++;
 	}
-	return { present, deleted, bytes: JSON.stringify(state.text.ids.saveCompact()).length };
+	return { present, deleted, bytes: savedBytes(state) };
+}
+
+/** About the bytes of `state`'s ids saved compactly as JSON: each bunch id quoted, each number's digits and a comma. */
+function savedBytes(state: LogState): number {
+	const saved = state.text.ids.saveCompact();
+	let bytes = 0;
+	for (const bunch of saved.bunchIds) bytes += bunch.length + 3;
+	for (const numbers of [saved.signedCounts, saved.startCounterDeltas, saved.startCounterValues])
+		for (const n of numbers) bytes += (n < 0 ? 2 : 1) + (n === 0 ? 1 : Math.floor(Math.log10(Math.abs(n))) + 1);
+	return bytes;
 }
 
 /**
@@ -59,10 +69,23 @@ export function foldDue(state: LogState, mutations: number, watch: FoldWatch): b
 }
 
 /**
+ * The most members a text keeps past a fold: a member that left cleanly is gone at once (`LeaveRow`); one whose session
+ * died without a word stays as evidence until a fold finds more than this, the oldest going first. A client so long
+ * gone reopens as a new member, and its batch whose answer it never had is not sent again (it can't be told apart from
+ * one taken).
+ */
+export const KEEP_MEMBERS = 1024;
+
+/**
  * `state` folded into lineage `lineage`: the same text (the same rope, shared) and counter, its ids one fresh run, no
- * tombstones. O(1): one run of ids is one leaf.
+ * tombstones, its members past `KEEP_MEMBERS` gone (the oldest first: they joined in order). O(1) but for those.
  */
 export function folded(state: LogState, lineage: string): LogState {
+	let over = state.members.size - KEEP_MEMBERS;
+	for (const client of state.members.keys()) {
+		if (over-- <= 0) break;
+		state.members.delete(client);
+	}
 	const { text } = state.text;
 	const ids =
 		text.length === 0 ? IdList.new() : IdList.new().insertAfter(null, { bunchId: "0.0", counter: 0 }, text.length);

@@ -11,10 +11,14 @@
 
 import { ChangeSet, type ChangeSpec, type Text } from "@codemirror/state";
 import type { ElementId, IdList } from "articulated";
+import { type AnchorRange, acrossFold, anchorOf, type FoldBridge, placeOf, type TextAnchor } from "./text-anchor.ts";
 import { applyRow, type LogState, stateOfSnapshot, type TextLog, type TextOpened, type TextRow } from "./text-log.ts";
 import {
 	type Applied,
 	applyMutation,
+	commonStretch,
+	deleteOf,
+	isHigh,
 	type Mutation,
 	splitsPair,
 	type TextChange,
@@ -27,7 +31,7 @@ export type OutgoingBatch = {
 	readonly lineage: string;
 	readonly client: number;
 	readonly seq: number;
-	readonly mutations: readonly Mutation[];
+	readonly mutations: Mutation[];
 };
 
 /** What a log value means to the client: changes for the editor (none: `undefined`), or a resync to do first. */
@@ -39,18 +43,25 @@ export type Received =
 export type CursorIds = readonly [bunch: string | null, counter: number];
 
 /**
- * Where a batch is: `open` takes more edits (not sent yet), `ready` waits to be sent as it is (sent once and its call
- * failed, or closed by a later batch), `out` is being sent, `answered` was applied by the owner at `counter` and waits
- * for that row.
+ * Where a batch is: `open` takes more edits (not sent yet), `ready` waits to be sent as it is (closed by a later batch,
+ * or sent and its call failed), `out` is being sent, `taken` was answered by the owner and waits for its row. A batch
+ * leaves the pending ones only at its own row (or, on a reopen, by the owner's word of the last one taken): the row is
+ * the evidence, an answer is not.
  */
 type BatchState =
 	| { readonly kind: "open" }
 	| { readonly kind: "ready" }
 	| { readonly kind: "out" }
-	| { readonly kind: "answered"; readonly counter: number };
+	| { readonly kind: "taken" };
 
-/** A pending batch: its number, its mutations in order, the text they insert (UTF-16 code units), and where it is. */
-type Batch = { readonly seq: number; mutations: Mutation[]; inserted: number; state: BatchState };
+/**
+ * A pending batch: its number, its mutations in order, the text they insert (UTF-16 code units), whether it was ever
+ * sent (the owner may have taken it), and where it is.
+ */
+type Batch = { readonly seq: number; mutations: Mutation[]; inserted: number; sent: boolean; state: BatchState };
+
+/** What a reopen did: the editor's changes, and how many batches it gave up because nobody can say they were taken. */
+export type Resynced = { readonly changes: ChangeSet | undefined; readonly unconfirmed: number };
 
 /**
  * The most text one batch inserts, in UTF-16 code units: a batch is one call over the page's link, whose frame carries
@@ -66,6 +77,10 @@ type From = { readonly before: Text; readonly undo: ChangeSet };
 /** The client's own run of ids it is typing into: its bunch and the next counter. */
 type OwnRun = { readonly bunch: string; next: number };
 
+const LOST: AnchorRange = { kind: "lost" };
+
+const DELETED: AnchorRange = { kind: "deleted" };
+
 /** Characters a word is made of: an insert next to one is in a word (jot's rule, Unicode letters and digits). */
 const WORD = /[\p{L}\p{N}_]/u;
 
@@ -80,6 +95,8 @@ export class TextClient {
 	#nextSeq = 1;
 	#bunches = 0;
 	#run: OwnRun | undefined;
+	/** The last fold seen, so anchors made before it are still found (`rangeOf`). */
+	#bridge: FoldBridge | undefined;
 
 	/** A client of the text `opened` describes (the owner's state at a counter and this client's number). */
 	constructor(opened: TextOpened) {
@@ -135,7 +152,7 @@ export class TextClient {
 		changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
 			// In the text as the changes before this one left it, this one starts at `fromB`.
 			if (toA > fromA) {
-				const applied = this.#take(this.#deleteOf(fromB, fromB + (toA - fromA)));
+				const applied = this.#take(deleteOf(this.#shown.ids, fromB, fromB + (toA - fromA)));
 				if (applied.kind === "applied") made = made.compose(changeSet(applied.change, made.newLength));
 				else dropped = true;
 			}
@@ -159,15 +176,14 @@ export class TextClient {
 		const batch = this.#pending.find((pending) => pending.state.kind === "open" || pending.state.kind === "ready");
 		if (batch === undefined) return undefined;
 		batch.state = { kind: "out" };
+		batch.sent = true;
 		return { lineage: this.#server.lineage, client: this.#client, seq: batch.seq, mutations: batch.mutations };
 	}
 
-	/** Batch `seq` was applied by the owner at `counter` (or applied nothing by then): dropped once that row is here. */
-	answered(seq: number, counter: number): void {
+	/** Batch `seq` was taken by the owner: it stays pending until its row is here. */
+	answered(seq: number): void {
 		const batch = this.#pending.find((pending) => pending.seq === seq);
-		if (batch === undefined) return;
-		if (counter <= this.#server.counter) this.#pending.splice(this.#pending.indexOf(batch), 1);
-		else batch.state = { kind: "answered", counter };
+		if (batch !== undefined) batch.state = { kind: "taken" };
 	}
 
 	/** Batch `seq`'s call failed (the link went, the owner restarted): it is sent again, as it was. */
@@ -198,6 +214,9 @@ export class TextClient {
 		const changes: TextChange[] = [];
 		for (let at = server.counter - log.first; at < log.rows.length; at++) {
 			const row = log.rows[at]!;
+			// The client's own batch, as the owner took it: it leaves the pending ones before anything replays them, so a
+			// delete that committed never runs twice (it would take what others typed into its range since).
+			if (row[0] === 0 && row[2] === this.#client) this.#dropSeq(row[3]);
 			// A fold: the pending edits are mapped by position onto the fresh ids, exactly, before it applies.
 			if (row[0] === 2) this.#refold(state, row);
 			const applied = applyRow(state, row);
@@ -207,7 +226,6 @@ export class TextClient {
 		// Another lineage with no fold among the rows taken: the window lost it.
 		if (state.lineage !== log.lineage) return { kind: "resync" };
 		if (state === server) return { kind: "changes", changes: undefined };
-		this.#dropAnswered(state.counter);
 		return {
 			kind: "changes",
 			changes: this.#replayed(state, sequential(changes, server.text.text.length), from),
@@ -221,52 +239,83 @@ export class TextClient {
 	 * nothing here. The text shown doesn't change. Cost: O(pending · log n).
 	 */
 	#refold(state: LogState, row: Extract<TextRow, readonly [2, ...unknown[]]>): void {
+		const before = this.#shown.ids;
 		const positional = sequential(replayedOver(state.text, this.#pending).changes, state.text.text.length);
 		this.#pending.splice(0, this.#pending.length);
 		this.#run = undefined;
 		this.#shown = applyRow(state, row).state.text;
 		this.#pendingChanges = ChangeSet.empty(state.text.text.length);
 		this.edit(positional);
+		this.#bridge = { from: state.lineage, into: row[2], before, after: this.#shown.ids };
+	}
+
+	/** The stretch from `from` to `to` (excluded; `to > from`) of the text shown, as an anchor. */
+	anchor(from: number, to: number): TextAnchor {
+		return anchorOf(this.#shown.ids, this.#server.lineage, from, to);
 	}
 
 	/**
-	 * Takes a snapshot read after a resync was asked for (no batch being sent): the owner's state now and this client's
-	 * number (its own again on the same lineage, else a new one). The pending batches replay over it by their ids.
-	 * Answers the editor's changes.
+	 * Where `anchor` is in the text shown: O(log n). One made before the last fold this client saw is found across it
+	 * (its range names it anew); one from before an older fold, or after a reopen onto another lineage, is `lost`.
 	 */
-	resync(opened: TextOpened): ChangeSet | undefined {
+	rangeOf(anchor: TextAnchor): AnchorRange {
+		const bridge = this.#bridge;
+		const now =
+			anchor.lineage === this.#server.lineage
+				? anchor
+				: bridge !== undefined && anchor.lineage === bridge.from && bridge.into === this.#server.lineage
+					? acrossFold(bridge, anchor)
+					: undefined;
+		if (now === undefined) return LOST;
+		if (now === "deleted") return DELETED;
+		const stretch = placeOf(this.#shown.ids, now);
+		if (stretch === undefined) return LOST;
+		if (stretch === "deleted") return DELETED;
+		return { kind: "range", from: stretch.from, to: stretch.to, anchor: now };
+	}
+
+	/**
+	 * Takes a snapshot read after a resync was asked for (no batch being sent): the owner's state now, this client's
+	 * number, and the last batch of it the owner took. The batches taken are in the snapshot: they go. With the same
+	 * number on the same lineage the others replay over it by their ids; else they are mapped by position (`#remapped`).
+	 * A new number means the owner no longer knows this client (it was gone too long): a batch it sent can't be told
+	 * taken or not, so it is given up rather than risk writing it twice (`unconfirmed`).
+	 */
+	resync(opened: TextOpened): Resynced {
 		const before = this.#server.text.text;
 		const server = stateOfSnapshot(opened.snapshot);
-		// The same number on the same lineage keeps its bunches: a new one starts its own.
+		this.#run = undefined;
 		if (opened.client !== this.#client) {
+			// An answer is the owner's word that it took a batch: those are in the snapshot.
+			const answered = this.#pending.filter((batch) => batch.state.kind === "taken");
+			const unconfirmed = this.#pending.filter((batch) => batch.sent).length - answered.length;
 			this.#client = opened.client;
 			this.#bunches = 0;
+			return { changes: this.#remapped(server, answered, (batch) => batch.sent), unconfirmed };
 		}
-		this.#run = undefined;
-		if (server.lineage !== this.#server.lineage) return this.#remapped(server);
-		// Applied batches are in the snapshot: what is answered was there before it was answered.
-		this.#pending.splice(
-			0,
-			this.#pending.length,
-			...this.#pending.filter((batch) => batch.state.kind !== "answered"),
-		);
-		return this.#replayed(server, differenceOf(before, server.text.text));
+		const taken = (batch: Batch) => batch.seq <= opened.taken;
+		if (server.lineage !== this.#server.lineage) {
+			const base = this.#pending.filter(taken);
+			return { changes: this.#remapped(server, base, taken), unconfirmed: 0 };
+		}
+		this.#pending.splice(0, this.#pending.length, ...this.#pending.filter((batch) => !taken(batch)));
+		return { changes: this.#replayed(server, differenceOf(before, server.text.text)), unconfirmed: 0 };
 	}
 
 	/**
-	 * Takes `server`, a snapshot of another lineage (the owner folded the ids, `text-fold.ts`), whose ids the pending
-	 * mutations don't name: they are mapped by position instead. The answered batches are in the snapshot already: they
-	 * go onto the old state first, so they are no difference. The others' changes on that state are mapped over the
-	 * difference to the snapshot's text (`ChangeSet.map`), and made anew as one open batch on the new ids. Nothing typed
-	 * is lost. Answers the editor's changes. Cost: one difference of the two texts (O(n), once per fold) and O(pending).
+	 * Takes `server`, a snapshot whose ids the pending mutations can't name (another lineage, or another client number):
+	 * they are mapped by position instead. The batches `base` are in the snapshot already: they go onto the old state
+	 * first, so they are no difference; those `gone` selects (base and given up) are not made again. The others'
+	 * changes on that state are mapped over the difference to the snapshot's text (`ChangeSet.map`), and made anew as
+	 * one open batch on the new ids. Answers the editor's changes. Cost: one difference of the two texts (O(n), once per
+	 * reopen) and O(pending).
 	 */
-	#remapped(server: LogState): ChangeSet | undefined {
+	#remapped(server: LogState, base: readonly Batch[], gone: (batch: Batch) => boolean): ChangeSet | undefined {
 		const shownBefore = this.#shown.text;
-		const answered = this.#pending.filter((batch) => batch.state.kind === "answered");
-		const base = replayedOver(this.#server.text, answered).state;
-		const remaining = this.#pending.filter((batch) => batch.state.kind !== "answered");
-		const pending = sequential(replayedOver(base, remaining).changes, base.text.length);
-		const difference = differenceOf(base.text, server.text.text);
+		const from = replayedOver(this.#server.text, base).state;
+		const remaining = this.#pending.filter((batch) => !gone(batch));
+		const pending = sequential(replayedOver(from, remaining).changes, from.text.length);
+		const difference = differenceOf(from.text, server.text.text);
 		const mapped = pending.map(difference);
 		this.#server = server;
 		this.#shown = server.text;
@@ -274,7 +323,7 @@ export class TextClient {
 		this.#pendingChanges = ChangeSet.empty(server.text.text.length);
 		// Made anew on the new ids, as the editor's own edits are.
 		this.edit(mapped);
-		return trimmed(pending.invert(base.text).compose(difference).compose(this.#pendingChanges), shownBefore);
+		return trimmed(pending.invert(from.text).compose(difference).compose(this.#pendingChanges), shownBefore);
 	}
 
 	/** The cursor at `position` of the shown text, as ids. */
@@ -313,12 +362,10 @@ export class TextClient {
 		return { before: this.#shown.text, undo: this.#pendingChanges.invert(this.#server.text.text) };
 	}
 
-	/** Drops the answered batches whose rows have arrived (the owner's counter is now `counter`). */
-	#dropAnswered(counter: number): void {
-		for (let at = this.#pending.length - 1; at >= 0; at--) {
-			const { state } = this.#pending[at]!;
-			if (state.kind === "answered" && state.counter <= counter) this.#pending.splice(at, 1);
-		}
+	/** Drops batch `seq`, whose row is here. */
+	#dropSeq(seq: number): void {
+		const at = this.#pending.findIndex((batch) => batch.seq === seq);
+		if (at >= 0) this.#pending.splice(at, 1);
 	}
 
 	/**
@@ -345,17 +392,9 @@ export class TextClient {
 	#openBatch(): Batch {
 		const last = this.#pending.at(-1);
 		if (last?.state.kind === "open") return last;
-		const batch: Batch = { seq: this.#nextSeq++, mutations: [], inserted: 0, state: { kind: "open" } };
+		const batch: Batch = { seq: this.#nextSeq++, mutations: [], inserted: 0, sent: false, state: { kind: "open" } };
 		this.#pending.push(batch);
 		return batch;
-	}
-
-	/** The delete of the shown text from `from` to `to`. */
-	#deleteOf(from: number, to: number): Mutation {
-		const { ids } = this.#shown;
-		const start = ids.at(from);
-		const end = ids.at(to - 1);
-		return [4, start.bunchId, start.counter, end.bunchId, end.counter, to - from];
 	}
 
 	/** The insert of `content` at `at` of the shown text, continuing the client's run when it types at its end. */
@@ -471,18 +510,7 @@ function trimmed(changes: ChangeSet, before: Text): ChangeSet | undefined {
 	changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
 		const removed = before.sliceString(fromA, toA);
 		const insert = inserted.toString();
-		let head = 0;
-		const shorter = Math.min(removed.length, insert.length);
-		while (head < shorter && removed.charCodeAt(head) === insert.charCodeAt(head)) head++;
-		let tail = 0;
-		while (
-			tail < shorter - head &&
-			removed.charCodeAt(removed.length - 1 - tail) === insert.charCodeAt(insert.length - 1 - tail)
-		)
-			tail++;
-		// Never between the halves of a surrogate pair.
-		if (head > 0 && isHigh(removed.charCodeAt(head - 1))) head--;
-		if (tail > 0 && isLow(removed.charCodeAt(removed.length - tail))) tail--;
+		const { head, tail } = commonStretch(removed, insert);
 		if (head + tail === removed.length && head + tail === insert.length) return;
 		specs.push({
 			from: fromA + head,
@@ -500,25 +528,11 @@ function trimmed(changes: ChangeSet, before: Text): ChangeSet | undefined {
 function differenceOf(before: Text, after: Text): ChangeSet {
 	const a = before.toString();
 	const b = after.toString();
-	let head = 0;
-	const shorter = Math.min(a.length, b.length);
-	while (head < shorter && a.charCodeAt(head) === b.charCodeAt(head)) head++;
-	let tail = 0;
-	while (tail < shorter - head && a.charCodeAt(a.length - 1 - tail) === b.charCodeAt(b.length - 1 - tail)) tail++;
-	if (head > 0 && isHigh(a.charCodeAt(head - 1))) head--;
-	if (tail > 0 && isLow(a.charCodeAt(a.length - tail))) tail--;
+	const { head, tail } = commonStretch(a, b);
 	return ChangeSet.of(
 		head + tail >= a.length && head + tail >= b.length
 			? []
 			: [{ from: head, to: a.length - tail, insert: textOf(b.slice(head, b.length - tail)) }],
 		a.length,
 	);
-}
-
-function isHigh(code: number): boolean {
-	return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLow(code: number): boolean {
-	return code >= 0xdc00 && code <= 0xdfff;
 }

@@ -304,13 +304,11 @@ export { sameRuns, type ThingRuns } from "../../things/policy-compile.ts";
 export { policySnapshot } from "../../things/policy-serve.ts";
 export type { Requirement } from "../../things/requires.ts";
 export { serveSelections } from "../../things/selection-list.ts";
-export type { LogState, TextRow } from "../../things/text-log.ts";
 export {
 	documentSource,
 	type SourceArgs,
 	type SourceEdits,
 	type TextSource,
-	type TextStep,
 	type TextStoreHandle,
 } from "../../things/text-source.ts";
 export { type InterfaceHolder, thingAs } from "../../things/thing-as.ts";

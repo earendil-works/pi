@@ -8,15 +8,17 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { EditorView } from "@codemirror/view";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { PageView, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PadKind, PadView } from "../docs/recipes/rc-pad/contract.ts";
 import padWeb from "../docs/recipes/rc-pad/web.tsx";
+import { messages as thingsMessages } from "../src/things/messages.ts";
 import { AGENT_CURSOR_MS } from "../src/things/text-session.ts";
 import { TextOwnerStandIn } from "./text-stand-in.ts";
+import { eventually } from "./until.ts";
 
 const pi = ids.workspace("pi");
 const pad = ids.thing("p1", PadKind);
@@ -130,6 +132,31 @@ describe("the shared text's editor", () => {
 		await waitFor(() => assert.ok(shown(), "the agent's caret"));
 		await waitFor(() => assert.ok(!shown(), "faded"), { timeout: AGENT_CURSOR_MS + 2_000 });
 		assert.deepEqual(page!.errors, []);
+	});
+
+	it("takes a refused edit back and says why under the editor, until the person types again", async () => {
+		const owner = new TextOwnerStandIn("Hello");
+		const members = owner.members.bind(owner);
+		let refuse = true;
+		owner.members = (self) => {
+			const own = members(self);
+			return {
+				...own,
+				textEdit: async (batch) => {
+					if (!refuse) return own.textEdit(batch);
+					throw invalid("args", "text: too long", { message: thingsMessages.message("textTooLong") });
+				},
+			};
+		};
+		await opened(owner, ["read", "write"]);
+		const view = await editor();
+		const words = () => document.body.textContent ?? "";
+		view.dispatch({ changes: { from: 5, insert: "!" } });
+		await eventually(() => view.state.doc.toString() === "Hello" && /longer than it may be/.test(words()), Boolean);
+		refuse = false;
+		(await editor()).dispatch({ changes: { from: 5, insert: "?" } });
+		await eventually(() => !/longer than it may be/.test(words()), Boolean);
+		await eventually(() => owner.state.text.text.toString() === "Hello?", Boolean);
 	});
 
 	it("is read-only for a reader, and sends nothing", async () => {

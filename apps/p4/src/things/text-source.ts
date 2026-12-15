@@ -3,11 +3,10 @@
 // its own: each of its steps runs in the source's transaction, on the state as committed, so a row is published and
 // persisted in one commit, and a step never sees a state another step is changing.
 //
-// `documentSource` keeps a text in the base's store for the declaration (`TextStore`, one persisted log and snapshot
-// per thing): the log window clients follow, checkpointed into the snapshot once the rows weigh as much as it, and
-// started over at a fold (a new lineage of ids, `text-fold.ts`). A file source
-// (a later item) loads the file, keeps its log in memory, writes the file back debounced, and on a watcher event calls
-// `edits.setText` with the file's new text, which the owner applies as ordinary mutations, merged with whoever types.
+// `documentSource` keeps a text in the base's store for the declaration (one persisted log and snapshot per thing): the
+// log window clients follow, checkpointed into the snapshot once the rows weigh as much as it, and at every fold (a new
+// lineage of ids, `text-fold.ts`), so the log stays bounded however long the history. A source that brings in changes
+// made outside (a file's watcher) does so through `follow`.
 
 import {
 	ChordError,
@@ -24,20 +23,18 @@ import {
 	uuidv7,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import type { CompactSavedIdList } from "articulated";
 import { IdList } from "articulated";
 import type { DocumentDefiner, Local } from "../api/v1/shared/plugin.ts";
 import { thingsPlugin } from "./plugin.ts";
 import {
 	applyRow,
 	type LogState,
-	snapshotOf,
-	stateOfSnapshot,
+	StoredSnapshot,
+	stateOfStored,
+	storedOf,
 	type TextLog,
 	TextLog as TextLogSchema,
 	type TextRow,
-	type TextSnapshot,
-	TextSnapshot as TextSnapshotSchema,
 } from "./text-log.ts";
 import { stateOf } from "./text-mutations.ts";
 
@@ -46,8 +43,11 @@ export type TextStep<R> = { readonly state: LogState; readonly row: TextRow | un
 
 /** The owner's own edits, for a source's outside changes. */
 export type SourceEdits = {
-	/** Makes the text `next`: the difference to the text now, applied as mutations (merged with whoever types). */
-	setText(next: string, ctx: Ctx<P4Principal>): Promise<void>;
+	/**
+	 * Makes the text `next`, applied as mutations merged with whoever types: with `base` (the text the source last
+	 * had, a file's content before the change on disk), only what changed from `base` to `next`; without, the whole.
+	 */
+	setText(next: string, ctx: Ctx<P4Principal>, options?: { readonly base?: string }): Promise<void>;
 };
 
 /**
@@ -63,7 +63,7 @@ export type TextSource = {
 	follow?(edits: SourceEdits): () => void;
 };
 
-/** What a declaration's `source` gets to make one thing's source with: the thing, its store's handle, the owner's self. */
+/** What a declaration's `source` gets to make one thing's source with: the thing and its store's handle. */
 export type SourceArgs<T extends ThingId = ThingId> = {
 	readonly thing: T;
 	readonly store: TextStoreHandle;
@@ -74,7 +74,7 @@ export type TextStoreHandle = {
 	/** The thing's log window, pinned while the owner lives. */
 	readonly log: Watchable<TextLog>;
 	/** Runs `fn` on the thing's log and snapshot drafts in the store's transaction. */
-	change<R>(fn: (log: TextLog, snapshot: TextSnapshot) => R, ctx: Ctx<P4Principal>): Promise<R>;
+	change<R>(fn: (log: TextLog, snapshot: StoredSnapshot) => R, ctx: Ctx<P4Principal>): Promise<R>;
 };
 
 /**
@@ -110,21 +110,12 @@ export function documentSource(
 			return store.change((log, snapshot) => {
 				const current = keptOf(kept, log, snapshot, seeded ?? "");
 				const { state, row, result } = step(current.state);
-				if (row !== undefined && row[0] === 2) {
-					// A fold (`text-fold.ts`): the text with fresh ids is the snapshot; the log goes on with the fold's row, so
-					// a client a moment behind folds as the owner did.
-					refolded(log, snapshot, state, row);
-					kept = { state, weight: 0 };
-					return result;
-				}
 				if (row === undefined) {
 					kept = current;
 					return result;
 				}
 				if (log.lineage === "") start(log, snapshot, current.state);
-				log.rows.push(row);
-				const weight = current.weight + weightOf(row);
-				kept = { state, weight: checkpoint(log, snapshot, state, weight) ? 0 : weight };
+				kept = { state, weight: appended(log, snapshot, state, row, current.weight) };
 				return result;
 			}, ctx);
 		},
@@ -139,12 +130,15 @@ type Kept = { readonly state: LogState; readonly weight: number };
  * (O(n): the first step after a load, or after a commit failed), or a new lineage seeded with `seed` where nothing is
  * stored.
  */
-function keptOf(kept: Kept | undefined, log: TextLog, snapshot: TextSnapshot, seed: string): Kept {
+function keptOf(kept: Kept | undefined, log: TextLog, snapshot: StoredSnapshot, seed: string): Kept {
 	if (log.lineage === "")
-		return { state: { lineage: uuidv7(), counter: 0, clients: 0, text: stateOf(seed, "0.0") }, weight: 0 };
+		return {
+			state: { lineage: uuidv7(), counter: 0, clients: 0, text: stateOf(seed, "0.0"), members: new Map() },
+			weight: 0,
+		};
 	const counter = log.first + log.rows.length;
 	if (kept?.state.lineage === log.lineage && kept.state.counter === counter) return kept;
-	let state = stateOfSnapshot(snapshot);
+	let state = stateOfStored(snapshot);
 	let weight = 0;
 	for (const row of log.rows) {
 		if (row[1] <= state.counter) continue;
@@ -155,44 +149,62 @@ function keptOf(kept: Kept | undefined, log: TextLog, snapshot: TextSnapshot, se
 }
 
 /** A text's first stored state: its lineage and seed as the snapshot, the log empty after it. */
-function start(log: TextLog, snapshot: TextSnapshot, seeded: LogState): void {
-	Object.assign(snapshot, snapshotOf(seeded));
+function start(log: TextLog, snapshot: StoredSnapshot, seeded: LogState): void {
+	Object.assign(snapshot, storedOf(seeded));
 	log.lineage = seeded.lineage;
 	log.first = 0;
 }
 
-/** The log and snapshot of `state`, a new lineage (fold row `row`): the snapshot whole, the row appended. */
-function refolded(log: TextLog, snapshot: TextSnapshot, state: LogState, row: TextRow): void {
-	Object.assign(snapshot, snapshotOf(state));
-	log.lineage = state.lineage;
+/**
+ * Appends `row`, the step that made `state`, to `log`, the rows after `snapshot` weighing `weight` before it, and writes
+ * a checkpoint when one is due: at every fold (its fresh ids are the snapshot, and the rows before it go but the newest,
+ * the fold's row among them, so a client a moment behind folds as the owner did), else once the rows weigh enough.
+ * Answers the weight of the rows after the snapshot now. What `documentSource` keeps; a test's owner keeps the same.
+ */
+export function appended(
+	log: TextLog,
+	snapshot: StoredSnapshot,
+	state: LogState,
+	row: TextRow,
+	weight: number,
+): number {
 	log.rows.push(row);
+	log.lineage = state.lineage;
+	const after = weight + weightOf(row);
+	if (row[0] === 2) return checkpointed(log, snapshot, state);
+	return checkpoint(log, snapshot, state, after) ?? after;
 }
 
 /**
- * Writes a checkpoint once the rows (weighing `weight`) weigh as much as the snapshot, and at least `CHECKPOINT_AT_LEAST`:
- * the snapshot becomes `state`, and the log keeps its newest rows up to `KEPT_AFTER_CHECKPOINT` for clients a moment behind.
- * Answers whether it wrote one.
+ * Writes a checkpoint once the rows (weighing `weight`) weigh as much as the snapshot, and at least
+ * `CHECKPOINT_AT_LEAST` (`checkpointed`). Answers the weight of the rows kept after it, or `undefined`: none written.
  */
-function checkpoint(log: TextLog, snapshot: TextSnapshot, state: LogState, weight: number): boolean {
-	if (weight < Math.max(CHECKPOINT_AT_LEAST, state.text.text.length)) return false;
-	Object.assign(snapshot, snapshotOf(state));
+function checkpoint(log: TextLog, snapshot: StoredSnapshot, state: LogState, weight: number): number | undefined {
+	if (weight < Math.max(CHECKPOINT_AT_LEAST, state.text.text.length)) return undefined;
+	return checkpointed(log, snapshot, state);
+}
+
+/**
+ * The snapshot becomes `state` (its members with it: the evidence of every batch taken stays), and the log keeps its
+ * newest rows up to `KEPT_AFTER_CHECKPOINT` for clients a moment behind. Answers the kept rows' weight.
+ */
+function checkpointed(log: TextLog, snapshot: StoredSnapshot, state: LogState): number {
+	Object.assign(snapshot, storedOf(state));
 	let kept = 0;
 	let keep = log.rows.length;
 	while (keep > 0 && kept + weightOf(log.rows[keep - 1]!) <= KEPT_AFTER_CHECKPOINT)
 		kept += weightOf(log.rows[--keep]!);
 	log.rows.splice(0, keep);
 	log.first += keep;
-	return true;
+	return kept;
 }
 
 /** About what a row costs stored or sent: its inserted text and a few bytes per mutation and row. */
 function weightOf(row: TextRow): number {
 	if (row[0] !== 0) return 16;
 	let weight = 16;
-	for (const mutation of row[4]) {
-		const last = mutation[mutation.length - 1];
-		weight += 24 + (typeof last === "string" ? last.length : 0);
-	}
+	for (const mutation of row[4])
+		weight += 24 + (mutation[0] === 4 ? 0 : mutation[mutation.length - 1]!.toString().length);
 	return weight;
 }
 
@@ -200,7 +212,7 @@ function weightOf(row: TextRow): number {
 type TextWriter = {
 	readonly name: string;
 	readonly contract: TextStoreOwner["Store"];
-	change<R>(thing: ThingId, fn: (log: TextLog, snapshot: TextSnapshot) => R, ctx: Ctx<P4Principal>): Promise<R>;
+	change<R>(thing: ThingId, fn: (log: TextLog, snapshot: StoredSnapshot) => R, ctx: Ctx<P4Principal>): Promise<R>;
 };
 
 /**
@@ -212,6 +224,12 @@ export const TextWriters = thingsPlugin.registry<TextWriter, ReadonlyMap<string,
 	{ version: 1 },
 );
 
+/**
+ * The version of every text store's log and snapshot (`TextLog`, `StoredSnapshot`): their schemas are the base's, so a
+ * change to them is the base's, a higher version here with its migration of both (data.md). No plugin chooses it.
+ */
+const TEXT_STORE_VERSION = 1;
+
 /** A declaration's store: its documents and its contract. */
 export type TextStoreOwner = ReturnType<typeof defineTextStore>;
 
@@ -219,11 +237,8 @@ export type TextStoreOwner = ReturnType<typeof defineTextStore>;
  * Declares the store of text declaration `name`: every thing's log (persisted, keyed by the thing, followed by its
  * clients) and snapshot (persisted, read only by its owner's steps).
  */
-export function defineTextStore(
-	name: string,
-	version: number,
-	definers: { readonly local: Local; readonly document: DocumentDefiner },
-) {
+export function defineTextStore(name: string, definers: { readonly local: Local; readonly document: DocumentDefiner }) {
+	const version = TEXT_STORE_VERSION;
 	const Logs = definers.document(`${name}-log`, {
 		schema: TextLogSchema,
 		version,
@@ -235,11 +250,11 @@ export function defineTextStore(
 		checkpointWhen: (value, _ops, { deltasSinceBase }) => deltasSinceBase >= Math.max(16, value.rows.length),
 	});
 	const Snapshots = definers.document(`${name}-snapshot`, {
-		schema: TextSnapshotSchema,
+		schema: StoredSnapshot,
 		version,
 		keyed: true,
 		persist: true,
-		initial: (): TextSnapshot => ({ lineage: "", counter: 0, clients: 0, text: "", ids: EMPTY_IDS }),
+		initial: (): StoredSnapshot => ({ lineage: "", counter: 0, clients: 0, text: "", ids: EMPTY_IDS, members: [] }),
 		// Written whole at a checkpoint and at a fold: one base each time.
 		checkpointWhen: () => true,
 	});
@@ -257,7 +272,7 @@ export function defineTextStore(
 }
 
 /** No ids, saved compactly. */
-const EMPTY_IDS = IdList.new().saveCompact() as CompactSavedIdList as TextSnapshot["ids"];
+const EMPTY_IDS = IdList.new().saveCompact();
 
 /** Serves the store `owner` declares on `host`, with its writer in `TextWriters`. */
 export function serveTextStore(host: FacetHost<P4Principal>, { name, Logs, Snapshots, Store }: TextStoreOwner): void {

@@ -198,10 +198,34 @@ export function splitsPair(text: Text, at: number): boolean {
 	return isHigh(pair.charCodeAt(0)) && isLow(pair.charCodeAt(1));
 }
 
-function isHigh(code: number): boolean {
+/** Whether UTF-16 code unit `code` is the first half of a surrogate pair. */
+export function isHigh(code: number): boolean {
 	return code >= 0xd800 && code <= 0xdbff;
 }
 
-function isLow(code: number): boolean {
+/** Whether UTF-16 code unit `code` is the second half of a surrogate pair. */
+export function isLow(code: number): boolean {
 	return code >= 0xdc00 && code <= 0xdfff;
+}
+
+/**
+ * What `a` and `b` share at their start (`head`) and their end (`tail`, not overlapping the head), never ending between
+ * the halves of a surrogate pair: what lies between is the one stretch where they differ. O(the shared length).
+ */
+export function commonStretch(a: string, b: string): { readonly head: number; readonly tail: number } {
+	let head = 0;
+	const shorter = Math.min(a.length, b.length);
+	while (head < shorter && a.charCodeAt(head) === b.charCodeAt(head)) head++;
+	let tail = 0;
+	while (tail < shorter - head && a.charCodeAt(a.length - 1 - tail) === b.charCodeAt(b.length - 1 - tail)) tail++;
+	if (head > 0 && isHigh(a.charCodeAt(head - 1))) head--;
+	if (tail > 0 && isLow(a.charCodeAt(a.length - tail))) tail--;
+	return { head, tail };
+}
+
+/** The delete of the present characters of `ids` from index `from` to `to` (excluded; `to > from`). */
+export function deleteOf(ids: IdList, from: number, to: number): Delete {
+	const start = ids.at(from);
+	const end = ids.at(to - 1);
+	return [4, start.bunchId, start.counter, end.bunchId, end.counter, to - from];
 }

@@ -4,13 +4,16 @@
 // declares the text's owner, one `local` per thing, served by `thingServer`'s `texts`; `ThingText.at` in the kind's
 // factory gives the members' implementations and the server's own writers (agents' replacements, a whole new text).
 //
-// The owner keeps nothing of its own: each step (a client's open, a batch, a server edit) runs in its source's
-// transaction on the state as committed (`text-source.ts`), so a row is published to every client and persisted in
-// one commit, in the order the owner took them. Clients follow the source's log window and read a snapshot once
-// (`textOpen`); their batches (`textEdit`) carry the lineage they were made on and their client's number, given to the
-// caller at its open and checked at every edit and select. The mutations' rules: `text-mutations.ts`; the client's:
+// The owner keeps no copy of the text: each step (a client's open, a batch, a server edit, a fold, a leave) runs in
+// its source's transaction on the state as committed (`text-source.ts`), so a row is published to every client and
+// persisted in one commit, in the order the owner took them. Clients follow the source's log window and read a
+// snapshot once (`textOpen`); their batches (`textEdit`) carry the lineage they were made on, their client's number
+// (a member of the text, given to the caller at its open, its caller kept with it) and their sequence. The owner takes
+// a member's batches in order, each once: a batch it took already (a retry whose answer was lost) changes nothing,
+// whatever happened since (a checkpoint, a fold, a restart), and every batch taken is a row, the client's evidence. The mutations' rules: `text-mutations.ts`; the client's:
 // `text-client.ts`.
 
+import { ChangeSet } from "@codemirror/state";
 import {
 	arr,
 	bool,
@@ -38,13 +41,13 @@ import {
 	uuidv7,
 	type Watchable,
 	Workspace,
-	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { DocumentDefiner, Local } from "../api/v1/shared/plugin.ts";
 import type { Caller } from "./contract.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import type { Deleted } from "./lifecycle.ts";
 import { messages } from "./messages.ts";
+import { placeOf, TextAnchor, TextQuote } from "./text-anchor.ts";
 import { foldDue, foldStep, foldWatch } from "./text-fold.ts";
 import {
 	applyBatch,
@@ -52,11 +55,22 @@ import {
 	ClientNumber,
 	joined,
 	type LogState,
+	left,
 	snapshotOf,
 	TextLog,
 	TextOpened,
+	take,
 } from "./text-log.ts";
-import { applyMutation, type Mutation, Mutation as MutationSchema } from "./text-mutations.ts";
+import {
+	applyMutation,
+	commonStretch,
+	deleteOf,
+	type Mutation,
+	Mutation as MutationSchema,
+	splitsPair,
+	type TextState,
+	textOf,
+} from "./text-mutations.ts";
 import {
 	defineTextStore,
 	documentSource,
@@ -164,13 +178,23 @@ export function textMembers<const S extends string>(name: string, short: S): Tex
 
 /** What `<plugin>Plugin.textServer` takes, for `K`'s things. */
 export type ThingTextOptions<K extends ThingKind = ThingKind> = {
-	/** The stored log's and snapshot's version: a schema change is a higher one (data.md). */
-	readonly version: number;
 	/** The thing's source (`text-source.ts`); by default `documentSource(store)`, the text kept in the base's store. */
 	readonly source?: (args: SourceArgs<IdOf<K>>) => TextSource;
-	/** The longest text in UTF-16 code units: a batch that would leave it longer is refused (`tooLong`). */
+	/** The longest text in UTF-16 code units: a batch that would leave it longer is refused (`textTooLong`). */
 	readonly maxLength?: number;
+	/**
+	 * Refuses a server edit (`replace`, `setText`) by throwing, given the text it would leave, before anything of it is
+	 * written: a bound the text's own data has (a document's 2 MiB of UTF-8). O(n) once per server edit, never per
+	 * person's batch (those `maxLength` bounds).
+	 */
+	readonly check?: (text: string) => void;
 };
+
+/** What a server edit committed: its row's counter, and the text it left (as that commit has it, whatever came since). */
+export type TextWritten = { readonly counter: number; readonly text: string };
+
+/** What a whole-text write takes: the text it started from, so only what changed since that goes in (three-way). */
+export type SetTextOptions = { readonly base?: string };
 
 /** A text's members as one kind object implements them, for a caller (`ThingText.at`'s `members`). */
 export type TextImplementation<S extends string> = { readonly [K in S]: () => Watchable<TextLog> } & {
@@ -185,16 +209,25 @@ export type TextImplementation<S extends string> = { readonly [K in S]: () => Wa
 export type ThingTextAt<S extends string> = {
 	/** The kind's text members for the caller: spread them into `implement`'s answer. */
 	readonly members: TextImplementation<S>;
-	/** The text now, read on the owner's line. */
-	read(ctx: Ctx<P4Principal>): Promise<string>;
+	/** The text now and its counter, read on the owner's line. */
+	read(ctx: Ctx<P4Principal>): Promise<TextWritten>;
 	/**
 	 * Applies `edits` in order to the text now, each `old` occurring exactly once in the text it applies to, as the
-	 * server's own mutations (they merge with whoever types); answers the row's counter. Refused, nothing written, when
-	 * one doesn't apply (`textNotFound`, `textNotUnique`).
+	 * server's own mutations (they merge with whoever types); answers what it committed. Refused, nothing written, when
+	 * one doesn't apply (`textNotFound`, `textNotUnique`, `textSplitsCharacter`) or `check` refuses the text it leaves.
 	 */
-	replace(edits: readonly TextReplacement[], ctx: Ctx<P4Principal>): Promise<number>;
-	/** Makes the text `text`: the difference to the text now, as the server's own mutations. Answers the counter. */
-	setText(text: string, ctx: Ctx<P4Principal>): Promise<number>;
+	replace(edits: readonly TextReplacement[], ctx: Ctx<P4Principal>): Promise<TextWritten>;
+	/**
+	 * Makes the text `text`: without `base`, the one stretch where it differs from the text now (a whole-value write);
+	 * with `base`, the text `text` was made from, only what changed from `base` to `text`, mapped onto the text now, so
+	 * what others wrote since `base` stays (a file changed on disk while people typed). Answers what it committed.
+	 */
+	setText(text: string, ctx: Ctx<P4Principal>, options?: SetTextOptions): Promise<TextWritten>;
+	/**
+	 * What each of `anchors` names in the text now (its text and place, or `deleted`), read on the owner's line. Refused
+	 * (`textMoved`) when one is of a lineage the text has left: the page finds it again (`TextSession.rangeOf`) first.
+	 */
+	quote(anchors: readonly TextAnchor[], ctx: Ctx<P4Principal>): Promise<TextQuote[]>;
 };
 
 /** A shared text per thing of kind `K` (see the file's head). */
@@ -214,6 +247,7 @@ export type ThingTextOwner = {
 	readonly store: TextStoreOwner;
 	readonly source: (args: SourceArgs) => TextSource;
 	readonly maxLength: number | undefined;
+	readonly check: ((text: string) => void) | undefined;
 };
 
 /** A text of kind `K`'s things, of any name, as `thingServer`'s `texts` takes it. */
@@ -232,11 +266,11 @@ type ThingTextDefiners = { readonly local: Local; readonly document: DocumentDef
 export function defineThingText<K extends ThingKind, S extends string>(
 	Kind: K,
 	members: TextMembers<S>,
-	{ version, source = ({ store }) => documentSource(store), maxLength }: ThingTextOptions<K>,
+	{ source = ({ store }) => documentSource(store), maxLength, check }: ThingTextOptions<K>,
 	definers: ThingTextDefiners,
 ): ThingText<K, S> {
 	const Owner = makeOwner(members.name, definers.local);
-	const store = defineTextStore(members.name, version, definers);
+	const store = defineTextStore(members.name, definers);
 	const { short } = members;
 	return {
 		name: members.name,
@@ -248,6 +282,7 @@ export function defineThingText<K extends ThingKind, S extends string>(
 			store,
 			source: source as ThingTextOwner["source"],
 			maxLength,
+			check,
 		},
 		at: (self, thing, caller) => {
 			const owner = self.get(Owner, { thing });
@@ -264,10 +299,12 @@ export function defineThingText<K extends ThingKind, S extends string>(
 			} as unknown as TextImplementation<S>;
 			return {
 				members: implementation,
-				read: async (ctx) => (await owner.read(ctx)).text,
+				read: (ctx) => owner.read(ctx),
+				quote: (anchors, ctx) => owner.quote({ anchors: [...anchors] }, ctx),
 				replace: async (edits, ctx) =>
 					owner.replace({ edits: [...edits], who, name: await shownName(caller, ctx) }, ctx),
-				setText: async (text, ctx) => owner.setText({ text, who, name: await shownName(caller, ctx) }, ctx),
+				setText: async (text, ctx, options = {}) =>
+					owner.setText({ text, ...options, who, name: await shownName(caller, ctx) }, ctx),
 			};
 		},
 	};
@@ -285,7 +322,7 @@ function nameOf(principal: P4Principal | undefined): string {
 async function shownName(caller: Caller, ctx: Ctx<P4Principal>): Promise<string> {
 	if (caller.kind === "person") return nameOf(ctx.principal);
 	if (caller.kind === "server") return "";
-	const session = await ctx.get(Workspace, { workspace: caller.session as string as WorkspaceId });
+	const session = await ctx.get(Workspace, { workspace: caller.session });
 	try {
 		const info = session.info?.value;
 		return info?.present === true ? info.name : "";
@@ -293,6 +330,9 @@ async function shownName(caller: Caller, ctx: Ctx<P4Principal>): Promise<string>
 		session.release();
 	}
 }
+
+/** What a server edit committed (see `TextWritten`). */
+const Written = obj({ counter: int({ min: 0 }), text: str() });
 
 function makeOwner(name: string, local: Local) {
 	const Who = str({ min: 1 });
@@ -304,14 +344,14 @@ function makeOwner(name: string, local: Local) {
 			log: TextLog,
 			/** The cursors clients show, each as its client last selected. */
 			cursors: event(TextCursor),
-			/** A snapshot of the text now, and the caller's client number on it. */
+			/** A snapshot of the text now, the caller's client number on it, and the last batch of that client taken. */
 			open: method(obj({ who: Who, lineage: opt(str()), client: opt(ClientNumber) }), TextOpened),
 			/** Applies a batch of the caller's client. */
 			edit: method(
 				obj({ who: Who, lineage: str(), client: ClientNumber, seq: BatchSeq, mutations: arr(MutationSchema) }),
 				TextEdited,
 			),
-			/** Shows the caller's client's selection to the others. */
+			/** Shows the caller's client's selection to the others; `null`: it leaves (nothing of it pending). */
 			select: method(
 				obj({
 					who: Who,
@@ -323,11 +363,13 @@ function makeOwner(name: string, local: Local) {
 				nul(),
 			),
 			/** The text now and its counter. */
-			read: method(undefined, obj({ text: str(), counter: int({ min: 0 }) })),
-			/** The server's exact replacements in the text now; answers the counter. */
-			replace: method(obj({ edits: arr(TextReplacement), who: Who, name: str() }), int({ min: 0 })),
-			/** The server's whole new text, as its difference to the text now; answers the counter. */
-			setText: method(obj({ text: str(), who: Who, name: str() }), int({ min: 0 })),
+			read: method(undefined, Written),
+			/** What each anchor names in the text now; refused for an anchor of a lineage the text has left. */
+			quote: method(obj({ anchors: arr(TextAnchor) }), arr(TextQuote)),
+			/** The server's exact replacements in the text now; answers what it committed. */
+			replace: method(obj({ edits: arr(TextReplacement), who: Who, name: str() }), Written),
+			/** The server's whole new text (three-way from `base` when given); answers what it committed. */
+			setText: method(obj({ text: str(), base: opt(str()), who: Who, name: str() }), Written),
 		},
 	});
 }
@@ -340,7 +382,7 @@ export function serveThingText(host: FacetHost<P4Principal>, owner: ThingTextOwn
 
 /** The owner's members for thing `thing` (see the file's head). */
 function serveOwner(
-	{ name, store, source: sourceOf, maxLength }: ThingTextOwner,
+	{ name, store, source: sourceOf, maxLength, check }: ThingTextOwner,
 	thing: ThingId,
 	self: Self<P4Principal>,
 ): Implementation<TextOwnerContract, Ctx<P4Principal>> {
@@ -348,32 +390,35 @@ function serveOwner(
 	const cursors = self.events<TextCursor>();
 	// When the ids are due a fold (`text-fold.ts`): checked after each batch, measured every so many mutations.
 	const watch = foldWatch();
+	// The server's own clients, one per caller (each agent its own: its own colour and caret), each its number, next
+	// bunch and batch, joined at the caller's first edit (an agent's replacement, an outside change) since the last fold
+	// on this owner: a fold forgets them (they join again), so they never outgrow what one lineage saw.
+	const own = new Map<string, Promise<{ readonly client: number; bunches: number; seq: number }>>();
 	/**
 	 * Folds the ids of lineage `lineage` into a new one: a commit of its own, its row telling every client. Two steps
 	 * finding a fold due at once fold once: the second finds the lineage left.
 	 */
-	const fold = (lineage: string, ctx: Ctx<P4Principal>) =>
-		source.commit(
+	const fold = async (lineage: string, ctx: Ctx<P4Principal>) => {
+		const folded = await source.commit(
 			(current) =>
 				current.lineage === lineage
-					? { ...foldStep(current, uuidv7()), result: null }
-					: { state: current, row: undefined, result: null },
+					? { ...foldStep(current, uuidv7()), result: true }
+					: { state: current, row: undefined, result: false },
 			ctx,
 		);
-	// Each client's caller, by number, as given or confirmed at an open on this owner: an edit or a select by another
-	// caller is refused. Lives with the owner; a reopen after the owner's restart confirms it again.
+		if (folded) own.clear();
+	};
+	// Each member's caller, by number, as an open on this owner gave or confirmed it: what a select (no commit) is
+	// checked against. Edits are checked against the members as committed. Gone at the member's leave.
 	const callers = new Map<number, string>();
-	// The server's own clients, one per caller (each agent its own: its own colour and caret), each its number, next
-	// bunch and batch, joined at the caller's first edit (an agent's replacement, an outside change) on this owner.
-	const own = new Map<string, Promise<{ readonly client: number; bunches: number; seq: number }>>();
 	/** Caller `who`'s server client, joined at its first edit. */
 	const ownClient = (who: string, ctx: Ctx<P4Principal>) => {
 		let joining = own.get(who);
 		if (joining === undefined) {
 			joining = source
 				.commit((current) => {
-					const join = joined(current);
-					return { ...join, result: { client: join.client, bunches: 0, seq: 1 } };
+					const join = joined(current, who);
+					return { state: join.state, row: join.row, result: { client: join.client, bunches: 0, seq: 1 } };
 				}, ctx)
 				.catch((error: unknown) => {
 					// A join that failed is tried again by the next edit.
@@ -385,23 +430,28 @@ function serveOwner(
 		return joining;
 	};
 	/**
-	 * Applies caller `who`'s server edit (`made` on the state now, in bunches it gets from `bunch`), and shows where it
-	 * wrote as a cursor named `shown` (`agent`, it fades: `AGENT_CURSOR_MS`); answers the counter.
+	 * Applies caller `who`'s server edit (`made` on the state now, in bunches it gets from `bunch`; every mutation it makes
+	 * must apply), refused before anything is written when `check` refuses the text it leaves; shows where it wrote as a
+	 * cursor named `shown` (`agent`, it fades: `AGENT_CURSOR_MS`); answers what it committed.
 	 */
 	const serverEdit = async (
 		who: string,
 		shown: string,
 		made: (current: LogState, bunch: () => string) => Mutation[],
 		ctx: Ctx<P4Principal>,
-	): Promise<number> => {
+	): Promise<TextWritten> => {
 		const me = await ownClient(who, ctx);
-		const { counter, due, lineage, selection } = await source.commit((current) => {
+		const { written, due, lineage, selection } = await source.commit((current) => {
 			const bunch = () => `${me.client.toString(36)}.${(me.bunches++).toString(36)}`;
 			const mutations = made(current, bunch);
-			const { state, row } = applyBatch(current, me.client, me.seq++, mutations);
+			const seq = me.seq++;
+			const { state, row } = applyBatch(current, me.client, seq, mutations);
 			checkLength(state, current, maxLength, name);
+			const text = state.text.text.toString();
+			check?.(text);
+			take(state, me.client, seq);
 			const result = {
-				counter: state.counter,
+				written: { counter: state.counter, text },
 				due: foldDue(state, mutations.length, watch),
 				lineage: state.lineage,
 				selection: lastWritten(mutations),
@@ -410,60 +460,82 @@ function serveOwner(
 		}, ctx);
 		if (selection !== undefined) cursors.emit({ client: me.client, name: shown, selection, lineage, agent: true });
 		if (due) await fold(lineage, ctx);
-		return counter;
+		return written;
 	};
-	const setText = (who: string, shown: string, text: string, ctx: Ctx<P4Principal>) =>
-		serverEdit(who, shown, (current, bunch) => differenceAsMutations(current, text, bunch()), ctx);
+	const setText = (who: string, shown: string, text: string, base: string | undefined, ctx: Ctx<P4Principal>) =>
+		serverEdit(who, shown, (current, bunch) => textAsMutations(current, text, base, bunch), ctx);
 	const follow = source.follow;
 	if (follow !== undefined)
 		self.open(
 			// Outside changes are the server's own, shown under no name (the page names them).
-			async () => follow({ setText: async (text, ctx) => void (await setText("server", "", text, ctx)) }),
+			async () =>
+				follow({
+					setText: async (text, ctx, options = {}) => void (await setText("server", "", text, options.base, ctx)),
+				}),
 			(stop) => stop(),
 		);
 	return {
 		log: source.log,
 		cursors,
-		open: async ({ who, lineage, client }, ctx) => {
+		open: async ({ who, client }, ctx) => {
 			const opened = await source.commit((current) => {
-				// A client behind the window on the same lineage keeps its number (no join row: nobody else falls behind).
-				if (client !== undefined && lineage === current.lineage && (callers.get(client) ?? who) === who)
-					return { state: current, row: undefined, result: { state: current, client } };
-				const join = joined(current);
-				return { state: join.state, row: join.row, result: { state: join.state, client: join.client } };
+				// A member reopening (behind the window, after a fold or the owner's restart) keeps its number and learns
+				// the last batch of it taken; no row: nothing changed.
+				const member = client === undefined ? undefined : current.members.get(client);
+				if (client !== undefined && member?.who === who)
+					return { state: current, row: undefined, result: { state: current, client, taken: member.seq } };
+				const join = joined(current, who);
+				return { state: join.state, row: join.row, result: { state: join.state, client: join.client, taken: 0 } };
 			}, ctx);
 			callers.set(opened.client, who);
 			// Made whole outside the line: O(n), and nothing else waits for it.
-			return { snapshot: snapshotOf(opened.state), client: opened.client };
+			return { snapshot: snapshotOf(opened.state), client: opened.client, taken: opened.taken };
 		},
 		edit: async ({ who, lineage, client, seq, mutations }, ctx) => {
-			if (callers.get(client) !== who) return RESYNC;
 			// Wire input: a client makes ids only in its own bunches.
 			const prefix = `${client.toString(36)}.`;
 			if (!mutations.every((mutation) => ownsIds(mutation, prefix)))
 				throw invalid("args", `${name}: a mutation makes ids outside client ${client}'s bunches`);
 			const { edited, due } = await source.commit((current): TextStep<{ edited: TextEdited; due: boolean }> => {
-				if (lineage !== current.lineage)
+				const member = current.members.get(client);
+				// Not this caller's client (or one the text forgot), or made on ids the text has left: it reopens first.
+				if (member === undefined || member.who !== who || lineage !== current.lineage)
 					return { state: current, row: undefined, result: { edited: RESYNC, due: false } };
+				// Taken already (its answer was lost): its row is in the log or the snapshot; nothing changes twice.
+				if (seq <= member.seq)
+					return {
+						state: current,
+						row: undefined,
+						result: { edited: { kind: "applied", counter: current.counter }, due: false },
+					};
 				const { state, row } = applyBatch(current, client, seq, mutations);
 				checkLength(state, current, maxLength, name);
-				return {
-					state,
-					row,
-					result: {
-						edited: { kind: "applied", counter: state.counter },
-						due: foldDue(state, mutations.length, watch),
-					},
+				take(state, client, seq);
+				const result = {
+					edited: { kind: "applied", counter: state.counter } as const,
+					due: foldDue(state, mutations.length, watch),
 				};
+				return { state, row, result };
 			}, ctx);
 			// The fold after the batch's own commit: its answer names the batch's counter, which the fold's row follows.
 			if (due) await fold(lineage, ctx);
 			return edited;
 		},
-		select: async ({ who, name: shown, client, selection, lineage }) => {
+		select: async ({ who, name: shown, client, selection, lineage }, ctx) => {
 			// A select from a caller that isn't the client's, or on a lineage the text has left, changes nothing.
-			if (callers.get(client) === who && lineage === source.log.value.lineage)
-				cursors.emit({ client, name: shown, selection, lineage, agent: false });
+			if (callers.get(client) !== who) return null;
+			if (selection !== null) {
+				if (lineage === source.log.value.lineage)
+					cursors.emit({ client, name: shown, selection, lineage, agent: false });
+				return null;
+			}
+			// It leaves: its cursor goes, and its membership (its session sends this once nothing of it is pending).
+			callers.delete(client);
+			cursors.emit({ client, name: shown, selection: null, lineage, agent: false });
+			await source.commit((current) => {
+				if (current.members.get(client)?.who !== who) return { state: current, row: undefined, result: null };
+				return { ...left(current, client), result: null };
+			}, ctx);
 			return null;
 		},
 		read: (ctx) =>
@@ -475,13 +547,31 @@ function serveOwner(
 				}),
 				ctx,
 			),
+		quote: ({ anchors }, ctx) =>
+			source.commit((current) => ({ state: current, row: undefined, result: quoted(current, anchors, name) }), ctx),
 		replace: ({ edits, who, name: shown }, ctx) =>
 			serverEdit(who, shown, (current, bunch) => replacementsAsMutations(current, edits, bunch), ctx),
-		setText: ({ text, who, name: shown }, ctx) => setText(who, shown, text, ctx),
+		setText: ({ text, base, who, name: shown }, ctx) => setText(who, shown, text, base, ctx),
 	};
 }
 
 const RESYNC: TextEdited = { kind: "resync" };
+
+/** What each of `anchors` names in `state`'s text: refused whole when one is of another lineage. O(anchors · log n). */
+function quoted(state: LogState, anchors: readonly TextAnchor[], name: string): TextQuote[] {
+	return anchors.map((anchor) => {
+		if (anchor.lineage !== state.lineage)
+			throw invalid("args", `${name}: an anchor of lineage ${anchor.lineage}, the text's is ${state.lineage}`, {
+				message: messages.message("textMoved"),
+			});
+		const stretch = placeOf(state.text.ids, anchor);
+		// Wire input: ids this text never made.
+		if (stretch === undefined) throw invalid("args", `${name}: an anchor names ids the text doesn't have`);
+		if (stretch === "deleted") return { kind: "deleted" };
+		const { from, to } = stretch;
+		return { kind: "text", from, to, text: state.text.text.sliceString(from, to) };
+	});
+}
 
 /**
  * Where `mutations` wrote last, as a selection of ids: the last insert's characters selected, or a caret where the
@@ -537,7 +627,8 @@ function checkLength(state: LogState, before: LogState, maxLength: number | unde
 
 /**
  * `edits` as the server's mutations on `current`, each `old` exactly once in the text as the edits before left it:
- * a delete of its stretch and an insert after the character before it, in a bunch of its own.
+ * a delete of its stretch and an insert after the character before it, in a bunch of its own. Refused before anything
+ * is made when one doesn't apply or would split a character.
  */
 function replacementsAsMutations(
 	current: LogState,
@@ -556,45 +647,68 @@ function replacementsAsMutations(
 				`a replacement's old text is in the text more than once (give more of it): ${preview(edit.old)}`,
 				"textNotUnique",
 			);
-		for (const mutation of stretchAsMutations(state, at, at + edit.old.length, edit.new, bunch)) {
-			const applied = applyMutation(state, mutation);
-			// Made on this state by its own rules: it applies.
-			if (applied.kind === "applied") state = applied.state;
-			made.push(mutation);
-		}
+		// Wire input: a lone surrogate, or a stretch ending inside a character, would leave a text no side can send.
+		if (!edit.new.isWellFormed() || splitsPair(state.text, at) || splitsPair(state.text, at + edit.old.length))
+			throw textRefused(`a replacement would split a character: ${preview(edit.old)}`, "textSplitsCharacter");
+		state = appliedAll(state, stretchAsMutations(state, at, at + edit.old.length, edit.new, bunch), made);
 	}
 	return made;
 }
 
-/** The text `next` as the server's mutations on `current`: the one stretch between their common start and end. */
-function differenceAsMutations(current: LogState, next: string, bunch: string): Mutation[] {
+/**
+ * The text `next` as the server's mutations on `current`. Without `base`: the one stretch where they differ. With
+ * `base` (the text `next` was made from): the stretch where `base` and `next` differ, mapped over the stretch where
+ * `base` and the text now differ (`ChangeSet.map`), so what others wrote since `base` stays; where both changed the same
+ * place, both are kept, `next`'s change at the edge of theirs.
+ */
+function textAsMutations(current: LogState, next: string, base: string | undefined, bunch: () => string): Mutation[] {
+	// Wire input: a lone surrogate would leave a text no side can send.
+	if (!next.isWellFormed() || (base !== undefined && !base.isWellFormed()))
+		throw textRefused("a whole text would split a character", "textSplitsCharacter");
 	const text = current.text.text.toString();
-	let head = 0;
-	const shorter = Math.min(text.length, next.length);
-	while (head < shorter && text.charCodeAt(head) === next.charCodeAt(head)) head++;
-	let tail = 0;
-	while (tail < shorter - head && text.charCodeAt(text.length - 1 - tail) === next.charCodeAt(next.length - 1 - tail))
-		tail++;
-	// Never between the halves of a surrogate pair.
-	if (head > 0 && isHigh(text.charCodeAt(head - 1))) head--;
-	if (tail > 0 && isLow(text.charCodeAt(text.length - tail))) tail--;
-	return stretchAsMutations(current.text, head, text.length - tail, next.slice(head, next.length - tail), () => bunch);
+	const wanted = changeOf(base ?? text, next);
+	const changes = base === undefined ? wanted : wanted.map(changeOf(base, text));
+	// Last first: each change's positions are in the text now, which those after it don't move.
+	const stretches: { from: number; to: number; insert: string }[] = [];
+	changes.iterChanges((from, to, _fromB, _toB, inserted) => {
+		stretches.push({ from, to, insert: inserted.toString() });
+	});
+	const made: Mutation[] = [];
+	let state = current.text;
+	for (const { from, to, insert } of stretches.reverse())
+		state = appliedAll(state, stretchAsMutations(state, from, to, insert, bunch), made);
+	return made;
+}
+
+/** The change from `a` to `b` as one stretch (between their common start and end), on a text of `a`'s length. */
+function changeOf(a: string, b: string): ChangeSet {
+	const { head, tail } = commonStretch(a, b);
+	if (head + tail >= a.length && head + tail >= b.length) return ChangeSet.empty(a.length);
+	return ChangeSet.of({ from: head, to: a.length - tail, insert: textOf(b.slice(head, b.length - tail)) }, a.length);
+}
+
+/** `mutations` applied to `state` in order, each pushed to `made`: the state after them. Each must apply (made on it). */
+function appliedAll(state: TextState, mutations: readonly Mutation[], made: Mutation[]): TextState {
+	let after = state;
+	for (const mutation of mutations) {
+		const applied = applyMutation(after, mutation);
+		if (applied.kind === "dropped") throw invalid("args", "text: a server edit's mutation didn't apply");
+		after = applied.state;
+		made.push(mutation);
+	}
+	return after;
 }
 
 /** Replacing `from` to `to` of `state` with `insert`: a delete and an insert after the character before `from`. */
 function stretchAsMutations(
-	state: LogState["text"],
+	state: TextState,
 	from: number,
 	to: number,
 	insert: string,
 	bunch: () => string,
 ): Mutation[] {
 	const made: Mutation[] = [];
-	if (to > from) {
-		const start = state.ids.at(from);
-		const end = state.ids.at(to - 1);
-		made.push([4, start.bunchId, start.counter, end.bunchId, end.counter, to - from]);
-	}
+	if (to > from) made.push(deleteOf(state.ids, from, to));
 	if (insert !== "") {
 		const after = from === 0 ? null : state.ids.at(from - 1);
 		made.push([2, after?.bunchId ?? null, after?.counter ?? 0, bunch(), 0, insert]);
@@ -608,14 +722,6 @@ function preview(text: string): string {
 }
 
 /** A replacement that doesn't apply (`detail` for agents and logs, `key` the message people read). */
-function textRefused(detail: string, key: "textNotFound" | "textNotUnique") {
+function textRefused(detail: string, key: "textNotFound" | "textNotUnique" | "textSplitsCharacter") {
 	return invalid("args", `text: ${detail}`, { message: messages.message(key) });
-}
-
-function isHigh(code: number): boolean {
-	return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLow(code: number): boolean {
-	return code >= 0xdc00 && code <= 0xdfff;
 }

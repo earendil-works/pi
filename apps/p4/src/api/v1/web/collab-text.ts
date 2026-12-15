@@ -16,6 +16,7 @@ import type {
 } from "../../../things/thing-text.ts";
 import {
 	BACKGROUND_CONTEXT,
+	type Context,
 	type Contract,
 	type EventMember,
 	forbidden,
@@ -28,23 +29,17 @@ import {
 import { type Owned, RESOURCE, Resource } from "./access.ts";
 
 /** A held snapshot giving a text's reading members (the tick that gives `reads`, `held.can.read` for a document). */
-export type TextReading<S extends string> = { readonly [K in S]: Watchable<TextLog> } & {
+type TextReading<S extends string> = { readonly [K in S]: Watchable<TextLog> } & {
 	readonly [K in `${S}Cursors`]: EventMember<TextCursor>;
 } & {
-	readonly [K in `${S}Open`]: (
-		args: Static<typeof TextOpenArgs>,
-		ctx: Parameters<TextPort["open"]>[1],
-	) => Promise<TextOpened>;
+	readonly [K in `${S}Open`]: (args: Static<typeof TextOpenArgs>, ctx: Context) => Promise<TextOpened>;
 } & {
-	readonly [K in `${S}Select`]: (
-		args: Static<typeof TextSelectArgs>,
-		ctx: Parameters<TextPort["open"]>[1],
-	) => Promise<null>;
-};
+	readonly [K in `${S}Select`]: (args: Static<typeof TextSelectArgs>, ctx: Context) => Promise<null>;
+} & Owned;
 
 /** A held snapshot giving a text's writing member (the tick that gives `writes`, `held.can.write` for a document). */
-export type TextWriting<S extends string> = {
-	readonly [K in `${S}Edit`]: (args: TextEditArgs, ctx: Parameters<TextPort["open"]>[1]) => Promise<TextEdited>;
+type TextWriting<S extends string> = {
+	readonly [K in `${S}Edit`]: (args: TextEditArgs, ctx: Context) => Promise<TextEdited>;
 };
 
 /** A shared text on the page: not readable (no snapshot giving it), loading, open (its session, for `TextEditor`), or failed to open. */
@@ -71,15 +66,17 @@ export function useCollabText<S extends string>(
 	read: TextReading<S> | undefined,
 	write: TextWriting<S> | undefined,
 ): CollabText {
-	const [state, setState] = useState<{ readonly text: Opening }>();
+	// What the session's effect set, for the reference it was set for: another reference shows `loading` at once, never
+	// the session of the one before (closing as this render commits).
+	const [state, setState] = useState<{ readonly reference: object; readonly opening: Opening }>();
 	// The snapshots of the latest render: what the session's calls go through.
 	const latest = useRef({ read, write });
 	useLayoutEffect(() => {
 		latest.current = { read, write };
 	});
 	// The held reference itself: what every snapshot names it by (`access.ts`), the same across grant changes.
-	const reference =
-		read === undefined ? undefined : (Resource.refOf((read as unknown as Owned)[RESOURCE]) as Reference<Contract>);
+	// A resource names its held reference as an `object` (`access.ts`): the reference of a text's snapshot.
+	const reference = read === undefined ? undefined : (Resource.refOf(read[RESOURCE]) as Reference<Contract>);
 	useEffect(() => {
 		if (reference === undefined) return;
 		const { short } = text;
@@ -111,13 +108,12 @@ export function useCollabText<S extends string>(
 			(opened) => {
 				session = opened;
 				if (gone) void close(opened);
-				else setState({ text: { kind: "open", session: opened } });
+				else setState({ reference, opening: { kind: "open", session: opened } });
 			},
 			(error: unknown) => {
-				if (!gone) setState({ text: { kind: "failed", error } });
+				if (!gone) setState({ reference, opening: { kind: "failed", error } });
 			},
 		);
-		setState({ text: LOADING });
 		return () => {
 			gone = true;
 			if (session === undefined) cancel(GONE);
@@ -125,7 +121,7 @@ export function useCollabText<S extends string>(
 		};
 	}, [text, reference]);
 	const writable = write !== undefined;
-	const opening = reference === undefined ? NONE : (state?.text ?? LOADING);
+	const opening = reference === undefined ? NONE : state?.reference === reference ? state.opening : LOADING;
 	return useMemo(
 		(): CollabText => (opening.kind === "open" ? { kind: "open", session: opening.session, writable } : opening),
 		[opening, writable],
