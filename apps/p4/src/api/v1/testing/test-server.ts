@@ -65,6 +65,7 @@ import { startCheck } from "../../../start-check.ts";
 import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
 import { FACET_CACHE } from "./facet-cache.ts";
+import { HOST_EXPORTS } from "./host-exports.ts";
 import { testSignIns } from "./identities.ts";
 import { testAdmin } from "./test-config.ts";
 import { TEST_MODEL_PROVIDER } from "./test-model-provider.ts";
@@ -149,6 +150,7 @@ export async function testPlugin(
 				platform: KINDS[facet.kind].platform,
 				stubs: facet.stubs ?? [],
 				...(FACET_CACHE === undefined ? {} : { cache: FACET_CACHE }),
+				hostExports: HOST_EXPORTS,
 				hostStubs: (tested, store) => {
 					if (worker === undefined) return serverStubs(tested, store, dirs, home, reader, context);
 					if (worker.facet.server !== undefined)
@@ -332,6 +334,7 @@ export async function workerScripts(
 			api: PLUGIN_API,
 			kinds: KINDS,
 			...(FACET_CACHE === undefined ? {} : { cache: FACET_CACHE }),
+			hostExports: HOST_EXPORTS,
 			onError: () => {},
 		},
 		context,
@@ -579,6 +582,7 @@ async function startTestServer(
 				memo: MEMO,
 				...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
 				...(api === undefined ? {} : { api }),
+				hostExports: HOST_EXPORTS,
 				facets: [
 					{ name: "pi.test-sign-in", facet: signIns.facet },
 					...(options.leaveOut?.includes("chrome") === true

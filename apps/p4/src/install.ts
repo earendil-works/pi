@@ -4,7 +4,7 @@
 
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { AppApi } from "@earendil-works/chord/plugins";
+import type { AppApi, HostResolution } from "@earendil-works/chord/plugins";
 import { API } from "./app.ts";
 import type { Checkout } from "./start-check.ts";
 
@@ -104,8 +104,20 @@ export const PLUGINS = FILES.plugins;
 /** p4's root: a checkout's `apps/p4`, or the installed package (what ships as source sits below it). */
 export const ROOT = FILES.root;
 
+/**
+ * Where p4's hosts load the host packages plugin builds check their imports against (`HostExports`): p4's package,
+ * under `source` in a checkout (its server, workers and page base run from sources) and as published in an install
+ * (the compiled API, `dist/`).
+ */
+export const PLUGIN_HOSTS: HostResolution = hostsOf(FILES);
+
+/** Where the hosts of the install `files` load the host packages (see `PLUGIN_HOSTS`). */
+export function hostsOf(files: Files): HostResolution {
+	return { dir: realpathSync(files.root), conditions: files.installed ? [] : ["source"] };
+}
+
 /** p4's root as its real path, resolved once at the start: the plugin builds' and the shipped docs' folder. */
-export const REAL_ROOT = realpathSync(ROOT);
+export const REAL_ROOT = PLUGIN_HOSTS.dir;
 
 /** Whether this install is a release (`Files.installed`). */
 export const INSTALLED = FILES.installed;

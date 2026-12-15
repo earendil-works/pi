@@ -12,6 +12,7 @@ import { discoverOneRepository } from "../../../repository-discovery.ts";
 import { SERVER_MODULES } from "../../../server.ts";
 import { WORKER_MODULES } from "../../../worker.ts";
 import { FACET_CACHE } from "./facet-cache.ts";
+import { HOST_EXPORTS } from "./host-exports.ts";
 
 /** The API modules each facet kind's process has. */
 const MODULES = { server: SERVER_MODULES, worker: WORKER_MODULES } as const;
@@ -85,7 +86,13 @@ async function build(
 	context: Context,
 ): Promise<PluginFacet<P4Principal>> {
 	return discovered(real, root, context, async (plugin, plugins) => {
-		const options = { hostPackages: Object.keys(modules), platform: KINDS[kind].platform, plugins, api: PLUGIN_API };
+		const options = {
+			hostPackages: Object.keys(modules),
+			platform: KINDS[kind].platform,
+			plugins,
+			api: PLUGIN_API,
+			hostExports: HOST_EXPORTS,
+		};
 		const built = await (FACET_CACHE === undefined
 			? buildFacet(plugin, kind, options, context)
 			: FACET_CACHE.facet(plugin, kind, options, context));

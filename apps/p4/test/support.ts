@@ -33,6 +33,7 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids, type ServerError, type TestServerOptions } from "@earendil-works/p4/v1/testing";
 import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
+import { HOST_EXPORTS } from "../src/api/v1/testing/host-exports.ts";
 import { builtInRoot, MEMO, omittedNames } from "../src/api/v1/testing/test-server.ts";
 import { openConfig } from "../src/config/config-reader.ts";
 import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
@@ -476,6 +477,8 @@ export async function starting(
 			version: "test",
 			worker: WORKER,
 			facets,
+			// The test process's reads of the host packages' names, as every test server shares them.
+			hostExports: HOST_EXPORTS,
 			onStop: (end) => void ends.push(end),
 			supervised: false,
 			failedStarts: [],

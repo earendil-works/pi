@@ -46,6 +46,7 @@ import {
 	createPlugins,
 	discoverPlugins,
 	type FacetCache,
+	HostExports,
 	PluginError,
 	type PluginsDiscovery,
 	type PluginsError,
@@ -117,7 +118,7 @@ import {
 	takeStaged,
 } from "./files.ts";
 import { HOST_PACKAGES } from "./host-packages.ts";
-import { CHECKOUT, PLUGIN_API, ROOT, WEB_ENTRY } from "./install.ts";
+import { CHECKOUT, PLUGIN_API, PLUGIN_HOSTS, ROOT, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -205,6 +206,11 @@ export type ServerOptions = {
 	 * builds every facet (Chord's decision "A facet build cache for test harnesses").
 	 */
 	readonly facetCache?: FacetCache;
+	/**
+	 * The host packages' names plugin builds check ES imports against (a test harness's, shared by its process's
+	 * servers); the server's own over `PLUGIN_HOSTS` when absent.
+	 */
+	readonly hostExports?: HostExports;
 	/**
 	 * The API plugins build against (`PLUGIN_API` unless given): where `@earendil-works/p4/v1/<plugin>` contracts come
 	 * from. A test server whose built-in plugins are a copy gives one whose contracts are the copy's.
@@ -525,6 +531,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,
 					...(options.facetCache === undefined ? {} : { cache: options.facetCache }),
+					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS),
 					onError: (error) => options.onError({ kind: "plugins", error }),
 				},
 				context,
