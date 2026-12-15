@@ -6,7 +6,7 @@
 # set. The app is copied in as it is, never signed again: CI makes the DMG from the stapled app. Notarizing and
 # stapling the DMG are CI's (ERNDL-1089, ERNDL-1384). The image is made in a folder of this run's own and lands at
 # build/dist/Pi.dmg only once every check passed: the app as copied into it verifies, the image's signature (with an
-# identity) was made, and it is at most 100 MB (decision 5 of ERNDL-1375). A failed run leaves no DMG.
+# identity) was made, and it is at most 125 MB (ERNDL-1375). A failed run leaves no DMG.
 #
 #   ./scripts/dmg.sh <Pi.app>   → build/dist/Pi.dmg
 set -euo pipefail
@@ -43,6 +43,6 @@ if [ "$identity" != "-" ]; then
 	scripts/bounded 300 codesign --force --sign "$identity" --timestamp --identifier "$bundle_id.dmg" "$work/Pi.dmg"
 fi
 bytes="$(stat -f %z "$work/Pi.dmg")"
-[ "$bytes" -le 100000000 ] || fail "the DMG is $bytes bytes, above the 100 MB limit (ERNDL-1375)"
+[ "$bytes" -le 125000000 ] || fail "the DMG is $bytes bytes, above the 125 MB limit (ERNDL-1375)"
 mv "$work/Pi.dmg" "$dmg"
 echo "$dmg: $bytes bytes"

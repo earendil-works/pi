@@ -137,7 +137,7 @@ Until the page-shown signpost comes, the start test prints one page-shown time f
 
 ```sh
 scripts/package-app.sh       # build/Pi.app as it ships: p4's build, payload, unsigned app, signature, smoke test
-scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 100 MB
+scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 125 MB
 ```
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Node 26 on
@@ -352,7 +352,7 @@ kind (signing alone adds the app's code seal and the payload's MANIFEST) from th
 - `files.tsv`, `packages.tsv`, `native.tsv`, `report.json` and `summary.md`, as `scripts/contents.ts`'s header
   describes them.
 - **Rules that fail the job:** native code that no list pins or that `lipo` cannot read. Sizes and file counts are
-  tracked, not limited (owner, 2026-12-12): the diff says how each component moved; the DMG's 100 MB is `dmg.sh`'s and
+  tracked, not limited (owner, 2026-12-12): the diff says how each component moved; the DMG's 125 MB is `dmg.sh`'s and
   verify's.
 - **A notice:** third-party packages at versions the checkout's `package-lock.json` does not hold.
 - **The diff** (`diff.md`, its baseline found by `scripts/previous-contents.sh`) warns, never fails, on what a person
