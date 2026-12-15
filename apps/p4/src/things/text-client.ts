@@ -11,7 +11,7 @@
 
 import { ChangeSet, type ChangeSpec, type Text } from "@codemirror/state";
 import type { ElementId, IdList } from "articulated";
-import { applyRow, type LogState, stateOfSnapshot, type TextLog, type TextOpened } from "./text-log.ts";
+import { applyRow, type LogState, stateOfSnapshot, type TextLog, type TextOpened, type TextRow } from "./text-log.ts";
 import {
 	type Applied,
 	applyMutation,
@@ -49,8 +49,19 @@ type BatchState =
 	| { readonly kind: "out" }
 	| { readonly kind: "answered"; readonly counter: number };
 
-/** A pending batch: its number, its mutations in order, and where it is. */
-type Batch = { readonly seq: number; mutations: Mutation[]; state: BatchState };
+/** A pending batch: its number, its mutations in order, the text they insert (UTF-16 code units), and where it is. */
+type Batch = { readonly seq: number; mutations: Mutation[]; inserted: number; state: BatchState };
+
+/**
+ * The most text one batch inserts, in UTF-16 code units: a batch is one call over the page's link, whose frame carries
+ * at most 1 MiB, and a code unit is at most 3 bytes of UTF-8 (a surrogate pair 4 for two), so a batch stays under
+ * 768 KiB plus its ids. A longer insert (a paste of a large file) is cut into consecutive inserts of one run, each batch
+ * its own call, sent in order: the owner applies them as one insert.
+ */
+export const BATCH_TEXT_MAX = 256 * 1024;
+
+/** Where the editor's text stood before a change: the text shown, and the change taking the pending edits off it. */
+type From = { readonly before: Text; readonly undo: ChangeSet };
 
 /** The client's own run of ids it is typing into: its bunch and the next counter. */
 type OwnRun = { readonly bunch: string; next: number };
@@ -128,11 +139,14 @@ export class TextClient {
 				if (applied.kind === "applied") made = made.compose(changeSet(applied.change, made.newLength));
 				else dropped = true;
 			}
-			if (inserted.length > 0) {
-				const mutation = this.#insertOf(fromB, inserted.toString());
+			const text = inserted.toString();
+			for (let at = 0; at < text.length; ) {
+				const end = pieceEnd(text, at);
+				const mutation = this.#insertOf(fromB + at, text.slice(at, end));
 				const applied = mutation === undefined ? undefined : this.#take(mutation);
 				if (applied?.kind === "applied") made = made.compose(changeSet(applied.change, made.newLength));
 				else dropped = true;
+				at = end;
 			}
 		});
 		this.#pendingChanges = this.#pendingChanges.compose(made);
@@ -178,17 +192,41 @@ export class TextClient {
 		const server = this.#server;
 		// Nothing stored yet when this value was made: the snapshot read since is newer.
 		if (log.lineage === "") return { kind: "changes", changes: undefined };
-		if (log.lineage !== server.lineage || log.first > server.counter) return { kind: "resync" };
+		if (log.first > server.counter) return { kind: "resync" };
+		const from = this.#from();
 		let state = server;
 		const changes: TextChange[] = [];
 		for (let at = server.counter - log.first; at < log.rows.length; at++) {
-			const applied = applyRow(state, log.rows[at]!);
+			const row = log.rows[at]!;
+			// A fold: the pending edits are mapped by position onto the fresh ids, exactly, before it applies.
+			if (row[0] === 2) this.#refold(state, row);
+			const applied = applyRow(state, row);
 			state = applied.state;
 			changes.push(...applied.changes);
 		}
+		// Another lineage with no fold among the rows taken: the window lost it.
+		if (state.lineage !== log.lineage) return { kind: "resync" };
 		if (state === server) return { kind: "changes", changes: undefined };
 		this.#dropAnswered(state.counter);
-		return { kind: "changes", changes: this.#replayed(state, sequential(changes, server.text.text.length)) };
+		return {
+			kind: "changes",
+			changes: this.#replayed(state, sequential(changes, server.text.text.length), from),
+		};
+	}
+
+	/**
+	 * Fold row `row` arrived on `state`, the owner's state right before it: the pending batches, replayed over it, are
+	 * changes by position, made anew as one open batch on the folded state's fresh ids (which match `state`'s text
+	 * character by character). A batch out is superseded: the owner refuses it on the old lineage, and its answer finds
+	 * nothing here. The text shown doesn't change. Cost: O(pending · log n).
+	 */
+	#refold(state: LogState, row: Extract<TextRow, readonly [2, ...unknown[]]>): void {
+		const positional = sequential(replayedOver(state.text, this.#pending).changes, state.text.text.length);
+		this.#pending.splice(0, this.#pending.length);
+		this.#run = undefined;
+		this.#shown = applyRow(state, row).state.text;
+		this.#pendingChanges = ChangeSet.empty(state.text.text.length);
+		this.edit(positional);
 	}
 
 	/**
@@ -205,6 +243,7 @@ export class TextClient {
 			this.#bunches = 0;
 		}
 		this.#run = undefined;
+		if (server.lineage !== this.#server.lineage) return this.#remapped(server);
 		// Applied batches are in the snapshot: what is answered was there before it was answered.
 		this.#pending.splice(
 			0,
@@ -212,6 +251,30 @@ export class TextClient {
 			...this.#pending.filter((batch) => batch.state.kind !== "answered"),
 		);
 		return this.#replayed(server, differenceOf(before, server.text.text));
+	}
+
+	/**
+	 * Takes `server`, a snapshot of another lineage (the owner folded the ids, `text-fold.ts`), whose ids the pending
+	 * mutations don't name: they are mapped by position instead. The answered batches are in the snapshot already: they
+	 * go onto the old state first, so they are no difference. The others' changes on that state are mapped over the
+	 * difference to the snapshot's text (`ChangeSet.map`), and made anew as one open batch on the new ids. Nothing typed
+	 * is lost. Answers the editor's changes. Cost: one difference of the two texts (O(n), once per fold) and O(pending).
+	 */
+	#remapped(server: LogState): ChangeSet | undefined {
+		const shownBefore = this.#shown.text;
+		const answered = this.#pending.filter((batch) => batch.state.kind === "answered");
+		const base = replayedOver(this.#server.text, answered).state;
+		const remaining = this.#pending.filter((batch) => batch.state.kind !== "answered");
+		const pending = sequential(replayedOver(base, remaining).changes, base.text.length);
+		const difference = differenceOf(base.text, server.text.text);
+		const mapped = pending.map(difference);
+		this.#server = server;
+		this.#shown = server.text;
+		this.#pending.splice(0, this.#pending.length);
+		this.#pendingChanges = ChangeSet.empty(server.text.text.length);
+		// Made anew on the new ids, as the editor's own edits are.
+		this.edit(mapped);
+		return trimmed(pending.invert(base.text).compose(difference).compose(this.#pendingChanges), shownBefore);
 	}
 
 	/** The cursor at `position` of the shown text, as ids. */
@@ -232,27 +295,22 @@ export class TextClient {
 	 * The owner's new state is `server`, reached from the old one by `rows` (changes on its text): the pending batches
 	 * replay over it. Answers the editor's changes, from the text shown before to the one shown now.
 	 */
-	#replayed(server: LogState, rows: ChangeSet): ChangeSet | undefined {
-		const before = this.#shown.text;
-		const undo = this.#pendingChanges.invert(this.#server.text.text);
+	#replayed(server: LogState, rows: ChangeSet, from: From = this.#from()): ChangeSet | undefined {
+		const { before, undo } = from;
 		this.#server = server;
-		let shown = server.text;
-		const replayed: TextChange[] = [];
-		for (const batch of this.#pending) {
-			for (const mutation of batch.mutations) {
-				const applied = applyMutation(shown, mutation);
-				if (applied.kind === "dropped") continue;
-				shown = applied.state;
-				replayed.push(applied.change);
-			}
-		}
-		const redo = sequential(replayed, server.text.text.length);
-		this.#shown = shown;
+		const replayed = replayedOver(server.text, this.#pending);
+		const redo = sequential(replayed.changes, server.text.text.length);
+		this.#shown = replayed.state;
 		this.#pendingChanges = redo;
 		// Nothing pending before: the rows are the change. Else the pending edits came off, the rows went in, and the
 		// pending edits went back on: trimmed, what came back unchanged changes nothing.
 		if (undo.empty) return rows.empty && redo.empty ? undefined : rows.compose(redo);
 		return trimmed(undo.compose(rows).compose(redo), before);
+	}
+
+	/** Where the editor's text stands now: the text shown, and the change taking the pending edits off it. */
+	#from(): From {
+		return { before: this.#shown.text, undo: this.#pendingChanges.invert(this.#server.text.text) };
 	}
 
 	/** Drops the answered batches whose rows have arrived (the owner's counter is now `counter`). */
@@ -263,11 +321,18 @@ export class TextClient {
 		}
 	}
 
-	/** Applies `mutation` to the shown text and puts it into the open batch, joined with the one before when it can. */
+	/**
+	 * Applies `mutation` to the shown text and puts it into the open batch, joined with the one before when it can; a
+	 * batch it would take past `BATCH_TEXT_MAX` is closed first, and it goes into a new one.
+	 */
 	#take(mutation: Mutation): Applied {
 		const applied = applyMutation(this.#shown, mutation);
 		if (applied.kind === "dropped") return applied;
+		const size = applied.change.insert.length;
+		const open = this.#pending.at(-1);
+		if (open?.state.kind === "open" && open.inserted + size > BATCH_TEXT_MAX) open.state = { kind: "ready" };
 		const batch = this.#openBatch();
+		batch.inserted += size;
 		const last = batch.mutations.at(-1);
 		const joined = last === undefined ? undefined : joinedOf(last, mutation, this.#shown.ids);
 		if (joined === undefined) batch.mutations.push(mutation);
@@ -280,7 +345,7 @@ export class TextClient {
 	#openBatch(): Batch {
 		const last = this.#pending.at(-1);
 		if (last?.state.kind === "open") return last;
-		const batch: Batch = { seq: this.#nextSeq++, mutations: [], state: { kind: "open" } };
+		const batch: Batch = { seq: this.#nextSeq++, mutations: [], inserted: 0, state: { kind: "open" } };
 		this.#pending.push(batch);
 		return batch;
 	}
@@ -309,6 +374,34 @@ export class TextClient {
 		this.#run = { bunch, next: content.length };
 		return [inWord ? 3 : 2, after?.bunchId ?? null, after?.counter ?? 0, bunch, 0, content];
 	}
+}
+
+/**
+ * Where the piece of `text` starting at `at` ends: `BATCH_TEXT_MAX` code units on, or the text's end, never between
+ * the halves of a surrogate pair.
+ */
+function pieceEnd(text: string, at: number): number {
+	const end = at + BATCH_TEXT_MAX;
+	if (end >= text.length) return text.length;
+	return isHigh(text.charCodeAt(end - 1)) ? end - 1 : end;
+}
+
+/** `batches`' mutations applied in order over `state`, those that can't be dropped: the state after them and their changes. */
+function replayedOver(
+	state: TextState,
+	batches: readonly Batch[],
+): { readonly state: TextState; readonly changes: TextChange[] } {
+	let over = state;
+	const changes: TextChange[] = [];
+	for (const batch of batches) {
+		for (const mutation of batch.mutations) {
+			const applied = applyMutation(over, mutation);
+			if (applied.kind === "dropped") continue;
+			over = applied.state;
+			changes.push(applied.change);
+		}
+	}
+	return { state: over, changes };
 }
 
 /**

@@ -35,6 +35,6 @@ function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
 		case "failed":
 			return <ErrorLine text={errorText(text.error)} />;
 		case "open":
-			return <TextEditor label={t("text")} language="markdown" session={text.session} />;
+			return <TextEditor label={t("text")} language="markdown" text={text} />;
 	}
 }

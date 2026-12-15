@@ -1,9 +1,9 @@
-// `useCollabText` (target §5, "A text per thing on the page"): a kind's shared text on the page, as a `TextSession`
+// `useCollabText` (target §4, "A text per thing", "The page"): a kind's shared text on the page, as a `TextSession`
 // over the members `<plugin>Plugin.text` gave the kind, opened while the component is mounted, for `TextEditor` to draw.
 // One of the base's own hooks (page.md, "Page code calls only through `useAction`": the exception): the session's
 // calls are its own, made with the page's background context, and need no render each (a batch a frame while typing).
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TextLog, TextOpened } from "../../../things/text-log.ts";
 import { type Schedule, type TextPort, TextSession } from "../../../things/text-session.ts";
 import type {
@@ -18,6 +18,7 @@ import {
 	BACKGROUND_CONTEXT,
 	type Contract,
 	type EventMember,
+	forbidden,
 	type Reference,
 	reportError,
 	type Static,
@@ -50,7 +51,7 @@ export type TextWriting<S extends string> = {
 export type CollabText =
 	| { readonly kind: "none" }
 	| { readonly kind: "loading" }
-	| { readonly kind: "open"; readonly session: TextSession }
+	| { readonly kind: "open"; readonly session: TextSession; readonly writable: boolean }
 	| { readonly kind: "failed"; readonly error: unknown };
 
 /** Typing is sent once per animation frame: a frame's keystrokes are one batch. */
@@ -61,30 +62,41 @@ const nextFrame: Schedule = (fn) => {
 
 /**
  * Text `text` of a held thing, open while the component is mounted: read through `read` (the snapshot whose tick gives
- * the text's `reads`; `undefined`, not granted: `none`), edited through `write` when given (one whose tick gives its
- * `writes`; a reader's edits are not taken). A grant change (new snapshots) opens it again.
+ * the text's `reads`; `undefined`, not granted: `none`), edited through `write` while given (one whose tick gives its
+ * `writes`). One session per held reference: a grant change (new snapshots) keeps it, its calls going through the
+ * snapshots of the latest render, and `writable` follows Write.
  */
 export function useCollabText<S extends string>(
 	text: TextMembers<S>,
 	read: TextReading<S> | undefined,
 	write: TextWriting<S> | undefined,
 ): CollabText {
-	const [state, setState] = useState<{ readonly text: CollabText }>();
+	const [state, setState] = useState<{ readonly text: Opening }>();
+	// The snapshots of the latest render: what the session's calls go through.
+	const latest = useRef({ read, write });
+	useLayoutEffect(() => {
+		latest.current = { read, write };
+	});
+	// The held reference itself: what every snapshot names it by (`access.ts`), the same across grant changes.
+	const reference =
+		read === undefined ? undefined : (Resource.refOf((read as unknown as Owned)[RESOURCE]) as Reference<Contract>);
 	useEffect(() => {
-		if (read === undefined) return;
+		if (reference === undefined) return;
 		const { short } = text;
 		// The members by their names made of `short`: TypeScript can't index the mapped types by a template key.
-		const reading = read as unknown as Reading;
-		const edit = (write as unknown as Writing | undefined)?.[`${short}Edit`];
-		// The held reference itself, for its state: what every snapshot names it by (`access.ts`).
-		const reference = Resource.refOf((read as unknown as Owned)[RESOURCE]) as Reference<Contract>;
+		const member = (name: string) => (latest.current.read as unknown as Reading)[name];
 		const port: TextPort = {
-			log: reading[short] as Watchable<TextLog>,
+			log: member(short) as Watchable<TextLog>,
 			state: reference.state,
-			cursors: reading[`${short}Cursors`] as EventMember<TextCursor>,
-			open: (args, ctx) => (reading[`${short}Open`] as TextPort["open"])(args, ctx),
-			select: (args, ctx) => (reading[`${short}Select`] as TextPort["select"])(args, ctx),
-			...(edit === undefined ? {} : { edit }),
+			cursors: member(`${short}Cursors`) as EventMember<TextCursor>,
+			open: (args, ctx) => (member(`${short}Open`) as TextPort["open"])(args, ctx),
+			select: (args, ctx) => (member(`${short}Select`) as TextPort["select"])(args, ctx),
+			edit: (args, ctx) => {
+				const edit = (latest.current.write as unknown as Writing | undefined)?.[`${short}Edit`];
+				// Write withdrawn while an edit waited: refused as the server would refuse it.
+				if (edit === undefined) throw forbidden("p4: this text may no longer be written");
+				return edit(args, ctx);
+			},
 		};
 		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
 		let gone = false;
@@ -111,14 +123,25 @@ export function useCollabText<S extends string>(
 			if (session === undefined) cancel(GONE);
 			else void close(session);
 		};
-	}, [text, read, write]);
-	if (read === undefined) return NONE;
-	return state?.text ?? LOADING;
+	}, [text, reference]);
+	const writable = write !== undefined;
+	const opening = reference === undefined ? NONE : (state?.text ?? LOADING);
+	return useMemo(
+		(): CollabText => (opening.kind === "open" ? { kind: "open", session: opening.session, writable } : opening),
+		[opening, writable],
+	);
 }
 
-const LOADING: CollabText = { kind: "loading" };
+/** What the session's effect sets, or no snapshot to read: the text without what the render adds (`writable`). */
+type Opening =
+	| { readonly kind: "none" }
+	| { readonly kind: "loading" }
+	| { readonly kind: "open"; readonly session: TextSession }
+	| { readonly kind: "failed"; readonly error: unknown };
 
-const NONE: CollabText = { kind: "none" };
+const LOADING = { kind: "loading" } as const;
+
+const NONE = { kind: "none" } as const;
 
 /** A reading snapshot's members by name. */
 type Reading = Readonly<Record<string, unknown>>;

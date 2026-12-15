@@ -1,8 +1,8 @@
 // A shared text per thing on a server (`thing-text.ts`, `text-source.ts`, `text-session.ts`; target §4 "A text per
 // thing"): people typing at once through real holds converge on the owner's text, their editors patched with the change
 // sets they're handed; an agent's replacement racing a person's typing keeps both; a source's outside change merges
-// with typing; a reader sees cursors and edits nothing; a client's number belongs to its caller; the log folds into
-// the snapshot and a joiner still converges; the text survives its owner and the plugin's reload; deleting a thing
+// with typing; a reader sees cursors and edits nothing; a client's number belongs to its caller; the log is checkpointed into the snapshot and a joiner still
+// converges; a fold makes the ids anew while people type; the text survives its owner and the plugin's reload; deleting a thing
 // retires its text; a batch of typing costs tens of bytes on the wire whatever the text's length; the owner's state
 // is collected once nobody holds it.
 
@@ -282,17 +282,17 @@ describe("who edits and who is shown", () => {
 });
 
 describe("the log and the store", () => {
-	it("folds the log into the snapshot, and a client joining then converges", async () => {
+	it("checkpoints the log into the snapshot, and a client joining then converges", async () => {
 		const thing = await padOfBoth();
 		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
 			const editor = await editorOn(ref, ctx);
-			// Each batch a line of 1 KiB: past `FOLD_AT_LEAST` (64 KiB) the log folds.
+			// Each batch a line of 1 KiB: past `CHECKPOINT_AT_LEAST` (64 KiB) the log is checkpointed.
 			for (let i = 0; i < 80; i++) {
 				type(editor, editor.doc.length, editor.doc.length, `${"x".repeat(1023)}\n`);
 				await eventually(() => !editor.session.pending, Boolean);
 			}
 			const log = ref.text!.value;
-			assert.ok(log.first > 0, "rows before the fold left the log");
+			assert.ok(log.first > 0, "rows before the checkpoint left the log");
 			assert.ok(log.rows.length < 80, "the log keeps only its newest rows");
 			const joiner = await editorOn(ref, ctx);
 			assert.equal(await settled([editor, joiner], ref, ctx), editor.doc.toString());
@@ -331,6 +331,56 @@ describe("the log and the store", () => {
 		await k.things.remove({ workspace: k.pi, thing }, context);
 		await eventually(async () => (await store.logs.get(thing, context)) === undefined, Boolean);
 		store.release();
+	});
+});
+
+describe("a fold", () => {
+	it("makes the ids anew while two people type: both go on, converge, keep their cursors, and the store keeps the new lineage", async () => {
+		const thing = await padOfBoth();
+		const holders = await k.holders([ann, ben], k.pi, thing);
+		try {
+			const [a, b] = holders.held;
+			const anns = await editorOn(a!.ref, a!.ctx);
+			const bens = await editorOn(b!.ref, b!.ctx);
+			const lineage = a!.ref.text!.value.lineage;
+			// Ben selects the last "d" of "seeded" and leaves it there.
+			bens.session.select(5, 6);
+			await eventually(() => anns.cursors.length === 1, Boolean);
+			// Ann types a character at a time, each in another place: every one a run of its own, until the id list
+			// outweighs the text (a fold is due past a quarter of it plus 16 KiB); Ben types at the end meanwhile.
+			for (let i = 0; i < 3_000 && a!.ref.text!.value.lineage === lineage; i++) {
+				// A stride far wider than a word: no two of her characters next to each other, so none joins a run.
+				const at = (i * 7919) % (anns.doc.length + 1);
+				type(anns, at, at, "a");
+				if (i % 50 === 0) type(bens, bens.doc.length, bens.doc.length, "b");
+				if (i % 20 === 0) await eventually(() => !anns.session.pending, Boolean);
+			}
+			await eventually(() => a!.ref.text!.value.lineage !== lineage, Boolean);
+			// Ben's selection survives the fold: taken by position as the new ids, shown again on Ann's page where it was.
+			await settled([anns, bens], a!.ref, a!.ctx);
+			const d = anns.doc.toString().lastIndexOf("d");
+			await eventually(
+				() =>
+					anns.cursors.some(
+						({ anchor, head }) => head === d + 1 && anchor === anns.doc.toString().lastIndexOf("e", d) + 1,
+					),
+				Boolean,
+			);
+			type(bens, 0, 0, "after the fold ");
+			type(anns, anns.doc.length, anns.doc.length, " and Ann's");
+			const text = await settled([anns, bens], a!.ref, a!.ctx);
+			assert.ok(text.startsWith("after the fold ") && text.endsWith(" and Ann's"), "both went on typing");
+			const snapshot = (await a!.ref.textOpen!({}, a!.ctx)).snapshot;
+			assert.notEqual(snapshot.lineage, lineage, "a new lineage");
+			assert.ok(JSON.stringify(snapshot.ids).length < 1_000, "its ids a few runs, no tombstones");
+		} finally {
+			await holders.release();
+		}
+		await k.reload();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const { snapshot } = await ref.textOpen!({}, ctx);
+			assert.ok(snapshot.text.startsWith("after the fold "), "the store opens on the folded text");
+		});
 	});
 });
 

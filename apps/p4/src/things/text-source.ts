@@ -4,7 +4,8 @@
 // persisted in one commit, and a step never sees a state another step is changing.
 //
 // `documentSource` keeps a text in the base's store for the declaration (`TextStore`, one persisted log and snapshot
-// per thing): the log window clients follow, folded into the snapshot once the rows weigh as much as it. A file source
+// per thing): the log window clients follow, checkpointed into the snapshot once the rows weigh as much as it, and
+// started over at a fold (a new lineage of ids, `text-fold.ts`). A file source
 // (a later item) loads the file, keeps its log in memory, writes the file back debounced, and on a watcher event calls
 // `edits.setText` with the file's new text, which the owner applies as ordinary mutations, merged with whoever types.
 
@@ -63,8 +64,8 @@ export type TextSource = {
 };
 
 /** What a declaration's `source` gets to make one thing's source with: the thing, its store's handle, the owner's self. */
-export type SourceArgs = {
-	readonly thing: ThingId;
+export type SourceArgs<T extends ThingId = ThingId> = {
+	readonly thing: T;
 	readonly store: TextStoreHandle;
 };
 
@@ -77,17 +78,17 @@ export type TextStoreHandle = {
 };
 
 /**
- * Rows the log keeps besides those folded into the snapshot, for clients a moment behind: about 16 KiB of rows (a few
+ * Rows the log keeps besides those checkpointed into the snapshot, for clients a moment behind: about 16 KiB of rows (a few
  * hundred batches). A client further behind reads a snapshot (`textOpen`).
  */
-export const KEPT_AFTER_FOLD = 16 * 1024;
+export const KEPT_AFTER_CHECKPOINT = 16 * 1024;
 
 /**
- * The least weight of rows before a fold: below it a fold (writing the whole text) would cost more than the rows it
- * saves a load. Past it, the rows fold once they weigh as much as the snapshot, so the store writes at most about
+ * The least weight of rows before a checkpoint: below it a checkpoint (writing the whole text) would cost more than the
+ * rows it saves a load. Past it, the rows go into the snapshot once they weigh as much as it, so the store writes at most about
  * twice what was edited, and a load or a join replays at most about as much as the text.
  */
-export const FOLD_AT_LEAST = 64 * 1024;
+export const CHECKPOINT_AT_LEAST = 64 * 1024;
 
 /**
  * The text kept in the declaration's store, its first open seeded with `seed` (the text it starts from where nothing
@@ -109,6 +110,13 @@ export function documentSource(
 			return store.change((log, snapshot) => {
 				const current = keptOf(kept, log, snapshot, seeded ?? "");
 				const { state, row, result } = step(current.state);
+				if (row !== undefined && row[0] === 2) {
+					// A fold (`text-fold.ts`): the text with fresh ids is the snapshot; the log goes on with the fold's row, so
+					// a client a moment behind folds as the owner did.
+					refolded(log, snapshot, state, row);
+					kept = { state, weight: 0 };
+					return result;
+				}
 				if (row === undefined) {
 					kept = current;
 					return result;
@@ -116,7 +124,7 @@ export function documentSource(
 				if (log.lineage === "") start(log, snapshot, current.state);
 				log.rows.push(row);
 				const weight = current.weight + weightOf(row);
-				kept = { state, weight: fold(log, snapshot, state, weight) ? 0 : weight };
+				kept = { state, weight: checkpoint(log, snapshot, state, weight) ? 0 : weight };
 				return result;
 			}, ctx);
 		},
@@ -153,17 +161,25 @@ function start(log: TextLog, snapshot: TextSnapshot, seeded: LogState): void {
 	log.first = 0;
 }
 
+/** The log and snapshot of `state`, a new lineage (fold row `row`): the snapshot whole, the row appended. */
+function refolded(log: TextLog, snapshot: TextSnapshot, state: LogState, row: TextRow): void {
+	Object.assign(snapshot, snapshotOf(state));
+	log.lineage = state.lineage;
+	log.rows.push(row);
+}
+
 /**
- * Folds the rows (weighing `weight`) into the snapshot once they weigh as much as it, and at least `FOLD_AT_LEAST`:
- * the snapshot becomes `state`, and the log keeps its newest rows up to `KEPT_AFTER_FOLD` for clients a moment behind.
- * Answers whether it folded.
+ * Writes a checkpoint once the rows (weighing `weight`) weigh as much as the snapshot, and at least `CHECKPOINT_AT_LEAST`:
+ * the snapshot becomes `state`, and the log keeps its newest rows up to `KEPT_AFTER_CHECKPOINT` for clients a moment behind.
+ * Answers whether it wrote one.
  */
-function fold(log: TextLog, snapshot: TextSnapshot, state: LogState, weight: number): boolean {
-	if (weight < Math.max(FOLD_AT_LEAST, state.text.text.length)) return false;
+function checkpoint(log: TextLog, snapshot: TextSnapshot, state: LogState, weight: number): boolean {
+	if (weight < Math.max(CHECKPOINT_AT_LEAST, state.text.text.length)) return false;
 	Object.assign(snapshot, snapshotOf(state));
 	let kept = 0;
 	let keep = log.rows.length;
-	while (keep > 0 && kept + weightOf(log.rows[keep - 1]!) <= KEPT_AFTER_FOLD) kept += weightOf(log.rows[--keep]!);
+	while (keep > 0 && kept + weightOf(log.rows[keep - 1]!) <= KEPT_AFTER_CHECKPOINT)
+		kept += weightOf(log.rows[--keep]!);
 	log.rows.splice(0, keep);
 	log.first += keep;
 	return true;
@@ -171,7 +187,7 @@ function fold(log: TextLog, snapshot: TextSnapshot, state: LogState, weight: num
 
 /** About what a row costs stored or sent: its inserted text and a few bytes per mutation and row. */
 function weightOf(row: TextRow): number {
-	if (row[0] === 1) return 16;
+	if (row[0] !== 0) return 16;
 	let weight = 16;
 	for (const mutation of row[4]) {
 		const last = mutation[mutation.length - 1];
@@ -224,7 +240,7 @@ export function defineTextStore(
 		keyed: true,
 		persist: true,
 		initial: (): TextSnapshot => ({ lineage: "", counter: 0, clients: 0, text: "", ids: EMPTY_IDS }),
-		// Written whole at a fold: one base each time.
+		// Written whole at a checkpoint and at a fold: one base each time.
 		checkpointWhen: () => true,
 	});
 	const Store = definers.local(`${name}-store`, {
@@ -258,8 +274,8 @@ export function serveTextStore(host: FacetHost<P4Principal>, { name, Logs, Snaps
 			logs,
 			retire: async ({ thing }, ctx) => {
 				await self.tx(async (tx) => {
-					tx.retire(logs, thing);
-					tx.retire(snapshots, thing);
+					await tx.retire(logs, thing);
+					await tx.retire(snapshots, thing);
 				}, ctx);
 				return null;
 			},

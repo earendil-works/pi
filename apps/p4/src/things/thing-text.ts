@@ -34,6 +34,7 @@ import {
 	ThingId,
 	tuple,
 	union,
+	uuidv7,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import type { DocumentDefiner, Local } from "../api/v1/shared/plugin.ts";
@@ -41,6 +42,7 @@ import type { Caller } from "./contract.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import type { Deleted } from "./lifecycle.ts";
 import { messages } from "./messages.ts";
+import { foldDue, foldStep, foldWatch } from "./text-fold.ts";
 import {
 	applyBatch,
 	BatchSeq,
@@ -69,8 +71,17 @@ export const TextSelection = tuple([nullable(str()), int({ min: 0 }), nullable(s
 /** A selection as ids (see `TextSelection`). */
 export type TextSelection = Static<typeof TextSelection>;
 
-/** Someone's cursor on a text: their client's number, their name (a person's; empty for an agent), and their selection (`null`: gone). */
-export const TextCursor = obj({ client: ClientNumber, name: str(), selection: nullable(TextSelection) });
+/**
+ * Someone's cursor on a text: their client's number, their name (a person's; empty for an agent), their selection
+ * (`null`: gone), and the lineage its ids are of.
+ */
+export const TextCursor = obj({
+	client: ClientNumber,
+	name: str(),
+	selection: nullable(TextSelection),
+	/** The lineage its ids are of: ids name characters within one lineage only (`text-fold.ts`). */
+	lineage: str(),
+});
 
 /** Someone's cursor (see `TextCursor`). */
 export type TextCursor = Static<typeof TextCursor>;
@@ -101,8 +112,8 @@ export const TextEdited = union([
 /** What a batch came to (see `TextEdited`). */
 export type TextEdited = Static<typeof TextEdited>;
 
-/** `textSelect`'s arguments: client `client`'s selection, `null` once it leaves. */
-export const TextSelectArgs = obj({ client: ClientNumber, selection: nullable(TextSelection) });
+/** `textSelect`'s arguments: client `client`'s selection on `lineage`, `null` once it leaves. */
+export const TextSelectArgs = obj({ lineage: str(), client: ClientNumber, selection: nullable(TextSelection) });
 
 /** An exact replacement in the text now: `old` occurs in it exactly once. */
 export const TextReplacement = obj({ old: str({ min: 1 }), new: str() });
@@ -146,12 +157,12 @@ export function textMembers<const S extends string>(name: string, short: S): Tex
 	};
 }
 
-/** What `<plugin>Plugin.textServer` takes. */
-export type ThingTextOptions = {
+/** What `<plugin>Plugin.textServer` takes, for `K`'s things. */
+export type ThingTextOptions<K extends ThingKind = ThingKind> = {
 	/** The stored log's and snapshot's version: a schema change is a higher one (data.md). */
 	readonly version: number;
 	/** The thing's source (`text-source.ts`); by default `documentSource(store)`, the text kept in the base's store. */
-	readonly source?: (args: SourceArgs) => TextSource;
+	readonly source?: (args: SourceArgs<IdOf<K>>) => TextSource;
 	/** The longest text in UTF-16 code units: a batch that would leave it longer is refused (`tooLong`). */
 	readonly maxLength?: number;
 };
@@ -216,7 +227,7 @@ type ThingTextDefiners = { readonly local: Local; readonly document: DocumentDef
 export function defineThingText<K extends ThingKind, S extends string>(
 	Kind: K,
 	members: TextMembers<S>,
-	{ version, source = ({ store }) => documentSource(store), maxLength }: ThingTextOptions,
+	{ version, source = ({ store }) => documentSource(store), maxLength }: ThingTextOptions<K>,
 	definers: ThingTextDefiners,
 ): ThingText<K, S> {
 	const Owner = makeOwner(members.name, definers.local);
@@ -224,7 +235,15 @@ export function defineThingText<K extends ThingKind, S extends string>(
 	const { short } = members;
 	return {
 		name: members.name,
-		"~owner": { name: members.name, kind: Kind.name, Owner, store, source, maxLength },
+		// The owner is served for this kind's things only (`thingServer` refuses another kind's), so its thing is `K`'s.
+		"~owner": {
+			name: members.name,
+			kind: Kind.name,
+			Owner,
+			store,
+			source: source as ThingTextOwner["source"],
+			maxLength,
+		},
 		at: (self, thing, caller) => {
 			const owner = self.get(Owner, { thing });
 			const who = callerKeyOf(caller);
@@ -272,7 +291,13 @@ function makeOwner(name: string, local: Local) {
 			),
 			/** Shows the caller's client's selection to the others. */
 			select: method(
-				obj({ who: Who, name: str(), client: ClientNumber, selection: nullable(TextSelection) }),
+				obj({
+					who: Who,
+					name: str(),
+					lineage: str(),
+					client: ClientNumber,
+					selection: nullable(TextSelection),
+				}),
 				nul(),
 			),
 			/** The text now and its counter. */
@@ -299,6 +324,20 @@ function serveOwner(
 ): Implementation<TextOwnerContract, Ctx<P4Principal>> {
 	const source = sourceOf({ thing, store: textStoreHandle(self, store, thing) });
 	const cursors = self.events<TextCursor>();
+	// When the ids are due a fold (`text-fold.ts`): checked after each batch, measured every so many mutations.
+	const watch = foldWatch();
+	/**
+	 * Folds the ids of lineage `lineage` into a new one: a commit of its own, its row telling every client. Two steps
+	 * finding a fold due at once fold once: the second finds the lineage left.
+	 */
+	const fold = (lineage: string, ctx: Ctx<P4Principal>) =>
+		source.commit(
+			(current) =>
+				current.lineage === lineage
+					? { ...foldStep(current, uuidv7()), result: null }
+					: { state: current, row: undefined, result: null },
+			ctx,
+		);
 	// Each client's caller, by number, as given or confirmed at an open on this owner: an edit or a select by another
 	// caller is refused. Lives with the owner; a reopen after the owner's restart confirms it again.
 	const callers = new Map<number, string>();
@@ -318,12 +357,20 @@ function serveOwner(
 				throw error;
 			});
 		const me = await own;
-		return source.commit((current) => {
+		const { counter, due, lineage } = await source.commit((current) => {
 			const bunch = () => `${me.client.toString(36)}.${(me.bunches++).toString(36)}`;
-			const { state, row } = applyBatch(current, me.client, me.seq++, made(current, bunch));
+			const mutations = made(current, bunch);
+			const { state, row } = applyBatch(current, me.client, me.seq++, mutations);
 			checkLength(state, current, maxLength, name);
-			return { state, row, result: state.counter };
+			const result = {
+				counter: state.counter,
+				due: foldDue(state, mutations.length, watch),
+				lineage: state.lineage,
+			};
+			return { state, row, result };
 		}, ctx);
+		if (due) await fold(lineage, ctx);
+		return counter;
 	};
 	const setText = (text: string, ctx: Ctx<P4Principal>) =>
 		serverEdit((current, bunch) => differenceAsMutations(current, text, bunch()), ctx);
@@ -354,16 +401,28 @@ function serveOwner(
 			const prefix = `${client.toString(36)}.`;
 			if (!mutations.every((mutation) => ownsIds(mutation, prefix)))
 				throw invalid("args", `${name}: a mutation makes ids outside client ${client}'s bunches`);
-			return source.commit((current): TextStep<TextEdited> => {
-				if (lineage !== current.lineage) return { state: current, row: undefined, result: RESYNC };
+			const { edited, due } = await source.commit((current): TextStep<{ edited: TextEdited; due: boolean }> => {
+				if (lineage !== current.lineage)
+					return { state: current, row: undefined, result: { edited: RESYNC, due: false } };
 				const { state, row } = applyBatch(current, client, seq, mutations);
 				checkLength(state, current, maxLength, name);
-				return { state, row, result: { kind: "applied", counter: state.counter } };
+				return {
+					state,
+					row,
+					result: {
+						edited: { kind: "applied", counter: state.counter },
+						due: foldDue(state, mutations.length, watch),
+					},
+				};
 			}, ctx);
+			// The fold after the batch's own commit: its answer names the batch's counter, which the fold's row follows.
+			if (due) await fold(lineage, ctx);
+			return edited;
 		},
-		select: async ({ who, name: shown, client, selection }) => {
-			// A select from a caller that isn't the client's changes nothing; its edits are refused the same way.
-			if (callers.get(client) === who) cursors.emit({ client, name: shown, selection });
+		select: async ({ who, name: shown, client, selection, lineage }) => {
+			// A select from a caller that isn't the client's, or on a lineage the text has left, changes nothing.
+			if (callers.get(client) === who && lineage === source.log.value.lineage)
+				cursors.emit({ client, name: shown, selection, lineage });
 			return null;
 		},
 		read: (ctx) =>

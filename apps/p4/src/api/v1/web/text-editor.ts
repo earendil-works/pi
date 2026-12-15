@@ -1,4 +1,4 @@
-// `TextEditor` (target §5, "A text per thing on the page"): CodeMirror 6 over an open `CollabText`. The person's edits
+// `TextEditor` (target §4, "A text per thing", "The page"): CodeMirror 6 over an open `CollabText`. The person's edits
 // go to the session at once (they show at once); the session's changes (others' edits, a correction) are applied as
 // change sets, never by setting the whole text; others' cursors and selections show in their colours with their names.
 // CodeMirror is the base's own copy: its documents and change sets are the session's, so no plugin bundles another.
@@ -10,9 +10,11 @@
 
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import {
 	Annotation,
 	type ChangeSet,
+	Compartment,
 	EditorState,
 	type Extension,
 	type Range,
@@ -22,13 +24,15 @@ import {
 } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, WidgetType } from "@codemirror/view";
 import { useMessages } from "@earendil-works/chord/react";
+import { tags } from "@lezer/highlight";
 import { createElement, useLayoutEffect, useRef } from "react";
 import { messages } from "../../../things/messages.ts";
-import type { ShownCursor, TextSession } from "../../../things/text-session.ts";
+import type { ShownCursor } from "../../../things/text-session.ts";
+import type { CollabText } from "./collab-text.ts";
 
-/** What `TextEditor` takes: an open text, its language, and the label a screen reader names it by. */
+/** What `TextEditor` takes: an open text (`useCollabText`'s), its language, and the label a screen reader names it by. */
 export type TextEditorProps = {
-	readonly session: TextSession;
+	readonly text: Extract<CollabText, { readonly kind: "open" }>;
 	/** How the text is highlighted: Markdown, or plain text. */
 	readonly language: "markdown" | "plain";
 	readonly label: string;
@@ -38,6 +42,9 @@ export type TextEditorProps = {
 /** Marks the transactions the session made (others' edits, corrections): they are not the person's edits. */
 const FromSession = Annotation.define<boolean>();
 
+/** Whether the person may type: reconfigured as Write comes and goes. */
+const READ_ONLY = new Compartment();
+
 /** Others' cursors, as the session places them now. */
 const setCursors = StateEffect.define<readonly ShownCursor[]>();
 
@@ -45,25 +52,46 @@ const setCursors = StateEffect.define<readonly ShownCursor[]>();
 const COLOURS = 6;
 
 /** CodeMirror over an open shared text (see the file's head). */
-export function TextEditor({ session, language, label, className }: TextEditorProps) {
+export function TextEditor({ text, language, label, className }: TextEditorProps) {
+	const { session, writable } = text;
 	const { t } = useMessages(messages);
 	const parent = useRef<HTMLDivElement>(null);
+	const views = useRef<EditorView>(undefined);
 	const agentName = t("textAgent");
+	// Whether the person may type, as the latest render has it: a new editor starts with it.
+	const writing = useRef(writable);
+	// Before the effect making the editor: a grant change reconfigures the editor there is (keeping its history and
+	// selection), and an editor made in the same commit reads the new value.
+	useLayoutEffect(() => {
+		writing.current = writable;
+		views.current?.dispatch({ effects: READ_ONLY.reconfigure(readOnly(writable)) });
+	}, [writable]);
 	useLayoutEffect(() => {
 		const element = parent.current;
 		if (element === null) return;
+		// CodeMirror's styles go into a shadow root's adopted style sheets: in the document they would be an inline
+		// `<style>`, which the page's CSP (`style-src 'self'`) refuses. The design tokens (custom properties) and fonts
+		// still reach in.
+		const shadow = element.shadowRoot ?? shadowOf(element);
+		const holder = element.ownerDocument.createElement("div");
+		// CSSOM, not a style attribute: the CSP allows the one, not the other (so do CodeMirror's own styles). The editor
+		// fills its box and scrolls in it: a long text never grows the page.
+		holder.style.height = "100%";
+		shadow.append(holder);
 		const view: EditorView = new EditorView({
-			parent: element,
+			parent: holder,
+			root: shadow,
 			state: EditorState.create({
 				doc: session.text,
 				extensions: [
 					EditorState.lineSeparator.of("\n"),
-					EditorState.readOnly.of(!session.writable),
+					// Reconfigured by the effect above, which follows Write.
+					READ_ONLY.of(readOnly(writing.current)),
 					EditorView.lineWrapping,
 					EditorView.contentAttributes.of({ "aria-label": label }),
 					history(),
 					keymap.of([...defaultKeymap, ...historyKeymap]),
-					language === "markdown" ? markdown() : [],
+					language === "markdown" ? [markdown(), syntaxHighlighting(MARKDOWN_COLOURS)] : [],
 					cursorsField(agentName),
 					THEME,
 					EditorView.updateListener.of((update) => {
@@ -91,12 +119,32 @@ export function TextEditor({ session, language, label, className }: TextEditorPr
 			refused: () => {},
 		});
 		view.dispatch({ effects: setCursors.of(session.cursors()) });
+		views.current = view;
 		return () => {
+			views.current = undefined;
 			session.listen(undefined);
 			view.destroy();
+			holder.remove();
 		};
 	}, [session, language, label, agentName]);
 	return createElement("div", { className, "data-text-editor": "", ref: parent });
+}
+
+/**
+ * `element`'s shadow root, made with the editor's default box: as high as its parent (`:host`, which any rule of the
+ * page for the element outweighs: a class setting a height wins).
+ */
+function shadowOf(element: HTMLElement): ShadowRoot {
+	const shadow = element.attachShadow({ mode: "open" });
+	const host = new CSSStyleSheet();
+	host.replaceSync(":host { display: block; height: 100%; }");
+	shadow.adoptedStyleSheets = [host];
+	return shadow;
+}
+
+/** The editor's read-only state for a person who may write (`writable`) or not. */
+function readOnly(writable: boolean): Extension {
+	return EditorState.readOnly.of(!writable);
 }
 
 /** Applies the session's `changes` to `view`: not the person's edits, and no step of their undo history. */
@@ -121,15 +169,11 @@ function cursorsField(agent: string): StateField<DecorationSet> {
 function decorationsOf(cursors: readonly ShownCursor[], agent: string): DecorationSet {
 	const ranges: Range<Decoration>[] = [];
 	for (const cursor of cursors) {
-		const colour = `var(--semantic-color-text-message-sender-${(cursor.client % COLOURS) + 1})`;
+		const colour = (cursor.client % COLOURS) + 1;
 		const from = Math.min(cursor.anchor, cursor.head);
 		const to = Math.max(cursor.anchor, cursor.head);
-		if (to > from)
-			ranges.push(
-				Decoration.mark({
-					attributes: { style: `background-color: color-mix(in srgb, ${colour} 20%, transparent)` },
-				}).range(from, to),
-			);
+		// Classes, not style attributes: the page's CSP refuses those.
+		if (to > from) ranges.push(Decoration.mark({ class: `p4-text-tint p4-text-colour-${colour}` }).range(from, to));
 		ranges.push(
 			Decoration.widget({ widget: new Caret(cursor.name === "" ? agent : cursor.name, colour), side: 1 }).range(
 				cursor.head,
@@ -139,12 +183,12 @@ function decorationsOf(cursors: readonly ShownCursor[], agent: string): Decorati
 	return Decoration.set(ranges, true);
 }
 
-/** Someone's caret: a coloured bar with their name over it. */
+/** Someone's caret: a bar in their colour (1 to `COLOURS`) with their name over it. */
 class Caret extends WidgetType {
 	readonly name: string;
-	readonly colour: string;
+	readonly colour: number;
 
-	constructor(name: string, colour: string) {
+	constructor(name: string, colour: number) {
 		super();
 		this.name = name;
 		this.colour = colour;
@@ -156,12 +200,10 @@ class Caret extends WidgetType {
 
 	toDOM(): HTMLElement {
 		const caret = document.createElement("span");
-		caret.className = "p4-text-caret";
-		caret.style.borderColor = this.colour;
+		caret.className = `p4-text-caret p4-text-colour-${this.colour}`;
 		caret.dataset.textCaret = this.name;
 		const name = document.createElement("span");
 		name.className = "p4-text-caret-name";
-		name.style.backgroundColor = this.colour;
 		name.textContent = this.name;
 		caret.append(name);
 		return caret;
@@ -172,22 +214,51 @@ class Caret extends WidgetType {
 	}
 }
 
+/** The colour classes: each sets `--p4-text-colour` to one of the design tokens' message senders' colours. */
+const COLOUR_CLASSES = Object.fromEntries(
+	Array.from({ length: COLOURS }, (_, i) => [
+		`.p4-text-colour-${i + 1}`,
+		{ "--p4-text-colour": `var(--semantic-color-text-message-sender-${i + 1})` },
+	]),
+);
+
+/** Markdown's marks in the design tokens' code colours: headings and strong text bold, emphasis italic, links. */
+const MARKDOWN_COLOURS = HighlightStyle.define([
+	{ tag: tags.heading, fontWeight: "bold", color: "var(--semantic-color-text-code-keyword)" },
+	{ tag: tags.strong, fontWeight: "bold" },
+	{ tag: tags.emphasis, fontStyle: "italic" },
+	{ tag: tags.strikethrough, textDecoration: "line-through" },
+	{ tag: [tags.link, tags.url], color: "var(--semantic-color-text-link)" },
+	{ tag: tags.monospace, color: "var(--semantic-color-text-code-string)" },
+	{
+		tag: [tags.processingInstruction, tags.contentSeparator, tags.list, tags.quote],
+		color: "var(--semantic-color-text-code-punctuation)",
+	},
+	{ tag: tags.comment, color: "var(--semantic-color-text-code-comment)" },
+]);
+
 /** The editor's look: Elanor's code font and colours, the carets' names over their bars. */
 const THEME: Extension = EditorView.theme({
 	"&": {
+		height: "100%",
 		color: "var(--semantic-color-text-primary)",
 		backgroundColor: "transparent",
-		height: "100%",
 	},
 	"&.cm-focused": { outline: "none" },
-	".cm-scroller": {
-		fontFamily: "var(--semantic-font-family-code)",
+	// On the content and its lines, not only the scroller: the page's own type rules reach editable elements.
+	".cm-content, .cm-line": {
+		fontFamily: "var(--semantic-typography-code-primary-font-family)",
+		fontSize: "var(--semantic-typography-code-primary-font-size)",
 		lineHeight: "var(--semantic-typography-code-primary-line-height)",
 	},
-	".cm-content": { caretColor: "var(--semantic-color-text-primary)" },
+	// The content fills the editor: a tap below the last line places the caret there.
+	".cm-content": { caretColor: "var(--semantic-color-text-primary)", minHeight: "100%" },
+	".cm-scroller": { overflow: "auto" },
+	...COLOUR_CLASSES,
+	".p4-text-tint": { backgroundColor: "color-mix(in srgb, var(--p4-text-colour) 20%, transparent)" },
 	".p4-text-caret": {
 		position: "relative",
-		borderLeft: "2px solid",
+		borderLeft: "2px solid var(--p4-text-colour)",
 		marginLeft: "-1px",
 		marginRight: "-1px",
 	},
@@ -197,6 +268,7 @@ const THEME: Extension = EditorView.theme({
 		left: "-2px",
 		padding: "0 4px",
 		borderRadius: "var(--semantic-dimension-radius-small)",
+		backgroundColor: "var(--p4-text-colour)",
 		color: "var(--semantic-color-text-on-primary-fill)",
 		fontFamily: "var(--semantic-font-family-ui)",
 		fontSize: "11px",

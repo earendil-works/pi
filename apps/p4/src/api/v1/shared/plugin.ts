@@ -130,7 +130,7 @@ export type Plugin<P extends string> = {
 	textServer<K extends ThingKind, S extends string>(
 		Kind: K,
 		text: TextMembers<S>,
-		options: ThingTextOptions,
+		options: ThingTextOptions<K>,
 	): ThingText<K, S>;
 	/** A workspace kind (target §8). */
 	workspace<const I extends Schema>(short: string, declaration: WorkspaceDeclaration<I>): WorkspaceKind<Static<I>>;

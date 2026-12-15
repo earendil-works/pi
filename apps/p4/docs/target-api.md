@@ -848,7 +848,7 @@ thingServer(host, PadKind, {
 
 // rc-pad/web.tsx: one hook, one component
 const text = useCollabText(PadText, held.can.read, held.can.write);
-return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" session={text.session} /> : null;
+return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" text={text} /> : null;
 ```
 
 - **The model** (no transforms): every character has a stable id (`articulated`'s `IdList`; a run typed in one go is
@@ -860,41 +860,80 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   and shows them replayed over it: its own edits at once, the others' as rows arrive; a batch is dropped once answered
   and its row is in. Replay is idempotent, so a batch sent again after a lost answer changes nothing twice.
 - **The members** (named after `short`): `text`, the log window clients follow, each batch one small row on the wire,
-  never the text; `textOpen`, a snapshot (the text, its ids, the counter) and the caller's client number, read once at
-  a join, and again by a client behind the window (it keeps its number on the same lineage); `textEdit`, a batch;
-  `textSelect`, the caller's selection, shown to the others through the event `textCursors` (`{ client, name,
-  selection }`, a person's name; an agent's empty, the page names it). `reads` gives a reader the log, a snapshot and a
-  cursor of their own; `writes` adds the edits. A client's number belongs to the caller it was given to: an edit or
-  select under another's is answered `resync`, and ids made outside the client's own bunches refuse the batch.
+  never the text; `textOpen`, a snapshot (the text, its ids, the counter, the lineage) and the caller's client number,
+  read once at a join, and again by a client behind the window (it keeps its number on the same lineage); `textEdit`,
+  a batch, made on a lineage; `textSelect`, the caller's selection (`{ lineage, client, selection }`), shown to the
+  others through the event `textCursors` (`{ client, name, selection, lineage }`: a person's name, an agent's empty,
+  the page names it; `lineage` the ids' lineage, below). `reads` gives a reader the log, a snapshot and a cursor of their
+  own; `writes` adds the edits. A client's number belongs to the caller it was given to: an edit or select under
+  another's is answered `resync`, and ids made outside the client's own bunches refuse the batch.
 - **Server writers:** `Text.at(self, thing, caller)` (factory only, as `Value.at`) gives `members` and the server's own
   edits: `read(ctx)` (the text now), `replace(edits, ctx)` (exact replacements on the text now, each `old` once, as the
   server's own delete and insert: an agent's edit merges with people typing; `textNotFound`, `textNotUnique`, nothing
   written) and `setText(text, ctx)` (the difference to the text now, as mutations). `maxLength` refuses a batch that
   would leave the text longer (`textTooLong`): the client takes that batch back.
 - **The source** (`source`, `/v1/server`'s `TextSource`) owns loading, persisting and outside changes. Each step of the
-  owner (an open, a batch, a server edit) runs in the source's transaction on the state as committed, and answers the
-  row the source appends: published and persisted in one commit. `documentSource(store, { seed? })` (`store` the thing's place in the store, given to `source`), the
-  default, keeps the text in the base's store for the declaration (`<name>-store`: per thing a log and a snapshot,
-  `version` theirs); its first open starts from `seed` (a document's newest version). The log folds into the snapshot
-  once its rows weigh as much as the text (at least 64 KiB): the store writes at most about twice what was edited, and
-  a join replays at most about as much as the text; the log keeps its newest 16 KiB of rows for clients a moment
-  behind. A source with `follow(edits)` brings in outside changes (a file's watcher): `edits.setText(next, ctx)`
-  applies the difference as the server's mutations, merged with whoever types.
-- **Tombstones stay.** A deleted id stays known, so a pending insert after it (another's, sent before they saw the
-  delete) still lands, and a reconnecting client's edits still anchor. They grow with the edits made, a run per edit,
-  not with the characters: 5,000 edits of a test leave about 7,500 runs, 77 KB saved (`test/things/text-client.test.ts`,
-  "tombstones"); the snapshot a joiner reads carries them.
+  owner (an open, a batch, a server edit, a fold) runs in the source's transaction on the state as committed, and
+  answers the row the source appends: published and persisted in one commit. `documentSource(store, { seed? })`
+  (`store` the thing's place in the store, given to `source`), the default, keeps the text in the base's store for the
+  declaration (`<name>-store`: per thing a log and a snapshot, `version` theirs); its first open starts from `seed` (a
+  document's newest version). The log is checkpointed into the snapshot once its rows weigh as much as the text (at
+  least 64 KiB, `CHECKPOINT_AT_LEAST`): the store writes at most about twice what was edited, and a join replays at
+  most about as much as the text; the log keeps its newest 16 KiB of rows (`KEPT_AFTER_CHECKPOINT`) for clients a
+  moment behind. A checkpoint changes no ids; a fold (below) does. A source with `follow(edits)` brings in outside
+  changes (a file's watcher): `edits.setText(next, ctx)` applies the difference as the server's mutations, merged with
+  whoever types.
+- **Folds** (`text-fold.ts`): a deleted id stays known (a tombstone), so a pending insert after it (another's, sent
+  before they saw the delete) still lands; and an edit inside a run splits it. Over a long history the id list
+  outgrows the text: a 100 KB document made of 100,000 edits would carry 1-2 MB of ids to every open, in the owner's
+  memory and in the store. So the owner folds: the text as it is, with fresh ids (one run, bunch `0.0`), no
+  tombstones, as a new **lineage** (the ids' history: ids name characters within one lineage only).
+  - The rule: a fold is due once the deleted runs outnumber the present ones, or the saved list weighs more than a
+    quarter of the text plus 16 KiB (`FOLD_IDS_BEYOND`): an open then carries at most about a quarter more than the
+    text, and below 16 KiB a fold is not worth its cost (a row every client applies, a remap of their pending edits, a
+    snapshot written whole). The owner measures the list (one walk of its runs) at most once per 256 mutations or an
+    eighth of its runs, whichever is more, so the check costs a constant per mutation.
+  - A fold is a commit like any other, right after the batch that made it due: one row, `[2, counter, lineage]`; the
+    store writes the folded snapshot whole and appends the row. Every copy folds the same way, in O(1): the same text
+    makes the same fresh ids.
+  - A client applying the fold's row maps its pending edits by position, exactly: replayed over the state right before
+    the fold they are changes by position, and the fresh ids match that text character by character, so they are made
+    anew as one open batch on them. Nothing typed is lost, and the text shown doesn't change.
+  - A batch in flight on the old lineage is answered `resync`, never mapped by the owner: the owner keeps no old ids
+    after a fold (that is what a fold frees), so it can't read the batch's anchors. The fold's row was published before
+    the answer, so the client takes it from the log it holds, which remaps the batch; it goes again on the new lineage.
+  - A client further behind than the window (the fold's row already left the log) reads the new snapshot and maps its
+    pending edits over the difference of the two texts (one stretch between their common start and end,
+    `ChangeSet.map`): exact where its edits and the others' since don't overlap; where they do, its insert lands at
+    the stretch's edge. It is rare: only a client away for more than the window's rows across a fold.
+  - Cursors carry their lineage: a page shows only a cursor of its own lineage, and each open session takes its own
+    selection by position at a fold and sends it again at once, so cursors stay where they were on every page.
+  - Measured (`test/things/text-client.test.ts`, "a long history"): a 100 KB Markdown document made of about 100,000
+    edits by two people and an agent (typing runs, jumps, replaced selections, deletes, the agent's whole-paragraph
+    replaces) folds while both type, every client converging with nothing lost. An open there weighs 89 KB before a
+    fold and 58 KB after, at the end 106 KB before and 89 KB after (the text 88 KB); the owner's ids for it drop from
+    about 370 KB to tens of KB; the fold takes under 1 ms. A 1 MB text whose ids are 50,000 runs (~100,000 runs with
+    their tombstones) folds in under 80 ms (measure, fold, snapshot), its open from 2.0 MB to 1.05 MB and its ids'
+    memory from 24.5 MB to about nothing. A client's remap at a fold's row takes under 1 ms; rows stay a median of 85
+    bytes (99th percentile 511), the fold's row a few dozen.
 - **The page:** `useCollabText(text, read, write)` (`/v1/web`) opens a session (`none` without `read`, `loading`,
-  `open`, `failed`) while the component is mounted; `TextEditor` (`/v1/web`) is CodeMirror 6 over it: the person's
-  edits go out a batch per animation frame (typing "hello" fast is one insert), at most one batch out, the next when
-  it is answered; a batch whose call failed goes again when the reference is live again; the session's changes patch
-  the editor as change sets (O(edit + pending), never the whole text); others' carets and selections show in their
-  colours with their names; a reader's editor is read-only. A cursor not heard from for a minute goes; an open
-  session sends its own again every 20 s, and its close takes it away.
+  `open`, `failed`) while the component is mounted, one per held reference (a grant change keeps it; `writable`
+  follows Write, and an edit made after Write went is refused `forbidden`); `TextEditor` (`/v1/web`) is CodeMirror 6
+  over it, in a shadow root of its own (CodeMirror's styles are adopted style sheets there: as a `<style>` in the page
+  the CSP, `style-src 'self'`, would refuse them), filling its box (height 100% unless the class sets one) and
+  scrolling in it. The person's edits go out a batch per animation frame (typing "hello" fast is one insert), at most
+  one batch out, the next when it is answered; a batch inserts at most 256 Ki UTF-16 code units (`BATCH_TEXT_MAX`):
+  it is one call over the page's link, whose frame carries at most 1 MiB, and a code unit is at most 3 bytes of UTF-8,
+  so a longer insert (a pasted file) goes as consecutive inserts of one run, a batch each, in order; a batch whose
+  call failed goes again when the reference is live again; the session's changes patch the editor as change sets
+  (O(edit + pending), never the whole text); others' carets and selections show in their colours with their names; a
+  reader's editor is read-only. A cursor not heard from for a minute goes; an open session sends its own again every
+  20 s, and its close takes it away.
 - **Numbers** (`test/text-editor.test.ts`, two browsers on one server): a remote keystroke shows on the other page
-  about 15 ms after it was typed, on a short text and on 1 MB of Markdown; a typing burst is one row of tens of bytes
-  whatever the text's length (`test/things/thing-text.test.ts`, "cost"); on a 1 MB text a keystroke costs the client
-  about 0.07 ms and a row replaying 20 pending edits about 0.2 ms (`test/things/text-client.test.ts`, "cost").
+  15-27 ms after it was typed on a short text, 18-42 ms on 1 MB of Markdown (one Chord round trip and a frame, on a
+  loaded test machine); a typing burst is one row of tens of bytes whatever the text's length
+  (`test/things/thing-text.test.ts`, "cost"); on a 1 MB text a keystroke costs the client 0.07-0.16 ms and a row
+  replaying 20 pending edits 0.17-0.38 ms (`test/things/text-client.test.ts`, "cost").
 
 ### Device policy: a kind an admin may restrict
 

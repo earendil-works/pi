@@ -1,10 +1,11 @@
 // A shared text's log (target §4, "A text per thing"): the rows its owner commits, in order, each one counter more than
 // the one before. A client follows the newest rows (`TextLog`, the kind's `text` state: each batch one small row on the
 // wire, never the text) and reads the whole state once (`TextSnapshot`, `textOpen`) when it joins or falls behind the
-// window. Rows travel as tuples, their first element the tag.
+// window. Rows travel as tuples, their first element the tag. A fold (the ids made anew, `text-fold.ts`) is a row too.
 
 import { arr, int, lit, obj, type Static, str, tuple, union } from "@earendil-works/p4/v1";
 import { type CompactSavedIdList, IdList } from "articulated";
+import { folded } from "./text-fold.ts";
 import { applyMutation, Mutation, type TextChange, type TextState, textOf } from "./text-mutations.ts";
 
 /** A client's number on a text: given by the owner at `textOpen`, never twice; its bunches are `<number>.<k>`. */
@@ -25,8 +26,14 @@ export const EditRow = tuple([lit(0), Counter, ClientNumber, BatchSeq, arr(Mutat
 /** A client given its number (persisted with the log, so no number is given twice). Tag 1. */
 export const JoinRow = tuple([lit(1), Counter, ClientNumber]);
 
-/** One row of the log (see `EditRow`, `JoinRow`). */
-export const TextRow = union([EditRow, JoinRow]);
+/**
+ * The ids made anew (`text-fold.ts`): from here on the text is one fresh run of lineage `lineage`. Every copy folds the
+ * same way, and a client maps its pending edits by position at this row: nothing typed is lost. Tag 2.
+ */
+export const FoldRow = tuple([lit(2), Counter, str()]);
+
+/** One row of the log (see `EditRow`, `JoinRow`, `FoldRow`). */
+export const TextRow = union([EditRow, JoinRow, FoldRow]);
 
 /** One row of the log (see `TextRow`). */
 export type TextRow = Static<typeof TextRow>;
@@ -98,6 +105,9 @@ export function applyRow(state: LogState, row: TextRow): RowApplied {
 		}
 		case 1:
 			return { state: { ...state, counter: row[1], clients: Math.max(state.clients, row[2]) }, changes: [] };
+		case 2:
+			// The text stays as it is: only its ids change.
+			return { state: { ...folded(state, row[2]), counter: row[1] }, changes: [] };
 	}
 }
 

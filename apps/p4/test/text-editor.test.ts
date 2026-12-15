@@ -21,11 +21,14 @@ const MEGABYTE =
 		11_000,
 	);
 
-/** The pad's editable content. */
-const CONTENT = "[data-text-editor] .cm-content";
+/** The pad's editor: CodeMirror in its shadow root. */
+const EDITOR = "[data-text-editor]";
+
+/** An expression: the editable content, inside the editor's shadow root. */
+const CONTENT = `document.querySelector("${EDITOR}")?.shadowRoot?.querySelector(".cm-content")`;
 
 /** The pad's text as an editor shows it: its lines' text, joined, the others' carets (their names) left out. */
-const SHOWN = `[...document.querySelectorAll("${CONTENT} .cm-line")].map((line) => {
+const SHOWN = `[...(${CONTENT}?.querySelectorAll(".cm-line") ?? [])].map((line) => {
 	const copy = line.cloneNode(true);
 	for (const caret of copy.querySelectorAll(".p4-text-caret")) caret.remove();
 	return copy.textContent;
@@ -58,8 +61,8 @@ describe("a shared text in two browsers", { skip: BROWSER_SKIP }, () => {
 			).then(([a]) => a);
 			assert.ok(text.includes(anna.trim()) && text.includes(bens.trim()), `each one's words whole: ${text}`);
 			// And each the other's cursor, named.
-			await w.page.browser.wait(`document.querySelector('[data-text-caret="Ben"]') !== null`);
-			await other.wait(`document.querySelector('[data-text-caret="Anna"]') !== null`);
+			await w.page.browser.wait(`${CONTENT}?.querySelector('[data-text-caret="Ben"]') != null`);
+			await other.wait(`${CONTENT}?.querySelector('[data-text-caret="Anna"]') != null`);
 
 			// Anna's link drops while she types: her edits go once it is back.
 			await w.dropLinks();
@@ -141,11 +144,21 @@ async function bothOpen(w: HooksWorld, other: Browser, pad: ThingId): Promise<vo
 	const address = `/w/${w.team}?${new URLSearchParams({ probe: "view", w: w.team, t: pad, part: PadView })}`;
 	await w.page.open(address);
 	await other.open(`${w.page.origin}${address}`);
-	const drawn = `document.querySelector("${CONTENT}") !== null`;
+	const drawn = `${CONTENT} != null`;
 	await Promise.all([w.page.browser.wait(drawn), other.wait(drawn)]);
-	// The first line: a long text's content reaches far below the screen.
-	await w.page.browser.click(`${CONTENT} .cm-line`);
-	await other.click(`${CONTENT} .cm-line`);
+	// Focus into the editor (its content is in a shadow root, which a click by selector can't name), then the caret to
+	// the start (Ctrl+Home).
+	for (const browser of [w.page.browser, other]) {
+		await browser.evaluate(`${CONTENT}.focus()`);
+		for (const type of ["keyDown", "keyUp"])
+			await browser.call("Input.dispatchKeyEvent", {
+				type,
+				key: "Home",
+				code: "Home",
+				windowsVirtualKeyCode: 36,
+				modifiers: 2,
+			});
+	}
 }
 
 /**
@@ -155,7 +168,7 @@ async function bothOpen(w: HooksWorld, other: Browser, pad: ThingId): Promise<vo
 async function latency(w: HooksWorld, other: Browser, marker: string): Promise<number> {
 	await other.evaluate(`(() => {
 		window.markerShown = undefined;
-		const content = document.querySelector("${CONTENT}");
+		const content = ${CONTENT};
 		new MutationObserver((_, observer) => {
 			if (!content.textContent.includes(${JSON.stringify(marker)})) return;
 			window.markerShown = performance.timeOrigin + performance.now();

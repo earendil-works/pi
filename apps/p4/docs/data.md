@@ -295,6 +295,12 @@ the publication was judged against; `readSources` reads both whole); it never wr
 
 ## Latency and cost
 
+- A shared text (`textServer`) stores per thing a log and a snapshot of the text and its ids. Its ids stay bounded by
+  folds (target-api §4, "A text per thing", "Folds"): once the deleted runs outnumber the present ones, or the saved
+  ids weigh more than a quarter of the text plus 16 KiB, the owner makes them anew as one run, so a stored snapshot
+  stays at most about a quarter above the text however long the history (a 100 KB document after 100,000 edits: 89 KB
+  stored and opened, not 1-2 MB). A fold is a row, not a stored-data change: it bumps no version.
+
 - A data step (`rows`, `update`) runs while the object activates, in chunks of 100 rows. Every other commit of the
   store waits for each chunk. Prefer `add` with a default (no data step), and `update` over `rows` where SQL can say it.
 

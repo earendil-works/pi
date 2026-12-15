@@ -1,4 +1,4 @@
-// A shared text as one editor drives it (target §4, "A text per thing"; §5 for the page's `useCollabText`): opens a
+// A shared text as one editor drives it (target §4, "A text per thing"; its page part for `useCollabText`): opens a
 // snapshot, follows the owner's log, sends the editor's edits a batch at a time, resyncs when it fell behind or its
 // batch came back `resync`, and shows and sees cursors. The rules of what is sent and shown are `text-client.ts`'s;
 // this module only moves things between the editor, the client and the owner, and decides when.
@@ -6,9 +6,10 @@
 // When: the editor's edits are taken at once (they show at once) and sent once per `schedule` tick (an animation frame
 // on the page: typing within a frame is one batch), at most one batch out; the next goes when the answer comes. A
 // batch whose call failed (the link went, the owner restarted) goes again when the next log value arrives, which is
-// when the link is back: no timers. Cursors: the own one is sent at most once per tick, when it moved; a cursor not
-// heard from for `CURSOR_GONE_MS` is dropped, and each client sends its cursor again every `CURSOR_AGAIN_MS` while it
-// is open, so a page closed without a word (a crash, a lost link) leaves no cursor behind for long.
+// when the link is back: no timers. Cursors: the own one is sent at most once per tick, when it moved, and at once
+// after a fold (its ids made anew); a cursor not heard from for `CURSOR_GONE_MS` is dropped, and each client sends its
+// cursor again every `CURSOR_AGAIN_MS` while it is open, so a page closed without a word (a crash, a lost link) leaves
+// no cursor behind for long.
 
 import type { ChangeSet } from "@codemirror/state";
 import {
@@ -30,7 +31,10 @@ export type TextPort = {
 	readonly state: NativeWatchable<RefState>;
 	readonly cursors: EventMember<TextCursor>;
 	open(args: { readonly lineage?: string; readonly client?: number }, ctx: Context): Promise<TextOpened>;
-	select(args: { readonly client: number; readonly selection: TextSelection | null }, ctx: Context): Promise<null>;
+	select(
+		args: { readonly lineage: string; readonly client: number; readonly selection: TextSelection | null },
+		ctx: Context,
+	): Promise<null>;
 	/** Absent for a reader: their edits are not taken. */
 	readonly edit?: (args: TextEditArgs, ctx: Context) => Promise<TextEdited>;
 };
@@ -41,6 +45,17 @@ export type ShownCursor = {
 	readonly name: string;
 	readonly anchor: number;
 	readonly head: number;
+};
+
+/** The own selection's positions in the text shown. */
+type SelectionAt = { readonly anchor: number; readonly head: number };
+
+/** Someone else's cursor as heard: their name, selection, its lineage, and when it was heard. */
+type Other = {
+	readonly name: string;
+	readonly selection: TextSelection;
+	readonly lineage: string;
+	readonly heard: number;
 };
 
 /** What a session tells its editor. */
@@ -80,7 +95,7 @@ export class TextSession {
 	#closed = false;
 	#selection: TextSelection | null = null;
 	#sentSelection: TextSelection | null | undefined;
-	readonly #others = new Map<number, { readonly name: string; readonly selection: TextSelection; heard: number }>();
+	readonly #others = new Map<number, Other>();
 
 	private constructor(
 		port: TextPort,
@@ -118,11 +133,6 @@ export class TextSession {
 		return this.#client.text;
 	}
 
-	/** Whether edits are taken (the caller may write). */
-	get writable(): boolean {
-		return this.#port.edit !== undefined;
-	}
-
 	/** Whether edits wait to be sent or answered. */
 	get pending(): boolean {
 		return this.#client.pending;
@@ -137,6 +147,8 @@ export class TextSession {
 				this.#others.delete(client);
 				continue;
 			}
+			// Ids name characters within one lineage: one of another (before or after a fold) waits for its next word.
+			if (other.lineage !== this.#client.lineage) continue;
 			const anchor = this.#client.positionOf([other.selection[0], other.selection[1]]);
 			const head = this.#client.positionOf([other.selection[2], other.selection[3]]);
 			if (anchor !== undefined && head !== undefined) shown.push({ client, name: other.name, anchor, head });
@@ -174,7 +186,9 @@ export class TextSession {
 		this.#stopCursors?.();
 		this.#stopState?.();
 		await this.#watch?.stop();
-		await this.#port.select({ client: this.#client.client, selection: null }, this.#context).catch(() => null);
+		await this.#port
+			.select({ lineage: this.#client.lineage, client: this.#client.client, selection: null }, this.#context)
+			.catch(() => null);
 	}
 
 	async #start(): Promise<void> {
@@ -202,6 +216,9 @@ export class TextSession {
 
 	#receive(log: TextLog): void {
 		if (this.#closed) return;
+		const lineage = this.#client.lineage;
+		// A fold among the rows: the own selection's ids are the old lineage's, so it is taken by position first.
+		const at = log.lineage === lineage ? undefined : this.#selectionAt();
 		const received = this.#client.receive(log);
 		if (received.kind === "resync") {
 			this.#resync = true;
@@ -209,14 +226,34 @@ export class TextSession {
 			return;
 		}
 		if (received.changes !== undefined) this.#listener?.changes(received.changes);
+		if (at !== undefined && this.#client.lineage !== lineage) this.#reselect(at, received.changes);
 		// The link is back, or the owner moved on: a batch whose call failed goes again.
 		this.#sendSoon();
 	}
 
+	/** Where the own selection is in the text shown, unless there is none. */
+	#selectionAt(): SelectionAt | undefined {
+		const selection = this.#selection;
+		if (selection === null) return undefined;
+		const anchor = this.#client.positionOf([selection[0], selection[1]]);
+		const head = this.#client.positionOf([selection[2], selection[3]]);
+		// Unknown only when the batch that made its ids was refused.
+		return anchor === undefined || head === undefined ? undefined : { anchor, head };
+	}
+
+	/**
+	 * The ids were made anew (a fold): the own selection, at `at` before `changes` (the editor's, from the text shown
+	 * then), taken as the new lineage's ids and shown to the others again at once, so it stays where it was on every page.
+	 */
+	#reselect(at: SelectionAt, changes: ChangeSet | undefined): void {
+		this.select(changes?.mapPos(at.anchor) ?? at.anchor, changes?.mapPos(at.head) ?? at.head);
+	}
+
 	#heard(cursor: TextCursor): void {
 		if (cursor.client === this.#client.client) return;
-		if (cursor.selection === null) this.#others.delete(cursor.client);
-		else this.#others.set(cursor.client, { name: cursor.name, selection: cursor.selection, heard: Date.now() });
+		const { client, name, selection, lineage } = cursor;
+		if (selection === null) this.#others.delete(client);
+		else this.#others.set(client, { name, selection, lineage, heard: Date.now() });
 		this.#listener?.cursors();
 	}
 
@@ -238,12 +275,18 @@ export class TextSession {
 		try {
 			const answer = await edit({ ...batch, mutations: [...batch.mutations] }, this.#context);
 			if (answer.kind === "applied") this.#client.answered(batch.seq, answer.counter);
-			else {
+			// Refused on a lineage the client has left: the fold's row remapped the batch already. Refused on the one it
+			// is on: either the owner folded, and the fold's row came before this answer (the commit was published first),
+			// so the log the reference holds now brings it; or a reopen is needed.
+			else if (batch.lineage === this.#client.lineage) {
 				this.#client.failed(batch.seq);
-				this.#resync = true;
+				this.#receive(this.#port.log.value);
+				// Still on that lineage: the owner doesn't know this client's number (it restarted), which a reopen confirms.
+				if (this.#client.lineage === batch.lineage) this.#resync = true;
 			}
 		} catch (error) {
-			if (isChordError(error) && error.code === "invalid") {
+			// Refused for good: an edit the owner won't take (past the text's bound), or Write withdrawn meanwhile.
+			if (isChordError(error) && (error.code === "invalid" || error.code === "forbidden")) {
 				const changes = this.#client.refused(batch.seq);
 				if (changes !== undefined) this.#listener?.changes(changes);
 				this.#listener?.refused(error);
@@ -272,9 +315,12 @@ export class TextSession {
 		}
 		if (this.#closed) return;
 		this.#resync = false;
+		const lineage = this.#client.lineage;
+		const at = opened.snapshot.lineage === lineage ? undefined : this.#selectionAt();
 		const changes = this.#client.resync(opened);
 		if (changes !== undefined) this.#listener?.changes(changes);
 		this.#sentSelection = undefined;
+		if (at !== undefined) this.#reselect(at, changes);
 		if (this.#watch !== undefined) this.#receive(this.#watch.value);
 		this.#sendSoon();
 	}
@@ -283,10 +329,12 @@ export class TextSession {
 		const selection = this.#selection;
 		if (this.#closed || selection === null || sameSelection(selection, this.#sentSelection)) return;
 		this.#sentSelection = selection;
-		await this.#port.select({ client: this.#client.client, selection }, this.#context).catch(() => {
-			// Sent again at the next move or refresh.
-			this.#sentSelection = undefined;
-		});
+		await this.#port
+			.select({ lineage: this.#client.lineage, client: this.#client.client, selection }, this.#context)
+			.catch(() => {
+				// Sent again at the next move or refresh.
+				this.#sentSelection = undefined;
+			});
 	}
 }
 

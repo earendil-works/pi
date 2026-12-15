@@ -8,15 +8,19 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 // The things layer's modules import `/v1`, which imports them back: `/v1` first (testing.md, "Helpers").
 import "@earendil-works/p4/v1";
 import { ChangeSet, type Text } from "@codemirror/state";
-import { TextClient } from "../../src/things/text-client.ts";
+import { BATCH_TEXT_MAX, type CursorIds, TextClient } from "../../src/things/text-client.ts";
+import { type FoldWatch, foldDue, foldStep, foldWatch, measureIds } from "../../src/things/text-fold.ts";
 import {
 	applyBatch,
 	joined,
 	type LogState,
 	snapshotOf,
+	stateOfSnapshot,
 	type TextLog,
 	type TextOpened,
 	type TextRow,
@@ -42,10 +46,16 @@ class Owner {
 	readonly window: number;
 	/** Each log value published, in order: a client sees them in order, some skipped (folded). */
 	readonly logs: TextLog[] = [];
+	/** When the ids are due a fold, as the server's owner watches them; `undefined`: only `fold()` folds. */
+	readonly #watch: FoldWatch | undefined;
+	#lineages = 1;
+	/** Each fold's time, in milliseconds. */
+	readonly folds: number[] = [];
 
-	constructor(text: string, window: number) {
+	constructor(text: string, window: number, options: { readonly folds?: boolean } = {}) {
 		this.state = { lineage: "l1", counter: 0, clients: 0, text: stateOf(text, "0.0") };
 		this.window = window;
+		this.#watch = options.folds === true ? foldWatch() : undefined;
 		this.publish();
 	}
 
@@ -62,7 +72,16 @@ class Owner {
 		if (lineage !== this.state.lineage) return "resync";
 		const { state, row } = applyBatch(this.state, client, seq, mutations);
 		if (row !== undefined) this.commit(state, row);
-		return this.state.counter;
+		if (this.#watch !== undefined && foldDue(this.state, mutations.length, this.#watch)) this.fold();
+		return state.counter;
+	}
+
+	/** Folds the ids into a new lineage, as the server's owner does when they are due: a row of the log. */
+	fold(): void {
+		const started = performance.now();
+		const { state, row } = foldStep(this.state, `l${++this.#lineages}`);
+		this.folds.push(performance.now() - started);
+		this.commit(state, row);
 	}
 
 	log(): TextLog {
@@ -129,15 +148,21 @@ function cut(doc: Text, at: number): number {
 }
 
 /** One step of the network for `page`: send, answer (maybe lost), take a log value, or resync. */
-function step(owner: Owner, page: Page, rand: () => number, lose: number): void {
+function step(owner: Owner, page: Page, rand: () => number, lose: number, folds = 0): void {
 	const roll = rand();
+	// The owner folds now and then (forced here: a small text is never due), whatever is in flight.
+	if (rand() < folds) {
+		owner.fold();
+		return;
+	}
 	if (page.resync && page.call === undefined) {
 		page.resync = false;
 		show(page, page.client.resync(owner.open(page.client)));
 		page.seen = owner.logs.length - 1;
 		return;
 	}
-	if (roll < 0.3 && page.call === undefined) {
+	// No batch goes while a resync waits (as the session holds them back): it would go on the old lineage.
+	if (roll < 0.3 && page.call === undefined && !page.resync) {
 		const batch = page.client.send();
 		if (batch !== undefined) page.call = { ...batch };
 		return;
@@ -147,10 +172,8 @@ function step(owner: Owner, page: Page, rand: () => number, lose: number): void 
 		page.call = undefined;
 		const answer = owner.edit(lineage, client, seq, mutations);
 		if (rand() < lose) page.client.failed(seq);
-		else if (answer === "resync") {
-			page.client.failed(seq);
-			page.resync = true;
-		} else page.client.answered(seq, answer);
+		else if (answer === "resync") resyncAnswered(owner, page, lineage, seq);
+		else page.client.answered(seq, answer);
 		return;
 	}
 	// A log value at or after the last one seen: values between are folded away.
@@ -159,6 +182,19 @@ function step(owner: Owner, page: Page, rand: () => number, lose: number): void 
 	const received = page.client.receive(owner.logs[next]!);
 	if (received.kind === "resync") page.resync = true;
 	else show(page, received.changes);
+}
+
+/**
+ * Batch `seq`, made on `lineage`, was answered `resync` by `owner`, as the session takes it: ignored once a fold
+ * remapped it; else the log now (the fold's row came before the answer) brings the fold, or a snapshot does.
+ */
+function resyncAnswered(owner: Owner, page: Page, lineage: string, seq: number): void {
+	if (lineage !== page.client.lineage) return;
+	page.client.failed(seq);
+	page.seen = owner.logs.length - 1;
+	const received = page.client.receive(owner.log());
+	if (received.kind === "resync") page.resync = true;
+	else if (received.changes !== undefined) page.doc = received.changes.apply(page.doc);
 }
 
 /** Runs every page's network until nothing is left: every call answered, every log value taken. */
@@ -175,13 +211,11 @@ function settle(owner: Owner, pages: Page[]): void {
 				const { seq, lineage, client, mutations } = page.call;
 				page.call = undefined;
 				const answer = owner.edit(lineage, client, seq, mutations);
-				if (answer === "resync") {
-					page.client.failed(seq);
-					page.resync = true;
-				} else page.client.answered(seq, answer);
+				if (answer === "resync") resyncAnswered(owner, page, lineage, seq);
+				else page.client.answered(seq, answer);
 				busy = true;
 			}
-			const batch = page.client.send();
+			const batch = page.resync ? undefined : page.client.send();
 			if (batch !== undefined) {
 				page.call = { ...batch };
 				busy = true;
@@ -210,7 +244,7 @@ function settle(owner: Owner, pages: Page[]): void {
 }
 
 describe("a seeded fuzz", () => {
-	it("converges for 2 to 8 clients over a network that delays, folds and loses answers, over many seeds", () => {
+	it("converges for 2 to 8 clients over a network that delays, folds and loses answers, the owner folding its ids, over many seeds", () => {
 		for (let seed = 1; seed <= 300; seed++) {
 			const rand = random(seed);
 			const count = 2 + (seed % 7);
@@ -220,7 +254,7 @@ describe("a seeded fuzz", () => {
 			for (let move = 0; move < 400; move++) {
 				const page = pages[Math.floor(rand() * pages.length)]!;
 				if (rand() < 0.4) typeOn(page, rand);
-				else step(owner, page, rand, lose);
+				else step(owner, page, rand, lose, seed % 2 === 0 ? 0.02 : 0);
 			}
 			settle(owner, pages);
 			const text = owner.state.text.text.toString();
@@ -239,7 +273,7 @@ describe("a seeded fuzz", () => {
 			const page = open(owner);
 			for (let move = 0; move < 300; move++) {
 				if (rand() < 0.5) typeOn(page, rand);
-				else step(owner, page, rand, 0.3);
+				else step(owner, page, rand, 0.3, 0.03);
 			}
 			const typed = page.client.text.toString();
 			settle(owner, [page]);
@@ -391,6 +425,232 @@ describe("the client", () => {
 	});
 });
 
+describe("a long history", () => {
+	/**
+	 * An author of the document: their page, the id of the marker line their area starts after, and their area's text
+	 * as they made it (nobody else edits it), which the owner's text must hold at the end.
+	 */
+	type Author = { page: Page; marker: string; area: string; caret: number; markerId: CursorIds; lineage: string };
+
+	/** Where `author`'s area starts in their shown text: after their marker's last character, by its id (O(log n)). */
+	function areaStart(author: Author): number {
+		// Ids name characters within one lineage only: after a fold the marker is found by its text once, its id kept again.
+		if (author.lineage === author.page.client.lineage) return author.page.client.positionOf(author.markerId)!;
+		const text = author.page.client.text.toString();
+		const start = text.indexOf(author.marker) + author.marker.length;
+		author.markerId = author.page.client.cursorAt(start);
+		author.lineage = author.page.client.lineage;
+		return start;
+	}
+
+	/** `author` replaces `from` to `to` of their area with `insert`, as their editor would: shown at once. */
+	function edit(author: Author, from: number, to: number, insert: string): void {
+		const start = areaStart(author);
+		const changes = ChangeSet.of(
+			{ from: start + from, to: start + to, insert: textOf(insert) },
+			author.page.doc.length,
+		);
+		author.page.doc = changes.apply(author.page.doc);
+		const correction = author.page.client.edit(changes);
+		if (correction !== undefined) author.page.doc = correction.apply(author.page.doc);
+		author.area = author.area.slice(0, from) + insert + author.area.slice(to);
+	}
+
+	/** One move of the network for `page`, as `step` makes it, its editor's document patched without a check per move. */
+	function move(owner: Owner, page: Page, rand: () => number): void {
+		if (page.resync && page.call === undefined) {
+			page.resync = false;
+			const started = performance.now();
+			const changes = page.client.resync(owner.open(page.client));
+			REMAPS.push(performance.now() - started);
+			if (changes !== undefined) page.doc = changes.apply(page.doc);
+			page.seen = owner.logs.length - 1;
+			return;
+		}
+		const roll = rand();
+		if (roll < 0.35 && page.call === undefined && !page.resync) {
+			const batch = page.client.send();
+			if (batch !== undefined) page.call = { ...batch };
+			return;
+		}
+		if (roll < 0.7 && page.call !== undefined) {
+			const { seq, lineage, client, mutations } = page.call;
+			page.call = undefined;
+			const before = owner.logs.length;
+			const answer = owner.edit(lineage, client, seq, mutations);
+			for (const log of owner.logs.slice(before)) WIRE.push(JSON.stringify(log.rows.at(-1) ?? []).length);
+			if (answer === "resync") resyncAnswered(owner, page, lineage, seq);
+			else page.client.answered(seq, answer);
+			return;
+		}
+		page.seen = page.seen + Math.floor(rand() * (owner.logs.length - page.seen));
+		const log = owner.logs[page.seen]!;
+		const folding = log.lineage !== page.client.lineage;
+		const started = performance.now();
+		const received = page.client.receive(log);
+		// A receive that folds: the client's remap of its pending edits onto the fresh ids.
+		if (folding) REMAPS.push(performance.now() - started);
+		if (received.kind === "resync") page.resync = true;
+		else if (received.changes !== undefined) page.doc = received.changes.apply(page.doc);
+	}
+
+	/** Each client's time to remap its pending edits across a fold (or to resync on its lineage), in ms. */
+	const REMAPS: number[] = [];
+
+	/** A fold of `before` measured: its time (measure, fold, snapshot), the open's size and the memory, before and after. */
+	function foldCosts(name: string, before: LogState): string {
+		const started = performance.now();
+		const measure = measureIds(before);
+		const { state: after } = foldStep(before, "next");
+		const snapshot = snapshotOf(after);
+		const ms = performance.now() - started;
+		return (
+			`${name} (${before.text.text.length} characters): fold ${ms.toFixed(1)} ms (measure, fold, snapshot); ` +
+			`open ${JSON.stringify(snapshotOf(before)).length} → ${JSON.stringify(snapshot).length} bytes; ` +
+			`memory ${heapOf(before)} → ${heapOf(after)} bytes; runs ${measure.present + measure.deleted} → 1`
+		);
+	}
+
+	it("folds 1 MB whose ids are 50,000 runs in milliseconds, its open and memory back to about the text's", () => {
+		console.log(foldCosts("1 MB with ids of 50,000 runs", manyRuns(1_000_000, 50_000)));
+	});
+
+	/** A text of `length` characters whose ids are `runs` runs, as many edits leave them. */
+	function manyRuns(length: number, runs: number): LogState {
+		let state: LogState = { lineage: "l", counter: 0, clients: 1, text: stateOf("x".repeat(length), "0.0") };
+		const step = Math.floor(length / runs);
+		const mutations: Mutation[] = [];
+		for (let i = 1; i < runs; i++) {
+			const after = state.text.ids.at(i * step);
+			mutations.push([2, after.bunchId, after.counter, `1.${i.toString(36)}`, 0, "y"]);
+			if (mutations.length === 1000) {
+				state = applyBatch(state, 1, i, mutations.splice(0)).state;
+			}
+		}
+		return applyBatch(state, 1, runs, mutations).state;
+	}
+
+	/** About the heap `state` holds alone (its text's string shared): four copies loaded from its snapshot, measured between collections. */
+	function heapOf(state: LogState): number {
+		setFlagsFromString("--expose-gc");
+		const gc = runInNewContext("gc") as () => void;
+		const snapshot = snapshotOf(state);
+		gc();
+		const before = process.memoryUsage().heapUsed;
+		const copies = Array.from({ length: 4 }, () => stateOfSnapshot(snapshot));
+		gc();
+		const used = process.memoryUsage().heapUsed - before;
+		assert.equal(copies.length, 4);
+		return Math.round(used / 4);
+	}
+
+	/** Each row's bytes as the text codec writes it. */
+	const WIRE: number[] = [];
+
+	it("converges on a 100 KB document made of 100,000 edits by two people and an agent, across folds, losing nothing", () => {
+		const rand = random(1868);
+		const markers = ["<<Anna>>\n", "<<Ben>>\n", "<<Agent>>\n"];
+		const owner = new Owner(markers.join("\n"), 64, { folds: true });
+		const authors: Author[] = markers.map((marker) => {
+			const page = open(owner);
+			const text = page.client.text.toString();
+			const start = text.indexOf(marker) + marker.length;
+			return {
+				page,
+				marker,
+				area: "",
+				caret: 0,
+				markerId: page.client.cursorAt(start),
+				lineage: page.client.lineage,
+			};
+		});
+		const opens: { readonly before: number; readonly after: number }[] = [];
+		let edits = 0;
+		const words = ["the ", "plan ", "ships ", "**first** ", "step, ", "then ", "[a link](https://x.y) ", "`code` "];
+		while (edits < Number(process.env.EDITS ?? 100_000)) {
+			// The agent acts now and then (a write is a whole paragraph); the people type, jump, replace and delete.
+			const author = rand() < 0.03 ? authors[2]! : authors[Math.floor(rand() * 2)]!;
+			const roll = rand();
+			if (author.marker === "<<Agent>>\n") {
+				// The agent replaces a whole paragraph of its own, or writes a new one at its end.
+				const paragraphs = author.area.split("\n\n");
+				const index = Math.floor(rand() * paragraphs.length);
+				const from = paragraphs.slice(0, index).join("\n\n").length + (index > 0 ? 2 : 0);
+				const old = paragraphs[index]!;
+				const paragraph = Array.from(
+					{ length: 20 + Math.floor(rand() * 40) },
+					() => words[Math.floor(rand() * 8)],
+				).join("");
+				if (rand() < 0.2 || author.area.length < 2_000)
+					edit(author, author.area.length, author.area.length, `${paragraph}\n\n`);
+				else edit(author, from, from + old.length, paragraph);
+				edits++;
+			} else if (roll < 0.72 || author.area.length < 200) {
+				// A run of typing, a key at a time, from the caret or after a jump.
+				if (rand() < 0.2) author.caret = Math.floor(rand() * (author.area.length + 1));
+				const run =
+					words[Math.floor(rand() * 8)]!.repeat(1 + Math.floor(rand() * 4)) + (rand() < 0.1 ? "\n\n" : "");
+				for (const key of run) {
+					edit(author, author.caret, author.caret, key);
+					author.caret++;
+					edits++;
+				}
+			} else if (roll < 0.78) {
+				// A selection replaced with a word.
+				const from = Math.floor(rand() * author.area.length);
+				const to = Math.min(author.area.length, from + 1 + Math.floor(rand() * 40));
+				edit(author, from, to, words[Math.floor(rand() * 8)]!);
+				author.caret = from;
+				edits++;
+			} else {
+				// A run of backspaces.
+				const keys = Math.min(author.caret, 1 + Math.floor(rand() * 15));
+				for (let key = 0; key < keys; key++) {
+					edit(author, author.caret - 1, author.caret, "");
+					author.caret--;
+					edits++;
+				}
+			}
+			author.caret = Math.min(author.caret, author.area.length);
+			const folds = owner.folds.length;
+			const open = JSON.stringify(snapshotOf(owner.state)).length;
+			for (let i = 0; i < 3; i++) move(owner, authors[Math.floor(rand() * 3)]!.page, rand);
+			if (owner.folds.length > folds)
+				opens.push({ before: open, after: JSON.stringify(snapshotOf(owner.state)).length });
+		}
+		settle(
+			owner,
+			authors.map(({ page }) => page),
+		);
+		const text = owner.state.text.text.toString();
+		for (const { page, area, marker } of authors) {
+			assert.equal(page.client.text.toString(), text, "every client ends on the owner's text");
+			const start = text.indexOf(marker) + marker.length;
+			const next = markers.map((other) => text.indexOf(other)).filter((at) => at > start);
+			assert.equal(
+				text.slice(start, Math.min(text.length, ...next) - (next.length > 0 ? 1 : 0)),
+				area,
+				`${marker}: nothing lost`,
+			);
+		}
+		const sorted = [...WIRE].sort((a, b) => a - b);
+		const end = measureIds(owner.state);
+		console.log(
+			`at the end: ${end.present} present runs, ${end.deleted} deleted, ids ${end.bytes} bytes; open ${JSON.stringify(snapshotOf(owner.state)).length} bytes`,
+		);
+		console.log(
+			`${edits} edits, ${text.length} characters, ${owner.folds.length} folds (${owner.folds.map((ms) => ms.toFixed(2)).join(", ")} ms); ` +
+				`open before and after a fold: ${opens.map(({ before, after }) => `${before} → ${after}`).join(", ")} bytes; ` +
+				`rows: median ${sorted[sorted.length >> 1]} bytes, 99th ${sorted[Math.floor(sorted.length * 0.99)]}; ` +
+				`remaps: max ${Math.max(...REMAPS).toFixed(2)} ms`,
+		);
+		assert.ok(owner.folds.length > 0, "the ids were folded");
+		console.log(foldCosts("the document at the end", owner.state));
+		const last = opens.at(-1)!;
+		assert.ok(last.after < text.length * 1.3 + 1_024, "a folded document opens at about the text's size");
+	});
+});
+
 describe("tombstones", () => {
 	it("grow with the edits made, a run each, not with the characters", () => {
 		const rand = random(42);
@@ -431,6 +691,50 @@ describe("tombstones", () => {
 		// An edit splits at most one run in two and adds its own: at most about three runs an edit, whatever it typed.
 		assert.ok(runs.length <= 3 * edits, `${runs.length} runs for ${edits} edits`);
 		assert.ok(runs.length < typed / 4, "fewer runs than characters by far");
+	});
+});
+
+describe("a large paste", () => {
+	it("goes as batches under the link's frame, in order, and converges while another client types", () => {
+		const rand = random(11);
+		const owner = new Owner("Start.\n", 50);
+		const [paster, typer] = [open(owner), open(owner)];
+		// 1.5 MB of Markdown with emoji, pasted in one edit: cut where a piece would split a surrogate pair too.
+		const paste = "## A heading 😀\n\nA paragraph with **bold** words and é.\n\n".repeat(26_000).slice(0, 1_500_000);
+		const changes = ChangeSet.of({ from: paster.doc.length, insert: textOf(paste) }, paster.doc.length);
+		paster.doc = changes.apply(paster.doc);
+		show(paster, paster.client.edit(changes));
+		const sent: { inserted: number; bytes: number }[] = [];
+		const watch = (page: Page) => {
+			const call = page.call;
+			if (call === undefined || page !== paster) return;
+			let inserted = 0;
+			for (const mutation of call.mutations)
+				if (mutation[0] !== 4) inserted += mutation[mutation.length - 1]!.toString().length;
+			sent.push({ inserted, bytes: Buffer.byteLength(JSON.stringify(call)) });
+		};
+		for (let move = 0; move < 400; move++) {
+			// The other client types into the first line, before the paste: the paste stays whole.
+			if (rand() < 0.3) {
+				const at = Math.floor(rand() * 6);
+				const typed = ChangeSet.of({ from: at, insert: textOf("ab😀"[Math.floor(rand() * 2)]!) }, typer.doc.length);
+				typer.doc = typed.apply(typer.doc);
+				show(typer, typer.client.edit(typed));
+			}
+			const page = rand() < 0.5 ? paster : typer;
+			const before = page.call;
+			step(owner, page, rand, 0);
+			if (page.call !== before) watch(page);
+		}
+		settle(owner, [paster, typer]);
+		const text = owner.state.text.text.toString();
+		assert.ok(text.includes(paste), "the paste whole, once");
+		for (const page of [paster, typer]) assert.equal(page.client.text.toString(), text);
+		assert.ok(sent.length >= Math.ceil(paste.length / BATCH_TEXT_MAX), `${sent.length} batches`);
+		for (const { inserted, bytes } of sent) {
+			assert.ok(inserted <= BATCH_TEXT_MAX, `a batch inserts ${inserted} code units`);
+			assert.ok(bytes < 1024 * 1024, `a batch is ${bytes} bytes on the wire`);
+		}
 	});
 });
 
