@@ -188,6 +188,29 @@ and access store are separate, so the response is not a single snapshot over con
 The `/v1/search` contract is proposed under [ERNDL-1634 Session search](https://linear.app/earendil/issue/ERNDL-1634/session-search)
 and pending Mario's decision.
 
+#### The search index
+
+`pi.search` indexes committed user and assistant text while a worker is open; it does not start workers. The worker
+(`plugins/search/worker.ts`, `catchUp`) reads each Durable page once per scan attempt and sends smaller batches.
+An oversized message goes alone, intact. An interrupted scan discards the in-memory page and resumes from SQLite's
+last acknowledged bookmark. A failed conversation does not block the others. Each wake gets one delayed retry without
+keeping the worker busy; a second failure leaves the work pending until another transcript or settings change,
+reconnect, or worker start.
+
+The index is derived data in `server/search.sqlite`, outside Radius backups. A live apply can reopen a compatible
+index, but a missing or incompatible one needs a server restart. Archiving keeps the indexed text. Permanent removal
+uses `SessionRemoved` to purge it and write a marker rejecting late batches; an unavailable index makes the cleanup
+retry with the agent thing's deletion hook. The index and things store do not share a transaction: power loss can
+roll back an index cleanup that the things store recorded as done.
+
+Durable and the index also recover independently. If a worker opens a conversation and finds the index bookmark
+beyond Durable's recovered end, `SearchDatabase.trim` removes just the stale tail and fences old batches. This cannot
+detect a lost tail whose entry IDs were already reused, or rows orphaned by loss of an entire conversation. Those
+rows can still appear in search and collide with reused entry IDs.
+
+If you manually remove `pi.search`, it no longer cleans up its index. Before reinstalling, if sessions might have
+been permanently removed in the meantime, stop the server and remove the old index file and its SQLite sidecars.
+
 ### The transcript
 
 **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
