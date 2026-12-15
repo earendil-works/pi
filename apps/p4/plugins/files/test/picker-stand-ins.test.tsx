@@ -295,7 +295,10 @@ describe("the pickers over a machine's tree", () => {
 		await showHidden();
 		await lists([".cache", "webshop"], "every folder once shown");
 		assert.ok(files.asked.length > reads, "the folder read again for its hidden entries");
-		assert.equal(document.querySelector("[data-files-show-hidden]")?.textContent, "Hide hidden files");
+		await page.user.click(document.querySelector<HTMLElement>("[data-files-listing-menu]")!);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-files-show-hidden]")?.textContent, "Hide hidden files"),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 
