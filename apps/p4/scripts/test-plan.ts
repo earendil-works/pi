@@ -40,6 +40,8 @@ export type Job = {
 	readonly args: readonly string[];
 	readonly seconds: number | undefined;
 	readonly heavy: boolean;
+	/** Runs without browser tests asked for (a browser file a `--changed` run leaves out: its other cases still run). */
+	readonly withoutBrowser?: true;
 };
 
 /** How many processes a run starts at once in each pool. */

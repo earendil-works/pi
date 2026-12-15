@@ -23,6 +23,9 @@ import {
 
 const GIB = 1024 ** 3;
 
+/** A slow case's title suffix, spelled so that this file's own source has no slow case for the runner to find. */
+const SLOW_SUFFIX = `(${"slow"})`;
+
 describe("the concurrency", () => {
 	it("takes half the CPUs for test files, a third for browser files, bounded by memory", () => {
 		assert.deepEqual(concurrencyFor(24, 64 * GIB), { files: 12, browser: 8, heavy: 2, groups: 6 });
@@ -90,17 +93,17 @@ describe("slow cases", () => {
 		"waits.test.ts": {
 			seconds: 100,
 			parts: {
-				"waits out the bound (slow)": { seconds: 60 },
-				s: { seconds: 30, children: { "s 1": 10, "s 2 (slow)": 20 } },
+				[`waits out the bound ${SLOW_SUFFIX}`]: { seconds: 60 },
+				s: { seconds: 30, children: { "s 1": 10, [`s 2 ${SLOW_SUFFIX}`]: 20 } },
 				t: { seconds: 10 },
 			},
 		},
 	};
 
 	it("finds a title ending in (slow) in a file's source", () => {
-		assert.equal(hasSlowCases('it("waits out the bound (slow)", async () => {});'), true);
-		assert.equal(hasSlowCases("it(`a template title waits (slow)`, f);"), true);
-		assert.equal(hasSlowCases('it("is quick", f); // not (slow)'), false);
+		assert.equal(hasSlowCases(`it("waits out the bound ${SLOW_SUFFIX}", async () => {});`), true);
+		assert.equal(hasSlowCases(`it(\`a template title waits ${SLOW_SUFFIX}\`, f);`), true);
+		assert.equal(hasSlowCases(`it("is quick", f); // not ${SLOW_SUFFIX}`), false);
 	});
 
 	it("run in a job of their own per file; the file's other jobs skip them and count only their own seconds", () => {
@@ -118,7 +121,7 @@ describe("slow cases", () => {
 		const shards = fileJobs(["waits.test.ts"], timings, 9, slow);
 		assert.ok(shards.length >= 2);
 		assert.ok(
-			shards.every((job) => job.args.at(-1) === `--test-skip-pattern=${SLOW}` && !job.args[0].includes("(slow)")),
+			shards.every((job) => job.args.at(-1) === `--test-skip-pattern=${SLOW}` && !job.args[0].includes(SLOW_SUFFIX)),
 		);
 	});
 });

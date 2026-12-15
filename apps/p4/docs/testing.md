@@ -50,9 +50,21 @@ server's start itself.
   run at most a few at once.
 - **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
   are asked for; without, they run with the rest and their browser cases skip.
+- **Only what a change needs** (`--changed`, the landing gates; `scripts/test-changes.ts`): every non-browser file and
+  stand-in runs, but of the browser files only those the change needs. All of them when it changes the base (`src/`,
+  `/v1*` and its testing helpers), Chord, Durable, p4's shared test code (`test/` but its test files, `test/plugins/`)
+  or p4's dependencies (`package.json`, the lockfile); else each changed plugin's own browser files
+  (`plugins/<p>/test/`), every browser file that imports that plugin's code (through a relative path or
+  `@earendil-works/p4/v1/<p>`, followed through the helpers it imports: the import graph, not names), and a browser
+  file the change edits itself. A browser file left out still runs its other cases. The change is `--range <a..b>`,
+  else the merge base with origin/main to the working tree; the run prints which browser files it picked and why. A
+  plugin's page also shows other plugins' code that no import names (the chrome, a kind's row in another app), so a
+  round ends with one run of every browser file (`npm test` without `--changed`).
 - **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process with
   `--test-isolation=none`, so jsdom, React and the register's compiles load once per group instead of once per file
   (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
+- **Node's compile cache** for every process of the run (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
+  at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
 - Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with
   everything it started. Each job's output goes to its log in a temporary folder (`--logs <dir>`); the run prints a line
   per job, the failed jobs' logs, and the totals as Node's spec reporter prints them.
@@ -67,6 +79,11 @@ hooks, module state and globals are one. So a stand-in file:
   `process.env`, a prototype) changed and not restored, no listener on `process`, no timer or interval running, no
   page left open (every case closes its page, as "Closing" says);
 - never counts on loading a module first (the register loads React DOM with the first window, for every file).
+
+**Other suites in a gate.** Chord's suite (on Node 24, and its node, surfaces and store tests again on Node 26) runs
+only when the change touches `packages/chord`, a workspace package Chord depends on (its `package.json`'s
+dependencies, followed through theirs: today pi-schema and pi-telemetry) or the lockfile: `node
+scripts/test-changes.ts chord --range <a..b>` says whether, and why. p2's tests no longer run in the gates.
 
 When a grouped file fails and passes alone, a file before it in its group left something behind: `npm test --
 --ungrouped <files>` runs them one per process. `npm test -- --serial` is the serial run (one process at a time, each

@@ -8,7 +8,7 @@
 //
 //   node scripts/test.ts [files...] [--page | --no-page] [--ungrouped] [--serial] [--concurrency <n>]
 //     [--browser-concurrency <n>] [--heavy-concurrency <n>] [--groups <n>] [--split-above <seconds>] [--no-split]
-//     [--file-timeout <seconds>] [--logs <dir>] [--timings <file>] [--record]
+//     [--file-timeout <seconds>] [--logs <dir>] [--timings <file>] [--record] [--changed [--range <a..b>]]
 //
 // - files: only these (paths relative to apps/p4; a `.tsx` one is a stand-in file); default every test file.
 // - --page: the stand-ins only (`npm run test:page`); --no-page: the `.test.ts` files only.
@@ -18,6 +18,10 @@
 // - --concurrency (or P4_TEST_CONCURRENCY), --browser-concurrency, --heavy-concurrency, --groups: override the counts
 //   `concurrencyFor` picks from this machine's CPUs (as this process may use them) and memory.
 // - --split-above: split a file recorded longer than this (default 60 s); --no-split: never.
+// - --changed (with browser tests asked for): run the browser files the change needs (`test-changes.ts`): every one
+//   when it changes the base, Chord, Durable, shared test code or p4's dependencies, else those of the plugins it
+//   changes and their importers; a browser file left out still runs its other cases. The change: --range <a..b>, else
+//   the merge base with origin/main to the working tree. It prints which browser files run and why.
 // - --record: write this run's timings of the files that passed back into the timings file (`npm run test:timings`
 //   records a whole run; commit the file).
 //
@@ -34,6 +38,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { browserSelection, changedFiles } from "./test-changes.ts";
 import {
 	type Concurrency,
 	concurrencyFor,
@@ -53,6 +58,11 @@ import {
 const P4 = fileURLToPath(new URL("..", import.meta.url));
 const TIMINGS = join(P4, "test", "timings.json");
 
+// Node's on-disk compile cache for every process the run starts (test files, their workers and children): a test
+// process loads about 5,000 source files, and warm it starts in about half the time. Kept under the repository's
+// node_modules unless the environment names one.
+process.env.NODE_COMPILE_CACHE ??= join(P4, "..", "..", "node_modules", ".cache", "node-compile");
+
 const { values, positionals } = parseArgs({
 	allowPositionals: true,
 	options: {
@@ -70,6 +80,8 @@ const { values, positionals } = parseArgs({
 		logs: { type: "string" },
 		timings: { type: "string", default: TIMINGS },
 		record: { type: "boolean", default: false },
+		changed: { type: "boolean", default: false },
+		range: { type: "string" },
 	},
 });
 
@@ -97,8 +109,17 @@ const { files, browserFiles, pageFiles, slowFiles } = selectFiles();
 const browserTests = process.env.P4_BROWSER_TESTS === "1" && process.env.CHROMIUM_BIN !== undefined;
 // The serial run runs each file whole, its slow cases with the rest.
 const slow = new Set(values.serial ? [] : slowFiles);
-const filePool = fileJobs(browserTests ? files : [...files, ...browserFiles], timings, splitAbove, slow);
-const browserJobs = browserTests ? fileJobs(browserFiles, timings, splitAbove, slow) : [];
+const browserRun = browserTests ? selectBrowserFiles() : [];
+const leftOut = browserFiles.filter((file) => !browserRun.includes(file));
+const filePool = [
+	...fileJobs(browserTests ? files : [...files, ...browserFiles], timings, splitAbove, slow),
+	// A browser file left out still runs its other cases, its browser cases skipped as without browser tests.
+	...fileJobs(browserTests ? leftOut : [], timings, splitAbove, slow).map((job) => ({
+		...job,
+		withoutBrowser: true as const,
+	})),
+].sort((a, b) => (b.seconds ?? Number.POSITIVE_INFINITY) - (a.seconds ?? Number.POSITIVE_INFINITY));
+const browserJobs = fileJobs(browserRun, timings, splitAbove, slow);
 const slowPool = slowJobs([...slow], timings);
 /** How many jobs each file runs as when it is more than one (shards, its slow cases): recorded once all passed. */
 const shardCounts = new Map<string, number>();
@@ -134,7 +155,7 @@ const shardResults = new Map<string, { seconds: number; parts: Parts }[]>();
 const slowCases = runPool(slowPool, concurrency.files, []);
 const pages = runPool(pagePool, values.serial ? 1 : concurrency.groups, PAGE_REGISTER);
 await runPool(filePool, values.serial ? 1 : concurrency.files, []);
-if (browserTests) await runPool(browserJobs, values.serial ? 1 : concurrency.browser, []);
+await runPool(browserJobs, values.serial ? 1 : concurrency.browser, []);
 await pages;
 await slowCases;
 
@@ -206,6 +227,31 @@ function selectFiles(): { files: string[]; browserFiles: string[]; pageFiles: st
 }
 
 /**
+ * The browser files to run with browser tests: all of them, or with --changed those the range needs
+ * (`test-changes.ts`), printing which and why.
+ */
+function selectBrowserFiles(): string[] {
+	if (!values.changed) return browserFiles;
+	const read = (path: string): string | undefined => {
+		try {
+			return readFileSync(join(P4, path), "utf8");
+		} catch {
+			return undefined;
+		}
+	};
+	const selection = browserSelection(changedFiles(values.range), browserFiles, read);
+	if (selection.kind === "all") {
+		console.log(`p4 tests: every browser file (${browserFiles.length}): ${selection.why}`);
+		return browserFiles;
+	}
+	console.log(
+		`p4 tests: ${selection.files.size} of ${browserFiles.length} browser files, for the plugins the range changes:`,
+	);
+	for (const [file, why] of selection.files) console.log(`  ${file}: ${why}`);
+	return [...selection.files.keys()];
+}
+
+/**
  * Runs `jobs` at most `at` at once, in their order, the heavy ones at most `concurrency.heavy` at once: a free lane
  * takes the first job it may start. `extra` goes before each job's own arguments (the stand-ins' register).
  */
@@ -236,8 +282,10 @@ async function runPool(jobs: readonly Job[], at: number, extra: readonly string[
 function runJob(job: Job, extra: readonly string[]): Promise<void> {
 	return new Promise((resolve) => {
 		const start = performance.now();
+		const { P4_BROWSER_TESTS: _, ...withoutBrowser } = process.env;
 		const child = spawn(process.execPath, [...NODE_TEST, ...extra, ...job.args, ...job.files], {
 			cwd: P4,
+			env: job.withoutBrowser === true ? withoutBrowser : process.env,
 			stdio: ["ignore", "pipe", "pipe"],
 			detached: process.platform !== "win32",
 		});
