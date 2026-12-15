@@ -69,7 +69,7 @@ import styles from "./coding.module.css";
 import type { StartComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { PlacePicker } from "./place-picker.tsx";
-import { useRailRoot } from "./rail-data.tsx";
+import { useRailRoot, useStartPlace } from "./rail-data.tsx";
 
 /**
  * How a first message ended: sent; not sent because its session takes no message from the reader (gone, archived, no
@@ -195,6 +195,8 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const root = useRailRoot() ?? place;
 	// Where the session is made: the screen's place until the person picks another.
 	const [where, setWhere] = useState(place);
+	// The rail selects where the session will be made.
+	useStartPlace(where);
 	const held = useWorkspace(where, NO_READ);
 	// What the reader may make there (Present's): a session only where it offers the session kind.
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
@@ -328,6 +330,18 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	};
 	// The location shown: the person's pick here, else the Defaults' (`null`: This device's home).
 	const shownLocation = location === undefined ? defaults?.location : location;
+	// Where it works, the sentence's second half: the kept session's location read only; else, once known, a pick.
+	const locationPicker =
+		kept.kind === "ready" ? (
+			<LocationPicker look="pill" value={kept.location} workspace={where} />
+		) : kept.kind !== "none" || shownLocation === undefined ? null : (
+			<LocationPicker
+				look="pill"
+				onChange={(next) => setPicked({ at: where, location: next })}
+				value={shownLocation}
+				workspace={where}
+			/>
+		);
 	const footer = (
 		<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shownModel} variant="ghost" />
 	);
@@ -356,18 +370,18 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 					<div className={styles.startHead}>
 						<PiMark size={52} />
 						<Heading level={2}>{t("whatToDo")}</Heading>
-						<span className={styles.startPlaces}>
-							<PlacePicker onChange={setWhere} root={root} value={where} />
+						{/* One sentence: "Start a session in <place> on <machine › folder>", wrapping between its halves. */}
+						<span className={styles.startPlaces} data-coding-start-places="">
+							<span className={styles.startPart}>
+								<span className={styles.startWords}>{t("startIn")}</span>
+								<PlacePicker onChange={setWhere} root={root} value={where} />
+							</span>
 							{keptSession === undefined ? null : <KeptRead onReport={setKeptReport} session={keptSession} />}
-							{kept.kind === "ready" ? (
-								<LocationPicker look="pill" value={kept.location} workspace={where} />
-							) : kept.kind !== "none" || shownLocation === undefined ? null : (
-								<LocationPicker
-									look="pill"
-									onChange={(next) => setPicked({ at: where, location: next })}
-									value={shownLocation}
-									workspace={where}
-								/>
+							{locationPicker === null ? null : (
+								<span className={styles.startPart}>
+									<span className={styles.startWords}>{t("startOn")}</span>
+									{locationPicker}
+								</span>
 							)}
 						</span>
 						{/* Why no session starts at this place (Where stays, to pick another). */}

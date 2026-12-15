@@ -16,6 +16,8 @@ export const catalog = {
 		whatToDo: "Was möchtest du tun?",
 		startApp: "Start-App",
 		startAppLine: "Was alle zuerst auf der Startseite sehen.",
+		startIn: "Starte eine Sitzung in",
+		startOn: "auf",
 		whereTitle: "Wo die Sitzung erstellt wird",
 		findPlace: "Ort suchen",
 		sessionName: "Sitzung",

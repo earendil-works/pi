@@ -14,6 +14,9 @@ export const messages = codingPlugin.messages({
 		whatToDo: "What do you want to do?",
 		startApp: "Start app",
 		startAppLine: "What everyone sees first, at home.",
+		/** The start screen's sentence: "Start a session in <place> on <machine › folder>". */
+		startIn: "Start a session in",
+		startOn: "on",
 		whereTitle: "Where the session is made",
 		findPlace: "Find a place",
 		sessionName: "Session",
