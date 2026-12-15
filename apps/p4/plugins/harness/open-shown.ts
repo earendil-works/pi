@@ -16,8 +16,8 @@ export type OpenDetails = { readonly thing: ThingId };
 
 /**
  * Opens the thing a call showed in the session area around every transcript that saw the call end (every page
- * showing that conversation's transcript then), without taking the focus (`ToolCard.arrived`): the thing from its details, else (a call that ended
- * with its script, its details never seen) from its argument.
+ * showing that conversation's transcript then), without taking the focus (`ToolCard.arrived`): the thing from its
+ * details, else (a call that ended with its script, its details never seen) from its argument.
  */
 export function openForViewers(call: ArrivedCall, { side }: { readonly side: SessionSide | undefined }): void {
 	const thing = detailsOf(call.details)?.thing ?? thingArgument(call.args);

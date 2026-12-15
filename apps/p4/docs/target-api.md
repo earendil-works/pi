@@ -5265,7 +5265,8 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   pin of the store's keyed member: holders get Chord's deltas); `changeState({ ops })` applies Chord Delta's ops (`["s",
   path, value]`, `["d", path]`, `["p", path, at, remove, items]`, …; paths from the value's root; checked by Delta's
   validator, no whole replacement) in one step through the document's draft, so the store keeps and sends deltas, and
-  answers the revision that holds them. In the frame:
+  answers the revision that holds them; an op whose path leads to nothing (a missing parent, an element past an array's
+  end) refuses the whole change. In the frame:
 
   ```js
   pi.state.watch((state, { pending }) => draw(state)); // at once and after every change: anyone's, the agents'

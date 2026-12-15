@@ -33,9 +33,8 @@ export function openTool(session: WorkspaceId) {
 		description:
 			"Shows a thing on every page showing this conversation's transcript when the call ends: it opens beside the " +
 			"conversation there (without taking the focus), and the transcript shows a card with Open for anyone who " +
-			"comes later. `thing` is a " +
-			`row's \`thing\` from ${agentTool(Workspace.name, "things")}. Answers \`{ opened: true }\`; refused when ` +
-			"you can't reach the thing.",
+			`comes later. \`thing\` is a row's \`thing\` from ${agentTool(Workspace.name, "things")}. Answers ` +
+			"`{ opened: true }`; refused when you can't reach the thing.",
 		parameters: obj({ thing: ThingId }),
 		structuredOutputSchema: Opened,
 		replay: "safe",
