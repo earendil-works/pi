@@ -1,6 +1,7 @@
 // Tests of UUIDv7 ids (§3): the layout pi-ai's generator writes (48 bits of milliseconds, version 7, a 41-bit
 // sequence, variant 10, random bits), ordered within a millisecond and when the clock goes back, the cost of one, and
 // that the root exports this generator for apps' ids.
+// vitest: isolated (uuidv7's sequence starts from the first id this process mints, module-level)
 
 import { GCProfiler, getHeapStatistics } from "node:v8";
 import { afterEach, describe, expect, it, vi } from "vitest";

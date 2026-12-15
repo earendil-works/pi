@@ -1,4 +1,4 @@
-import { defineConfig, mergeConfig } from "vitest/config";
+import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 import baseConfig, { isolatedTestFiles, SHARED_WORKER_SETUP, workspaceSourcePaths } from "../../vitest.base.ts";
 
@@ -45,5 +45,5 @@ export const shared = mergeConfig(
 
 export default mergeConfig(
 	shared,
-	defineConfig({ test: { isolate: false, exclude: ISOLATED, setupFiles: [SHARED_WORKER_SETUP] } }),
+	defineConfig({ test: { isolate: false, exclude: [...configDefaults.exclude, ...ISOLATED], setupFiles: [SHARED_WORKER_SETUP] } }),
 );

@@ -2,10 +2,17 @@
 
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url";
+import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
+import { isolatedTestFiles, SHARED_WORKER_SETUP } from "../../vitest.base.ts";
+
+// Test files share workers (`isolate: false`) unless they mock modules or need fresh module state
+// (vitest.isolated.config.ts runs those); see ../coding-agent/vitest.config.ts.
+const ROOT = fileURLToPath(new URL(".", import.meta.url));
+export const ISOLATED = isolatedTestFiles(ROOT, ["**/*.{test,spec}.?(c|m)[jt]s?(x)"]);
 
 // Spawned processes and bundles still need built workspace packages.
-export default defineConfig({
+export const shared = defineConfig({
 	test: {
 		environment: "node",
 		// The hang guard of a case and of a hook, as the node:test suites' (--test-timeout=120000): no case races the
@@ -21,3 +28,17 @@ export default defineConfig({
 	resolve: { conditions: ["source"] },
 	ssr: { resolve: { conditions: ["source"] } },
 });
+
+export default mergeConfig(
+	shared,
+	defineConfig({
+		test: {
+			isolate: false,
+			exclude: [...configDefaults.exclude, ...ISOLATED],
+			setupFiles: [SHARED_WORKER_SETUP],
+			restoreMocks: true,
+			unstubGlobals: true,
+			unstubEnvs: true,
+		},
+	}),
+);
