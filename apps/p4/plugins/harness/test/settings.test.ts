@@ -4,7 +4,8 @@
 // written into its agent when they change, a model once the models have it, each follow from the settings and models
 // it started with; a compaction cleared while the worker was down is written at its first follow; a changed session
 // model reaches new conversations only, and a root without a model; a conversation works at its own location, else its
-// owner's, else the session's; where each conversation works now (`locationsOf`).
+// owner's, else the session's; where each conversation works now (`locationsOf`); an extension the registry replaced
+// since the last selection and follow is let go (GC).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
@@ -23,6 +24,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { defineExtension, defineTask, defineTool, Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
+import { collected } from "../../../test/until.ts";
 import { conversationKey, type ModelChoice } from "../contract.ts";
 import type { KnownSettings } from "../contract.worker.ts";
 import { ConversationSettings, locationsOf } from "../settings.ts";
@@ -611,6 +613,24 @@ describe("a conversation's own choice", () => {
 		};
 		await t.settings.follow(context);
 		assert.equal(reads, 0);
+	});
+});
+
+describe("the installed extensions", () => {
+	// Hot swap: the settings kept the registry state of their last selection and of their last follow, so an extension
+	// replaced since (a plugin's, applied anew) stayed, with that plugin's old code, until the next run or follow.
+	it("keeps none the registry replaced since the last selection and follow", async () => {
+		const t = await opened(settingsOf(CHOICE));
+		t.compose();
+		const replaced = (() => {
+			const first = defineExtension({ name: "test.applied" });
+			t.registry.install(first);
+			return new WeakRef(first);
+		})();
+		assert.equal(t.settings.selection(t.registry.snapshot()).length, 1);
+		await t.settings.follow(context);
+		t.registry.install(defineExtension({ name: "test.applied" }));
+		assert.ok(await collected([replaced]), "the replaced extension collected");
 	});
 });
 

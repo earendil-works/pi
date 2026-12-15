@@ -78,7 +78,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a change of the installed tools reaches an allowlist at the next follow",
 		file: `${H}/settings.ts`,
-		find: "(from.installed === done.installed || !this.allowlists())",
+		find: "(from.installed === done.installed.deref() || !this.allowlists())",
 		replace: "true",
 		tests: SETTINGS,
 		fails: "a tool installed later in its namespace",

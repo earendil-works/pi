@@ -64,6 +64,17 @@ type Pair = {
 };
 
 /**
+ * What the last finished follow reconciled from: its settings and models, and its registry state held weakly, compared
+ * by identity (a state collected is no longer the registry's); a state kept would keep every extension it had, also
+ * those replaced since (a plugin's old code, after an apply of it).
+ */
+type Done = {
+	readonly settings: KnownSettings | null;
+	readonly models: Models;
+	readonly installed: WeakRef<RegistrySnapshot>;
+};
+
+/**
  * Thrown at the end of a follow's commit whose settings or models are no longer the latest, so Durable discards the
  * writes it staged (a commit that returns publishes them); the follow catches it as superseded.
  */
@@ -81,7 +92,7 @@ export class ConversationSettings {
 	 */
 	readonly #waiting = new Map<ConversationId, ModelChoice>();
 	/** The settings and models of the last follow that committed with them still the latest (`undefined`: none yet). */
-	#done: Pair | undefined;
+	#done: Done | undefined;
 	/** Completes when the follow under way or next ends (a new one per follow). */
 	#round = new Completion();
 	/** The reply extensions installed, by conversation. */
@@ -90,8 +101,11 @@ export class ConversationSettings {
 	#installing = false;
 	/** The conversations' entries the reply extensions were last installed from. */
 	#repliesFrom: KnownSettings["conversations"] | undefined;
-	/** The base selection last made, and the registry state it was made from. */
-	#selected: { readonly installed: RegistrySnapshot; readonly extensions: readonly Extension[] } | undefined;
+	/**
+	 * The base selection made from each registry state, while that state lives: one kept past the registry's next
+	 * state would keep its extensions, also those replaced since (a plugin's old code, after an apply of it).
+	 */
+	readonly #selected = new WeakMap<RegistrySnapshot, readonly Extension[]>();
 
 	/** The settings of `sources`. */
 	constructor(sources: SettingsSources) {
@@ -137,7 +151,7 @@ export class ConversationSettings {
 			done !== undefined &&
 			conversations === (done.settings?.conversations ?? NO_ENTRIES) &&
 			from.models === done.models &&
-			(from.installed === done.installed || !this.allowlists())
+			(from.installed === done.installed.deref() || !this.allowlists())
 				? NO_ENTRIES
 				: conversations;
 		const waiting = [...this.#waiting];
@@ -152,7 +166,7 @@ export class ConversationSettings {
 		// conversation has an own model.
 		for (const [id, choice] of waiting)
 			if (ownChoice(conversations, id) !== undefined || this.#offered(choice, from.models)) this.#waiting.delete(id);
-		this.#done = from;
+		this.#done = { settings: from.settings, models: from.models, installed: new WeakRef(from.installed) };
 		const round = this.#round;
 		this.#round = new Completion();
 		round.complete();
@@ -304,11 +318,12 @@ export class ConversationSettings {
 	 * conversations' own reply extensions, which only their conversation adds. The same array while `installed` is.
 	 */
 	selection(installed: RegistrySnapshot): readonly Extension[] {
-		if (this.#selected?.installed !== installed) {
-			const extensions = installed.installed().filter(({ name }) => !isReplyExtension(name));
-			this.#selected = { installed, extensions };
+		let extensions = this.#selected.get(installed);
+		if (extensions === undefined) {
+			extensions = installed.installed().filter(({ name }) => !isReplyExtension(name));
+			this.#selected.set(installed, extensions);
 		}
-		return this.#selected.extensions;
+		return extensions;
 	}
 
 	/**
