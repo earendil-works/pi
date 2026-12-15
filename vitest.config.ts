@@ -50,6 +50,7 @@ export default defineConfig({
 			"packages/chord",
 			"packages/codemode",
 			"packages/coding-agent",
+			"packages/coding-agent/vitest.isolated.config.ts",
 			"packages/env",
 			"packages/mcp",
 			"packages/schema",
