@@ -489,9 +489,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a level's things come after its sessions and places",
 		file: `${C}/rail-sections.tsx`,
-		find: "\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n",
+		find: "\t\t\t\t{level.places.map(item)}\n\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n",
 		replace:
-			"\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n",
+			"\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n\t\t\t\t{level.places.map(item)}\n",
 		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
