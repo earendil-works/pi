@@ -1,11 +1,11 @@
-// The keys editor in a browser (`keys-preference.tsx`, `keys-editor-hold.tsx`, `keys-editor.tsx`, `command-list.tsx`,
-// `command-keys.tsx`, `key-recorder.tsx`), at both widths, light and dark: the row in the person's settings (their own
-// modal route's Preferences, over Pi's Settings face) opens the editor in its wide sheet (the full screen on a phone),
-// and Back closes it, the settings still open; a key recorded with real key events is added as the person's key for
-// Actual text size, and once the sheet closed that key runs the command (the text size back to the page's own); on a
-// phone a command's sheet opens from its row, and every control the editor and the sheet offer is at least 44 px each
-// way (a text field keeps the kit's height: its row is the target). Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// The keys editor in a browser (`keys-section.tsx`, `keys-editor.tsx`, `command-list.tsx`, `command-keys.tsx`,
+// `key-recorder.tsx`), at both widths, light and dark: its section of the person's settings (their own modal route's
+// Keyboard shortcuts, over Pi's Settings face) draws it in the modal route's pane on a desktop (the modal wider than
+// 1000 px) and its sheet on a phone (the full width), and one Back closes the settings; a key recorded with real key
+// events is added as the person's key for Actual text size, and once the settings closed that key runs the command (the
+// text size back to the page's own); on a phone a command's sheet opens from its row, and every control the section and
+// the sheet offer is at least 44 px each way (a text field keeps the kit's height: its row is the target). Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -33,23 +33,30 @@ afterEach(async () => {
 /** Actual text size: the command the person's new key runs. */
 const RESET = "pi.chrome.text-reset";
 
-const EDITOR = `document.querySelector("[data-sheet-frame] [data-keys-editor]")`;
+const EDITOR = `document.querySelector('[data-me-shown="keys"] [data-keys-editor]')`;
 
-/** The person's settings at their Preferences as the owner, the keys' row drawn where it stays. */
+/** Pi's Settings face: the page the person's settings open over. */
+let settings = "";
+
+/** Pi's Settings face as the owner. */
 async function opened(viewport: Viewport, colorScheme: "light" | "dark" = "light"): Promise<Browser> {
 	page = await openPage({ plugins: [], as: owner, viewport, colorScheme }, context);
-	await page.open(meOver(await piSettings(page), "preferences"));
-	await page.browser.wait(`document.querySelector('[data-me-shown="preferences"] [data-keys-open]') !== null`);
-	// The settings come in as they open: a press lands where the row is for good.
-	await page.browser.settled("[data-keys-open]");
+	settings = await piSettings(page);
+	await page.open(settings);
 	return page.browser;
 }
 
-/** Opens the editor from its row. */
+/** Opens the person's settings at Keyboard shortcuts over Pi's Settings face, the editor drawn where it stays. */
 async function openEditor(browser: Browser): Promise<void> {
-	await browser.click("[data-keys-open]");
+	await page!.open(meOver(settings, "keys"));
 	await browser.wait(`${EDITOR} !== null`);
-	await browser.settled("[data-sheet-frame]");
+	// The settings come in as they open: a press lands where the commands are for good.
+	await browser.settled(`[data-me-shown="keys"] [data-keys-list]`);
+}
+
+/** Shows the acts of a desktop's row (× and + show on the row a pointer is over or the focus is in): its focus there. */
+async function reveal(browser: Browser, selector: string): Promise<void> {
+	await browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
 }
 
 /** Presses `key` (its DevTools description) with `modifiers` (Alt 1, Ctrl 2, Meta 4, Shift 8). */
@@ -86,7 +93,7 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 	] as const) {
 		for (const colorScheme of ["light", "dark"] as const)
-			it(`opens from the person's settings in its sheet, Back closing it (${name}, ${colorScheme})`, async () => {
+			it(`opens in its section of the person's settings, Back closing them (${name}, ${colorScheme})`, async () => {
 				const browser = await opened(viewport, colorScheme);
 				const before = await browser.history();
 				await openEditor(browser);
@@ -94,19 +101,15 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 					await browser.evaluate(`${EDITOR}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`),
 				);
 				const frame = await browser.evaluate<readonly number[]>(`(() => {
-					const box = document.querySelector("[data-sheet-frame]").getBoundingClientRect();
+					const box = document.querySelector("[data-me]").getBoundingClientRect();
 					return [box.left, box.width];
 				})()`);
 				if (name === "phone") assert.deepEqual(frame, [0, 390], "the full width");
-				else assert.ok((frame[1] ?? 0) > 1000, `a wide sheet: ${frame.join(", ")}`);
+				else assert.ok((frame[1] ?? 0) > 1000, `a wide modal: ${frame.join(", ")}`);
 				await browser.screenshot(`${SHOTS}commands-keys-${name}-${colorScheme}.png`);
 				await browser.back();
-				await browser.wait(`${EDITOR} === null`);
+				await browser.wait(`document.querySelector("[data-me]") === null`);
 				assert.equal((await browser.history()).index, before.index, "back where it started");
-				assert.ok(
-					await browser.evaluate(`document.querySelector('[data-me-shown="preferences"]') !== null`),
-					"the settings still open",
-				);
 				assert.deepEqual(browser.errors, []);
 			});
 
@@ -120,6 +123,7 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector('[data-key-sheet="${RESET}"]') !== null`);
 				await browser.settled(`[data-key-sheet="${RESET}"]`);
 			}
+			if (name === "desktop") await reveal(browser, `[data-key-add="${RESET}"]`);
 			await browser.click(`[data-key-add="${RESET}"]`);
 			await browser.wait(`document.activeElement?.hasAttribute("data-key-input") === true`);
 			await press(browser, KEY_Y, MOD | SHIFT);
@@ -131,7 +135,7 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 			await browser.screenshot(`${SHOTS}commands-keys-added-${name}.png`);
 			assert.notEqual(await browser.evaluate(FONT), "", "recording ran nothing");
 			await browser.back();
-			await browser.wait(`${EDITOR} === null`);
+			await browser.wait(`document.querySelector("[data-me]") === null`);
 			await press(browser, KEY_Y, MOD | SHIFT);
 			await browser.wait(`${FONT} === ""`);
 			assert.deepEqual(browser.errors, []);
@@ -141,7 +145,7 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 	it("offers no control smaller than 44 px on a phone", async () => {
 		const browser = await opened(PHONE);
 		await openEditor(browser);
-		assert.deepEqual(await browser.evaluate(smallControls("[data-sheet-frame]")), [], "the editor's controls");
+		assert.deepEqual(await browser.evaluate(smallControls('[data-me-shown="keys"]')), [], "the section's controls");
 		await browser.click(`[data-keys-list] [data-key-open="${RESET}"]`);
 		await browser.wait(`document.querySelector('[data-key-sheet="${RESET}"]') !== null`);
 		await browser.settled(`[data-key-sheet="${RESET}"]`);

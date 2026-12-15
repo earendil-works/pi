@@ -62,6 +62,7 @@ export {
 	HowToVoteIcon,
 	InfoIcon,
 	KeyboardArrowDownIcon,
+	KeyboardIcon,
 	KeyIcon,
 	LanIcon,
 	LayersIcon,

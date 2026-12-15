@@ -4,7 +4,8 @@
 // this Pi", yours) and the other commands a key is also on (the same press, or a two-step key whose first step it is: a
 // press reads them together), the keys the person removed (to restore), whether the person has an entry (Reset), and
 // the problems of the Pi's or the person's change for it. After the declared ones, a row per entry of the person's
-// naming a command no plugin declares (kept, ignored: Reset deletes it). Searched by title, or by a key. Keys are
+// naming a command no plugin declares (kept, ignored: Reset deletes it). Searched by title, or by a key; shown in groups,
+// one per plugin by its title, the entries no plugin declares last (`editorGroups`). Keys are
 // compared as this device presses them (`stepIndexKey`: off a Mac `ctrl+t` and `mod+t` are one press, on a Mac `super`
 // and `mod`), never by their text, which stays as written for storage.
 
@@ -89,6 +90,31 @@ export function editorRows(
 
 const NONE: readonly string[] = [];
 const NONE_PROBLEMS: readonly KeyProblem[] = [];
+
+/** A group of rows under its heading: a plugin's commands, or the entries no plugin declares. */
+export type EditorGroup = { readonly heading: string; readonly rows: readonly EditorRow[] };
+
+/**
+ * `rows` (in their order) by plugin, the groups by the plugins' titles; the entries naming a command no plugin declares
+ * last, under `unknownHeading`.
+ */
+export function editorGroups(rows: readonly EditorRow[], unknownHeading: string): readonly EditorGroup[] {
+	const byPlugin = new Map<string, EditorRow[]>();
+	const unknown: EditorRow[] = [];
+	for (const row of rows) {
+		if (row.kind === "unknown") {
+			unknown.push(row);
+			continue;
+		}
+		const listed = byPlugin.get(row.plugin);
+		if (listed === undefined) byPlugin.set(row.plugin, [row]);
+		else listed.push(row);
+	}
+	const groups = [...byPlugin]
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([heading, listed]) => ({ heading, rows: listed }));
+	return unknown.length === 0 ? groups : [...groups, { heading: unknownHeading, rows: unknown }];
+}
 
 function order(row: EditorRow): string {
 	return row.kind === "declared" ? `${row.title}\u0000${row.plugin}` : row.command;

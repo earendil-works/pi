@@ -23,9 +23,14 @@ export const MeModalRoute = chromeWeb.modalRoute("me");
 
 /**
  * A section of the person's own modal route: their profile (their name, role and groups), their preferences (every
- * `preferenceView`'s row, by group), their sign-ins.
+ * `preferenceView`'s control, by group), their sign-ins, or a section a plugin adds under "Your preferences"
+ * (`preferenceSection`), by its name.
  */
-export type MeSection = { readonly kind: "profile" } | { readonly kind: "preferences" } | { readonly kind: "sign-ins" };
+export type MeSection =
+	| { readonly kind: "profile" }
+	| { readonly kind: "preferences" }
+	| { readonly kind: "sign-ins" }
+	| { readonly kind: "section"; readonly name: string };
 
 /**
  * Where the person's own modal route is: its start (a phone's list of sections, a desktop's first section) or a
@@ -33,19 +38,26 @@ export type MeSection = { readonly kind: "profile" } | { readonly kind: "prefere
  */
 export type MeRoute = { readonly kind: "start" } | MeSection;
 
-/** The sections by their one segment, in the order the modal route lists them. */
-const SECTIONS: readonly MeSection["kind"][] = ["profile", "preferences", "sign-ins"];
+/** The modal route's own sections by their one segment, in the order it lists them. */
+const OWN: readonly Exclude<MeSection["kind"], "section">[] = ["profile", "preferences", "sign-ins"];
 
-/** The piece of the person's own modal route: none at its start, else its section's one segment (its kind). */
+/** A plugin's section's name: kebab case, as every short name. */
+const SECTION_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+/**
+ * The piece of the person's own modal route: none at its start, else its section's segment: one of its own sections'
+ * alone, or a plugin's section's name followed by that section's own segments (`inner`).
+ */
 export const meRoute: RouteShape<MeRoute> = {
 	parse: (segments) => {
 		const [segment, ...rest] = segments;
 		if (segment === undefined) return { value: { kind: "start" }, inner: [] };
-		// A segment read back from the address (a trust boundary): one of the sections', alone.
-		const kind = SECTIONS.find((each) => each === segment);
-		return kind === undefined || rest.length > 0 ? undefined : { value: { kind }, inner: [] };
+		// A segment read back from the address (a trust boundary): one of the own sections', alone, or a section's name.
+		const kind = OWN.find((each) => each === segment);
+		if (kind !== undefined) return rest.length > 0 ? undefined : { value: { kind }, inner: [] };
+		return SECTION_NAME.test(segment) ? { value: { kind: "section", name: segment }, inner: rest } : undefined;
 	},
-	format: (value) => (value.kind === "start" ? [] : [value.kind]),
+	format: (value) => (value.kind === "start" ? [] : value.kind === "section" ? [value.name] : [value.kind]),
 };
 
 /**

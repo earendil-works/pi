@@ -1,13 +1,14 @@
 // The keys editor (`keys-editor.tsx`, `command-list.tsx`, `command-keys.tsx`, `key-recorder.tsx`, `keys-json.tsx`,
-// `keys-preference.tsx`, `keys-editor-hold.tsx`) on page stand-ins, off a Mac (Ctrl), a test plugin's commands declared
-// and the Pi's file's change contributed as `KeyRules` would: the row of the person's settings sums the person's entries
-// up and opens the editor in its sheet, Back closing it; every command is listed with its plugin's title, its keys and where each comes
-// from (Default, From this Pi, Yours), a key also on another command says so, and a person's entry for a command no
-// plugin declares has a row of its own; an owner is told how the Pi's file stands (broken, entries skipped); the search reads titles, or a key pressed; + records a key (two steps within a
-// second) while the dispatcher runs nothing, Escape cancels and a key typed by name is added; × on yours takes it out of
-// `add`, × on a default or the Pi's puts it in `remove`, Restore and Reset undo; Edit as JSON checks before it saves;
-// Import shows what changes before Replace; the menu's "Change keys…" opens the editor on one command; on a phone a
-// tap opens a command's sheet.
+// `editor-rows.ts`) on page stand-ins, off a Mac (Ctrl), a test plugin's commands declared and the Pi's file's change
+// contributed as `KeyRules` would: what the person changed is summed up above the commands (nothing when nothing is);
+// every command is listed under its plugin's title, by title, with its keys and where each comes from (Default, From
+// this Pi, Yours), a key also on another command says so, and a person's entry for a command no plugin declares has a
+// row of its own in a group last; an owner is told how the Pi's file stands (broken, entries skipped); the search
+// reads titles, or a key pressed; + records a key (two steps within a second) while the dispatcher runs nothing,
+// Escape cancels and a key typed by name is added; × on yours takes it out of `add`, × on a default or the Pi's puts it
+// in `remove`, Restore and Reset undo; the tools' menu's Edit as JSON checks before it saves; Import shows what changes
+// before Replace; for one command alone it shows that one, Show all asking for every one; on a phone a tap opens a
+// command's sheet. Its section in the person's settings, and the menu's "Change keys…": `keys-section.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -23,12 +24,11 @@ import {
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p4/v1/testing/page";
-import { type Command, command, pluginTitle, ShapesIcon, useCommand, useHost } from "@earendil-works/p4/v1/web";
+import { type Command, command, pluginTitle, ShapesIcon, useCommand } from "@earendil-works/p4/v1/web";
 import { KeyRules } from "@earendil-works/p4/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { KeysEditorHold, openKeysEditor } from "../keys-editor-hold.tsx";
-import { KeysPreference } from "../keys-preference.tsx";
+import { KeysEditor } from "../keys-editor.tsx";
 import { type FileStatus, Keys, PiKeysFile, type StoredChanges } from "../own.ts";
 
 /** The test plugin's maker and its texts. */
@@ -64,20 +64,17 @@ function Handler() {
 	return null;
 }
 
-/**
- * The editor as the person's settings and the menu open it: the row (titled as its registration), the hold that draws
- * the sheet, a button standing in for the menu.
- */
-function Page() {
-	const host = useHost();
+/** What Show all asked, in order. */
+const showAll: string[] = [];
+
+/** The editor as its section draws it, for every command or `only` alone, a control outside it to press keys on. */
+function Page({ only }: { readonly only: string | undefined }) {
 	const [focus] = useState(() => <button data-outside="" type="button" />);
 	return (
 		<>
 			{focus}
 			<Handler />
-			<KeysPreference description={undefined} label="Keyboard shortcuts" />
-			<KeysEditorHold />
-			<button data-change-keys="" onClick={() => openKeysEditor(host, Save.id)} type="button" />
+			<KeysEditor onShowAll={() => void showAll.push("all")} only={only} />
 		</>
 	);
 }
@@ -111,6 +108,7 @@ afterEach(async () => {
 	const done = page;
 	page = undefined;
 	ran.length = 0;
+	showAll.length = 0;
 	if (done === undefined) return;
 	try {
 		assert.deepEqual(done.errors, []);
@@ -133,6 +131,7 @@ async function opened(
 	entries: StoredChanges = {},
 	viewport: Viewport = DESKTOP,
 	serve: readonly StandIn[] = [],
+	only?: string,
 ): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
@@ -145,14 +144,27 @@ async function opened(
 		},
 		context,
 	);
-	page.render(<Page />);
+	page.render(<Page only={only} />);
 	return page;
 }
 
-/** Opens the editor from its row. */
-async function openEditor(open: PageStandIns): Promise<void> {
-	await open.user.click(await waitFor(() => found("[data-keys-open]")));
+/** Waits until the editor lists its commands. */
+async function listsCommands(): Promise<void> {
 	await waitFor(() => found(`[data-keys-editor] [data-key-command="${Save.id}"]`));
+}
+
+/** Opens the tools' menu and picks the item `selector` names, once the menu is open. */
+async function tool(open: PageStandIns, selector: string): Promise<void> {
+	await open.user.click(found("[data-keys-tools]"));
+	await open.user.click(await waitFor(() => found(`[data-keys-tools-popup] ${selector}`)));
+}
+
+/** The plugins' headings over their commands, in order, each with its commands. */
+function groups(): readonly (readonly [string, readonly string[]])[] {
+	return Array.from(document.querySelectorAll<HTMLElement>("[data-keys-group]"), (group) => [
+		String(group.dataset.keysGroup),
+		Array.from(group.querySelectorAll("[data-key-command]"), (row) => String(row.getAttribute("data-key-command"))),
+	]);
 }
 
 function found(selector: string, within: ParentNode = document): HTMLElement {
@@ -181,35 +193,37 @@ function written(open: PageStandIns): readonly unknown[] {
 }
 
 describe("the keys editor", () => {
-	it("is one row summing up the entries, opening the editor in its sheet; Back closes it", async () => {
-		const open = await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
-		await waitFor(() =>
-			assert.equal(found("[data-keys-open]").textContent, "Keyboard shortcuts2 commands changed by you"),
-		);
-		await openEditor(open);
-		assert.ok(document.querySelector("[data-sheet-frame] [data-keys-editor]") !== null, "in its sheet");
-		open.back();
-		await waitFor(() => assert.ok(document.querySelector("[data-keys-editor]") === null, "closed by Back"));
+	it("sums up the person's changes above the commands, and says nothing when nothing changed", async () => {
+		await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
+		await waitFor(() => assert.equal(found("[data-keys-summary]").textContent, "2 commands changed by you"));
+		assert.deepEqual(page!.errors, []);
+		await page!.close(context);
+		page = undefined;
+		await opened();
+		await waitFor(() => found(`[data-key-command="${Save.id}"]`));
+		assert.ok(document.querySelector("[data-keys-summary]") === null, "nothing changed, nothing said");
 	});
 
-	it("lists every command with its plugin, its keys and where each comes from", async () => {
-		const open = await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
-		await openEditor(open);
+	it("lists every command under its plugin's title, by title, with its keys and where each comes from", async () => {
+		await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
+		await listsCommands();
 		await waitFor(() => assert.ok(rowOf(NewTerminal.id).includes("Ctrl+TYours")));
 		assert.equal(
 			rowOf(NewTerminal.id),
-			"New terminalAcme toolsCtrl+TYoursCtrl+Shift+TDefaultAlso on: Clear screenReset",
+			"New terminalCtrl+TYoursCtrl+Shift+TDefaultAlso on: Clear screenReset",
 			"the person's key first, the default after; the shared key says where else",
 		);
-		assert.ok(rowOf(Find.id).startsWith("FindAcme toolsCtrl+FFrom this Pi"), rowOf(Find.id));
-		assert.ok(rowOf(Save.id).startsWith("Save allAcme toolsNo key"), rowOf(Save.id));
-		assert.ok(rowOf("acme.gone.cmd").startsWith("acme.gone.cmdNo plugin declares this command"));
-		assert.equal(listed().at(-1), "acme.gone.cmd", "an unknown command's entry last");
+		assert.ok(rowOf(Find.id).startsWith("FindCtrl+FFrom this Pi"), rowOf(Find.id));
+		assert.ok(rowOf(Save.id).startsWith("Save allNo key"), rowOf(Save.id));
+		assert.ok(rowOf("acme.gone.cmd").startsWith("acme.gone.cmdReset"), rowOf("acme.gone.cmd"));
+		const acme = groups().find(([heading]) => heading === "Acme tools");
+		assert.deepEqual(acme?.[1], [Clear.id, Find.id, NewTerminal.id, Save.id], "the plugin's commands, by title");
+		assert.deepEqual(groups().at(-1), ["Not declared by any plugin", ["acme.gone.cmd"]], "an unknown entry last");
 	});
 
 	it("tells an owner how the Pi's file stands: broken, or entries skipped", async () => {
-		const open = await opened({}, DESKTOP, [piFile({ kind: "broken", error: "not JSON", lastGood: true })]);
-		await openEditor(open);
+		await opened({}, DESKTOP, [piFile({ kind: "broken", error: "not JSON", lastGood: true })]);
+		await listsCommands();
 		await waitFor(() =>
 			assert.equal(
 				found("[data-keys-editor] [data-error-line]").textContent,
@@ -219,8 +233,8 @@ describe("the keys editor", () => {
 	});
 
 	it("tells an owner the Pi's file's entries it skips", async () => {
-		const open = await opened({}, DESKTOP, [piFile({ kind: "read", skipped: { [Save.id]: "no key" } })]);
-		await openEditor(open);
+		await opened({}, DESKTOP, [piFile({ kind: "read", skipped: { [Save.id]: "no key" } })]);
+		await listsCommands();
 		await waitFor(() =>
 			assert.equal(
 				found("[data-keys-editor] [data-error-line]").textContent,
@@ -231,7 +245,7 @@ describe("the keys editor", () => {
 
 	it("searches by title, and by a key pressed", async () => {
 		const open = await opened();
-		await openEditor(open);
+		await listsCommands();
 		await open.user.type(found('[data-keys-search="words"]'), "clear");
 		await waitFor(() => assert.deepEqual(listed(), [Clear.id]));
 		await open.user.click(found("[data-keys-by-keys]"));
@@ -255,7 +269,7 @@ describe("the keys editor", () => {
 		await open.user.keyboard("{Control>}{Shift>}t{/Shift}{/Control}");
 		await waitFor(() => assert.deepEqual(ran, [NewTerminal.id], "outside the field the key runs its command"));
 		ran.length = 0;
-		await openEditor(open);
+		await listsCommands();
 		await open.user.click(found(`[data-key-add="${Save.id}"]`));
 		const field = found("[data-key-input]") as HTMLInputElement;
 		assert.ok(document.activeElement === field, "the field has the focus");
@@ -279,7 +293,7 @@ describe("the keys editor", () => {
 
 	it("cancels on Escape, and adds Escape itself typed by name", async () => {
 		const open = await opened();
-		await openEditor(open);
+		await listsCommands();
 		await open.user.click(found(`[data-key-add="${Save.id}"]`));
 		await open.user.keyboard("{Control>}y{/Control}{Escape}");
 		await waitFor(() => assert.ok(document.querySelector("[data-key-input]") === null, "cancelled"));
@@ -292,7 +306,7 @@ describe("the keys editor", () => {
 
 	it("takes out the person's own key, removes a default and one from this Pi, restores and resets", async () => {
 		const open = await opened({ [NewTerminal.id]: { add: ["mod+t"] } });
-		await openEditor(open);
+		await listsCommands();
 		await open.user.click(
 			await waitFor(() => found(`[data-key-command="${NewTerminal.id}"] [data-key-remove="mod+t"]`)),
 		);
@@ -312,7 +326,7 @@ describe("the keys editor", () => {
 
 	it("keeps both of two quick changes: the second waits for the first and builds on it", async () => {
 		const open = await opened();
-		await openEditor(open);
+		await listsCommands();
 		// The first write's frame held: the second change is asked while it is out.
 		open.frames.gate("remove");
 		await open.user.click(
@@ -332,11 +346,11 @@ describe("the keys editor", () => {
 
 	it("says a file that can't be read, and shows only the latest file picked", async () => {
 		const open = await opened();
-		await openEditor(open);
+		await listsCommands();
 		await open.user.upload(found("[data-keys-file]") as HTMLInputElement, new Unreadable([""], "broken.json"));
 		await waitFor(() =>
 			assert.equal(
-				found("[data-keys-tools] + [data-error-line]").textContent,
+				found("[data-keys-editor] [data-keys-file] + [data-error-line]").textContent,
 				"That isn't a list of keys: unreadable",
 			),
 		);
@@ -356,7 +370,7 @@ describe("the keys editor", () => {
 
 	it("shows a change of a key's args or flag alone in the import's preview", async () => {
 		const open = await opened({ [Save.id]: { add: [{ key: "mod+s", args: { all: true } }] } });
-		await openEditor(open);
+		await listsCommands();
 		const file = new File(
 			['{ "acme.tools.save": { "add": [{ "key": "mod+s", "args": { "all": false }, "inKeptViews": true }] } }'],
 			"keys.json",
@@ -372,8 +386,8 @@ describe("the keys editor", () => {
 
 	it("checks the JSON before it saves, and imports after saying what changes", async () => {
 		const open = await opened({ [NewTerminal.id]: { add: ["mod+t"] } });
-		await openEditor(open);
-		await open.user.click(found("[data-keys-json]"));
+		await listsCommands();
+		await tool(open, "[data-keys-json]");
 		const text = (await waitFor(() => found("[data-keys-json-text]"))) as HTMLTextAreaElement;
 		assert.ok(text.value.includes('"mod+t"'), text.value);
 		fireEvent.change(text, { target: { value: '{ "acme.tools.save": { "add": ["mod+nope"] } }' } });
@@ -399,17 +413,18 @@ describe("the keys editor", () => {
 		await waitFor(() => assert.deepEqual(written(open).at(-1), { [Find.id]: { remove: ["mod+f"] } }));
 	});
 
-	it("opens on one command for the menu's Change keys…, Show all showing every one", async () => {
-		const open = await opened();
-		await open.user.click(await waitFor(() => found("[data-change-keys]")));
+	it("shows one command alone, Show all asking for every one", async () => {
+		const open = await opened({}, DESKTOP, [], Save.id);
 		await waitFor(() => assert.deepEqual(listed(), [Save.id]));
+		assert.equal(found("[data-keys-only]").textContent, "Showing Save allShow all commands");
+		assert.ok(document.querySelector("[data-keys-search]") === null, "no search while one shows");
 		await open.user.click(found("[data-keys-show-all]"));
-		await waitFor(() => assert.ok(listed().length >= 4, listed().join()));
+		assert.deepEqual(showAll, ["all"]);
 	});
 
 	it("is rows on a phone, a tap opening the command's sheet with its keys", async () => {
 		const open = await opened({}, PHONE);
-		await openEditor(open);
+		await listsCommands();
 		await open.user.click(found(`[data-keys-list] [data-key-open="${NewTerminal.id}"]`));
 		const sheet = await waitFor(() => found(`[data-key-sheet="${NewTerminal.id}"]`));
 		assert.ok(sheet.querySelector('[data-key="mod+shift+t"]') !== null, "its keys in the sheet");

@@ -1,20 +1,18 @@
-// The person's own modal route (target §10, §21 "Modal routes"): their profile, their preferences and their sign-ins,
-// over whatever page shows, and Sign out; only they see it. The account opens it. Its head is the person on one line
-// (their initial, their name, the dialog's title; their role is the profile's); its sections are listed in groups under
-// small headings: You (Profile), Your preferences (Preferences: every preference's row, by its group), Sign-ins and
-// security (Sign-ins), then Sign out. On a desktop a modal of one size whatever its section: the head, the groups in a
-// side navigation and Sign out at its foot, the chosen section beside them under its heading and the close button, the
-// section's link focused as it opens. On a phone a sheet at the window's height, in pages: the head, the groups as rows
-// and Sign out below them, then a section with Back to them. A failed Sign out shows under it, kept while the modal
-// route shows: the page stays signed in and Sign out stays offered. The section is the modal route's piece of the
-// address, chosen in place (the modal route is one history entry) at both widths, so a reload, a copied link and a
-// change of width keep it; a change of width swaps the modal for the sheet, and what a section drew (an open sheet, its
-// scroll) goes with it. "This browser" marks the sign-in of the token the page started with, wherever it falls in the
-// server's order.
+// The person's own modal route (target §10, §21 "Modal routes"): their profile, their preferences, the sections plugins
+// add to those (the keys editor's Keyboard shortcuts) and their sign-ins, over whatever page shows, and Sign out; only
+// they see it. The account opens it. Its head is the person on one line (their initial, their name, the dialog's
+// title; their role is the profile's); its sections are listed in groups under small headings: You (Profile), Your
+// preferences (Preferences, then each plugin's section: `PreferenceSections`), Sign-ins and security (Sign-ins), then
+// Sign out. On a desktop a modal of one size whatever its section: the head, the groups in a side navigation and Sign
+// out at its foot, the chosen section beside them under its heading and the close button, the section's link focused
+// as it opens. On a phone a sheet at the window's height, in pages: the head, the groups as rows and Sign out below
+// them, then a section with Back to them. A failed Sign out shows under it, kept while the modal route shows: the page
+// stays signed in and Sign out stays offered. The section is the modal route's piece of the address (a plugin's section
+// followed by its own segments), chosen in place (the modal route is one history entry) at both widths, so a reload, a
+// copied link and a change of width keep it; a change of width swaps the modal for the sheet, and what a section drew
+// (an open sheet, its scroll) goes with it. A plugin's section no plugin offers (any more) is "Not available" there.
 
 import { Button, Drawer, Heading, IconButton, Modal, SideNavigation } from "@earendil-works/elanor-react";
-import type { Context, MessageData } from "@earendil-works/p4/v1";
-import { type MySignIn, MySignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	type Action,
 	ActionRow,
@@ -22,25 +20,21 @@ import {
 	ChevronRightIcon,
 	ChoiceRow,
 	CloseIcon,
-	ComputerIcon,
 	ErrorLine,
 	KeyIcon,
 	LogoutIcon,
+	NotAvailable,
+	type OnPiece,
 	PersonIcon,
 	RowHeading,
 	RowList,
-	RowNote,
-	RowSheet,
 	SettingsIcon,
 	useAction,
-	useHeld,
 	useMe,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
-	usePerson,
 	useRegistry,
-	ValueRow,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import {
@@ -49,29 +43,39 @@ import {
 	useModalRouteHref,
 	useOverlayCommandScope,
 } from "@earendil-works/p4/v1/web/kit";
-import { type PreferenceView, PreferenceViews } from "@earendil-works/p4/v1/web/preferences";
-import { pageSignIn } from "@earendil-works/p4/v1/web/sign-in";
-import { type ComponentType, type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { type PreferenceSection, PreferenceSections } from "@earendil-works/p4/v1/web/preferences";
+import { type ComponentType, type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
 import { MeModalRoute, type MeRoute, type MeSection, meRoute, PersonInitial } from "./contract.web.ts";
 import styles from "./me-modal-route.module.css";
+import { Preferences } from "./me-preferences.tsx";
+import { Profile } from "./me-profile.tsx";
+import { SignIns } from "./me-sign-ins.tsx";
 import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";
 import touch from "./top-bar.module.css";
 import { ViewBoundary } from "./view-boundary.tsx";
 
 /**
- * A section as the modal route lists it: the section, its segment (its key in lists and test hooks), its title and
- * icon.
+ * A section as the modal route lists it: one of its own (by its kind) or a plugin's (its registration), its segment
+ * (its key in lists and test hooks), its title and icon.
  */
-type Listed = {
-	readonly section: MeSection;
-	readonly key: string;
-	readonly title: string;
-	readonly Icon: ComponentType;
-};
+type Listed = (
+	| { readonly kind: "profile" | "preferences" | "sign-ins" }
+	| { readonly kind: "section"; readonly entry: PreferenceSection }
+) & { readonly key: string; readonly title: string; readonly Icon: ComponentType };
 
 /** A group of sections, under its small heading. */
 type Group = { readonly heading: string; readonly sections: readonly Listed[] };
+
+/**
+ * What the modal route shows for its piece: a phone's list of sections, a section, or a plugin's section the page
+ * doesn't know: not yet (the sections still loading) or not at all.
+ */
+type Shown =
+	| { readonly kind: "list" }
+	| { readonly kind: "section"; readonly listed: Listed }
+	| { readonly kind: "waiting" }
+	| { readonly kind: "unknown" };
 
 /** The modal route's start: a phone's list of sections, a desktop's first section. */
 const START: MeRoute = { kind: "start" };
@@ -79,45 +83,66 @@ const START: MeRoute = { kind: "start" };
 /** The person's own modal route at its piece (see the file's head); `close` its every way out. */
 export function MeModalRoutePart({ route, close }: ModalRouteProps<MeRoute>) {
 	const narrow = useNarrowViewport();
-	const groups = useGroups();
+	const sections = useRegistry(PreferenceSections);
+	const groups = useGroups(sections);
 	const signOut = useAction();
-	const asked = route.value;
-	// On a desktop the start shows the first section.
-	const chosen = asked.kind === "start" ? (narrow ? undefined : groups[0]!.sections[0]) : listedOf(groups, asked);
+	const shown = shownOf(route.value, groups, sections !== undefined, narrow);
 	return narrow ? (
-		<PhoneMe chosen={chosen} close={close} groups={groups} route={route} signOut={signOut} />
+		<PhoneMe close={close} groups={groups} route={route} shown={shown} signOut={signOut} />
 	) : (
-		<DesktopMe chosen={chosen} close={close} groups={groups} signOut={signOut} />
+		<DesktopMe close={close} groups={groups} route={route} shown={shown} signOut={signOut} />
 	);
 }
 
-/** The groups of sections, in the order the modal route shows them. */
-function useGroups(): readonly Group[] {
+/** The groups of sections, in the order the modal route shows them; `sections` the plugins' (none while they load). */
+function useGroups(sections: readonly PreferenceSection[] | undefined): readonly Group[] {
 	const { t } = useMessages(messages);
+	const text = useMessageText();
 	return useMemo(
 		() => [
-			{ heading: t("you"), sections: [listed({ kind: "profile" }, t("profile"), PersonIcon)] },
-			{ heading: t("yourPreferences"), sections: [listed({ kind: "preferences" }, t("preferences"), SettingsIcon)] },
-			{ heading: t("signInsAndSecurity"), sections: [listed({ kind: "sign-ins" }, t("signIns"), KeyIcon)] },
+			{ heading: t("you"), sections: [{ kind: "profile", key: "profile", title: t("profile"), Icon: PersonIcon }] },
+			{
+				heading: t("yourPreferences"),
+				sections: [
+					{ kind: "preferences", key: "preferences", title: t("preferences"), Icon: SettingsIcon },
+					...(sections ?? []).map(
+						(entry): Listed => ({
+							kind: "section",
+							entry,
+							key: entry.name,
+							title: text(entry.title),
+							Icon: entry.icon,
+						}),
+					),
+				],
+			},
+			{
+				heading: t("signInsAndSecurity"),
+				sections: [{ kind: "sign-ins", key: "sign-ins", title: t("signIns"), Icon: KeyIcon }],
+			},
 		],
-		[t],
+		[t, text, sections],
 	);
 }
 
-/** Section `section` as the modal route lists it, titled `title`, marked by `Icon`. */
-function listed(section: MeSection, title: string, Icon: ComponentType): Listed {
-	return { section, key: keyOf(section), title, Icon };
+/** What the modal route shows for `asked` (see `Shown`): on a desktop its start is the first section. */
+function shownOf(asked: MeRoute, groups: readonly Group[], known: boolean, narrow: boolean): Shown {
+	if (asked.kind === "start") return narrow ? LIST : { kind: "section", listed: groups[0]!.sections[0]! };
+	const key = meRoute.format(asked)[0];
+	const listed = groups.flatMap((group) => group.sections).find((each) => each.key === key);
+	if (listed !== undefined) return { kind: "section", listed };
+	return known ? UNKNOWN : WAITING;
 }
 
-/** Section `section`'s segment: a section's piece is that one segment (`meRoute`). */
-function keyOf(section: MeSection): string {
-	return meRoute.format(section)[0]!;
-}
+const LIST = { kind: "list" } as const;
 
-/** The listed section `section` names (every section is listed). */
-function listedOf(groups: readonly Group[], section: MeSection): Listed | undefined {
-	const key = keyOf(section);
-	return groups.flatMap((group) => group.sections).find((each) => each.key === key);
+const UNKNOWN = { kind: "unknown" } as const;
+
+const WAITING = { kind: "waiting" } as const;
+
+/** Section `listed`'s place in the modal route's piece. */
+function sectionOf(listed: Listed): MeSection {
+	return listed.kind === "section" ? { kind: "section", name: listed.entry.name } : { kind: listed.kind };
 }
 
 /**
@@ -128,14 +153,15 @@ function closed(open: boolean, close: () => void): void {
 }
 
 /**
- * What both forms take: the groups of sections, the one shown (`undefined`: a phone's list), the action Sign out runs
- * through, the modal route's close.
+ * What both forms take: the groups of sections, what shows, the action Sign out runs through, the modal route's close
+ * and its route (a plugin's section's own segments and their changes).
  */
 type FormProps = {
 	readonly groups: readonly Group[];
-	readonly chosen: Listed | undefined;
+	readonly shown: Shown;
 	readonly signOut: Action;
 	readonly close: () => void;
+	readonly route: ViewRoute<MeRoute>;
 };
 
 /** A frame's title part: Elanor's modal's or drawer's. */
@@ -157,10 +183,11 @@ function Head({ Title }: { readonly Title: FrameTitle }) {
  * A desktop's form: a modal, the head, the groups in a side navigation and Sign out at its foot, the chosen section
  * beside them under its heading and the close button; the chosen section's link takes the focus as it opens.
  */
-function DesktopMe({ groups, chosen, signOut, close }: FormProps) {
+function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 	const { t } = useMessages(messages);
 	const href = useModalRouteHref();
 	const heading = useId();
+	const chosen = shown.kind === "section" ? shown.listed : undefined;
 	// The chosen section's link: the focus goes there as the modal opens (also after a reload on a section).
 	const active = useRef<HTMLAnchorElement>(null);
 	// The modal is a modal command scope on its popup, as a sheet's frame: a press inside never reaches the page under it.
@@ -179,16 +206,16 @@ function DesktopMe({ groups, chosen, signOut, close }: FormProps) {
 										<SideNavigation.Group key={group.heading}>
 											<SideNavigation.GroupLabel>{group.heading}</SideNavigation.GroupLabel>
 											<SideNavigation.List>
-												{group.sections.map(({ section, key, title, Icon }) => (
-													<SideNavigation.Item key={key}>
+												{group.sections.map((listed) => (
+													<SideNavigation.Item key={listed.key}>
 														<SideNavigation.Link
-															active={key === chosen?.key}
-															data-me-section={key}
-															href={href(MeModalRoute, meRoute.format(section))}
-															iconStart={<Icon />}
-															ref={key === chosen?.key ? active : undefined}
+															active={listed.key === chosen?.key}
+															data-me-section={listed.key}
+															href={href(MeModalRoute, meRoute.format(sectionOf(listed)))}
+															iconStart={<listed.Icon />}
+															ref={listed.key === chosen?.key ? active : undefined}
 														>
-															{title}
+															{listed.title}
 														</SideNavigation.Link>
 													</SideNavigation.Item>
 												))}
@@ -212,7 +239,7 @@ function DesktopMe({ groups, chosen, signOut, close }: FormProps) {
 								</div>
 							</div>
 							{/* A section of its own scroll, at its top when another is chosen. */}
-							<div className={styles.pane} key={chosen?.key ?? ""}>
+							<div className={styles.pane} key={chosen?.key ?? shown.kind}>
 								<div className={styles.paneHead}>
 									{chosen === undefined ? null : (
 										<Heading className={styles.sectionTitle} id={heading} level={3}>
@@ -225,9 +252,13 @@ function DesktopMe({ groups, chosen, signOut, close }: FormProps) {
 										<CloseIcon />
 									</Modal.Close>
 								</div>
-								{chosen === undefined ? null : (
+								{chosen === undefined ? (
+									<div className={styles.paneBody} data-me-shown={shown.kind}>
+										<Missing shown={shown} />
+									</div>
+								) : (
 									<section aria-labelledby={heading} className={styles.paneBody} data-me-shown={chosen.key}>
-										<Body section={chosen.section} />
+										<Body listed={chosen} route={route} />
 									</section>
 								)}
 							</div>
@@ -244,10 +275,11 @@ function DesktopMe({ groups, chosen, signOut, close }: FormProps) {
  * to the list), the section's title in its middle, the close button at its end on every page, both a touch target of
  * 48 px. The list's page: the head, the groups as rows, Sign out below them; a page comes in from the side it goes to.
  */
-function PhoneMe({ groups, chosen, signOut, close, route }: FormProps & { readonly route: ViewRoute<MeRoute> }) {
+function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 	const { t } = useMessages(messages);
 	const href = useModalRouteHref();
-	const depth = chosen === undefined ? 0 : 1;
+	const chosen = shown.kind === "section" ? shown.listed : undefined;
+	const depth = shown.kind === "list" ? 0 : 1;
 	// Which way the page shown came: deeper (from the end), back (from under), or not moving (the sheet opened).
 	const [motion, setMotion] = useState<{ readonly depth: number; readonly way: "on" | "back" | "still" }>({
 		depth,
@@ -263,7 +295,7 @@ function PhoneMe({ groups, chosen, signOut, close, route }: FormProps & { readon
 					<Drawer.Popup className={styles.sheet} data-me="sheet" ref={scope.ref}>
 						<CommandScopeProvider scope={scope}>
 							<div className={styles.sheetBar}>
-								{chosen === undefined ? null : (
+								{shown.kind === "list" ? null : (
 									<IconButton
 										aria-label={t("back")}
 										className={`${touch.touch} ${styles.back}`}
@@ -290,25 +322,25 @@ function PhoneMe({ groups, chosen, signOut, close, route }: FormProps & { readon
 							</div>
 							<div
 								className={styles.page}
+								data-me-shown={chosen?.key ?? (shown.kind === "list" ? "" : shown.kind)}
 								data-motion={motion.way}
-								data-me-shown={chosen?.key ?? ""}
-								key={chosen?.key ?? ""}
+								key={chosen?.key ?? shown.kind}
 							>
-								{chosen === undefined ? (
+								{shown.kind === "list" ? (
 									<div className={styles.groups}>
 										<Head Title={Drawer.Title} />
 										{groups.map((group) => (
 											<section className={styles.group} key={group.heading}>
 												<RowHeading>{group.heading}</RowHeading>
 												<RowList data={{ "data-me-sections": "" }}>
-													{group.sections.map(({ section, key, title, Icon }) => (
+													{group.sections.map((listed) => (
 														<ChoiceRow
-															data={{ "data-me-section": key }}
+															data={{ "data-me-section": listed.key }}
 															end={<ChevronRightIcon />}
-															href={href(MeModalRoute, meRoute.format(section))}
-															Icon={Icon}
-															key={key}
-															name={title}
+															href={href(MeModalRoute, meRoute.format(sectionOf(listed)))}
+															Icon={listed.Icon}
+															key={listed.key}
+															name={listed.title}
 														/>
 													))}
 												</RowList>
@@ -326,8 +358,10 @@ function PhoneMe({ groups, chosen, signOut, close, route }: FormProps & { readon
 										</RowList>
 										<ErrorLine text={signOut.error} />
 									</div>
+								) : chosen === undefined ? (
+									<Missing shown={shown} />
 								) : (
-									<Body section={chosen.section} />
+									<Body listed={chosen} route={route} />
 								)}
 							</div>
 						</CommandScopeProvider>
@@ -338,266 +372,41 @@ function PhoneMe({ groups, chosen, signOut, close, route }: FormProps & { readon
 	);
 }
 
-/** What section `section` draws. */
-function Body({ section }: { readonly section: MeSection }) {
-	switch (section.kind) {
+/** A plugin's section the page doesn't know: nothing while the sections load, then "Not available". */
+function Missing({ shown }: { readonly shown: Shown }) {
+	return shown.kind === "unknown" ? <NotAvailable /> : null;
+}
+
+/** What section `listed` draws; a plugin's, at its own segments of `route`. */
+function Body({ listed, route }: { readonly listed: Listed; readonly route: ViewRoute<MeRoute> }) {
+	switch (listed.kind) {
 		case "profile":
 			return <Profile />;
 		case "preferences":
 			return <Preferences />;
 		case "sign-ins":
 			return <SignIns />;
+		case "section":
+			return <PluginSection entry={listed.entry} route={route} />;
 	}
 }
 
-/** What the profile's hold reads: the person's info and groups (the first answer carries them). */
-const PROFILE = ["info", "groups"] as const;
-
 /**
- * The person's profile as rows: their name (pressed, renamed in a sheet of its own), their role (owner or person) and
- * their groups.
+ * A plugin's section, in a boundary of its own (a failing one leaves the modal route), given its own segments after its
+ * name and their changes, in place.
  */
-function Profile() {
+function PluginSection({ entry, route }: { readonly entry: PreferenceSection; readonly route: ViewRoute<MeRoute> }) {
 	const { t } = useMessages(messages);
-	const me = useMe();
-	const hold = usePerson(me?.kind === "person" ? me.person : undefined, PROFILE);
-	// Whether the rename's sheet is open.
-	const [renaming, setRenaming] = useState(false);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const rename = held?.can.rename;
-	const rows = held?.data.groups.rows;
-	// Each group's name once (by the group): a person may be in one group more than one way.
-	const groups = useMemo(
-		() => (rows === undefined ? undefined : [...new Map(rows.map((row) => [row.group, row.name])).values()]),
-		[rows],
-	);
-	if (me?.kind !== "person") return null;
-	const name = held?.data.info.name ?? me.name;
+	const { name, component: Section } = entry;
+	const onPiece = useCallback<OnPiece>((piece) => route.replace({ kind: "section", name }, piece), [route, name]);
 	return (
-		<div className={styles.body} data-me-profile="">
-			<ErrorLine text={hold.kind === "failed" ? hold.error : undefined} />
-			<RowList>
-				<ValueRow
-					data={{ "data-me-name": "" }}
-					label={t("name")}
-					onChoose={rename === undefined ? undefined : () => setRenaming(true)}
-					value={name}
-				/>
-				<ValueRow data={{ "data-me-role": "" }} label={t("role")} value={me.owner ? t("owner") : t("member")} />
-				<ValueRow
-					data={{ "data-me-groups": "" }}
-					label={t("groups")}
-					value={groups === undefined ? "" : groups.length === 0 ? t("noGroups") : groups.join(", ")}
-				/>
-			</RowList>
-			{renaming && rename !== undefined ? (
-				<RowSheet
-					data={{ "data-me-rename": "" }}
-					Icon={PersonIcon}
-					line={null}
-					onClose={() => setRenaming(false)}
-					onRename={(next, ctx) => rename.renamePerson({ name: next }, ctx)}
-					rename="only"
-					title={name}
-				>
-					{() => null}
-				</RowSheet>
-			) : null}
-		</div>
-	);
-}
-
-/** A group of the preferences' rows: its heading (`undefined`: the rows of no group, last) and its rows. */
-type PreferenceGroup = { readonly heading: string | undefined; readonly views: readonly PreferenceView[] };
-
-/** Every preference's row (`PreferenceViews`), under its group's heading, the groups in the order they first come. */
-function Preferences() {
-	const views = useRegistry(PreferenceViews);
-	const text = useMessageText();
-	const groups = useMemo(() => preferenceGroups(views ?? [], text), [views, text]);
-	return (
-		<div className={styles.body} data-preferences="">
-			{groups.map((group) => (
-				<section className={styles.group} data-preference-group={group.heading ?? ""} key={group.heading ?? ""}>
-					{group.heading === undefined ? null : <RowHeading>{group.heading}</RowHeading>}
-					{group.views.map((view) => (
-						<PreferenceRow key={view.preference.name} view={view} />
-					))}
-				</section>
-			))}
-		</div>
-	);
-}
-
-/**
- * `views` by group: one group per heading as it reads (`text`), so two plugins naming one group share it, in the order
- * the groups first come; the rows of no group last, under no heading.
- */
-function preferenceGroups(
-	views: readonly PreferenceView[],
-	text: (message: MessageData) => string,
-): readonly PreferenceGroup[] {
-	const grouped = new Map<string, PreferenceView[]>();
-	const rest: PreferenceView[] = [];
-	for (const view of views) {
-		if (view.group === undefined) {
-			rest.push(view);
-			continue;
-		}
-		const heading = text(view.group);
-		const listed = grouped.get(heading);
-		if (listed === undefined) grouped.set(heading, [view]);
-		else listed.push(view);
-	}
-	const groups = [...grouped].map(([heading, listed]) => ({ heading, views: listed }));
-	return rest.length === 0 ? groups : [...groups, { heading: undefined, views: rest }];
-}
-
-/** A preference's rows, in a boundary of their own: a failing one leaves the rest of the modal route. */
-function PreferenceRow({ view }: { readonly view: PreferenceView }) {
-	const { t } = useMessages(messages);
-	const text = useMessageText();
-	const { component: Row } = view;
-	return (
-		<ViewBoundary code={[Row]} details={t("details")} title={t("stopped")} what="a preference's row">
-			<Row
-				description={view.description === undefined ? undefined : text(view.description)}
-				label={text(view.title)}
-			/>
-		</ViewBoundary>
-	);
-}
-
-/** The sign-ins' hold reads their list: the first answer carries it. */
-const LIST = ["list"] as const;
-
-/** The person's sign-ins, the latest used first; a row opens its sheet. */
-function SignIns() {
-	const { t } = useMessages(messages);
-	const hold = useHeld(MySignIns, {}, LIST);
-	const mine = hold.kind === "ready" ? hold.held : undefined;
-	const list = mine?.data.list;
-	// This page's own sign-in, by the token it started with: the object is the person's, held by all their devices.
-	const [own] = useState(pageSignIn);
-	// The sign-in whose sheet is open.
-	const [open, setOpen] = useState<MySignIn["signIn"] | undefined>(undefined);
-	const action = useAction(mine);
-	const shown = list?.rows.find((row) => row.signIn === open);
-	return (
-		<div className={styles.body} data-sign-ins="">
-			<RowNote>{t("signInsHint")}</RowNote>
-			<ErrorLine text={action.error} />
-			{/* The sign-ins can't be held: why, not an empty list. */}
-			<ErrorLine text={hold.kind === "failed" ? hold.error : undefined} />
-			{list === undefined || mine === undefined ? null : (
-				<RowList data={{ "data-sign-in-list": "" }}>
-					{list.rows.map((row) => (
-						<SignInRow key={row.signIn} onChoose={() => setOpen(row.signIn)} own={row.signIn === own} row={row} />
-					))}
-					{list.moreAfter ? (
-						<ActionRow
-							data={{ "data-sign-ins-more": "" }}
-							disabled={action.pending}
-							label={t("more")}
-							onChoose={() => action.run((ctx) => mine.plain.more(ctx))}
-						/>
-					) : null}
-				</RowList>
-			)}
-			{shown === undefined || mine === undefined ? null : (
-				<SignInSheet
-					onClose={() => setOpen(undefined)}
-					onEnd={(ctx) => mine.plain.revoke({ signIn: shown.signIn }, ctx)}
-					own={shown.signIn === own}
-					row={shown}
-				/>
-			)}
-		</div>
-	);
-}
-
-/** A sign-in's row: its label, at its end "This browser" for this page's own, else when it was last used. */
-function SignInRow({
-	row,
-	own,
-	onChoose,
-}: {
-	readonly row: MySignIn;
-	readonly own: boolean;
-	readonly onChoose: () => void;
-}) {
-	const { t } = useMessages(messages);
-	return (
-		<ValueRow
-			data={own ? { "data-sign-in": row.signIn, "data-this-browser": "" } : { "data-sign-in": row.signIn }}
-			Icon={ComputerIcon}
-			label={row.label === "" ? t("aBrowser") : row.label}
-			onChoose={onChoose}
-			value={own ? t("thisBrowser") : t("whenShort", row.lastUsedAt)}
-		/>
-	);
-}
-
-/**
- * A sign-in's sheet: how and when, then Sign out (this browser's: neutral, as everywhere) or End (another's: the danger
- * colour, it takes a device's sign-in away), a refusal under them.
- */
-function SignInSheet({
-	row,
-	own,
-	onEnd,
-	onClose,
-}: {
-	readonly row: MySignIn;
-	readonly own: boolean;
-	readonly onEnd: (ctx: Context) => Promise<boolean>;
-	readonly onClose: () => void;
-}) {
-	const { t } = useMessages(messages);
-	const text = useMessageText();
-	const action = useAction();
-	return (
-		<RowSheet
-			data={{ "data-sign-in-sheet": row.signIn }}
-			Icon={ComputerIcon}
-			line={own ? t("thisBrowser") : row.via === undefined ? null : text(row.via)}
-			onClose={onClose}
-			title={row.label === "" ? t("aBrowser") : row.label}
+		<ViewBoundary
+			code={[Section]}
+			details={t("details")}
+			title={t("stopped")}
+			what="a section of the person's settings"
 		>
-			{({ close }) => (
-				<>
-					<RowList>
-						{row.via === undefined ? null : <ValueRow label={t("via")} value={text(row.via)} />}
-						<ValueRow label={t("sinceLabel")} value={t("when", row.createdAt)} />
-						<ValueRow label={t("lastUsedLabel")} value={t("when", row.lastUsedAt)} />
-						{own ? (
-							<ActionRow
-								data={{ "data-sign-in-out": "" }}
-								disabled={action.pending}
-								Icon={LogoutIcon}
-								label={t("signOut")}
-								onChoose={() => action.run(signingOut)}
-								plain
-							/>
-						) : (
-							<ActionRow
-								danger
-								data={{ "data-sign-in-end": row.signIn }}
-								disabled={action.pending}
-								Icon={LogoutIcon}
-								label={t("end")}
-								onChoose={() =>
-									action.run(async (ctx) => {
-										await onEnd(ctx);
-										close();
-									})
-								}
-							/>
-						)}
-					</RowList>
-					<ErrorLine text={action.error} />
-				</>
-			)}
-		</RowSheet>
+			<Section onPiece={onPiece} piece={route.inner} />
+		</ViewBoundary>
 	);
 }

@@ -7,7 +7,8 @@
 // to" below them (`go-to.tsx`). A command whose keys hand it args is left out unless it takes none (its schema takes `undefined`):
 // the menu has no args to give. A page a handler answered draws its choices with `CommandGroup` and `CommandItem` and
 // reads the query with `useCommandMenuQuery`. Escape goes up one page, and from the bottom one closes the menu; Back
-// closes it whole (one sheet). Each command's ⋯ has "Change keys…", the keys editor shown for that command.
+// closes it whole (one sheet). Each command's ⋯ has "Change keys…": the person's settings at Keyboard shortcuts, showing
+// that command (`openKeysFor`).
 
 import { IconButton, SearchDialog } from "@earendil-works/elanor-react";
 import { checkValue, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -17,7 +18,6 @@ import {
 	ErrorLine,
 	Menu,
 	MoreHorizIcon,
-	useHost,
 	useLinks,
 	useMessages,
 	useMessageText,
@@ -41,7 +41,7 @@ import { createContext, type ReactNode, use, useCallback, useMemo, useState } fr
 import { OpenMenu } from "./contract.web.ts";
 import { type GoTo, type GoToItem, useGoTo } from "./go-to.tsx";
 import { KeyCaps } from "./key-caps.tsx";
-import { openKeysEditor } from "./keys-editor-hold.tsx";
+import { openKeysFor } from "./keys-section.tsx";
 import styles from "./menu.module.css";
 import { CommandGroupPart, MenuContext, type Menu as MenuPick, MenuRow, useMenu } from "./menu-parts.tsx";
 import { messages } from "./messages.ts";
@@ -219,10 +219,11 @@ function CommandRow({ offered }: { readonly offered: Offered }) {
 	);
 }
 
-/** A command's ⋯: "Change keys…", the keys editor for that command once the menu closed. */
+/**
+ * A command's ⋯: "Change keys…", the person's settings at Keyboard shortcuts showing that command, once the menu closed.
+ */
 function RowMore({ command, title }: { readonly command: string; readonly title: string }) {
 	const { t } = useMessages(messages);
-	const host = useHost();
 	const menu = useMenu();
 	const container = use(PopupElement);
 	return (
@@ -242,10 +243,7 @@ function RowMore({ command, title }: { readonly command: string; readonly title:
 			<Menu.Portal container={container}>
 				<Menu.Positioner align="end">
 					<Menu.Popup data-command-more-popup="">
-						<Menu.Item
-							data-command-change-keys=""
-							onClick={() => menu.pick(command, () => openKeysEditor(host, command))}
-						>
+						<Menu.Item data-command-change-keys="" onClick={() => menu.pick(command, () => openKeysFor(command))}>
 							{t("changeKeys")}
 						</Menu.Item>
 					</Menu.Popup>

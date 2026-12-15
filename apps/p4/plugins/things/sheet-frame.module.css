@@ -10,13 +10,6 @@
 	max-block-size: 85dvh;
 }
 
-/* `size: "wide"`: room for an editor's columns, and a fixed height so a list filtered as the person types doesn't move
- * the frame. */
-.wide {
-	inline-size: min(72rem, 100%);
-	block-size: 85dvh;
-}
-
 .drawer {
 	/* Anchored at the viewport's bottom (Elanor's drawer): a lower top edge is a smaller height. */
 	--drawer-top: max(

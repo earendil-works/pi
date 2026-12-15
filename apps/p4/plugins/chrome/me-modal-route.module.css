@@ -1,19 +1,34 @@
 /*
- * The person's own modal route (me-modal-route.tsx). On a desktop a modal as wide as a settings page wants and of one
- * height, so moving between sections never resizes it: the head and the groups of sections in a side navigation at its
- * start, on the surface and set off by a hairline, Sign out at its foot over a hairline; the chosen section beside it
- * under a one-line head (its heading, the close button), scrolling within the modal; a sheet opened over it dims it. On
- * a phone a sheet at the window's height on the page's own colour, in pages, its bar's buttons touch targets. Two kinds
- * of line: the frame's (the modal's edge, the navigation's, the line over Sign out) run edge to edge; the rows' run
- * between rows only, where the rows' text does. Elanor's tokens only.
+ * The person's own modal route (me-modal-route.tsx). On a desktop a modal of one size whatever its section, so moving
+ * between sections never resizes it: as wide as the navigation and a medium content column beside it (the settings'
+ * four columns, the keys editor's commands and keys), as tall as a long section wants, and never more than the window
+ * less the viewport's margins; the head and the groups of sections in a side navigation at its start, on the surface
+ * and set off by a hairline, Sign out at its foot over a hairline; the chosen section beside it under a one-line head
+ * (its heading, the close button), scrolling within the modal; a sheet opened over it dims it. On a phone a sheet at the
+ * window's height on the page's own colour, in pages, its bar's buttons touch targets. Two kinds of line: the frame's
+ * (the modal's edge, the navigation's, the line over Sign out) run edge to edge; the rows' run between rows only, where
+ * the rows' text does. Elanor's tokens only.
  */
 .modal.modal {
+	/* The section's inset: its rows' text starts where its heading's does, a row's fill reaching past it. */
+	--me-pane-inset: calc(
+		var(--semantic-dimension-space-padding-xxx-large) -
+		var(--semantic-dimension-space-padding-small)
+	);
 	position: relative;
 	display: grid;
-	grid-template-columns: 15rem minmax(0, 1fr);
+	grid-template-columns: var(--semantic-dimension-size-sidebar) minmax(0, 1fr);
 	gap: 0;
-	inline-size: min(54rem, 100%);
-	block-size: min(36rem, calc(100dvh - 2 * var(--semantic-dimension-space-padding-medium)));
+	inline-size: min(
+		calc(
+			var(--semantic-dimension-size-sidebar) +
+			var(--semantic-dimension-size-max-width-content-medium) +
+			2 *
+			var(--me-pane-inset)
+		),
+		100%
+	);
+	block-size: min(44rem, calc(100dvh - 2 * var(--semantic-dimension-space-padding-medium)));
 	padding: 0;
 	overflow: hidden;
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
@@ -112,57 +127,46 @@
 }
 
 /*
- * The section, scrolling. Its rows, notes and small headings inset their text by a row's padding: the body starts that
- * much before the heading, so their text starts where the heading's does and a row's fill reaches past it.
+ * The section, scrolling, its rows inset so their text starts where the heading's does. No room at its top: a section
+ * keeps its own, so what it keeps at the top as it scrolls (the keys editor's search) sticks right under the head. Its
+ * foot fades out (Elanor's scroll area's fade, its depth the room the section ends with), so a row the modal's edge
+ * cuts reads as more to scroll to; at the end only that empty room is under the fade.
  */
 .paneBody {
 	flex: 1;
 	min-block-size: 0;
-	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-xxx-large);
-	padding-inline: calc(
-		var(--semantic-dimension-space-padding-xxx-large) -
-		var(--semantic-dimension-space-padding-small)
-	);
+	padding-block: 0 var(--semantic-dimension-size-scroll-area-fade);
+	padding-inline: var(--me-pane-inset);
 	overflow-y: auto;
 	overscroll-behavior: contain;
+	mask-image: linear-gradient(
+		to bottom,
+		black calc(100% - var(--semantic-dimension-size-scroll-area-fade)),
+		transparent
+	);
 }
 
-/* A section's rows, at most a readable width. */
-.body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	max-inline-size: 40rem;
-}
-
-/* A group of rows under its small heading. */
+/* A group of the phone's list of sections: its small heading close over its rows. */
 .group {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-/* The preferences' groups, set apart by room above each heading, no line. */
-.body .group + .group {
-	margin-block-start: var(--semantic-dimension-space-gap-medium);
-}
-
 /*
- * The modal route's rows (the kit's lists, which draw a line over a list and under each row, as on a Settings face): a
- * grouped list instead, its lines between rows only, none under a heading or after the last row, each where the rows'
- * text starts and ends (a row's padding in from its box). A preference's row is a list of its own: one after another
- * in a group, a line between them too.
+ * The phone's list of sections (the kit's rows, which draw a line over a list and under each row, as on a Settings
+ * face): a grouped list instead, its lines between rows only, none under a heading or after the last row, each where
+ * the rows' text starts and ends (a row's padding in from its box).
  */
-:is(.body, .group, .groups) > ul {
+:is(.group, .groups) > ul {
 	border-block-start: 0;
 }
 
-:is(.body, .group, .groups) > ul > li {
+:is(.group, .groups) > ul > li {
 	border-block-end: 0;
 }
 
-:is(.body, .group, .groups) > ul > li + li::before,
-:is(.body, .group, .groups) > ul + ul > li:first-child::before {
+:is(.group, .groups) > ul > li + li::before {
 	position: absolute;
 	inset-block-start: 0;
 	inset-inline: var(--semantic-dimension-space-padding-small);
@@ -172,8 +176,8 @@
 }
 
 /* A row's fill (hovered, focused) takes the place of the lines at its edges. */
-:is(.body, .group, .groups) > ul > li:has(> :is(a, button):is(:hover, :focus-visible))::before,
-:is(.body, .group, .groups) > ul > li:has(> :is(a, button):is(:hover, :focus-visible)) + li::before {
+:is(.group, .groups) > ul > li:has(> :is(a, button):is(:hover, :focus-visible))::before,
+:is(.group, .groups) > ul > li:has(> :is(a, button):is(:hover, :focus-visible)) + li::before {
 	visibility: hidden;
 }
 
@@ -236,12 +240,21 @@
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
-/* A page of the sheet, scrolling; it comes in from the end (deeper) or from under the one going (back). */
+/*
+ * A page of the sheet, scrolling, its foot fading out as the desktop's section does; it comes in from the end (deeper)
+ * or from under the one going (back).
+ */
 .page {
 	flex: 1;
 	min-block-size: 0;
+	padding-block-end: var(--semantic-dimension-size-scroll-area-fade);
 	overflow-y: auto;
 	overscroll-behavior: contain;
+	mask-image: linear-gradient(
+		to bottom,
+		black calc(100% - var(--semantic-dimension-size-scroll-area-fade)),
+		transparent
+	);
 }
 
 .page[data-motion="on"] {

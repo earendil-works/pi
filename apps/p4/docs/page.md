@@ -673,9 +673,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   pixels from the content's top, as `scrollTop` counts), again as its layout changes, and drops it once
   `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
   Without an answer the chrome scrolls to the pixel position on the way, and a row not loaded leaves the list there.
-- Sheets draw in `SheetFrame { title: string, onClose, children, size? }` (modal from 48rem, drawer below; `size:
-  "wide"` for an editor that needs the room: a modal up to 72rem wide and a fixed 85% of the window's height, the
-  commands plugin's keys editor); every dismissal
+- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every dismissal
   calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
   (`plugins/things/sheet-frame.tsx`). A question before an act is the one confirm, `ConfirmSheet { title, text, act,
   danger?, onConfirm, onClose }`, rendered while it asks (it opens as it mounts, its own history entry; Cancel
@@ -687,13 +685,27 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - **A modal route draws its own frame by the viewport** ("Modal routes" below): the person's own
   (`plugins/chrome/me-modal-route.tsx`) is a modal from 48rem (the person as its head, the groups of sections in
   Elanor's `SideNavigation` (`Group`, `GroupLabel`) at its start, Sign out at its foot over a hairline, the chosen
-  section beside it under a one-line head, one size whatever the section: `min(54rem, 100%)` by `min(36rem, …)`; the
-  chosen section's link is the popup's `initialFocus`; a nested sheet's `[data-nested-dialog-open]` dims it with
+  section beside it under a one-line head, one size whatever the section: as wide as Elanor's sidebar beside a medium
+  content column (`--semantic-dimension-size-sidebar` and `-max-width-content-medium`, 48rem, with the section's
+  insets: about 66rem) and 44rem tall, never wider than the viewport's padding leaves nor taller than the window less
+  its margins, so a section's rows of four columns and the keys editor's commands have room; the section scrolls with
+  its foot fading out (Elanor's scroll-area fade depth, as much room at its end), so a row the edge cuts reads as more
+  to scroll to; the chosen section's link is the popup's `initialFocus`; a nested sheet's `[data-nested-dialog-open]` dims it with
   `--semantic-color-background-scrim`) and a sheet at the window's height below (`Drawer`, in pages: the head, the
   groups as rows and Sign out below them, then a section with Back at its bar's start, its title centred, the close
   button at the end, both 48 px targets, the bar clear of the window's controls as a `SheetFrame`'s drawer). A width
   crossing 48rem swaps one for the other: its piece (the section) is in the address and stays; what it drew inside
   goes with the frame it drew it in (a sign-in's open sheet closes, a section's scroll starts at the top).
+- **The person's settings draw rows of their own** (`plugins/chrome/setting-row.tsx`), not the kit's: each group of a
+  section is one Elanor `Grid` of four columns, a row a `Grid.Subgrid` (its label, the line under it, over the first
+  two; a column of room; its control or value in the last, at the end), so every row's end starts at one line; below
+  40rem of the grid's own width (a phone's sheet) a control stacks under its label at the row's whole width, a value
+  (a role, a sign-in's last use) stays beside its label at the row's end. The window
+  owns the row and names what stands at its end: a preference's component draws only its control, given the ids of
+  the row's label and line (`PreferenceControlProps`: `aria-labelledby`, `aria-describedby`), and a choice among values
+  is `PreferenceChoice` (Elanor's `Dropdown`, `/v1/web/preferences`); the profile's name is an Elanor `Input` there,
+  saved as it is left. An editor too big for a row is a section of its own (`preferenceSection`, the keys editor's):
+  target §16.
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own
   (`parsePaneTree` reads it back). Hand the layout your whole tree and the panes you have (it hides the rest, never
   filter the tree) and apply each edit it hands to your tree as it is then: `onChange={(edit) => setTree((now) =>
@@ -1150,7 +1162,7 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 | --- | --- |
 | A kind's page entry and view: `read`, `held.data`, `held.can`, `useAction(held)`, memoized rows | `plugins/notes/web.tsx`, `plugins/notes/notes-view.tsx` (`NotesScreen`) |
 | A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx` (`MeHold`, `PiHold`), `plugins/chrome/plugins-chip.tsx` (`OwnerPluginsHold`) |
-| `useHeld`, `useHeldEach` (the API, not `HeldStore`); a read set as a module constant | `src/api/v1/web/held.ts` (`useHeld`, `useHeldEach`), `plugins/chrome/me-modal-route.tsx` (`LIST`) |
+| `useHeld`, `useHeldEach` (the API, not `HeldStore`); a read set as a module constant | `src/api/v1/web/held.ts` (`useHeld`, `useHeldEach`), `plugins/chrome/me-sign-ins.tsx` (`LIST`) |
 | `useThing`, `useWorkspace` over `useHeld`; a hook of your own copies this shape | `src/things/thing-page.ts` (`useThing`, `useWorkspace`) |
 | A call's result, pending and error per resource | `src/api/v1/web/action.ts` (`useAction`) |
 | A page slot: data only, typed, optionally stored | `src/api/v1/web.ts` (`plugin(...).pageSlot`), `src/api/v1/web/page-slot.ts` (`usePageSlot`, `slotOf`) |
@@ -1162,7 +1174,9 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 | A menu from `/v1/web`'s wrapper on the caller's `usePopup`; a context menu noting its change in the same event (a copy of the answer, its link kept) | `plugins/chrome/corner-button.tsx` (`DesktopCorner`), `plugins/things/rows.tsx` (`PickMenuRow`), `plugins/transcript/send-menu.tsx` |
 | A sheet's frame as a modal command scope on its popup's element | `plugins/things/sheet-frame.tsx` (`FramedSheet`: `useOverlayCommandScope`) |
 | A modal route: its registration and piece, its two frames by the viewport, each popup a modal command scope (`useOverlayCommandScope`), sections chosen in place; its host in the frame | `plugins/chrome/contract.web.ts` (`MeModalRoute`, `meRoute`), `plugins/chrome/me-modal-route.tsx` (`MeModalRoutePart`, `DesktopMe`, `PhoneMe`), `plugins/chrome/modal-route-host.tsx` (`ModalRouteHost`, `Hosted`); the base's `src/things/modal-route-view.ts`, `src/api/v1/web/route.ts` (`navigate`, `modalRoutePath`, `replaceModalRoute`, `closeModalRoute`) |
-| A preference's row in the person's own modal route: a pick, saved at once, its failure under it | `plugins/chrome/theme.tsx` (`ThemePicker`), `plugins/transcript/detail-picker.tsx` (`DetailPicker`); `plugins/preferences/contract.web.ts` (`PreferenceView`: `group`, `description`) |
+| A preference's control in the person's own modal route, named by the row the window draws: a choice, saved at once, its failure under it | `plugins/chrome/theme.tsx` (`ThemePicker`), `plugins/transcript/detail-picker.tsx` (`DetailPicker`); `plugins/preferences/contract.web.ts` (`PreferenceView`: `group`, `description`; `PreferenceControlProps`, `PreferenceChoice`), `plugins/preferences/choice.tsx` |
+| The window's rows on Elanor's grid of four columns, the window owning the row and naming its end; a field saved as it is left, Escape taking the edit back | `plugins/chrome/setting-row.tsx` (`SettingRow`, `SettingButtonRow`), `plugins/chrome/me-profile.tsx` (`NameField`), `plugins/chrome/me-preferences.tsx` (`PreferenceRow`) |
+| A section of its own in the person's settings, its own segments in the modal route's piece, opened from a command | `plugins/commands/keys-section.tsx` (`KeysSection`, `openKeysFor`); `plugins/preferences/contract.web.ts` (`preferenceSection`) |
 | A link: each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `usePageStep`) |
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`), `src/api/v1/web/component-tokens.ts` (`defineComponent`), `plugins/chrome/contract.web.ts` |

@@ -11,8 +11,8 @@
 // bar has Back and the close button as touch targets of 48 px, a desktop's section heading and close button share one
 // line; its close goes back to the page below it, the focus left on something. On a desktop: Escape closes a sign-in's
 // sheet over it first (the modal route dimmed under it meanwhile), then it; a narrower window swaps the modal for the
-// sheet at the same section. The profile: the name renamed in its sheet (Escape in its field ends the edit alone; the
-// head follows a rename), the field bounded, their groups. On page stand-ins (`me-modal-route.stand-ins.test.tsx`): the
+// sheet at the same section. The profile: the name typed in place (Escape in its field takes the edit back alone;
+// Enter saves it, the head following), the field bounded, their groups. On page stand-ins (`me-modal-route.stand-ins.test.tsx`): the
 // head, the groups and sections, the start, an old preference's piece, the profile's and the preferences' rows, Sign
 // out's one request. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -283,7 +283,7 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("shows the profile as rows: the name renamed in its sheet, Escape there ending the edit alone, the groups", async () => {
+	it("shows the profile as rows: the name typed in place, Escape there taking the edit back alone, the groups", async () => {
 		await chromePage("anna", async (page, { pi, A, person }, writes) => {
 			const kids = await writes.store((store, ctx) =>
 				store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, ctx),
@@ -294,16 +294,15 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 			const profile = meOver(pathTo([pi, A], "/settings"), "profile");
 			await page.open(profile);
 			await page.browser.wait(`document.querySelector("[data-me-groups]")?.textContent === "GroupsKids"`);
-			const field = `document.querySelector("[data-me-rename] [data-things-row-rename]")`;
-			// Review round 2 (A.7): Escape in the field ends the edit, the modal route staying.
-			await page.browser.click("[data-me-name]");
+			const field = `document.querySelector("[data-me-name-field]")`;
+			// Escape in the field takes the edit back, the modal route staying.
+			await page.browser.click("[data-me-name-field]");
 			await page.browser.wait(`${field} === document.activeElement`);
+			await page.browser.call("Input.insertText", { text: "x" });
 			await page.browser.escape();
-			await page.browser.wait(`document.querySelector("[data-me-rename]") === null`);
+			await page.browser.wait(`${field}?.value === "anna"`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-me]") !== null`), true, "it stays");
 			await at(page, profile);
-			await page.browser.click("[data-me-name]");
-			await page.browser.wait(`${field} === document.activeElement`);
 			await page.browser.evaluate(`${field}.select()`);
 			// The field stops at the name's wire bound (200): a paste past it never reaches the rename.
 			await page.browser.call("Input.insertText", { text: "n".repeat(260) });
@@ -311,7 +310,7 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 			await page.browser.evaluate(`${field}.select()`);
 			await page.browser.call("Input.insertText", { text: "anna Maria" });
 			await page.browser.enter();
-			await page.browser.wait(`document.querySelector("[data-me-name]")?.textContent === "Nameanna Maria"`);
+			await page.browser.wait(`${field}?.value === "anna Maria"`);
 			await page.browser.wait(`document.querySelector("[data-me] h2")?.textContent === "anna Maria"`);
 		});
 	});

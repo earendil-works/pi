@@ -502,6 +502,7 @@ describe("the entry points", () => {
 			"InfoIcon",
 			"KeyIcon",
 			"KeyboardArrowDownIcon",
+			"KeyboardIcon",
 			"LanIcon",
 			"LayersIcon",
 			"LinkIcon",

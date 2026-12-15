@@ -1,9 +1,11 @@
-// One command's keys in the keys editor (target §21, "Commands and keys"), as the table's cell on a desktop and the
-// command's sheet on a phone show them: each key in effect as key caps with where it comes from (Default, From this
-// Pi, Yours) and ×, and the other commands it is also on ("Also on: …", information: a key may run different commands in
-// different views); the keys the person removed, each with Restore; why a change of the Pi's (to owners) or the
-// person's for it is skipped; then + (a key recorded by pressing it, or typed by name) and Reset (the person's entry
-// deleted). × on one of the person's takes it out of their `add`; on a default or one from this Pi it goes into their
+// One command's keys in the keys editor (target §21, "Commands and keys"), as a command's row on a desktop and its sheet
+// on a phone show them, on one grid so the acts stand in columns at the end: each key in effect a line, its key caps,
+// where it comes from (Default, From this Pi, Yours) and ×, the first line ending with + (a key recorded by pressing
+// it, or typed by name; "No key" and + the one line of a command with none), then the other commands a key is also on
+// ("Also on: …", information: a key may run different commands in different views); the keys the person removed, each
+// with Restore at the end; why a change of the Pi's (to owners) or the person's for it is skipped; Reset (the person's
+// entry deleted) at the end of a line of its own while there is one. In a desktop's row, × and + show while the row is
+// hovered or holds the focus (`.reveal`), so the keys read clear. × on one of the person's takes it out of their `add`; on a default or one from this Pi it goes into their
 // `remove`. One write at a time per command.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
@@ -61,17 +63,40 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 	};
 	const sourceOf = (layer: KeyLayer) =>
 		layer === "person" ? t("editorYours") : layer === "pi" ? t("editorFromPi") : t("editorDefault");
+	// + on the first line's end, after the column of ×: one line for a command with no key.
+	const add =
+		adding === undefined ? (
+			<IconButton
+				aria-label={t("editorAdd")}
+				className={`${styles.touch} ${styles.add} ${styles.reveal}`}
+				data-key-add={command}
+				density="compact"
+				hierarchy="tertiary"
+				onClick={() => {
+					setRefused(undefined);
+					setAdding(EMPTY_RECORDING);
+				}}
+			>
+				<AddIcon />
+			</IconButton>
+		) : null;
 	return (
 		<div className={styles.keys} data-command-keys={command}>
-			{row.keys.length === 0 ? <span className={styles.muted}>{t("editorNoKey")}</span> : null}
-			{row.keys.map(({ bound, also }) => (
+			{row.keys.length === 0 ? (
+				<div className={styles.key} data-key-none="">
+					<span className={styles.noKey}>{t("editorNoKey")}</span>
+					{add}
+				</div>
+			) : null}
+			{row.keys.map(({ bound, also }, at) => (
 				<div className={styles.key} data-key={bound.text} data-key-layer={bound.layer} key={bound.text}>
 					<KeyCaps apple={apple} steps={bound.steps} />
 					<span className={styles.source}>{sourceOf(bound.layer)}</span>
 					<IconButton
 						aria-label={t("editorRemoveKey", keyLabel(bound.steps, apple))}
-						className={styles.touch}
+						className={`${styles.touch} ${styles.remove} ${styles.reveal}`}
 						data-key-remove={bound.text}
+						density="compact"
 						disabled={action.pending}
 						hierarchy="tertiary"
 						onClick={() =>
@@ -84,6 +109,7 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 					>
 						<CloseIcon />
 					</IconButton>
+					{at === 0 ? add : null}
 					{also.length === 0 ? null : (
 						<span className={styles.also} data-key-also="">
 							{t("editorAlso", also.map(titleOf).join(", "))}
@@ -95,11 +121,11 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 				const parsed = parseKey(text);
 				return (
 					<div className={styles.key} data-key-removed={text} key={`removed:${text}`}>
-						<span className={styles.muted}>
+						<span className={styles.removed}>
 							{t("editorRemoved", parsed.kind === "key" ? keyLabel(parsed.steps, apple) : text)}
 						</span>
 						<Button
-							className={styles.touch}
+							className={`${styles.touch} ${styles.restore}`}
 							data-key-restore={text}
 							density="compact"
 							disabled={action.pending}
@@ -124,20 +150,8 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 				),
 			)}
 			{adding === undefined ? (
-				<div className={styles.acts}>
-					<IconButton
-						aria-label={t("editorAdd")}
-						className={styles.touch}
-						data-key-add={command}
-						hierarchy="tertiary"
-						onClick={() => {
-							setRefused(undefined);
-							setAdding(EMPTY_RECORDING);
-						}}
-					>
-						<AddIcon />
-					</IconButton>
-					{row.changed ? (
+				row.changed ? (
+					<div className={styles.acts}>
 						<Button
 							className={styles.touch}
 							data-key-reset={command}
@@ -148,8 +162,8 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 						>
 							{t("editorReset")}
 						</Button>
-					) : null}
-				</div>
+					</div>
+				) : null
 			) : (
 				<div className={styles.form} data-key-form={command}>
 					<KeyField

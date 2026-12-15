@@ -2,7 +2,8 @@
 // both widths, light and dark: the bar's button (the chrome's on a phone) opens it over the page, the field focused
 // (the whole screen on a phone), and Escape closes it with the focus back on the button; mod+K opens it, the arrows
 // move the highlight, Enter runs the highlighted row as a click does (Go to: two notebooks at Global, each opened at its
-// address); a row's ⋯ "Change keys…" opens the keys editor on its command; Back closes it whole, leaving no entry,
+// address); a row's ⋯ "Change keys…" opens the person's settings at Keyboard shortcuts on its command; Back closes it
+// whole, leaving no entry,
 // and so does mod+K pressed again. On a desktop the button is among the bar's end items (never folded), on a page the
 // chrome draws (Pi's Settings face) and in the coding app; on a phone the frame's first item in the bar. On a phone the coding app has the button at its
 // drawer's head, not in the bar: a press closes the drawer, then opens the menu, and a pick goes to the notebook. Skipped without `P4_BROWSER_TESTS=1`
@@ -159,7 +160,7 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(browser.errors, []);
 		});
 
-		it(`a row's ⋯ "Change keys…" closes the menu and opens the keys editor on that command (${name})`, async () => {
+		it(`a row's ⋯ "Change keys…" closes the menu and opens the settings' keys on that command (${name})`, async () => {
 			const { browser } = (await opened(viewport)).page;
 			await press(browser, KEY_K, MOD);
 			await browser.wait(OPEN);
@@ -170,7 +171,11 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-command-more-popup] [data-command-change-keys]");
 			await browser.wait(CLOSED);
 			await browser.wait(
-				`document.querySelector("[data-sheet-frame]")?.textContent.includes("Log key presses") === true`,
+				`document.querySelector('[data-me-shown="keys"] [data-keys-only="pi.commands.log-keys"]') !== null`,
+			);
+			assert.equal(
+				await browser.evaluate("new URLSearchParams(location.search).get('modal')"),
+				"pi.chrome.me/keys/pi.commands.log-keys",
 			);
 			await browser.screenshot(`${SHOTS}commands-change-keys-${name}.png`);
 			assert.deepEqual(browser.errors, []);

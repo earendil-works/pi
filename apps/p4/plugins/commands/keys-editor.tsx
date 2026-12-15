@@ -1,18 +1,20 @@
-// The keys editor (target §21, "Commands and keys"): every declared command (`Commands`), with keys or without, its
-// title, its plugin's title, its keys in effect on this device as key caps with where each comes from (`bindingsOf`
-// over `KeyRules`: Default, From this Pi, Yours), the keys the person removed, and the problems of a change skipped; a
-// table on a desktop, rows on a phone (`command-list.tsx`). The search reads a command's title and its plugin's, or,
-// switched to "Press keys", a key pressed or typed by name (`key-recorder.tsx`); to an owner, how the Pi's file stands
-// (broken, or entries skipped: `usePiKeysFile`); opened for one command (the menu's
+// The keys editor (target §21, "Commands and keys"), drawn in its own section of the person's settings
+// (`keys-section.tsx`): every declared command (`Commands`), with keys or without, under its plugin's title, by title;
+// its keys in effect on this device as key caps with where each comes from (`bindingsOf` over `KeyRules`: Default, From
+// this Pi, Yours), the keys the person removed, and the problems of a change skipped; on a desktop a command a row of
+// four columns (its title over two, its keys over two), on a phone a row a tap opens in its sheet
+// (`command-list.tsx`). Above the commands, kept at the top as they scroll: the search, reading a command's title and
+// its plugin's or, switched to "Press keys", a key pressed or typed by name (`key-recorder.tsx`), and the file tools'
+// menu (`keys-json.tsx`); under it what the person changed (how many commands, how many changes skipped) and, to an
+// owner, how the Pi's file stands (broken, or entries skipped: `usePiKeysFile`). Opened for one command (the menu's
 // "Change keys…") it shows that command alone until Show all. The person's entries (the preference `pi.commands.keys`)
-// change through `CommandKeys` and the file tools (`keys-json.tsx`), each write computed from the newest value at the
-// write.
+// change through `CommandKeys` and the file tools, each write computed from the newest value at the write.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { type Context, parseKey, pluginPathOf } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
-	KeyIcon,
+	KeyboardIcon,
 	RowNote,
 	SearchField,
 	useMe,
@@ -25,8 +27,8 @@ import { appleDevice, bindingsOf, type DeclaredCommands, KeyRules, PluginTitles 
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeysWrite } from "./command-keys.tsx";
-import { CommandList, CommandTable } from "./command-list.tsx";
-import { type EditorSearch, editorRows, pressOf, rowMatches } from "./editor-rows.ts";
+import { CommandGrid, CommandList } from "./command-list.tsx";
+import { type EditorSearch, editorGroups, editorRows, pressOf, rowMatches } from "./editor-rows.ts";
 import type { KeyEntries } from "./key-entries.ts";
 import { useDeclaredCommands, useRules } from "./key-layers.ts";
 import { recordingKeyDown } from "./key-recorder.tsx";
@@ -37,14 +39,13 @@ import { Keys } from "./own.ts";
 import { usePiKeysFile } from "./pi-keys-file.ts";
 import { EMPTY_RECORDING, type Recording } from "./recording.ts";
 
-/** The search as the person set it: words, or a key pressed or typed by name, or one command alone. */
+/** The search as the person set it: words, or a key pressed or typed by name. */
 type Search =
 	| { readonly kind: "words"; readonly text: string }
-	| { readonly kind: "keys"; readonly recording: Recording }
-	| { readonly kind: "command"; readonly command: string };
+	| { readonly kind: "keys"; readonly recording: Recording };
 
-/** The keys editor; `only`: opened for that command alone (Show all shows every one). */
-export function KeysEditor({ only }: { readonly only?: string | undefined }) {
+/** The keys editor; `only`: that command alone, until Show all (`onShowAll`). */
+export function KeysEditor({ only, onShowAll }: { readonly only: string | undefined; readonly onShowAll: () => void }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const me = useMe();
@@ -56,38 +57,55 @@ export function KeysEditor({ only }: { readonly only?: string | undefined }) {
 	const bindings = bindingsOf(commands, useRules(rules, entries), apple);
 	const titles = useTitles(commands);
 	const rows = useMemo(() => editorRows(commands, bindings, entries, titles), [commands, bindings, entries, titles]);
-	const [search, setSearch] = useState<Search>(() =>
-		only === undefined ? WORDS : { kind: "command", command: only },
+	const [search, setSearch] = useState<Search>(WORDS);
+	const query = useMemo(
+		(): EditorSearch => (only === undefined ? queryOf(search, apple) : { kind: "command", command: only }),
+		[only, search, apple],
 	);
-	const query = useMemo(() => queryOf(search, apple), [search, apple]);
-	const shown = useMemo(() => rows.filter((row) => rowMatches(row, query)), [rows, query]);
+	const groups = useMemo(
+		() =>
+			editorGroups(
+				rows.filter((row) => rowMatches(row, query)),
+				t("editorUnknownGroup"),
+			),
+		[rows, query, t],
+	);
 	const write = useKeysWrite(entries, setEntries);
-	const List = narrow ? CommandList : CommandTable;
+	const changed = Object.keys(entries).length;
+	const skipped = bindings.problems.filter((problem) => problem.layer === "person").length;
+	const List = narrow ? CommandList : CommandGrid;
 	return (
 		<div className={styles.editor} data-keys-editor="">
-			{search.kind === "command" ? (
-				<RowNote
-					data={{ "data-keys-only": search.command }}
-					end={
-						<Button
-							className={styles.touch}
-							data-keys-show-all=""
-							hierarchy="tertiary"
-							onClick={() => setSearch(WORDS)}
-						>
-							{t("editorShowAll")}
-						</Button>
-					}
-				>
-					{t("editorOnly", titles.command(search.command))}
+			<div className={styles.bar}>
+				{only === undefined ? (
+					<SearchRow apple={apple} onSearch={setSearch} search={search} />
+				) : (
+					<RowNote
+						data={{ "data-keys-only": only }}
+						end={
+							<Button className={styles.touch} data-keys-show-all="" hierarchy="tertiary" onClick={onShowAll}>
+								{t("editorShowAll")}
+							</Button>
+						}
+					>
+						{t("editorOnly", titles.command(only))}
+					</RowNote>
+				)}
+				<KeysJson apple={apple} entries={entries} titleOf={titles.command} write={write} />
+			</div>
+			{changed === 0 && skipped === 0 ? null : (
+				<RowNote data={{ "data-keys-summary": "" }}>
+					{[
+						changed === 0 ? undefined : t("editorSummary", changed),
+						skipped === 0 ? undefined : t("editorSkipped", skipped),
+					]
+						.filter((part) => part !== undefined)
+						.join(" · ")}
 				</RowNote>
-			) : (
-				<SearchRow apple={apple} onSearch={setSearch} search={search} />
 			)}
 			<PiFileNote titleOf={titles.command} />
-			{shown.length === 0 ? <RowNote>{t("editorNoMatch")}</RowNote> : null}
-			<List apple={apple} owner={owner} rows={shown} titleOf={titles.command} write={write} />
-			<KeysJson apple={apple} entries={entries} titleOf={titles.command} write={write} />
+			{groups.length === 0 ? <RowNote>{t("editorNoMatch")}</RowNote> : null}
+			<List apple={apple} groups={groups} owner={owner} titleOf={titles.command} write={write} />
 		</div>
 	);
 }
@@ -133,8 +151,6 @@ function queryOf(search: Search, apple: boolean): EditorSearch {
 			const parsed = search.recording.text.trim() === "" ? undefined : parseKey(search.recording.text);
 			return parsed?.kind === "key" ? { kind: "press", press: pressOf(parsed.steps, apple) } : { kind: "all" };
 		}
-		case "command":
-			return search;
 	}
 }
 
@@ -191,7 +207,7 @@ function SearchRow({
 				density="default"
 				onClick={toggle}
 			>
-				<KeyIcon />
+				<KeyboardIcon />
 			</IconButton>
 		</div>
 	);

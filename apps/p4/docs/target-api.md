@@ -189,7 +189,7 @@ The contracts' names (each described in its section):
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
-| preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
+| preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `ChoiceOption`, `PreferenceChoice`, `PreferenceChoiceProps`, `PreferenceControlProps`, `PreferenceSection`, `preferenceSection`, `PreferenceSectionProps`, `PreferenceSections`, `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
 | providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `AccountCatalog`, `authorizeStored`, `CheckSchedule`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `redactedAnswer`, `setPromptCache`, `settleStored`, `StoredCredential`, `usableModels` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRefreshedRow`, `ModelsRefreshedRowProps`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
@@ -3632,8 +3632,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   manager, its members and the owners, with a role anywhere or not (section 14, `Locate`'s `"group"`): Make group, All
   groups and a person's groups open it there; from a place where it has a role it opens as that place's people row.
   The person's own modal route (`pi.chrome.me`, section 21 "Modal routes") shows their profile as rows (their name,
-  renamed in its sheet, their role, their groups), its head marked "Owner" for an owner. Share's person and group
-  names open their pages.
+  typed in place, their role, Owner for an owner, their groups). Share's person and group names open their pages.
 - **Groups** are managed by `people` (the owners), a workspace, a sign-in provider or a plugin. One manager check
   decides every change of members, direct or through an invite: for a workspace-managed group, Share (Admin) in that
   managing workspace (a person, or a setup agent holding it), not where the group is merely used; for a
@@ -4908,10 +4907,9 @@ export const Theme = chromePlugin.preference<"system" | "light" | "dark">("theme
 self.contribute(Preferences, [Theme]);
 // chrome/web.tsx
 preferenceView(self, { preference: Theme, title: messages.message("theme"), component: ThemePicker });
-function ThemePicker() {
+function ThemePicker(named: PreferenceControlProps) {         // the ids of its row's label and line
   const [theme, setTheme] = usePreference(Theme);          // the signed-in person's value, live
-  const action = useAction();
-  return <Select value={theme} options={THEMES} onChange={(next) => action.run((ctx) => setTheme(next, ctx))} />;
+  return <PreferenceChoice value={theme} options={THEMES} onPick={setTheme} {...named} />;
 }
 ```
 
@@ -4927,14 +4925,26 @@ function ThemePicker() {
   value goes through it when read. Version 1 has none.
 - **`usePreference(P)`** answers `[value, set]`; `set(value, ctx)` returns a promise that rejects with the refusal (a
   value the schema refuses), so a form calls it through `useAction`.
-- **Where:** the person's own modal route (section 21, "Modal routes"), its one Preferences section
+- **Where:** the person's own modal route (section 21, "Modal routes"), its Preferences section
   (`?modal=pi.chrome.me/preferences`): a row per `preferenceView` contribution, under its `group`'s heading (groups
   by their text as read, in the order they first come, the rows of none last), titled by its `title`, its
-  `description` a muted line under it. The contribution's `component` draws its rows, given both as they read
-  (`PreferenceRowProps`): a choice among values is the kit's `PickRow` (a menu on a desktop, a pick sheet on a phone),
-  any other editor the plugin's own control in a `ValueRow`'s `control`, or a `ValueRow` whose press opens it in a
-  sheet of its own (the keys', `pi.commands.keys`), its failure under them; a failing one leaves the rest. A group
-  grown long may later become a section of its own without a new shape. An editor is optional.
+  `description` a muted line under it. The modal route owns the row, on Elanor's grid of four columns: the title and
+  its line over the first two, a column of room, the control in the last at the row's end (below 40rem of the grid's
+  width it stacks under the title). The contribution's `component` draws only the control, named by the row
+  (`PreferenceControlProps`: `labelledBy`, the id of the row's title for `aria-labelledby`; `describedBy`, its line's
+  for `aria-describedby`, `undefined` without one): a choice among values is `PreferenceChoice` (a token: Elanor's
+  `Dropdown` named by the row, the chosen value checked, closed by Back, a pick other than the value saved at once
+  through an action whose picks overlap, the latest winning, a refusal under it), any other editor the plugin's own
+  control, its failure under it; a failing one leaves the rest (its row shows the failure across the grid). An editor
+  is optional.
+- **A section of its own:** an editor too big for a row (the keys editor) is a section of the modal route,
+  contributed with `preferenceSection(self, { name, title, icon, component })` (`PreferenceSections`, one per name, in
+  plugin order): listed under "Your preferences" after Preferences, its `name` its piece of the address
+  (`?modal=pi.chrome.me/keys`, kebab case, none of the modal route's own sections' names), its component drawn in the
+  section's pane under its title, given the segments after its name (`piece`) and how they change (`onPiece`, in place
+  as every change inside the modal route is), read with a shape of its own through `useHostedRoute`
+  (`?modal=pi.chrome.me/keys/<command>`: the keys editor showing one command). A name no plugin adds shows "Not
+  available" in the pane. A group of preferences grown long may become a section of its own the same way.
 
 ```ts
 preferenceView(self, {
@@ -4942,8 +4952,9 @@ preferenceView(self, {
   title: messages.message("detail"),            // "Detail level"
   group: messages.message("detailGroup"),       // "Transcript"
   description: messages.message("detailHint"), // "How much of each turn the transcript shows"
-  component: DetailPicker,                      // ({ label, description }) => <RowList><PickRow …/></RowList>
+  component: DetailPicker,                      // (named) => <PreferenceChoice value={detail} options={…} onPick={set} {...named} />
 });
+preferenceSection(self, { name: "keys", title: messages.message("editorTitle"), icon: KeyboardIcon, component: KeysSection });
 ```
 - **Theme:** System (the default) follows the device; Light and Dark override it throughout the signed-in web page.
   Changes follow the person live across sign-ins and survive a reload.
@@ -5039,7 +5050,7 @@ order (section 2, "Names": by `PluginPath`, the folder path).
 | `HostedView { target, view?, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21); without `view`, the one the view order picks in a tab, else the target's generic Settings face where the order ends there (a workspace's or a thing's); a view not offered to this reader shows "Not available", naming nothing; it never applies an app (apps draw the page's main area only). It renders the view inside `InHostedView`, so `useHostedView()` answers `true` there (`false` in the page's top view); a replacement of `HostedView` does the same |
 | `PageView { page, current }` | the page host: draws the page it's given; a frame gives it what still draws, `useDrawnPage(usePageView())` (the chrome's frame calls them once, so it knows the view's `area` before it renders), with `current` required: `false` while that is a page only still drawn, `true` for the decided page (a frame drawing only that one, as a page test's, passes `current`) (its piece's replaces then leave the address alone, and it draws the page inside `<PageCurrent current>`, so each hosted route below asks its correction again once it turns current; a replacement of `PageView` does the same, its pieces' changes mapped to the address by `usePageStep(page, current)`, which pushes and replaces only while `current`; section 21, "While the next address loads") |
 | `TitleBarItem { children }`, `TitleBarTitle { title, subtitle?, icon? }` | what a screen puts into the window's one title bar, which the chrome draws at both widths (section 21, "The chrome"): an item renders where it is declared (it keeps its context) and shows after the title; the bar shows the items in tree order (an app frame's before its screen's, a part deeper in the screen after both) and, when they don't fit, folds them into ⋯ (a popover; a sheet on a phone) from the end: the deepest and last declared first, a folded item's own content shown there. One control per item: the item is what folds; controls that must stay together (a segmented control) share one and fold as one. No slot, order or priority: the same rule at both widths, the app giving the same items; an app placing the chrome's items itself (`frame: "own"`) has its first item lead the bar where the chrome's start items go, never folded; the title (a heading, the icon before it, the subtitle beside it, under it on a phone) is the latest mounted's. `title` and `subtitle` are any content, not only words: a link to another place (`useLinks().href`), the Settings path (`SettingsPath`), a control (the coding session's folder picker). Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items and titles render nothing; with no bar (a whole-page view, the chrome hidden) neither |
-| `SheetFrame { title, onClose, children, size? }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport (`size: "wide"`: up to 72rem wide and 85% of the window's height, for an editor that needs the room), a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
+| `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport (40rem wide, growing with its content), a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 | `ConfirmSheet { title, text, act, danger?, onConfirm, onClose, children?, data? }` | the one confirm, a question before an act: its title, what happens in words (no counts), optional rows (a `CheckRow`), Cancel at the start and the act at the end (the danger colour unless `danger: false`), a refusal above them as the server words it; a small sheet under a drag handle on a phone, a small modal on a wide viewport; it opens as it mounts and is its own history entry (Back closes it), closes once `onConfirm` is done, then calls `onClose`: the owner renders it while it asks |
 | `RowSheet { Icon, title, line, onClose, children, note?, onRename?, rename?, data? }` | a row's sheet, one rule for every row (section 20): tapping a row opens it, every action for the row in one place (`ActionRow`s, given `{ close, rename }`), its removal last in the danger colour, `note` the muted line saying what the removal does; with `onRename` the head's name becomes a field in place when the rows call `rename()` (Enter or leaving it saves, Escape cancels, a refusal under it); `rename: "only"` (a desktop menu's Rename) opens with the name a focused field and closes once it is saved or cancelled. A bottom sheet sized to its content on a phone, a small modal on a wide viewport, its own history entry |
 | `RowList`, `RowHeading`, `RowNote`, `SwitchRow`, `CheckRow`, `ValueRow`, `PickRow`, `InputRow`, `TextRow`, `ActionRow`, `ChoiceRow` | the settings rows, on one grid (the icon column, the label at the start, the end; 48 px tall on a phone, a separator under each): a list and its heading, a muted line (with `end`, an inherited part's Override here or Hide), a switch (`description` a muted line under the label; read only without `onChange`), a checkbox, a label and its value (`onChoose`: the whole row a button with ›, `href` its link; `control`: a control of the caller's at the end), a pick among values (a menu on a wide viewport, a small sheet of choices on a phone; `onPick` applies one at once), a text field in place (`secret`, `onSubmit` on Enter), up to two lines of text opening its editor (`whole`: all of it, as a path that must not be cut; a long word breaks anywhere), an action (`danger`, `plain`; `href` a link), and a choice among others in a `RowList` (`href` a link, `current`, `depth`, a muted `end`). A pressed row is a link (`href`) or an action (`onChoose`, held by `disabled`), never both: the props are a union, so a link carries neither a press nor `disabled`; a value row or a choice with neither is inert, an action row has one. A thing's Settings face and every kind's Settings part draw only these; no Save buttons: a row applies on change |
@@ -5820,7 +5831,8 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `Recommended` (`pi.things.recommended`) | what "+ New" puts first at a place: `self.contribute(Recommended, [{ place: Project, app?: CodingApp, kinds: [SessionWorkspace, NotesKind] }, …])`, an array per facet, keyed by the place's workspace kind and, optionally, the app drawing the page (no `app`: in every app, and where no app draws); composed by place kind in plugin order (`RecommendedByPlace`); "+ New" reads it with `recommendedAt` (entries in plugin order, each kind once at its first place, filtered by `makes`); anyone contributes, the place's kind, the app and third parties alike. The built-ins: the coding plugin (Pi in the coding app: Session, Project; a project, in any app: Session, Notes; a session, in any app: Notes) (new) | |
 | page | `pluginTitle` | the plugin's heading in the add dialog, keyed by its declared name (`{ plugin: <maker>.name, title, icon }`) and by its folder (the Plugins page's rows: `PluginTitles`' `byName` and `byPath`) | replaces `PluginTitles` |
 | page | `pageHold` (`pi.things.page-holds`) | a component the chrome's frame renders for the page's life, outside every view, holding through `useHeld` (section 21, "The chrome") (new) | |
-| page | `preferenceView` | a row each in the person's own modal route's Preferences section, by `group`, with its `description` (new) | replaces `MeSections` |
+| page | `preferenceView` | a row each in the person's own modal route's Preferences section, by `group`, with its `description`, the contribution drawing the row's control (new) | replaces `MeSections` |
+| page | `preferenceSection` (`PreferenceSections`, the preferences plugin's) | a section of its own in the person's own modal route, under "Your preferences": `{ name, title, icon, component }`, one per name (a second of a name is reported, the first in plugin order keeps it), its name its piece of the address (section 16) (new) | |
 | page | `modalRouteView` (`pi.things.modal-routes`, `ModalRoutes`, `/v1/web/kit`) | modal routes: `{ id, component, route? }`, one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's `?modal=` (section 21, "Modal routes") (new) | |
 | page | `<plugin>Web.component` / `Components` *(reference)* | replaceable components (`Settings`, `AddThing`, `Invite`, `PaneLayout`, ...) | kept |
 | page | `toolCard` (`ToolCards`, the transcript plugin's) | tools' transcript cards, one per tool name, the first in plugin order winning (new) | |
@@ -7038,17 +7050,22 @@ export const MeModalRoute = chromeWeb.modalRoute("me");   // `pi.chrome.me`, a `
 - **Width:** a modal route draws its own frame by the viewport; crossing 48rem swaps it (the person's own: a modal for a
   sheet), its piece kept, what it drew inside (an open sheet, its scroll) lost.
 - **The person's own modal route** (`MeModalRoute`, `/v1/web/chrome`): its head is the person (their initial, their name
-  as the dialog's title, "Owner · Only you see this." under it); its sections, in groups under small headings: You
-  (`profile`: their name, renamed in its sheet, their role and their groups as rows), Your preferences (`preferences`:
-  every `preferenceView`'s row, by its group, section 16) and Sign-ins and security (`sign-ins`), then Sign out
-  (neutral, as everywhere; ending another device's sign-in is the one danger). On a desktop a modal of one size
-  whatever its section: the head and the groups in a side navigation at its start, Sign out at its foot over a
-  hairline, the chosen section beside them under a one-line head (its heading, the close button), the start the
-  profile, the chosen section's link taking the focus as it opens (also after a reload); a sheet opened over it dims
-  it. On a phone a sheet at the window's height in pages: the head, the groups as rows and Sign out below them, then a
-  section's page, its bar Back at its start, the section's title in its middle and the close button at its end (each a
-  48 px target). A grown group of preferences may later become a section of its own (its own segment) without a new
-  shape.
+  as the dialog's title); its sections, in groups under small headings: You (`profile`: their name, typed in place in a
+  field of its row, their role and their groups), Your preferences (`preferences`: every `preferenceView`'s row, by its
+  group, then each plugin's `preferenceSection`, the keys editor's Keyboard shortcuts among them, section 16) and
+  Sign-ins and security (`sign-ins`), then Sign out (neutral, as everywhere; ending another device's sign-in is the one
+  danger). Every row of its sections is one of its own on Elanor's grid of four columns: a label (its line under it)
+  over two, a column of room, the control or the value at the end (a sign-in's row the whole of it a button opening its
+  sheet); where the grid is narrower than 40rem (a phone) a control stacks under its label, a value stays beside it. The name's field saves as it
+  is left (or on Enter): a changed name that isn't empty; an empty or unchanged one saves nothing and the field shows the
+  name again; a refusal shows under it, the field keeping what was typed; Escape takes an edit back and stops there.
+  On a desktop a modal of one size whatever its section, as wide as its navigation and a medium content column
+  (Elanor's sidebar width and 48rem, with the section's insets) and 44rem tall, never more than the window less the
+  viewport's margins: the head and the groups in a side navigation at its start, Sign out at its foot over a hairline,
+  the chosen section beside them under a one-line head (its heading, the close button), the start the profile, the
+  chosen section's link taking the focus as it opens (also after a reload); a sheet opened over it dims it. On a phone a
+  sheet at the window's height in pages: the head, the groups as rows and Sign out below them, then a section's page,
+  its bar Back at its start, the section's title in its middle and the close button at its end (each a 48 px target).
 - **An answer under it:** the page under a modal route stays mounted and on screen as far as the page knows, so a
   session's answer arriving under it is marked read as under any sheet or dialog.
 
@@ -7765,19 +7782,23 @@ the switch; the plugin contributes to `KeyLog` only while it is on, so the dispa
 otherwise; a press in a sensitive field, a password's or a one-time code's or one marked `data-sensitive`, logs only
 that it was one): the key, the commands bound, the scopes walked, which ran or why the key went on.
 
-**The keys editor** (the commands plugin's, `keys-editor.tsx` and its siblings): the person's settings → Preferences
-→ Keyboard → Keyboard shortcuts is one row (`preferenceView`, its group Keyboard), its value a summary of the person's
-entries ("2 commands changed by you", "1 change skipped"); a press opens the editor in a wide sheet (`SheetFrame`'s
-`size: "wide"`; the full screen on a phone), drawn by a page hold of the plugin from a page slot, so it opens over any
-page: the command menu's "Change keys…" opens it on one command (`openKeysEditor(host, id)`, once the menu closed), with
-"Show all commands". It lists every declared command (`Commands`), with keys or without: its title and its plugin's
-(`PluginTitles`), its keys in effect on this device as key caps (`bindingsOf`: the Pi's layer from `KeyRules`, the
-person's from their preference as the editor holds it, so a write shows at once) with each one's source (Default, From
-this Pi, Yours) and the other commands it is also on
+**The keys editor** (the commands plugin's, `keys-section.tsx`, `keys-editor.tsx` and its siblings): a section of its
+own in the person's settings, Keyboard shortcuts under "Your preferences" (`preferenceSection`, section 16:
+`?modal=pi.chrome.me/keys`), the editor in its pane; the command menu's "Change keys…" opens the section on one command
+(`?modal=pi.chrome.me/keys/<command>`, once the menu closed: one step over the page), with "Show all commands" (in
+place). Above the commands, kept at the top of the pane as they scroll: the search and the file tools' ⋯; under it what
+the person changed ("2 commands changed by you", "1 change skipped"), nothing while nothing is.
+It lists every declared command (`Commands`), with keys or without, under its plugin's title (`PluginTitles`; the groups
+by title, the person's entries naming a command no plugin declares last), by title: its keys in effect on this device
+as key caps (`bindingsOf`: the Pi's layer from `KeyRules`, the person's from their preference as the editor holds it, so
+a write shows at once) with each one's source (Default, From this Pi, Yours) and the other commands it is also on
 ("Also on: …": information; two commands on one key are fine where different views handle them), the keys the person
 removed with Restore, a skipped change's reason, to owners how the Pi's file stands (`PiKeysFile`: broken, its last good
-content in effect or none; entries skipped, each with why), and a row per entry naming a command no plugin
-declares; a table on a desktop, rows on a phone whose tap opens the command's sheet. Search by title and plugin, or
+content in effect or none; entries skipped, each with why), and a row per entry naming a command no plugin declares. On
+a desktop a command is a row of four columns as a setting's (its title over the first two, its keys in the last: each
+key a line of its caps, its source and ×, the first line ending with +, so the acts stand in columns at the end, × and +
+shown on the row a pointer is over or the focus is in; a key being added takes the row's whole width); on a phone rows
+whose tap opens the command's sheet. Search by title and plugin, or
 switched to "Press keys", by a key pressed or typed by name. + records a key: a press holding `mod`, `ctrl`, `alt` or
 `super`, or a function key, is a first step, any press within a second of it the second (`mod+k s`); plain keys type, so
 a key no press can record is written by name (`escape`: Escape cancels, Enter takes the key); the field prevents the
@@ -7787,10 +7808,11 @@ out of `add`, × on a default or one from this Pi puts it in `remove`, Restore t
 entry. Each write replaces the person's whole value (it is theirs alone): the editor's writes go one at a time, each
 applying its change to what the one before it wrote, so two quick changes both stay; two of their own tabs at once are
 the one race left. Keys are compared as the device presses them (`stepIndexKey`: off a Mac `ctrl+t` and `mod+t` are one
-press, on a Mac `super` and `mod`) for "Also on" and the search by key, and stored as written. For people who like files: Edit as JSON (the entries as text, checked
-whole on save: an object of `{ add, remove }`, every key one that reads), Export (a download, with `$schema`), Import (a
-file read and checked, the latest one picked, a read that fails said; then what changes per command, a key's args and
-flag included, before Replace), Copy as JSON.
+press, on a Mac `super` and `mod`) for "Also on" and the search by key, and stored as written. For people who like
+files, in the ⋯ at the search's end: Edit as JSON (the entries as text, checked whole on save: an object of `{ add,
+remove }`, every key one that reads), Import (a file read and checked, the latest one picked, a read that fails said;
+then what changes per command, a key's args and flag included, before Replace), Export (a download, with `$schema`),
+Copy as JSON.
 
 **The pane grid's commands** (`plugins/layout/pane-commands.tsx`). Every `PaneLayout` on a desktop handles them in the
 scope around it, so of nested grids the innermost around the focus acts (a grid nested in a pane registers in that
@@ -8156,7 +8178,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address or a place's Opens with (`appView`, every app global, `listed: false` for one no switcher offers; `AppProps` `{ root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, held, route }` (its `read`), a person's and a group's view given where `Locate` placed them (`located`) |
 | groups a workspace manages, used anywhere | given roles only inside that workspace's subtree; its Share holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`pi.things.person`, `pi.things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and in the person's own modal route, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |
-| `/me`, the person's own page, an address of its own | the person's own modal route (`?modal=pi.chrome.me[/<section>]`) over whatever page shows, its sections the profile, the preferences (every preference's row, by group) and the sign-ins; `/me` is no address (section 21, "Modal routes") |
+| `/me`, the person's own page, an address of its own | the person's own modal route (`?modal=pi.chrome.me[/<section>]`) over whatever page shows, its sections the profile, the preferences (every preference's row, by group), the sections plugins add (the keys editor's) and the sign-ins; `/me` is no address (section 21, "Modal routes") |
 | coding tools fixed things of the coding workspace, made in its own commit | coding tools seeded in Pi (`seed`, `override`, every tool on), a nearer one made by Override here; no Coding workspace kind; the subagents with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned |
 | the coding app's rail and settings screen as fixed components (its tree and Active only; fixed sections over `WhatIsHere`), a Coding workspace kind rooting the app | the rail's sections, rows' looks and menu items from the coding app's own registries (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), a things view in the rail over a headless model drawn by replaceable view tokens, a place's settings its Settings face in the main area (section 20); no Coding kind: the app is global and Pi opens with it |
 | relative imports into other plugins, "never through /v1/web" | everything through the base's entry points (`/v1`, `/v1/server`, `/v1/web`, `/v1/web/kit`, `/v1/worker`) and the built-ins' contract files (`/v1/<plugin>`, `/v1/<facet>/<plugin>`, bundled as tracked copies) |

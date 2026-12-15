@@ -83,7 +83,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the person's own modal route names a browser named neither in the reader's language",
-		file: `${C}/me-modal-route.tsx`,
+		file: `${C}/me-sign-ins.tsx`,
 		find: '\t\t\tlabel={row.label === "" ? t("aBrowser") : row.label}',
 		replace: "\t\t\tlabel={row.label}",
 		tests: [`${C}/test/me-modal-route.test.ts`],
@@ -1692,7 +1692,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1524: the person's own modal route's profile says an owner's role",
-		file: `${C}/me-modal-route.tsx`,
+		file: `${C}/me-profile.tsx`,
 		find: 'value={me.owner ? t("owner") : t("member")}',
 		replace: 'value={t("member")}',
 		tests: [`${C}/test/me-modal-route.stand-ins.test.tsx`],

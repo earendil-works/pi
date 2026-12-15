@@ -1,8 +1,8 @@
-// The person's language's row in their own modal route, listing languages offered by installed catalogs.
+// The person's language's control in their own modal route, listing languages offered by installed catalogs.
 
 import { checkValue, Translations } from "@earendil-works/p4/v1";
-import { ErrorLine, PickRow, RowList, useAction, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
-import { type PreferenceRowProps, usePreference } from "@earendil-works/p4/v1/web/preferences";
+import { useMessages, useRegistry } from "@earendil-works/p4/v1/web";
+import { PreferenceChoice, type PreferenceControlProps, usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useMemo } from "react";
 import { Language } from "./language-preference.ts";
 import { messages } from "./messages.ts";
@@ -11,14 +11,13 @@ import { messages } from "./messages.ts";
 const NO_LOCALES: readonly string[] = [];
 
 /**
- * The language's row: the browser's choice and each available language in its own words, saved at once, a refusal under
- * it.
+ * The language's control: the browser's choice and each available language in its own words, saved at once, a refusal
+ * under it.
  */
-export function LanguagePicker({ label, description }: PreferenceRowProps) {
+export function LanguagePicker(named: PreferenceControlProps) {
 	const [language, set] = usePreference(Language);
 	const { t } = useMessages(messages);
 	const locales = useRegistry(Translations)?.locales ?? NO_LOCALES;
-	const action = useAction();
 	// Each language in its own words: made once per set of languages, not at every render.
 	const offered = useMemo(() => offeredLanguages(locales), [locales]);
 	const options = [{ value: "", label: t("browserLanguage") }, ...offered];
@@ -34,22 +33,14 @@ export function LanguagePicker({ label, description }: PreferenceRowProps) {
 			options.push({ value: selected, label: t("unavailableLanguage", language) });
 	}
 	return (
-		<>
-			<RowList>
-				<PickRow
-					data={{ "data-preference-choice": Language.name }}
-					description={description}
-					label={label}
-					onPick={(next) => {
-						// The one shown picked again: nothing to write.
-						if (next !== selected) action.overlap((ctx) => set(next || null, ctx));
-					}}
-					options={options}
-					value={selected}
-				/>
-			</RowList>
-			<ErrorLine text={action.error} />
-		</>
+		<PreferenceChoice
+			data={{ "data-preference-choice": Language.name }}
+			// The browser's choice is no tag: its value is "".
+			onPick={(next, ctx) => set(next === "" ? null : next, ctx)}
+			options={options}
+			value={selected}
+			{...named}
+		/>
 	);
 }
 

@@ -1,0 +1,28 @@
+/*
+ * The person's own modal route's own sections (me-profile.tsx, me-preferences.tsx, me-sign-ins.tsx): a column of
+ * groups of rows, as wide as a medium content column at most, a little room above it (the pane leaves a section's top
+ * to it); a group's small heading close over its rows, the groups set apart by room above each heading, no line.
+ * Elanor's tokens only.
+ */
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+}
+
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.group + .group {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+/* More sign-ins: under the rows, its text where theirs starts. */
+.more.more {
+	align-self: start;
+}

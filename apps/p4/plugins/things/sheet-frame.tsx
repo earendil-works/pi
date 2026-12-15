@@ -12,7 +12,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import styles from "./sheet-frame.module.css";
 
 /** A sheet's frame: a modal on a wide viewport, a full-screen drawer on a phone. */
-export function FramedSheet({ title, onClose, children, size }: SheetFrameProps) {
+export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
 	// The sheet is a modal command scope on its popup: a press inside walks on to the page-level scope, never into the
@@ -53,11 +53,7 @@ export function FramedSheet({ title, onClose, children, size }: SheetFrameProps)
 			<Modal.Portal>
 				<Modal.Backdrop />
 				<Modal.Viewport>
-					<Modal.Popup
-						className={size === "wide" ? `${styles.modal} ${styles.wide}` : styles.modal}
-						data-sheet-frame="modal"
-						ref={scope.ref}
-					>
+					<Modal.Popup className={styles.modal} data-sheet-frame="modal" ref={scope.ref}>
 						{content(Modal.Title, Modal.Close)}
 					</Modal.Popup>
 				</Modal.Viewport>

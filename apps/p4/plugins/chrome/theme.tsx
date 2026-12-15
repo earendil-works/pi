@@ -1,8 +1,8 @@
-// The personal theme's row in the person's own modal route and its page-wide appearance follower.
+// The personal theme's control in the person's own modal route and its page-wide appearance follower.
 
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
-import { ErrorLine, PickRow, RowList, useAction, useHeld, useMessages } from "@earendil-works/p4/v1/web";
-import { type PreferenceRowProps, usePreference } from "@earendil-works/p4/v1/web/preferences";
+import { useHeld, useMessages } from "@earendil-works/p4/v1/web";
+import { PreferenceChoice, type PreferenceControlProps, usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useLayoutEffect, useState } from "react";
 import { messages } from "./messages.ts";
 import { Theme } from "./preferences.ts";
@@ -39,24 +39,17 @@ const CURRENT = ["current"] as const;
 /** The theme's choices, in the order they are offered. */
 export const THEMES = ["system", "light", "dark"] as const;
 
-/** The theme's row, for all of this person's pages: System, Light or Dark, saved at once, a refusal under it. */
-export function ThemePicker({ label, description }: PreferenceRowProps) {
+/** The theme's control, for all of this person's pages: System, Light or Dark, saved at once, a refusal under it. */
+export function ThemePicker(named: PreferenceControlProps) {
 	const [theme, set] = usePreference(Theme);
 	const { t } = useMessages(messages);
-	const action = useAction();
 	return (
-		<>
-			<RowList>
-				<PickRow
-					data={{ "data-preference-choice": Theme.name }}
-					description={description}
-					label={label}
-					onPick={(next) => action.overlap((ctx) => set(next, ctx))}
-					options={THEMES.map((value) => ({ value, label: t(value) }))}
-					value={theme}
-				/>
-			</RowList>
-			<ErrorLine text={action.error} />
-		</>
+		<PreferenceChoice
+			data={{ "data-preference-choice": Theme.name }}
+			onPick={set}
+			options={THEMES.map((value) => ({ value, label: t(value) }))}
+			value={theme}
+			{...named}
+		/>
 	);
 }

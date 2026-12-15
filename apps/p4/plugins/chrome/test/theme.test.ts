@@ -1,6 +1,6 @@
-// The real theme row (the person's own modal route's Preferences section, over home: a pick, a menu on a desktop, a
-// sheet of choices on a phone): device appearance, saved overrides and updates across a person's sign-ins; the row's
-// run at a phone's width with the computed colour scheme and a real reload (the desktop's, on page stand-ins:
+// The real theme control (the person's own modal route's Preferences section, over home: Elanor's dropdown at its
+// row's end): device appearance, saved overrides and updates across a person's sign-ins; the control's run at a
+// phone's width with the computed colour scheme and a real reload (the desktop's, on page stand-ins:
 // `theme.stand-ins.test.tsx`).
 
 import assert from "node:assert/strict";
@@ -12,20 +12,20 @@ import { Theme } from "../preferences.ts";
 import { REMEMBERED_THEME } from "../remembered-theme.ts";
 import { chromePage, meOver } from "./chrome-page.ts";
 
-/** The person's own modal route at its Preferences section, the theme's row there, over home. */
+/** The person's own modal route at its Preferences section, the theme's control there, over home. */
 const THEME = meOver("/", "preferences");
 
 const trigger = `[data-preference-choice="${Theme.name}"]`;
 const html = "document.documentElement";
 
-/** The value the theme's row shows. */
-const shown = `document.querySelector(${JSON.stringify(trigger)})?.querySelector('[class*="value"]')?.textContent`;
+/** The value the theme's control shows. */
+const shown = `document.querySelector(${JSON.stringify(trigger)})?.textContent`;
 
-/** Picks `value` from the theme's row: its menu (a desktop) or its sheet of choices (a phone), closed again. */
+/** Picks `value` from the theme's control's list, closed again. */
 async function pick(page: OpenedPage, value: "system" | "light" | "dark") {
 	await page.browser.click(trigger);
-	await page.browser.click(`[data-pick-option="${value}"]`);
-	await page.browser.wait(`document.querySelector("[data-pick-option]") === null`);
+	await page.browser.click(`[data-preference-options][data-open] [data-preference-option="${value}"]`);
+	await page.browser.wait(`document.querySelector("[data-preference-options][data-open]") === null`);
 }
 
 async function signIn(browser: Browser, page: OpenedPage, person: PersonId, name: string) {

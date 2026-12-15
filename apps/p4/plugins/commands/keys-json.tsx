@@ -1,12 +1,24 @@
-// The keys editor's file tools (target §21, "Commands and keys"), for people who like files: the person's entries as
-// JSON, in `keybindings.json`'s shape. Edit as JSON (a sheet with the entries as text, checked on save: a JSON object of
-// `{ add, remove }` per command, every key one that reads; the whole value replaced), Export (a download of the entries,
-// a link), Import (a file read and checked, then a sheet saying what changes per command before Replace), Copy as JSON
-// (to the clipboard, to start or extend the Pi's file). Each write replaces the person's whole value: it is theirs alone.
+// The keys editor's file tools (target §21, "Commands and keys"), for people who like files, in a menu at the end of
+// the editor's search (⋯): the person's entries as JSON, in `keybindings.json`'s shape. Edit as JSON (a sheet with the
+// entries as text, checked on save: a JSON object of `{ add, remove }` per command, every key one that reads; the whole
+// value replaced), Import (a file read and checked, then a sheet saying what changes per command before Replace),
+// Export (a download of the entries, a link), Copy as JSON (to the clipboard, to start or extend the Pi's file). Each
+// write replaces the person's whole value: it is theirs alone. A file that can't be read, or a copy that fails, says so
+// under the search.
 
-import { Button, ButtonLink, Text, TextArea } from "@earendil-works/elanor-react";
+import { Button, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
 import { parseKey } from "@earendil-works/p4/v1";
-import { ErrorLine, RowList, SheetFrame, useAction, useMessages, useSheet, ValueRow } from "@earendil-works/p4/v1/web";
+import {
+	ErrorLine,
+	Menu,
+	MoreHorizIcon,
+	RowList,
+	SheetFrame,
+	useAction,
+	useMessages,
+	useSheet,
+	ValueRow,
+} from "@earendil-works/p4/v1/web";
 import { keyLabel } from "@earendil-works/p4/v1/web/kit";
 import { type ChangeEvent, useMemo, useRef, useState } from "react";
 import type { KeysWrite } from "./command-keys.tsx";
@@ -17,7 +29,7 @@ import { messages } from "./messages.ts";
 /** The schema a file names (`keybindings.json`'s and an export's). */
 const SCHEMA = "https://pi.dev/schemas/p4-keys.json";
 
-/** The tools' row, and their sheets while open. */
+/** The tools' menu, the failure of a read or a copy, and their sheets while open. */
 export function KeysJson({
 	entries,
 	apple,
@@ -65,45 +77,51 @@ export function KeysJson({
 	};
 	return (
 		<>
-			<div className={styles.tools} data-keys-tools="">
-				<Button className={styles.touch} data-keys-json="" hierarchy="tertiary" onClick={() => sheet.open(EDIT)}>
-					{t("editorEditJson")}
-				</Button>
-				<ButtonLink
-					className={styles.touch}
-					data-keys-export=""
-					download="pi-keys.json"
-					hierarchy="tertiary"
-					href={href}
+			<Menu.Root>
+				<Menu.Trigger
+					render={
+						<IconButton
+							aria-label={t("editorTools")}
+							className={styles.touch}
+							data-keys-tools=""
+							density="default"
+							hierarchy="tertiary"
+						/>
+					}
 				>
-					{t("editorExport")}
-				</ButtonLink>
-				<Button
-					className={styles.touch}
-					data-keys-import=""
-					hierarchy="tertiary"
-					onClick={() => file.current?.click()}
-				>
-					{t("editorImport")}
-				</Button>
-				<Button
-					className={styles.touch}
-					data-keys-copy=""
-					hierarchy="tertiary"
-					onClick={() => copying.run(() => navigator.clipboard.writeText(json))}
-				>
-					{t("editorCopy")}
-				</Button>
-				<input
-					accept="application/json,.json"
-					aria-label={t("editorImport")}
-					className={styles.file}
-					data-keys-file=""
-					onChange={(event) => void onFile(event)}
-					ref={file}
-					type="file"
-				/>
-			</div>
+					<MoreHorizIcon />
+				</Menu.Trigger>
+				<Menu.Portal>
+					<Menu.Positioner align="end">
+						<Menu.Popup data-keys-tools-popup="">
+							<Menu.Item data-keys-json="" onClick={() => sheet.open(EDIT)}>
+								{t("editorEditJson")}
+							</Menu.Item>
+							<Menu.Item data-keys-import="" onClick={() => file.current?.click()}>
+								{t("editorImport")}
+							</Menu.Item>
+							<Menu.LinkItem data-keys-export="" download="pi-keys.json" href={href}>
+								{t("editorExport")}
+							</Menu.LinkItem>
+							<Menu.Item
+								data-keys-copy=""
+								onClick={() => copying.run(() => navigator.clipboard.writeText(json))}
+							>
+								{t("editorCopy")}
+							</Menu.Item>
+						</Menu.Popup>
+					</Menu.Positioner>
+				</Menu.Portal>
+			</Menu.Root>
+			<input
+				accept="application/json,.json"
+				aria-label={t("editorImport")}
+				className={styles.file}
+				data-keys-file=""
+				onChange={(event) => void onFile(event)}
+				ref={file}
+				type="file"
+			/>
 			<ErrorLine text={unreadable ?? copying.error} />
 			{sheet.isOpen(EDIT) ? <EditJson json={json} onClose={() => sheet.close()} write={write} /> : null}
 			{sheet.isOpen(IMPORT) && imported !== undefined ? (

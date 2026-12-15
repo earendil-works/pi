@@ -2,25 +2,30 @@
 // `pi.commands.log-keys`, the key log), handled by the menu's page hold at the page level; the key changes in effect
 // merged into the base's `KeyRules` (`key-rules.ts`); the command menu as the base's `CommandMenu` (where a handler's
 // `{ page }` answer goes) and the key log as its `KeyLog`; the menu's parts and its button for other plugins
-// (`CommandGroup`, `CommandItem`, `CommandMenuButton`, which the chrome places); the keys editor, a row in the person's
-// settings (their Preferences, under Keyboard) and its sheet over any page (`keys-preference.tsx`,
-// `keys-editor-hold.tsx`); and its texts.
+// (`CommandGroup`, `CommandItem`, `CommandMenuButton`, which the chrome places); the keys editor, a section of its own
+// in the person's settings, Keyboard shortcuts (`keys-section.tsx`); and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { Components, command, componentOf, pageHold, pluginTitle, SearchIcon } from "@earendil-works/p4/v1/web";
+import {
+	Components,
+	command,
+	componentOf,
+	KeyboardIcon,
+	pageHold,
+	pluginTitle,
+	SearchIcon,
+} from "@earendil-works/p4/v1/web";
 import { CommandMenu } from "@earendil-works/p4/v1/web/kit";
-import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
+import { preferenceSection } from "@earendil-works/p4/v1/web/preferences";
 import { CommandGroup, CommandItem, CommandMenuButton, LogKeys, OpenMenu } from "./contract.web.ts";
 import { contributeKeyLog } from "./key-log.ts";
 import { contributeKeyRules } from "./key-rules.ts";
-import { KeysEditorHold } from "./keys-editor-hold.tsx";
-import { KeysPreference } from "./keys-preference.tsx";
+import { KEYS_SECTION, KeysSection } from "./keys-section.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import { menuChannel } from "./menu-channel.ts";
 import { MenuHold } from "./menu-hold.tsx";
 import { CommandGroupPart, CommandItemPart } from "./menu-parts.tsx";
 import { messages } from "./messages.ts";
-import { Keys } from "./own.ts";
 import { commandsPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
@@ -45,12 +50,11 @@ export default defineFacet((host, self) => {
 			return <MenuButton channel={channel} onPress={props.onPress} />;
 		}),
 	]);
-	pageHold(self, KeysEditorHold);
-	preferenceView(self, {
-		preference: Keys,
+	preferenceSection(self, {
+		name: KEYS_SECTION,
 		title: messages.message("editorTitle"),
-		group: messages.message("keysGroup"),
-		component: KeysPreference,
+		icon: KeyboardIcon,
+		component: KeysSection,
 	});
 	self.contribute(Translations, messages.translations);
 });
