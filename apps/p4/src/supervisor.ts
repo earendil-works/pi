@@ -4,8 +4,9 @@
 // holds `supervisor.sock`, so `pi-roam stop` finds it also while no server runs between two starts.
 //
 // A start *served* once it told the supervisor it listens (its store open, its plugins loaded, its port bound). Exit 0 is
-// a stop; `RESTART_EXIT` asks to start again at once. Anything else after serving is a crash, and the next start waits
-// 1 s, doubled for each crash in a row. A start that dies before it serves:
+// a stop; `RESTART_EXIT` after serving asks to start again at once. Anything else after serving is a crash, and the
+// next start waits 1 s, doubled for each crash in a row. A start that dies before it serves (`RESTART_EXIT` too: only a
+// serving server asks for a restart):
 // - when no start of this supervisor served yet, failed the start (a busy port, another server on the directory): the
 //   supervisor ends with its exit code instead of trying again for ever;
 // - after one served (a restart, a crash), starts the same command again after 1, 2, 4, 8 and 16 s (`TRIES`: a lock or
@@ -188,8 +189,9 @@ class Starts {
 			this.#served = true;
 			this.#failed = [];
 		}
-		// Asked for (`ServerRuntime.restart`): started again at once, as no crash.
-		if (ended.code === RESTART_EXIT) {
+		// Asked for (`ServerRuntime.restart`): started again at once, as no crash. Only a server that serves asks; the
+		// same exit before it served is a start that died, bounded as any other.
+		if (ended.code === RESTART_EXIT && ended.listened) {
 			this.#delay = this.#firstDelayMs;
 			return { kind: "restart", why: "the server restarts" };
 		}
@@ -205,6 +207,7 @@ class Starts {
 		const tries = this.#failed.length;
 		if (tries > TRIES)
 			return { kind: "end", why: `the server died before it served ${tries} times in a row; giving up` };
+		// Its own doubling, apart from a crash's `#delay`: the waits after crashes in a row don't carry into the tries.
 		const wait = this.#firstDelayMs * 2 ** (tries - 1);
 		return {
 			kind: "again",

@@ -515,10 +515,20 @@ export async function openPrivateStore(path: string, context: Context, options?:
 export const RESTART_EXIT = 75;
 
 /**
- * A start of the server that died before it served (`supervisor.ts`): when it began, and how it ended ("exit 1",
- * "signal SIGKILL").
+ * A start of the server that died before it served (`supervisor.ts`): when it ended, and how ("exit 1", "signal
+ * SIGKILL").
  */
 export type FailedStart = { readonly at: EpochMs; readonly exit: string };
+
+/**
+ * Whether `value` is a list of failed starts: checked where one crosses a process (the supervisor's `FAILED_STARTS`,
+ * the server's status answer).
+ */
+export function isFailedStarts(value: unknown): value is readonly FailedStart[] {
+	const valid = (start: { readonly at?: unknown; readonly exit?: unknown } | null) =>
+		typeof start === "object" && start !== null && typeof start.at === "number" && typeof start.exit === "string";
+	return Array.isArray(value) && value.every(valid);
+}
 
 /**
  * The variable a supervisor hands a start the starts that died before serving since the last one that served (JSON,

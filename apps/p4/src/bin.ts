@@ -35,6 +35,7 @@ import {
 	FAILED_STARTS,
 	type FailedStart,
 	type FileKind,
+	isFailedStarts,
 	isPiName,
 	keepPickedPort,
 	openPiDirs,
@@ -70,7 +71,7 @@ import { RequiredFailed, RequiredRefused } from "./required-plugins.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { changeCommand, installCommand, rowsCommand, type SourcePi } from "./source-command.ts";
 import { watchStalls } from "./stall-watch.ts";
-import { startCheck } from "./start-check.ts";
+import { commandStartCheck } from "./start-check.ts";
 import { lastStartFailure, START_FILE, type StartFailure, startFailureLines } from "./start-result.ts";
 
 const USAGE = `Usage: pi-roam [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--json]
@@ -332,10 +333,10 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
  * unreadable, or its plugins section with a problem). The server keeps running.
  */
 async function startable(dirs: PiDirs): Promise<void> {
-	const check = await startCheck(CHECKOUT, context);
+	const check = await commandStartCheck(CHECKOUT, context);
 	if (check.kind === "unbuilt") {
 		throw new Error(
-			["pi-roam: not restarted: it would not start; the server keeps running", ...check.problems].join("\n  "),
+			["pi-roam: not restarted: the server would not start on the checkout as it is", ...check.problems].join("\n  "),
 		);
 	}
 	const refused = await configRefusal(dirs);
@@ -373,15 +374,13 @@ async function configRefusal(dirs: PiDirs): Promise<StartFailure | undefined> {
  * The starts that died before serving which the supervisor handed this one (`FAILED_STARTS`), removed from the
  * environment; none without it.
  */
-function failedStarts(): FailedStart[] {
+function failedStarts(): readonly FailedStart[] {
 	const text = process.env[FAILED_STARTS];
 	delete process.env[FAILED_STARTS];
 	if (text === undefined) return [];
 	// A trust boundary: the environment (set by this Pi's supervisor).
 	const starts = JSON.parse(text) as unknown;
-	const valid = (start: { readonly at?: unknown; readonly exit?: unknown }) =>
-		typeof start.at === "number" && typeof start.exit === "string";
-	if (Array.isArray(starts) && starts.every(valid)) return starts as FailedStart[];
+	if (isFailedStarts(starts)) return starts;
 	throw new Error(`pi-roam: ${FAILED_STARTS} names no failed starts`);
 }
 

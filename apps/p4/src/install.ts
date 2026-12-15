@@ -12,11 +12,6 @@ import type { Checkout } from "./start-check.ts";
 export type Files = {
 	/** p4's root: `apps/p4` of a checkout, or the installed package. */
 	readonly root: string;
-	/**
-	 * Whether this is a release (the built package): its plugins and base code change only by an upgrade, which
-	 * restarts, so its plugins root is marked installed and no base is recorded. A checkout is not.
-	 */
-	readonly installed: boolean;
 	/** The built-in plugins root: plugins are source in both layouts (the server builds them when it starts). */
 	readonly plugins: string;
 	/** How a session's worker starts: the source entry, or the built one; with the V8 flags for its memory. */
@@ -31,8 +26,10 @@ export type Files = {
 	/** Node's arguments that run the background server's supervisor (`supervisor.ts`). */
 	readonly supervisor: readonly string[];
 	/**
-	 * What a restart starts, which it checks first (`start-check.ts`): a checkout's root (the repository's, with its
-	 * `package-lock.json` and `node_modules`), the command's entry and the worker's; none in a release.
+	 * A source checkout: what a restart starts, which it checks first (`start-check.ts`): its root (the repository's,
+	 * with its `package-lock.json` and `node_modules`), the command's, the workers' and the supervisor's entries.
+	 * `undefined` in a release (the built package): its plugins and base code change only by an upgrade, which
+	 * restarts, so its plugins root is marked installed and no base is recorded.
 	 */
 	readonly checkout: Checkout | undefined;
 };
@@ -44,22 +41,21 @@ export function filesOf(file: string): Files {
 	if (file.endsWith(".ts")) {
 		const worker = { entry: join(root, "src", "worker.ts"), execArgv: [...SOURCE_FLAGS, ...WORKER_V8_FLAGS] };
 		const command = { entry: join(root, "src", "bin.ts"), execArgv: SOURCE_FLAGS };
+		const supervisor = { entry: join(root, "src", "supervisor.ts"), execArgv: SOURCE_FLAGS };
 		return {
 			root,
-			installed: false,
 			plugins: join(root, "plugins"),
 			worker,
 			web: join(root, "src", "web", "page.tsx"),
 			command: [...command.execArgv, command.entry],
-			supervisor: [...SOURCE_FLAGS, join(root, "src", "supervisor.ts")],
+			supervisor: [...supervisor.execArgv, supervisor.entry],
 			// A checkout's p4 is its repository's `apps/p4`.
-			checkout: { root: dirname(dirname(root)), server: command, worker },
+			checkout: { root: dirname(dirname(root)), server: command, worker, supervisor },
 		};
 	}
 	const dist = join(root, "dist");
 	return {
 		root,
-		installed: true,
 		plugins: join(root, "plugins"),
 		worker: { entry: join(dist, "worker.js"), execArgv: [BUILT_FLAG, ...WORKER_V8_FLAGS] },
 		web: join(dist, "src", "web", "page.js"),
@@ -113,14 +109,14 @@ export const PLUGIN_HOSTS: HostResolution = hostsOf(FILES);
 
 /** Where the hosts of the install `files` load the host packages (see `PLUGIN_HOSTS`). */
 export function hostsOf(files: Files): HostResolution {
-	return { dir: realpathSync(files.root), conditions: files.installed ? [] : ["source"] };
+	return { dir: realpathSync(files.root), conditions: files.checkout === undefined ? [] : ["source"] };
 }
 
 /** p4's root as its real path, resolved once at the start: the plugin builds' and the shipped docs' folder. */
 export const REAL_ROOT = realpathSync(ROOT);
 
-/** Whether this install is a release (`Files.installed`). */
-export const INSTALLED = FILES.installed;
+/** Whether this install is a release (`Files.checkout`: none). */
+export const INSTALLED = FILES.checkout === undefined;
 
 /** How a session's worker starts. */
 export const WORKER = FILES.worker;

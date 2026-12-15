@@ -29,7 +29,7 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
-import type { FailedStart } from "./files.ts";
+import { type FailedStart, isFailedStarts } from "./files.ts";
 import { dropKey, isNonce, isProof, listenPipe, newKey, newNonce, pipeOf, proofOf, readKey } from "./local-pipe.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
@@ -687,6 +687,7 @@ function isServerAnswer(value: unknown): value is AnsweredServer {
 				(answer.port as number) <= 65535 &&
 				typeof answer.version === "string" &&
 				typeof answer.startedAt === "number" &&
+				(answer.failedStarts === undefined || isFailedStarts(answer.failedStarts)) &&
 				(answer.failing === undefined ||
 					(Array.isArray(answer.failing) && answer.failing.every((name: unknown) => typeof name === "string")))
 			);

@@ -23,17 +23,22 @@ describe("p4's files", () => {
 	it("are found from a checkout's `src/`, the command's bundle and the API compiled into `dist/src/`; only a release is installed", () => {
 		const source = filesOf(join(root, "src", "install.ts"));
 		assert.deepEqual(
-			[source.root, source.installed, source.plugins, source.worker.entry, source.web],
+			[source.root, source.checkout === undefined, source.plugins, source.worker.entry, source.web],
 			[root, false, join(root, "plugins"), join(root, "src", "worker.ts"), join(root, "src", "web", "page.tsx")],
 		);
 		assert.equal(source.command.at(-1), join(root, "src", "bin.ts"));
+		// What a restart checks first: the command's, the workers' and the supervisor's entries.
+		assert.deepEqual(
+			[source.checkout?.server.entry, source.checkout?.worker.entry, source.checkout?.supervisor.entry],
+			[join(root, "src", "bin.ts"), join(root, "src", "worker.ts"), join(root, "src", "supervisor.ts")],
+		);
 		// `/v1/testing`'s `testServer` imports the module compiled into `dist/src/`: its workers are the bundle's too.
 		for (const file of [join(dist, "main.js"), join(dist, "src", "install.js")]) {
 			const built = filesOf(file);
 			assert.deepEqual(
 				[
 					built.root,
-					built.installed,
+					built.checkout === undefined,
 					built.plugins,
 					built.worker.entry,
 					built.web,
