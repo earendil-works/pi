@@ -501,10 +501,14 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		return observing;
 	}, [afterLayout, take]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
+	// Unmounted, nothing of the list waits: a queued placing frame would keep `place`, and through `latest` the props and
+	// what they close over (after an apply, the code of the generation the list was rendered by), while the browser holds
+	// its frames back.
 	useEffect(
 		() => () => {
 			state.current.glide?.stop();
 			clearTimeout(state.current.stay);
+			cancelAnimationFrame(state.current.frame);
 		},
 		[],
 	);
