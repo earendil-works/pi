@@ -141,5 +141,9 @@ export const catalog = {
 					? "Etwas darin wird von der Richtlinie deiner Organisation gehalten: verschiebe es zuerst hinaus."
 					: "Etwas darin wird von der Geräterichtlinie gehalten: verschiebe es zuerst hinaus.",
 		renameFailed: (why: string) => `Das hat nicht funktioniert: ${why}`,
+		textTooLong: "Der Text wäre länger als erlaubt.",
+		textAgent: "Agent",
+		textNotFound: "Der zu ersetzende Text steht nicht im Text.",
+		textNotUnique: "Der zu ersetzende Text steht mehrmals im Text.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -53,6 +53,13 @@ import {
 	type SelectionDefinition,
 	type SelectionKinds,
 } from "../../../things/selection-spec.ts";
+import {
+	defineThingText,
+	type TextMembers,
+	type ThingText,
+	type ThingTextOptions,
+	textMembers,
+} from "../../../things/thing-text.ts";
 import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../../things/thing-value.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../things/workspace.ts";
 import { type KindName, type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
@@ -111,6 +118,20 @@ export type Plugin<P extends string> = {
 		short: string,
 		options: ThingValueOptions<T>,
 	): ThingValue<K, T>;
+	/**
+	 * A shared text's members, named after `short` (target §4, "A text per thing"): spread its `state`, `methods` and
+	 * `events` into a kind's declaration, and its `reads` and `writes` into the ticks' `gives`.
+	 */
+	text<const S extends string>(short: S): TextMembers<S>;
+	/**
+	 * The server side of `text`, a shared text of each of `Kind`'s things, one of the plugin's own kinds: its owner per
+	 * thing, its store, its source; `thingServer(host, Kind, { texts })` serves it.
+	 */
+	textServer<K extends ThingKind, S extends string>(
+		Kind: K,
+		text: TextMembers<S>,
+		options: ThingTextOptions,
+	): ThingText<K, S>;
 	/** A workspace kind (target §8). */
 	workspace<const I extends Schema>(short: string, declaration: WorkspaceDeclaration<I>): WorkspaceKind<Static<I>>;
 	/** An interface (target §7). */
@@ -235,6 +256,13 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 			if (pluginOfName(Kind.name) !== (name as string))
 				throw new Error(`plugin "${name}": thing value "${short}" is of kind ${Kind.name}, another plugin's`);
 			return defineThingValue(id(short), Kind, options, { local, document: defineDocument });
+		},
+		text: (short) => textMembers(id(short), short),
+		textServer: (Kind, text, options) => {
+			// Declaration policy: another plugin's kind is another bundle's object, which this plugin never serves.
+			if (pluginOfName(Kind.name) !== (name as string))
+				throw new Error(`plugin "${name}": text "${text.short}" is of kind ${Kind.name}, another plugin's`);
+			return defineThingText(Kind, text, options, { local, document: defineDocument });
 		},
 		workspace: (short, declaration) => defineWorkspace(id(short), declaration),
 		interface: (short, declaration) => thingsInterface(id(short), declaration, remote),

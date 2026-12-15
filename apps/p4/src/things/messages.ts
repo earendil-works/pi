@@ -149,6 +149,12 @@ export const messages = thingsPlugin.messages({
 					: "Something in it is kept by device policy: move it out first.",
 		// A rename refused (the title renamed in place, `thing-title.tsx`).
 		renameFailed: (why: string) => `That didn't work: ${why}`,
+		// A shared text's refusals (`thing-text.ts`).
+		textTooLong: "The text would be longer than it may be.",
+		// An agent's caret in a shared text (`TextEditor`): agents have no name of their own there.
+		textAgent: "Agent",
+		textNotFound: "A replacement's text is not in the text.",
+		textNotUnique: "A replacement's text is in the text more than once.",
 	},
 });
 

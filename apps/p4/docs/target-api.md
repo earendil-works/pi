@@ -330,6 +330,7 @@ pollsPlugin.id("poll");                                              // "acme.po
 |---|---|
 | `thing`, `workspace`, `interface` | a kind, a workspace kind, an interface (sections 3, 8, 7) |
 | `thingValue(Kind, short, { version, schema, empty, migrate? })` | a value per thing of one of the plugin's own kinds, stored, versioned and retired with its thing by the base (section 4, "A value per thing") |
+| `text(short)`, `textServer(Kind, text, { version, source?, maxLength? })` | a shared text per thing: the members a kind spreads into its contract, and its server side (section 4, "A text per thing") |
 | `local`, `remote`, `registry`, `table`, `document`, `job`, `columns`, `hostKind` | Chord's contracts, registries, tables, documents, jobs, column sets (other plugins' conditions and joins read them), host kinds; `remote(short, declaration, { linger: false })` for a contract whose holding counts: a page's reference to it never lingers (section 18, `useHeld`) |
 | `messages(catalog)`, `messages(catalog, short)` | the plugin's catalog, its namespace the plugin name; a second catalog of its own, `<plugin>.<short>` (the things layer keeps its page components' texts apart from those its base files read) |
 | `mark`, `selection` | a mark, a Selection (section 14) |
@@ -645,6 +646,7 @@ thingServer(host, NotesKind, {
 | `exported`, `imported` | section 17 | both or neither; to be decided |
 | `accepts` | Chord's `accepts` over the kind's contract, keyed by older version | how holders of an older version are served (below) |
 | `values` | the kind's thing values (`<plugin>Plugin.thingValue`) | serves each value's owner; a thing's values are retired with it, after `deleted` (below, "A value per thing") |
+| `texts` | the kind's shared texts (`<plugin>Plugin.textServer`) | serves each text's owner and store; a thing's text is retired with it, after `deleted` and its values (below, "A text per thing") |
 
 - **Older holders through `accepts`.** A kind's older versions stay served for holders built against them: for each
   older version, `accepts` maps what changed since (state, results and changed events current to old, method arguments
@@ -815,6 +817,84 @@ thingServer(host, CounterKind, {
   value's short name is one of the plugin's names: unique among its values, locals and documents.
 - **A store instead** for anything that reads across things (a list, an order, a sum, a search), several rows per
   thing, or a write that commits with another table: a value is read by its thing's key only.
+
+### A text per thing
+
+A text several people and agents edit at once (a document's Markdown, a pad, later a file), each seeing the others'
+text and cursors live, nothing refused and nothing lost: the base keeps it, the page binds it to CodeMirror. The whole
+use, from the recipe `rc-pad`:
+
+```ts
+// rc-pad/contract.ts: the members, spread into the kind
+export const PadText = padPlugin.text("text"); // text, textOpen, textEdit, textSelect, textCursors
+export const PadKind = padPlugin.thing("pad", {
+  version: 1,
+  make: { atLeast: editor },
+  state: { ...PadText.state },
+  methods: { ...PadText.methods },
+  events: { ...PadText.events },
+  ticks: {
+    read: { label: messages.message("tickRead"), gives: [...PadText.reads], atLeast: viewer },
+    write: { label: messages.message("tickWrite"), gives: ["read", ...PadText.writes], atLeast: participant },
+  },
+});
+
+// rc-pad/server.ts: the text kept by the base, one per pad
+const Text = padPlugin.textServer(PadKind, PadText, { version: 1 });
+thingServer(host, PadKind, {
+  texts: [Text],
+  implement: ({ thing, caller, self }) => Text.at(self, thing, caller).members,
+});
+
+// rc-pad/web.tsx: one hook, one component
+const text = useCollabText(PadText, held.can.read, held.can.write);
+return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" session={text.session} /> : null;
+```
+
+- **The model** (no transforms): every character has a stable id (`articulated`'s `IdList`; a run typed in one go is
+  one entry of consecutive ids, `{ bunchId, counter }`). An insert says "after id X, these characters, ids from (bunch,
+  counter) on"; a delete names an id range. The text's owner applies a client's batch in arrival order and drops a
+  mutation it can't anchor: an unknown anchor, ids it knows already (a resend), an in-word insert whose left neighbour
+  was deleted (no half words), a delete whose range others typed more than 10 characters into (their text isn't
+  deleted along), one that would split a surrogate pair. The client keeps the owner's state and its own pending batches
+  and shows them replayed over it: its own edits at once, the others' as rows arrive; a batch is dropped once answered
+  and its row is in. Replay is idempotent, so a batch sent again after a lost answer changes nothing twice.
+- **The members** (named after `short`): `text`, the log window clients follow, each batch one small row on the wire,
+  never the text; `textOpen`, a snapshot (the text, its ids, the counter) and the caller's client number, read once at
+  a join, and again by a client behind the window (it keeps its number on the same lineage); `textEdit`, a batch;
+  `textSelect`, the caller's selection, shown to the others through the event `textCursors` (`{ client, name,
+  selection }`, a person's name; an agent's empty, the page names it). `reads` gives a reader the log, a snapshot and a
+  cursor of their own; `writes` adds the edits. A client's number belongs to the caller it was given to: an edit or
+  select under another's is answered `resync`, and ids made outside the client's own bunches refuse the batch.
+- **Server writers:** `Text.at(self, thing, caller)` (factory only, as `Value.at`) gives `members` and the server's own
+  edits: `read(ctx)` (the text now), `replace(edits, ctx)` (exact replacements on the text now, each `old` once, as the
+  server's own delete and insert: an agent's edit merges with people typing; `textNotFound`, `textNotUnique`, nothing
+  written) and `setText(text, ctx)` (the difference to the text now, as mutations). `maxLength` refuses a batch that
+  would leave the text longer (`textTooLong`): the client takes that batch back.
+- **The source** (`source`, `/v1/server`'s `TextSource`) owns loading, persisting and outside changes. Each step of the
+  owner (an open, a batch, a server edit) runs in the source's transaction on the state as committed, and answers the
+  row the source appends: published and persisted in one commit. `documentSource(store, { seed? })` (`store` the thing's place in the store, given to `source`), the
+  default, keeps the text in the base's store for the declaration (`<name>-store`: per thing a log and a snapshot,
+  `version` theirs); its first open starts from `seed` (a document's newest version). The log folds into the snapshot
+  once its rows weigh as much as the text (at least 64 KiB): the store writes at most about twice what was edited, and
+  a join replays at most about as much as the text; the log keeps its newest 16 KiB of rows for clients a moment
+  behind. A source with `follow(edits)` brings in outside changes (a file's watcher): `edits.setText(next, ctx)`
+  applies the difference as the server's mutations, merged with whoever types.
+- **Tombstones stay.** A deleted id stays known, so a pending insert after it (another's, sent before they saw the
+  delete) still lands, and a reconnecting client's edits still anchor. They grow with the edits made, a run per edit,
+  not with the characters: 5,000 edits of a test leave about 7,500 runs, 77 KB saved (`test/things/text-client.test.ts`,
+  "tombstones"); the snapshot a joiner reads carries them.
+- **The page:** `useCollabText(text, read, write)` (`/v1/web`) opens a session (`none` without `read`, `loading`,
+  `open`, `failed`) while the component is mounted; `TextEditor` (`/v1/web`) is CodeMirror 6 over it: the person's
+  edits go out a batch per animation frame (typing "hello" fast is one insert), at most one batch out, the next when
+  it is answered; a batch whose call failed goes again when the reference is live again; the session's changes patch
+  the editor as change sets (O(edit + pending), never the whole text); others' carets and selections show in their
+  colours with their names; a reader's editor is read-only. A cursor not heard from for a minute goes; an open
+  session sends its own again every 20 s, and its close takes it away.
+- **Numbers** (`test/text-editor.test.ts`, two browsers on one server): a remote keystroke shows on the other page
+  about 15 ms after it was typed, on a short text and on 1 MB of Markdown; a typing burst is one row of tens of bytes
+  whatever the text's length (`test/things/thing-text.test.ts`, "cost"); on a 1 MB text a keystroke costs the client
+  about 0.07 ms and a row replaying 20 pending edits about 0.2 ms (`test/things/text-client.test.ts`, "cost").
 
 ### Device policy: a kind an admin may restrict
 

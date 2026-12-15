@@ -123,6 +123,10 @@
 	},
 	"dependencies": {
 		"@base-ui/react": "1.9.0",
+		"@codemirror/commands": "6.11.2",
+		"@codemirror/lang-markdown": "6.5.3",
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.44.3",
 		"@earendil-works/chord": "1.10.0",
 		"@earendil-works/design-tokens": "0.2.1",
 		"@earendil-works/elanor-code-themes": "0.1.1",
@@ -139,6 +143,7 @@
 		"@earendil-works/pi-schema": "1.10.0",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
+		"articulated": "1.4.0",
 		"esbuild": "0.28.2",
 		"katex": "0.19.1",
 		"marked": "18.3.0",

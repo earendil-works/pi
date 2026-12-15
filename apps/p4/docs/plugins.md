@@ -317,6 +317,12 @@ thingServer(host, CounterKind, {
 });
 ```
 
+**A text several people and agents edit at once needs no store either.** `<plugin>Plugin.text(short)` gives the members
+a kind spreads into its contract, `<plugin>Plugin.textServer` its server side, served through `thingServer`'s `texts`
+(the base keeps it, per thing, and retires it with the thing); the page binds it with `useCollabText` and draws it with
+`TextEditor` (target-api §4, "A text per thing"; the recipe `rc-pad`). Never a whole-text setter for such a text: two
+writers would undo each other (§2, "A method changes what it names").
+
 **The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`DocumentsStore`, `serveStore`
 in `markdown-documents/store.ts`): it owns the tables, keys rows by thing id, reads through named queries, writes one transaction each,
 and checks no caller. An id, a key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`,

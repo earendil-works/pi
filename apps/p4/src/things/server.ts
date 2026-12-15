@@ -36,6 +36,7 @@ import { servePolicy } from "./policy-serve.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
+import { TextWriters } from "./text-source.ts";
 import { serveInterfaceReports } from "./thing-interface.ts";
 import { serveThingRecords } from "./thing-records.ts";
 import { ThingReferencesRegistry } from "./thing-references.ts";
@@ -85,6 +86,9 @@ export default defineFacet((host) => {
 		compose: (table, { report }) => keyedEntries(table, (cleanup) => ({ [cleanup.owner]: cleanup }), report),
 	});
 	host.serve(ThingValueWriters, {
+		compose: (table, { report }) => keyedEntries(table, (writer) => ({ [writer.name]: writer }), report),
+	});
+	host.serve(TextWriters, {
 		compose: (table, { report }) => keyedEntries(table, (writer) => ({ [writer.name]: writer }), report),
 	});
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });

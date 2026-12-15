@@ -678,7 +678,21 @@ export {
 export { TARGET_NAMES_CHUNK, TargetNames, TargetThing, TargetWorkspace } from "../../things/target-names.ts";
 // A thing named by key in a config file (`{ "thing": "<kind>:<key>" }`), read once where it is applied.
 export { type NamedThing, namedThing, ThingByKey } from "../../things/thing-by-key.ts";
+export type { TextLog, TextOpened, TextRow, TextSnapshot } from "../../things/text-log.ts";
+export type { Mutation as TextMutation } from "../../things/text-mutations.ts";
 export { ThingPlace } from "../../things/thing-place.ts";
+export type {
+	TextCursor,
+	TextEditArgs,
+	TextEdited,
+	TextImplementation,
+	TextMembers,
+	TextReplacement,
+	TextSelection,
+	ThingText,
+	ThingTextAt,
+	ThingTextOptions,
+} from "../../things/thing-text.ts";
 export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
 export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";

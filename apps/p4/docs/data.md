@@ -13,6 +13,7 @@ secrets table (`things.secrets`) in place at version 1 would.
 | a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
 | a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
 | a thing value (`<plugin>Plugin.thingValue`) | `version`; its schema is in the fingerprint (a document's) | a higher `version` with `migrate(old, from)` |
+| a shared text (`<plugin>Plugin.textServer`) | `version`: its log's and snapshot's documents (`<name>-log`, `<name>-snapshot`) | a higher `version` with the base's migration of both, a base change |
 | pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 

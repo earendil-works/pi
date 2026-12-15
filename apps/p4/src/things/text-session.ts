@@ -1,0 +1,299 @@
+// A shared text as one editor drives it (target §4, "A text per thing"; §5 for the page's `useCollabText`): opens a
+// snapshot, follows the owner's log, sends the editor's edits a batch at a time, resyncs when it fell behind or its
+// batch came back `resync`, and shows and sees cursors. The rules of what is sent and shown are `text-client.ts`'s;
+// this module only moves things between the editor, the client and the owner, and decides when.
+//
+// When: the editor's edits are taken at once (they show at once) and sent once per `schedule` tick (an animation frame
+// on the page: typing within a frame is one batch), at most one batch out; the next goes when the answer comes. A
+// batch whose call failed (the link went, the owner restarted) goes again when the next log value arrives, which is
+// when the link is back: no timers. Cursors: the own one is sent at most once per tick, when it moved; a cursor not
+// heard from for `CURSOR_GONE_MS` is dropped, and each client sends its cursor again every `CURSOR_AGAIN_MS` while it
+// is open, so a page closed without a word (a crash, a lost link) leaves no cursor behind for long.
+
+import type { ChangeSet } from "@codemirror/state";
+import {
+	type Context,
+	type EventMember,
+	isChordError,
+	type NativeWatchable,
+	type RefState,
+	type Watchable,
+} from "@earendil-works/p4/v1";
+import { type CursorIds, TextClient } from "./text-client.ts";
+import type { TextLog, TextOpened } from "./text-log.ts";
+import type { TextCursor, TextEditArgs, TextEdited, TextSelection } from "./thing-text.ts";
+
+/** What a session reaches of a text's members, as a holder of the kind's object has them. */
+export type TextPort = {
+	readonly log: Watchable<TextLog>;
+	/** The held reference's state: once live again after a drop, a batch whose call failed goes again. */
+	readonly state: NativeWatchable<RefState>;
+	readonly cursors: EventMember<TextCursor>;
+	open(args: { readonly lineage?: string; readonly client?: number }, ctx: Context): Promise<TextOpened>;
+	select(args: { readonly client: number; readonly selection: TextSelection | null }, ctx: Context): Promise<null>;
+	/** Absent for a reader: their edits are not taken. */
+	readonly edit?: (args: TextEditArgs, ctx: Context) => Promise<TextEdited>;
+};
+
+/** Someone else's cursor as an editor draws it: their name and their selection's positions in the text shown. */
+export type ShownCursor = {
+	readonly client: number;
+	readonly name: string;
+	readonly anchor: number;
+	readonly head: number;
+};
+
+/** What a session tells its editor. */
+export type SessionListener = {
+	/** The text shown changed (others' edits, a correction): apply `changes` to the editor's document. */
+	changes(changes: ChangeSet): void;
+	/** Others' cursors moved, came or went (positions in the text shown now). */
+	cursors(): void;
+	/** An edit was refused for good (`error`, its words in the caller's language through the page). */
+	refused(error: unknown): void;
+};
+
+/** Calls `fn` once on the next tick (an animation frame on the page); answers its cancel. */
+export type Schedule = (fn: () => void) => () => void;
+
+/** A cursor not heard from this long is dropped: three times `CURSOR_AGAIN_MS`, so one lost refresh drops nothing. */
+export const CURSOR_GONE_MS = 60_000;
+
+/** How often an open session sends its cursor again, so others can tell it is still there. */
+export const CURSOR_AGAIN_MS = 20_000;
+
+/** A shared text as one editor drives it (see the file's head). */
+export class TextSession {
+	readonly #port: TextPort;
+	readonly #client: TextClient;
+	#listener: SessionListener | undefined;
+	readonly #schedule: Schedule;
+	readonly #context: Context;
+	#watch: Awaited<ReturnType<Watchable<TextLog>["watch"]>> | undefined;
+	#stopCursors: (() => void) | undefined;
+	#stopState: (() => void) | undefined;
+	/** Whether a send waits for the next tick. */
+	#sendQueued = false;
+	#cancelSelect: (() => void) | undefined;
+	#again: ReturnType<typeof setInterval> | undefined;
+	#resync = false;
+	#closed = false;
+	#selection: TextSelection | null = null;
+	#sentSelection: TextSelection | null | undefined;
+	readonly #others = new Map<number, { readonly name: string; readonly selection: TextSelection; heard: number }>();
+
+	private constructor(
+		port: TextPort,
+		opened: TextOpened,
+		listener: SessionListener | undefined,
+		schedule: Schedule,
+		context: Context,
+	) {
+		this.#port = port;
+		this.#client = new TextClient(opened);
+		this.#listener = listener;
+		this.#schedule = schedule;
+		this.#context = context;
+	}
+
+	/** Opens a session on `port`: its snapshot read, its log and cursors followed until `close` or `context` ends. */
+	static async open(
+		port: TextPort,
+		listener: SessionListener | undefined,
+		schedule: Schedule,
+		context: Context,
+	): Promise<TextSession> {
+		const session = new TextSession(port, await port.open({}, context), listener, schedule, context);
+		await session.#start();
+		return session;
+	}
+
+	/** Tells `listener` from now on (`undefined`: nobody; the editor reads `text` when it comes back). */
+	listen(listener: SessionListener | undefined): void {
+		this.#listener = listener;
+	}
+
+	/** The text shown. */
+	get text(): TextClient["text"] {
+		return this.#client.text;
+	}
+
+	/** Whether edits are taken (the caller may write). */
+	get writable(): boolean {
+		return this.#port.edit !== undefined;
+	}
+
+	/** Whether edits wait to be sent or answered. */
+	get pending(): boolean {
+		return this.#client.pending;
+	}
+
+	/** Others' cursors, where they are in the text shown (those whose ids aren't here yet left out). */
+	cursors(): ShownCursor[] {
+		const now = Date.now();
+		const shown: ShownCursor[] = [];
+		for (const [client, other] of this.#others) {
+			if (now - other.heard > CURSOR_GONE_MS) {
+				this.#others.delete(client);
+				continue;
+			}
+			const anchor = this.#client.positionOf([other.selection[0], other.selection[1]]);
+			const head = this.#client.positionOf([other.selection[2], other.selection[3]]);
+			if (anchor !== undefined && head !== undefined) shown.push({ client, name: other.name, anchor, head });
+		}
+		return shown;
+	}
+
+	/**
+	 * Takes the editor's `changes` on the text shown (they show at once) and sends them on the next tick. Answers a
+	 * correction for the editor when one couldn't be taken as it was.
+	 */
+	edit(changes: ChangeSet): ChangeSet | undefined {
+		const correction = this.#client.edit(changes);
+		this.#sendSoon();
+		return correction;
+	}
+
+	/** The editor's selection moved: shown to the others on the next tick. */
+	select(anchor: number, head: number): void {
+		const a = this.#client.cursorAt(anchor);
+		const h = this.#client.cursorAt(head);
+		this.#selection = [a[0], a[1], h[0], h[1]];
+		this.#cancelSelect ??= this.#schedule(() => {
+			this.#cancelSelect = undefined;
+			void this.#sendSelection();
+		});
+	}
+
+	/** Ends the session: its follows stop, its cursor goes from the others' editors. Pending edits still go out. */
+	async close(): Promise<void> {
+		if (this.#closed) return;
+		this.#closed = true;
+		this.#cancelSelect?.();
+		clearInterval(this.#again);
+		this.#stopCursors?.();
+		this.#stopState?.();
+		await this.#watch?.stop();
+		await this.#port.select({ client: this.#client.client, selection: null }, this.#context).catch(() => null);
+	}
+
+	async #start(): Promise<void> {
+		const watch = await this.#port.log.watch(this.#context);
+		this.#watch = watch;
+		this.#receive(watch.value);
+		watch.start(async (call) => {
+			if (call.kind === "value") this.#receive(call.value);
+		});
+		const state = await this.#port.state.watch(this.#context);
+		this.#stopState = () => void state.stop();
+		state.start(async (call) => {
+			if (call.kind !== "value" || call.value.kind !== "live") return;
+			// Back after a drop: what failed meanwhile goes again.
+			if (this.#resync) await this.#resyncNow();
+			else this.#sendSoon();
+		});
+		const subscription = await this.#port.cursors.on(({ value }) => this.#heard(value), this.#context);
+		this.#stopCursors = () => subscription.stop();
+		this.#again = setInterval(() => {
+			this.#sentSelection = undefined;
+			void this.#sendSelection();
+		}, CURSOR_AGAIN_MS);
+	}
+
+	#receive(log: TextLog): void {
+		if (this.#closed) return;
+		const received = this.#client.receive(log);
+		if (received.kind === "resync") {
+			this.#resync = true;
+			void this.#resyncNow();
+			return;
+		}
+		if (received.changes !== undefined) this.#listener?.changes(received.changes);
+		// The link is back, or the owner moved on: a batch whose call failed goes again.
+		this.#sendSoon();
+	}
+
+	#heard(cursor: TextCursor): void {
+		if (cursor.client === this.#client.client) return;
+		if (cursor.selection === null) this.#others.delete(cursor.client);
+		else this.#others.set(cursor.client, { name: cursor.name, selection: cursor.selection, heard: Date.now() });
+		this.#listener?.cursors();
+	}
+
+	#sendSoon(): void {
+		if (this.#closed && !this.#client.pending) return;
+		if (this.#sendQueued) return;
+		this.#sendQueued = true;
+		this.#schedule(() => {
+			this.#sendQueued = false;
+			void this.#send();
+		});
+	}
+
+	async #send(): Promise<void> {
+		const edit = this.#port.edit;
+		if (edit === undefined || this.#resync) return;
+		const batch = this.#client.send();
+		if (batch === undefined) return;
+		try {
+			const answer = await edit({ ...batch, mutations: [...batch.mutations] }, this.#context);
+			if (answer.kind === "applied") this.#client.answered(batch.seq, answer.counter);
+			else {
+				this.#client.failed(batch.seq);
+				this.#resync = true;
+			}
+		} catch (error) {
+			if (isChordError(error) && error.code === "invalid") {
+				const changes = this.#client.refused(batch.seq);
+				if (changes !== undefined) this.#listener?.changes(changes);
+				this.#listener?.refused(error);
+			} else {
+				// Sent again with the next log value, once the link is back.
+				this.#client.failed(batch.seq);
+				return;
+			}
+		}
+		// A resync asked for while the batch was out waited for its answer.
+		if (this.#resync) await this.#resyncNow();
+		else this.#sendSoon();
+	}
+
+	/**
+	 * Reads a snapshot and takes it, once no batch is out (its answer decides what the snapshot holds of it). A read that
+	 * fails is tried again with the next log value.
+	 */
+	async #resyncNow(): Promise<void> {
+		if (this.#client.sending || this.#closed) return;
+		let opened: TextOpened;
+		try {
+			opened = await this.#port.open({ lineage: this.#client.lineage, client: this.#client.client }, this.#context);
+		} catch {
+			return;
+		}
+		if (this.#closed) return;
+		this.#resync = false;
+		const changes = this.#client.resync(opened);
+		if (changes !== undefined) this.#listener?.changes(changes);
+		this.#sentSelection = undefined;
+		if (this.#watch !== undefined) this.#receive(this.#watch.value);
+		this.#sendSoon();
+	}
+
+	async #sendSelection(): Promise<void> {
+		const selection = this.#selection;
+		if (this.#closed || selection === null || sameSelection(selection, this.#sentSelection)) return;
+		this.#sentSelection = selection;
+		await this.#port.select({ client: this.#client.client, selection }, this.#context).catch(() => {
+			// Sent again at the next move or refresh.
+			this.#sentSelection = undefined;
+		});
+	}
+}
+
+/** Whether `a` and `b` name the same cursors. */
+function sameSelection(a: TextSelection, b: TextSelection | null | undefined): boolean {
+	return b !== null && b !== undefined && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+}
+
+/** A cursor's ids (see `CursorIds`). */
+export type { CursorIds };

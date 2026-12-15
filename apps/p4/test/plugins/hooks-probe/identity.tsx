@@ -29,6 +29,7 @@ import {
 	useAction,
 	useArchived,
 	useCodeColors,
+	useCollabText,
 	useCommandKeys,
 	useCommandTakes,
 	useComponent,
@@ -231,6 +232,9 @@ const GROUPS: readonly ListGroup<ListSource, string>[] = [
 ];
 const LIMITS = { group: 5, step: 10 };
 
+/** A shared text's members, for `useCollabText` (no snapshot given: its answer is `none`, the one constant). */
+const TEXT = plugin("p4-test-hooks-probe").text("text");
+
 /** The probe's page slot, for `usePageSlot`. */
 const SLOT = plugin("p4-test-hooks-probe").pageSlot("identity", { initial: 0 });
 
@@ -243,6 +247,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useAllPeople: () => useAllPeople(),
 	useArchived: ({ w }) => useArchived(w),
 	useCodeColors: () => useCodeColors(CODE, "txt", SHOWN),
+	useCollabText: () => useCollabText(TEXT, undefined, undefined),
 	useCommandKeys: () => useCommandKeys(Ring),
 	useCommandMenuQuery: () => useCommandMenuQuery(),
 	useCommandTakes: () => useCommandTakes(),

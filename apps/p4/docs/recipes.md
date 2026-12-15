@@ -2,8 +2,9 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is five small plugins in [`recipes/`](recipes/): `rc-counter`
-(the smallest whole plugin: a kind with a view), `rc-tally` (a kind: a number people and agents count up), `rc-team`
+[`target-api.md`](target-api.md) is the design. The code is six small plugins in [`recipes/`](recipes/): `rc-counter`
+(the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
+a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface) and `rc-ops` (server code and people driving a real
 server). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests.
@@ -207,6 +208,90 @@ it("lets a Viewer read the count, not increment it", async () => {
 
 Next: [a kind with a state and a method](#i-want-a-kind-with-a-state-and-a-method) (`rc-tally`: input, events, a
 setting, an agent tool, a later version).
+
+### I want a text several people and agents edit at once
+
+A kind whose thing is a text (a pad, a document's Markdown) that everyone with Write types into at the same time, each
+seeing the others' text and cursors live; readers watch it, their cursor shown too. Three lines on each side: the
+members in the contract, the server side in `thingServer`, one hook and one component on the page.
+
+```ts
+// rc-pad/contract.ts
+// The pad kind (`acme.pad.pad`): a text several people and agents edit at once. Read follows it (and shows the
+// reader's cursor); Write edits it and includes Read. Data only: every facet imports it.
+import { editor, participant, viewer } from "@earendil-works/p4/v1";
+import { messages } from "./messages.ts";
+import { padPlugin } from "./plugin.ts";
+
+/** A pad's one view (`acme.pad.pad`). */
+export const PadView = padPlugin.view("pad");
+
+/** The pad's shared text: its members `text`, `textOpen`, `textEdit`, `textSelect`, `textCursors`. */
+export const PadText = padPlugin.text("text");
+
+/** A pad: its shared text. */
+export const PadKind = padPlugin.thing("pad", {
+  version: 1,
+  make: { atLeast: editor },
+  state: { ...PadText.state },
+  methods: { ...PadText.methods },
+  events: { ...PadText.events },
+  ticks: {
+    read: { label: messages.message("tickRead"), gives: [...PadText.reads], atLeast: viewer },
+    write: { label: messages.message("tickWrite"), gives: ["read", ...PadText.writes], atLeast: participant },
+  },
+});
+```
+
+```ts
+// rc-pad/server.ts
+// The pad kind on the server: its text, kept by the base (one per pad, stored, retired with the pad), and what a pad
+// is for one caller (the things layer admits; nothing here checks a caller).
+import { defineFacet } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { PadKind, PadText } from "./contract.ts";
+import { padPlugin } from "./plugin.ts";
+
+/** Every pad's text, in the base's store (`documentSource`, the default source). */
+const Text = padPlugin.textServer(PadKind, PadText, { version: 1 });
+
+export default defineFacet((host) => {
+  thingServer(host, PadKind, {
+    texts: [Text],
+    implement: ({ thing, caller, self }) => Text.at(self, thing, caller).members,
+  });
+});
+```
+
+```tsx
+// rc-pad/web.tsx (the view)
+/** A pad: its text, open while shown. */
+function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
+  const text = useCollabText(PadText, held.can.read, held.can.write);
+  const errorText = useErrorText();
+  const { t } = useMessages(messages);
+  switch (text.kind) {
+    case "none":
+    case "loading":
+      return null;
+    case "failed":
+      return <ErrorLine text={errorText(text.error)} />;
+    case "open":
+      return <TextEditor label={t("text")} language="markdown" session={text.session} />;
+  }
+}
+```
+
+- **An agent's edit** goes through the same text: in `implement`, `Text.at(self, thing, caller).replace([{ old, new }],
+  ctx)` replaces on the text as it is now, merged with whoever types; never a whole-text write from an older read.
+- **Its own words in a method** take the server's writers the same way: `read(ctx)` for the text now (a "Save version"
+  writing it into a table of your own), `setText(text, ctx)` for a whole new text as its difference.
+- **A text kept elsewhere** (a file): `textServer`'s `source`, which loads, persists and brings in outside changes
+  (target-api §4, "A text per thing").
+
+Test: the editor on page stand-ins with the owner's rules in the test (`test/text-editor.stand-ins.test.tsx`), two
+browsers typing at once (`test/text-editor.test.ts`), the server side through real holds
+(`test/things/thing-text.test.ts`). Read more: target-api §4, "A text per thing".
 
 ### I want a kind with a state and a method
 

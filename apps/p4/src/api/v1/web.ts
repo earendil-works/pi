@@ -215,6 +215,7 @@ export { type Action, type Result, useAction } from "./web/action.ts";
 export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";
 export { codeLanguage } from "./web/code-language.ts";
 export { CodeLines, CodeText } from "./web/code-lines.ts";
+export { type CollabText, type TextReading, type TextWriting, useCollabText } from "./web/collab-text.ts";
 export { useCommandKeys, useCommandTakes, useKeyMatch } from "./web/command-hooks.ts";
 export { CommandScope, useCommand, usePageCommands } from "./web/command-scope.ts";
 export { type Command, type CommandResult, command, type KeyBinding } from "./web/commands.ts";
@@ -248,6 +249,7 @@ export {
 	type ViewRoute,
 } from "./web/route.ts";
 export { type Sheet, useSheet } from "./web/sheet.ts";
+export { TextEditor, type TextEditorProps } from "./web/text-editor.ts";
 export { useNarrowViewport } from "./web/viewport.ts";
 
 /** The page's connection to its server, as the base follows it: connecting, connected, or waiting to retry. */

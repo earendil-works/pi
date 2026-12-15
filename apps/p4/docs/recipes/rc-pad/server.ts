@@ -1,0 +1,16 @@
+// The pad kind on the server: its text, kept by the base (one per pad, stored, retired with the pad), and what a pad
+// is for one caller (the things layer admits; nothing here checks a caller).
+import { defineFacet } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { PadKind, PadText } from "./contract.ts";
+import { padPlugin } from "./plugin.ts";
+
+/** Every pad's text, in the base's store (`documentSource`, the default source). */
+const Text = padPlugin.textServer(PadKind, PadText, { version: 1 });
+
+export default defineFacet((host) => {
+	thingServer(host, PadKind, {
+		texts: [Text],
+		implement: ({ thing, caller, self }) => Text.at(self, thing, caller).members,
+	});
+});
