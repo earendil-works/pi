@@ -4770,7 +4770,9 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   light theme (`ThemeChoice`, remote on the server, a preference kept per the host's principal key like the locale
   choice), the system preference chooses between them; a page writes the active theme as CSS variables on `:root`
   (`--<role>`, its `web` extras), a terminal looks a role up (`terminalColor`: true colour or the nearest of 256).
-  Plugins scope their CSS with CSS modules.
+  Plugins scope their CSS with CSS modules. A facet's stylesheet names each CSS module in its source map by its path
+  relative to the plugin, as a script's map names its files, so the same files build the same stylesheet, and the same
+  content-hashed name, in any checkout.
 - `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value
   usable when the component renders is there in its first render, read with `host.usableRegistry`, one commit;
   otherwise it comes once usable, through `host.registry`; a value read for another registry or host is never shown

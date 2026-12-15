@@ -108,6 +108,28 @@ describe("building a facet: the import table", () => {
 		expect(builds[0]!.source).toBe(builds[1]!.source);
 	});
 
+	it("gives the same stylesheet, its name and its source map from two checkout paths: CSS modules named relative to the plugin", async () => {
+		const files = {
+			"web.ts":
+				'import styles from "./notes.module.css";\nimport "./plain.css";\nexport default { setup: () => styles.card };',
+			"notes.module.css": ".card { color: red; }",
+			"plain.css": "body { margin: 0; }",
+		};
+		const builds = await Promise.all(
+			[await tempRoot(), await tempRoot()].map(async (root) => {
+				await writePlugin(root, "web", files);
+				return script(await buildFacet((await discovered(root, "web")).plugin, "web", BROWSER, context));
+			}),
+		);
+		expect(builds[0]!.css).toEqual(builds[1]!.css);
+		expect(builds[0]!.source).toBe(builds[1]!.source);
+		const map = /sourceMappingURL=data:application\/json;base64,(\S+)/.exec(builds[0]!.css!.text)![1]!;
+		expect(JSON.parse(Buffer.from(map, "base64").toString()).sources).toEqual([
+			"chord-css-module:notes.module.css",
+			"plain.css",
+		]);
+	});
+
 	it("inlines a package of its dependencies; keeps chord.external packages and Node builtins external on Node", async () => {
 		const root = await tempRoot();
 		const dir = await writePlugin(
