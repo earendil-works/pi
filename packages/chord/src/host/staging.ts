@@ -311,8 +311,8 @@ function inert(
 }
 
 /**
- * Any handle whose kind staging does not follow: a reference's members but its followed, ordered and named queries,
- * everything reached through them, a derive.
+ * Any handle whose kind staging does not follow: a reference's members other than its followed and ordered members and
+ * its named queries; everything reached through them; a derive.
  */
 const INERT = inert();
 
@@ -329,11 +329,10 @@ const INERT_ORDERED = inert();
 const INERT_WRITABLE = inert(() => INERT);
 
 /**
- * A reference's `queries` member (`queries` its contract declares; none: not one): each name its `args` declares is a
- * named query, looked up when read; anything else of it is inert.
+ * A reference's `queries` member (`queries` its contract declares): each name its `args` declares is a named query,
+ * looked up when read; anything else of it is inert.
  */
-function queriesMember(queries: QueriesData | undefined): never | undefined {
-	if (queries === undefined) return undefined;
+function queriesMember(queries: QueriesData): never {
 	return inert(
 		() => INERT,
 		(name) => (queries.args.has(name) ? INERT_QUERY : undefined),
@@ -542,9 +541,10 @@ class RecordingSelf {
 		const members = new Map<string, never>();
 		for (const member of followed) members.set(member, this.#recorded(followedMemberNode(member, Type.name)));
 		for (const member of declared.ordered.keys()) members.set(member, INERT_ORDERED);
+		for (const [member, queries] of declared.queries) members.set(member, queriesMember(queries));
 		return inert(
 			() => INERT,
-			(member) => members.get(member) ?? queriesMember(declared.queries.get(member)),
+			(member) => members.get(member),
 		);
 	}
 
