@@ -4,14 +4,17 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
 	type AuthPrompt,
+	allow,
 	bool,
 	type Context,
 	type Credential,
 	type Ctx,
+	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type Host,
 	type KindName,
+	listOf,
 	lit,
 	obj,
 	opt,
@@ -19,6 +22,7 @@ import {
 	type PluginFacet,
 	type Provider,
 	type Reference,
+	Server,
 	type SessionId,
 	sessionOf,
 	str,
@@ -36,7 +40,7 @@ import {
 } from "@earendil-works/p4/v1/auth";
 import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { agentThingOf } from "../../../test/sessions-server.ts";
 import { BY, editorIn } from "../../../test/things/kind-server.ts";
 import { Board } from "../../../test/things/kinds.ts";
@@ -45,15 +49,17 @@ import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
 import {
 	LoginSourceInfo,
+	ModelInfo,
 	ModelProviderInput,
 	ModelProviderV1,
 	ModelProviderV2,
 	ModelProviderV3,
 	ModelProviderV4,
-	type ProviderId,
+	ProviderId,
+	ProviderTypeId,
 } from "../contract.ts";
 import { labelsOf, piAiFlow, type SignInLabels } from "../credential-flows.ts";
-import type { ProviderSignIn } from "../own.server.ts";
+import { ModelProviderAccount, type ProviderSignIn } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
@@ -332,4 +338,43 @@ export function signInLabels(provider: Provider): SignInLabels {
 /** Answers every prompt of a pi-ai login with `answer` (for flows run outside an attempt). */
 export function answering(answer: string) {
 	return async (_prompt: AuthPrompt) => answer;
+}
+
+/** An account's models as a list (an ordered member is read only by a list), for the cases to read. */
+export const AccountModels = providersPlugin.remote("test-account-models", {
+	version: 1,
+	params: { provider: ProviderId, providerType: ProviderTypeId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { models: listOf(ModelInfo) },
+});
+
+/** Serves `AccountModels`, which `accountModelsOf` reads: a facet a case starts its server with. */
+export const accountModels: PluginFacet<P4Principal> = {
+	name: "test.account-models",
+	facet: defineFacet((host) =>
+		host.serve(
+			AccountModels,
+			({ provider, providerType }, _principal, _admitted, self) => ({
+				models: self.list("models", self.get(ModelProviderAccount, { provider, providerType }).rows).value,
+			}),
+			{ admit: () => constant(allow({})) },
+		),
+	),
+};
+
+/** The account's models (of `provider` at `providerType`) once `ready` holds for them, read as a list. */
+export async function accountModelsOf(
+	s: ProvidersServer,
+	provider: ProviderId,
+	providerType: string,
+	ready: (rows: readonly ModelInfo[]) => boolean = () => true,
+): Promise<readonly ModelInfo[]> {
+	return s.host.root(async (ctx) => {
+		const ref = await ctx.get(AccountModels, { provider, providerType: own.providerType(providerType) });
+		const watch = await ref.models.watch(ctx);
+		const { rows } = await until(ref.models, ({ rows }) => ready(rows), within("the account's models", ctx));
+		await watch.stop();
+		return rows;
+	}, context);
 }

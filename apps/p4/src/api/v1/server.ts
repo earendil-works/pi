@@ -74,6 +74,9 @@ export { findEnvKeys } from "@earendil-works/pi-ai/compat";
 // When pi-ai's built-in model data was generated, read from its manifest alone (no provider loaded): a remote catalog
 // is used only when it is newer.
 export { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/model-data-generated-at";
+// OpenRouter's per-key model list over a catalog, without loading the provider or its model data: a login's own catalog
+// (the providers plugin's account catalogs).
+export { personalizeOpenRouterCatalog } from "@earendil-works/pi-ai/providers/openrouter-user-models";
 export * from "@earendil-works/pi-durable";
 // Durable's environments, for server code that works with a machine's files (a machine's host, the backup's folder
 // target and its data directory).

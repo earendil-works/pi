@@ -4,7 +4,8 @@
 //
 // A login following an environment variable gets its new value through `keyChanged`, which writes a new secret and
 // selects it only while the row still selects the one it compared: a sign-in again or a newer value that won meanwhile
-// keeps its own (never written over at the row's token: a store a reload replaced may still be writing). A sign-in
+// keeps its own (never written over at the row's token: a store a reload replaced may still be writing; and a new
+// secret, not a rotation, so the login's own catalog of the old key no longer counts and is fetched again). A sign-in
 // again sets the source anew: a typed key's ends the following. A stored key that can't be read (a restored Pi's,
 // sealed by the old machine's vault) counts as another: the login works again by itself. Keys are compared here only,
 // never logged or answered; the log names the variable alone. The variables not followed now (`notFollowed`) are kept
@@ -12,6 +13,14 @@
 //
 // A request's auth refreshes the credential under its row's lease (`stored-credential.ts`), one request at a time per
 // model provider.
+//
+// A login's own model catalog (OpenRouter's per key, a Radius login's from its gateway: `account-catalog.ts`) is a row of
+// its own table (`AccountCatalogs`), never read with the login's row: a request's auth reads the login's row, and a
+// catalog can be hundreds of models. It records the secret it was fetched with (`token`) and is saved only while the
+// login's row still selects that secret (`saveCatalog`); it counts only while it still does, so whatever selects a new
+// one (a sign-in again, a followed variable's new key) leaves it behind without touching it, and a rotation, written at
+// the same token, keeps it. Rows left behind go as the store opens and with their login. Only the login's account reads
+// them (`model-provider-account.ts`), through queries of their own.
 
 import {
 	arr,
@@ -42,6 +51,7 @@ import {
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, valueUnavailable, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { AccountCatalog } from "./catalog-models.ts";
 import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
 import { type LoginSource, ModelId, type PromptCache, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
 import {
@@ -125,6 +135,13 @@ const Rows = evolveTable(RowsV4, (t) =>
 	t.add("longCache", bool({ default: false })).add("warmCache", bool({ default: true })),
 );
 
+/** Each login's own model catalog (see the file's head): its model provider, the secret it was fetched with, the catalog. */
+const AccountCatalogs = providersPlugin.table("account-catalogs", {
+	version: 1,
+	columns: { provider: ProviderId, token: str(), catalog: json(AccountCatalog, { version: 1 }) },
+	key: ["provider"],
+});
+
 /** This Pi's device id (`device`), one row (`slot` `"pi"`), made by the first sign-in that needs it. */
 const Device = providersPlugin.table("device", {
 	version: 1,
@@ -141,6 +158,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 		ModelProviderStore,
 		(_params, self) => {
 			const rows = self.table(Rows);
+			const catalogs = self.table(AccountCatalogs);
 			const device = self.table(Device);
 			const types = self.registry(ModelProviderTypes);
 			const runtime = self.registry(ServerRuntime);
@@ -157,6 +175,16 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					if (noLogins.length > 0) {
 						await self.tx(async (tx) => {
 							for (const provider of noLogins) tx.delete(rows, { provider });
+						}, ctx);
+					}
+					// A catalog left behind (of a secret no longer selected, or of a login gone) goes: a login's own few.
+					const stale: ProviderId[] = [];
+					for await (const { provider, token } of catalogs.rows(query(AccountCatalogs), ctx)) {
+						if ((await read(provider, ctx))?.token !== token) stale.push(provider);
+					}
+					if (stale.length > 0) {
+						await self.tx(async (tx) => {
+							for (const provider of stale) tx.delete(catalogs, { provider });
 						}, ctx);
 					}
 				},
@@ -209,10 +237,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				};
 			};
 			/**
-			 * Replaces model provider `provider`'s key with `key` when it still follows `variable` and holds another key: at
-			 * the row's token, as a rotation, so a sign-in again that selected a new one meanwhile wins. A key that can't be
-			 * read (missing, unreadable: a restored Pi's, sealed by the old machine's vault) counts as another: a new secret
-			 * replaces it, so the login works again by itself. Whether it did.
+			 * Replaces model provider `provider`'s key with `key` when it still follows `variable` and holds another key: as a
+			 * new secret (`renew`), selected only while the row still selects the one compared, so a sign-in again that
+			 * selected a new one meanwhile wins; a new secret, not a rotation, so the login's own catalog (of the old key) no
+			 * longer counts and is fetched again. A key that can't be read (missing, unreadable: a restored Pi's, sealed by
+			 * the old machine's vault) counts as another, so the login works again by itself. Whether it did.
 			 */
 			const keepKey = async (provider: ProviderId, variable: string, key: string, context: Context) => {
 				const row = await read(provider, context);
@@ -376,8 +405,28 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				remove: ({ provider }, ctx) =>
 					self.tx(async (tx) => {
 						tx.delete(rows, { provider });
+						tx.delete(catalogs, { provider });
 						return null;
 					}, ctx),
+				tokens: self.queries(
+					rows,
+					// One holder (the login's account): which secret the login selects, so which catalog counts.
+					{ map: ({ provider, token }) => ({ provider, token }), reads: ["provider", "token"] },
+					{
+						// The key.
+						one: ({ provider }: { provider: ProviderId }) =>
+							query(Rows).where((row) => eq(row.provider, provider)),
+					},
+				),
+				catalogs: self.queries(
+					catalogs,
+					{ map: ({ provider, token, catalog }) => ({ provider, token, catalog }) },
+					{
+						// The key.
+						one: ({ provider }: { provider: ProviderId }) =>
+							query(AccountCatalogs).where((row) => eq(row.provider, provider)),
+					},
+				),
 				authorize: ({ provider }, ctx) =>
 					turns.run(provider, async () => {
 						const row = await read(provider, ctx);
@@ -385,6 +434,13 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						const pi = await providerOf(row.providerType);
 						return authorizeStored({ ...row, thing: provider }, pi, credentialRow(provider), ctx);
 					}),
+				saveCatalog: ({ provider, token, catalog }, ctx) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(rows, { provider });
+						if (row?.token !== token) return false;
+						tx.put(catalogs, { provider, token, catalog });
+						return true;
+					}, ctx),
 				settle: ({ provider, expectedToken, change }, ctx) =>
 					settleStored(credentialRow(provider), expectedToken, change, ctx),
 				keyChanged: ({ variable, key }, ctx) =>

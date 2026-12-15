@@ -409,6 +409,18 @@ export function nameOf(error: unknown): string {
 	return "an error";
 }
 
+/**
+ * A provider's answer `text` as a log or an error may show it: without `key` (the credential's secret sent with the
+ * request; `""`: none, whole), and without the value of any `Bearer …` or `authorization` field it echoed, also one cut
+ * off inside the secret (pi-ai truncates an answer's body). A bare key echoed elsewhere and cut off by that truncation
+ * is not caught.
+ */
+export function redactedAnswer(text: string, key: string): string {
+	return (key === "" ? text : text.replaceAll(key, "[redacted]"))
+		.replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+		.replace(/(authorization"?\s*[:=]\s*"?)(?!Bearer \[redacted\])[^\s",}]+/gi, "$1[redacted]");
+}
+
 /** pi-ai's request auth as the contract carries it: absent fields left out. */
 function requestAuth({ auth, env, source }: AuthResult): RequestAuth {
 	return {

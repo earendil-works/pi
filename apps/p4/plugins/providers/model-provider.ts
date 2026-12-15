@@ -15,13 +15,7 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import type { ModelProviderType } from "./contract.server.ts";
 import { DEFAULT_PROMPT_CACHE, type LoginSourceInfo, type ModelCatalog, type ModelProviderInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
-import {
-	ModelProviderAccount,
-	type ModelProviderRow,
-	ModelProviderStore,
-	ProviderCatalog,
-	STORED,
-} from "./own.server.ts";
+import { ModelProviderAccount, type ModelProviderRow, ModelProviderStore, STORED } from "./own.server.ts";
 import type { BuiltInModelProvider } from "./own.ts";
 
 /** Who makes or signs in again: a person (a credential is a person's decision), by their id. */
@@ -39,7 +33,6 @@ export function serveBuiltInKind(
 		implement: ({ thing: provider, caller, self }) => {
 			const store = self.get(ModelProviderStore, {});
 			const account = self.get(ModelProviderAccount, { provider, providerType: type.providerType });
-			const providerCatalog = self.get(ProviderCatalog, { providerType: type.providerType });
 			const row = self.liveQuery(store.rows.one, { provider }, { first: 1 });
 			return {
 				info: infoOf(self, row, account.catalog, type),
@@ -49,11 +42,11 @@ export function serveBuiltInKind(
 				source: self.derive([row, store.notFollowed], ([{ rows }, notFollowed]) =>
 					sourceInfo(rows[0]?.source ?? STORED, notFollowed),
 				),
-				// Its provider's catalog's, shared by every account of the provider.
-				modelsRefreshedAt: providerCatalog.refreshedAt,
+				// Its account's: its own catalog's (OpenRouter, Radius) or its provider's, shared by its provider's accounts.
+				modelsRefreshedAt: account.refreshedAt,
 				// A thing whose row is gone has the defaults left.
 				promptCache: self.derive([row], ([{ rows }]) => rows[0]?.promptCache ?? DEFAULT_PROMPT_CACHE),
-				refreshModels: (_args, ctx) => providerCatalog.refresh({}, ctx),
+				refreshModels: (_args, ctx) => account.refresh({}, ctx),
 				setPromptCache: (change, ctx) => store.setPromptCache({ provider, change }, ctx),
 				authorize: (_args, ctx) => store.authorize({ provider }, ctx),
 				signInAgain: async ({ attempt }, ctx) => {

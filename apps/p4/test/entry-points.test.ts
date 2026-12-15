@@ -357,6 +357,7 @@ describe("the entry points", () => {
 			"openProcess",
 			"openTerminal",
 			"parseWwwAuthenticate",
+			"personalizeOpenRouterCatalog",
 			"piEnvDaemons",
 			"placedFolder",
 			"processLock",

@@ -1,59 +1,34 @@
 // The providers plugin's contract for server code (`@earendil-works/p4/v1/server/providers`).
 // A pi-ai credential a plugin stores in Secrets is refreshed under its row's lease, as the built-in kinds keep theirs.
 
-import {
-	type Api,
-	arr,
-	type Context,
-	type Ctx,
-	type EpochMs,
-	type Host,
-	type JsonValue,
-	type KindName,
-	type Model,
-	num,
-	obj,
-	opt,
-	type P4Principal,
-	type Provider,
-	type Reference,
-	type Static,
-	str,
-	type TableItem,
-	type ThingId,
-	unknown,
+import type {
+	Api,
+	Context,
+	Ctx,
+	EpochMs,
+	Host,
+	JsonValue,
+	KindName,
+	Model,
+	P4Principal,
+	Provider,
+	Reference,
+	TableItem,
+	ThingId,
 } from "@earendil-works/p4/v1";
 import type { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import type { ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 import type { CredentialChange } from "./stored-credential.ts";
 
-export { usableModels } from "./catalog-models.ts";
+export { AccountCatalog, usableModels } from "./catalog-models.ts";
 export { CheckSchedule } from "./check-schedule.ts";
 export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
 export { modelDefinition, modelInfo } from "./model-definitions.ts";
 export { ModelRows, modelRows } from "./model-rows.ts";
 export { setPromptCache } from "./prompt-cache.ts";
-export { authorizeStored, CredentialChange, settleStored } from "./stored-credential.ts";
-
-/**
- * A login's model catalog as p4 stores it (a `json(...)` cell's shape): its models (pi-ai's definitions, checked with
- * `usableModels` before they are stored), when it was last checked (p4's clock as it saves a check, never pi-ai's
-time; 0: never, so due at once), the pi.dev catalog's
- * `Last-Modified` it was built from (a catalog that follows pi.dev's), and where it came from (Radius: its gateway's
- * origin). p4's own shape, not pi-ai's `ModelsStoreEntry`: an adapter copies each field by name, so a field pi-ai adds
- * or changes is a type error there or left out on purpose.
- */
-export const AccountCatalog = obj({
-	models: arr(unknown()),
-	checkedAt: num(),
-	catalogAt: opt(num()),
-	source: opt(str()),
-});
-
-/** A login's model catalog as stored (see `AccountCatalog`). */
-export type AccountCatalog = Static<typeof AccountCatalog>;
+export { authorizeStored, CredentialChange, redactedAnswer, settleStored } from "./stored-credential.ts";
 
 /**
  * A pi-ai credential stored in Secrets under thing `thing` at `token`, as the owner's row selecting it has it: how it

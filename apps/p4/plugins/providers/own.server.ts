@@ -11,6 +11,7 @@ import {
 	map,
 	method,
 	nul,
+	num,
 	obj,
 	oneOf,
 	ordered,
@@ -23,6 +24,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
+import { AccountCatalog } from "./catalog-models.ts";
 import {
 	ListedProvider,
 	LoginSource,
@@ -113,8 +115,8 @@ export type LoginPlace = Static<typeof LoginPlace>;
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// `logins` and `placeOf`: a restore's carry-over, over the model providers given.
-	version: 11,
+	// A login's own model catalog: `tokens`, `catalogs` and `saveCatalog`.
+	version: 12,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
@@ -124,22 +126,37 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		 * provider (`following`, read whole), each without its Secrets token.
 		 */
 		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }), following: obj({}) }),
+		/**
+		 * Which secret model provider `provider`'s login selects (`one`; its Secrets token, opaque): for its account alone,
+		 * which shows its own catalog only while it was fetched with that secret.
+		 */
+		tokens: queries(obj({ provider: ProviderId, token: str() }), { one: obj({ provider: ProviderId }) }),
+		/**
+		 * Model provider `provider`'s own model catalog as last saved (`one`; none yet: its provider's, cut by its row's
+		 * `models`) and the secret it was fetched with: for its account alone, never for the many holders of `rows`.
+		 */
+		catalogs: queries(obj({ provider: ProviderId, token: str(), catalog: AccountCatalog }), {
+			one: obj({ provider: ProviderId }),
+		}),
 		/** Selects the maker's finished sign-in for a new model provider. */
 		create: method(ProviderSignInInput),
 		/** Selects a finished sign-in of the same provider type, replacing the old secret and its source. */
 		replace: method(ProviderSignInInput),
 		/** Changes model provider `provider`'s prompt cache settings (the fields given); answers them as committed. */
 		setPromptCache: method(obj({ provider: ProviderId, change: PromptCacheChange }), PromptCache),
-		/** Removes a model provider's row. Safe to repeat. */
+		/** Removes a model provider's row and its own catalog. Safe to repeat. */
 		remove: method(obj({ provider: ProviderId })),
 		/** One request's auth for model provider `provider`, refreshed here when it expired (one refresh at a time). */
 		authorize: method(obj({ provider: ProviderId }), RequestAuth),
+		/** Saves model provider `provider`'s own catalog while its row still selects `token`; answers whether it did. */
+		saveCatalog: method(obj({ provider: ProviderId, token: str(), catalog: AccountCatalog }), bool()),
 		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
 		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: CredentialChange }), bool()),
 		/**
-		 * Variable `variable` now holds `key`: every login following it that holds another key takes it, at its
-		 * credential's token as a rotation, so a sign-in again meanwhile keeps its own; whether one did (`changed`), and
-		 * whether one still following it could not (`failed`: the vault failed, say).
+		 * Variable `variable` now holds `key`: every login following it that holds another key takes it as a new secret,
+		 * selected only while it still selects the one compared, so a sign-in again meanwhile keeps its own (a new secret,
+		 * so its own catalog is fetched again); whether one did (`changed`), and whether one still following it could not
+		 * (`failed`: the vault failed, say).
 		 */
 		keyChanged: method(
 			obj({ variable: str({ min: 1 }), key: str({ min: 1 }) }),
@@ -196,14 +213,18 @@ export type ProviderCatalogModels = Static<typeof ProviderCatalogModels>;
  * load settled and its saved catalog was read; changes when a refresh brings another catalog. When pi.dev's catalog
  * was last refreshed (`refreshedAt`, `ModelsRefreshedAt`: `none` for a provider pi.dev keeps none of, or while the
  * server fetches no catalog), apart, so a refresh that brings nothing new changes no models; and `refresh`, a check
- * now whatever the last one's time (refused where there is no catalog, and when the check fails). Server code of this
- * plugin only (`provider-catalog.ts`).
+ * now whatever the last one's time (refused where there is no catalog, and when the check fails). Which catalog the
+ * models are (`catalogAt`: pi.dev's `Last-Modified`; when none is in use, the shipped models' generation time), so an
+ * account's own catalog built from it (OpenRouter's) knows when it is built from another. Server code of this plugin
+ * only (`provider-catalog.ts`).
  */
 export const ProviderCatalog = providersPlugin.local("provider-catalog", {
-	version: 1,
+	// `catalogAt`: which pi.dev catalog the models are, for an account's own catalog built from it.
+	version: 2,
 	params: { providerType: ProviderTypeId },
 	members: {
 		models: ProviderCatalogModels,
+		catalogAt: num(),
 		refreshedAt: ModelsRefreshedAt,
 		refresh: method(obj({})),
 	},
@@ -213,16 +234,20 @@ export const ProviderCatalog = providersPlugin.local("provider-catalog", {
  * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its
  * account's models as summaries (`rows`, the rows its `models` list reads, cut from its provider's catalog,
  * `ProviderCatalog`; none while it has no row of that provider, its provider is gone or can't be loaded), whether they
- * can be listed (`catalog`: failed while its provider's module won't load), and one of them as pi-ai's definition
- * (plain JSON; `null`: it has no such model). Live once its provider's catalog is.
+ * can be listed (`catalog`: failed while its provider's module won't load), when they were last refreshed
+ * (`refreshedAt`) and a Refresh now (`refresh`; an OpenRouter or Radius login's own catalog once it has one,
+ * `account-catalog.ts`, else its provider's), and one of them as pi-ai's definition (plain JSON; `null`: it has no
+ * such model). Live once its provider's catalog is.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
-	// The models an ordered member and a definition by id, and a provider that can't be loaded told as data (`catalog`).
-	version: 2,
+	// When its models were last refreshed and a Refresh: its own catalog's (OpenRouter, Radius) or its provider's.
+	version: 3,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
 		rows: ModelRows,
 		catalog: ModelCatalog,
+		refreshedAt: ModelsRefreshedAt,
+		refresh: method(obj({})),
 		definition: method(obj({ model: ModelId }), unknown()),
 	},
 });

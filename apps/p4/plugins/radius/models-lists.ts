@@ -10,9 +10,10 @@
 // sign-in's row is ever shown; rows of other sign-ins are deleted when the sign-in changes and as the object opens
 // (`keepOnly`, `dropAll`).
 //
-// Not a column of the credential's row (`credential.ts`): in the providers plugin a login's row is the login, so its
-// list lives there; here the Radius thing, the Pi's credential and Radius's models are three objects, and the
-// credential's row stays the secret and its refresh lease, written by the credential alone.
+// Not a column of the credential's row (`credential.ts`): the Radius thing, the Pi's credential and Radius's models are
+// three objects, and the credential's row stays the secret and its refresh lease, written by the credential alone. (The
+// providers plugin keeps a login's own list in a table of its own too, `account-catalogs`, for its own reason: a
+// request's auth reads the login's row, which must not carry hundreds of models.)
 
 import {
 	arr,

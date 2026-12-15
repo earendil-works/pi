@@ -10,7 +10,7 @@
 // a refresh that ends after a sign-in again shows nothing of it.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import {
 	type Ctx,
@@ -118,7 +118,7 @@ describe("the gateway's list", () => {
 		});
 	});
 
-	it("shows a model the organization turned on and drops one it turned off at a Refresh", async () => {
+	it("shows a model the organization turned on and drops one it turned off at a Refresh", async (t) => {
 		w.radius.models = [gatewayModel("org-alpha"), gatewayModel("org-beta")];
 		await w.signIn();
 		await w.holdingModels(async (ref, ctx) => {
@@ -129,13 +129,11 @@ describe("the gateway's list", () => {
 				within("refreshed", ctx),
 			);
 			w.radius.models = [gatewayModel("org-beta"), gatewayModel("org-gamma")];
+			minuteLater(t);
 			await refreshOf(ref)({}, ctx);
 			assert.deepEqual(idsOf(ref), ["org-beta", "org-gamma"], "the new list at once");
 			const after = ref.modelsRefreshedAt.value;
-			assert.ok(
-				after.kind === "refreshed" && before.kind === "refreshed" && after.at >= before.at,
-				"its time moved",
-			);
+			assert.ok(after.kind === "refreshed" && before.kind === "refreshed" && after.at > before.at, "its time moved");
 		});
 	});
 
@@ -171,15 +169,16 @@ describe("a model p4 can't use", () => {
 		["a model without its cost", [gatewayModel("org-alpha"), withoutCost("org-cheap")]],
 		["an id twice", [gatewayModel("org-alpha"), gatewayModel("org-alpha")]],
 	] as const) {
-		it(`is left out, with ${what}: the rest saved and shown, its time moved`, async () => {
+		it(`is left out, with ${what}: the rest saved and shown, its time moved`, async (t) => {
 			w.radius.models = [gatewayModel("org-kept")];
 			await w.signIn();
 			await holdingListed(async (ref, ctx, fetched) => {
 				w.radius.models = [...models];
+				minuteLater(t);
 				await refreshOf(ref)({}, ctx);
 				assert.deepEqual(idsOf(ref), ["org-alpha"], "the usable models, each id once");
 				const at = ref.modelsRefreshedAt.value;
-				assert.ok(at.kind === "refreshed" && at.at >= fetched, "its time moved");
+				assert.ok(at.kind === "refreshed" && at.at > fetched, "its time moved");
 			});
 		});
 	}
@@ -381,4 +380,10 @@ async function eventuallyAsked(asked: number): Promise<void> {
 		async () => w.radius.configs(),
 		(count) => count > asked,
 	);
+}
+
+/** Moves the clock a minute forward for the rest of case `t`: a Refresh's time is then later than the one before. */
+function minuteLater(t: TestContext): void {
+	const now = Date.now.bind(Date);
+	t.mock.method(Date, "now", () => now() + 60_000);
 }
