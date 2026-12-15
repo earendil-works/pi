@@ -32,6 +32,7 @@ import {
 } from "@earendil-works/chord/plugins";
 import { type SurfaceBuilt, type WebSurface, webSurface } from "@earendil-works/chord/surfaces";
 import {
+	type ApplyRecord,
 	createHost,
 	epochNow,
 	type HostFailures,
@@ -72,7 +73,8 @@ function step(name: string, host: string, reloaded: ReturnType<typeof report>, g
 const CHORD_NAMED = ["/p4/src/app.ts", "/p4/src/comment-only.ts"];
 
 /**
- * Chord's apply as far as the path relies on it: its turn, then each step in order, stopping at an aborted context, or
+ * Chord's apply as far as the path relies on it: one rollout at a time in call order, its turn, then each step in
+ * order, stopping at an aborted context, or
  * after the server's step for an apply `stops` names (a rollout that stopped); and the base files' comparison
  * (`changedBaseNow`: `app.ts` alone changed its code), each call after `compared(call)` when given.
  */
@@ -82,6 +84,8 @@ function chordApply(
 ) {
 	const ran: string[] = [];
 	let applies = 0;
+	/** The last rollout called: the next starts once it ended. */
+	let rolling: Promise<unknown> = Promise.resolve();
 	const chord = {
 		ran,
 		/** How many comparisons were asked so far. */
@@ -91,20 +95,26 @@ function chordApply(
 			await more.compared?.(call);
 			return ["/p4/src/app.ts"];
 		},
-		apply: async (steps: readonly RolloutStep[], ctx: Context): Promise<AppliedChanges> => {
+		apply: (steps: readonly RolloutStep[], ctx: Context): Promise<AppliedChanges> => {
 			const call = applies++;
-			await turn;
-			const done: AppliedChanges["steps"][number][] = [];
-			for (const each of steps) {
-				ctx.abortSignal?.throwIfAborted();
-				ran.push(each.name);
-				done.push({ name: each.name, hosts: (await each.reload({} as Built, ctx)).hosts });
-				if (more.stops?.(call) === true) {
-					const stopped = { step: each.name, error: new Error("the rollout stopped") };
-					return { steps: done, stopped, restartNeeded: CHORD_NAMED };
+			const before = rolling;
+			const rolled = (async (): Promise<AppliedChanges> => {
+				await before;
+				await turn;
+				const done: AppliedChanges["steps"][number][] = [];
+				for (const each of steps) {
+					ctx.abortSignal?.throwIfAborted();
+					ran.push(each.name);
+					done.push({ name: each.name, hosts: (await each.reload({} as Built, ctx)).hosts });
+					if (more.stops?.(call) === true) {
+						const stopped = { step: each.name, error: new Error("the rollout stopped") };
+						return { steps: done, stopped, restartNeeded: CHORD_NAMED };
+					}
 				}
-			}
-			return { steps: done, stopped: undefined, restartNeeded: CHORD_NAMED };
+				return { steps: done, stopped: undefined, restartNeeded: CHORD_NAMED };
+			})();
+			rolling = rolled.catch(() => {});
+			return rolled;
 		},
 	};
 	return chord;
@@ -415,7 +425,7 @@ describe("the one apply path", () => {
 	});
 
 	// An apply whose rollout stopped compares after it, while the next apply rolls out: that one recorded first, and
-	// the earlier one then replaced the last record with a lower number.
+	// the earlier one recorded last, with a higher number, its record the last one shown.
 	it("records in rollout order: a later apply waits for the record of one still comparing after its rollout", async () => {
 		const held = Promise.withResolvers<void>();
 		const chord = chordApply(Promise.resolve(), {
@@ -440,6 +450,83 @@ describe("the one apply path", () => {
 		const [first, second] = await Promise.all([earlier, later]);
 		assert.deepEqual([first.record.seq, second.record.seq], [1, 2]);
 		assert.equal(records.followed.value?.seq, 2);
+	});
+
+	// An apply cancelled before its rollout ended its turn at once, so the one after it recorded before an earlier one
+	// still comparing.
+	it("records in rollout order across an apply cancelled before its rollout", async () => {
+		const held = Promise.withResolvers<void>();
+		const chord = chordApply(Promise.resolve(), {
+			stops: (apply) => apply === 0,
+			compared: (call) => (call === 0 ? held.promise : Promise.resolve()),
+		});
+		const path = applying(chord);
+		const first = path.apply(context);
+		await eventually(
+			() => chord.compares,
+			(compares) => compares === 1,
+		);
+		const gone = withCancel(context);
+		gone.cancel(new Error("the requester left"));
+		const cancelled = path.apply(gone.context);
+		await assert.rejects(cancelled, /the requester left/);
+		const third = path.apply(context);
+		await eventually(
+			() => chord.compares,
+			(compares) => compares === 2,
+		);
+		const recordedYet = records.followed.value;
+		assert.equal(recordedYet, null, "the third apply waits for the first one's record");
+		held.resolve();
+		const [one, three] = await Promise.all([first, third]);
+		assert.deepEqual([one.record.seq, three.record.seq], [1, 2]);
+		assert.equal(records.followed.value?.seq, 2);
+	});
+
+	it("lists in each record the load failures its own publication left, not a later one's", async () => {
+		failures.webStarted(["p"], []);
+		failures.pageFailed([{ plugin: ids.pluginPath("p"), lines: ["failed to load in a page: p is broken"] }]);
+		const held = Promise.withResolvers<void>();
+		const chord = chordApply(Promise.resolve(), {
+			stops: (apply) => apply === 0,
+			compared: (call) => (call === 0 ? held.promise : Promise.resolve()),
+		});
+		// The third apply publishes another script of `p`, which drops its load failure.
+		const webs = [report([]), report([]), report(["p"])];
+		const path = new Applying(
+			{
+				plugins: chord,
+				bases: INSTALLED_BASES,
+				steps: () => ({
+					server: step("server", "server", report([])),
+					workers: step("workers", "s1", report([])),
+					web: step("web", "web", webs.shift()!),
+				}),
+				records,
+				failures,
+				onWaiting: () => {},
+			},
+			own.context,
+		);
+		const first = path.apply(context);
+		await eventually(
+			() => chord.compares,
+			(compares) => compares === 1,
+		);
+		const second = path.apply(context);
+		const third = path.apply(context);
+		await eventually(
+			() => chord.compares,
+			(compares) => compares === 3,
+		);
+		held.resolve();
+		const [, two, three] = await Promise.all([first, second, third]);
+		const webLines = (record: ApplyRecord) => {
+			const host = record.steps.at(-1)?.hosts[0];
+			return host?.kind === "reloaded" ? host.failed.map(({ plugin }) => plugin) : [];
+		};
+		assert.deepEqual(webLines(two.record), ["p"]);
+		assert.deepEqual(webLines(three.record), []);
 	});
 
 	it("publishes no failures for an apply whose base steps report the lists their hosts have", async () => {
