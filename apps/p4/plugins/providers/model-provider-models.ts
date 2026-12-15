@@ -1,12 +1,14 @@
 // One model provider's models on the server (`ModelProviderModels`, target §14), shared by every session and page.
 // Its rows are the thing's own `models` list read as the server through the interface, at the version a session's
 // worker holds (`ModelProviderV4`), so any kind implementing it lists its models the same way, and a kind too old for
-// the worker to run is refused here (`interface_version`, reported once) and lists none. The list is followed only while read, each change told as splices, so an unchanged
-// model sends nothing. While the thing is removed or its place archived it lists no models, no failure.
+// the worker to run is refused here (`interface_version`, reported once) and lists none. The list is followed only
+// while read, each change told as splices, so an unchanged model sends nothing. While the thing is removed or its place
+// archived it lists no models, no failure.
 //
-// It holds the thing twice, on purpose: once for its `info` (for the object's life) and once for the rows (only while
-// read), so the list's demand stays apart from the object's; and the thing's place (`ThingPlace`) for the object's
-// life, because the server's hold of the thing itself isn't denied while its place is archived.
+// It holds the thing three times, on purpose: for its `info` and for its `modelsRefreshedAt` (each for the object's
+// life, a hold per followed member), and for the rows (only while read), so the list's demand stays apart from the
+// object's; and the thing's place (`ThingPlace`) for the object's life, because the server's hold of the thing itself
+// isn't denied while its place is archived.
 //
 // Admitted to the server, sessions' workers and any signed-in person: its rows carry no secret and name no workspace or
 // thing (`providerName` is the provider's name, never the thing's).

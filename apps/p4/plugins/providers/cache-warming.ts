@@ -7,8 +7,9 @@
 // Every time is counted from the entry: a request's entry is written when it is sent, and a refresh's when the refresh
 // is sent, only once it answered. A refresh is sent before the entry's safe deadline (pi-ai's delay plus half the margin
 // left to the entry's end, for a timer that fires late) or not at all, since a refresh past the entry's end writes the
-// whole prompt again: checked right before the send, and once more by the held provider after the request's auth
-// (`dispatchable`). A run ends at the earlier of its entry's end and its phase's limit (the hour after its request, the
+// whole prompt again: checked right before the send, and once more by the held provider after the request's auth, with
+// the model as its provider defines it then (`dispatchable`: a tier changed or dropped, the hour passed, or the prices
+// in the run's phase no longer paying off end the run). A run ends at the earlier of its entry's end and its phase's limit (the hour after its request, the
 // half hour once idle), whatever is under way then; a failed refresh ends it too. A warmed conversation's live doc is
 // followed until the run that answered ends there (told by its first entry: the next run may start in the same
 // commit): a subagent's conversation (not top-level) stops warming then, nobody answers it; a top-level one goes idle.
@@ -90,8 +91,8 @@ type Run = {
 	 * hour after the request is its limit from then on. Never back: a later run ends this one at its first request.
 	 */
 	phase: CacheWarmingPhase;
-	/** Whether the conversation is top-level (no owner: never changes), read once as the run starts. */
-	readonly top: Promise<boolean>;
+	/** Whether the conversation is top-level (no owner: never changes), read once, when first needed (`#top`). */
+	top?: Promise<boolean>;
 	/** The follow of the conversation's live doc: cancelled when the run ends, or as its conversation's run ends. */
 	readonly follow: { readonly context: Context; readonly cancel: () => void };
 	/** Aborts the refresh in flight; aborted once the run ends. */
@@ -111,8 +112,8 @@ export class CacheWarming {
 	readonly #host: WarmingHost;
 	readonly #requests = new WeakMap<AssistantMessage, Sent>();
 	readonly #runs = new Map<ConversationId, Run>();
-	/** Each refresh's latest send time, by its signal: `dispatchable` checks it where the request is dispatched. */
-	readonly #deadlines = new WeakMap<AbortSignal, number>();
+	/** Each run with a refresh sent, by its refreshes' signal: `dispatchable` checks it where a refresh is dispatched. */
+	readonly #refreshing = new WeakMap<AbortSignal, Run>();
 	/**
 	 * The newest hook call's `HookApi`, whose `models` reads the harness's current `Models` at each access: one for the
 	 * worker, so no run keeps a finished task's for its hour.
@@ -149,13 +150,25 @@ export class CacheWarming {
 	}
 
 	/**
-	 * Whether a request with `signal` may still be dispatched now, told by the held provider after its auth, right
-	 * before it calls the provider's code: a refresh not once cancelled or past its safe deadline (its auth may take as
-	 * long as it likes); any other request always.
+	 * Whether a request with `signal`, of `model` as its provider defines it now, may still be dispatched: told by the
+	 * held provider after its auth, right before it calls the provider's code. Any request but a refresh always; a
+	 * refresh only while its run is current and not cancelled, its model still gives the entry's lifetime and can be
+	 * replayed, and the refresh is still wanted now, by that model's prices, in the run's phase (its auth, or a model
+	 * refreshed meanwhile, may have changed any of that). A refresh that may not ends its run: what it was armed for no
+	 * longer holds.
 	 */
-	dispatchable(signal: AbortSignal | undefined): boolean {
-		const until = signal === undefined ? undefined : this.#deadlines.get(signal);
-		return until === undefined || (signal?.aborted !== true && Date.now() <= until);
+	dispatchable(signal: AbortSignal | undefined, model: Model<Api>): boolean {
+		const run = signal === undefined ? undefined : this.#refreshing.get(signal);
+		if (run === undefined) return true;
+		const { options } = run.request;
+		const wanted =
+			this.#current(run) &&
+			!run.controller.signal.aborted &&
+			getPromptCacheTtlMs(model, options) === run.ttlMs &&
+			isCacheWarmingReplayable(model, options) &&
+			this.#wanted(run, run.phase, model);
+		if (!wanted) this.#stop(run);
+		return wanted;
 	}
 
 	/**
@@ -230,12 +243,9 @@ export class CacheWarming {
 			startedAt: at,
 			entryAt: at,
 			phase: "streaming",
-			top: topLevel({ commit: harness.commit.bind(harness), conversationId }, BACKGROUND_CONTEXT),
 			follow: withCancel(BACKGROUND_CONTEXT),
 			controller: new AbortController(),
 		};
-		// Awaited where it is read; a read refused (the harness closing) ends the run there.
-		run.top.catch(() => {});
 		this.#runs.set(conversationId, run);
 		this.#host.busy(1);
 		this.#arm(run);
@@ -281,7 +291,7 @@ export class CacheWarming {
 	async #settled(run: Run): Promise<void> {
 		run.follow.cancel();
 		try {
-			const top = await run.top;
+			const top = await this.#top(run);
 			if (!this.#current(run) || run.phase === "idle") return;
 			run.phase = "idle";
 			if (!top || run.entryAt + run.delayMs > run.startedAt + CACHE_WARMING_MAX_IDLE_AGE_MS) this.#stop(run);
@@ -343,7 +353,7 @@ export class CacheWarming {
 		}
 		const sentAt = Date.now();
 		// Checked again where the request is dispatched, after its auth (`dispatchable`).
-		this.#deadlines.set(run.controller.signal, safeUntil(run));
+		this.#refreshing.set(run.controller.signal, run);
 		let message: AssistantMessage | undefined;
 		try {
 			const { model, messages, options } = run.request;
@@ -370,16 +380,17 @@ export class CacheWarming {
 	}
 
 	/**
-	 * Whether `run`'s refresh is wanted now, in `phase`: before the entry's safe deadline, within its phase's age, paying
-	 * off, its provider warming and its harness still the session's.
+	 * Whether `run`'s refresh is wanted now, in `phase`, priced by `model` (the request's, or its provider's current
+	 * definition): before the entry's safe deadline, within its phase's age, paying off, its provider warming and its
+	 * harness still the session's.
 	 */
-	#wanted(run: Run, phase: CacheWarmingPhase): boolean {
+	#wanted(run: Run, phase: CacheWarmingPhase, model: Model<Api> = run.request.model): boolean {
 		const now = Date.now();
 		const maxAge = phase === "idle" ? CACHE_WARMING_MAX_IDLE_AGE_MS : CACHE_WARMING_MAX_AGE_MS;
 		return (
 			now <= safeUntil(run) &&
 			now <= run.startedAt + maxAge &&
-			evaluateCacheWarming(run.request.model, run.promptTokens, phase).action === "warm" &&
+			evaluateCacheWarming(model, run.promptTokens, phase).action === "warm" &&
 			this.#host.warm(run.request.provider) &&
 			this.#host.harness() === run.harness
 		);
@@ -402,7 +413,7 @@ export class CacheWarming {
 		if (model?.provider !== request.provider || model.modelId !== request.model.id) return undefined;
 		const current = (await conversation.context(context)).messages;
 		if (!startsWith(current, request.messages)) return undefined;
-		const top = await run.top;
+		const top = await this.#top(run);
 		const live = await harness.snapshot(LiveDoc, conversationId, context);
 		if (live?.generation !== undefined || live?.compactions !== undefined) return undefined;
 		if (run.phase === "streaming" && live?.run !== undefined) return "streaming";
@@ -423,6 +434,15 @@ export class CacheWarming {
 		} catch (error) {
 			reportError("providers: recording a prompt cache refresh's spend", error, BACKGROUND_CONTEXT);
 		}
+	}
+
+	/** Whether `run`'s conversation is top-level: a commit read, once per run, when first needed. */
+	#top(run: Run): Promise<boolean> {
+		run.top ??= topLevel(
+			{ commit: run.harness.commit.bind(run.harness), conversationId: run.conversationId },
+			BACKGROUND_CONTEXT,
+		);
+		return run.top;
 	}
 
 	/** Whether `run` is still its conversation's. */

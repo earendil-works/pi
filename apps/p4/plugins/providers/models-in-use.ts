@@ -59,13 +59,16 @@ type Attached = {
 
 /**
  * One listed provider with a named model: its rows as last seen (the model ids it offers, `undefined` until the first
- * frame of the current follow; the rows themselves; their number, counting each change), how to stop following them,
+ * frame of the current follow; the rows themselves; their refresh time; their number, counting each change), how to
+ * stop following them,
  * each named model's definition with the rows it was fetched against, the fetches under way and those refused (each
  * with its rows' number), and its models as one array (made once per change).
  */
 type ProviderState = {
 	offered: ReadonlySet<ModelId> | undefined;
 	seen: readonly ModelInfo[] | undefined;
+	/** The models' refresh time last seen: a change counts as a change of the rows (`rows`). */
+	refreshed: ModelsRefreshedAt | undefined;
 	rows: number;
 	stop: (() => void) | undefined;
 	readonly definitions: Map<ModelId, { readonly model: Model<Api>; readonly rows: number }>;
@@ -169,7 +172,7 @@ export class ModelsInUse {
 			models: (thing) => this.models(thing),
 			code: (kind) => this.#load(kind),
 			sent: (stream, request) => this.#warming.sent(stream, request),
-			dispatchable: (signal) => this.#warming.dispatchable(signal),
+			dispatchable: (signal, model) => this.#warming.dispatchable(signal, model),
 		});
 		this.#providers.set(held.thing, { ref: held.ref, provider });
 		return provider;
@@ -235,6 +238,7 @@ export class ModelsInUse {
 			state = {
 				offered: undefined,
 				seen: undefined,
+				refreshed: undefined,
 				rows: 0,
 				stop: undefined,
 				definitions: new Map(),
@@ -315,11 +319,11 @@ export class ModelsInUse {
 			}
 			state.offered = new Set(value.map((info) => info.model));
 		});
-		let refreshed: ModelsRefreshedAt | undefined;
 		this.#watch(models.refreshedAt, context, (value) => {
-			// A refresh may change the models' definitions (their prompt cache tiers, say) and no row: fetched again.
-			if (refreshed !== undefined && !sameRefresh(refreshed, value)) state.rows++;
-			refreshed = value;
+			// A refresh may change the models' definitions (their prompt cache tiers, say) and no row: fetched again. Kept
+			// across holds like the rows, so a refresh while none followed counts at the next one's first frame.
+			if (state.refreshed !== undefined && !sameRefresh(state.refreshed, value)) state.rows++;
+			state.refreshed = value;
 		});
 	}
 

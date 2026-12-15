@@ -706,44 +706,55 @@ describe("never beside a compaction", () => {
 });
 
 describe("a refresh's dispatch, after its auth", () => {
+	/**
+	 * Refreshes through a real held provider and pi-ai's `Models`: its auth waits for `gate`, its model is `current.model`
+	 * as defined at dispatch, each dispatch is recorded (its time since the start and its model's short tier).
+	 */
+	function throughHeldProvider() {
+		const gate = Promise.withResolvers<void>();
+		let waiting = false;
+		const dispatches: { at: number; short: number | undefined }[] = [];
+		const current = { model: MODEL };
+		const held = {
+			thing: P,
+			kind: "test.recording",
+			ref: {
+				info: { value: { providerName: "Recording" } },
+				promptCache: { value: { retention: "short", warm: true } },
+				authorize: async () => {
+					waiting = true;
+					await gate.promise;
+					return { auth: { apiKey: "faux" } };
+				},
+			},
+		} as unknown as InterfaceHeld<typeof ModelProviderV4>;
+		const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
+		const provider = heldProvider(held, {
+			models: () => [current.model],
+			code: async () => ({
+				...faux.provider,
+				streamSimple: (model, context, options) => {
+					dispatches.push({ at: Date.now() - 1_000_000, short: model.promptCache?.short });
+					faux.setResponses([fauxAssistantMessage("ok")]);
+					return faux.provider.streamSimple(model, context, options);
+				},
+			}),
+			sent: (stream, request) => w.warming.sent(stream, request),
+			dispatchable: (signal, model) => w.warming.dispatchable(signal, model),
+		});
+		const models = createModels();
+		models.setProvider(provider);
+		// The harness's `Models` from now on, also for a run armed before.
+		w.models.completeSimple = models.completeSimple.bind(models);
+		return { gate, dispatches, current, waiting: () => waiting };
+	}
+
 	for (const late of [20_000, 31_000]) {
 		it(`sends no refresh whose auth answered ${late / 1000} s after the timer woke (past the safe deadline)`, async () => {
-			const gate = Promise.withResolvers<void>();
-			let waiting = false;
-			const dispatches: number[] = [];
-			const held = {
-				thing: P,
-				kind: "test.recording",
-				ref: {
-					info: { value: { providerName: "Recording" } },
-					promptCache: { value: { retention: "short", warm: true } },
-					authorize: async () => {
-						waiting = true;
-						await gate.promise;
-						return { auth: { apiKey: "faux" } };
-					},
-				},
-			} as unknown as InterfaceHeld<typeof ModelProviderV4>;
-			const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
-			const provider = heldProvider(held, {
-				models: () => [MODEL],
-				code: async () => ({
-					...faux.provider,
-					streamSimple: (model, context, options) => {
-						dispatches.push(Date.now());
-						faux.setResponses([fauxAssistantMessage("ok")]);
-						return faux.provider.streamSimple(model, context, options);
-					},
-				}),
-				sent: (stream, request) => w.warming.sent(stream, request),
-				dispatchable: (signal) => w.warming.dispatchable(signal),
-			});
-			const models = createModels();
-			models.setProvider(provider);
-			Object.assign(w, { models });
+			const { gate, dispatches, waiting } = throughHeldProvider();
 			await answered(response());
 			await after(SHORT_DELAY);
-			assert.ok(waiting);
+			assert.ok(waiting());
 			// A slow auth; or a clock jump (a resume from sleep) with the auth ready before the timers run.
 			if (late === 20_000) await after(late);
 			else mock.timers.setTime(Date.now() + late);
@@ -752,4 +763,65 @@ describe("a refresh's dispatch, after its auth", () => {
 			assert.deepEqual(dispatches, []);
 		});
 	}
+
+	it("sends an on-time refresh through the held provider", async () => {
+		const { gate, dispatches } = throughHeldProvider();
+		await answered(response());
+		gate.resolve();
+		await after(SHORT_DELAY);
+		assert.deepEqual(dispatches, [{ at: SHORT_DELAY, short: 300 }]);
+	});
+
+	it("sends no refresh whose model's tier was shortened during its auth, and ends the run", async () => {
+		const { gate, dispatches, current, waiting } = throughHeldProvider();
+		await answered(response());
+		await after(SHORT_DELAY);
+		assert.ok(waiting());
+		current.model = { ...MODEL, promptCache: { short: 120 } };
+		gate.resolve();
+		await settled();
+		await after(SHORT_DELAY);
+		assert.deepEqual(dispatches, []);
+		assert.equal(w.busy, 0);
+	});
+
+	it("sends no refresh once its model's provider dropped the tier", async () => {
+		const { gate, dispatches, current } = throughHeldProvider();
+		await answered(response());
+		current.model = { ...MODEL, promptCache: undefined };
+		gate.resolve();
+		for (let i = 0; i < 6; i++) await after(SHORT_DELAY);
+		assert.deepEqual(dispatches, []);
+		assert.equal(w.busy, 0);
+	});
+
+	it("sends no refresh whose auth answered past the run's hour, the entry still good", async () => {
+		w.setLive({ run: {} });
+		await answered(response());
+		// Each timer 7 s late: twelve refreshes at 277 s intervals.
+		for (let i = 0; i < 12; i++) await after(277_000);
+		assert.equal(w.refreshes.length, 12);
+		const { gate, dispatches, waiting } = throughHeldProvider();
+		await after(SHORT_DELAY);
+		assert.ok(waiting());
+		// 3601 s, before the run's end timer runs; the entry itself is safe until 3609 s.
+		mock.timers.setTime(Date.now() + 7000);
+		gate.resolve();
+		await settled();
+		assert.deepEqual(dispatches, []);
+	});
+
+	it("sends no refresh that stopped paying off when the run settled during its auth", async () => {
+		const { gate, dispatches, waiting } = throughHeldProvider();
+		w.setLive({ run: { first: "a", taskId: 1 } });
+		// A prompt whose refresh pays off only while the run goes on.
+		await answered({ ...response(), usage: usage(50_000) });
+		await after(SHORT_DELAY);
+		assert.ok(waiting());
+		w.setLive({});
+		await settled();
+		gate.resolve();
+		await settled();
+		assert.deepEqual(dispatches, []);
+	});
 });

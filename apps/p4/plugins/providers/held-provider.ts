@@ -31,10 +31,10 @@ export type ProviderSource = {
 	/** Told each request `streamSimple` sends, with its stream. */
 	readonly sent: (stream: AssistantMessageEventStream, request: SentRequest) => void;
 	/**
-	 * Whether a request with `signal` may still be dispatched now, asked after its auth, right before the request code
-	 * sends it (a prompt cache refresh past its safe deadline may not).
+	 * Whether a request with `signal`, of `model` as the provider defines it now, may still be dispatched: asked after
+	 * its auth, right before the request code sends it (a prompt cache refresh no longer wanted may not).
 	 */
-	readonly dispatchable: (signal: AbortSignal | undefined) => boolean;
+	readonly dispatchable: (signal: AbortSignal | undefined, model: Model<Api>) => boolean;
 };
 
 /** The source's two calls about a request's warming (`ProviderSource`'s `sent` and `dispatchable`). */
@@ -57,12 +57,13 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV4>, source
 			model,
 			async () => {
 				const provider = await source.code(kind);
-				// The last step before the request code sends it, after its auth: a refresh late by then is not sent.
-				if (!source.dispatchable(signal))
-					throw new Error("providers: a prompt cache refresh past its entry's safe deadline is not sent");
 				const now = source.models(thing).find(({ id }) => id === model.id);
 				if (now === undefined)
 					throw new PluginError(NOT_OFFERED, `providers: ${thing} offers no model ${model.id}`);
+				// The last step before the request code sends it, after its auth, with the model as defined now: a refresh
+				// no longer wanted by then is not sent.
+				if (!source.dispatchable(signal, now))
+					throw new Error("providers: a prompt cache refresh no longer wanted is not sent");
 				// The request's own address kept: pi-ai lays the auth's per-credential endpoint over it (Copilot's).
 				return run(provider, { ...now, baseUrl: model.baseUrl, provider: provider.id });
 			},

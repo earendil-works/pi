@@ -2064,8 +2064,8 @@ reported once per holder and registration) and its models are listed nowhere, un
 `evolve(…, { implements: ModelProviderV4 })`; a new kind is born on version 4 (`implements: ModelProviderV4`), with no
 older history.
 `retention` (`PromptCacheRetention`) is the pi-ai retention tier the agents' requests ask for, `short` or `long`; how
-long each lasts is the model's (pi-ai's `model.promptCache`, seconds per tier), and pi-ai decides what it means per
-API; what a request asking for it sends is pi-ai's, per API, also on a model without that tier. A request that asks for its own (a compaction's `none`) keeps it. `warm` has a session's worker keep a conversation's
+long each lasts is the model's (pi-ai's `model.promptCache`, seconds per tier); what a request asking for it sends is
+pi-ai's, per API, also on a model without that tier. A request that asks for its own (a compaction's `none`) keeps it. `warm` has a session's worker keep a conversation's
 entry warm (below). The built-in kinds keep the settings on their store's row (version 7), `pi.radius.models` (version
 4) and the test kind (version 3) as a thing value; `setPromptCache(value, change, ctx)` (`/v1/server/providers`)
 applies a change to a kind's thing value. Which tiers a provider's models have is read on the server, never named by
@@ -2118,8 +2118,10 @@ was written (the request's send, then each answered refresh's), never past the e
 pi-ai leaves before its end, for a late timer), while no request or compaction of the conversation is under way, its
 model is the request's and its context starts with the request's messages (compared whole), its run is under way or it
 is a top-level conversation's, at most an hour after the request (half an hour once its run settled), and it pays off;
-these are checked after the reads, right before the send, and the safe deadline once more by the held provider after
-the request's auth, right before its request code sends it. A run ends at the earlier of its entry's end and its
+these are checked after the reads, right before the send, and once more by the held provider after the request's auth,
+right before its request code sends it, with the model as its provider defines it then (its lifetime the entry's, still
+replayable, and the refresh still wanted by its prices in the run's phase; a refresh that isn't ends its run). A run
+ends at the earlier of its entry's end and its
 phase's limit whatever is under way then (a refresh in flight aborted, the worker let go); a refresh that fails ends it
 (no retry after the entry may have expired). What a refresh answered is added to the conversation's usage (Durable's
 `recordUsage`), errors, aborts and late answers too, in the harness it started in while that is the session's. The
