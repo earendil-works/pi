@@ -220,7 +220,7 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 ### Settings screens
 
 In the coding app the rail foot's gear (named Settings) opens Global settings, Pi's Settings face, whose You group
-leads on to the person's own modal route (Profile, Preferences, Sign-ins); pressed again while Global settings is open,
+leads on to the person's own modal route (Profile, Preferences); pressed again while Global settings is open,
 it closes them, back to the view where the reader entered Settings (even after changing levels; with no previous view
 the target's ordinary view or, for a target with none, the app's start). A project's or a thing's Settings are its rail
 row's ⋯ Settings, and ⌘K's Open settings for the place or thing shown; the title bar has no gear. The face names its

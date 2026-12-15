@@ -1,7 +1,7 @@
 // The reader's account rows (`account-rows.tsx`) on page stand-ins (`things-stand-ins.tsx`: the things probe's
-// `settings` and `person`): Pi's Settings face opens with them under You (Profile with the reader's name, Preferences,
-// Sign-ins), each a link to the person's own modal route at that section over the face; a place below Pi has none; the
-// reader's own page shows them under Account; and in Share the reader's own party sheet leads to their account where
+// `settings` and `person`): Pi's Settings face opens with them under You (Profile with the reader's name and
+// Preferences, no Sign-ins), each a link to the person's own modal route at that section over the face; a place below
+// Pi has none; the reader's own page shows them under Account with their Sign-ins after them; and in Share the reader's own party sheet leads to their account where
 // another person's leads to that person's page.
 
 import assert from "node:assert/strict";
@@ -69,7 +69,7 @@ describe("the reader's account rows on stand-ins", () => {
 		page = await thingsProbe("settings", {}, { tree: TREE, w: PI });
 		const profile = await present('[data-things-account] [data-things-account-row="profile"]');
 		assert.match(profile.textContent ?? "", /Anna/);
-		for (const section of ["profile", "preferences", "sign-ins"])
+		for (const section of ["profile", "preferences"])
 			assert.match(
 				await hrefOf(`[data-things-account-row="${section}"]`),
 				new RegExp(`modal=pi\\.chrome\\.me/${section}$`),
@@ -82,9 +82,15 @@ describe("the reader's account rows on stand-ins", () => {
 		assert.ok(document.querySelector("[data-things-account]") === null, "no account rows");
 	});
 
-	it("show on the reader's own page under Account", async () => {
+	it("show on the reader's own page under Account, their Sign-ins after them", async () => {
 		page = await thingsProbe("person", { p: ANNA }, { tree: TREE });
 		assert.match(await hrefOf('[data-things-account-row="sign-ins"]'), /modal=pi\.chrome\.me\/sign-ins$/);
+	});
+
+	it("leave the sign-ins out of Pi's Settings face", async () => {
+		page = await thingsProbe("settings", {}, { tree: TREE, w: PI });
+		await present('[data-things-account] [data-things-account-row="preferences"]');
+		assert.ok(document.querySelector('[data-things-account-row="sign-ins"]') === null, "no Sign-ins row");
 	});
 
 	it("are where the reader's own party sheet leads; another person's leads to their page", async () => {
