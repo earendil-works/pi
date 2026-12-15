@@ -460,12 +460,30 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   (`plugins/subagents/test/subagents-stand-ins.tsx`).
 
 **Which tier.** Page stand-ins for what the components decide: the rows drawn from a seed and how they change live,
-a grant change, the exact history moves of an act, a sheet and Back, the calls a control makes, renders per row, a
-hook's identity. `openPage` for what only a browser has: the look (the layout at the width a step needs, colours),
+what a component shows as a grant changes (its controls coming and going), the exact history moves of an act, a
+sheet and Back as the page's recorded history takes them, the calls a control makes, renders per row, a hook's
+identity. `openPage` for what only a browser has: the look (the layout at the width a step needs, colours),
 visibility by hit test, layout and geometry (a menu opening upward, a drag), focus and scrolling, the real history's
 traversals across documents and reloads, request waves, and the World's own rules (who sees what) through the real
-server. A rule tested on stand-ins keeps a browser twin only for what the browser adds (`rail-foot.test.ts` keeps the
-menu's direction and the phone's real drawer; `notes-view.test.ts` the renders in the production build).
+server. And for these, each kept as one browser run:
+
+- a sheet's traversal and its `history.state` marker on the real Navigation API
+  (`plugins/chrome/test/history-moves.test.ts`, "a sheet's open is a push, its close a traversal, a pick from it a
+  replace, on a phone"; `page-sheets`, `corner-button`, `share-back`, `manage-dialog`);
+- focus a component sets where CSS may hide the target: jsdom makes an input in a `visibility: hidden` box the
+  active element, Chromium doesn't (`plugins/coding/test/place-picker.test.ts`, "opens with its search focused on a
+  desktop only"); the list, search, pick and history steps around it move, the focus step stays;
+- the stored result where it is itself the rule, one real run (`plugins/tools/test/web.test.ts`, "an Editor of Pi
+  switches bash off at once"; the other splits' one run on the real store);
+- a grant change in the middle of an edit, through the real server (`plugins/sessions/test/defaults-form.test.ts`,
+  "keeps what it read of the one it overrides once that can't be read any more");
+- one run per role only where the assertions differ by who reads (`plugins/things/test/add-thing.test.ts`: owner,
+  editor and guest);
+- render invariants under the real link's timing and the production build (`plugins/coding/test/render-counts.test.ts`;
+  `notes-view.test.ts` the renders in the production build).
+
+A rule tested on stand-ins keeps a browser twin only for what the browser adds (`rail-foot.test.ts` keeps the menu's
+direction and the phone's real drawer), at the one width its browser-only step needs.
 
 ## UI tests
 
