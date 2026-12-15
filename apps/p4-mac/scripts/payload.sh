@@ -20,6 +20,7 @@
 #
 #   ./scripts/payload.sh <build folder>   → build/runtime
 set -euo pipefail
+unset CDPATH
 fail() {
 	echo "payload: $*" >&2
 	exit 1

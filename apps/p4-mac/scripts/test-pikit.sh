@@ -10,6 +10,7 @@
 #
 #   scripts/test-pikit.sh [swift test arguments]
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/.."
 paths=(PiKit App UITests AppTests scripts)
 log="$(mktemp)"

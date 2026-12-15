@@ -8,6 +8,7 @@
 #
 #   ./scripts/settle-images.sh <folder> [<seconds>]
 set -euo pipefail
+unset CDPATH
 usage="usage: settle-images.sh <folder> [<seconds>]"
 [ $# -ge 1 ] && [ $# -le 2 ] || {
 	echo "$usage" >&2

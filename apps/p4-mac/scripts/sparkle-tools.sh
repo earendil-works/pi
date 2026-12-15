@@ -6,6 +6,7 @@
 #
 #   ./scripts/sparkle-tools.sh <folder>
 set -euo pipefail
+unset CDPATH
 [ $# = 1 ] || {
 	echo "usage: sparkle-tools.sh <folder>" >&2
 	exit 1

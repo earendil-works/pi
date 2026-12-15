@@ -15,6 +15,7 @@
 # Needs Node 26 (CI's setup-node; the type-stripping it runs contents.ts with), the checkout of the app's commit (its
 # package-lock.json and the lists of pinned code), codesign and gh.
 set -uo pipefail
+unset CDPATH
 [ $# -ge 3 ] && [ $# -le 5 ] || {
 	echo "usage: contents.sh <Pi.app> <out> <name> [<Pi.dmg>] [<Pi.zip>]" >&2
 	exit 2

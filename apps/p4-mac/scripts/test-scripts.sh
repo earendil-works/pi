@@ -5,6 +5,7 @@
 #
 #   scripts/test-scripts.sh [file name or test name to run only those]
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/.."
 (cd PiKit && swift package resolve >/dev/null)
 only="${1:-}"

@@ -6,6 +6,7 @@
 #
 #   scripts/check-ts.sh
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/.."
 node ../../scripts/biome-check.mjs
 ../../node_modules/.bin/tsc -p tsconfig.json

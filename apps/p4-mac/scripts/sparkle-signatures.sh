@@ -8,6 +8,7 @@
 #
 #   ./scripts/sparkle-signatures.sh <Pi.app>
 set -euo pipefail
+unset CDPATH
 [ $# = 1 ] || {
 	echo "usage: sparkle-signatures.sh <Pi.app>" >&2
 	exit 1

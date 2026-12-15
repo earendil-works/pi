@@ -15,6 +15,7 @@
 #
 #   ./scripts/publish.sh <folder> <feed URL> <commit>
 set -euo pipefail
+unset CDPATH
 [ $# = 3 ] || {
 	echo "usage: publish.sh <folder> <feed URL> <commit>" >&2
 	exit 1

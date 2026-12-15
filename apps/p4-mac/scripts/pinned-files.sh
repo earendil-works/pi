@@ -5,6 +5,7 @@
 #
 #   ./scripts/pinned-files.sh <parent folder> <folder in it>
 set -euo pipefail
+unset CDPATH
 cd "${1:?usage: pinned-files.sh <parent folder> <folder in it>}"
 folder="${2:?usage: pinned-files.sh <parent folder> <folder in it>}"
 {

@@ -12,6 +12,7 @@
 #
 #   ./scripts/build-app.sh   → build/Pi.app, unsigned (build/runtime must exist)
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/.."
 case "${PI_FEED_URL:+feed}/${PI_SPARKLE_PUBLIC_KEY:+key}" in
 	feed/ | /key) echo "build-app: PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY go together: set both, or neither" >&2 && exit 1 ;;

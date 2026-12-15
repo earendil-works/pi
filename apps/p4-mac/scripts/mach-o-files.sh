@@ -7,6 +7,7 @@
 #
 #   ./scripts/mach-o-files.sh <folder>
 set -euo pipefail
+unset CDPATH
 cd "${1:?usage: mach-o-files.sh <folder>}"
 find . -type f -print0 | xargs -0 file -N -0 --mime-type |
 	perl -ne 'print "$1\n" if m{^\./([^\0]*)\0: .*x-mach-binary}' | LC_ALL=C sort

@@ -10,6 +10,7 @@
 #
 #   ./scripts/dmg.sh <Pi.app>   → build/dist/Pi.dmg
 set -euo pipefail
+unset CDPATH
 [ $# = 1 ] || {
 	echo "usage: dmg.sh <Pi.app> (the identity: scripts/release-env.sh)" >&2
 	exit 1

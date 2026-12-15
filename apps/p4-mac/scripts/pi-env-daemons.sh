@@ -7,6 +7,7 @@
 #
 #   ./scripts/pi-env-daemons.sh <pi-env package folder>
 set -euo pipefail
+unset CDPATH
 cd "${1:?usage: pi-env-daemons.sh <pi-env package folder>}"
 {
 	find bin -type f

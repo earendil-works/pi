@@ -14,6 +14,7 @@
 #
 #   DEVELOPMENT_TEAM=<team> ./scripts/verify-release.sh <Pi.app> <Pi.dmg>
 set -euo pipefail
+unset CDPATH
 usage="usage: DEVELOPMENT_TEAM=<team> verify-release.sh <Pi.app> <Pi.dmg>"
 [ $# = 2 ] || {
 	echo "$usage" >&2

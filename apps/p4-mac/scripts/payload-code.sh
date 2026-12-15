@@ -7,6 +7,7 @@
 #
 #   ./scripts/payload-code.sh <runtime folder>
 set -euo pipefail
+unset CDPATH
 scripts="$(cd "$(dirname "$0")" && pwd)"
 list="$scripts/pins/payload-code.txt"
 cd "${1:?usage: payload-code.sh <runtime folder>}"

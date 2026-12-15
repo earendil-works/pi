@@ -30,6 +30,7 @@
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.
 set -euo pipefail
+unset CDPATH
 [ $# = 1 ] || {
 	echo "usage: smoke-app.sh <Pi.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2
 	exit 1

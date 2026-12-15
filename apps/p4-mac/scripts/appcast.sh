@@ -42,6 +42,7 @@
 #
 #   SPARKLE_PRIVATE_KEY=<base64> ./scripts/appcast.sh <Sparkle's bin> <Pi.dmg> <feed URL> <channel version> <folder>
 set -euo pipefail
+unset CDPATH
 usage="usage: SPARKLE_PRIVATE_KEY=<base64> appcast.sh <Sparkle's bin> <Pi.dmg> <feed URL> <channel version> <folder>"
 [ $# = 5 ] || {
 	echo "$usage" >&2

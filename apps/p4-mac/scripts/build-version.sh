@@ -7,5 +7,6 @@
 #
 #   ./scripts/build-version.sh
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")"
 TZ=UTC git log -1 --format=%cd --date='format-local:%Y%m%d%H%M %Y.%m.%d'

@@ -3,10 +3,11 @@
 # scripts/payload.sh on a small build laid out as `pieces:p4:local` writes it (a manifest, a p4 piece with its five
 # links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the p4 piece's
 # node_modules with its links made what they name and the other platform's esbuild left out, and build.json, with the
-# modes sign-app.sh pins under any umask. A call without a build folder or with "" for one (also from a folder holding a
-# build), a missing one, one without a manifest, a piece whose sha256 or size is not the manifest's, a build of another
-# commit and a link of the p4 piece besides its five are refused, and leave no runtime, also where an earlier run left
-# one. The script runs as a copy in a repository of its own, whose commit the build names.
+# modes sign-app.sh pins under any umask, also with CDPATH set. A call without a build folder or with "" for one (also
+# from a folder holding a build), a missing one, one without a manifest, a piece whose sha256 or size is not the
+# manifest's, a build of another commit and a link of the p4 piece besides its five are refused, and leave no runtime,
+# also where an earlier run left one. The script runs as a copy in a repository of its own, whose commit the build
+# names.
 
 tree="$scratch/tree"
 build="$scratch/build"
@@ -186,5 +187,20 @@ test_a_missing_build_folder_and_a_call_without_one_are_refused() {
 	left ""
 	used
 	expect_failure "payload: no build in $scratch" "$tree/scripts/payload.sh" "$scratch"
+	left ""
+}
+
+# With CDPATH set, `cd` prints the folder it chose for a relative path; neither the script's own path nor the build
+# folder's may take that in. Run from $scratch, both relative.
+test_cdpath_changes_nothing() {
+	local printed
+	parts
+	pieces
+	used
+	printed="$(cd "$scratch" && expect_success env CDPATH=. tree/scripts/payload.sh build)"
+	[ "$(tail -1 <<<"$printed")" = "$(cd "$tree" && pwd)/build/runtime" ] || fail "it printed: $printed"
+	left
+	printf 'x' >>"$build/files/node-darwin-arm64.tar.gz"
+	(cd "$scratch" && expect_failure "node-darwin-arm64.tar.gz is not" env CDPATH=. tree/scripts/payload.sh build)
 	left ""
 }

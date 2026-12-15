@@ -43,6 +43,7 @@
 # signature needs is checked before the first one; a run that fails later (codesign, the timestamp service) leaves the
 # app half signed, and Node no longer the pinned binary: sign the build job's artifact again, never the half-signed one.
 set -euo pipefail
+unset CDPATH
 [ $# = 1 ] || {
 	echo "usage: sign-app.sh <Pi.app> (the identity: scripts/release-env.sh)" >&2
 	exit 1
