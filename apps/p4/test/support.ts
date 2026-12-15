@@ -112,9 +112,10 @@ export const AGENTS_PROBE = fileURLToPath(new URL("./plugins/agents-probe/", imp
 
 /**
  * What a test server with the agents probe leaves out: the sessions plugin, the other server of `SessionAccess`, and
- * the coding plugin, which builds on it (its project kind reads the sessions plugin's nearest defaults).
+ * the plugins that build on it: the coding plugin (its project kind reads the sessions plugin's nearest defaults) and
+ * search (it contributes to the sessions plugin's `SessionRemoved`, which no plugin would serve then).
  */
-export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
+export const WITHOUT_SESSIONS = ["sessions", "coding", "search"] as const;
 
 /**
  * What a page with no built-in app leaves out: Home and the coding app (global apps: home draws the first in plugin
