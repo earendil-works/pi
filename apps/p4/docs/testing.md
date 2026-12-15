@@ -65,10 +65,12 @@ server's start itself.
   (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
 - **One build of each facet a run:** every job shares the run's facet build cache (`P4_FACET_CACHE`, read by
   `src/api/v1/testing/facet-cache.ts`; Chord's decision "A facet build cache for test harnesses"), a new folder made
-  for the run and removed at its end, also when it is stopped (one the caller set is used as it is and kept). A facet
-  of the checkout's plugins (built-in and test plugins) one test server built serves every later one, in any process,
-  while every file it read holds the bytes it read; a copy of a plugin builds every time. Its contract is the build
-  memo's: a test never edits the checkout. A file run alone (`node --test <file>`) builds its own facets.
+  for the run and removed when the runner exits, however it ends (one the caller set is used as it is and kept). A
+  facet of the checkout's built-in plugins one test server built serves every later one, in any process, while every
+  file it read holds the bytes it read; a copy of a plugin builds every time, and so does a test plugin a test server
+  loads (it finds them through a root of links it makes per server); `pluginFacet` and `testPlugin` take a test plugin
+  from the cache. Its contract is the build memo's: a test never edits the checkout. A file run alone (`node --test
+  <file>`) builds its own facets.
 - **Node's compile cache** for every process of the run (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
 - Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with

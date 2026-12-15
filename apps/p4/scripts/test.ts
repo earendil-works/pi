@@ -30,9 +30,9 @@
 // with everything it started at the limit or when this runner gets SIGINT or SIGTERM. Each job's output goes to
 // <logs>/<job>.log (default a new temporary folder); stdout gets one line per job as it ends, then the failed jobs'
 // logs (indented) and the totals as Node's spec reporter prints them (ℹ tests, pass, fail, cancelled, todo). Exit 1
-// if any job failed. Every job shares the run's facet build cache (`P4_FACET_CACHE`: a new folder removed when the run
-// ends, also when it is stopped; one the caller named is used as it is and kept), so the checkout's plugin facets are
-// built once a run.
+// if any job failed. Every job shares the run's facet build cache (`P4_FACET_CACHE`: a new folder removed when the
+// runner exits, however it ends but a SIGKILL; one the caller named is used as it is and kept), so the checkout's plugin
+// facets are built once a run.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { globSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -140,19 +140,17 @@ console.log(
 );
 
 // The run's facet build cache (`P4_FACET_CACHE`, `src/api/v1/testing/facet-cache.ts`): a directory every job shares,
-// made for this run and removed at its end, so no kept facet outlives the run; one the caller named is used as it is
-// and left to the caller.
-const named = process.env.P4_FACET_CACHE;
-const facetCache = named ?? mkdtempSync(join(tmpdir(), "p4-facet-cache-"));
-process.env.P4_FACET_CACHE = facetCache;
-const dropFacetCache = (): void => {
-	if (named === undefined) rmSync(facetCache, { recursive: true, force: true });
-};
+// made for this run and removed when this process exits however it ends (its end, a stop, an error it did not catch;
+// not a SIGKILL), so no kept facet outlives the run; one the caller named is used as it is and left to the caller.
+if (process.env.P4_FACET_CACHE === undefined) {
+	const facetCache = mkdtempSync(join(tmpdir(), "p4-facet-cache-"));
+	process.env.P4_FACET_CACHE = facetCache;
+	process.on("exit", () => rmSync(facetCache, { recursive: true, force: true }));
+}
 
 const running = new Set<ChildProcess>();
 const stopAll = (): void => {
 	for (const child of running) signal(child, "SIGTERM");
-	dropFacetCache();
 	process.exit(124);
 };
 process.on("SIGINT", stopAll);
@@ -165,16 +163,12 @@ const shardResults = new Map<string, { seconds: number; parts: Parts }[]>();
 
 // The slow cases and the stand-ins' groups beside the files from the start; the browser files after the others, fewer
 // at once. The slow cases wait out real bounds, idle: all of them at once (no more than the files' count).
-try {
-	const slowCases = runPool(slowPool, concurrency.files, []);
-	const pages = runPool(pagePool, values.serial ? 1 : concurrency.groups, PAGE_REGISTER);
-	await runPool(filePool, values.serial ? 1 : concurrency.files, []);
-	await runPool(browserJobs, values.serial ? 1 : concurrency.browser, []);
-	await pages;
-	await slowCases;
-} finally {
-	dropFacetCache();
-}
+const slowCases = runPool(slowPool, concurrency.files, []);
+const pages = runPool(pagePool, values.serial ? 1 : concurrency.groups, PAGE_REGISTER);
+await runPool(filePool, values.serial ? 1 : concurrency.files, []);
+await runPool(browserJobs, values.serial ? 1 : concurrency.browser, []);
+await pages;
+await slowCases;
 
 if (values.record) writeTimings(values.timings);
 for (const job of failed) {
@@ -316,6 +310,10 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 		const chunks: Buffer[] = [];
 		child.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk));
 		child.stderr?.on("data", (chunk: Buffer) => chunks.push(chunk));
+		// A process that could not start (its `close` follows, with a code that fails the job) says why in its log.
+		child.on("error", (error) =>
+			chunks.push(Buffer.from(`✖ p4 tests: the job's process failed: ${error.message}\n`)),
+		);
 		child.on("close", (code, exitSignal) => {
 			clearTimeout(term);
 			clearTimeout(kill);
