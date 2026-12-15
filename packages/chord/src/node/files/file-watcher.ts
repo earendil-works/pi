@@ -90,7 +90,10 @@ export class FileWatcher {
 		this.#options = options;
 	}
 
-	/** Its read limiter: the plugins component's discovery calls take their descriptors from it too. */
+	/**
+	 * Its read limiter: the plugins component's discovery calls take their descriptors from it too, and an app's own
+	 * reads beside a watcher it made share its budget the same way.
+	 */
 	get reads(): ContentReads {
 		return this.#reads;
 	}

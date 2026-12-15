@@ -71,6 +71,11 @@
 			"types": "./dist/node/http/index.d.ts",
 			"import": "./dist/node/http/index.js"
 		},
+		"./files": {
+			"source": "./src/node/files/index.ts",
+			"types": "./dist/node/files/index.d.ts",
+			"import": "./dist/node/files/index.js"
+		},
 		"./workers": {
 			"source": "./src/node/workers/index.ts",
 			"types": "./dist/node/workers/index.d.ts",

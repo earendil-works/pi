@@ -3,9 +3,10 @@
 Chord's file watcher (design §21 "Loading plugins and the reload loop"; decision "One file watcher: changed is what
 differs from what runs"): what is on disk under some trees and directories, kept current by `fs.watch` events that only
 say "look again", and compared by content where someone needs it. The plugins component (`../plugins/`) computes its
-marks on it; it is internal to Chord (no export yet). Node-only.
+marks on it; apps take it from `@earendil-works/chord/files` (p4's config reader watches its config folders with a
+watcher of its own and reads through its limiter, `reads`). Node-only.
 
-## For Chord's components
+## Use
 
 ```ts
 const files = new FileWatcher({
@@ -91,7 +92,7 @@ files.close();
 
 ## Inside the directory
 
-`content-reads.ts` (the limiter and the non-blocking reads: contents hashed in 64 KiB steps, listings, stats, link
-targets, discovery's calls), `file-targets.ts` (what a target covers), `file-scan.ts` (one scan: what it saw, to
-commit), `file-snapshot.ts` (the entries, the layout, a commit), `file-watcher.ts` (the targets, the watches, the
-scans and their waiters).
+`index.ts` (the export), `content-reads.ts` (the limiter and the non-blocking reads: contents hashed in 64 KiB steps,
+listings, stats, link targets, discovery's calls), `file-targets.ts` (what a target covers), `file-scan.ts` (one scan:
+what it saw, to commit), `file-snapshot.ts` (the entries, the layout, a commit), `file-watcher.ts` (the targets, the
+watches, the scans and their waiters).

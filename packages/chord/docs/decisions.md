@@ -5708,3 +5708,17 @@ Refines "References share one wire hold".
 - **Rejected:** keeping a representative consumer's contract and handing it to a remaining reference whenever one
   leaves (both deletion paths, `unhold` and the private retry, would have to keep that invariant, and a contract
   would still be kept that none of the object's uses needs).
+
+## The file watcher, exported (ERNDL-1840, 2026-12-15; the owner: all of the configuration work's decisions as recommended, Chord changes included)
+
+- **Problem:** p4's config reader must see edits of its config files live (the Pi's folder, the device policy's
+  folder, drop-in folders, the folders holding a link of a chain) with the read rules the plugins component already
+  has: events that only say "look again", stat-first rescans, a bounded number of open descriptors. The watcher was
+  internal to Chord; a second watcher written in p4 would copy its event, debounce and watch-renewal rules.
+- **Rule:** `src/node/files/` is exported as `@earendil-works/chord/files` (Node only): `FileWatcher` with its options
+  and the types its methods name, and `ContentReads`, the limiter a watcher's `reads` gives, for an app's own calls to
+  share the watcher's descriptor budget. Nothing in the watcher changes; an app makes its own instance (the plugins
+  component's stays its own).
+- **Limits:** the watcher's stamps are device, inode, size and modification time, so a `chmod`, a `chown` or an atomic
+  replacement with the same bytes gives no change, and watching the folder of a file lists the whole folder. A watch of
+  one file's metadata without listing its folder is a later change, asked for separately.

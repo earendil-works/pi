@@ -4012,10 +4012,11 @@ Order: the server, then every running worker by the same rules, then the clients
 - **The reload loop:** the marks say what an apply would change, computed by comparing disk with what runs (decision
   "One file watcher: changed is what differs from what runs"), never latched from file events: a read (Windows reports
   one as an event), a `touch`, a `chmod`, a checkout or a save of the same bytes mark nothing, and a change and its
-  revert leave no mark. One file watcher (`src/node/files/`, Chord's own) keeps what is on disk under the roots (but the
-  installed ones), the base directories, the plugin repositories linked from outside the roots and the directories of
-  the files what runs read: every entry's kind and stamp (device, inode, size, modification time), each link's target,
-  each directory's names, and the hash of each file someone compares. An `fs.watch` event, of any kind and with any name
+  revert leave no mark. One file watcher (`src/node/files/`; apps make their own from `@earendil-works/chord/files`)
+  keeps what is on disk under the roots (but the installed ones), the base directories, the plugin repositories linked
+  from outside the roots and the directories of the files what runs read: every entry's kind and stamp (device, inode,
+  size, modification time), each link's target, each directory's names, and the hash of each file someone compares. An
+  `fs.watch` event, of any kind and with any name
   or none (an overflow), only asks it to look again: a debounced rescan of the tree or directory it concerns, which
   lists and stats and reads a compared file only when its stamp changed or while it is racy (modified within 5 s of the
   moment its hash was taken: a quick rewrite of the same size can keep the stamp). Windows and macOS watch a tree with
