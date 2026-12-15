@@ -4,7 +4,8 @@
 // a one-time address of the version for the calling person's sign-in (refused without one, and for a version the page
 // doesn't have); the route answers the framed HTML under the page's own CSP (sandboxed with scripts, no same origin,
 // framed only by the Pi's page, and by the Radius shell around it when a relay names one), once per address, 403 for a
-// person without Read and 400 for a malformed address.
+// person without Read and 400 for a malformed address. The bridge says when it listens, runs the code its parent
+// sends (from its parent only) and posts the answer as JSON; `pi.send` posts a value and settles as its parent says.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -76,6 +77,66 @@ describe("the bridge", () => {
 		assert.equal(a?.text, b?.text);
 		assert.match(a?.text ?? "", /at page:62:5/);
 		assert.doesNotMatch(a?.text ?? "", /token=/);
+	});
+});
+
+/** The bridge running as a framed page runs it, in a context of its own, its parent stubbed: what it posts, and a way to post to it. */
+function bridgeIn() {
+	const posted: Record<string, unknown>[] = [];
+	const listeners = new Map<string, (event: object) => void>();
+	const parent = { postMessage: (message: Record<string, unknown>) => posted.push(message) };
+	const script = /<script>([\s\S]*?)<\/script>/.exec(framedPage("<head></head>"))?.[1] ?? "";
+	const page = createContext({
+		location: { href: "http://127.0.0.1/x/pi.html-pages/frame/w/p/1?token=t" },
+		parent,
+		console: { error: () => {} },
+		addEventListener: (type: string, listener: (event: object) => void) => listeners.set(type, listener),
+		document: { readyState: "complete", documentElement: null, body: null },
+		ResizeObserver: class {},
+	});
+	runInContext(script, page);
+	return {
+		posted,
+		page,
+		/** Posts `data` to the bridge from `source` (its parent unless given). */
+		post: (data: object, source: object = parent) => listeners.get("message")?.({ source, data }),
+	};
+}
+
+/** Lets the bridge's async work run. */
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("the bridge's calls", () => {
+	it("says it listens, runs the code its parent sends as an async function's body, and posts its answer as JSON", async () => {
+		const bridge = bridgeIn();
+		assert.ok(bridge.posted.some(({ kind }) => kind === "ready"));
+		bridge.post({ channel: "pi.html-pages", kind: "run", id: "a", code: "return { n: 1 + 1 }" });
+		bridge.post({ channel: "pi.html-pages", kind: "run", id: "b", code: "throw new Error('nope')" });
+		// Another window's message (the page's own iframe, a script of the page) runs nothing.
+		bridge.post({ channel: "pi.html-pages", kind: "run", id: "c", code: "return 1" }, {});
+		await settled();
+		const answers = bridge.posted.filter(({ kind }) => kind === "answer");
+		// A copy: the bridge made it in its own context, whose objects have their own prototypes.
+		assert.deepEqual(
+			{ ...answers[0] },
+			{ channel: "pi.html-pages", kind: "answer", id: "a", ok: true, json: '{"n":2}' },
+		);
+		assert.deepEqual([answers[1]?.id, answers[1]?.ok], ["b", false]);
+		assert.match(String(answers[1]?.error), /nope/);
+		assert.equal(answers.length, 2);
+	});
+
+	it("gives the page pi.send: posts the value as JSON, settles as its parent says it was delivered", async () => {
+		const bridge = bridgeIn();
+		const sent = runInContext("pi.send({ picked: ['a'] })", bridge.page) as Promise<void>;
+		const send = bridge.posted.find(({ kind }) => kind === "send");
+		assert.equal(send?.json, '{"picked":["a"]}');
+		bridge.post({ channel: "pi.html-pages", kind: "sent", id: send?.id, ok: true });
+		await sent;
+		const refused = runInContext("pi.send(1)", bridge.page) as Promise<void>;
+		const second = bridge.posted.filter(({ kind }) => kind === "send")[1];
+		bridge.post({ channel: "pi.html-pages", kind: "sent", id: second?.id, ok: false, error: "no session" });
+		await assert.rejects(refused, /no session/);
 	});
 });
 

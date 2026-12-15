@@ -3,7 +3,8 @@
 // agents; a page they may only read refuses a write with what they may do and the fix. Errors an open page reported for
 // the newest version reach the next request in the section `html-pages`, one line each, escaped, cut, the first 5, each
 // with its kind and who reported it (a reader who can't write named as one), and leave it once a new version is
-// written. A mentioned page expands to its newest version's HTML.
+// written. A mentioned page expands to its newest version's HTML. `viewers` lists no frame of a page nobody has open
+// and `run` runs nothing in a frame that isn't.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -173,6 +174,18 @@ describe("the page kind's tools", () => {
 				error: `Error: you may read ${page} but not write it (ask a person for a role there)`,
 			},
 		);
+	});
+});
+
+describe("who has a page open", () => {
+	it("list no frame of a page nobody has open, and run nothing in a frame that isn't open", async () => {
+		const result = (await script(`
+			const { page } = await tools.pi__html_pages__page__make({ name: "Alone", html: "<p>x</p>" });
+			const open = await tools.pi__html_pages__page__viewers({ page });
+			const ran = await tools.pi__html_pages__page__run({ page, viewer: "gone", code: "return 1" });
+			return { open, ran };
+		`)) as { open: unknown; ran: { ok: boolean } };
+		assert.deepEqual([result.open, result.ran.ok], [{ viewers: [] }, false]);
 	});
 });
 

@@ -6,6 +6,7 @@
 // HTML under the page's own CSP, framed by the Pi's page and the Radius shell around it (`request.framer`).
 import {
 	type Ctx,
+	callerKeyOf,
 	checkValue,
 	contribute,
 	defineFacet,
@@ -19,26 +20,48 @@ import {
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Http, type HttpRequest, type HttpResponse, thingServer } from "@earendil-works/p4/v1/server";
+import {
+	Gives,
+	Http,
+	type HttpRequest,
+	type HttpResponse,
+	ServerRuntime,
+	Things,
+	thingServer,
+	WorkspaceKindOf,
+} from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { HtmlPagesKind, type PageErrors, PageId, type PageVersionRow } from "./contract.ts";
+import { HtmlPagesKind, type PageErrors, PageId, type PageVersionRow, type PageViewerRow } from "./contract.ts";
 import { framedPage, frameHeaders } from "./frame.ts";
 import { messages } from "./messages.ts";
 import { FRAME_PATH, framePath } from "./own.ts";
 import { htmlPagesPlugin } from "./plugin.ts";
+import { sent } from "./sends.ts";
 import { HtmlPagesStore, serveStore } from "./store.ts";
+import { serveViewers, Viewers } from "./viewers.ts";
 
 /** What the Pi's page CSP needs: a frame of the page route, which is the Pi's own origin (sandboxed by its own CSP). */
 const FRAME_SOURCES: Readonly<Record<string, readonly string[]>> = { "frame-src": ["'self'"] };
 
 export default defineFacet((host) => {
 	serveStore(host);
+	serveViewers(host);
 	thingServer(host, HtmlPagesKind, {
 		implement: ({ thing, workspace, caller, granted, self }) => {
 			const store = self.get(HtmlPagesStore, {});
 			const newest = newestOf(self, store, thing);
+			const hub = self.get(Viewers, {});
+			// What the caller gets where they see the page, and the things' names: for `send`.
+			const given = self.get(Gives, { workspace, callerKey: callerKeyOf(caller) }).answers;
+			const things = self.get(Things, {});
+			const place = self.get(WorkspaceKindOf, { workspace }).kind;
+			const runtime = self.registry(ServerRuntime);
 			return {
 				newest: () => newest,
+				viewers: () => self.derive([hub.byPage], ([by]) => by[thing] ?? NO_VIEWERS),
+				run: (args, ctx) => hub.run({ page: thing, ...args }, ctx),
+				send: (args, ctx) =>
+					sent({ host: runtime.value.host, workspace, page: thing, given, place, things }, args, ctx),
 				errors: () => errorsOf(self, store, thing, newest),
 				readVersion: ({ version }, ctx) =>
 					store.read({ page: thing, ...(version === undefined ? {} : { version }) }, ctx),
@@ -79,6 +102,8 @@ export default defineFacet((host) => {
 	});
 	serveFrames(host);
 });
+
+const NO_VIEWERS: PageViewerRow[] = [];
 
 /**
  * No version: what `newest` shows for a page whose versions are gone (its `deleted` ran); a make writes the first

@@ -63,3 +63,33 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+
+/* A page's send in the transcript (send-row.tsx): the page's chip and version, then the value as JSON. */
+.send {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.sendFrom {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.sendVersion {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Code at the transcript's code size (a step's words), not the browser's monospace default. */
+.sendValue {
+	margin: 0;
+	overflow-x: auto;
+	font: var(--semantic-typography-ui-secondary);
+	font-family: var(--semantic-font-family-code);
+	-webkit-user-select: text;
+	user-select: text;
+}
