@@ -125,7 +125,9 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void)
 	const sizes = new ResizeObserver(check);
 	// Watch the scroller's direct child boxes. A command scope (`display: contents`) has no box to resize: the
 	// view inside it can shrink and clamp the position before the next scroll event, so watch its children instead,
-	// including those added later. Changes deeper in the view still retry the restore without watching every row.
+	// including those added later. A box that left its parent is watched no more (the observer would keep it, and a
+	// view drawn anew in its place, while the restore waits). Changes deeper in the view still retry the restore
+	// without watching every row.
 	const parents = new WeakSet<Node>([element]);
 	const watch = (node: Element) => {
 		if (getComputedStyle(node).display !== "contents") {
@@ -135,9 +137,16 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void)
 		parents.add(node);
 		for (const child of node.children) watch(child);
 	};
+	const unwatch = (node: Element) => {
+		sizes.unobserve(node);
+		if (!parents.delete(node)) return;
+		for (const child of node.children) unwatch(child);
+	};
 	const changes = new MutationObserver((records) => {
 		for (const record of records) {
 			if (!parents.has(record.target)) continue;
+			for (const node of record.removedNodes)
+				if (node instanceof Element && node.parentNode !== record.target) unwatch(node);
 			for (const node of record.addedNodes) if (node instanceof Element) watch(node);
 		}
 		check();

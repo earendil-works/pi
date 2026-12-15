@@ -4,11 +4,11 @@
 // inside a column filling it, also a padded one's, also one held lower by its least height, also one filling a padded
 // scroller, also a body filling what a header leaves; a shorter view's own growth; content that shrank and came back,
 // or one view put in place of another as high, is no growth), the time counted from the first frame where nothing grows
-// (a growth before that frame counts from itself; a list's first page arriving 150 ms after Back is restored); content
-// growing only after it moves nothing, the scroller left where the content allowed and the restore ended; content grown
-// with nothing observed is tried once more at the quiet time's end; no box is read once the position is reached; a
-// growth that starts a quiet time of its own again. A view inside boxless command scopes counts for growth and clamps.
-// The rest of the restore's rules run in a browser
+// (a growth before that frame counts from itself; a list's first page arriving 150 ms after Back is restored); a child
+// the scroller lost is watched no more; content growing only after it moves nothing, the scroller left where the content
+// allowed and the restore ended; content grown with nothing observed is tried once more at the quiet time's end; no box
+// is read once the position is reached; a growth that starts a quiet time of its own again. A view inside boxless
+// command scopes counts for growth and clamps. The rest of the restore's rules run in a browser
 // (`entry-restore.test.ts`, `entry-restore-moves.test.ts`, `entry-restore-yields.test.ts`).
 
 import assert from "node:assert/strict";
@@ -28,6 +28,8 @@ class FakeElement {
 	padding = 0;
 	scroller: { readonly scrollTop: number } | undefined;
 	children: FakeElement[] = [];
+	/** The element it is a child of: none once taken out. */
+	parentNode: object | null = null;
 
 	constructor(height: number) {
 		this.height = height;
@@ -66,6 +68,7 @@ class FakeScroller {
 		this.scrollHeight = height;
 		this.view = new FakeElement(view);
 		this.view.scroller = this;
+		this.view.parentNode = this;
 		this.children = [this.view];
 	}
 
@@ -121,14 +124,17 @@ function grow(scroller: FakeScroller, height: number, view = height): void {
 
 /** A change inside `target` (rows added to it), as the mutation observers report it. */
 function changed(target: object): void {
-	for (const watch of changeWatches) watch.callback?.([{ target, addedNodes: [] }]);
+	for (const watch of changeWatches) watch.callback?.([{ target, addedNodes: [], removedNodes: [] }]);
 }
 
 /** `child` put in place of `target`'s children, as the mutation observers and then the size observers report it. */
 function swap(scroller: FakeScroller, child: FakeElement, target: FakeScroller | FakeElement = scroller): void {
+	const removed = target.children;
+	for (const old of removed) old.parentNode = null;
 	child.scroller = scroller;
+	child.parentNode = target;
 	target.children = [child];
-	for (const watch of changeWatches) watch.callback?.([{ target, addedNodes: [child] }]);
+	for (const watch of changeWatches) watch.callback?.([{ target, addedNodes: [child], removedNodes: removed }]);
 	resized(child);
 }
 
@@ -147,6 +153,9 @@ beforeEach(() => {
 			}
 			observe(target: object): void {
 				this.#watch.targets.add(target);
+			}
+			unobserve(target: object): void {
+				this.#watch.targets.delete(target);
 			}
 			disconnect(): void {
 				this.#watch.callback = undefined;
@@ -284,14 +293,21 @@ describe("the restore's quiet time", () => {
 	});
 
 	// Opus and Astra, review round 14: a view put in place of a shorter one (a preview swapped for its list) is a growth
-	// though no element grew, and it is watched for its size from then on.
-	it("counts a child put in place of a shorter one as a growth, and watches it", () => {
+	// though no element grew, and it is watched for its size from then on. The one it replaced is watched no more: the
+	// size observer would keep it, and what it holds, while the restore waits (hot swap: a view drawn anew by an apply).
+	it("counts a child put in place of a shorter one as a growth, and watches it, the one it replaced no more", () => {
 		const scroller = new FakeScroller(500, 248);
 		const at = restoring(scroller);
 		frame();
 		mock.timers.tick(300);
 		const list = new FakeElement(448);
+		const preview = scroller.view;
 		swap(scroller, list);
+		assert.equal(
+			sizeWatches.some((watch) => watch.targets.has(preview)),
+			false,
+			"the child replaced is watched no more",
+		);
 		mock.timers.tick(QUIET_MS - 100);
 		assert.equal(at.ended(), false, "the taller child started the quiet time again");
 		list.height = 3000;
