@@ -1,20 +1,23 @@
 // The host bridge's page facet: starts the signed-in bridge at once, with the theme this browser saw last, and tells the
 // chrome that the host keeps the page's sign-in (every host signs the page in again once it shows signed out: the apps
 // with a fresh owner link, the Radius shell through its sign-in provider), so the page offers no Sign out. A browser tab
-// has no host.
+// has no host. The bridge's object reads no other plugin's registry, so its handshake never waits on an optional
+// plugin: the mention files a drag offers come from a second object, through the bridge's own `DragMentions`.
 
-import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { contribute, defineFacet, isChordError, type RegistryValue, type TableItem } from "@earendil-works/p4/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
 import { LinkBase } from "@earendil-works/p4/v1/web";
 import { HostKeepsSignIn, rememberedTheme, Theme } from "@earendil-works/p4/v1/web/chrome";
-import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
+import { type MentionTypeEntry, MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import { dragData, dragFiles } from "./drag-files.ts";
+import { DragMentions } from "./own.ts";
 import { hostBridgePlugin } from "./plugin.ts";
 import { removeSafeAreas } from "./safe-areas.ts";
 import { SignedInBridge } from "./signed-in.ts";
 import { hostTransport } from "./transport.ts";
 
 export default defineFacet((host) => {
+	host.serve(DragMentions, { compose: (table) => table[0]?.value });
 	contribute(host, hostBridgePlugin.id("page"), (self) => {
 		const linkBase = self.writable<string | null>(null);
 		self.contribute(LinkBase, linkBase);
@@ -43,13 +46,14 @@ export default defineFacet((host) => {
 			const end = await watch.closed;
 			if (end.kind === "failed" || end.kind === "listener_error") throw end.error;
 		});
-		const types = self.registry(MentionTypes);
+		// Served here: this object never parks on it.
+		const reader = self.registry(DragMentions);
 		self.onLive(async (ctx) => {
 			const bridge = opened.value;
 			// Each drag's files, while the host takes them: their addresses are made with this live context.
 			const dragging = (event: DragEvent) => {
 				if (bridge.takesFiles && event.dataTransfer !== null)
-					bridge.offerFiles(dragFiles(event.dataTransfer, types.value, ctx), dragData(event.dataTransfer));
+					bridge.offerFiles(reader.value?.(event.dataTransfer, ctx) ?? [], dragData(event.dataTransfer));
 			};
 			addEventListener("dragstart", dragging);
 			try {
@@ -61,4 +65,27 @@ export default defineFacet((host) => {
 			}
 		});
 	});
+	contribute(host, hostBridgePlugin.id("drag-mentions"), (self) => {
+		// Parks only this object while Mentions is absent; the reader is declared in the factory, as Chord requires.
+		const types = self.registry(MentionTypes);
+		self.contribute(DragMentions, (transfer, ctx) => {
+			const known = mentionTypesNow(types);
+			return known === undefined ? [] : dragFiles(transfer, known, ctx);
+		});
+	});
 });
+
+/**
+ * Mentions' types now, or `undefined` while no plugin serves them: Mentions may go after the drag object went live, and
+ * its registry's read then fails `unavailable/undeclared`. Any other failure is thrown.
+ */
+function mentionTypesNow(
+	types: RegistryValue<ReadonlyMap<string, TableItem<MentionTypeEntry>>>,
+): ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined {
+	try {
+		return types.value;
+	} catch (error) {
+		if (isChordError(error, "unavailable") && error.reason === "undeclared") return undefined;
+		throw error;
+	}
+}
