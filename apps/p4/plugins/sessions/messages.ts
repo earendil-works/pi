@@ -37,7 +37,7 @@ export const messages = sessionsPlugin.messages({
 		noModelMember: "No model yet. An owner of this Pi signs in to a provider.",
 		signIn: "Sign in",
 		/** Between the first-login ask's secondary way in and Sign in. */
-		or: "or",
+		orSeparator: "or",
 		loginTitle: "Models",
 		disconnect: "Disconnect",
 		disconnectTitle: (name: string) => `Disconnect ${name}?`,

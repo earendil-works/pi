@@ -147,7 +147,7 @@ function FirstLoginAt({ workspace, importButton, keep }: FirstLoginProps) {
 				<Stack align="end">
 					<Stack align="center" direction="row" gap="small" wrap="wrap">
 						{importButton}
-						{owns && importButton !== undefined ? <span className={styles.or}>{t("or")}</span> : null}
+						{owns && importButton !== undefined ? <span className={styles.or}>{t("orSeparator")}</span> : null}
 						{owns ? (
 							<Button data-sessions-sign-in="" onClick={() => setAdding(true)}>
 								{t("signIn")}

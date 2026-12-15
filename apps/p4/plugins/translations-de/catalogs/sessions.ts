@@ -41,7 +41,7 @@ export const catalog = {
 		disconnect: "Trennen",
 		disconnectTitle: (name: string) => `${name} trennen?`,
 		disconnectNote: "Pi nutzt die Modelle dieses Anbieters nicht mehr. Du kannst dich jederzeit wieder anmelden.",
-		or: "oder",
+		orSeparator: "oder",
 		save: "Speichern",
 		noModel: "Kein Modell",
 		defaultsNote: "Womit neue Sitzungen hier beginnen.",
