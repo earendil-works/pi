@@ -4,8 +4,9 @@
 // address (the auth's per-credential endpoint pi-ai laid over it) and takes the auth the thing's `authorize` gives at
 // that request, as the agent: Use taken back refuses the next request, and the value lives in memory for that request
 // only. A model no longer held is refused, never sent.
-// A request asks for the thing's prompt cache retention unless it asked for its own (a compaction's none), and is told
-// to `sent` for cache warming.
+// A request asks for the thing's prompt cache retention unless it asked for its own (a compaction's none), so the
+// setting rules and pi-ai's `PI_CACHE_RETENTION` fallback never applies in a session; each request is told to `sent`
+// for cache warming.
 
 import {
 	type Api,

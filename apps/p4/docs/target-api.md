@@ -2102,14 +2102,22 @@ code, registered under the thing's id (two model providers of one pi-ai provider
 section 14) and given to the provider before the harness configures a conversation with it; the
 `pi__providers__model_provider` namespace's `models` tool; and `ready` (the session's models complete and the models in
 use defined). The part holds the interface at version 4: each request asks for its thing's `promptCache.retention`, and
-prompt cache warming (`plugins/providers/cache-warming.ts`, its policy pi-ai's) is the part's
-Durable `afterResponse` hook: for a provider whose `promptCache.warm` is on, a conversation's last request is sent again
-with a one-token cap before its entry expires (at 90% of its lifetime), through `Models` (the thing's `authorize` at
-that moment), while no request of the conversation is in flight, its model and the start of its context are the
-request's, its run is under way or it is a top-level conversation's, at most an hour after the request (half an hour
-once its run settled), and pi-ai's `evaluateCacheWarming` says it pays off; its spend is added to the conversation's
-usage, and an armed run keeps the worker alive (`WorkerBusy`). Nothing of it is durable: a reload or the worker's stop
-ends every run; the next response starts warming again.
+prompt cache warming (`plugins/providers/cache-warming.ts`, its policy pi-ai's) is the part's Durable hooks. A response
+(`afterResponse`) of a provider whose `promptCache.warm` is on starts its conversation's run, unless a refresh would not
+pay off even while the conversation's run goes on (pi-ai's `evaluateCacheWarming`, streaming); the conversation's next
+request (`beforeRequest`, after Durable marked it in `pi.live`) ends it, aborting a refresh in flight. A refresh sends the
+conversation's last request again with a one-token cap through `Models` (the thing's `authorize` at that moment), at
+pi-ai's delay after the entry was written (the request's send, then each answered refresh's), never past the entry's
+safe deadline (half the margin pi-ai leaves before its end, for a late timer), while no request of the conversation is
+in flight, its model is the request's and its context starts with the request's messages (compared whole), its run is
+under way or it is a top-level conversation's, at most an hour after the request (half an hour once its run settled),
+and it pays off; these are checked after the reads, right before the send. A refresh in flight is aborted at the
+entry's end; one that fails ends the run (no retry after the entry may have expired). What a refresh answered is added
+to the conversation's usage (Durable's `recordUsage`), errors and aborts too, in the harness it started in while that
+is the session's. An armed run keeps the worker alive (`WorkerBusy`), never past the hour after its request: its timer
+fires no later, and past the half hour only once it saw the run still under way there. Turning "Keep cache warm" off,
+Use taken back, and the harness closing end the runs they concern at once. Nothing of it is durable: a reload or the
+worker's stop ends every run; the next response starts warming again.
 
 **A kind's own credential and models.** A kind keeping its own pi-ai credential refreshes it as the built-in kinds do:
 `authorizeStored(stored, pi, row, ctx)` (`/v1/server/providers`; `pi` the pi-ai provider) gives one request's auth from

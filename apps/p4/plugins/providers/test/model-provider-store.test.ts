@@ -43,7 +43,7 @@ import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath, gateKeyRead } from "../../../test/vault-key.ts";
 import { DEFAULT_PROMPT_CACHE, ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
-import { RowsV1, RowsV3 } from "../model-provider-store.ts";
+import { RowsV1, RowsV3, RowsV4 } from "../model-provider-store.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
@@ -1145,6 +1145,62 @@ describe("an old store", () => {
 			assert.equal(await one(linked), undefined, "a linked provider's row goes");
 			assert.equal(await one(radius), undefined, "the Radius plugin's credential goes");
 			assert.equal(storedProvider(opened.w, radius), undefined);
+		} finally {
+			await opened.close();
+		}
+	});
+
+	/** Version 4's store: an object of the store's own name writing its table at version 4. */
+	const OldStoreV4 = providersPlugin.local("model-providers", {
+		version: 9,
+		params: {},
+		members: { put: method(obj({ provider: ProviderId, providerType: ProviderTypeId, token: str() })) },
+	});
+
+	it("gives the rows version 4 wrote pi's prompt cache defaults, and keeps settings changed after across a restart", async () => {
+		const root = await mkdtemp(join(tmpdir(), "p4-providers-old-"));
+		await mkdir(join(root, "data"), { recursive: true });
+		const old = await world(
+			context,
+			[
+				{
+					name: "pi.providers",
+					facet: defineFacet((host) =>
+						host.serve(OldStoreV4, (_params, self) => {
+							const rows = self.table(RowsV4);
+							return {
+								put: (row, ctx) =>
+									self.tx((tx) => {
+										const kept = { method: "api_key", failedAt: NO_TIME, models: null, holder: "" } as const;
+										tx.put(rows, { ...row, ...kept, variable: "FOO" });
+										return null;
+									}, ctx),
+							};
+						}),
+					),
+				},
+			],
+			{ at: join(root, "data", "store.sqlite") },
+		);
+		const provider = ids.thing("old", ModelProviderV2);
+		await (await old.host.get(OldStoreV4, {}, context)).put(
+			{ provider, providerType: own.providerType("anthropic"), token: "t" },
+			context,
+		);
+		await old.stop(context);
+		let opened = await providersServerIn(root);
+		try {
+			const one = async (server: typeof opened) =>
+				(await (await server.host.get(ModelProviderStore, {}, context)).rows.one.page({ provider }, 1, context))
+					.items[0];
+			const row = await one(opened);
+			assert.deepEqual(row?.promptCache, DEFAULT_PROMPT_CACHE);
+			assert.deepEqual(row?.source, { kind: "env", variable: "FOO" });
+			assert.equal(storedProvider(opened.w, provider)?.token, "t", "the login keeps its credential");
+			const store = await opened.host.get(ModelProviderStore, {}, context);
+			await store.setPromptCache({ provider, change: { retention: "long", warm: false } }, context);
+			opened = await opened.restart();
+			assert.deepEqual((await one(opened))?.promptCache, { retention: "long", warm: false });
 		} finally {
 			await opened.close();
 		}
