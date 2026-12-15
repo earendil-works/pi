@@ -11,14 +11,14 @@
 // the deadlines and the current model definition (`dispatchable`: a tier changed or dropped, the hour passed, or prices
 // no longer paying off in the run's phase refuse the refresh, whose error ends the run). A run ends at the earlier of
 // its entry's end and its phase's limit (the hour after its request, the half hour once idle), whatever is under way
-// then; a failed refresh ends it too. A warmed conversation's live doc is followed until the run that answered ends
-// there (told by its first entry: the next run may start in the same commit): a subagent's conversation (not
-// top-level) stops warming then, nobody answers it; a top-level one goes idle.
+// then; a failed refresh ends it too. When the run that answered ends (Durable's `onRunEnd`, which comes before any hook
+// of the conversation's next run, also one started in the same commit), a subagent's conversation (not top-level) stops
+// warming, nobody answers it; a top-level one goes idle.
 // A request of the conversation, and its compaction (whose summary is a request of the same model), end its run before
 // they are sent (Durable's `beforeRequest`, `beforeCompact`), so a refresh never overlaps them.
 
 import { isDeepStrictEqual } from "node:util";
-import { BACKGROUND_CONTEXT, type Context, reportError, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
 import {
 	type Api,
 	type AssistantMessage,
@@ -28,7 +28,6 @@ import {
 	type CacheWarmingPhase,
 	CompactionTask,
 	type ConversationId,
-	type DocumentWatch,
 	type Extension,
 	evaluateCacheWarming,
 	GenerationTask,
@@ -40,7 +39,6 @@ import {
 	hook,
 	isCacheWarmingReplayable,
 	LiveDoc,
-	type LiveState,
 	type Message,
 	type Model,
 	recordUsage,
@@ -88,14 +86,12 @@ type Run = {
 	/** When the cache entry was last written: the request's send, then each answered refresh's. */
 	entryAt: number;
 	/**
-	 * `streaming` until the conversation's run is seen to end (its live doc followed meanwhile), then `idle`: the half
-	 * hour after the request is its limit from then on. Never back: a later run ends this one at its first request.
+	 * `streaming` until the conversation's run ends (`onRunEnd`), then `idle`: the half hour after the request is its
+	 * limit from then on. Never back: a later run ends this one at its first request.
 	 */
 	phase: CacheWarmingPhase;
 	/** Whether the conversation is top-level (no owner: never changes), read once, when first needed (`#top`). */
 	top?: Promise<boolean>;
-	/** The follow of the conversation's live doc: cancelled when the run ends, or as its conversation's run ends. */
-	readonly follow: { readonly context: Context; readonly cancel: () => void };
 	/** Aborts the refresh in flight; aborted once the run ends. */
 	readonly controller: AbortController;
 	/** The next refresh. */
@@ -121,7 +117,10 @@ export class CacheWarming {
 	 */
 	#api: HookApi | undefined;
 	#closed = false;
-	/** Durable's hooks: each response starts its run, each request ends the one before (one array for every give). */
+	/**
+	 * Durable's hooks: each response starts its run, each request ends the one before, and the conversation's run's end
+	 * settles it (one array for every give).
+	 */
 	readonly hooks: Extension["hooks"];
 
 	/** Warming bound to `host`. */
@@ -138,6 +137,12 @@ export class CacheWarming {
 				afterResponse: (message, api) => {
 					this.#api = api;
 					this.#start(api.conversationId, message);
+				},
+				// The run that answered ended: any warmed run of the conversation is its, as the next run's first request
+				// ends that one, and Durable reports a run's end before the next run asks any hook.
+				onRunEnd: (_end, api) => {
+					const run = this.#runs.get(api.conversationId);
+					if (run !== undefined) void this.#settled(run);
 				},
 			}),
 			// A compaction's summary is a request of the conversation's model too: it ends the run before it is sent.
@@ -242,53 +247,19 @@ export class CacheWarming {
 			startedAt: at,
 			entryAt: at,
 			phase: "streaming",
-			follow: withCancel(BACKGROUND_CONTEXT),
 			controller: new AbortController(),
 		};
 		this.#runs.set(conversationId, run);
 		this.#host.busy(1);
 		this.#arm(run);
-		void this.#follow(run);
 	}
 
 	/**
-	 * Follows `run`'s conversation's live doc until the run that answered ends there, then settles `run`. That run is
-	 * told by its first entry (assigned once, while it goes on, if it had none): Durable may end it and start the next
-	 * (a queued input) in one commit, so a run with another first entry is its end too. A follow that can't be made ends
-	 * `run` (its limit couldn't be kept).
-	 */
-	async #follow(run: Run): Promise<void> {
-		let watch: DocumentWatch<LiveState> | undefined;
-		try {
-			watch = await run.harness.watchDoc(LiveDoc, run.conversationId, run.follow.context);
-		} catch (error) {
-			if (run.follow.context.abortSignal?.aborted !== true && this.#host.harness() === run.harness)
-				reportError("providers: following a warmed conversation", error, BACKGROUND_CONTEXT);
-			this.#stop(run);
-			return;
-		}
-		if (!this.#current(run)) return;
-		const origin = watch?.value.run;
-		if (watch === undefined || origin === undefined) return this.#settled(run);
-		let { first, taskId } = origin;
-		watch.start(async (call) => {
-			if (call.kind !== "value") return;
-			const now = call.value.run;
-			// The same run: its first entry kept, or assigned now by the task that holds it (a run begun without one).
-			const same = now !== undefined && (now.first === first || (first === undefined && now.taskId === taskId));
-			if (!same) return this.#settled(run);
-			first = now.first;
-			taskId = now.taskId;
-		});
-	}
-
-	/**
-	 * `run`'s conversation's run ended: its follow ends; a conversation that isn't top-level (a subagent's) is done,
-	 * nobody answers it, so its warming ends at once; a top-level one goes idle, its limit the half hour after its
-	 * request, ending now when its next refresh would come after that.
+	 * `run`'s conversation's run ended: a conversation that isn't top-level (a subagent's) is done, nobody answers it, so
+	 * its warming ends at once; a top-level one goes idle, its limit the half hour after its request, ending now when its
+	 * next refresh would come after that.
 	 */
 	async #settled(run: Run): Promise<void> {
-		run.follow.cancel();
 		try {
 			const top = await this.#top(run);
 			if (!this.#current(run) || run.phase === "idle") return;
@@ -469,7 +440,6 @@ function end(run: Run): void {
 	clearTimeout(run.timer);
 	clearTimeout(run.ends);
 	run.controller.abort();
-	run.follow.cancel();
 }
 
 /**

@@ -2131,11 +2131,10 @@ entry's, still replayable, and the refresh still wanted by its prices in the run
 not sent and ends its run. A run ends at the earlier of its entry's end and its
 phase's limit whatever is under way then (a refresh in flight aborted, the worker let go); a refresh that fails ends it
 (no retry after the entry may have expired). What a refresh answered is added to the conversation's usage (Durable's
-`recordUsage`), errors, aborts and late answers too, in the harness it started in while that is the session's. The
-conversation's live doc (`pi.live`) is followed while a run is armed, until the run that answered goes away there
-(answered, aborted, failed or reset alike), told by its first entry, so the next run started in the same commit (a
-queued input) is its end too: a conversation that isn't top-level (a subagent's) stops warming then, nobody answers it;
-a top-level one goes idle for good (a later run ends it at its first request), stopping at once when its next refresh
+`recordUsage`), errors, aborts and late answers too, in the harness it started in while that is the session's. When
+the run that answered ends (Durable's `onRunEnd`: answered, aborted, failed or reset alike, reported before any hook of
+the conversation's next run, also one a queued input started in the same commit), a conversation that isn't top-level
+(a subagent's) stops warming, nobody answers it; a top-level one goes idle for good (a later run ends it at its first request), stopping at once when its next refresh
 would come past the half hour after its request. An armed run keeps the worker alive (`WorkerBusy`). Turning "Keep
 cache warm" off, Use taken back, and the harness closing end the runs they concern at once. Nothing of it is durable: a
 reload or the worker's stop ends every run; the next response starts warming again.
