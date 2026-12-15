@@ -238,7 +238,21 @@ function send(http: Connection, exchange: Exchange): Promise<Response> {
 		if (!FRAMING_HEADERS.has(name)) headers.push([name, value]);
 	}
 	const abort = new AbortController();
-	const { promise, resolve, reject } = Promise.withResolvers<Response>();
+	const resolvers = Promise.withResolvers<Response>();
+	// Let go of once settled: `onEvent` stays with the connection while the body flows, and through a resolving function
+	// Node before 26 keeps the promise, and so the response, reachable, so a dropped response is never collected
+	// (`dropped`).
+	let settle: PromiseWithResolvers<Response> | undefined = resolvers;
+	const resolve = (value: Response) => {
+		const settling = settle;
+		settle = undefined;
+		settling?.resolve(value);
+	};
+	const reject = (reason: unknown) => {
+		const settling = settle;
+		settle = undefined;
+		settling?.reject(reason);
+	};
 	let body: Body | undefined;
 	let request: { id: number; session: number } | undefined;
 	const onAbort = () => {
@@ -294,7 +308,7 @@ function send(http: Connection, exchange: Exchange): Promise<Response> {
 			},
 		)
 		.finally(() => signal.removeEventListener("abort", onAbort));
-	return promise;
+	return resolvers.promise;
 }
 
 /**
