@@ -684,7 +684,7 @@ describe("a refresh's dispatch, after its auth", () => {
 	 * Refreshes through a real held provider and pi-ai's `Models`: its auth waits for `gate`, its model is `current.model`
 	 * as defined at dispatch, each dispatch is recorded (its time since the start and its model's short tier).
 	 */
-	function throughHeldProvider() {
+	function throughHeldProvider(beforeCode?: () => void) {
 		const gate = Promise.withResolvers<void>();
 		let waiting = false;
 		const dispatches: { at: number; short: number | undefined }[] = [];
@@ -705,14 +705,17 @@ describe("a refresh's dispatch, after its auth", () => {
 		const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
 		const provider = heldProvider(held, {
 			models: () => [current.model],
-			code: async () => ({
-				...faux.provider,
-				streamSimple: (model, context, options) => {
-					dispatches.push({ at: Date.now() - 1_000_000, short: model.promptCache?.short });
-					faux.setResponses([fauxAssistantMessage("ok")]);
-					return faux.provider.streamSimple(model, context, options);
-				},
-			}),
+			code: async () => {
+				beforeCode?.();
+				return {
+					...faux.provider,
+					streamSimple: (model, context, options) => {
+						dispatches.push({ at: Date.now() - 1_000_000, short: model.promptCache?.short });
+						faux.setResponses([fauxAssistantMessage("ok")]);
+						return faux.provider.streamSimple(model, context, options);
+					},
+				};
+			},
 			sent: (stream, request) => w.warming.sent(stream, request),
 			dispatchable: (signal, model) => w.warming.dispatchable(signal, model),
 		});
@@ -722,6 +725,27 @@ describe("a refresh's dispatch, after its auth", () => {
 		w.models.completeSimple = models.completeSimple.bind(models);
 		return { gate, dispatches, current, waiting: () => waiting };
 	}
+
+	for (const child of [true, false])
+		it(`dispatches no refresh once the run ended during its auth (${child ? "a subagent's" : "top-level, not paying off idle"})`, async () => {
+			let ended = false;
+			const { gate, dispatches } = throughHeldProvider(() => {
+				// The run's end comes one microtask before the provider's last check, right before its dispatch.
+				queueMicrotask(() => {
+					w.live = {};
+					const handlers = w.warming.hooks![0]!.handlers as Partial<GenerationHooks>;
+					void handlers.onRunEnd!(ANSWERED, { conversationId: C, models: w.models } as never, context);
+					ended = true;
+				});
+			});
+			if (child) w.owner = "task";
+			w.live = { run: {} };
+			await answered({ ...response(), usage: usage(child ? 500_000 : 50_000) });
+			gate.resolve();
+			await after(SHORT_DELAY);
+			assert.ok(ended);
+			assert.deepEqual(dispatches, []);
+		});
 
 	for (const late of [20_000, 31_000]) {
 		it(`sends no refresh whose auth answered ${late / 1000} s after the timer woke (past the safe deadline)`, async () => {
