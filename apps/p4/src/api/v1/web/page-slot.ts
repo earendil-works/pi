@@ -14,10 +14,12 @@
 // `evict: "last"` ones (the person's own words: a draft) only once no other is left; the record says which, so a page
 // that never declared the slot evicts it right too. If the value never fits, the evicted are written back and it stays
 // in page state alone. Records are scanned only on a quota failure. The person (`Me`) answers after the first paint:
-// a part met before then reads its record once it does. What waits for the person is data (the part, its version and
-// eviction, whether the page set or removed it), never a declaration or its `parse`: a part's record is read through
-// the declaration whose handle reads it next, so a retired or removed plugin's code is never kept by a wait for a
-// person who may never be known. Browser only, exported from `/v1/web`.
+// a part met before then reads its record once it does. What waits for the person is the live parts themselves (data:
+// a part's value, whether the page set or removed it, the eviction its last set asked), never a declaration or its
+// `parse`, nor a part a newer version retired: a part's record is read through the declaration whose handle reads it
+// next, so a retired or removed plugin's code and values are never kept by a wait for a person who may never be
+// known. Once the person is known every waiting part is ready (written, removed, or its record left to read) before
+// any reader is told. Browser only, exported from `/v1/web`.
 
 import { useHost } from "@earendil-works/chord/react";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
@@ -212,8 +214,8 @@ export class Slots {
 	readonly #handles = new WeakMap<PageSlot<SlotValue>, Map<string, SlotHandle<never>>>();
 	/** The signed-in person, once known; `null` for a caller that is no person (nothing is stored then). */
 	#person: PersonId | null | undefined;
-	/** The stored parts met before the person was known, met once it is (data only: see the file's head). */
-	#waiting: Waiting[] | undefined;
+	/** Whether the page's `Me` is followed (from the first stored part met, until the person is known). */
+	#following = false;
 
 	constructor(host: HoldingHost, storage: SlotStorageArea | undefined, now: () => number) {
 		this.#host = host;
@@ -238,11 +240,11 @@ export class Slots {
 		const { kept: state } = kept;
 		const stored = storageOf(declared);
 		// Retired by a newer declaration of another version: old code reads its own first value. A record still unread
-		// (met while the person was unknown) is read through this declaration, the one reading it now.
+		// is read through this declaration, the one reading it now; its `parse` may retire the part (new code run).
 		const read = (): T => {
 			if (kept.retired) return slot.initial;
 			if (kept.record === "unread" && stored !== undefined) this.#readRecord(slot.name, part, stored, made);
-			return state.read();
+			return kept.retired ? slot.initial : state.read();
 		};
 		const handle: SlotHandle<T> = {
 			read,
@@ -253,6 +255,8 @@ export class Slots {
 				// The change may have run new code (a declaration of another version taking the name over).
 				if (kept.retired) return false;
 				kept.touched = "set";
+				// A set waiting for the person is written as its last setter's declaration keeps it.
+				kept.evict = stored?.evict;
 				// The page's value replaces the record from now on.
 				if (kept.record === "unread") kept.record = "met";
 				// Stored before the readers are told: a write one of them makes then is the one that stays.
@@ -297,55 +301,36 @@ export class Slots {
 		if (place > named.newest) named.newest = place;
 		const known = named.parts.get(part);
 		if (known !== undefined) return known;
-		const made: Part<SlotValue> = { kept: keptValue(slot.initial), touched: "no", retired: false, record: "met" };
+		const made: Part<SlotValue> = {
+			kept: keptValue(slot.initial),
+			touched: "no",
+			retired: false,
+			record: stored === undefined ? "met" : this.#metRecord(),
+			evict: stored?.evict,
+		};
 		named.parts.set(part, made);
-		if (stored !== undefined) this.#meet(slot.name, part, { version: stored.version, evict: stored.evict }, made);
 		return made;
 	}
 
 	/**
-	 * Meets a stored part: its record to read at the next read once the person is known (now, or when `Me` tells), as
-	 * `record` says it is kept; nothing stored for a caller that is no person.
+	 * How a stored part met now finds its record: waiting while the person is unknown (the page's `Me` followed from the
+	 * first such part; who it is may be known at once, `Me` answered already), to read at its next read once they are,
+	 * none for a caller that is no person.
 	 */
-	#meet(name: string, part: string, record: RecordKind, made: Part<SlotValue>): void {
-		// The first stored part follows the page's `Me`; who it is may be known at once (`Me` answered already).
-		if (this.#person === undefined && this.#waiting === undefined) {
-			this.#waiting = [];
+	#metRecord(): Part<SlotValue>["record"] {
+		if (this.#person === undefined && !this.#following) {
+			this.#following = true;
 			this.#followPerson();
 		}
-		if (this.#person === undefined) {
-			made.record = "waiting";
-			this.#waiting?.push({ name, part, record, made });
-			return;
-		}
-		made.record = this.#person === null ? "met" : "unread";
-	}
-
-	/**
-	 * A part met before the person was known, once they are: the page's value written through, or its record removed,
-	 * where the page set or removed it; else its record left to read at the part's next read, its readers told to read
-	 * again. A part retired meanwhile is left.
-	 */
-	#met({ name, part, record, made }: Waiting): void {
-		if (made.retired) return;
-		made.record = "met";
-		switch (made.touched) {
-			case "set":
-				this.#write(name, part, record, made.kept.read());
-				return;
-			case "removed":
-				this.#remove(name, part);
-				return;
-			case "no":
-				if (this.#person === null) return;
-				made.record = "unread";
-				made.kept.tell();
-		}
+		if (this.#person === undefined) return "waiting";
+		return this.#person === null ? "met" : "unread";
 	}
 
 	/**
 	 * Reads `name`'s record at `part` into `made`'s page state through `stored` (its declaration's, the one reading the
-	 * part now), once: a record of another version, or one `stored` refuses, leaves `initial`.
+	 * part now), once, telling no one: whoever reads the part reads it through this, so none saw what it replaces. A
+	 * record of another version, or one `stored` refuses, leaves `initial`; so does a `parse` that retired the part or
+	 * set or removed it itself (plugin code run here).
 	 */
 	#readRecord(name: string, part: string, stored: SlotStorage<StoredSlotValue>, made: Part<SlotValue>): void {
 		made.record = "met";
@@ -355,10 +340,11 @@ export class Slots {
 		if (record === undefined || record.version !== stored.version) return;
 		// A value refused (another version's shape written under this one, any page's write) starts at `initial`.
 		const value = parsedBy(stored, record.value);
-		// The slot's `parse` is the plugin's code: it may have run a newer declaration.
-		if (value === undefined || made.retired) return;
+		if (value === undefined || made.retired || made.touched !== "no") return;
+		// Its use refreshed (`lastUse`, which eviction orders by): a write of the record it read, the same in a render
+		// React replays.
 		this.#write(name, part, stored, value);
-		made.kept.set(value);
+		made.kept.adopt(value);
 	}
 
 	/** Follows the page's `Me` (held for the page's life, shared with every other holder) until a value tells who. */
@@ -395,13 +381,38 @@ export class Slots {
 			.catch(() => {});
 	}
 
-	/** The person is known (`null`: no person): the parts waiting for it are met. */
+	/**
+	 * The person is known (`null`: no person): every live part waiting for it is met (its set written, its remove done,
+	 * else its record left to read at its next read), and only then are the untouched ones' readers told to read again,
+	 * so a reader acting on another part finds that one ready too. Parts a newer version retired are none of the
+	 * names' any more: nothing of them is kept for this.
+	 */
 	#known(person: PersonId | null): void {
 		if (this.#person !== undefined) return;
 		this.#person = person;
-		const waiting = this.#waiting ?? [];
-		this.#waiting = undefined;
-		for (const each of waiting) this.#met(each);
+		this.#following = false;
+		const told: Part<SlotValue>[] = [];
+		for (const [name, named] of this.#names) {
+			for (const [part, made] of named.parts) {
+				if (made.record !== "waiting") continue;
+				made.record = "met";
+				// A waiting part is a stored one's: its name's version is set.
+				const kind = { version: named.version!, evict: made.evict };
+				switch (made.touched) {
+					case "set":
+						this.#write(name, part, kind, made.kept.read());
+						break;
+					case "removed":
+						this.#remove(name, part);
+						break;
+					case "no":
+						if (person === null) break;
+						made.record = "unread";
+						told.push(made);
+				}
+			}
+		}
+		for (const made of told) made.kept.tell();
 	}
 
 	/** Removes `name`'s record at `part`, once the person is known. */
@@ -482,27 +493,21 @@ export class Slots {
 
 /**
  * A slot's part: its kept value, whether the page set or removed it (what meeting its record does then), whether a
- * newer declaration of another version retired it (its handles read their `initial` and write nothing), and its
- * record: waiting for the person, unread (read at the part's next read, through the declaration reading it), or met
- * (read, replaced by the page's value, or none: a slot not stored, a caller that is no person).
+ * newer declaration of another version retired it (its handles read their `initial` and write nothing), its record
+ * (waiting for the person; unread: read at the part's next read, through the declaration reading it; met: read,
+ * replaced by the page's value, or none, a slot not stored or a caller that is no person), and the eviction its
+ * record is written with (its last set's declaration's, else its first's).
  */
 type Part<T> = {
 	readonly kept: Kept<T>;
 	touched: "no" | "set" | "removed";
 	retired: boolean;
 	record: "waiting" | "unread" | "met";
+	evict: "last" | undefined;
 };
 
 /** How a part's record is kept: the slot's stored version and its eviction (data, no `parse`). */
 type RecordKind = { readonly version: number; readonly evict?: "last" | undefined };
-
-/** A stored part met before the person was known: its name, part and record's kind, and the part. */
-type Waiting = {
-	readonly name: string;
-	readonly part: string;
-	readonly record: RecordKind;
-	readonly made: Part<SlotValue>;
-};
 
 /** `slot` with its type erased: the slots keep declarations of every type side by side, each part of its own. */
 function erased<T extends SlotValue>(slot: PageSlot<T>): PageSlot<SlotValue> {
@@ -511,7 +516,7 @@ function erased<T extends SlotValue>(slot: PageSlot<T>): PageSlot<SlotValue> {
 
 /** A retired declaration's part: it holds `initial`, for good. */
 function retiredPart(initial: SlotValue): Part<SlotValue> {
-	return { kept: keptValue(initial), touched: "no", retired: true, record: "met" };
+	return { kept: keptValue(initial), touched: "no", retired: true, record: "met", evict: undefined };
 }
 
 /**
@@ -536,6 +541,8 @@ type Kept<T> = {
 	readonly subscribe: (changed: () => void) => () => void;
 	/** Tells every subscriber to read again (a record to read at the next read). */
 	readonly tell: () => void;
+	/** Takes `value` telling no one (a record read by the read that asked it). */
+	readonly adopt: (value: T) => void;
 };
 
 /** A kept value starting at `initial`: a set of another value (by identity) tells every subscriber. */
@@ -553,6 +560,9 @@ function keptValue<T>(initial: T): Kept<T> {
 			tell();
 		},
 		tell,
+		adopt: (next) => {
+			value = next;
+		},
 		subscribe: (changed) => {
 			subscribers.add(changed);
 			return () => {

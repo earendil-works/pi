@@ -416,9 +416,10 @@ slotOf(host, DocumentEditing, document).set(false); // the same outside React: r
   takes a part back to `initial` and removes its record (a target met denied).
 - A stored part's record is read once the page knows its person (`Me`, which the chrome holds from its start and which
   answers after the page's first paint): a part nothing set yet answers `initial` until then, and its readers are told
-  when the record comes in. The wait keeps data only (the part, its version, a set or remove queued), never your
-  declaration or its `parse`: the record is read through the declaration that reads the part next, so a plugin applied
-  or removed meanwhile leaves nothing of its old code waiting, however long the person takes. Something drawn in the page's first paint (the text size, the theme) can't wait for it:
+  when the record comes in, once every waiting part is ready (so a reader may act on another part). The wait keeps
+  only the live parts (data: the value, a set or remove queued), never your declaration, its `parse` or a part a newer
+  version replaced: the record is read through the declaration that reads the part next, so a plugin applied or
+  removed meanwhile leaves nothing of its old code or values waiting, however long the person takes. Something drawn in the page's first paint (the text size, the theme) can't wait for it:
   that stays outside slots (below). A value you copy out once (a snapshot taken as a list opens, the model picker's
   recent providers) is `initial` if taken that early; read it again at the next use rather than keeping the first copy.
   A `set` before then reads back at once and wins over the stored record; it answers `true`, meaning queued, not saved,

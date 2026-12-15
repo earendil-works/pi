@@ -24,12 +24,18 @@ describe("a named context", () => {
 		type Choice = ((visible: boolean) => void) | undefined;
 		const choice = namedContext<Choice>("test.named.callback", undefined);
 		assert.equal(choice.displayName, "test.named.callback");
+		const callback = () => {};
 		// @ts-expect-error A function as the fallback: it would keep the first asker's code for the page's life.
-		namedContext<Choice>("test.named.callback-fallback", () => {});
-		type Scope = { readonly close: () => void } | undefined;
-		// @ts-expect-error A callback nested in the fallback is code all the same.
-		namedContext<Scope>("test.named.nested-fallback", { close: () => {} });
-		const data = namedContext<{ readonly depth: number } | undefined>("test.named.data", { depth: 1 });
+		namedContext<Choice>("test.named.callback-fallback", callback);
+		// @ts-expect-error Nor where the declared type is any object.
+		namedContext<object>("test.named.object-fallback", callback);
+		// @ts-expect-error A callback in the fallback is code all the same.
+		namedContext<{ readonly close?: () => void }>("test.named.member-fallback", { close: callback });
+		// @ts-expect-error Nested deeper too.
+		namedContext<{ readonly nested: object }>("test.named.nested-fallback", { nested: { close: callback } });
+		// The data part of a type that also allows a callback: data, taken.
+		const data = namedContext<{ readonly depth: number; readonly on?: () => void }>("test.named.data", { depth: 1 });
 		assert.equal(data.displayName, "test.named.data");
+		assert.equal(namedContext<unknown>("test.named.unknown", "data").displayName, "test.named.unknown");
 	});
 });

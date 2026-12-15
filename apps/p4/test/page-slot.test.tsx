@@ -19,6 +19,7 @@ import {
 	type Host,
 	int,
 	memoryLinkPair,
+	nullable,
 	obj,
 	type P4Principal,
 	type PersonId,
@@ -532,13 +533,126 @@ describe("page slots while the person is unknown", () => {
 		storage.setItem(record(anna, Stored.name, "r"), JSON.stringify({ version: 2, lastUse: 1, value: 5 }));
 		const slots = new Slots(page, storage, () => 2);
 		const handle = slots.handle(Stored, "r");
-		const seen: number[] = [];
-		handle.subscribe(() => seen.push(handle.read()));
+		const seen: (number | string)[] = [];
+		handle.subscribe(() => seen.push("told", handle.read(), "read"));
 		assert.equal(handle.read(), 0, "initial while the person is unknown");
 		good.set(true);
-		await waitFor(() => assert.equal(seen.at(-1), 5));
-		assert.ok(!seen.includes(0), "told only once the record is there to read");
+		await waitFor(() => assert.ok(seen.length > 0));
+		assert.deepEqual(seen, ["told", 5, "read"], "told once, its read telling no one");
 		assert.equal(handle.read(), 5);
+		other.release();
+	});
+
+	it("keep only a name's live part while waiting: no retired version's value, the last set written", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		const slots = new Slots(page, storage, () => 2);
+		const values: WeakRef<object>[] = [];
+		/** A plugin's apply at `version`: its declaration sets the part to a value of its own, then is gone. */
+		const applied = (version: number) => {
+			const slot = probe.pageSlot<{ readonly version: number } | null>("replaced", {
+				initial: null,
+				stored: { version, schema: nullable(obj({ version: int() })) },
+			});
+			const value = { version };
+			values.push(new WeakRef(value));
+			slots.handle(slot, "p").set(value);
+		};
+		for (let version = 1; version <= 12; version++) applied(version);
+		assert.ok(await collected(values.slice(0, -1)), "no retired version's value kept by the wait");
+		good.set(true);
+		await waitFor(() =>
+			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "p4-test-page-slot.replaced", "p"))!).value, {
+				version: 12,
+			}),
+		);
+		other.release();
+	});
+
+	it("make every waiting part ready before telling anyone: a reader setting another part from its record", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		storage.setItem(record(anna, Stored.name, "a"), JSON.stringify({ version: 2, lastUse: 1, value: 1 }));
+		storage.setItem(record(anna, Stored.name, "b"), JSON.stringify({ version: 2, lastUse: 1, value: 42 }));
+		const slots = new Slots(page, storage, () => 2);
+		const a = slots.handle(Stored, "a");
+		const b = slots.handle(Stored, "b");
+		let calls = 0;
+		a.subscribe(() => {
+			calls++;
+			if (calls === 1) b.set((before) => before + 1);
+		});
+		good.set(true);
+		await waitFor(() => assert.equal(calls, 1));
+		assert.equal(b.read(), 43, "b's record read before a's reader acted on it");
+		assert.equal(JSON.parse(storage.getItem(record(anna, Stored.name, "b"))!).value, 43);
+		assert.equal(a.read(), 1);
+		other.release();
+	});
+
+	it("leave a part its parse retired or removed as that left it, never the record read", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		for (const part of ["retired", "removed"])
+			storage.setItem(
+				record(anna, "p4-test-page-slot.parsed", part),
+				JSON.stringify({ version: 1, lastUse: 1, value: 1 }),
+			);
+		storage.setItem(record(anna, Stored.name, "known"), JSON.stringify({ version: 2, lastUse: 1, value: 9 }));
+		const slots = new Slots(page, storage, () => 2);
+		// A part whose record tells when the person is known.
+		const known = slots.handle(Stored, "known");
+		/** A declaration of the next version, made now (a plugin's apply run by the parse). */
+		const newer = () => probe.pageSlot<number>("parsed", { initial: 0, stored: { version: 2, schema: int() } });
+		/** A declaration at version 1 whose `parse` runs `then` first (plugin code: anything). */
+		const parsing = (then: () => void) =>
+			probe.pageSlot<number>("parsed", {
+				initial: 0,
+				stored: {
+					version: 1,
+					parse: (value) => {
+						then();
+						return typeof value === "number" ? value : undefined;
+					},
+				},
+			});
+		const removing = slots.handle(
+			parsing(() => removing.remove()),
+			"removed",
+		);
+		good.set(true);
+		await waitFor(() => assert.equal(known.read(), 9));
+		assert.equal(removing.read(), 0, "removed by its own parse");
+		assert.equal(storage.getItem(record(anna, "p4-test-page-slot.parsed", "removed")), null);
+		const retiring = slots.handle(
+			parsing(() => slots.handle(newer(), "retired").set(2)),
+			"retired",
+		);
+		assert.equal(retiring.read(), 0, "retired by its parse: its own initial, never the record");
+		assert.equal(slots.handle(newer(), "retired").read(), 2, "the newer version's value");
+		other.release();
+	});
+
+	it("write a waiting set as its last setter's declaration keeps it", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		const slots = new Slots(page, storage, () => 2);
+		const plain = probe.pageSlot<string>("words", { initial: "", stored: { version: 1, schema: str() } });
+		const last = probe.pageSlot<string>("words", {
+			initial: "",
+			stored: { version: 1, schema: str(), evict: "last" },
+		});
+		slots.handle(plain, "p");
+		slots.handle(last, "p").set("draft");
+		good.set(true);
+		await waitFor(() =>
+			assert.deepEqual(JSON.parse(storage.getItem(record(anna, last.name, "p")) ?? "null"), {
+				version: 1,
+				lastUse: 2,
+				value: "draft",
+				evict: "last",
+			}),
+		);
 		other.release();
 	});
 });

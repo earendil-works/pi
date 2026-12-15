@@ -17,9 +17,9 @@ const contexts = new Map<string, Context<unknown>>();
  * The page's React context named `name` (a plugin's name: `<plugin>.<short>`, `transcriptPlugin.id("session-side")`):
  * made at the first ask with `fallback` as what a reader outside every provider gets, the same object for every later
  * ask, whichever copy of a contract asks. Its type is the declarer's promise: every copy declares it the same. The
- * fallback is data, the part of `T` that is JSON or `undefined` (see the file's head).
+ * fallback is a `T` that is data, JSON or `undefined` (see the file's head), whatever `T` allows besides.
  */
-export function namedContext<T>(name: string, fallback: Extract<T, JsonValue | undefined>): Context<T> {
+export function namedContext<T>(name: string, fallback: T & (JsonValue | undefined)): Context<T> {
 	let found = contexts.get(name);
 	if (found === undefined) {
 		found = createContext<unknown>(fallback);

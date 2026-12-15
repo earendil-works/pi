@@ -6,7 +6,9 @@
 
 /**
  * `build` with one answer per `source` and `inputs`: the same object while the source is the same and each input is
- * the same (`Object.is`), a new one built when one changed; kept as long as the source.
+ * the same (`Object.is`), a new one built when one changed; kept as long as the source, its last inputs with it. So
+ * an input that may be retired before the source (a registry value, a plugin's code) is no input here: it would live
+ * as long as the source (the base passes a list reference's own `more` and the reader's error text).
  */
 export function answerCache<S extends object, I extends readonly unknown[], T>(
 	build: (source: S, ...inputs: I) => T,
