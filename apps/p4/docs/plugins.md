@@ -6,7 +6,8 @@ Copy notes (`plugins/notes/`).
 
 ```text
 plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/, one repository)
-  plugin.ts           export const <plugin>Plugin = plugin("<name>"): the maker of every name it declares
+  plugin.json         the manifest: its name (the plugin's identity), title, description, icon, version, requires
+  plugin.ts           export const <plugin>Plugin = plugin("<name>"): the maker of every name it declares, the same name
   contract.ts         the plugin's API for every host: kinds, interfaces, tokens, shared schemas; data only
                       (a built-in's is `@earendil-works/p4/v1/<plugin>`)
   contract.server.ts  its API for other plugins' server code only: registries, local contracts, server helpers
@@ -18,7 +19,9 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   worker.ts           worker facet: thingTools (an acting kind's tools) or thingHarness (a shaping part) (harness.md)
   web.tsx             page facet: thingPage, views (page.md)
   test/               one test file per source file
-  README.md           what it does, for people choosing plugins; CHANGELOG.md for its releases (optional)
+  README.md           what it does, for people choosing plugins: a `# Title` line and a paragraph (required)
+  CHANGELOG.md        its releases, `## [1.3.0]` headings (optional)
+  docs/<topic>.md     more pages, shown on its page and to the agents (optional)
 ```
 
 `server.ts` runs once per Pi as trusted code, `web.tsx` per tab as the person, `worker.ts` per session as its agent.
@@ -36,6 +39,39 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   `pi.<folder>`. A short name is kebab case too (no `_`, no `--`: names.md "Kebab case" says why). `/v1` exports no raw
   definer, and no registration checks whose name you declare: a clash shows as Chord's "served twice" or a registry's
   duplicate report. Ticks, members, columns, message keys, tool names and command names stay short.
+
+**The manifest, `plugin.json`.** Plain JSON (no comments), read by p4 without running the plugin's code:
+
+```json
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "acme.polls",
+	"version": "1.2.0",
+	"title": "Polls",
+	"description": "Polls and votes in a workspace.",
+	"icon": "how_to_vote",
+	"requires": ["pi.notes"],
+	"default": "on"
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `name` | required; a plugin name (above), at most 128 characters: every name the plugin makes is `<name>.<short>`, and a view id is at most 256 |
+| `version` | required outside Pi's own plugins (at most 256 characters, npm's bound), absent in them: p4's version is theirs |
+| `title` | required, at most 200 characters (a thing's name bound: titles sit in the same rows and headings) |
+| `description` | required, one or two sentences, at most 600 characters (the agents' docs list shows it as the plugin's summary) |
+| `icon` | optional, a Material name of p4's icon set (the icons `/v1/web` exports: `how_to_vote` is `HowToVoteIcon`); another name warns and shows the default icon |
+| `requires` | optional, the plugin names it can't work without (the prompts when one is turned off); none twice |
+| `default` | optional, `"on"` (the default) or `"off"` |
+
+The file is at most 16 KiB (read for every folder of every root before anything about it is trusted); a field past its
+bound is refused, never cut; an unknown field warns. `MANIFEST_BOUNDS` (`/v1`) holds the bounds, one definition for
+p4's reader and the scaffold's check. The manifest sits at the plugin's folder (beside `package.json` in layouts A
+and B below, in each plugin's folder in C to E), with `README.md`, `CHANGELOG.md` and `docs/`; the maker `plugin.ts`
+sits beside the facet files (`src/` in layout B). A built-in's is `pi.<folder>`, with no version. Pi's shipped plugins
+are the only ones that may take a name under `pi` or `earendil`; p4 judges every folder's manifest and its maker's name
+at each discovery (ERNDL-1838, planned: the rules and what a refusal does are in "Names" when built).
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:

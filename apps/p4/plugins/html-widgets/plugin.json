@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.html-widgets",
+	"title": "HTML widgets",
+	"description": "HTML widgets the agents write, every version kept, each shown in a sandboxed frame of its own.",
+	"icon": "code",
+	"requires": ["pi.harness", "pi.sign-in"]
+}

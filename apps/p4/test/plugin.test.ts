@@ -165,20 +165,25 @@ describe("what plugin refuses", () => {
 
 	// A name past its wire bound must be refused at declaration, never minted unusable.
 	it("refuses a view, app, modal route, mark or preference name past its wire bound (256), and takes one at it", () => {
-		const long = plugin(`acme.${"a".repeat(209)}`);
-		assert.throws(() => long.view(`v${"x".repeat(46)}`), /longer than a view id may be/, "a long view id is refused");
-		assert.throws(() => long.app(`v${"x".repeat(46)}`), /longer than a view id may be/);
-		assert.throws(() => long.modalRoute(`v${"x".repeat(46)}`), /longer than a view id may be/);
-		assert.equal(long.view(`v${"x".repeat(40)}`).length, 256);
-		const preference = { version: 1, schema: bool(), default: true };
-		assert.throws(() => long.preference(`p${"x".repeat(46)}`, preference), /longer than a preference name may be/);
-		assert.equal(long.preference(`p${"x".repeat(40)}`, preference).name.length, 256);
+		// The longest plugin name (128): its names reach 256 with a short name of 127.
+		const long = plugin(`acme.${"a".repeat(123)}`);
 		assert.throws(
-			() => long.mark(`m${"x".repeat(46)}`, bool(), false),
+			() => long.view(`v${"x".repeat(127)}`),
+			/longer than a view id may be/,
+			"a long view id is refused",
+		);
+		assert.throws(() => long.app(`v${"x".repeat(127)}`), /longer than a view id may be/);
+		assert.throws(() => long.modalRoute(`v${"x".repeat(127)}`), /longer than a view id may be/);
+		assert.equal(long.view(`v${"x".repeat(126)}`).length, 256);
+		const preference = { version: 1, schema: bool(), default: true };
+		assert.throws(() => long.preference(`p${"x".repeat(127)}`, preference), /longer than a preference name may be/);
+		assert.equal(long.preference(`p${"x".repeat(126)}`, preference).name.length, 256);
+		assert.throws(
+			() => long.mark(`m${"x".repeat(127)}`, bool(), false),
 			/longer than a mark's name may be/,
 			"a long mark name is refused",
 		);
-		const widest = plugin(`acme.${"a".repeat(195)}`);
+		const widest = plugin(`acme.${"a".repeat(123)}`);
 		const read = widest.mark("read", bool(), false);
 		assert.doesNotThrow(() =>
 			widest.selection("unread", { kinds: "all", where: marked(read, false), depth: "here", sort: [] }),

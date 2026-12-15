@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.radius",
+	"title": "Radius",
+	"description": "The Pi's sign-in to Radius: its models, its MCP server, its machines and remote access through Radius.",
+	"icon": "cloud",
+	"requires": ["pi.auth", "pi.secrets", "pi.sign-in"]
+}

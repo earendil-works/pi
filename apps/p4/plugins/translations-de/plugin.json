@@ -1,0 +1,6 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.translations-de",
+	"title": "German",
+	"description": "German texts for the built-in plugins."
+}

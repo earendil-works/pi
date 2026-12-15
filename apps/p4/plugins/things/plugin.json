@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.things",
+	"title": "Workspaces",
+	"description": "The things layer's pages: Settings, Share, the add, invite, manage and move dialogs, people and groups.",
+	"icon": "folder",
+	"requires": ["pi.sign-in", "pi.chrome"]
+}

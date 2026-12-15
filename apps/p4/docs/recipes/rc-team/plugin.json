@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "acme.team",
+	"version": "1.0.0",
+	"title": "Team",
+	"description": "A team hub app over workspaces, people, sessions and notebooks.",
+	"icon": "group"
+}

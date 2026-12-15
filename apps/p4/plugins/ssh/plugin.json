@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.ssh",
+	"title": "SSH hosts",
+	"description": "SSH hosts as machines: their connections, keys and the owners' ssh aliases.",
+	"icon": "terminal",
+	"requires": ["pi.secrets"]
+}

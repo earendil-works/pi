@@ -169,6 +169,16 @@ export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 export { completeStaged, type FailedStart, stagedDir, unmarkStaged } from "../../files.ts";
 // The one minting point of a placed folder (`FolderPath`): a typed path as its machine spells it, through its env.
 export { placedFolder } from "../../placed-folder.ts";
+// The one reader of a plugin's own files (its README, CHANGELOG and `docs/` topics), at a location `rows()` gives.
+export {
+	type FileStat,
+	listPluginTopics,
+	type PluginFile,
+	type PluginLocation,
+	readPluginFile,
+	statPluginFile,
+	type TopicEntry,
+} from "../../plugin-files.ts";
 export type { StartCheck } from "../../start-check.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {

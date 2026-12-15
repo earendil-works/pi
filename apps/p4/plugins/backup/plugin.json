@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.backup",
+	"title": "Backup",
+	"description": "Backup targets, uploads and restore, and what a restore carries over on top of the restored Pi.",
+	"icon": "cloud",
+	"requires": ["pi.secrets", "pi.sessions", "pi.environments"]
+}

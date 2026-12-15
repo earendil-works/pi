@@ -722,6 +722,14 @@ export {
 } from "./shared/key-names.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
 export { type Plugin, type Preference, plugin } from "./shared/plugin.ts";
+// A plugin's manifest (`plugin.json`), its bounds, where a plugin comes from, a plugin's text file as read (target §21).
+export {
+	MANIFEST_BOUNDS,
+	PluginManifest,
+	PluginOrigin,
+	PluginText,
+	UnshownWhy,
+} from "./shared/plugin-manifest.ts";
 // The base's plugin state as data: its apply records, failures, discovery rows and marks (target §21).
 export {
 	AppliedHost,

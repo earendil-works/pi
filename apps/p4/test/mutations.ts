@@ -552,8 +552,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1542: no plugin is named pi, the base's",
 		file: "src/api/v1/shared/plugin.ts",
-		find: 'if (name === "pi") throw',
-		replace: 'if (name === "pi-base") throw',
+		find: 'if (name === "pi") return',
+		replace: 'if (name === "pi-base") return',
 		tests: ["test/plugin.test.ts"],
 		fails: "no plugin is named pi",
 	},

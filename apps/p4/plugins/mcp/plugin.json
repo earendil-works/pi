@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.mcp",
+	"title": "MCP servers",
+	"description": "Model Context Protocol servers Pi connects to, their sign-ins and tools, and the servers of mcp.json files.",
+	"icon": "lan",
+	"requires": ["pi.secrets", "pi.auth"]
+}

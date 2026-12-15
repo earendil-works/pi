@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.sessions",
+	"title": "Sessions",
+	"description": "The session workspace kind and its agent.",
+	"icon": "chat_bubble",
+	"requires": ["pi.mentions", "pi.files", "pi.providers", "pi.environments"]
+}
