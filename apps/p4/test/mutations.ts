@@ -1248,10 +1248,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: the page's head names the manifest",
 		file: "src/installable.ts",
-		find: '\t\'<link rel="manifest" href="/manifest.webmanifest">\',\n',
+		find: '\t\'<link rel="manifest" href="/manifest.webmanifest?v=2">\',\n',
 		replace: "",
 		tests: ["test/installable.test.ts"],
-		fails: '<link rel="manifest" href="/manifest.webmanifest">',
+		fails: '<link rel="manifest" href="/manifest.webmanifest?v=2">',
 	},
 	{
 		rule: "ERNDL-1599: the page registers the worker",
