@@ -491,14 +491,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing whose name another of its level's has shows its kind",
 		file: `${C}/rail-model.ts`,
-		find: "const kindTitle = twice.has(key) ? titleOf(row.kind) : undefined;",
+		find: "const kindTitle = twice.has(key) ? kindTitleOf(row.kind, name, titleOf) : undefined;",
 		replace: "const kindTitle = undefined;",
 		tests: MODEL,
 	},
 	{
 		rule: "a thing named as another says its own kind's title, not its group's heading",
 		file: `${C}/rail-model.ts`,
-		find: "const kindTitle = twice.has(key) ? titleOf(row.kind) : undefined;",
+		find: "const kindTitle = twice.has(key) ? kindTitleOf(row.kind, name, titleOf) : undefined;",
 		replace: "const kindTitle = twice.has(key) ? grouping.groupOf(row.kind).title : undefined;",
 		tests: MODEL,
 		fails: "each its own kind's title",

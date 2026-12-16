@@ -6,6 +6,8 @@
  * No lines inside the rail: indentation alone says what is below what. Elanor's tokens only. */
 
 .rail {
+	/* The rows' inset from the sidebar's or the drawer's edges (coding.module.css `--rail-inset`), inside the scroller. */
+	padding-inline: var(--rail-inset, 0px);
 	/* A row's content starts its depth's indent in (the row's padding, not its block's: its fill spans the whole width),
 	 * one icon and its gap per level, so a child's lead or name starts under its parent's name. Resolved on each row
 	 * (`:is(.line, .quiet)` below): `--rail-depth` is its block's (rail-sections.tsx `Nested`). */
@@ -20,6 +22,12 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The search field's box on the rows' fills' edges: the rail's inset gives its focus ring room at its sides, so the
+ * field keeps its own room above and below only (the things plugin's `SearchField`, `--search-field-ring-room`). */
+.find {
+	--search-field-ring-room: var(--semantic-dimension-border-width-focus-halo) 0;
 }
 
 .searchHint {

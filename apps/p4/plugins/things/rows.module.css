@@ -298,10 +298,11 @@ a.row:hover {
 	font: var(--semantic-typography-heading-app-5);
 }
 
-/* The one search field: full width, with room around it for its focus ring. */
+/* The one search field: full width, with room around it for its focus ring (a sheet's scrolling body would cut it).
+ * `--search-field-ring-room` sets that room, for a place giving it already on some sides (the coding rail's inset). */
 .search {
 	align-self: stretch;
-	padding: var(--semantic-dimension-border-width-focus-halo);
+	padding: var(--search-field-ring-room, var(--semantic-dimension-border-width-focus-halo));
 }
 
 .search > * {

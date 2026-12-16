@@ -14,11 +14,15 @@
 	min-block-size: 0;
 }
 
-/* The rows' fills stand `--rail-inset` from the sidebar's edges, on both sides alike, so a row's icon, its end's words
- * and its ⋯'s glyph stand 12 px from their edge (the inset and a row's own padding, rail.module.css's `.line`). The
- * foot's controls stand in the same columns (`.railFoot`). */
-.sidebar {
+/* The rows' fills stand `--rail-inset` from the sidebar's or the drawer's edges, on both sides alike, so a row's icon,
+ * its end's words and its ⋯'s glyph stand 12 px from their edge (the inset and a row's own padding, rail.module.css's
+ * `.line`). The inset is the rail's own padding, inside its scroller, so a focus ring at a row's or the search field's
+ * side has room and isn't cut. The foot's controls and the drawer's head stand in the same columns. */
+:is(.sidebar, .drawer) {
 	--rail-inset: var(--semantic-dimension-space-padding-x-small);
+}
+
+.sidebar {
 	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
 	gap: 0;
 	/* Its first row (the search field, in a row padded for its focus halo) as far below the sidebar's top as the rail's
@@ -72,10 +76,6 @@
 	}
 }
 
-:where(.sidebar) .railContent {
-	margin-inline: var(--rail-inset);
-}
-
 /* The list's place, above the foot. Collapsed, the list is hidden but kept with its rendering state
  * (where its scroller was scrolled, which `display: none` and hiding the scroller itself both lose); out of the tab
  * order and the accessibility tree, adding nothing to the rail's width. */
@@ -122,8 +122,7 @@
 
 /* The rail's foot (rail-foot.tsx): the sidebar's collapse control at the start, the things switch and Pi's ⚙ at the
  * end, over a thin line. Its controls are icon buttons whose glyphs stand where the rows' icon and end do, 12 px from
- * the edge: the rows' inset (a drawer's own padding is its inset: none here) and a row's padding, less the half of a
- * button's box its glyph leaves. */
+ * the edge: the rows' inset and a row's padding, less the half of a button's box its glyph leaves. */
 .railFoot {
 	display: flex;
 	flex: none;
@@ -356,7 +355,7 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-medium);
-	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: 0;
 	padding-block-start: max(
 		var(--semantic-dimension-space-padding-medium),
 		var(--safe-area-inset-top, 0px),
@@ -381,7 +380,7 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
 	min-block-size: var(--semantic-dimension-size-large);
-	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-inline: calc(var(--rail-inset) + var(--semantic-dimension-space-padding-small));
 }
 
 /* The command menu's button at the drawer head's end. */

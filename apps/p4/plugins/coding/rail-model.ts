@@ -571,7 +571,7 @@ function thingsOf(
 	const shown = rows.filter((row) => !overridden.has(row)).map((row) => namedOf(row, thingName));
 	const twice = namesTwice(shown);
 	const rowOf = ({ row, name, key }: Named): ThingRow => {
-		const kindTitle = twice.has(key) ? titleOf(row.kind) : undefined;
+		const kindTitle = twice.has(key) ? kindTitleOf(row.kind, name, titleOf) : undefined;
 		const known = thingRows.get(row);
 		if (
 			known !== undefined &&
@@ -632,6 +632,15 @@ type Named = { readonly row: ManagedRow; readonly name: string; readonly key: st
 function namedOf(row: ManagedRow, thingName: RailInputs["thingName"]): Named {
 	const name = thingName(row.kind, row.name);
 	return { row, name, key: `${row.hidden ? "disabled:" : ""}${name.toLocaleLowerCase()}` };
+}
+
+/**
+ * The kind's title a thing whose name another's has shows at its end: none where it is the thing's own name too
+ * ("Radius" of the kind Radius), which would only say the name again; the other thing's kind tells them apart.
+ */
+function kindTitleOf(kind: KindName, name: string, titleOf: RailInputs["kindTitle"]): string | undefined {
+	const title = titleOf(kind);
+	return title.toLocaleLowerCase() === name.toLocaleLowerCase() ? undefined : title;
 }
 
 /**

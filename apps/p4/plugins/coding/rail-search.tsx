@@ -45,14 +45,16 @@ function SearchPanel({
 	const query = visible ? value.trim() : "";
 	return (
 		<>
-			<SearchField
-				autoFocus={false}
-				clearLabel={t("clearSearch")}
-				data={{ "data-coding-search": "" }}
-				onChange={setValue}
-				placeholder={t("searchMessages")}
-				value={value}
-			/>
+			<div className={styles.find}>
+				<SearchField
+					autoFocus={false}
+					clearLabel={t("clearSearch")}
+					data={{ "data-coding-search": "" }}
+					onChange={setValue}
+					placeholder={t("searchMessages")}
+					value={value}
+				/>
+			</div>
 			<div className={styles.browse} data-coding-browse="" hidden={query !== ""}>
 				{children}
 			</div>
