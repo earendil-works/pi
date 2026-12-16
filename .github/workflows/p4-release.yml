@@ -14,7 +14,8 @@
 #            lose it), then release:p4:local, which builds p4 and the workspace packages it ships, installs the tarballs
 #            in a temporary folder and runs the release test against it, its device policy case included
 #            (`P4_RELEASE_ETC_PI=1`: the runner's passwordless sudo writes a bad /etc/pi/pi.json for that case alone and
-#            the case removes it; a step after the test removes /etc/pi again whatever happened).
+#            the case removes it; a step after the test removes it again whatever happened, only if the case marked
+#            it as its own).
 #
 # No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is p4's choice
 # later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
@@ -108,11 +109,12 @@ jobs:
           P4_RELEASE_ETC_PI: "1"
         run: npm run release:p4:local -- --out "$RUNNER_TEMP/p4-release"
 
-      # The device policy folder that case made, gone also when the test failed or timed out mid-case.
-      - name: Remove /etc/pi
+      # The device policy folder that case made (it marks it), gone also when the test failed or timed out mid-case;
+      # a folder the case didn't make is left alone.
+      - name: Remove the test's /etc/pi
         if: ${{ always() }}
         timeout-minutes: 1
-        run: sudo -n rm -rf /etc/pi
+        run: if [ -e /etc/pi/.p4-release-test ]; then sudo -n rm -rf /etc/pi; fi
 
       # The tarball the test installed, as it is: what an npm release of p4 publishes (build-binaries.yml).
       - name: Keep p4's tarball

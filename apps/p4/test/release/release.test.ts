@@ -85,6 +85,9 @@ for (const { topic } of SHIPPED_DOCS) {
 /** The device policy's folder on Linux, which the installed p4 reads at every start. */
 const ETC_PI = "/etc/pi";
 
+/** The mark of a device policy folder this test made (a dot file: no config file the reader looks for). */
+const ETC_PI_MARK = ".p4-release-test";
+
 /** Why the device policy's case is skipped here, if it is: it writes `/etc/pi` as root. */
 const ETC_PI_SKIP =
 	process.platform !== "linux"
@@ -174,8 +177,10 @@ describe("the installed release", () => {
 		async (t) => {
 			const sudo = (...args: string[]) => run("sudo", ["-n", ...args], { timeout: SUDO_MS });
 			await assert.rejects(sudo("test", "-e", ETC_PI), "the runner has no /etc/pi of its own to overwrite");
-			t.after(() => sudo("rm", "-rf", ETC_PI));
 			await sudo("mkdir", "-m", "755", ETC_PI);
+			// Made here: removed after the case, and by the workflow's fallback, which removes only a folder so marked.
+			t.after(() => sudo("rm", "-rf", ETC_PI));
+			await sudo("touch", `${ETC_PI}/${ETC_PI_MARK}`);
 			await sudo("sh", "-c", `printf '%s' "$1" > ${ETC_PI}/pi.json`, "sh", '{ "kinds": { "x": nope } }');
 			const home = await realpath(await mkdtemp(join(tmpdir(), "p4-release-policy-")));
 			const dataDir = piDirsIn(home).data;

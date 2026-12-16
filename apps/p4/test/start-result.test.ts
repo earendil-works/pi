@@ -1,5 +1,6 @@
 // A failed start's result (`src/start-result.ts`): kept in the state folder as version 1, read back, forgotten; a
-// message or a file of another shape is no failure; its lines name each problem's file and place.
+// message or a file of another shape (not JSON, `null`, a time no date has) is no failure; its lines name each
+// problem's file and place.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -42,6 +43,11 @@ describe("a failed start's result", () => {
 		assert.equal(await lastStartFailure(dir), undefined);
 		await writeFile(join(dir, START_FILE), JSON.stringify({ v: 1, at: 1, failure: { code: "x", problems: [] } }));
 		assert.equal(await lastStartFailure(dir), undefined);
+		// Astra and Opus, code review: `null` and a file that isn't JSON threw out of `p4 start` and `p4 status`.
+		for (const text of ["null", "{ not json", '"v"', JSON.stringify({ v: 1, at: 1e300, failure: FAILURE })]) {
+			await writeFile(join(dir, START_FILE), text);
+			assert.equal(await lastStartFailure(dir), undefined, `no kept failure in ${text}`);
+		}
 	});
 
 	it("takes a message only of its shape", () => {

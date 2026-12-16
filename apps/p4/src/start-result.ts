@@ -50,11 +50,23 @@ export async function lastStartFailure(stateDir: string): Promise<KeptFailure | 
 		throw error;
 	});
 	if (text === undefined) return undefined;
-	// A trust boundary: a file in the state folder (the supervisor writes it; its owner may edit it).
-	const kept = JSON.parse(text) as { readonly v?: unknown; readonly at?: unknown; readonly failure?: unknown };
-	if (kept.v !== 1 || typeof kept.at !== "number") return undefined;
-	const failure = asStartFailure(kept.failure);
-	return failure === undefined ? undefined : { at: kept.at as EpochMs, failure };
+	// A trust boundary: a file in the state folder (the supervisor writes it; its owner may edit it). Anything that
+	// isn't version 1's shape is no kept failure, never an error of the command reading it.
+	const kept = parsed(text);
+	if (typeof kept !== "object" || kept === null) return undefined;
+	const { v, at, failure } = kept as { readonly v?: unknown; readonly at?: unknown; readonly failure?: unknown };
+	if (v !== 1 || typeof at !== "number" || !Number.isFinite(new Date(at).getTime())) return undefined;
+	const shaped = asStartFailure(failure);
+	return shaped === undefined ? undefined : { at: at as EpochMs, failure: shaped };
+}
+
+/** `text` parsed as JSON; `undefined` when it isn't. */
+function parsed(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
 }
 
 const CODES: ReadonlySet<string> = new Set(["config", "policy", "sources", "plugins", "port", "other"]);

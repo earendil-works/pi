@@ -26,7 +26,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { epochNow } from "./api/v1/shared/ids.ts";
 import { FAILED_STARTS, type FailedStart, privateDirectory, RESTART_EXIT, serverLog } from "./files.ts";
 import { type SupervisorAnswer, supervisorSocket, takeSocket } from "./local-socket.ts";
-import { asStartFailure, forgetStartFailure, keepStartFailure, type StartFailure } from "./start-result.ts";
+import { asStartFailure, forgetStartFailure, keepStartFailure, START_FILE, type StartFailure } from "./start-result.ts";
 
 /** The wait before a crashed server starts again: 1 s, doubled for each crash in a row, at most 30 s. */
 const FIRST_DELAY_MS = 1000;
@@ -82,6 +82,7 @@ export async function supervise(
 	if (taken.kind === "held") process.exit(1);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
 	const { out, say } = await logOf(stateDir);
+	const diagnostics = new StartDiagnostics(stateDir, say);
 	const starts = new Starts(firstDelayMs);
 	let code = 0;
 	while (!stopping) {
@@ -89,13 +90,10 @@ export async function supervise(
 		const env = starts.env();
 		child = spawn(process.execPath, command, { stdio: ["ignore", out, out, "ipc"], env, windowsHide: true });
 		say(`the server starts (pid ${child.pid})`);
-		const ended = await runOnce(child, say, () => void forgetStartFailure(stateDir));
+		const ended = await runOnce(child, say, () => void diagnostics.forget());
 		child = undefined;
 		// A start that ended before it served: its failure kept, or none (it said nothing: the log says why).
-		if (!ended.listened) {
-			if (ended.failure === undefined) await forgetStartFailure(stateDir);
-			else await keepStartFailure(stateDir, ended.failure);
-		}
+		if (!ended.listened) await (ended.failure === undefined ? diagnostics.forget() : diagnostics.keep(ended.failure));
 		// A stop's `SIGTERM` that came before the server could handle it (it closes and exits 0 on it) ended it: stopped.
 		code = stopping && ended.signal === "SIGTERM" ? 0 : ended.code;
 		if (stopping) break;
@@ -112,6 +110,39 @@ export async function supervise(
 	}
 	await taken.socket.release();
 	process.exit(code);
+}
+
+/**
+ * The supervisor's writes of `start.json`, one at a time in the order asked (a listening start's removal never lands
+ * after the next start's failure). A write that fails is said in the log and supervision goes on: the file is a
+ * diagnostic, never a reason to stop starting the server or to keep the socket.
+ */
+class StartDiagnostics {
+	readonly #stateDir: string;
+	readonly #say: (text: string) => void;
+	#last: Promise<void> = Promise.resolve();
+
+	constructor(stateDir: string, say: (text: string) => void) {
+		this.#stateDir = stateDir;
+		this.#say = say;
+	}
+
+	/** Forgets the kept failure (a start listened, or one failed saying nothing); resolves once done or said failed. */
+	forget(): Promise<void> {
+		return this.#then(() => forgetStartFailure(this.#stateDir));
+	}
+
+	/** Keeps `failure` as the last failed start; resolves once done or said failed. */
+	keep(failure: StartFailure): Promise<void> {
+		return this.#then(() => keepStartFailure(this.#stateDir, failure));
+	}
+
+	#then(write: () => Promise<void>): Promise<void> {
+		this.#last = this.#last.then(write).catch((error: unknown) => {
+			this.#say(`could not update ${START_FILE}: ${error instanceof Error ? error.message : String(error)}`);
+		});
+		return this.#last;
+	}
 }
 
 /** How a start ended (`runOnce`): the failure it reported before it exited, if any. */
@@ -203,11 +234,17 @@ async function runOnce(child: ChildProcess, say: (text: string) => void, listene
 	let failure: StartFailure | undefined;
 	child.on("message", (message: unknown) => {
 		// A trust boundary: the server's IPC message, checked for its shape.
-		const { kind, failure: reported } = (typeof message === "object" && message !== null ? message : {}) as {
+		const {
+			kind,
+			port,
+			failure: reported,
+		} = (typeof message === "object" && message !== null ? message : {}) as {
 			readonly kind?: unknown;
+			readonly port?: unknown;
 			readonly failure?: unknown;
 		};
-		if (kind === "listening" && !served) {
+		// Served only with the port it listens on: a message of another shape is no listening.
+		if (kind === "listening" && Number.isInteger(port) && (port as number) > 0 && !served) {
 			served = true;
 			listened();
 		} else if (kind === "start-failed") failure = asStartFailure(reported);
