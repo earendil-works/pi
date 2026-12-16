@@ -270,7 +270,8 @@ which holds what discovery needs before any plugin loads: the app's plugin switc
 the first discovery, before any facet is served, so the start reads these tables in SQL on the closed file
 (`readSelectionStore`, after a staged restore is taken and before the store opens). The base writes them only through
 the local (`switch`; `publishSources`, a publication of plugin sources: the app's rows and the records, written and
-removed in one transaction, each record's `revision` raised); it never writes SQL.
+removed in one transaction, each record's `revision` raised, refused when `pi.json` has a newer generation than the one
+the publication was judged against; `readSources` reads both whole); it never writes SQL.
 
 - **Each table's record in Chord's catalog is checked first** (`chord_tables`: its version, state and fingerprint),
   with the refusals Chord's activation makes (`checkRecorded`, a copy pinned to Chord by

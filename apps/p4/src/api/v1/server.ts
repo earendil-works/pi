@@ -22,6 +22,7 @@ import type { AppliedFolder, AppliedIdentity } from "../../applied-plugins.ts";
 import type { ServerConfig } from "../../config/config-file.ts";
 import type { FailedStart } from "../../files.ts";
 import type { NameScope, PluginRows } from "../../plugin-rows.ts";
+import type { PluginSources } from "../../plugin-sources/plugin-sources.ts";
 import type { StartCheck } from "../../start-check.ts";
 import type { Session } from "./index.ts";
 import type { FolderPath, SessionId, SignInId } from "./shared/ids.ts";
@@ -205,6 +206,19 @@ export {
 	type TopicEntry,
 } from "../../plugin-files.ts";
 // The base's docs agents read (`pi:<topic>`), for the docs plugin.
+// The base's plugin sources as the control plugin uses them (`ServerRuntime.plugins.sources`, target §21 "Plugin
+// sources").
+export type { SourceCase } from "../../plugin-sources/effective.ts";
+export type {
+	ListedSource,
+	ListedState,
+	PluginSources,
+	RequestRead,
+	SourceChange,
+	SourcesListing,
+	Submitted,
+} from "../../plugin-sources/plugin-sources.ts";
+export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
 export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
@@ -345,6 +359,11 @@ export type ServerRuntime = {
 		 * answer: from its turn on the change runs in the server's own context to its end.
 		 */
 		change(change: PluginChange, context: Context): Promise<ChangeAnswer>;
+		/**
+		 * The plugin sources (target §21, "Plugin sources"): the effective list followed, a request read from text, the
+		 * inert preview, and every change of a source after the start through `submit`, at its turn of `change`.
+		 */
+		readonly sources: PluginSources;
 	};
 	/**
 	 * A runner's report of session `session`'s worker: its `ready` report, each reload's or skip's, and its exit, in
@@ -495,8 +514,8 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-// Version 8: `plugins.rows`, `plugins.applied` and the judged `plugins.discovery`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 8 });
+// Version 8: `plugins.rows`, `plugins.applied` and the judged `plugins.discovery`; version 9: `plugins.sources`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 9 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

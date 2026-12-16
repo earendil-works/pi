@@ -19,6 +19,7 @@ import {
 	type GitWant,
 	gitAddress,
 	parseSource,
+	requestOf,
 	type SourceSpec,
 	sourceKey,
 	sourceLabel,
@@ -134,7 +135,8 @@ export async function stage(
 	const source = sourceKey(spec);
 	const label = sourceLabel(spec, pi.home);
 	if (!pi.admits(source)) return { kind: "refused", why: `${label}: not allowed by device policy` };
-	const at: Staging = { spec, source, label, request, pi, context, copy: undefined };
+	// The lossless request (what is stored and compared), whatever spelling the caller gave.
+	const at: Staging = { spec, source, label, request: requestOf(spec), pi, context, copy: undefined };
 	try {
 		return await stageSpec(at, target);
 	} catch (error) {

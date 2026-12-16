@@ -5,6 +5,7 @@
 
 import { dirname } from "node:path";
 import type { Artifact, PluginSourceKey, SourceLayer } from "@earendil-works/p4/v1";
+import { admitsSource, type PluginPolicy } from "../plugin-policy.ts";
 import type { AppSourceBootstrap, SourceRecordBootstrap } from "../selection-store.ts";
 import { approvedOf, runningOf, targetOf } from "./records.ts";
 import { parseSource, requestOf, type SourceSpec, sourceKey, sourceLabel, symlinkName } from "./source.ts";
@@ -14,6 +15,14 @@ export type SourcesStartInput = {
 	readonly admin: readonly SourceSpec[];
 	admits(key: PluginSourceKey): boolean;
 };
+
+/** The sources' input of device policy `policy`: its sources, and `admitsSource` as the gate on an owner's source. */
+export function sourcesInput(policy: PluginPolicy): SourcesStartInput {
+	return {
+		admin: policy.sources.specs.map(({ spec }) => spec),
+		admits: (key) => admitsSource(policy, key).kind === "admitted",
+	};
+}
 
 /**
  * The Pi file's `plugins.sources` as its layer reads now: its entries (a trust boundary: text from a file) with the file
@@ -116,7 +125,8 @@ export function effectiveSources(
 		read.entries.forEach((entry, index) => {
 			const spec = typeof entry === "string" ? parseSource(entry, dirname(read.file)) : undefined;
 			if (spec === undefined || spec.kind === "refused") {
-				fileProblems.push({ index, label: "invalid source", why: spec?.why ?? "not a text" });
+				// Never the refusal's text: it may quote the entry, and an entry may hold a credential.
+				fileProblems.push({ index, label: "invalid source", why: NOT_A_SOURCE });
 				return;
 			}
 			if (!list({ spec, layer: "file", listedIn: read.file, generation: file.generation })) {
@@ -154,6 +164,9 @@ export function effectiveSources(
 	const links = new Map(sources.map((source) => [source.link, source]));
 	return { root, sources, dropped, fileProblems, byLink: (link) => links.get(link) };
 }
+
+/** What a `pi.json` entry that is no source is reported with. */
+const NOT_A_SOURCE = "no plugin source: write npm:<package>, git:<host>/<path>, a git URL or a folder";
 
 /** The layers, strongest first. */
 const LAYER_ORDER: readonly SourceLayer[] = ["admin", "file", "app"];

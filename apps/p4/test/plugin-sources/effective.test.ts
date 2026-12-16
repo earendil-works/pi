@@ -17,6 +17,7 @@ import { planStart } from "../../src/plugin-sources/start.ts";
 import type { AppSourceBootstrap, SourceRecordBootstrap } from "../../src/selection-store.ts";
 
 const HOME = "/home/ana";
+const NOT_A_SOURCE = "no plugin source: write npm:<package>, git:<host>/<path>, a git URL or a folder";
 const ROOT = "/data/plugin-sources";
 const POLLS = "npm:@acme/polls" as PluginSourceKey;
 const V1 = { kind: "npm", name: "@acme/polls", version: "1.0.0" } as const;
@@ -96,13 +97,9 @@ describe("effectiveSources: the layers", () => {
 			HOME,
 		);
 		assert.deepEqual(list.fileProblems, [
-			{
-				index: 0,
-				label: "invalid source",
-				why: "credentials go in git's credential helper or your ssh agent, never in the source",
-			},
+			{ index: 0, label: "invalid source", why: NOT_A_SOURCE },
 			{ index: 2, label: "npm:polls@1.0.0", why: "listed twice" },
-			{ index: 3, label: "invalid source", why: "not a text" },
+			{ index: 3, label: "invalid source", why: NOT_A_SOURCE },
 		]);
 		assert.ok(list.sources.some((source) => source.request === "dir:/home/ana/.config/pi/server/default/mine"));
 	});

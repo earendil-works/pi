@@ -279,23 +279,36 @@ request, keys, labels, symlink names), versions (`versions.ts`, semver in the ba
 inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
 `@earendil-works/p4` peer range admits this p4; a git ref exactly, through `git ls-remote` with full ref names) and
 fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's `fetchPlugin` writes
-`package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000
-entries and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the
-selection reads them, each package's p4 peer range and dependencies (no host package), no `.npmrc` at an install top.
-Nothing of the package runs and no dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own
-distribution beside `process.execPath`; git and tar from the system, each checked once per process. The commands
-(`commands.ts`) run in their own process group, killed and awaited at their deadline (30 s for metadata, 10 minutes for
-a fetch) or on abort; their output goes to the server's log only. The disk (`disk.ts`): the sources root under
-`<data>/plugin-sources/` holds one link per source (a directory junction on Windows), published under a hidden temporary
-name and renamed over the old one; the copies under `<data>/plugin-copies/`; p4 deletes only a link with a reserved name
-(never its target) and a copy holding `.p4-copy`; the sweep deletes every such copy no link points at. The effective
-list (`effective.ts`): the admin's sources, `pi.json`'s and the app's merged by key, admin over file over app, each
-with its record's case (current; exact recovery of the running artifact when its copy is gone; a changed request to
-resolve; the app's approved artifact back once the file dropped it; dropped), an owner's copy never serving the
-admin's; `byLink` answers a plugin's source by its link's name. The start's plan (`start.ts`): pending intents judged
-against the list first, then the links to make, the missing folders and the startup commit's record changes. The rest
-(the start's wiring, publication in the plugins' change queue, updates and the surfaces): [ERNDL-1737 Install plugins
-from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
+`package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000 entries
+and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the selection
+reads them, each package's p4 peer range and dependencies (no host package), no `.npmrc` at an install top. Nothing of
+the package runs and no dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside
+`process.execPath`; git and tar from the system, each checked once per process. The commands (`commands.ts`) run in
+their own process group, killed and awaited at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort;
+their output goes to the server's log only. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
+one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
+one; the copies under `<data>/plugin-copies/`; p4 deletes only a link with a reserved name (never its target) and a copy
+holding `.p4-copy`; the sweep deletes every such copy no link points at. The effective list (`effective.ts`): the
+admin's sources, `pi.json`'s and the app's merged by key, admin over file over app, each with its record's case
+(current; exact recovery of the running artifact when its copy is gone; a changed request to resolve; the app's approved
+artifact back once the file dropped it; dropped), an owner's copy never serving the admin's; `byLink` answers a plugin's
+source by its link's name. The start's plan (`start.ts`): pending intents judged against the list first, then the links
+to make, the missing folders and the startup commit's record changes. The base's object (`plugin-sources.ts`,
+`ServerRuntime.plugins.sources`): at the start, after a staged restore is taken and before the store opens, the records
+are read below Chord (`readSelectionStore`), the list made from them and `pi.json`'s boot state, and the sources root
+made to match what may run; the sources root is a plugin root between the shipped and required roots and the owner's
+folders. The startup commit is the change queue's first turn (queued before the plugins load): the plan's record changes
+in one transaction, then the sweep, and only then is the list `ready` (`starting` before). After the start, `pi.json` is
+followed: each generation makes the list again, republished and reported (`pi.plugin-sources`: each
+`/plugins/sources/<i>` applied, held, waiting or not applied, value-free). Every change of a record goes through
+`submit`: a staged copy's dependencies installed first (never a folder source's), then at its turn of
+`ServerRuntime.plugins.change` its `publish` checks each change again against the list then (still listed or not, the
+record's revision, the request, admission, the `pi.json` generation), commits the passing ones in one transaction
+(`publishSources`, fenced by the generation in the transaction's check), and flips their links; a failed flip keeps the
+commit and marks the record pending, and on Windows a replaced or removed link waits for the next start. Only
+repositories whose link changed are owed; the queue's rollout delivers them. The rest (the selection's part, the start's
+device-policy installs, the update checks' schedule and the surfaces): [ERNDL-1737 Install plugins from npm, git or a
+local folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
 
 ## The API surface
 

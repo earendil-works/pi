@@ -116,9 +116,13 @@ import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { PluginChanges } from "./plugin-changes.ts";
 import { PluginFailures } from "./plugin-failures.ts";
+import { NO_PLUGIN_POLICY } from "./plugin-policy.ts";
 import { type OwnerLayer, PluginSelection } from "./plugin-selection.ts";
+import { nodeNpm } from "./plugin-sources/commands.ts";
+import { sourcesInput } from "./plugin-sources/effective.ts";
+import { manifestsOf, SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { RouteRecovery } from "./route-recovery.ts";
-import { servePluginStateStore } from "./selection-store.ts";
+import { PluginStateStore, readSelectionStore, servePluginStateStore } from "./selection-store.ts";
 import { startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
 
@@ -223,7 +227,9 @@ export type ServerError =
 	/** An apply still in flight after another minute: what it waits on, since when. */
 	| { readonly kind: "apply_waiting"; readonly error: string }
 	/** The plugins' manifests could not be read after a discovery (out of descriptors): the last rows stay. */
-	| { readonly kind: "plugin_manifests"; readonly error: unknown };
+	| { readonly kind: "plugin_manifests"; readonly error: unknown }
+	/** A plugin source's command failed (its output, for the log) or its copies' sweep left a copy for the next start. */
+	| { readonly kind: "sources"; readonly error: string };
 
 /** A running server. */
 export type RunningServer = {
@@ -237,6 +243,22 @@ export type RunningServer = {
 	/** Closes everything it opened, the data directory's socket last; a second call waits for the first. */
 	close(context: Context): Promise<void>;
 };
+
+/**
+ * The packages the hosts give a plugin (p4's entry points, React, Elanor, ...), by package name: a plugin source naming
+ * one in its dependencies is refused (the host's copy is the one its code must use).
+ */
+const HOST_PACKAGES: ReadonlySet<string> = new Set([
+	"@earendil-works/p4",
+	...Object.values(KINDS).flatMap(({ hostPackages }) =>
+		hostPackages.map((name) =>
+			name
+				.split("/")
+				.slice(0, name.startsWith("@") ? 2 : 1)
+				.join("/"),
+		),
+	),
+]);
 
 /** How long a worker idles before it stops itself, by default. */
 export const IDLE_MS = 5 * 60_000;
@@ -290,7 +312,37 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
 		for (const { path } of options.roots) await madeRoot(path);
-		const store = await openPrivateStore(join(dataDir, "server", "store.sqlite"), context);
+		const storeFile = join(dataDir, "server", "store.sqlite");
+		// The plugin sources' links made to match the records before discovery (read below Chord: the store is closed).
+		const sources = new SourcesBase({
+			root: join(dataDir, "plugin-sources"),
+			copies: join(dataDir, "plugin-copies"),
+			home,
+			version: options.version,
+			kinds: Object.keys(KINDS),
+			hostPackages: HOST_PACKAGES,
+			npm: nodeNpm(),
+			// The device policy's sources and its gate: none, every source admitted, until device policy's compiled plugins
+			// section is passed in (planned).
+			policy: sourcesInput(NO_PLUGIN_POLICY),
+			config: reader,
+			// A root that isn't there (an owner's folder never made) holds nothing a folder source could overlap.
+			roots: (await Promise.all(options.roots.map(({ path }) => realpath(path).catch(() => undefined)))).filter(
+				(path) => path !== undefined,
+			),
+			piFile: join(dirs.config, "pi.json"),
+			log: (line) => options.onError({ kind: "sources", error: line }),
+		});
+		await sources.prepare(readSelectionStore(storeFile), options.config.boot, context);
+		// Shipped and required roots first, then the sources' links, then the owner's folders (target §21).
+		const roots = [
+			...options.roots.filter(({ required }) => required),
+			// Its plugins are installed ones; an owner's folder source's become theirs once the selection takes the origin
+			// per link (`EffectiveSources.byLink`, planned).
+			{ path: sources.root, required: false, origin: "installed" as const },
+			...options.roots.filter(({ required }) => !required),
+		];
+		const store = await openPrivateStore(storeFile, context);
 		closers.push((ctx) => store.close(ctx));
 		const listen = { host: "127.0.0.1", port: options.port };
 		// Chord retries a listen that failed; a start does not wait for a port: its first failure ends the start.
@@ -357,13 +409,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		closers.push(() => records.written());
 		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every discovery.
 		const selection = new PluginSelection(
-			options.roots.map(({ path, required, origin, layer }) => ({ path, required, origin, layer })),
+			roots.map(({ path, required, origin, layer }) => ({ path, required, origin, layer })),
 			options.version,
 		);
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
-					roots: options.roots,
+					roots,
 					api: options.api ?? PLUGIN_API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
@@ -477,6 +529,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		answering.applying = applying;
 		// The changes of what runs, Apply among them, one at a time; their turns start once the plugins loaded.
 		const changes = new PluginChanges(own.context);
+		// The sources' startup commit is the queue's first turn: it runs once the plugins loaded, before anything else.
+		changes.change(sources.startupChange(), own.context).catch((error: unknown) => {
+			options.onError({
+				kind: "sources",
+				error: `the startup commit failed: ${error instanceof Error ? error.message : String(error)}`,
+			});
+		});
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			configDir: dirs.config,
@@ -505,6 +564,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				owed: changes.owed.attach,
 				recordBases: () => bases.record(),
 				change: (change, ctx) => changes.change(change, ctx),
+				sources,
 			},
 			workerReported: (session, report) => failures.worker(session, report),
 			currentWorker: (session) => current.of(session),
@@ -542,6 +602,26 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			);
 		});
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
+		await sources.bind(
+			{
+				store: await host.get(PluginStateStore, {}, context),
+				change: (change, ctx) => changes.change(change, ctx),
+				plugins: () => plugins.discovery.plugins,
+				installMarks: () => plugins.state.value.install,
+				runningNames: async (ctx) =>
+					new Set(
+						(
+							await manifestsOf(
+								plugins.discovery.plugins,
+								(plugin) => (plugin.required ? "earendil" : "installed"),
+								options.version,
+								ctx,
+							)
+						).map(({ name }) => name),
+					),
+			},
+			context,
+		);
 		changes.bind(applying);
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
@@ -782,7 +862,7 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
 export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 	return defineFacet<P4Principal>((host) => {
 		host.serve(ServerRuntime, { compose: () => runtime });
-		servePluginStateStore(host);
+		servePluginStateStore(host, runtime.config);
 		host.serve(WorkerRunners, {
 			compose: ([first, ...others], { report }) => {
 				// Two runners would each start workers of one session's store: a misconfiguration, never a choice.

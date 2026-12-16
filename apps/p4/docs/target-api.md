@@ -6131,22 +6131,22 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
-The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 8;
-its `modelCatalogOrigin` is where the server fetches live model catalogs: `P4_MODEL_CATALOG`'s origin, else pi.dev;
-`null` fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`,
-`failedStarts` and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section
-28; version 7 adds `plugins.change` and `plugins.owed`, the ordering point for what runs, section 21 "On and off"; version 8 adds `plugins.rows()` and `plugins.applied`,
-the judged plugins, section 21 "Plugins"), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations, section 28) and
-`pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
-objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or directory, as the
-backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of work keeping the
-worker up. Not for other plugins: the base's `pi.things.access`, `pi.things.calls` (the calls running per thing and
-workspace, section 22), `pi.page-root`, `pi.page-connection`;
-`HeldThings` and `SessionSettings` (in the harness's
-worker contract for the sessions plugin: what the agent holds and what the session chose; the sessions plugin
-contributes them, the harness reads them, and the providers plugin
-reads `SessionSettings` for the models in use; `SessionSettings.ended` says the session's work ended, archived or
-removed, and `known: false` that it ended before any settings were known, with no main conversation, section 9).
+The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 9; its
+`modelCatalogOrigin` is where the server fetches live model catalogs: `P4_MODEL_CATALOG`'s origin, else pi.dev; `null`
+fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`, `failedStarts`
+and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section 28; version 7
+adds `plugins.change` and `plugins.owed`, the ordering point for what runs, section 21 "On and off"; version 8 adds
+`plugins.rows()` and `plugins.applied`, the judged plugins, section 21 "Plugins"; version 9 adds `plugins.sources`, the
+plugin sources, section 21 "Plugin sources"), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
+section 28) and `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds
+session-scoped objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or
+directory, as the backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of
+work keeping the worker up. Not for other plugins: the base's `pi.things.access`, `pi.things.calls` (the calls running
+per thing and workspace, section 22), `pi.page-root`, `pi.page-connection`; `HeldThings` and `SessionSettings` (in the
+harness's worker contract for the sessions plugin: what the agent holds and what the session chose; the sessions plugin
+contributes them, the harness reads them, and the providers plugin reads `SessionSettings` for the models in use;
+`SessionSettings.ended` says the session's work ended, archived or removed, and `known: false` that it ended before any
+settings were known, with no main conversation, section 9).
 
 ---
 
@@ -7854,15 +7854,27 @@ it came from, a folder) and `shownVersion` (an npm version, a git tag, or a shor
 change did to each source, and how its batch rolled out), and `changelogSince` (What's new: a CHANGELOG's entries above
 a version's `## [x.y.z]` heading).
 
-(ERNDL-1737, planned) The rest of plugin sources: the three layers of the list (the admin's file, the Pi's `pi.json`
-`plugins.sources`, the app's own list; merged by key, admin over file over app), the copies outside every root and the
-base's two tables (`sources`, `source-records`), the start's steps (exact recovery of a recorded artifact, never a
-newer one; admin sources before discovery; the startup commit), the inert preview (fetched and checked, nothing run, no
-dependency installed) and its confirm, the publication inside the plugins' one change queue, update checks (at the
-start, daily and by hand; reading only), Update, Remove and Retry, Windows' changes at the next start, the control
-plugin's `pi.control.sources`, the Plugins page's source parts and the chip's `updates`, `p4 plugin
-install|remove|update|retry|check-updates|sources`, and the agents' `pi__control__plugins__{sources,install,remove,
-update,retry,check_updates}`.
+The list has three layers, merged by key, admin over file over app: the device policy's sources, the Pi's `pi.json`
+`plugins.sources` (a relative folder from the file's folder; followed live: each generation makes the list again, and
+the base reports each entry as applied, held, waiting or not applied, never quoting a refused entry) and the app's own
+list. Each source is one link in the Pi's sources root (`<data>/plugin-sources/`, a plugin root between the shipped and
+the owner's ones), pointing at a fetched copy outside every root (`<data>/plugin-copies/<id>/package`) or at a folder
+source's folder; the base's tables `sources` (the app's list with the artifact the owner approved) and `source-records`
+(what each source resolved to, a retry's target, a pending change) are read below Chord at the start. A start links what
+the records allow to run (a lost link comes back; a recorded artifact whose copy is gone is fetched again exactly, never
+a newer one; an owner's copy never serves as the device policy's), then its first turn in the change queue commits the
+start's record changes and sweeps every copy no link points at; old copies stay until then.
+`ServerRuntime.plugins.sources` (`/v1/server` `PluginSources`): `listed` (the list, `starting` until the start's commit
+and sweep are done), `request(text)`, `stage(request)` (the inert preview: fetched and checked, nothing run, no
+dependency installed), `submit(changes)` (`add`, `update`, `remove`, `follow`: dependencies installed, then at its turn
+each change checked again, the passing ones committed in one transaction and their links flipped; only a changed link is
+rolled out), `discard` and `check` (an update check: reads only).
+
+(ERNDL-1737, planned) The admin's sources installed at the start before discovery and the candidate checks of a change
+(A's verdict, the required plugins); update checks' schedule (at the start, daily and by hand); the control plugin's
+`pi.control.sources`, the Plugins page's source parts and the chip's `updates`, `p4 plugin
+install|remove|update|retry|check-updates|sources`, and the agents'
+`pi__control__plugins__{sources,install,remove,update,retry,check_updates}`.
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name
