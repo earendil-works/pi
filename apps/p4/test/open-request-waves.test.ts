@@ -17,9 +17,9 @@
 // as the view goes: its last word, a call the page doesn't wait on to draw), "+ New here" 1 (the place's things
 // list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
 // plugin is in, the coding plugin too: the chrome reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`),
-// so it adds no wave to a reload or a typed link. Counted separately: the defaults commands' one `RolePlaces` hold
-// on Anna's loads (`annasLoad`), and Copy link's one `PublicOrigin` hold on opening a document (`counted`). Neither
-// draws anything; each may share a wave with the view or send one of its own.
+// so it adds no wave to a reload or a typed link. Copy link's `PublicOrigin` is held once in the page's first wave,
+// never again on opening either document. Counted separately: the defaults commands' one `RolePlaces` hold on Anna's
+// loads (`annasLoad`), which draws nothing and may share a wave with the view or send one of its own.
 // A place's Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its
 // lists, kinds and file policy together in one wave, Back and opening it again none.
 // Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
@@ -28,7 +28,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, PublicOrigin } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import {
 	BROWSER_SKIP,
@@ -218,7 +218,7 @@ async function waves(page: OpenedPage, action: string, shown: string): Promise<n
 	const mark = await b.evaluate<number>(`(() => { const at = window.__frames.length; ${action}; return at; })()`);
 	await b.wait(shown);
 	await b.wait(QUIET);
-	return counted(await b.evaluate<Frame[]>(`window.__frames.slice(${mark})`));
+	return heldPerWave(await b.evaluate<Frame[]>(`window.__frames.slice(${mark})`)).length;
 }
 
 /** A frame logged by `INSTRUMENT`: only a hold carries its text. */
@@ -254,27 +254,11 @@ async function annasLoad(page: OpenedPage, shown: string, path?: string): Promis
 	assert.equal(frames.filter(defaultsPlaces).length, 1, "one list of places for the defaults commands");
 	const firstAnswer = frames.findIndex((frame) => frame.dir === "in" && ANSWERS.has(frame.kind));
 	assert.ok(firstAnswer >= 0 && frames.findIndex(defaultsPlaces) > firstAnswer, "after the first wave");
-	return counted(frames.filter((frame) => !defaultsPlaces(frame)));
+	return heldPerWave(frames.filter((frame) => !defaultsPlaces(frame))).length;
 }
 
 /** What answers a request: what a request sent after it waited for (an `ack` or an event answers none). */
 const ANSWERS: ReadonlySet<string> = new Set(["bound", "state", "result", "failed", "error", "loading", "gone"]);
-
-/**
- * The document's target commands hold the public origin for Copy link. Neither opening the text nor drawing it
- * waits for that answer. Pin the hold separately, counting its wave only if it carries another request too.
- */
-function counted(frames: readonly Frame[]): number {
-	const waves = heldPerWave(frames);
-	const requests = waves.flat();
-	const origin = "pi.things.public-origin";
-	assert.equal(
-		requests.filter((name) => name === origin).length,
-		requests.includes("pi.markdown-documents.document") ? 1 : 0,
-		"one public origin hold with a new document hold, none on Back",
-	);
-	return waves.filter((wave) => wave.some((name) => name !== origin)).length;
-}
 
 /** The contracts `frames` held, wave by wave (see the file's head), as `pi.<plugin>.<name>` names. */
 function heldPerWave(frames: readonly Frame[]): string[][] {
@@ -340,9 +324,13 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.face = await waves(page, moveTo(`location.pathname + "/settings"`), face);
 			seen.backToDocument = await waves(page, "history.back()", drawn);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
+			// Open a second document in the same page. Copy link shares the page's first hold across both opens.
+			const second = pathTo([tree.pi, tree.team], `/t/${tree.documents[1]}?view=pi.markdown-documents.document`);
+			seen.second = await waves(page, moveTo(JSON.stringify(second)), drawn);
+			const held = heldPerWave(await page.browser.evaluate<Frame[]>("window.__frames"));
+			assert.ok(held[0]?.includes(PublicOrigin.name), "Copy link holds the public origin in the first wave");
+			assert.equal(held.flat().filter((name) => name === PublicOrigin.name).length, 1, "one hold across both opens");
 			// The document's address names its view: a reload holds it with the page's first holds.
-			await page.open(pathTo([tree.pi, tree.team], `/t/${tree.documents[1]}?view=pi.markdown-documents.document`));
-			await page.browser.wait(drawn);
 			seen.reload = await annasLoad(page, drawn);
 			// An address naming no view (a typed link): `Locate` decides the view, whose hold opens the text: 3.
 			seen.typed = await annasLoad(page, drawn, pathTo([tree.pi, tree.team], `/t/${tree.documents[2]}`));
@@ -359,6 +347,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				backToDocument: 1,
 				// The document's text session leaves as the view goes (its last word).
 				backToTeam: 1,
+				second: 2,
 				reload: 2,
 				typed: 3,
 				// What makes offers here and the things list an override kind's offer reads, held once it opens.

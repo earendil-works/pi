@@ -76,8 +76,10 @@ function tree(ticks: StandInPlace["ticks"]): StandInPlace {
 	};
 }
 
-/** The things layer's objects a workspace's Settings face holds for an Editor there (no Share), each once. */
+/** The things layer's objects held by the page and its Settings face for an Editor there (no Share), each once. */
 const FACE_HOLDS: readonly string[] = [
+	// Page-wide: the install's default app.
+	"pi.things.default-app",
 	// What pi.json and the device policy set and lock (a locked kind's lines, Hide offered or not).
 	"pi.things.file-policy",
 	// The kinds' facts: the Things groups (override first, an interface's heading).
@@ -88,6 +90,8 @@ const FACE_HOLDS: readonly string[] = [
 	"pi.things.managed-things-list",
 	// Whether the reader is an owner (This Pi).
 	"pi.things.me",
+	// Page-wide: the public origin for Copy link.
+	"pi.things.public-origin",
 	// Share's people (a reader without Share holds nothing else of it).
 	"pi.things.share-list",
 	// The workspace itself, and its parent (the head's line, Archive is its parent's method).
@@ -116,10 +120,7 @@ describe("what the Settings face holds on stand-ins (counted from the frames the
 		await page.user.click(await present(`[data-things-share] [data-things-share-row="${anna}"]`));
 		await present(sheetOf(anna));
 		await present(`[data-things-why-line="${anna}"]`);
-		// The face's: the things page facet's own hold for the page's life (the install's default app) left out.
-		const holds = page.frames
-			.holds()
-			.filter(({ contract }) => contract.startsWith("pi.things.") && contract !== "pi.things.default-app");
+		const holds = page.frames.holds().filter(({ contract }) => contract.startsWith("pi.things."));
 		const named = holds.map(({ contract, params }) => `${contract} ${params}`);
 		assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
 		assert.deepEqual(holds.map(({ contract }) => contract).sort(), FACE_HOLDS, named.join(" | "));
