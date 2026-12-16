@@ -1,10 +1,11 @@
 // Which keys run which command (`src/api/v1/web/key-bindings.ts`): four layers per command (the plugin's defaults, the
-// device policy's change, the Pi's, the person's: each less its `remove`, plus its `add`), the person's added keys first,
-// then the Pi's, then the device policy's, then the defaults; the index by first step in that order, each layer in plugin order; a change naming a command no plugin
-// declares kept and ignored; a change holding a key that doesn't parse skipped whole and listed; the index built once per
-// change of the declarations or the rules (and per kind of device), kept only while the declarations live, a command's
-// list kept across a rebuild that didn't change it; the declarations' value reports a second declaration of an id and a
-// default key that doesn't parse; and a command taking args has their schema, a handler may answer any promise.
+// device policy's change, the Pi's, the person's: each less its `remove`, plus its `add`), the person's added keys
+// first, then the Pi's, then the device policy's, then the defaults; the index by first step in that order, each layer
+// in plugin order; a change naming a command no plugin declares kept and ignored; a change holding a key that doesn't
+// parse skipped whole and listed; the index built once per change of the declarations or the rules (and per kind of
+// device), kept only while the declarations live, a command's list kept across a rebuild that didn't change it; the
+// declarations' value reports a second declaration of an id and a default key that doesn't parse; and a command taking
+// args has their schema, a handler may answer any promise.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -92,7 +93,7 @@ describe("layers", () => {
 	it("applies the device policy's change below the Pi's: the Pi's add undoes its removal, the person removes its key", () => {
 		const { value } = declared([[NewTerminal, Send, Open]]);
 		const layered = rules(
-			{ "pi.terminals.new-terminal": { add: ["mod+shift+t"] } },
+			{ "pi.terminals.new-terminal": { add: ["mod+shift+t"] }, "pi.commands.open": { add: ["mod+enter"] } },
 			{ "pi.commands.open": { remove: ["mod+o"] } },
 			{
 				"pi.terminals.new-terminal": { remove: ["mod+shift+t"] },
@@ -102,16 +103,21 @@ describe("layers", () => {
 		);
 		const bindings = bindingsOf(value, layered, true);
 		assert.deepEqual(keysOf(bindings, NewTerminal), ["pi:mod+shift+t"], "the Pi's add undoes the policy's removal");
-		assert.deepEqual(keysOf(bindings, Send), ["admin:mod+enter", "default:enter"]);
+		assert.deepEqual(
+			keysOf(bindings, Send),
+			["admin:mod+enter", "default:enter"],
+			"the policy's add applies below the Pi's",
+		);
 		assert.deepEqual(
 			keysOf(bindings, Open),
-			["default:mod+k", "default:mod+shift+k"],
+			["pi:mod+enter", "default:mod+k", "default:mod+shift+k"],
 			"the person removes the policy's key",
 		);
 		const onEnter = bindings.byFirstStep.get(stepIndexKey({ ...NO_MODIFIERS, mod: true, key: ENTER }, true)) ?? [];
 		assert.deepEqual(
 			onEnter.map(({ bound }) => bound.layer),
-			["admin"],
+			["pi", "admin"],
+			"the Pi's keys before the device policy's in the index",
 		);
 	});
 

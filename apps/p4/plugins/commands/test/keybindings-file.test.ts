@@ -27,7 +27,7 @@ describe("entriesOf", () => {
 			"a.b.bad-remove": { remove: ["mod+k+k"], add: ["mod+k"] },
 			"a.b.unknown-field": { add: ["mod+j"], keys: ["mod+j"] },
 		});
-		assert.deepEqual(read.changes, { "pi.chrome.text-reset": { remove: ["mod+0"] } });
+		assert.deepEqual(read.changes, { "pi.chrome.text-reset": { remove: ["mod+0"] } }, "only the good entry kept");
 		assert.deepEqual(Object.keys(read.skipped).sort(), [
 			"a.b.bad-add",
 			"a.b.bad-add-object",

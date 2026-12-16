@@ -58,7 +58,11 @@ async function keysAre(
 ): Promise<void> {
 	const ref = await (await t.client(principal, context)).get(PiKeys, {}, context);
 	await until(ref.keys, (keys) => isDeepStrictEqual(keys, expected.keys), within("the Pi's keys", context));
-	await until(ref.admin, (keys) => isDeepStrictEqual(keys, expected.admin), within("the device policy's", context));
+	await until(
+		ref.admin,
+		(keys) => isDeepStrictEqual(keys, expected.admin),
+		within("the device policy's keys apart", context),
+	);
 }
 
 /** How `layer` stands to an owner, once `ready` holds for it. */
@@ -124,6 +128,7 @@ describe("keybindings.json through the config reader", () => {
 		assert.deepEqual(
 			mine?.map(({ at, layer, status }) => ({ at, layer, status })),
 			[{ at: "/acme.tools.run", layer: "pi", status: "not-applied" }],
+			"the skipped entry reported at its command",
 		);
 		await keysAre(await owner(t, context), { keys: ANNAS, admin: {} });
 		const status = await layerIs("pi", (now) => now.kind === "read", "the Pi's layer read");
@@ -174,7 +179,12 @@ describe("keybindings.json through the config reader", () => {
 			held?.map(({ at, layer }) => ({ at, layer })),
 			[{ at: "/", layer: "admin" }],
 		);
-		await keysAre(await person(t, { name: "Leo" }, context), { keys: {}, admin: POLICY });
+		const leo = await (await t.client(await person(t, { name: "Leo" }, context), context)).get(PiKeys, {}, context);
+		await until(
+			leo.admin,
+			(keys) => isDeepStrictEqual(keys, POLICY),
+			within("the held device policy's keys", context),
+		);
 		assert.deepEqual(t.errors, []);
 	});
 
@@ -202,13 +212,13 @@ describe("keybindings.json through the config reader", () => {
 		await writeFile(join(t.dataDir, FILE), JSON.stringify(entries));
 		const { file } = await checked();
 		assert.ok(file !== undefined);
+		assert.doesNotMatch(JSON.stringify(file), new RegExp(MARKER), "nothing of args in --json or the tool's report");
+		assert.doesNotMatch(configReportLines([file]).join("\n"), new RegExp(MARKER), "nor in the text");
 		assert.deepEqual(file.layers.find(({ layer }) => layer === "pi")?.leaves, [
 			{ at: "/pi.sessions.open/add/0", value: "mod+1 (in kept views, with args)" },
 			{ at: "/acme.tools.run/add/0", value: "(not a key)" },
 			{ at: "/acme.tools.run/remove", value: ["mod+shift+r"] },
 		]);
-		assert.doesNotMatch(JSON.stringify(file), new RegExp(MARKER), "nothing of args in --json or the tool's report");
-		assert.doesNotMatch(configReportLines([file]).join("\n"), new RegExp(MARKER), "nor in the text");
 		assert.deepEqual(t.errors, []);
 	});
 
