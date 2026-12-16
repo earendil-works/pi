@@ -429,6 +429,10 @@ export class World {
 	 * (role rows, groups, members: the rows they walk), as the pickers are; one per open sheet.
 	 */
 	readonly #previews = new Set<AskedSource>();
+	/** The Share lists of a thing (`ShareList` with a `thing`), by it: asked again whole when it is judged again. */
+	readonly #thingShares = new Map<ThingId, Set<AskedSource>>();
+	/** Each such list's thing, to unfile it. */
+	readonly #shareThing = new Map<AskedSource, ThingId>();
 	/** The pulses of the values read from the store (`MovePreview`'s report, `HasWorkspaceOfKind`; `pulses.ts`). */
 	readonly #pulses: Pulses;
 	/** When each invite links list's earliest link expires: it is asked again then. */
@@ -601,7 +605,7 @@ export class World {
 		this.#catalog = undefined;
 		this.#accessAnew();
 		this.#rolePlacesRecataloged();
-		this.#pulses.kindsChanged();
+		this.#pulses.askAll();
 		this.views.redeclared();
 	}
 
@@ -644,7 +648,7 @@ export class World {
 		for (const view of this.#views) this.#ask(view);
 		for (const list of this.#lists) this.#askList(list);
 		this.#rolePlacesRecataloged();
-		this.#pulses.kindsChanged();
+		this.#pulses.askAll();
 		this.views.redeclared();
 	}
 
@@ -665,6 +669,7 @@ export class World {
 		for (const thing of change.things) pending.judged.add(thing);
 		this.#rejudge(pending, NO_VIEWS);
 		if (this.#lists.size > 0) this.#askLists(pending, NO_WORKSPACES);
+		if (pending.judged.size > 0) this.#pulses.askAll();
 		if (change.catalog) this.catalogChanged([]);
 	}
 
@@ -1076,6 +1081,8 @@ export class World {
 		this.#links.clear();
 		this.#linkPeople.clear();
 		this.#previews.clear();
+		this.#thingShares.clear();
+		this.#shareThing.clear();
 		this.#everywhere.clear();
 		this.#linkExpiries.close();
 		this.#listsAt.clear();
@@ -1193,7 +1200,8 @@ export class World {
 		}
 		this.#askGives(pending);
 		if (!this.#pulses.empty) {
-			const anywhere = pending.presence || pending.labels.size > 0 || pending.renamed.size > 0;
+			const anywhere =
+				pending.presence || pending.labels.size > 0 || pending.renamed.size > 0 || pending.judged.size > 0;
 			this.#pulses.apply({ lines, places, anywhere, workspaces: pending.workspaces, invites: pending.invites });
 		}
 		this.#askRolePlaces(lines, pending);
@@ -1344,9 +1352,12 @@ export class World {
 		// it again (a few hundred person and group lines, keyed checks; pickers are open only while someone picks).
 		if (pending.presence) for (const list of this.#pickers.keys()) asked.add(list);
 		// A preview walks role rows and groups on its workspace's path, and the rows of a group anywhere: any presence
-		// change; and some show names (Private's parties): any name changed.
-		if (pending.presence || pending.labels.size > 0 || pending.renamed.size > 0)
+		// change; some show names (Private's parties): any name changed; and what a thing gives depends on its
+		// judgement: any thing judged again.
+		if (pending.presence || pending.labels.size > 0 || pending.renamed.size > 0 || pending.judged.size > 0)
 			for (const list of this.#previews) asked.add(list);
+		// A thing's Share list shows its people only while it gives them something: asked whole when it is judged again.
+		for (const thing of pending.judged) for (const list of this.#thingShares.get(thing) ?? []) asked.add(list);
 		// An invite links list shows names (the inviter's, its people's, its group's, its thing's): any name changed.
 		if (pending.labels.size > 0 || pending.renamed.size > 0) {
 			for (const list of this.#links) asked.add(list);
@@ -1540,6 +1551,10 @@ export class World {
 		if (source.list === "linkPeople") this.#linkPeople.set(list, source.invite);
 		if (source.list === "invitePreview" || source.list === "inviteAgents" || source.list === "privateLeaving")
 			this.#previews.add(list);
+		if (source.list === "share" && source.thing !== "") {
+			addTo(this.#thingShares, source.thing, list);
+			this.#shareThing.set(list, source.thing);
+		}
 		if (piWide) this.#everywhere.add(list);
 		const rows = list.start();
 		this.#show(list);
@@ -2035,6 +2050,11 @@ export class World {
 			this.#linkExpiries.dropOwner(list);
 		if (list instanceof RowsSource) this.#everywhere.delete(list);
 		this.#previews.delete(list);
+		const shared = this.#shareThing.get(list);
+		if (shared !== undefined) {
+			removeFrom(this.#thingShares, shared, list);
+			this.#shareThing.delete(list);
+		}
 		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
 		this.#shown.delete(list);
 		this.#agentsShown.delete(list);

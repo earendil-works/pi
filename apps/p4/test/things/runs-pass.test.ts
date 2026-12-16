@@ -16,11 +16,12 @@ import {
 	type Source,
 	str,
 	type ThingId,
+	until,
 	viewer,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Things, thingServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { RUNS_PASS_ROWS } from "../../src/things/runs-pass.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -161,9 +162,11 @@ describe("the activation pass", () => {
 		await settled(async () => (await things.judgedRow({ thing: live }, context))?.runsState === 1);
 		assert.deepEqual(RECOVERED, [live]);
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const blocks = await w.host.get(ThingBlocks, { thing: archived, kind: Server.name }, context);
 		await store.setArchived({ parent: pi, workspace: area, archived: false }, context);
-		await settled(async () => (await things.judgedRow({ thing: archived }, context))?.runsState === 1);
-		assert.deepEqual(RECOVERED, [live, archived], "recovered once restored");
+		await until(blocks.judged, (j) => j.runs !== null, within("recovered once restored", context));
+		assert.deepEqual(RECOVERED, [live, archived]);
+		blocks.release();
 	});
 
 	it("recovers a row marked before its archive once it is restored, on a running store", async () => {
@@ -183,8 +186,10 @@ describe("the activation pass", () => {
 		await things.markRuns({ thing }, context);
 		await store.setArchived({ parent: pi, workspace: area, archived: true }, context);
 		await store.setArchived({ parent: pi, workspace: area, archived: false }, context);
-		await settled(async () => (await things.judgedRow({ thing }, context))?.runsState === 1);
+		const blocks = await w.host.get(ThingBlocks, { thing, kind: Server.name }, context);
+		await until(blocks.judged, (j) => j.block === null, within("recovered once restored, while running", context));
 		assert.deepEqual(RECOVERED, [thing]);
+		blocks.release();
 	});
 
 	it("reads only the rows not settled on a later kinds change", async () => {

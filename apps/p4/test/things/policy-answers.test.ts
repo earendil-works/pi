@@ -2,7 +2,9 @@
 // target §4 "Device policy: a kind an admin may restrict"): a thing of a kind the policy lets nobody make gives no
 // answer, to server code neither, and answers again once the file relaxes; a kind the policy refuses to make is
 // refused to a caller with the policy's reason, and named in `ThingKindsView.policies`; a change of what a thing runs is
-// judged against `allow` at once; the report says what applied.
+// judged against `allow` at once; the report says what applied. What a thing's answer gives elsewhere (a Viewer's Share
+// list of it, an open invite preview) follows its judgement: withdrawn while it is blocked, back once it is let in. A registration change (a kind uninstalled, or reloaded
+// to take restrictions) is judged at once, also while another kind's seeding holds the kinds' seeding open.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -14,7 +16,9 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	editor,
+	InvitePreview,
 	method,
+	NO_GROUP,
 	obj,
 	type PersonId,
 	plugin,
@@ -30,9 +34,10 @@ import {
 import { Gives, ServerRuntime, ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { ShareList } from "../../src/things/lists.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { TestArea } from "./kinds.ts";
+import { BOARD_PATH, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -150,6 +155,188 @@ describe("a blocked thing", () => {
 		);
 		await until(blocks.judged, (j) => j.block?.reason === "notAllowed", within("refused at b.test", context));
 		blocks.release();
+	});
+});
+
+/** A seeded kind whose seed's `making` waits for `seeding.gate`: a kinds change's seeding held open. */
+const Seed = testNames.thing("policed-seed", {
+	version: 1,
+	input: obj({}),
+	seed: { name: "Seed", input: {} },
+	methods: { hello: method() },
+	ticks: { use: { label: label("use"), gives: ["hello"] } },
+});
+
+/** The seed's `making` started (`started`), and what it waits for (`gate`). */
+type Seeding = { readonly started: PromiseWithResolvers<void>; readonly gate: PromiseWithResolvers<void> };
+
+/** The board's plugin reloaded with `Seed` beside it, its seed's making held open: resolves once it waits. */
+async function seedingHeld(): Promise<Seeding> {
+	const seeding: Seeding = { started: Promise.withResolvers(), gate: Promise.withResolvers() };
+	await w.reload(
+		BOARD_PATH,
+		context,
+		defineFacet((host) =>
+			thingServer(host, Seed, {
+				making: async () => {
+					seeding.started.resolve();
+					await seeding.gate.promise;
+				},
+				implement: () => ({ hello: async () => null }),
+			}),
+		),
+	);
+	await seeding.started.promise;
+	return seeding;
+}
+
+describe("a registration change", () => {
+	it("an uninstall while another kind seeds judges a held thing unregistered and withdraws its answer", async () => {
+		await policy({ [Server.name]: { allow: [{ url: A.url }] } });
+		await until(
+			store.policyReport,
+			(r) => r?.kinds.some((k) => k.name === Server.name) === true,
+			within("allow", context),
+		);
+		const thing = await server();
+		const blocks = await w.host.get(ThingBlocks, { thing, kind: Server.name }, context);
+		const owner = await store.machineOwner({}, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: owner.person }) },
+			context,
+		);
+		assert.equal(blocks.judged.value.block, null);
+		const seeding = await seedingHeld();
+		try {
+			await w.reload(
+				SERVER.name,
+				context,
+				defineFacet(() => {}),
+			);
+			await until(blocks.judged, (j) => j.block?.reason === "unregistered", within("judged unregistered", context));
+			await until(gives.answers, (a) => a[thing] === undefined, within("no answer", context));
+		} finally {
+			seeding.gate.resolve();
+		}
+		blocks.release();
+		gives.release();
+	});
+
+	it("an uninstall judges a held thing unregistered while anything is restricted", async () => {
+		await policy({ [Server.name]: { allow: [{ url: A.url }] } });
+		await until(
+			store.policyReport,
+			(r) => r?.kinds.some((k) => k.name === Server.name) === true,
+			within("allow", context),
+		);
+		const thing = await server();
+		const blocks = await w.host.get(ThingBlocks, { thing, kind: Server.name }, context);
+		assert.equal(blocks.judged.value.block, null);
+		await w.reload(
+			SERVER.name,
+			context,
+			defineFacet(() => {}),
+		);
+		await until(blocks.judged, (j) => j.block?.reason === "unregistered", within("judged unregistered", context));
+		const fresh = await w.host.get(ThingBlocks, { thing, kind: Server.name }, context);
+		assert.equal(fresh.judged.value.block?.reason, "unregistered");
+		blocks.release();
+		fresh.release();
+	});
+
+	it("a kind reloaded to take an installed restriction while another seeds is blocked at once, to server code too", async () => {
+		const thing = await server();
+		await w.reload(
+			SERVER.name,
+			context,
+			defineFacet((host) => thingServer(host, Server, { implement: () => ({ ping: async () => "pong" }) })),
+		);
+		await policy({ [Server.name]: { make: "none" } });
+		await until(
+			store.policyReport,
+			(r) => r?.kinds.some((k) => k.name === Server.name && k.problems.length > 0) === true,
+			within("not restrictable yet", context),
+		);
+		const owner = await store.machineOwner({}, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: owner.person }) },
+			context,
+		);
+		assert.ok(gives.answers.value[thing] !== undefined);
+		const seeding = await seedingHeld();
+		try {
+			await w.reload(SERVER.name, context, SERVER.facet);
+			await until(gives.answers, (a) => a[thing] === undefined, within("no answer", context));
+		} finally {
+			seeding.gate.resolve();
+		}
+		await assert.rejects(
+			w.host.get(Server.contract, { workspace: pi, thing }, context).then((held) => held.ping!(context)),
+			{ code: "forbidden" },
+		);
+		gives.release();
+	});
+});
+
+describe("what a thing's answer gives elsewhere", () => {
+	it("a Viewer's Share list of a thing empties while it is blocked, by a mark or the policy, and fills again", async () => {
+		const thing = await server();
+		const ada = await person("viewer");
+		await w.host.root(
+			async (ctx) => {
+				const share = await ctx.get(ShareList, { workspace: pi, thing });
+				(await share.list.watch(ctx)).start(async () => {});
+				await until(share.list, (l) => l.rows.length > 0, within("Ada's Share list", ctx));
+				const { token } = await things.markRuns({ thing }, context);
+				await until(share.list, (l) => l.rows.length === 0, within("empty while marked", ctx));
+				await store.renamePerson({ person: ada, name: "Ada renamed" }, context);
+				await things.settleRuns({ thing, token, current: { kind: "known", runs: A } }, context);
+				await until(
+					share.list,
+					(l) => l.rows.some((row) => row.name === "Ada renamed"),
+					within("filled once settled, with the new name", ctx),
+				);
+				await policy({ [Server.name]: { make: "none" } });
+				await until(share.list, (l) => l.rows.length === 0, within("empty while the policy blocks it", ctx));
+				await policy({});
+				await until(share.list, (l) => l.rows.length > 0, within("filled once the policy relaxes", ctx));
+			},
+			context,
+			{ principal: { kind: "person", person: ada, name: "Ada" } },
+		);
+	});
+
+	it("an open invite preview drops the ticks a blocked thing gave and gets them back", async () => {
+		const thing = await server();
+		const owner = await store.machineOwner({}, context);
+		await w.host.root(
+			async (ctx) => {
+				const preview = await ctx.get(InvitePreview, {
+					workspace: pi,
+					thing: ids.thing(""),
+					group: NO_GROUP,
+					role: "viewer",
+				});
+				(await preview.things.watch(ctx)).start(async () => {});
+				const ticks = (rows: typeof preview.things.value) =>
+					rows.rows.find((row) => row.thing === thing)?.ticks ?? [];
+				await until(preview.things, (rows) => ticks(rows).includes("use"), within("the preview's ticks", ctx));
+				const { token } = await things.markRuns({ thing }, context);
+				await until(preview.things, (rows) => ticks(rows).length === 0, within("none while marked", ctx));
+				await things.settleRuns({ thing, token, current: { kind: "known", runs: A } }, context);
+				await until(preview.things, (rows) => ticks(rows).includes("use"), within("back once settled", ctx));
+				await policy({ [Server.name]: { make: "none" } });
+				await until(
+					preview.things,
+					(rows) => ticks(rows).length === 0,
+					within("none while the policy blocks", ctx),
+				);
+			},
+			context,
+			{ principal: { kind: "person", person: owner.person, name: "Ann" } },
+		);
 	});
 });
 

@@ -4248,9 +4248,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "RolePlaces asking `makes` follows a change of the kinds' catalog (page audit)",
 		file: "src/things/world.ts",
-		find: "\t\tfor (const list of this.#lists) this.#askList(list);\n\t\tthis.#rolePlacesRecataloged();\n\t\tthis.#pulses.kindsChanged();\n\t\tthis.views.redeclared();\n\t}\n\n",
+		find: "\t\tfor (const list of this.#lists) this.#askList(list);\n\t\tthis.#rolePlacesRecataloged();\n\t\tthis.#pulses.askAll();\n\t\tthis.views.redeclared();\n\t}\n\n",
 		replace:
-			"\t\tfor (const list of this.#lists) this.#askList(list);\n\t\tthis.#pulses.kindsChanged();\n\t\tthis.views.redeclared();\n\t}\n\n",
+			"\t\tfor (const list of this.#lists) this.#askList(list);\n\t\tthis.#pulses.askAll();\n\t\tthis.views.redeclared();\n\t}\n\n",
 		tests: ["test/things/role-places.test.ts"],
 		fails: "a room holds no workspaces once its kind is gone",
 	},
@@ -4282,9 +4282,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the confirmations' previews follow presence anywhere: a party given a role above (page audit)",
 		file: "src/things/world.ts",
-		find: "\t\tif (pending.presence || pending.labels.size > 0 || pending.renamed.size > 0)\n\t\t\tfor (const list of this.#previews) asked.add(list);\n",
-		replace:
-			"\t\tif (pending.labels.size > 0 || pending.renamed.size > 0)\n\t\t\tfor (const list of this.#previews) asked.add(list);\n",
+		find: "\t\tif (pending.presence || pending.labels.size > 0 || pending.renamed.size > 0 || pending.judged.size > 0)\n",
+		replace: "\t\tif (pending.labels.size > 0 || pending.renamed.size > 0 || pending.judged.size > 0)\n",
 		tests: ["test/things/list-objects.test.ts"],
 		fails: "Leo given a role above",
 	},
@@ -5846,8 +5845,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §3: a kind's one thing is made once its kind registers",
 		file: "src/things/store.ts",
-		find: "\t\t\t\tawait seeding.all(live);\n\t\t\t\taskPass();",
-		replace: "\t\t\t\taskPass();",
+		find: "\t\t\tawait seeding.all(live);\n\t\t\taskPass();",
+		replace: "\t\t\taskPass();",
 		tests: ["test/things/store.test.ts"],
 	},
 	{
@@ -8162,7 +8161,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\t\tif (live !== undefined) askPass();\n\t\t\t\t\treturn done;",
 		replace: "\t\t\t\t\treturn done;",
 		tests: ["test/things/runs-pass.test.ts"],
-		fails: "(await things.judgedRow({ thing: archived }, context))?.runsState === 1",
+		fails: "recovered once restored",
 	},
 	{
 		rule: "policy: what a row runs is compared by value when judging it again",
@@ -8171,6 +8170,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return a !== b;",
 		tests: ["test/things/runs-facts.test.ts"],
 		fails: "a rename re-judges no (view, thing) pair",
+	},
+	{
+		rule: "policy: a registration change is installed while another kind's seed is made",
+		file: "src/things/store.ts",
+		find: "\t\t\tif (live !== undefined) seedAsked.set(seedAsked.value + 1);\n",
+		replace: "\t\t\tif (live !== undefined) await seeding.all(live);\n",
+		tests: ["test/things/policy-answers.test.ts"],
+		fails: "no answer",
+	},
+	{
+		rule: "policy: a thing judged again asks the open previews again",
+		file: "src/things/world.ts",
+		find: " || pending.renamed.size > 0 || pending.judged.size > 0)\n\t\t\tfor (const list of this.#previews)",
+		replace: " || pending.renamed.size > 0)\n\t\t\tfor (const list of this.#previews)",
+		tests: ["test/things/policy-answers.test.ts"],
+		fails: "none while marked",
+	},
+	{
+		rule: "policy: a thing judged again asks its Share lists again",
+		file: "src/things/world.ts",
+		find: "for (const thing of pending.judged) for (const list of this.#thingShares.get(thing) ?? []) asked.add(list);",
+		replace: "",
+		tests: ["test/things/policy-answers.test.ts"],
+		fails: "empty while marked",
 	},
 	{
 		rule: "what everyone sees of the plugins is a signed-in person's alone",

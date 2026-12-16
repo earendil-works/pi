@@ -328,7 +328,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const policy = new InstalledPolicy({
 			home: runtime.value.home,
 			pi: () => piId!,
-			kinds: () => kinds.value,
+			// The kinds the World has installed: the two never judge by different registrations.
+			kinds: kindTable,
 			workspaceKinds: () => workspaceKinds.value,
 			hooks: () => hooks.value,
 			declarations: () => declarations.value,
@@ -703,17 +704,23 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			world?.kindsChanged();
 			return true;
 		};
+		// The kinds' seeded things made (a kind loaded may bring one), then what things run settled: once per ask, folded;
+		// the store's going live seeds by itself (`onLive`), so the first call (nothing asked yet) does nothing.
+		const seedAsked = self.writable(0);
+		self.on(seedAsked, async ({ value: asked }) => {
+			if (asked === 0 || live === undefined) return;
+			await seeding.all(live);
+			askPass();
+		});
 		// A plugin loaded, reloaded or removed: the summaries judged, the new kinds installed (ticks read anew, every
-		// view asked again, the World's views resolved again); a kind's seeded thing made (a delete waiting for the kind
-		// wakes on the registries itself, in its job).
-		self.on(kinds, async (_kinds, ctx) => {
+		// view asked again, the World's views resolved again) and the policy with them, synchronously, so no other
+		// routine finds the two judging by different registrations; a kind's seeded thing made in the routine above (a
+		// delete waiting for the kind wakes on the registries itself, in its job).
+		self.on(kinds, (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
 			if (!installKinds()) world?.views.redeclaredFor(summariesChanged);
 			applyPolicy(policy.kindsChanged());
-			if (live !== undefined) {
-				await seeding.all(live);
-				askPass();
-			}
+			if (live !== undefined) seedAsked.set(seedAsked.value + 1);
 		});
 		// A kind's hooks changed (what its things run): the declarations resolved again.
 		self.on(hooks, () => applyPolicy(policy.kindsChanged()));
