@@ -95,7 +95,9 @@ chosen plugin's title and description by name (`PluginInfo`). When the files can
 start fails ("p4: the plugins could not be read: …") and an apply is refused before anything loads, its change kept for
 the next apply. A refused or shadowed folder is excluded in the selection's hook: listed, never built or run on any
 host (one that ran before shows "refused · still running" until an Apply removes it). A refused folder of a root
-required as a whole (the shipped plugins, a test's tested root) fails the start, naming it.
+required as a whole but Pi's own (a test's tested root, an admin's folder of repositories) fails the start, naming it;
+a refused one of Pi's own plugins is judged by its name with the required set (a required plugin refused fails the
+start, any other is excluded).
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:

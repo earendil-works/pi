@@ -3,7 +3,8 @@
 // any host. The order, each step a named place:
 //
 //   1. the manifest's rules (`PluginSelection.judge`, the selection's owner): each folder's verdict; a refused folder of
-//      a root required as a whole (the shipped plugins, a test's tested root) refuses the discovery;
+//      a root required as a whole but Pi's own (a test's tested root, an admin's folder of repositories) refuses the
+//      discovery: no name says which of its plugins it was; a refused shipped folder is a row, the required set judges it;
 //   2. the plugin sources' verdict and reserved names (`sources`): ERNDL-1737's place;
 //   3. the required set (`required`, `required-plugins.ts`): for a targeted apply (`TARGETED_APPLY` in its context)
 //      with what it takes and the installed discovery's required set;
@@ -135,8 +136,11 @@ export class SelectionHook {
 		const judged = await this.#selection.judge(found, context).catch((error: unknown) => {
 			throw unread(error);
 		});
-		// A root required as a whole (the shipped plugins, a test's tested root) runs every folder of it or none.
-		const refused = judged.rows.find((row) => row.rootRequired && row.verdict.kind === "refused");
+		// A root required as a whole runs every folder of it or none: a refused folder may hold no name the required set
+		// could name. Pi's own plugins are named: the required set (`required-plugins.ts`) judges a refused one by its name.
+		const refused = judged.rows.find(
+			(row) => row.rootRequired && row.origin !== "earendil" && row.verdict.kind === "refused",
+		);
 		if (refused?.verdict.kind === "refused")
 			throw new Error(`p4: the plugin ${refused.plugin} of a required root is refused: ${refused.verdict.reason}`);
 		const sourced = (await this.#steps.sources?.(judged, context)) ?? judged;

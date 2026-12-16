@@ -1,8 +1,9 @@
 // Discovery's choice of which plugins load (`src/selection-hook.ts`): each chosen row's switch from the rule and its
 // choice for Chord (a selected plugin loads, required when its switch is; any other is excluded with why); a refused
 // row is excluded with its refusal, a copy the Pi's own shadows with what shadows it, and a copy Chord shadowed gets
-// no choice; a refused folder of a root required as a whole refuses the discovery; the required set, while no step gives one, is a required root's chosen plugins; the steps'
-// places run in order; the judgement is found again by the choices Chord installed; a discovery that can't be judged
+// no choice; a refused folder of a root required as a whole refuses the discovery, but for Pi's own plugins, whose
+// refused folder the required set judges; the required set, while no step gives one, is a required root's chosen
+// plugins; the steps' places run in order; the judgement is found again by the choices Chord installed; a discovery that can't be judged
 // is refused before Chord installs it. Then on p4's real server: a plugin off by its manifest's default is listed off
 // and never loaded, and one on loads; a shared copy of a folder the Pi's own root has too is listed shadowed by it.
 
@@ -75,7 +76,7 @@ describe("which discovered plugins load", () => {
 		);
 	});
 
-	it("refuses a discovery with a refused folder of a root required as a whole: it runs every folder or none", async () => {
+	it("refuses a discovery with a refused folder of a root required as a whole but Pi's own: it runs every folder or none", async () => {
 		const rows = [
 			row("chrome", "pi.chrome", { rootRequired: true }),
 			row("copy", "acme.copy", { rootRequired: true, refused: true }),
@@ -84,6 +85,18 @@ describe("which discovered plugins load", () => {
 			new SelectionHook(judging(rows), NO_INPUTS).select(FOUND, context),
 			/the plugin copy of a required root is refused: plugin\.json: refused/,
 		);
+	});
+
+	it("leaves a refused folder of Pi's own plugins to the required set: excluded with why, the discovery kept", async () => {
+		const shipped: PluginRow = {
+			...row("copy", "pi.copy", { rootRequired: true, refused: true }),
+			origin: "earendil",
+		};
+		const choices = await new SelectionHook(
+			judging([row("chrome", "pi.chrome", { rootRequired: true }), shipped]),
+			NO_INPUTS,
+		).select(FOUND, context);
+		assert.deepEqual(choices.get("copy"), { kind: "exclude", reason: "plugin.json: refused" });
 	});
 
 	it("excludes a folder shadowed by the Pi's own copy of its name, saying by which", async () => {

@@ -332,8 +332,10 @@ so the rows (`ObservedPlugins`) are the judgement of the discovery Chord install
 turned off (a shadowed shared copy, a refused duplicate) is excluded too, so an off name never runs through a second
 copy: every refused folder is excluded with its refusal, every folder the Pi's own copy of its name shadows with what
 shadows it (a copy Chord shadowed was never handed to the hook: no choice names it). A refused folder of a root
-required as a whole (the shipped roots, a test's tested root) refuses the discovery: the start fails naming it, an
-apply ships nothing.
+required as a whole but Pi's own (a test's tested root, an admin's folder of repositories) refuses the discovery: the
+start fails naming it, an apply ships nothing (such a folder may hold no name the required set could name). A refused
+folder of the shipped roots is a row like any other: the required set judges it by its name (a required plugin held
+only by a refused folder refuses the discovery; another is excluded, listed refused).
 What other plugins contribute to an excluded plugin's registries, and wait for of its types, is expected: the server's
 host reporter drops `registry_undeclared` and `unbound_long` about a name of a plugin excluded on purpose
 (`aboutExcluded`, `src/excluded-names.ts`), the names read at each report from the installed discovery's rows
