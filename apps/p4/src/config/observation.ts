@@ -79,7 +79,7 @@ export async function observe(
 	env: NodeJS.ProcessEnv,
 ): Promise<Observation> {
 	const visits: Visit[] = [];
-	const listings: { readonly path: string; readonly names: readonly string[] }[] = [];
+	const listings: Listing[] = [];
 	const folders: string[] = [places.configDir];
 	const visit = async (path: string, expected: Expected, rules: Owners): Promise<Walked> => {
 		const walked = await walk(path, expected, rules, io);
@@ -106,18 +106,17 @@ export async function observe(
 			if (mainSeen !== undefined) admin.push(mainSeen);
 			const listing = await visit(dropIns, "listing", rules);
 			if (listing.kind === "found") {
-				let names: string[];
-				try {
-					names = await io.readdir(listing.leaf.path);
-				} catch (error) {
-					names = [];
-					admin.push(unreadableSource(dropIns, codeText(codeOf(error)), "unreadable", []));
-				}
-				const chosen = names.filter((name) => name.endsWith(".json") && !name.startsWith(".")).sort();
-				listings.push({ path: listing.leaf.path, names: chosen });
-				for (const name of chosen) {
-					const seen = await fileSource(join(listing.leaf.path, name), rules);
-					if (seen !== undefined) admin.push(seen);
+				const listed = await listingOf(listing.leaf.path, io);
+				listings.push({ path: listing.leaf.path, listed });
+				if (listed.kind === "failed") {
+					// The folder's own failure, the same at the recheck: its entries are not known gone (`Publisher`).
+					admin.push(unreadableSource(dropIns, codeText(listed.code), "unreadable", listing.elements));
+				} else {
+					for (const name of listed.names) {
+						// Its logical path (the drop-in folder's, as written): the same source when the folder's link moves.
+						const seen = await fileSource(join(dropIns, name), rules);
+						if (seen !== undefined) admin.push(seen);
+					}
 				}
 			} else if (listing.kind === "unreadable") {
 				admin.push(
@@ -277,23 +276,40 @@ function keyOf(source: ConfigSource): string {
 	return source.kind === "file" ? source.path : source.kind === "registry" ? source.key : source.plist;
 }
 
-/** Whether every walk finds the same chain again and every drop-in folder lists the same names. */
-async function stillThere(
-	visits: readonly Visit[],
-	listings: readonly { readonly path: string; readonly names: readonly string[] }[],
-	io: ConfigIo,
-): Promise<boolean> {
+/** A drop-in folder listed: its config names (`*.json`, no dot file, by name), or the failure's code. */
+type Listed =
+	| { readonly kind: "names"; readonly names: readonly string[] }
+	| { readonly kind: "failed"; readonly code: string };
+
+/** A drop-in folder's real path and what its listing gave. */
+type Listing = { readonly path: string; readonly listed: Listed };
+
+/** What listing the folder `path` gives (`Listed`). */
+async function listingOf(path: string, io: ConfigIo): Promise<Listed> {
+	try {
+		const names = (await io.readdir(path)).filter((name) => name.endsWith(".json") && !name.startsWith("."));
+		return { kind: "names", names: names.sort() };
+	} catch (error) {
+		return { kind: "failed", code: codeOf(error) };
+	}
+}
+
+/**
+ * Whether every walk finds the same chain again and every drop-in folder lists the same again: the same names, or the
+ * same failure (a folder that can't be listed is stable, never a rewrite).
+ */
+async function stillThere(visits: readonly Visit[], listings: readonly Listing[], io: ConfigIo): Promise<boolean> {
 	for (const { path, expected, rules, walked } of visits) {
 		if (!(await unchanged(path, expected, walked, rules, io))) return false;
 	}
-	for (const { path, names } of listings) {
-		let now: string[];
-		try {
-			now = (await io.readdir(path)).filter((name) => name.endsWith(".json") && !name.startsWith(".")).sort();
-		} catch {
-			return false;
+	for (const { path, listed } of listings) {
+		const now = await listingOf(path, io);
+		if (listed.kind === "failed") {
+			if (now.kind !== "failed" || now.code !== listed.code) return false;
+			continue;
 		}
-		if (now.length !== names.length || now.some((name, i) => name !== names[i])) return false;
+		if (now.kind !== "names" || now.names.length !== listed.names.length) return false;
+		if (now.names.some((name, i) => name !== listed.names[i])) return false;
 	}
 	return true;
 }

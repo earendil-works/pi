@@ -62,7 +62,11 @@ describe("a config file's display", () => {
 	it("refuses a value pattern below unknown(), over an open object's keys, or over an untyped branch", () => {
 		const file = (schema: Parameters<typeof declaredFile>[0]["schema"], display: ConfigDisplay) =>
 			declaredFile({ name: "acme.json", format: "json", schema, adminSchema: schema, display, reporters: [] });
-		assert.throws(() => file(obj({ data: unknown() }), { "/data/title": "value" }), /throughout/, "below unknown()");
+		assert.throws(
+			() => file(obj({ data: unknown() }), { "/data/title": "value" }),
+			/throughout/,
+			"a path inside unknown(): unchecked",
+		);
 		assert.throws(() => file(obj({ title: str() }, { open: true }), { "/*": "value" }), /throughout/, "a wildcard");
 		assert.throws(() => file(obj({ title: str() }, { open: true }), { "/other": "value" }), /throughout/);
 		assert.throws(

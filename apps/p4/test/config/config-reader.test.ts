@@ -184,6 +184,21 @@ describe("a running reader", () => {
 		await awaitWithContext(saved.promise, within("the edit reaching the follower", context));
 	});
 
+	// Astra, code review: a removed pi.json kept its "unknown key" entry, as only a good read changed the dropped keys.
+	it("drops a removed pi.json's unknown keys from the base's report once its absence is confirmed", async (t) => {
+		const { places: at, config } = await places(t);
+		await writeFile(join(config, "pi.json"), '{ "colour": "red" }');
+		const { reader } = await opened(t, at);
+		assert.deepEqual(
+			(await reader.reports(context))[0]?.entries.map(({ at }) => at),
+			["/"],
+		);
+		await rm(join(config, "pi.json"));
+		await reader.reconcile(context);
+		assert.equal(reader.piConfig.layers.pi.kind, "absent");
+		assert.deepEqual((await reader.reports(context))[0]?.entries, [], "nothing of the removed file");
+	});
+
 	it("finds a chmod watching can't see at a reconciliation", async (t) => {
 		const { places: at, config } = await places(t);
 		await writeFile(join(config, "pi.json"), "{}");

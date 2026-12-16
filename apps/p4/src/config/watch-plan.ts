@@ -64,11 +64,6 @@ export class WatchPlan<O> {
 		return owners;
 	}
 
-	/** Every owner with a plan. */
-	owners(): IterableIterator<O> {
-		return this.#held.keys();
-	}
-
 	#index(folder: string): Set<O> {
 		let owners = this.#byFolder.get(folder);
 		if (owners === undefined) {
@@ -105,6 +100,9 @@ function needsOf(looked: Looked): Needs {
 		if (immutable(walked, end)) continue;
 		folders.add(dirname(end));
 		if (walked.kind === "found" && walked.leaf.role === "file") wants.add(end);
+		// A drop-in folder is watched itself where it really is (behind a link too, and with no entry yet): an entry
+		// added there is a change.
+		if (walked.kind === "found" && walked.leaf.role === "listing") folders.add(end);
 	}
 	return { folders, wants };
 }

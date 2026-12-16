@@ -1,7 +1,9 @@
 // One declaration's publisher (`src/config/publisher.ts`), driven by observations a test gives it: a first state, no
 // publication for what didn't change, a settle before anything that may be passing counts (bad bytes, an empty file,
 // a source gone), the last good value kept and cleared, an overtaken observation dropped, an unstable one never
-// published, held values only since the last confirmed absence, and a close that ends its followers at once.
+// published (a file that kept changing cleared once quiet, every wait ended), held values only since the last confirmed
+// absence (a drop-in folder that can't be listed is no absence of its entries), and a close that ends its followers at
+// once.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -90,6 +92,11 @@ const NO_PROBLEMS = [] as const;
 /** The Pi layer of `publisher`'s state now. */
 function piLayer(publisher: Publisher): AnyState["layers"]["pi"] {
 	return publisher.state!.layers.pi;
+}
+
+/** The admin layer of `publisher`'s state now. */
+function adminLayer(publisher: Publisher): AnyState["layers"]["admin"] {
+	return publisher.state!.layers.admin;
 }
 
 /** Lets every pending promise reaction run. */
@@ -183,6 +190,76 @@ describe("a config file's publisher", () => {
 		t.mock.timers.tick(SETTLE_MS);
 		await settled();
 		assert.deepEqual(p.publisher.state!.layers.pi.kind === "read" && p.publisher.state!.layers.pi.value, { a: 2 });
+	});
+
+	/** A publisher whose file kept changing for a whole settle after its first state `{ a: 1 }`, and its seen setter. */
+	async function changing(t: TestContext) {
+		let now = stable([source(good({ a: 1 }))]);
+		const p = publisher(t, () => now);
+		await p.publisher.first();
+		now = UNSTABLE;
+		p.publisher.request();
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		assert.equal(p.publisher.state!.problems.at(-1)?.text, "the file keeps changing");
+		return {
+			p,
+			seen: (next: Observation) => {
+				now = next;
+			},
+		};
+	}
+
+	// Opus and Astra, code review: the published observation still compared equal, so the problem stayed for good.
+	it("clears 'the file keeps changing' once the file settles back to what was published", async (t) => {
+		const { p, seen } = await changing(t);
+		seen(stable([source(good({ a: 1 }))]));
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		assert.deepEqual(p.publisher.state!.problems, [], "a quiet file clears 'keeps changing'");
+	});
+
+	// Astra, code review: once said, a file still changing left every later waiter (an apply, a check) waiting for good.
+	it("ends a later wait on a file still changing with that result", async (t) => {
+		const { p } = await changing(t);
+		let done = false;
+		void p.publisher.settled(context).then(() => {
+			done = true;
+		});
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		assert.equal(done, true, "the wait ended with 'still changing'");
+	});
+
+	// Astra, code review: a drop-in folder that can't be listed took its entries' last good values as removed.
+	it("keeps a drop-in's last good value while its folder can't be listed", async (t) => {
+		const folder = "/etc/acme.d";
+		const entry = `${folder}/10.json`;
+		const unreadable: SourceSeen["outcome"] = { kind: "unreadable", cause: "unreadable", text: "no access" };
+		let now = stable([], [source(good({ a: 1 }), entry)]);
+		const p = publisher(t, () => now);
+		await p.publisher.first();
+		now = stable([], [source(unreadable, folder)]);
+		p.publisher.request();
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		assert.equal(p.publisher.state!.layers.admin.kind, "unreadable");
+		now = stable([], [source(bad("b"), entry)]);
+		p.publisher.request();
+		await settled();
+		t.mock.timers.tick(SETTLE_MS);
+		await settled();
+		const admin = adminLayer(p.publisher);
+		assert.deepEqual(
+			admin.kind === "read" ? admin.sources.map(({ kept, value }) => ({ kept, value })) : admin.kind,
+			[{ kept: true, value: { a: 1 } }],
+			"the entry's last good value still stands",
+		);
 	});
 
 	it("holds a layer's last read value while unreadable, never one from before a confirmed absence", async (t) => {

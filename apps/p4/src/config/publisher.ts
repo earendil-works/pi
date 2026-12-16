@@ -6,6 +6,7 @@
 // confirmed absence) and per layer the last read value (`held`), the reports of the current generation, and its
 // followers, ended when it closes (a winner change, a withdrawn declaration, the server's close).
 
+import { sep } from "node:path";
 import type { FollowAttachment, FollowObserver } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
@@ -60,6 +61,8 @@ export class Publisher {
 	readonly #held = new Map<ConfigLayer, { value: JsonValue; sources: readonly SourceRead<JsonValue>[] }>();
 	/** The result waiting for its settle's confirmation. */
 	#pending: Stable | undefined;
+	/** Whether the state now says "the file keeps changing" over `#published`: the next stable result publishes. */
+	#changing = false;
 	#unstable = 0;
 	#observing = false;
 	#again = false;
@@ -199,7 +202,12 @@ export class Publisher {
 		this.#latest = observation;
 		const problems = this.#parts.extraProblems();
 		const published = this.#published;
-		if (published !== undefined && sameObservation(published.seen, observation) && published.problems === problems) {
+		if (
+			published !== undefined &&
+			!this.#changing &&
+			sameObservation(published.seen, observation) &&
+			published.problems === problems
+		) {
 			this.#pending = undefined;
 			this.#settle();
 			return;
@@ -244,8 +252,11 @@ export class Publisher {
 		const admin = this.#layer("admin", seen.layers.admin, problems);
 		const pi = this.#layer("pi", seen.layers.pi, problems);
 		this.#published = { seen, problems: extra };
+		this.#changing = false;
+		// The Pi's file's dropped keys: a good read's, the last good one's while it is kept, none once it is gone.
 		const piSource = seen.layers.pi.sources[0]?.outcome;
-		if (piSource?.kind === "good") this.#dropped = piSource.dropped;
+		if (piSource === undefined) this.#dropped = [];
+		else if (piSource.kind === "good") this.#dropped = piSource.dropped;
 		this.#set({ name: this.file.name, generation: ++lastGeneration, layers: { admin, pi }, problems });
 	}
 
@@ -260,9 +271,14 @@ export class Publisher {
 			text,
 			applied: "held",
 		};
-		if (before?.problems.some((p) => p.text === text) === true) return;
-		const layerAsWas = (layer: ConfigLayer): LayerRead<JsonValue> => {
-			const was = before?.layers[layer === "admin" ? "admin" : "pi"];
+		// Said already: nothing new to publish, but the waiters of this observation have their result.
+		if (before?.problems.some((p) => p.text === text) === true) {
+			this.#settle();
+			return;
+		}
+		this.#changing = true;
+		const layerAsWas = (layer: "admin" | "pi"): LayerRead<JsonValue> => {
+			const was = before?.layers[layer];
 			if (was !== undefined) return was;
 			const held = this.#held.get(layer);
 			return { kind: "unreadable", problems: [problem], ...(held === undefined ? {} : { held }) };
@@ -290,9 +306,15 @@ export class Publisher {
 	#layer(layer: ConfigLayer, seen: LayerSeen, problems: ConfigProblem[]): LayerRead<JsonValue> {
 		const prefix = `${layer}\n`;
 		const present = new Set(seen.sources.map(({ key }) => prefix + key));
+		// A drop-in folder that can't be listed hides its entries: they are not known gone.
+		const unlisted = seen.sources
+			.filter(({ outcome }) => outcome.kind === "unreadable")
+			.map(({ key }) => `${prefix}${key}${sep}`);
 		// A source gone, confirmed (a publication is settled): its last good value goes.
-		for (const key of [...this.#lastGood.keys()])
-			if (key.startsWith(prefix) && !present.has(key)) this.#lastGood.delete(key);
+		for (const key of [...this.#lastGood.keys()]) {
+			if (!key.startsWith(prefix) || present.has(key) || unlisted.some((folder) => key.startsWith(folder))) continue;
+			this.#lastGood.delete(key);
+		}
 		if (seen.sources.length === 0) {
 			this.#held.delete(layer);
 			return { kind: "absent" };
