@@ -62,7 +62,7 @@ async function put(path: string, body: string): Promise<number> {
 }
 
 /** The workspace's folder in This device's uploads folder, as the server's home places it. */
-const uploads = async () => join(envPathsOn(process.platform, process.env, await realpath(server.home)).uploads, pi);
+const uploads = async () => join(envPathsOn(process.platform, {}, await realpath(server.home)).uploads, pi);
 
 describe("an attachment", () => {
 	it("lands in the workspace's uploads folder, made when missing", async () => {

@@ -4,6 +4,8 @@
 // `hello`, so a daemon that can't start makes This device unavailable. Its HTTP requests are the server's own, the
 // plain fetch, in every mode. The keeper closes what a connect opened.
 
+import { realpath } from "node:fs/promises";
+import { homedir } from "node:os";
 import type { Context } from "@earendil-works/p4/v1";
 import {
 	Connection,
@@ -44,6 +46,8 @@ async function connectThisDevice(
 	{ dataDir, stateDir, home }: DevicePaths,
 	context: Context,
 ): Promise<MachineConnection> {
+	// ServerRuntime.home is a real path: compare like with like even for a linked Windows profile.
+	const profile = process.platform === "win32" ? await realpath(homedir()) : home;
 	const envs = thisDeviceEnvs(mode, {
 		Connection,
 		NodeExecutionEnv,
@@ -72,13 +76,23 @@ async function connectThisDevice(
 		home,
 		hidden,
 		platform: PLATFORM,
-		// The server runs on This device: its own environment places its uploads.
-		uploads: envPathsOn(process.platform, process.env, home).uploads,
+		uploads: deviceUploads(process.platform, process.env, home, profile),
 		// The server runs on This device: its requests already leave from it.
 		fetch: plainFetch,
 		...(connection === undefined ? {} : { terminals: keptTerminals(connection) }),
 	};
 	return { host, close: () => envs.close() };
+}
+
+/** This device's uploads folder, with the scratch root beside it. */
+export function deviceUploads(
+	platform: NodeJS.Platform,
+	env: NodeJS.ProcessEnv,
+	home: string,
+	profile: string,
+): string {
+	// LOCALAPPDATA belongs to the Windows profile. A substituted home (testServer) must not write there.
+	return envPathsOn(platform, home === profile ? env : {}, home).uploads;
 }
 
 /**

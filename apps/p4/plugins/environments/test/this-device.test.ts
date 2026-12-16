@@ -8,7 +8,7 @@
 // the daemon in both modes that have one, and none on Node without one; a kept terminal's program outlives the
 // keeper's connection: the next connection lists it and attaches to it. On Windows the same, but what it can't show
 // there: a command's parent (its shells don't name it: `$PPID` reads 1) and a failing daemon (its stand-in is a shell
-// script).
+// script). Windows' LOCALAPPDATA places uploads and scratch only for the profile's own home.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -30,9 +30,16 @@ import { ids, type KindServer, kindServer, within } from "@earendil-works/p4/v1/
 import { deviceRuntime } from "../../../test/device-runtime.ts";
 import { closeTerminalScope } from "../../../test/kept-terminals.ts";
 import { eventually } from "../../../test/until.ts";
-import { MachineConnections, type MachineHost, reachMachine, reconnectMachine } from "../contract.server.ts";
+import {
+	MachineConnections,
+	type MachineHost,
+	reachMachine,
+	reconnectMachine,
+	scratchRootOf,
+} from "../contract.server.ts";
 import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
+import { deviceUploads } from "../this-device.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -113,6 +120,14 @@ async function parentOf(env: ExecutionEnv): Promise<number> {
 }
 
 describe("This device's host", () => {
+	it("keeps scratch in a substituted Windows home even when the profile sets LOCALAPPDATA", () => {
+		const profile = "C:\\Users\\Ann";
+		const env = { LOCALAPPDATA: "D:\\Local" };
+		const uploads = deviceUploads("win32", env, "C:\\test\\home", profile);
+		assert.equal(scratchRootOf({ uploads }), "C:\\test\\home\\AppData\\Local\\Pi\\scratch");
+		assert.equal(deviceUploads("win32", env, profile, profile), "D:\\Local\\Pi\\uploads");
+	});
+
 	it("hides Pi's data and state folders as This device spells them: a link to one, its target", async () => {
 		// Opus and Astra B, round 1: the backup's check compares placed folders with these, so they are placed too.
 		await mkdir(join(dir, "real-data"));
