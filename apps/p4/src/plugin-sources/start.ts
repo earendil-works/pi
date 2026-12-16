@@ -5,7 +5,7 @@
 
 import type { Artifact, PluginSourceKey } from "@earendil-works/p4/v1";
 import type { SourceRecordBootstrap } from "../selection-store.ts";
-import { type CopyState, copyPackage, copyState } from "./disk.ts";
+import { copyHolds, copyPackage } from "./disk.ts";
 import type { EffectiveSources, SourceView } from "./effective.ts";
 import { runningOf, targetOf } from "./records.ts";
 
@@ -53,8 +53,11 @@ export async function planStart(list: EffectiveSources, copies: string): Promise
 			else {
 				const target = targetOf(record);
 				const targetCopy = record.targetCopy;
-				const state: CopyState = targetCopy === undefined ? { kind: "none" } : await copyState(copies, targetCopy);
-				if (target !== undefined && targetCopy !== undefined && state.kind === "complete") {
+				const whole =
+					target !== undefined &&
+					targetCopy !== undefined &&
+					(await copyHolds(copies, targetCopy, source.source, target));
+				if (whole) {
 					links.set(source.link, copyPackage(copies, targetCopy));
 					changes.push({ kind: "promote", source: source.source, running: target, copy: targetCopy });
 					continue;
@@ -84,8 +87,8 @@ function runTarget(source: SourceView, record: SourceRecordBootstrap | undefined
 }
 
 /**
- * Whether a record's running copy (a folder source's folder) is there whole, the cases' disk fact: a copy with its
- * record, or the folder. Read once per record at the start.
+ * Whether a record's running copy (a folder source's folder) is there whole, the cases' disk fact: a copy holding
+ * exactly its running artifact of its source (`copyHolds`), or the folder. Read once per record at the start.
  */
 export async function completeRecords(
 	records: readonly SourceRecordBootstrap[],
@@ -98,7 +101,7 @@ export async function completeRecords(
 		if (running === undefined) continue;
 		if (running.kind === "dir") {
 			if (await folderExists(running.path)) complete.add(record.source);
-		} else if (record.copy !== undefined && (await copyState(copies, record.copy)).kind === "complete") {
+		} else if (record.copy !== undefined && (await copyHolds(copies, record.copy, record.source, running))) {
 			complete.add(record.source);
 		}
 	}

@@ -304,11 +304,17 @@ their own process group, killed and awaited at their deadline (30 s for metadata
 their output goes to the server's log only. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
 one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
 one; the copies under `<data>/plugin-copies/`; p4 deletes only a link with a reserved name (never its target) and a copy
-holding `.p4-copy`; the sweep deletes every such copy no link points at. The effective list (`effective.ts`): the
+holding `.p4-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and
+logs it); only `ENOENT` counts as nothing there. A copy counts only whole and exactly (`copyHolds`: its `package/` there,
+its record naming the record's source and exact artifact, its dependencies installed). The sweep deletes every owned
+copy no link points at but those being staged (each kept from the moment its folder is made), and nothing at all when
+it can't list the root, the copies or a link. The effective list (`effective.ts`): the
 admin's sources, `pi.json`'s and the app's merged by key, admin over file over app, each with its record's case
-(current; exact recovery of the running artifact when its copy is gone; a changed request to resolve; the app's approved
-artifact back once the file dropped it; dropped), an owner's copy never serving the admin's; `byLink` answers a plugin's
-source by its link's name. The start's plan (`start.ts`): pending intents judged against the list first, then the links
+(current; exact recovery of the running artifact when its copy is gone, or of a committed target for the same request;
+a changed request to resolve, also when the record is another layer's; the app's approved artifact back once the file
+dropped it, the file's copy stopped; dropped), an owner's copy never serving the admin's; a `pi.json` never read whole
+keeps its sources as recorded. A listed source's `running` is what may run now. `byLink` answers a plugin's source by
+its link's name. The start's plan (`start.ts`): pending intents judged against the list first, then the links
 to make, the missing folders and the startup commit's record changes. The base's object (`plugin-sources.ts`,
 `ServerRuntime.plugins.sources`): at the start, after a staged restore is taken and before the store opens, the records
 are read below Chord (`readSelectionStore`), the list made from them and `pi.json`'s boot state, and the sources root

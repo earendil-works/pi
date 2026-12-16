@@ -43,7 +43,7 @@ import {
 	type SourceRecordBootstrap,
 } from "../selection-store.ts";
 import { judgeCandidates } from "./candidates.ts";
-import { CommandFailed, METADATA_MS, runCommand } from "./commands.ts";
+import { CommandFailed } from "./commands.ts";
 import {
 	convergeLinks,
 	copyPackage,
@@ -62,10 +62,11 @@ import {
 	type SourceView,
 } from "./effective.ts";
 import { artifactColumns, runningColumns, runningOf, sameArtifact, targetColumns, targetOf } from "./records.ts";
+import { lsRemote, npmView } from "./registry.ts";
 import { parseSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
 import { discardStaged, type Staged, type StageResult, type StagingContext, stage } from "./staging.ts";
 import { completeRecords, planStart, type StartPlan, type StartupChange } from "./start.ts";
-import { npmOffers, npmUpdate, npmViewWant, p4PeerRange, peerRangeFits } from "./versions.ts";
+import { npmUpdate, p4PeerRange, peerRangeFits } from "./versions.ts";
 
 /**
  * How a listed source stands now: ready, its folder gone (`missing`), its last staging or submission for these inputs
@@ -284,7 +285,9 @@ export class SourcesBase implements PluginSources {
 		this.#complete = new Set(await completeRecords(read.records, copies, folderExists));
 		this.#list = this.#effective();
 		const plan = await planStart(this.#list, copies);
-		await convergeLinks(root, plan.links, context);
+		const converged = await convergeLinks(root, plan.links, context);
+		for (const name of converged.occupied)
+			this.#options.log(`plugin sources: ${join(root, name)} is no link of p4's: its source isn't linked`);
 		this.#plan = plan;
 		for (const [link, target] of plan.links) {
 			const view = this.#list.byLink(link);
@@ -341,10 +344,7 @@ export class SourcesBase implements PluginSources {
 		const spec = parseSource(request, undefined);
 		const link = spec.kind === "refused" ? undefined : symlinkName(sourceKey(spec));
 		const result = await stage(request, target, await this.#stagingContext(link, context), context);
-		if (result.kind === "staged") {
-			if (result.copy !== undefined) this.#staging.add(result.copy);
-			return result;
-		}
+		if (result.kind === "staged") return result;
 		if (spec.kind !== "refused") this.#fail(sourceKey(spec), requestOf(spec), result.why);
 		return result;
 	}
@@ -410,12 +410,7 @@ export class SourcesBase implements PluginSources {
 			if (view.spec.kind === "npm" && running.kind === "npm") {
 				const npm = this.#options.npm;
 				if (npm === undefined) return { kind: "failed", why: "npm isn't available in this p4" };
-				const [command = "npm", ...prefix] = npm;
-				const asked = `${view.spec.name}@${npmViewWant(view.spec.want)}`;
-				const args = [...prefix, "view", "--json", "--", asked, "name", "version", "peerDependencies"];
-				const bounds = { cwd: this.#options.copies, timeoutMs: METADATA_MS, maxBytes: VIEW_MAX };
-				const printed = await runCommand(command, args, `npm view ${asked}`, bounds, context);
-				const offers = npmOffers(parsedJson(printed), view.spec.name);
+				const offers = await npmView(npm, view.spec.name, view.spec.want, this.#options.copies, context);
 				if (offers.kind === "failed") return offers;
 				return npmUpdate(offers.offers, running, view.spec.want, this.#options.version);
 			}
@@ -530,7 +525,6 @@ export class SourcesBase implements PluginSources {
 			record === undefined || record.pending === "none"
 				? null
 				: { kind: record.pending as "install" | "remove", why: record.pendingWhy ?? "" };
-		const running = record === undefined ? undefined : runningOf(record);
 		return {
 			source: view.source,
 			label: view.label,
@@ -542,7 +536,8 @@ export class SourcesBase implements PluginSources {
 			pinned: view.pinned,
 			admitted: view.admitted,
 			case: view.case,
-			running: running ?? null,
+			// What may run now: a copy gone, promoted or stopped by an unshadowing runs nothing.
+			running: view.mayRun ?? null,
 			wanted: view.wanted ?? null,
 			pending,
 			revision: record?.revision ?? 0,
@@ -658,6 +653,9 @@ export class SourcesBase implements PluginSources {
 			// Every plugin found runs until the selection turns plugins off (target §21, "On and off", planned).
 			stateOf: (name) => (running.has(name) ? "on" : "missing"),
 			log,
+			// The sweep keeps a copy from the moment its folder is made until it is submitted or discarded.
+			copyMade: (id) => this.#staging.add(id),
+			copyGone: (id) => this.#staging.delete(id),
 		};
 	}
 
@@ -1087,9 +1085,6 @@ export class SourcesBase implements PluginSources {
 /** How long installing a copy's dependencies may take (`npm install` per install top): a large tree on a slow link. */
 const INSTALL_MS = 10 * 60_000;
 
-/** The most bytes `npm view` may answer: every matching version with its peers. */
-const VIEW_MAX = 16 * 1024 * 1024;
-
 /** Why a change waits for a restart (Windows replaces a link only at a start). */
 const RESTART = "restart";
 
@@ -1327,15 +1322,6 @@ async function folderExists(path: string): Promise<boolean> {
 	return (await lstat(path).catch(() => undefined))?.isDirectory() === true;
 }
 
-/** `text` parsed as JSON (a trust boundary: npm's answer), `undefined` when it is none. */
-function parsedJson(text: string): unknown {
-	try {
-		return text.trim() === "" ? [] : JSON.parse(text);
-	} catch {
-		return undefined;
-	}
-}
-
 /**
  * A git source's update: the remote's commit at the recorded ref (exact line), other than the running one; its peer is
  * known only once fetched, at Update. A commit pins.
@@ -1352,17 +1338,7 @@ async function gitUpdate(
 				? "HEAD"
 				: undefined;
 	if (ref === undefined) return { kind: "current" };
-	const printed = await runCommand(
-		"git",
-		["ls-remote", "--", running.url, ref],
-		`git ls-remote ${running.url}`,
-		{ cwd, timeoutMs: METADATA_MS, maxBytes: VIEW_MAX },
-		context,
-	);
-	const commit = printed
-		.split("\n")
-		.map((line) => line.split("\t"))
-		.find(([, name]) => name === ref)?.[0];
+	const commit = (await lsRemote(running.url, [ref], cwd, context)).get(ref);
 	if (commit === undefined) return { kind: "failed", why: `${running.url} has no ${ref}` };
 	if (commit === running.commit) return { kind: "current" };
 	return { kind: "available", to: { ...running, commit }, blocked: null };

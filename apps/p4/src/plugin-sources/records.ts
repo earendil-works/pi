@@ -144,8 +144,14 @@ export function sameArtifact(a: Artifact, b: Artifact): boolean {
 		case "npm":
 			return b.kind === "npm" && a.name === b.name && a.version === b.version;
 		case "git":
-			return b.kind === "git" && a.url === b.url && a.commit === b.commit && a.ref.kind === b.ref.kind;
+			return b.kind === "git" && a.url === b.url && a.commit === b.commit && sameRef(a.ref, b.ref);
 		case "dir":
 			return b.kind === "dir" && a.path === b.path;
 	}
+}
+
+/** Whether two git artifacts' refs are the same: their kinds, and a branch's or tag's name. */
+function sameRef(a: Extract<Artifact, { kind: "git" }>["ref"], b: Extract<Artifact, { kind: "git" }>["ref"]): boolean {
+	if (a.kind === "branch" || a.kind === "tag") return b.kind === a.kind && b.name === a.name;
+	return b.kind === a.kind;
 }

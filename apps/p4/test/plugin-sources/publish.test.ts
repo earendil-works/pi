@@ -8,51 +8,17 @@
 // Each case its own server: every case changes the sources, which the others would see.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { after, afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type FollowAttach, type PluginSourceKey } from "@earendil-works/p4/v1";
-import {
-	type PluginSources,
-	ServerRuntime,
-	type SourcesListing,
-	type Staged,
-	type StageResult,
-} from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type PluginSourceKey } from "@earendil-works/p4/v1";
+import { type PluginSources, ServerRuntime } from "@earendil-works/p4/v1/server";
+import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { symlinkName } from "../../src/plugin-sources/source.ts";
-import { onlyBuiltIns } from "../support.ts";
+import { folders, followed, gitRepository, listing, plugin, serveSources, staged, write } from "./sources-server.ts";
 
-/** Folders made by this file, removed after. */
-const made: string[] = [];
-after(async () => {
-	for (const dir of made) await rm(dir, { recursive: true, force: true });
-});
-
-/** A new temporary folder (its real path). */
-async function temp(): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-sources-")));
-	made.push(dir);
-	return dir;
-}
-
-/** Writes `files` under `dir`. */
-async function write(dir: string, files: Readonly<Record<string, string>>): Promise<void> {
-	for (const [path, text] of Object.entries(files)) {
-		await mkdir(dirname(join(dir, path)), { recursive: true });
-		await writeFile(join(dir, path), text);
-	}
-}
-
-/** A one-plugin repository's files: `plugin.json` naming `name` at `version`, and a server facet; no dependencies. */
-function plugin(name: string, version = "1.0.0"): Record<string, string> {
-	return {
-		"plugin.json": JSON.stringify({ name, version, title: name, description: `The ${name} plugin.` }),
-		"server.ts": 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
-	};
-}
+const { temp, clean } = folders();
+after(clean);
 
 let t: TestServer | undefined;
 afterEach(async () => {
@@ -60,60 +26,11 @@ afterEach(async () => {
 	t = undefined;
 });
 
-/** A server with no built-in plugin; its plugin sources. */
+/** A server with no built-in plugin (closed after the case); its plugin sources. */
 async function serve(dataDir?: string): Promise<{ readonly server: TestServer; readonly sources: PluginSources }> {
-	const server = await testServer(
-		{ leaveOut: onlyBuiltIns(), bases: "installed", ...(dataDir === undefined ? {} : { dataDir }) },
-		context,
-	);
-	t = server;
-	const sources = (await server.host.registry(ServerRuntime, context)).value.plugins.sources;
-	return { server, sources };
-}
-
-/** The first value of `attach` that `holds`: followed until then. */
-function followed<T>(attach: FollowAttach<T>, holds: (value: T) => boolean): Promise<T> {
-	return new Promise((resolve, reject) => {
-		let detach: (() => void) | undefined;
-		let done = false;
-		const check = (value: T) => {
-			if (done || !holds(value)) return;
-			done = true;
-			detach?.();
-			resolve(value);
-		};
-		attach(
-			{
-				advance: (call) => {
-					// A followed value of `attach`'s type.
-					if (call.kind === "value") check(call.value as T);
-				},
-				end: () => reject(new Error("the followed value ended")),
-			},
-			context,
-		).then((attached) => {
-			detach = attached?.detach;
-			if (done) detach?.();
-			else if (attached !== undefined) check(attached.value);
-		}, reject);
-	});
-}
-
-/** The sources' list once it is ready and `holds` (every ready list when not given). */
-async function listing(
-	sources: PluginSources,
-	holds: (list: ReadyListing) => boolean = () => true,
-): Promise<ReadyListing> {
-	return (await followed(sources.listed, (list) => list.kind === "ready" && holds(list))) as ReadyListing;
-}
-
-/** A ready list of the sources. */
-type ReadyListing = Extract<SourcesListing, { kind: "ready" }>;
-
-/** `result` as staged, failing the test otherwise. */
-function staged(result: StageResult): Staged {
-	assert.equal(result.kind, "staged", result.kind === "staged" ? "" : result.why);
-	return result as Staged;
+	const served = await serveSources(dataDir);
+	t = served.server;
+	return served;
 }
 
 describe("a folder source", () => {
@@ -226,40 +143,9 @@ describe("a folder source", () => {
 	});
 });
 
-/**
- * A git repository holding `files` on branch `main`, served as `https://git.test/acme/<name>`: git's `insteadOf`
- * (through `GIT_CONFIG_*` in this process's environment, which the server's commands inherit) maps it to a local bare
- * repository.
- */
-async function gitRepository(name: string, files: Readonly<Record<string, string>>) {
-	const work = await temp();
-	const git = (...args: string[]) =>
-		execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], {
-			cwd: work,
-			encoding: "utf8",
-		}).trim();
-	git("init", "--quiet", "--initial-branch=main");
-	await write(work, files);
-	git("add", "--all");
-	git("commit", "--quiet", "--message", "one");
-	const served = await temp();
-	execFileSync("git", ["clone", "--quiet", "--bare", work, join(served, name)]);
-	const index = Number(process.env.GIT_CONFIG_COUNT ?? "0");
-	process.env[`GIT_CONFIG_KEY_${index}`] = `url.file://${join(served, name)}.insteadOf`;
-	process.env[`GIT_CONFIG_VALUE_${index}`] = `https://git.test/acme/${name}`;
-	process.env.GIT_CONFIG_COUNT = String(index + 1);
-	const commit = async (more: Readonly<Record<string, string>>) => {
-		await write(work, more);
-		git("add", "--all");
-		git("commit", "--quiet", "--message", "more");
-		git("push", "--quiet", "--force", join(served, name), "refs/heads/main");
-	};
-	return { source: `git:git.test/acme/${name}`, commit, head: () => git("rev-parse", "HEAD") };
-}
-
 describe("a git source", () => {
 	it("is installed from a copy, updated to a new copy (the old one kept until the next start, then swept)", async () => {
-		const repository = await gitRepository("polls", plugin("acme.polls"));
+		const repository = await gitRepository("polls", plugin("acme.polls"), temp);
 		const { server, sources } = await serve();
 		const first = staged(await sources.stage(`${repository.source}@main`, undefined, context));
 		const added = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);

@@ -115,6 +115,8 @@ async function context(overrides: Partial<StagingContext> = {}): Promise<Staging
 		against: () => ({ generation: 3, revision: 0 }),
 		stateOf: (name: PluginName) => (name === "pi.files" ? "off" : "missing"),
 		log: (line: string) => lines.push(line),
+		copyMade: () => {},
+		copyGone: () => {},
 		...overrides,
 	};
 }
