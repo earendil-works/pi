@@ -375,7 +375,7 @@ async function makeWorld(server: TestServer, folder: string, tours: number, cont
 			{ kind: Project.name, workspace: store.pi, name: "webshop", input: { folder }, by },
 			ctx,
 		);
-		const location = { machine: device, folder };
+		const location = { kind: "folder", location: { machine: device, folder } } as const;
 		const session = await store.makeWorkspace(
 			{ kind: SessionWorkspace.name, workspace: project, name: "Deploy fix", input: { location }, by },
 			ctx,
