@@ -73,6 +73,14 @@ server's start itself.
   loads (it finds them through a root of links it makes per server); `pluginFacet` and `testPlugin` take a test plugin
   from the cache. Its contract is the build memo's: a test never edits the checkout. A file run alone (`node --test
   <file>`) builds its own facets.
+- **A temporary folder of the run's own:** every process the runner starts gets `TMPDIR` (and `TEMP`, `TMP`) set to a
+  new folder under the user's cache folder (`~/.cache/p4-tests/`, `~/Library/Caches/p4-tests/`,
+  `%LOCALAPPDATA%\p4-tests\`), removed when the runner exits; leftovers of a run killed hard go after a day. A system
+  temporary folder holds whatever every program left in it (35,000 entries on one machine), and esbuild lists every
+  ancestor folder of a file it bundles in full, once per build: a test server building a copy of the plugins under it
+  took a second or more per plugin, against 30 to 100 ms elsewhere (the vanilla files: 18 minutes and 20,500 CPU-s
+  before, 4.4 minutes and 3,900 CPU-s after). So run test files through the runner (`npm test -- <files>`), not
+  `node --test <file>`.
 - **Node's compile cache** for every process of the run (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
 - Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with
