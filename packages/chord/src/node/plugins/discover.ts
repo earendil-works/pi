@@ -924,8 +924,9 @@ async function manifestPlugins(
 	// A listing broken as a whole is the repository's problem, whatever `only` selects of it: it claims them all.
 	// One plugin inside another's directory would make the outer one's imports of it its own files, not copies.
 	const listedFolders = [...folders].sort();
+	const byKey = new Map(listedFolders.map((folder) => [pathKey(folder), folder]));
 	for (const inner of listedFolders) {
-		const outer = listedAbove(inner, dir, folders);
+		const outer = listedAbove(inner, dir, byKey);
 		if (outer !== undefined) {
 			const shown = (folder: string) => posix(relative(dir, folder)) || ".";
 			return problem(`lists "${shown(inner)}" inside the listed "${shown(outer)}"`);
@@ -971,16 +972,23 @@ async function listedFolder(
 }
 
 /**
- * The outermost of `folders` (a repository `dir`'s listed folders) that `folder` lies inside, if any: its parents up to
- * `dir` looked up, not every pair of folders compared.
+ * The outermost of a repository `dir`'s listed folders (`byKey`: each by its `pathKey`) that `folder` lies inside, if
+ * any, as listed: its parents up to `dir` looked up, not every pair of folders compared.
  */
-function listedAbove(folder: string, dir: string, folders: ReadonlySet<string>): string | undefined {
-	if (folder === dir) return undefined;
+function listedAbove(folder: string, dir: string, byKey: ReadonlyMap<string, string>): string | undefined {
+	const top = pathKey(dir);
+	if (pathKey(folder) === top) return undefined;
 	let outer: string | undefined;
 	for (let at = dirname(folder); ; at = dirname(at)) {
-		if (folders.has(at)) outer = at;
-		if (at === dir || at === dirname(at)) return outer;
+		const key = pathKey(at);
+		outer = byKey.get(key) ?? outer;
+		if (key === top || at === dirname(at)) return outer;
 	}
+}
+
+/** A path's key for a lookup among paths: on Windows, whose paths ignore case, lowercased; elsewhere itself. */
+function pathKey(path: string): string {
+	return sep === "\\" ? path.toLowerCase() : path;
 }
 
 /** `path` with `/` separators and no leading `./` (as manifests and globs write paths). */
