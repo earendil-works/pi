@@ -425,10 +425,9 @@ word errors so they say the fix (`invalid(...)`).
 
 The docs plugin's namespace `docs` (one line in the `codemode` section; `api("docs")` gives its instructions) serves
 Pi Roam's own docs, `pi:<topic>` (the base's `SHIPPED_DOCS`: `pi:pi-roam` first, the plugin guides, the references),
-and every plugin's: its `README.md` by its name (`pi.notes`), its `docs/<topic>.md` as `<name>:<topic>` (planned, with
-the plugin manifest's rows:
-[ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)). `tools.docs__list({})` lists each doc's id,
-title, summary and size. `tools.docs__read({ doc })` answers the
+and every plugin's: its `README.md` by its name (`pi.notes`), its `docs/<topic>.md` as `<name>:<topic>`, for every plugin the last discovery
+chose, on or off. `tools.docs__list({ prefix? })` lists each doc's id, title, summary and size, and each plugin's
+title, description and Plugins page state (`prefix`: only plugins whose name starts with it). `tools.docs__read({ doc })` answers the
 text whole within the script; `section` (an outline key `h<n>` or a heading's exact text) only that section, to the next
 heading of its level; `part` the n-th of `parts` pieces of at most 30,000 characters, which joined are the text exactly
 (a script's answer is cut past 40,000 characters, so return a part or what you searched out, not a whole doc);

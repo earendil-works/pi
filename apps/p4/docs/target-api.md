@@ -1340,7 +1340,7 @@ extension (`HarnessPlugins`) in every conversation:
 - **The `docs` namespace**, behind code mode, with instructions under code mode's 400 characters:
 
 ```ts
-const listed = await tools.docs__list({});         // { base: DocRow[] }: id, title, summary, tokens, whole, path?
+const listed = await tools.docs__list({});         // { base: DocRow[], plugins: { plugin, title, description, state, folder?, docs }[] }
 const outline = await tools.docs__read({ doc: "pi:recipes", outline: true });   // { headings: [{ key, level, title, own, span }], page, pages }
 const { text } = await tools.docs__read({ doc: "pi:recipes", section: "h12" }); // a section by key or heading text
 const piece = await tools.docs__read({ doc: "pi:recipes", part: 1 });           // { text, part, parts, chars }
@@ -1349,8 +1349,9 @@ const piece = await tools.docs__read({ doc: "pi:recipes", part: 1 });           
 - **Docs and ids:** the base's shipped docs are `pi:<topic>` (`SHIPPED_DOCS`, `/v1/server`: the overview
   `pi:pi-roam`, the plugin guides, the guides they link, and `pi:things`, `pi:sessions`, `pi:target-api` read by section
   only, their title's key answering only their introduction); a plugin's `README.md` is its name and each
-  `docs/<topic>.md` `<name>:<topic>`, listed with its manifest's title, description and the Plugins page's state, on or
-  off (planned, with the manifest's rows: [ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)).
+  `docs/<topic>.md` `<name>:<topic>`, listed with its manifest's title, description and the Plugins page's state
+  (`entryState`, `/v1/server/control`), on or off; `prefix` narrows the plugins. Refused and shadowed folders aren't
+  listed: they hold no name. A plugin's README row takes its manifest's title and description; a topic's its head.
 - **Reading:** text, lossless: whole within the plugin-file reader's 1 MiB bound, or one section (a key `h<n>`, the
   heading's index, or a heading's exact text; to the next heading of its level); `part` cuts any of them into pieces of
   at most 30,000 characters, at line breaks, that joined are the text exactly (a script's answer is cut past 40,000
@@ -7878,8 +7879,7 @@ install|remove|update|retry|check-updates|sources`, and the agents'
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name
-(`pi.notes`, `pi.notes:sharing`), with its manifest's title, description and its state on this page (planned, with the
-manifest's rows: [ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)).
+(`pi.notes`, `pi.notes:sharing`), with its manifest's title, description and its state on this page.
 
 ### The chrome
 

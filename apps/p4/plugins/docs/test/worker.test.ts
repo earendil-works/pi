@@ -2,10 +2,14 @@
 // against a real server: every request carries the `identity` section, once in the conversation's system entries
 // since its text is fixed; code mode lists the `docs` namespace and `api("docs")` gives its instructions; scripts
 // list the docs and read Pi Roam's overview, an outline and a section by its key, a part of a long doc whole under the
-// script answer's limit, the API reference's outline in one page; an unknown doc is refused naming where the ids are.
+// script answer's limit, the API reference's outline in one page; a plugin's topic of 5,000 headings pages its outline,
+// each page whole under the script answer's limit, the keys of all pages joined h1 to h5000 with no gap or repeat; an
+// unknown doc is refused naming where the ids are.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
@@ -17,6 +21,7 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { harnessBuiltIns } from "../../../test/support.ts";
 import { PART_CHARS } from "../doc-text.ts";
 import { DOCS_INSTRUCTIONS } from "../docs-tools.ts";
 import { IDENTITY_TEXT } from "../identity-section.ts";
@@ -27,11 +32,30 @@ const DOCS = fileURLToPath(new URL("../", import.meta.url));
 /** A doc of p4's `docs/`. */
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
 
+/** The test plugin's folder (`test.docs-outline`), with its topic of 5,000 headings. */
+let root: string;
+
 let t: TestServer;
 let h: TestHarness;
 
+/** How many headings the test plugin's `headings` topic has. */
+const HEADINGS = 5000;
+
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	root = await mkdtemp(join(tmpdir(), "p4-docs-worker-"));
+	const plugin = join(root, "docs-outline");
+	await mkdir(join(plugin, "docs"), { recursive: true });
+	await writeFile(
+		join(plugin, "plugin.json"),
+		JSON.stringify({ name: "test.docs-outline", version: "1.0.0", title: "Outline", description: "A long outline." }),
+	);
+	await writeFile(
+		join(plugin, "server.ts"),
+		'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
+	);
+	const headings = Array.from({ length: HEADINGS }, (_, index) => `## Heading number ${index + 1}\n\nText.\n`);
+	await writeFile(join(plugin, "docs", "headings.md"), `# Headings\n\n${headings.join("\n")}`);
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER, plugin], leaveOut: harnessBuiltIns("docs") }, context);
 	h = await testHarness(t, { plugins: [DOCS] }, context);
 });
 
@@ -39,7 +63,11 @@ after(async () => {
 	try {
 		await h?.close(context);
 	} finally {
-		await t?.close(context);
+		try {
+			await t?.close(context);
+		} finally {
+			if (root !== undefined) await rm(root, { recursive: true, force: true });
+		}
 	}
 });
 
@@ -123,6 +151,25 @@ describe("the agents' identity and docs", () => {
 		assert.equal(read.pages, 1);
 		assert.ok(read.count > 50);
 		assert.match(read.refused, /pi:target-api is read by section/);
+	});
+
+	it("pages a plugin topic's outline of 5,000 headings, each page whole under the script answer's limit", async () => {
+		const doc = "test.docs-outline:headings";
+		const read = await returned<{ pages: number; count: number; joined: boolean }>(
+			`let page = 1, pages = 1; const keys = [];
+			do {
+				const outline = await tools.docs__read({ doc: "${doc}", outline: true, page });
+				pages = outline.pages;
+				keys.push(...outline.headings.map((heading) => heading.key));
+				page++;
+			} while (page <= pages);
+			return { pages, count: keys.length, joined: keys.every((key, index) => key === "h" + (index + 1)) };`,
+		);
+		assert.ok(read.pages > 1, `${read.pages} pages`);
+		assert.deepEqual([read.count, read.joined], [HEADINGS + 1, true]);
+		const text = await script(`return await tools.docs__read({ doc: "${doc}", outline: true, page: 2 });`);
+		const page = JSON.parse(text.slice(text.indexOf("{"))) as { headings: { key: string }[] };
+		assert.ok(page.headings.length > 0, "page 2 reached the model whole");
 	});
 
 	it("refuses an unknown doc, naming a near id and where the ids are", async () => {

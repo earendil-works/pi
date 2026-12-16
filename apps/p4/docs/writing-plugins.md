@@ -5,8 +5,7 @@ into a Pi and may publish on npm. This guide is the path from nothing to a share
 command and the doc to read next. A doc is named by its id for the agents' docs tool and by its file in p4's folder:
 `pi:plugins` (`docs/plugins.md`), so every pointer works with the docs plugin off. Parts marked "(planned)" are
 designed and not built yet: [ERNDL-1667](https://linear.app/earendil/issue/ERNDL-1667) builds the scaffold, the check
-and the example, [ERNDL-1737](https://linear.app/earendil/issue/ERNDL-1737) the sources, and
-[ERNDL-1835](https://linear.app/earendil/issue/ERNDL-1835) the docs tool.
+and the example, and [ERNDL-1737](https://linear.app/earendil/issue/ERNDL-1737) the sources.
 
 ## 1. Make it
 

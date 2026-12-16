@@ -11,12 +11,14 @@ import {
 	method,
 	obj,
 	opt,
+	PluginName,
 	Server,
 	SessionId,
 	type Static,
 	str,
 	union,
 } from "@earendil-works/p4/v1";
+import { PluginEntryState } from "@earendil-works/p4/v1/control";
 import { docsPlugin } from "./plugin.ts";
 
 /** A doc's id: a plugin's name (its README), `<name>:<topic>` (a file of its `docs/`), or `pi:<topic>` (the base's). */
@@ -52,8 +54,25 @@ export const DocRow = union([
 /** A doc as listed (see `DocRow`). */
 export type DocRow = Static<typeof DocRow>;
 
-/** The docs: Pi Roam's own (`pi:<topic>`), in their reading order. */
-export const DocsList = obj({ base: arr(DocRow) });
+/**
+ * A plugin as the docs list it: its manifest's name, title and description, how it stands on the Plugins page (a
+ * chosen plugin: on, off or on its way, never refused or shadowed), its folder (only with Work on This device), and
+ * its docs: its README, then each `docs/<topic>.md` by name.
+ */
+export const PluginDocs = obj({
+	plugin: PluginName,
+	title: str(),
+	description: str(),
+	state: PluginEntryState,
+	folder: opt(str()),
+	docs: arr(DocRow),
+});
+
+/** A plugin as the docs list it (see `PluginDocs`). */
+export type PluginDocs = Static<typeof PluginDocs>;
+
+/** The docs: Pi Roam's own (`pi:<topic>`), in their reading order; then every chosen plugin's, by name. */
+export const DocsList = obj({ base: arr(DocRow), plugins: arr(PluginDocs) });
 
 /** The docs listing (see `DocsList`). */
 export type DocsList = Static<typeof DocsList>;
@@ -105,7 +124,7 @@ export const Docs = docsPlugin.remote("docs", {
 	admission: obj({ session: SessionId }),
 	state: {},
 	methods: {
-		list: method(obj({}), DocsList),
+		list: method(obj({ prefix: opt(str({ min: 1, max: DOC_ID_MAX })) }), DocsList),
 		read: method(
 			obj({
 				doc: str<DocId>({ min: 1, max: DOC_ID_MAX }),
