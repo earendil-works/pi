@@ -181,7 +181,8 @@ import Testing
 }
 
 /// The real p4 of this checkout, from source with `P4_NODE`, else the login shell's Node, on a temporary home: a Pi
-/// that started once and stopped, one running, and a folder of one never started (left out).
+/// that started once and stopped (its data folder holds `server/`, as p4 lists it), one running, and a folder of one
+/// never started (left out).
 @Suite(.timeLimit(.minutes(2))) @MainActor struct ThisMacSourceRealP4Tests {
 	/// The environment p4 runs in, with the folder of `P4_NODE` first on its `PATH` when that is set.
 	///
@@ -210,6 +211,8 @@ import Testing
 		try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
 		try Data(#"{"port":51234}"#.utf8).write(to: config.appending(path: "pi.json"))
 		let dev = try data("dev")
+		try FileManager.default.createDirectory(
+			at: dev.appending(path: "server", directoryHint: .isDirectory), withIntermediateDirectories: false)
 		_ = try data("never")
 		let held = try HeldSocket(
 			status: #"{"kind":"running","pid":4242,"workers":[],"port":51235,"version":"0.0.1","startedAt":1}"#,
