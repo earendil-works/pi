@@ -19,10 +19,9 @@
 	--rail-end: var(--semantic-dimension-space-padding-medium);
 	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
 	gap: 0;
-	/* Its first row (the search field, a medium control, in a row padded for its focus halo) on one line with a
-	 * session's band of tabs (layout's tab-bar.module.css: a large control's height less x-small): the row's own
-	 * padding puts the field within a pixel of the band's centre. */
-	padding-block: 0 var(--semantic-dimension-space-padding-x-large);
+	/* Its first row (the search field, in a row padded for its focus halo) as far below the sidebar's top as the rail's
+	 * gap (small) puts "+ New" below it: the field sits midway between the top and the first row. */
+	padding-block: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-padding-x-large);
 	padding-inline: 0;
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
