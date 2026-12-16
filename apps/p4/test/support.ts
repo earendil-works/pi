@@ -1,6 +1,6 @@
 // What the tests of the whole share besides `/v1/testing`'s `testServer`: the probe's directory (a plugin under test
 // that drives a session's worker), the agents probe's (the route's `SessionAccess` as a test sets it, in the sessions
-// plugin's place), which built-ins to leave out (`onlyBuiltIns`, `WITHOUT_APPS`), a test person and letting a
+// plugin's place), which built-ins to leave out (`onlyBuiltIns`, `harnessBuiltIns`, `WITHOUT_APPS`), a test person and letting a
 // principal in on a session (`letIn`), a single-file worker plugin serving one value (`constantPlugin`), a single-file
 // server plugin contributing a script of a page with no sign-in (`scriptPlugin`) and the page's HTML (`pageHtml`), a
 // server starting in the test's process with the server's own facets (`starting`) and a facet holding its start
@@ -152,6 +152,31 @@ export function onlyBuiltIns(...keep: string[]): string[] {
 	const names = globSync("*/plugin.json", { cwd: PLUGINS }).map(dirname);
 	for (const name of keep) assert.ok(names.includes(name), `onlyBuiltIns: no built-in plugin ${name}`);
 	return names.filter((name) => !keep.includes(name));
+}
+
+/**
+ * `testServer`'s `leaveOut` for `testHarness` with `TEST_MODEL_PROVIDER` and the built-ins under test.
+ * - sessions makes the harness's workspace; providers serves the faux provider's interface and `ModelDefinitions`.
+ * - providers needs auth (`CredentialFlows`), backup (`RestoreCarryOvers`), secrets (`Secrets`) and shell-env
+ *   (`ShellVariableFollowers`).
+ * - backup's targets read environments (`MachineConnections`) and radius (`RadiusAccess`).
+ * - radius contributes to ports (`ForwardCarriers`), mcp (`McpSignInSources`) and sign-in (`SignInProviders`).
+ */
+export function harnessBuiltIns(...tested: string[]): string[] {
+	return onlyBuiltIns(
+		"sessions",
+		"providers",
+		"auth",
+		"backup",
+		"secrets",
+		"shell-env",
+		"environments",
+		"radius",
+		"ports",
+		"mcp",
+		"sign-in",
+		...tested,
+	);
 }
 
 /** A person the tests sign in as. */
