@@ -17,7 +17,7 @@ import type {
 	ThingId,
 } from "@earendil-works/p4/v1";
 import type { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import type { ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
+import type { ModelId, ProviderId, ProviderTypeId, SignInMethod, TypedModelInfo } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 import type { CredentialChange } from "./stored-credential.ts";
 
@@ -25,7 +25,7 @@ export { AccountCatalog, usableModels } from "./catalog-models.ts";
 export { CheckSchedule } from "./check-schedule.ts";
 export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
-export { modelDefinition, modelInfo } from "./model-definitions.ts";
+export { modelDefinition, modelInfo, typedModelInfo } from "./model-definitions.ts";
 export { ModelRows, modelRows } from "./model-rows.ts";
 export { setPromptCache } from "./prompt-cache.ts";
 export { authorizeStored, CredentialChange, redactedAnswer, settleStored } from "./stored-credential.ts";
@@ -94,10 +94,16 @@ export const ModelProviderTypes = providersPlugin.registry<
 export type ModelDefinitionSource = {
 	readonly kind: KindName;
 	definition(provider: ProviderId, model: ModelId, ctx: Ctx<P4Principal>): Promise<JsonValue | undefined>;
+	/**
+	 * Thing `provider`'s image and classifier models now, each one `definition` answers (none: a kind without any). An id
+	 * a chat model of the thing has is never one of them: definitions are looked up by id.
+	 */
+	typed?(provider: ProviderId, ctx: Ctx<P4Principal>): Promise<readonly TypedModelInfo[]>;
 };
 
 /** The model definitions by kind name: one entry per kind; the first by plugin name wins, a duplicate is reported. */
+// 2: `typed`, a kind's image and classifier models.
 export const ModelDefinitions = providersPlugin.registry<
 	readonly ModelDefinitionSource[],
 	ReadonlyMap<KindName, TableItem<ModelDefinitionSource>>
->("model-definitions", { version: 1 });
+>("model-definitions", { version: 2 });

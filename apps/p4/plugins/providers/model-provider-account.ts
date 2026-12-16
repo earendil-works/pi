@@ -16,6 +16,10 @@
 // a request is authorized only for the definition it was built from and a worker fetches the models in use again
 // when they changed. A configuration that doesn't compose (a custom model without an API), or a stored one that no
 // longer fits pi's entry, fails the account's catalog with its reason: no models.
+//
+// Its image and classifier models (`typed`) are its catalog's, uncut and unconfigured but for the connection's
+// `baseUrl` (models.json describes chat models alone), and left out where a chat model has their id: a definition and
+// a request's revision are looked up by id.
 
 import {
 	type Api,
@@ -30,7 +34,7 @@ import {
 	uuidv7,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { isModelType } from "@earendil-works/p4/v1/server";
+import { type AnyModel, isModelType, type ModelTypeMap } from "@earendil-works/p4/v1/server";
 import {
 	catalogSourceOf,
 	OwnCatalog,
@@ -54,9 +58,10 @@ import {
 	NO_CONFIG,
 	type ProviderId,
 	type ProviderTypeId,
+	type TypedModelInfo,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { modelDefinition, modelInfo } from "./model-definitions.ts";
+import { modelDefinition, modelInfo, typedModelInfo } from "./model-definitions.ts";
 import { modelRows } from "./model-rows.ts";
 import {
 	type BoundDefinition,
@@ -83,6 +88,9 @@ import { needsSignIn } from "./stored-credential.ts";
 /** A provider's listed catalog: each model (pi-ai's `Model`) with its summary. */
 type Listed = readonly { readonly model: Model<Api>; readonly info: ModelInfo }[];
 
+/** An image or classifier model of pi-ai's. */
+type TypedModel = ModelTypeMap["image" | "classifier"];
+
 /** Serves `ModelProviderAccount` on `host`. */
 export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 	host.serve(ModelProviderAccount, ({ provider, providerType }, self) => {
@@ -105,10 +113,10 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 			return ids.has;
 		};
 		// The saved catalog's models listed, made again only when the saved catalog is another.
-		let savedListed: { readonly of: AccountCatalog; readonly listed: Listed } | undefined;
-		const listedOfSaved = (saved: AccountCatalog) => {
-			if (savedListed?.of !== saved) savedListed = { of: saved, listed: listedOf(saved) };
-			return savedListed.listed;
+		let savedListed: { readonly of: AccountCatalog; readonly cut: Cut } | undefined;
+		const cutOfSaved = (saved: AccountCatalog) => {
+			if (savedListed?.of !== saved) savedListed = { of: saved, cut: savedCut(saved) };
+			return savedListed.cut;
 		};
 		/**
 		 * The account's models, when its row is one of `providerType`: its own catalog (`saved`) when it has one, else its
@@ -117,12 +125,12 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 		const cutOf = (rows: readonly ModelProviderRow[], saved: AccountCatalog | null, now: ProviderCatalogModels) => {
 			const found = rows[0];
 			if (found === undefined || found.providerType !== providerType) return undefined;
-			if (saved !== null) return { listed: listedOfSaved(saved), has: null };
+			if (saved !== null) return cutOfSaved(saved);
 			// A compatible endpoint has no catalog: its models are its configuration's alone.
 			if (providerType === COMPATIBLE_TYPE) return NO_CATALOG_CUT;
 			if (now.kind !== "listed") return undefined;
-			// The catalog's models are pi-ai's `Model`s (`unknown` in its schema: `ProviderCatalog` puts them there).
-			return { listed: now.models as Listed, has: hasOf(found.models) };
+			// The catalog's models are pi-ai's (`unknown` in its schema: `ProviderCatalog` puts them there).
+			return { listed: now.models as Listed, has: hasOf(found.models), typed: now.typed as readonly TypedModel[] };
 		};
 		// Composed once per change of the cut or the setup, the same object for each member's derive of them (a composition
 		// is no JSON, so no member of its own).
@@ -144,7 +152,12 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 			}
 			// The same configuration is the same revision (`NO_CONFIG`: none), whichever read of it this is.
 			const revision = setupRevision(now);
-			if (composed?.listed === cut.listed && composed.has === cut.has && composed.revision === revision) {
+			if (
+				composed?.listed === cut.listed &&
+				composed.has === cut.has &&
+				composed.typed === cut.typed &&
+				composed.revision === revision
+			) {
 				return composed;
 			}
 			composed = compose(providerType, cut, provider, now);
@@ -153,10 +166,11 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 		/** The composition now, for a method (the values its derive reads, read now). */
 		const compositionNow = () =>
 			compositionOf(cutOf(row.value.rows, savedNow(), providerCatalog.models.value), setup.value);
-		/** Model `model` of the composition now (`undefined`: none such, or no models). */
+		/** Model `model` of the composition now, a chat or a typed one (`undefined`: none such, or no models). */
 		const modelNow = (model: ModelId) => {
 			const now = compositionNow();
-			return now.result.kind === "models" ? { now, found: now.result.byId.get(model) } : undefined;
+			if (now.result.kind !== "models") return undefined;
+			return { now, found: now.result.byId.get(model) ?? now.result.typedById.get(model) };
 		};
 		return {
 			// A row change that keeps the cut (a refresh's status) splices nothing: the summaries are the catalog's objects.
@@ -167,6 +181,10 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 					return result.kind === "models" ? result.infos : NO_MODELS;
 				}),
 			),
+			typed: self.derive([row, savedKey, providerCatalog.models, setup], ([{ rows }, _shown, now, current]) => {
+				const { result } = compositionOf(cutOf(rows, savedNow(), now), current);
+				return result.kind === "models" ? result.typedInfos : NO_TYPED;
+			}),
 			catalog: self.derive(
 				[row, savedKey, providerCatalog.models, setup],
 				([{ rows }, _shown, now, setupNow]): ModelCatalog => {
@@ -197,13 +215,15 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 				return { definition: definitionOf(at.found), revision: revisionOf(at.found), setup: at.now.revision };
 			},
 			model: async ({ model }): Promise<ModelView | null> => {
-				const at = modelNow(model);
-				if (at?.found === undefined || at.now.result.kind !== "models") return null;
-				const catalog = at.now.result.base.get(model);
+				const now = compositionNow();
+				// Settings' fields are a chat model's.
+				const found = now.result.kind === "models" ? now.result.byId.get(model) : undefined;
+				if (found === undefined || now.result.kind !== "models") return null;
+				const catalog = now.result.base.get(model);
 				return {
-					effective: fieldsOf(at.found),
+					effective: fieldsOf(found),
 					catalog: catalog === undefined ? null : fieldsOf(catalog),
-					custom: at.now.result.custom.has(model),
+					custom: now.result.custom.has(model),
 				};
 			},
 		};
@@ -361,31 +381,46 @@ function modelsOf(now: ProviderCatalogModels): readonly Model<Api>[] {
 	return now.kind === "listed" ? now.models.map(({ model }) => model as Model<Api>) : [];
 }
 
-/** A saved catalog's chat models, each with its summary, in the saved order. */
-function listedOf(saved: AccountCatalog): Listed {
+/** A saved catalog's cut: its chat models, each with its summary, and its typed models, in the saved order. */
+function savedCut(saved: AccountCatalog): Cut {
 	// pi-ai's models, checked with `usableModels` before they were saved; `unknown` in the stored schema.
-	const models = saved.models as readonly Model<Api>[];
-	return models.filter((model) => isModelType(model, "chat")).map((model) => ({ model, info: modelInfo(model) }));
+	const models = saved.models as readonly AnyModel[];
+	return {
+		listed: models
+			.filter((model): model is Model<Api> => isModelType(model, "chat"))
+			.map((model) => ({ model, info: modelInfo(model) })),
+		has: null,
+		typed: models.filter(
+			(model): model is TypedModel => isModelType(model, "image") || isModelType(model, "classifier"),
+		),
+	};
 }
 
 /** No account, or a provider not loaded: no models. Never changed. */
 const NO_MODELS: ModelInfo[] = [];
 
+/** No typed models. Never changed. */
+const NO_TYPED: TypedModelInfo[] = [];
+
 /** An account's models listed (its rows say which). */
 const LISTED: ModelCatalog = { kind: "listed" };
 
-/** An account's cut of its catalog: the models listed, and the ids its account has (`null`: every one). */
-type Cut = { readonly listed: Listed; readonly has: ReadonlySet<string> | null };
+/**
+ * An account's cut of its catalog: the chat models listed, the ids its account has of them (`null`: every one), and
+ * its typed models.
+ */
+type Cut = { readonly listed: Listed; readonly has: ReadonlySet<string> | null; readonly typed: readonly TypedModel[] };
 
 /**
  * An account's models composed (see the file's head): of its cut (`listed`, `has`) and the configuration revision they
  * were composed from (`revision`), and the result: the models (pi-ai's, by id), their
  * summaries, the cut's models by id (`base`: the catalog's values Settings shows as defaults), the custom models' ids,
- * and the list's revision (`defined`); or why they don't compose.
+ * the typed models (by id, and their summaries) and the list's revision (`defined`); or why they don't compose.
  */
 type Composition = {
 	readonly listed: Listed | undefined;
 	readonly has: ReadonlySet<string> | null;
+	readonly typed: readonly TypedModel[] | undefined;
 	readonly revision: ConfigRevision;
 	readonly result:
 		| {
@@ -394,32 +429,44 @@ type Composition = {
 				readonly infos: ModelInfo[];
 				readonly base: ReadonlyMap<string, Model<Api>>;
 				readonly custom: ReadonlySet<string>;
+				readonly typedById: ReadonlyMap<string, TypedModel>;
+				readonly typedInfos: TypedModelInfo[];
 				readonly defined: string;
 		  }
 		| { readonly kind: "failed"; readonly reason: MessageData };
 };
 
 /** A compatible endpoint's cut: no catalog models, every one of its configuration's. Never changed. */
-const NO_CATALOG_CUT: Cut = { listed: [], has: null };
+const NO_CATALOG_CUT: Cut = { listed: [], has: null, typed: [] };
 
 /** No account (no row of the provider, its catalog not listed): no models. Never changed. */
 const NO_COMPOSITION: Composition = {
 	listed: undefined,
 	has: null,
+	typed: undefined,
 	revision: NO_CONFIG,
-	result: { kind: "models", byId: new Map(), infos: [], base: new Map(), custom: new Set(), defined: "" },
+	result: {
+		kind: "models",
+		byId: new Map(),
+		infos: [],
+		base: new Map(),
+		custom: new Set(),
+		typedById: new Map(),
+		typedInfos: [],
+		defined: "",
+	},
 };
 
 /** Cut `cut` of pi-ai's provider `providerType` composed with model provider `provider`'s setup `setup` (see `Composition`). */
 function compose(
 	providerType: ProviderTypeId,
-	{ listed, has }: Cut,
+	{ listed, has, typed }: Cut,
 	provider: ProviderId,
 	setup: EffectiveSetup,
 ): Composition {
 	const revision = setupRevision(setup);
 	const stored = setupConfig(provider, setup);
-	const of = { listed, has, revision };
+	const of = { listed, has, typed, revision };
 	const infos = new Map<Model<Api>, ModelInfo>();
 	const base = new Map<string, Model<Api>>();
 	for (const { model, info } of listed) {
@@ -441,6 +488,12 @@ function compose(
 	if (composed.kind === "failed") return { ...of, result: composed };
 	const byId = new Map<string, Model<Api>>();
 	for (const model of composed.models) byId.set(model.id, model);
+	const typedById = new Map<string, TypedModel>();
+	for (const model of typed) {
+		if (byId.has(model.id) || typedById.has(model.id)) continue;
+		const baseUrl = config?.baseUrl ?? model.baseUrl;
+		typedById.set(model.id, baseUrl === model.baseUrl ? model : { ...model, baseUrl });
+	}
 	return {
 		...of,
 		result: {
@@ -450,16 +503,18 @@ function compose(
 			infos: composed.models.map((model) => infos.get(model) ?? modelInfo(model)),
 			base,
 			custom: new Set((config?.models ?? []).map(({ id }) => id)),
+			typedById,
+			typedInfos: Array.from(typedById.values(), typedModelInfo),
 			defined: uuidv7(),
 		},
 	};
 }
 
 /** Each composed model object's revision, made at its first use and kept while the model is. */
-const REVISIONS = new WeakMap<Model<Api>, string>();
+const REVISIONS = new WeakMap<AnyModel, string>();
 
 /** `model`'s revision (see `REVISIONS`). */
-function revisionOf(model: Model<Api>): string {
+function revisionOf(model: AnyModel): string {
 	let made = REVISIONS.get(model);
 	if (made === undefined) {
 		made = uuidv7();
@@ -488,10 +543,10 @@ function fieldsOf(model: Model<Api>): ModelFields {
 }
 
 /** Each catalog model's plain definition, made at its first use and kept while the model is. */
-const DEFINITIONS = new WeakMap<Model<Api>, JsonValue>();
+const DEFINITIONS = new WeakMap<AnyModel, JsonValue>();
 
 /** `model`'s plain definition (see `DEFINITIONS`). */
-function definitionOf(model: Model<Api>): JsonValue {
+function definitionOf(model: AnyModel): JsonValue {
 	let made = DEFINITIONS.get(model);
 	if (made === undefined) {
 		made = modelDefinition(model);
@@ -513,4 +568,16 @@ export async function accountDefinition(
 	const account = await ctx.get(ModelProviderAccount, { provider, providerType });
 	// The account's definitions are plain JSON (`modelDefinition` made them so; `unknown` in the schema).
 	return ((await account.definition({ model }, ctx)) ?? undefined) as JsonValue | undefined;
+}
+
+/**
+ * The built-in kinds' image and classifier models (`ModelDefinitions`' `typed`): model provider `provider`'s (of
+ * pi-ai's `providerType`) as its account has them now.
+ */
+export async function accountTyped(
+	providerType: ProviderTypeId,
+	provider: ProviderId,
+	ctx: Ctx<P4Principal>,
+): Promise<readonly TypedModelInfo[]> {
+	return (await ctx.get(ModelProviderAccount, { provider, providerType })).typed.value;
 }

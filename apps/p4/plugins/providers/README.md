@@ -37,3 +37,11 @@ Pi's of the same name. The file is read live, with comments.
 - **In the app** an owner may give a provider's key or a header the same `"$NAME"` / `"!command"` forms ("Key" in its
   Settings); a provider whose key or a header is one takes configuration changes from owners only.
 - `p4 config check` reports each entry: kept, refused with why, or held while a layer can't be read.
+
+## Image and classifier models
+
+A provider's image and classifier models (pi-ai's model types beside chat: OpenRouter's, Radius's, OpenAI's
+classifiers) are listed apart from its chat models: never in a picker or the agents' `models` list. Its catalog's are
+its account's, uncut, with its connection's `baseUrl`; models.json shapes chat models only. A typed model whose id a chat
+model of the provider has is left out. Other plugins' tools reach them through `TypedModels` on a session's worker (the
+model tools plugin's `classify` and `generate_images`), with the provider's credential, as a chat request.

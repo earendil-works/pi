@@ -50,6 +50,7 @@ const SESSION_MODELS: StandIn = {
 				definition: (args, ctx) =>
 					calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
 				list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
+				typed: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "typed", args }, ctx),
 			}),
 			{ admit: () => constant(allow({})) },
 		);

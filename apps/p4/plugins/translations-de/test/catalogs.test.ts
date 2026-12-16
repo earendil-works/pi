@@ -34,6 +34,7 @@ import { messages as htmlWidgets } from "@earendil-works/p4/v1/html-widgets";
 import { messages as documents } from "@earendil-works/p4/v1/markdown-documents";
 import { messages as mcp } from "@earendil-works/p4/v1/mcp";
 import { messages as mentions } from "@earendil-works/p4/v1/mentions";
+import { messages as modelTools } from "@earendil-works/p4/v1/model-tools";
 import { messages as ports } from "@earendil-works/p4/v1/ports";
 import { messages as preferences } from "@earendil-works/p4/v1/preferences";
 import { messages as prompt } from "@earendil-works/p4/v1/prompt";
@@ -73,6 +74,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"layout/messages.ts": layout,
 	"mcp/messages.ts": mcp,
 	"mentions/messages.ts": mentions,
+	"model-tools/messages.ts": modelTools,
 	"html-widgets/messages.ts": htmlWidgets,
 	"ports/messages.ts": ports,
 	"preferences/messages.ts": preferences,

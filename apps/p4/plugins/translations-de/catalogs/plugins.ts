@@ -92,6 +92,10 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"Erwähnungen im Eingabefeld: @ Personen, Agenten und andere Erwähnungsarten, für den Agenten beim Senden aufgelöst.",
 		},
+		"pi.model-tools": {
+			title: "Modellwerkzeuge",
+			description: "Die Bild- und Klassifikationswerkzeuge der Agenten, über die Modelle ihrer Modellanbieter.",
+		},
 		"pi.ports": {
 			title: "Portweiterleitungen",
 			description:

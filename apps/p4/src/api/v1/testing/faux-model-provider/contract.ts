@@ -1,5 +1,6 @@
 // A test model provider kind (`/v1/testing`'s `testModelProvider`): two faux models answering what the test scripted,
-// so other plugins' tests get a session with models without a sign-in.
+// so other plugins' tests get a session with models without a sign-in; and one image and one classifier model
+// (`FAUX_TYPED_MODELS`) answering fixed results, for tests of tools that call them.
 
 import { arr, editor, type JsonObject, obj, opt, plugin, str } from "@earendil-works/p4/v1";
 import {
@@ -48,6 +49,48 @@ export const FAUX_MODELS = ["faux-1", "faux-thinking"].map((id) => ({
 	contextWindow: 128_000,
 	maxTokens: 16_384,
 }));
+
+/**
+ * Its image and classifier models' definitions (pi-ai's `ImageModel` and `ClassifierModel`, plain JSON): `faux-image`
+ * answers one 1x1 PNG per call (`FAUX_IMAGE`), `faux-classifier` each question's first choice, its lowest level, or
+ * `true`, each with certainty.
+ */
+export const FAUX_TYPED_MODELS = [fauxImageModel(), fauxClassifierModel()] as const;
+
+/** `faux-image`'s definition. */
+function fauxImageModel() {
+	return {
+		type: "image" as const,
+		// Its models' ids, made here.
+		id: "faux-image" as ModelId,
+		name: "Faux Image",
+		api: "faux-images",
+		provider: FAUX_PROVIDER,
+		baseUrl: "http://localhost:0",
+		input: ["text", "image"],
+		output: ["image"],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	};
+}
+
+/** `faux-classifier`'s definition. */
+function fauxClassifierModel() {
+	return {
+		type: "classifier" as const,
+		id: "faux-classifier" as ModelId,
+		name: "Faux Classifier",
+		api: "faux-classify",
+		provider: FAUX_PROVIDER,
+		baseUrl: "http://localhost:0",
+		input: ["text"],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		contextWindow: 8_192,
+	};
+}
+
+/** The image `faux-image` answers: a 1x1 transparent PNG, base64. */
+export const FAUX_IMAGE =
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 /** The environment value a request's auth carries the script in (JSON: the answers, in turn). */
 export const SCRIPT_ENV = "FAUX_SCRIPT";

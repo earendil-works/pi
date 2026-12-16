@@ -602,6 +602,41 @@ export const ProviderRows = obj({ provider: ProviderId, name: str(), providerNam
 /** One model provider's models as a picker lists them (see `ProviderRows`). */
 export type ProviderRows = Static<typeof ProviderRows>;
 
+/** The types of models beside chat models a provider may offer: image generation and structured classifiers. */
+export const TypedModelType = oneOf("image", "classifier");
+
+/** A type of models beside chat models (see `TypedModelType`). */
+export type TypedModelType = Static<typeof TypedModelType>;
+
+/**
+ * One image or classifier model as a model provider offers it: its type, id and name, and what it takes and gives
+ * (`input`: pi-ai's input modalities, `text` and `image`; `output`, an image model's: `image`, perhaps `text`).
+ */
+export const TypedModelInfo = obj({
+	type: TypedModelType,
+	model: ModelId,
+	name: str(),
+	input: arr(str()),
+	output: opt(arr(str())),
+});
+
+/** One image or classifier model as a model provider offers it (see `TypedModelInfo`). */
+export type TypedModelInfo = Static<typeof TypedModelInfo>;
+
+/**
+ * One model provider's image or classifier models, as `SessionModels.typed` answers them: the model provider, its
+ * names (as `ProviderRows` has them) and the models.
+ */
+export const TypedProviderRows = obj({
+	provider: ProviderId,
+	name: str(),
+	providerName: str(),
+	models: arr(TypedModelInfo),
+});
+
+/** One model provider's image or classifier models (see `TypedProviderRows`). */
+export type TypedProviderRows = Static<typeof TypedProviderRows>;
+
 /**
  * A listed model provider as `SessionModels` lists it: the provider (its thing's id), its name as its row has it
  * (`ProviderRows`' `name`), and its place in the list (`at`, nearest last).
@@ -619,12 +654,13 @@ export type ListedProvider = Static<typeof ListedProvider>;
  * none (no such agents). `complete` once the agents' answers are in and every listed provider has its rows; while not,
  * only providers listed before stay listed (a provider is never listed before its models; what takes away applies at
  * once). The server and a session's own worker of its `own` list (`worker`) also get one model's definition (pi-ai's
- * `Model`) as its provider's account has it now, and the merged rows filtered by a search.
+ * `Model`) as its provider's account has it now, the merged rows filtered by a search, and the listed providers' image
+ * and classifier models (`typed`, never in the rows: pickers and the chat list show chat models only).
  */
 export const SessionModels = providersPlugin.remote("session-models", {
 	// Keyed by a workspace and which agents there, `NewSessionModels` merged in; the providers with their names one
-	// list (`listed`).
-	version: 4,
+	// list (`listed`). 5: `typed`.
+	version: 5,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -635,13 +671,19 @@ export const SessionModels = providersPlugin.remote("session-models", {
 	state: { complete: bool(), providers: arr(ProviderId), listed: listOf(ListedProvider) },
 	methods: {
 		/**
-		 * Model `model` of model provider `provider` as pi-ai's definition; refused for one not listed or not offered.
+		 * Model `model` of model provider `provider` as pi-ai's definition (a chat model its rows offer, or an image or
+		 * classifier model its kind's `typed` offers); refused for one not listed or not offered.
 		 */
 		definition: method(obj({ provider: ProviderId, model: ModelId }), unknown()),
 		/**
 		 * The listed providers' rows, merged in their order, filtered by provider and model name (each word a prefix).
 		 */
 		list: method(obj({ query: opt(str({ max: 200 })) }), arr(ProviderRows)),
+		/**
+		 * The listed providers' models of type `type`, in their order, filtered as `list` filters (a provider with none left
+		 * out). Read from each provider's kind (`ModelDefinitions`' `typed`) at the call.
+		 */
+		typed: method(obj({ type: TypedModelType, query: opt(str({ max: 200 })) }), arr(TypedProviderRows)),
 	},
-	ticks: { worker: { gives: ["definition", "list"] } },
+	ticks: { worker: { gives: ["definition", "list", "typed"] } },
 });

@@ -6,7 +6,9 @@
 // and the revision it holds, sent with that definition (no headers on the transport's model), the auth's address over
 // the definition's, and the headers merged once, names in any case (the definition's catalog headers, the auth's, the
 // request's own: NVIDIA's `NVCF-POLL-SECONDS`); refused `stale`, it takes the newer definition (waited for when the
-// one held is still the old) and asks once more; its availability is the plain status.
+// one held is still the old) and asks once more; its availability is the plain status. An image or classifier call
+// goes the same way for a model fetched for it (listed beside the chat models, never among them), refused for one not
+// fetched or of another type, bound for the providers plugin's kinds, its key kept out of its error.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -182,9 +184,12 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 		return { seen, code };
 	};
 	const base = { ...faux.provider.getModels()[0]!, provider: "P", baseUrl: "https://catalog.example.invalid" };
+	/** A chat model's definition. */
+	type ChatDefined = Defined & { readonly model: Model<Api> };
 	/** A source holding `definitions()` for model `m`, each changed one waking `redefined`. */
-	const source = (definitions: () => Defined) => ({
+	const source = (definitions: () => ChatDefined) => ({
 		models: () => [definitions().model],
+		allModels: () => [definitions().model],
 		definition: () => definitions(),
 		redefined: async () => {},
 		streams: () => {
@@ -199,7 +204,12 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 			auth: { apiKey: "k", headers: { "nvcf-poll-seconds": "30" }, baseUrl: "https://proxy.example.invalid" },
 		}));
 		const { seen, code } = recording();
-		const defined: Defined = { kind: "bound", model: base, revision: "r1", headers: { "NVCF-POLL-SECONDS": "3600" } };
+		const defined: ChatDefined = {
+			kind: "bound",
+			model: base,
+			revision: "r1",
+			headers: { "NVCF-POLL-SECONDS": "3600" },
+		};
 		const provider = heldProvider(held, { ...source(() => defined), code: async () => code });
 		const models = createModels();
 		models.setProvider(provider);
@@ -221,7 +231,7 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 	});
 
 	it("takes the newer definition once refused stale, and asks once more with its revision", async () => {
-		let now: Defined = { kind: "bound", model: base, revision: "r1", headers: undefined };
+		let now: ChatDefined = { kind: "bound", model: base, revision: "r1", headers: undefined };
 		const { held, asked } = bound(async ({ revision }) => {
 			if (revision === "r1") {
 				now = { kind: "bound", model: { ...base, name: "newer" }, revision: "r2", headers: { "X-Catalog": "c" } };
@@ -300,4 +310,149 @@ describe("a bound request's errors", () => {
 			});
 		}
 	}
+});
+
+describe("an image or classifier call", () => {
+	/** An image model `draw` and a classifier model `judge` of the held provider `P`. */
+	const typed = {
+		draw: {
+			type: "image" as const,
+			id: "draw",
+			name: "Draw",
+			api: "test-images",
+			provider: "P",
+			baseUrl: "https://catalog.example.invalid",
+			input: ["text" as const],
+			output: ["image" as const],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		},
+		judge: {
+			type: "classifier" as const,
+			id: "judge",
+			name: "Judge",
+			api: "test-classify",
+			provider: "P",
+			baseUrl: "https://catalog.example.invalid",
+			input: ["text" as const],
+			contextWindow: 1000,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		},
+	};
+	/** Request code recording each image and classifier call's model and options, answering `error` when given. */
+	const recording = (error?: string) => {
+		const seen: { model: { provider: string; baseUrl: string }; apiKey: string | undefined }[] = [];
+		const code = {
+			...faux.provider,
+			generateImages: async (model: typeof typed.draw, _context: never, options?: { apiKey?: string }) => {
+				seen.push({ model, apiKey: options?.apiKey });
+				return {
+					api: model.api,
+					provider: model.provider,
+					model: model.id,
+					output: [{ type: "image" as const, data: "AA==", mimeType: "image/png" }],
+					stopReason: error === undefined ? ("stop" as const) : ("error" as const),
+					...(error === undefined ? {} : { errorMessage: error }),
+					timestamp: 0,
+				};
+			},
+			classify: async (model: typeof typed.judge, _context: never, options?: { apiKey?: string }) => {
+				seen.push({ model, apiKey: options?.apiKey });
+				return {
+					api: model.api,
+					provider: model.provider,
+					model: model.id,
+					answers: { ok: { type: "bool" as const, probability: 1 } },
+					stopReason: "stop" as const,
+					timestamp: 0,
+				};
+			},
+		};
+		return { seen, code };
+	};
+	/** A source holding the typed models (`fetched`: which of them were fetched for a call), bound at `revision`. */
+	const source = (fetched: readonly (keyof typeof typed)[], revision: string | undefined) => ({
+		...modelsSource(() => []),
+		allModels: () => fetched.map((id) => typed[id]),
+		definition: (_provider: string, model: string): Defined | undefined => {
+			if (!fetched.includes(model as keyof typeof typed)) return undefined;
+			const found = typed[model as keyof typeof typed];
+			return revision === undefined
+				? { kind: "plain", model: found }
+				: { kind: "bound", model: found, revision, headers: undefined };
+		},
+		sent: unheard,
+		dispatchable: () => true,
+	});
+	const IMAGES = { input: [{ type: "text" as const, text: "a dot" }] };
+	const QUESTIONS = {
+		state: {},
+		questions: { ok: { type: "bool" as const, instructions: "Fine?", criteria: { true: "yes", false: "no" } } },
+	};
+
+	it("goes through another plugin's kind's request code under pi-ai's provider id, with its auth", async () => {
+		const { seen, code } = recording();
+		const provider = heldProvider(held({ apiKey: "k" }), {
+			...source(["draw", "judge"], undefined),
+			code: async () => code,
+		});
+		const models = createModels();
+		models.setProvider(provider);
+		assert.deepEqual(
+			models.getAllModels("P").map(({ id }) => id),
+			["draw", "judge"],
+			"listed beside the chat models",
+		);
+		assert.deepEqual(models.getModels("P"), [], "never among the chat models");
+		const images = await models.generateImages(typed.draw, IMAGES);
+		const classified = await models.classify(typed.judge, QUESTIONS);
+		assert.deepEqual([images.stopReason, classified.stopReason], ["stop", "stop"]);
+		assert.deepEqual(
+			seen.map(({ model, apiKey }) => [model.provider, apiKey]),
+			[
+				["recording", "k"],
+				["recording", "k"],
+			],
+		);
+	});
+
+	it("refuses a model not fetched for a call, and one of another type, never calling it", async () => {
+		const { seen, code } = recording();
+		const provider = heldProvider(held({ apiKey: "k" }), { ...source(["judge"], undefined), code: async () => code });
+		const models = createModels();
+		models.setProvider(provider);
+		const unfetched = await models.generateImages(typed.draw, IMAGES);
+		assert.equal(unfetched.stopReason, "error");
+		assert.match(unfetched.errorMessage ?? "", /offers no model draw/);
+		const otherType = await models.generateImages({ ...typed.judge, type: "image", output: ["image"] }, IMAGES);
+		assert.match(otherType.errorMessage ?? "", /no image model/);
+		assert.deepEqual(seen, []);
+	});
+
+	it("binds a call of the providers plugin's own kinds to its definition, its key kept out of an error", async () => {
+		const asked: unknown[] = [];
+		const ref = {
+			info: { value: { providerName: "OpenRouter", status: "signedIn" } },
+			promptCache: { value: { retention: "short", warm: true } },
+			authorize: async (args: object) => {
+				asked.push(args);
+				return { auth: { apiKey: "secret-key", baseUrl: "https://account.example.invalid" } };
+			},
+		};
+		const h = { thing: "P", kind: "pi.providers.openrouter", ref } as unknown as InterfaceHeld<
+			typeof ModelProviderV5
+		>;
+		const { seen, code } = recording("denied for secret-key");
+		const provider = heldProvider(h, { ...source(["draw"], "r1"), code: async () => code });
+		const models = createModels();
+		models.setProvider(provider);
+		const images = await models.generateImages(typed.draw, IMAGES);
+		assert.deepEqual(asked, [{ model: "draw", revision: "r1" }]);
+		assert.deepEqual(seen, [
+			{
+				model: { ...typed.draw, provider: "recording", baseUrl: "https://account.example.invalid" },
+				apiKey: "secret-key",
+			},
+		]);
+		assert.equal(images.errorMessage, "denied for [redacted]");
+	});
 });

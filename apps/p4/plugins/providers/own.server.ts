@@ -48,6 +48,7 @@ import {
 	ProviderTypeId,
 	RequestAuth,
 	SignInMethod,
+	TypedModelInfo,
 } from "./contract.ts";
 import { ModelRows } from "./model-rows.ts";
 import { providersPlugin } from "./plugin.ts";
@@ -369,12 +370,13 @@ export const ProviderVariables = providersPlugin.local("provider-variables", {
 });
 
 /**
- * A provider's catalog's models: none (no plugin contributes the provider), listed (each model, pi-ai's `Model`, with
- * its summary), or failed (`ModelCatalog`'s failed: its provider's module won't load).
+ * A provider's catalog's models: none (no plugin contributes the provider), listed (each chat model, pi-ai's `Model`,
+ * with its summary; its image and classifier models apart, `typed`, pi-ai's definitions), or failed (`ModelCatalog`'s
+ * failed: its provider's module won't load).
  */
 export const ProviderCatalogModels = union([
 	obj({ kind: lit("none") }),
-	obj({ kind: lit("listed"), models: arr(obj({ model: unknown(), info: ModelInfo })) }),
+	obj({ kind: lit("listed"), models: arr(obj({ model: unknown(), info: ModelInfo })), typed: arr(unknown()) }),
 	obj({ kind: lit("failed"), message: MessageSchema, details: str() }),
 ]);
 
@@ -382,8 +384,8 @@ export const ProviderCatalogModels = union([
 export type ProviderCatalogModels = Static<typeof ProviderCatalogModels>;
 
 /**
- * The chat models of pi-ai's provider `providerType`, the same for every account of it (`models`): none while no
- * plugin contributes the provider; listed: its models (pi-ai's shipped ones with pi.dev's newer catalog of it over
+ * The models of pi-ai's provider `providerType`, the same for every account of it (`models`): none while no
+ * plugin contributes the provider; listed: its chat models and apart its image and classifier models (pi-ai's shipped ones with pi.dev's newer catalog of it over
  * them, as given: read only), each with its summary; or failed while its provider's module won't load (told as data,
  * `ModelCatalog`'s failed: `message` in the reader's words, `details` the error's own text). Live once its provider's
  * load settled and its saved catalog was read; changes when a refresh brings another catalog. When pi.dev's catalog
@@ -395,8 +397,8 @@ export type ProviderCatalogModels = Static<typeof ProviderCatalogModels>;
  * only (`provider-catalog.ts`).
  */
 export const ProviderCatalog = providersPlugin.local("provider-catalog", {
-	// `catalogAt`: which pi.dev catalog the models are, for an account's own catalog built from it.
-	version: 2,
+	// `catalogAt`: which pi.dev catalog the models are, for an account's own catalog built from it. 3: `typed`.
+	version: 3,
 	params: { providerType: ProviderTypeId },
 	members: {
 		models: ProviderCatalogModels,
@@ -410,21 +412,23 @@ export const ProviderCatalog = providersPlugin.local("provider-catalog", {
  * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its
  * account's models as summaries (`rows`, the rows its `models` list reads: its provider's catalog cut to its account,
  * `ProviderCatalog`, composed with its configuration in pi's order, `compose.ts`; none while it has no row of that
- * provider, its provider is gone or can't be loaded), whether they can be listed (`catalog`: failed while its
+ * provider, its provider is gone or can't be loaded), its image and classifier models (`typed`: its catalog's, never in
+ * `rows`), whether they can be listed (`catalog`: failed while its
  * provider's module won't load or its configuration doesn't compose), when they were last refreshed (`refreshedAt`)
  * and a Refresh now (`refresh`; an OpenRouter or Radius login's own catalog once it has one, `account-catalog.ts`, else
  * its provider's), one of them as pi-ai's definition (plain JSON; `null`: it has no such model), the same with its
  * revision and the configuration revision it was composed from (`bound`: a uuidv7 per composed model, what a request
- * is authorized for), one model's fields with its catalog's (`model`, for Settings), and which composition the
+ * is authorized for; both of a chat or a typed model), one chat model's fields with its catalog's (`model`, for Settings), and which composition the
  * definitions are (`defined`: a uuidv7 per composed list, so a worker fetches the models in use again). Live once its
  * provider's catalog is.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
-	// Its models composed with its configuration: `bound`, `model` and `defined`.
-	version: 4,
+	// Its models composed with its configuration: `bound`, `model` and `defined`. 5: `typed`.
+	version: 5,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
 		rows: ModelRows,
+		typed: arr(TypedModelInfo),
 		catalog: ModelCatalog,
 		refreshedAt: ModelsRefreshedAt,
 		defined: str(),

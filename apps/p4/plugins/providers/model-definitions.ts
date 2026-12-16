@@ -1,7 +1,9 @@
-// pi-ai's model definitions as a model provider kind gives them, a summary and plain JSON, for any kind using pi-ai's.
+// pi-ai's model definitions as a model provider kind gives them, a summary (a chat model's, or an image or classifier
+// model's) and plain JSON, for any kind using pi-ai's.
 
 import type { Api, JsonValue, Model } from "@earendil-works/p4/v1";
-import type { ModelId, ModelInfo } from "./contract.ts";
+import type { AnyModel, ModelTypeMap } from "@earendil-works/p4/v1/server";
+import type { ModelId, ModelInfo, TypedModelInfo } from "./contract.ts";
 
 /** `model` (pi-ai's definition) as pickers and the Settings part show it. */
 export function modelInfo({ id, name, reasoning, contextWindow, cost }: Model<Api>): ModelInfo {
@@ -15,12 +17,24 @@ export function modelInfo({ id, name, reasoning, contextWindow, cost }: Model<Ap
 	};
 }
 
+/** `model`, an image or classifier model, as `TypedModelInfo` says it. */
+export function typedModelInfo(model: ModelTypeMap["image" | "classifier"]): TypedModelInfo {
+	return {
+		type: model.type,
+		// pi-ai's model id, a model of its provider's: the id is made here.
+		model: model.id as ModelId,
+		name: model.name,
+		input: [...model.input],
+		...(model.type === "image" ? { output: [...model.output] } : {}),
+	};
+}
+
 /**
- * `model`, pi-ai's definition, as JSON: an own property that is `undefined` left out, at every depth. A provider may
+ * `model`, pi-ai's definition (of any type), as JSON: an own property that is `undefined` left out, at every depth. A provider may
  * give one (pi-ai's faux provider: `inputLimits: undefined`), and a member's value that is not JSON fails its delivery
  * over a link.
  */
-export function modelDefinition(model: Model<Api>): JsonValue {
+export function modelDefinition(model: AnyModel): JsonValue {
 	return plain(model);
 }
 

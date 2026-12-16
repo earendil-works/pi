@@ -7,9 +7,10 @@ import type { ProviderSource } from "../held-provider.ts";
 /** The definitions a held provider reads, `models` now. */
 export function modelsSource(
 	models: () => readonly Model<Api>[],
-): Pick<ProviderSource, "models" | "definition" | "redefined" | "streams"> {
+): Pick<ProviderSource, "models" | "allModels" | "definition" | "redefined" | "streams"> {
 	return {
 		models,
+		allModels: models,
 		definition: (_provider, id) => {
 			const model = models().find((one) => one.id === id);
 			return model === undefined ? undefined : { kind: "plain" as const, model };

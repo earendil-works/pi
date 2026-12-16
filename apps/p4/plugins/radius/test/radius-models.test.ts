@@ -1,7 +1,7 @@
 // Radius's models in Pi (`radius-models.ts`) as the gateway lists them, on the real server against the stand-in
 // Radius (a gateway other than Radius's own, where pi-ai ships no Radius models): the list `/v1/config` answers for
 // the sign-in is offered after sign-in, its summaries and definitions with the gateway's base URL, and when it was
-// fetched; a Refresh shows a model the organization turned on and drops one it turned off; a failed Refresh answers
+// fetched, its image and classifier models apart from the rows (`ModelDefinitions`' `typed`), each defined; a Refresh shows a model the organization turned on and drops one it turned off; a failed Refresh answers
 // its error and keeps the list; a model p4 can't use or an id listed again is left out of the list saved and shown, the
 // rest kept; a list none of whose models is usable is a failed check, as is a gateway that doesn't answer within its
 // deadline (a Refresh answers it, a background check reports it); the object's end
@@ -118,6 +118,29 @@ describe("the gateway's list", () => {
 				{ id: definition.id, baseUrl: definition.baseUrl, provider: definition.provider },
 				{ id: "org-alpha", baseUrl: w.radius.baseUrl, provider: "radius" },
 			);
+		});
+	});
+
+	it("offers its image and classifier models apart from the rows, each with its definition", async () => {
+		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+		w.radius.models = [gatewayModel("org-alpha")];
+		w.radius.typed = {
+			images: [{ id: "org-draw", name: "Draw", input: ["text"], output: ["image"], cost }],
+			decision: [{ id: "org-judge", name: "Judge", input: ["text"], cost, contextWindow: 1000 }],
+		};
+		await w.signIn();
+		await w.holdingModels(async (ref, ctx) => {
+			await lists(ref, ["org-alpha"], ctx);
+			const definitions = (await w.t.host.registry(ModelDefinitions, ctx)).value.get(RadiusModels.name)!.value;
+			assert.deepEqual(
+				(await definitions.typed!(provider(), ctx)).map(({ type, model }) => ({ type, model })),
+				[
+					{ type: "classifier", model: "org-judge" },
+					{ type: "image", model: "org-draw" },
+				],
+			);
+			const draw = (await definitions.definition(provider(), ids.model("org-draw"), ctx)) as { type: string };
+			assert.equal(draw.type, "image");
 		});
 	});
 

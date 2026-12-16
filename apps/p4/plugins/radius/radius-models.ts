@@ -5,6 +5,7 @@
 // when `modelsRefreshedAt` is `none` and `refreshModels` refused: a gateway this Pi can't use loads nothing.
 
 import {
+	arr,
 	BACKGROUND_CONTEXT,
 	type FacetHost,
 	invalid,
@@ -23,6 +24,7 @@ import {
 	ModelsRefreshedAt,
 	PromptCache,
 	messages as providersMessages,
+	TypedModelInfo,
 } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import {
@@ -45,17 +47,18 @@ import { ProviderSync } from "./provider-sync.ts";
  * The models Radius's models in Pi offer now, while the Pi is signed in to Radius (none otherwise), as the gateway
  * lists them for the sign-in (pi-ai's shipped Radius list until it has a list): their summaries (`rows`, the rows the
  * kind's `models` list reads), whether they can be listed (`catalog`: failed while pi-ai's Radius provider can't be
- * read), when the gateway's list was last fetched (`refreshedAt`: `never` while there is none yet, `none` without a
+ * read), its image and classifier models apart (`typed`), when the gateway's list was last fetched (`refreshedAt`: `never` while there is none yet, `none` without a
  * usable sign-in), one of them as its definition (plain JSON; `null`: not offered), and a fetch now (`refresh`, refused
  * without a usable sign-in, and with its words when it fails). Server code of this plugin only.
  */
 export const RadiusModelsOffered = radiusPlugin.local("models-offered", {
 	// The models an ordered member and a definition by id, a read that failed told as data (`catalog`), and the
-	// gateway's list with `refreshedAt` and `refresh`.
-	version: 3,
+	// gateway's list with `refreshedAt` and `refresh`. 4: `typed`.
+	version: 4,
 	params: {},
 	members: {
 		rows: ModelRows,
+		typed: arr(TypedModelInfo),
 		catalog: ModelCatalog,
 		refreshedAt: ModelsRefreshedAt,
 		definition: method(obj({ model: ModelId }), unknown()),
@@ -65,6 +68,9 @@ export const RadiusModelsOffered = radiusPlugin.local("models-offered", {
 
 /** No models offered (signed out, or not restored yet). Never changed. */
 const NO_MODELS: ModelInfo[] = [];
+
+/** No image or classifier models offered. Never changed. */
+const NO_TYPED: TypedModelInfo[] = [];
 
 /** The models listed (the rows say which). */
 const LISTED: ModelCatalog = { kind: "listed" };
@@ -82,7 +88,10 @@ const PromptCacheValue = radiusPlugin.thingValue(RadiusModels, "prompt-cache", {
 /** The provider's name as people know it. */
 const PROVIDER_NAME = "Radius";
 
-/** The kind's model definitions (`ModelDefinitions`): model `model` as offered now (`undefined`: not offered). */
+/**
+ * The kind's model definitions (`ModelDefinitions`): model `model` as offered now (`undefined`: not offered), and the
+ * image and classifier models offered now.
+ */
 export const RADIUS_MODEL_DEFINITIONS: ModelDefinitionSource = {
 	kind: RadiusModels.name,
 	definition: async (_thing, model, ctx) => {
@@ -90,6 +99,7 @@ export const RADIUS_MODEL_DEFINITIONS: ModelDefinitionSource = {
 		// The definitions are plain JSON (`modelDefinition` made them so; `unknown` in the schema).
 		return ((await offered.definition({ model }, ctx)) ?? undefined) as JsonValue | undefined;
 	},
+	typed: async (_thing, ctx) => (await ctx.get(RadiusModelsOffered, {})).typed.value,
 };
 
 /** Serves `RadiusModelsOffered` and the kind's object on `host`. */
@@ -120,6 +130,10 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 					return now?.kind === "listed" ? now.infos : NO_MODELS;
 				}),
 			),
+			typed: self.derive(sources, ([account, access, all]) => {
+				const now = shown(account, access, all);
+				return now?.kind === "listed" ? now.typed : NO_TYPED;
+			}),
 			catalog: self.derive(sources, ([account, access, all]) => {
 				const now = shown(account, access, all);
 				return now?.kind === "failed" ? now.catalog : LISTED;

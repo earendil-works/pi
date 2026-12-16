@@ -39,6 +39,7 @@ const MODELS: StandIn = (() => {
 					listed: listed.list(self, "listed").value,
 					definition: async () => null,
 					list: async () => [],
+					typed: async () => [],
 				}),
 				{ admit: () => constant(allow({})) },
 			);

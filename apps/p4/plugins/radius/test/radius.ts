@@ -79,6 +79,24 @@ export function gatewayModel(id: string): GatewayModel {
 	};
 }
 
+/** An image model of the organization, as `/v1/config` lists it (pi-ai's `RadiusGatewayImageModel`). */
+export type GatewayImageModel = {
+	id: string;
+	name: string;
+	input: ("text" | "image")[];
+	output: ("text" | "image")[];
+	cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+};
+
+/** A classifier model of the organization, as `/v1/config` lists it (pi-ai's `RadiusGatewayClassifierModel`). */
+export type GatewayClassifierModel = {
+	id: string;
+	name: string;
+	input: ("text" | "image")[];
+	cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+	contextWindow: number;
+};
+
 /** The stand-in: its gateway, its machines (change them freely), what it saw, and its end. */
 export type StandInRadius = {
 	readonly gateway: string;
@@ -93,6 +111,8 @@ export type StandInRadius = {
 	readonly opens: { organization: string; server: string; path: string | null }[];
 	/** The models `/v1/config` lists now (change them freely). */
 	models: GatewayModel[];
+	/** The image models (`images`) and classifier models (`decision`) `/v1/config` lists now: none at first. */
+	typed: { images: GatewayImageModel[]; decision: GatewayClassifierModel[] };
 	/** The base URL `/v1/config` gives the models. */
 	readonly baseUrl: string;
 	/** Whether `/v1/config` fails (500, its body echoing the request's Authorization, as a careless gateway might). */
@@ -162,7 +182,7 @@ export async function startRadius(): Promise<StandInRadius> {
 		if (request.method === "GET" && url.pathname === "/v1/config") {
 			configs++;
 			if (stand.configDown) return answer(response, 500, { error: echo });
-			const config = { baseUrl: stand.baseUrl, models: stand.models };
+			const config = { baseUrl: stand.baseUrl, models: stand.models, ...stand.typed };
 			const hold = heldConfig;
 			heldConfig = undefined;
 			if (hold === undefined) return answer(response, 200, config);
@@ -310,6 +330,7 @@ export async function startRadius(): Promise<StandInRadius> {
 		piShell: true,
 		opens,
 		models: [gatewayModel("radius-chat")],
+		typed: { images: [], decision: [] },
 		baseUrl: `${gateway}/v1`,
 		configDown: false,
 		configs: () => configs,

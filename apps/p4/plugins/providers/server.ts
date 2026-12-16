@@ -26,7 +26,7 @@ import { labelsOf, piAiFlow } from "./credential-flows.ts";
 
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
 import { serveBuiltInKind, serveCompatibleKind } from "./model-provider.ts";
-import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
+import { accountDefinition, accountTyped, serveModelProviderAccount } from "./model-provider-account.ts";
 import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
 import { ModelsFile } from "./models-file.ts";
@@ -71,6 +71,7 @@ export default defineFacet((host, self) => {
 		definitions.push({
 			kind: Kind.name,
 			definition: (thing, model, ctx) => accountDefinition(providerType, thing, model, ctx),
+			typed: (thing, ctx) => accountTyped(providerType, thing, ctx),
 		});
 	}
 	// The compatible kind: its own flow (a typed key), its account's definitions (its configuration's models alone).

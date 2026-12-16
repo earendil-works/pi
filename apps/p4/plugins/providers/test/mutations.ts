@@ -73,8 +73,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "OpenRouter's list is built from the shipped models' time while no pi.dev catalog is in use",
 		file: `${P}/provider-catalog.ts`,
-		find: "const NO_REMOTE: RemoteModels = { models: [], catalogAt: SHIPPED_AT };",
-		replace: "const NO_REMOTE: RemoteModels = { models: [], catalogAt: 0 };",
+		find: "const NO_REMOTE: RemoteModels = { models: [], typed: [], catalogAt: SHIPPED_AT };",
+		replace: "const NO_REMOTE: RemoteModels = { models: [], typed: [], catalogAt: 0 };",
 		tests: [`${P}/test/account-catalog.test.ts`],
 		fails: "built from the shipped models",
 	},
@@ -421,8 +421,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a bound request carries pi-ai's provider id",
 		file: `${P}/held-provider.ts`,
-		find: "const sent = { ...defined.model, baseUrl: at.destination, provider: provider.id };",
-		replace: "const sent = { ...defined.model, baseUrl: at.destination };",
+		find: "const sent = { ...chat, baseUrl: at.destination, provider: provider.id };",
+		replace: "const sent = { ...chat, baseUrl: at.destination };",
 		tests: [`${P}/test/models-in-use.test.ts`],
 	},
 	{
