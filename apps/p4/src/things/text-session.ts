@@ -199,7 +199,7 @@ export class TextSession {
 	 */
 	edit(changes: ChangeSet): ChangeSet | undefined {
 		const correction = this.#client.edit(changes);
-		this.#changed(true);
+		this.#changed();
 		this.#sendSoon();
 		return correction;
 	}
@@ -311,6 +311,13 @@ export class TextSession {
 	}
 
 	#receive(log: TextLog): void {
+		this.#take(log);
+		// The link is back, or the owner moved on: a batch whose call failed goes again.
+		this.#sendNext();
+	}
+
+	/** Takes log value `log`: the editor and followers told, a reopen started when it needs one; nothing is sent. */
+	#take(log: TextLog): void {
 		if (this.#closed && this.#flushes.length === 0) return;
 		const lineage = this.#client.lineage;
 		// A fold among the rows: the own selection's ids are the old lineage's, so it is taken by position first.
@@ -323,10 +330,8 @@ export class TextSession {
 		}
 		if (received.changes !== undefined) this.#listener?.changes(received.changes);
 		if (this.#client.lineage !== lineage) this.#refolded(at, received.changes);
-		this.#changed(received.changes !== undefined || received.own || this.#client.lineage !== lineage);
+		if (received.changes !== undefined || received.own || this.#client.lineage !== lineage) this.#changed();
 		this.#settled();
-		// The link is back, or the owner moved on: a batch whose call failed goes again.
-		this.#sendNext();
 	}
 
 	/**
@@ -340,9 +345,8 @@ export class TextSession {
 		this.#listener?.cursors();
 	}
 
-	/** Tells the followers, once, when something they follow `changed` (see `follow`). */
-	#changed(changed: boolean): void {
-		if (!changed) return;
+	/** Tells the followers something they follow changed (see `follow`). */
+	#changed(): void {
 		for (const onChange of this.#followers) onChange();
 	}
 
@@ -437,23 +441,31 @@ export class TextSession {
 		if (batch === undefined) return;
 		try {
 			const answer = await edit(batch, this.#context);
+			// Ended meanwhile (its drain gave up): a late answer changes nothing any more.
+			if (this.#ended) return;
 			if (answer.kind === "applied") this.#client.answered(batch.seq);
 			// Refused on a lineage the client has left: the fold's row remapped the batch already. Refused on the one it
 			// is on: either the owner folded, and the fold's row came before this answer (the commit was published first),
 			// so the log the reference holds now brings it; or a reopen is needed.
 			else if (batch.lineage === this.#client.lineage) {
-				// The owner's word that it took nothing of the batch: it goes again, never given up.
+				// The log the reference holds first, the batch still out: nothing is sent before the reopen is decided (the
+				// batch again under a number the owner no longer knows would be an attempt whose answer may be lost).
+				this.#take(this.#port.log.value);
+				// The owner's word that it took nothing of this attempt: it goes again, unless an earlier attempt's answer
+				// was lost and the owner forgot this client (then it is given up: `TextClient.resync`).
 				this.#client.declined(batch.seq);
-				this.#receive(this.#port.log.value);
 				// Still on that lineage: the owner doesn't know this client's number (it restarted), which a reopen confirms.
 				if (this.#client.lineage === batch.lineage) this.#resync = true;
 			}
 		} catch (error) {
+			if (this.#ended) return;
 			// Refused for good: an edit the owner won't take (past the text's bound), or Write withdrawn meanwhile.
 			if (isChordError(error) && (error.code === "invalid" || error.code === "forbidden")) {
 				const changes = this.#client.refused(batch.seq);
-				if (changes !== undefined) this.#listener?.changes(changes);
-				this.#changed(changes !== undefined);
+				if (changes !== undefined) {
+					this.#listener?.changes(changes);
+					this.#changed();
+				}
 				this.#listener?.refused(error);
 				for (const flush of this.#flushes.splice(0)) flush.reject(error);
 			} else {
@@ -475,12 +487,13 @@ export class TextSession {
 	 * fails is tried again with the next log value or when the link is back.
 	 */
 	#resyncNow(): Promise<void> {
-		if (this.#client.sending) return Promise.resolve();
+		// A batch out decides first; an ended session reads nothing any more.
+		if (this.#client.sending || this.#ended) return Promise.resolve();
 		this.#reopening ??= this.#reopen().then((read) => {
 			this.#reopening = undefined;
 			// The log taken after the snapshot asked for another (the window moved past it meanwhile): read again, now
 			// that the guard is down. A read that failed waits for the next log value or the link.
-			if (read && this.#resync) return this.#resyncNow();
+			if (read && this.#resync && !this.#ended) return this.#resyncNow();
 		});
 		return this.#reopening;
 	}
@@ -493,14 +506,20 @@ export class TextSession {
 		} catch {
 			return false;
 		}
+		// Ended while it was read: nothing is taken any more.
+		if (this.#ended) return false;
 		this.#resync = false;
 		const lineage = this.#client.lineage;
+		const counter = this.#client.counter;
 		const at = opened.snapshot.lineage === lineage ? undefined : this.#selectionAt();
 		const { changes, unconfirmed } = this.#client.resync(opened);
 		if (changes !== undefined) this.#listener?.changes(changes);
 		this.#sentSelection = undefined;
 		if (this.#client.lineage !== lineage) this.#refolded(at, changes);
-		this.#changed(changes !== undefined || this.#client.lineage !== lineage);
+		// The owner's text as received moved (others' rows, own batches the snapshot acknowledges): what
+		// `committedRangeOf` answers may change while the text shown doesn't.
+		if (changes !== undefined || this.#client.lineage !== lineage || this.#client.counter !== counter)
+			this.#changed();
 		if (unconfirmed > 0) {
 			// Work was given up: whoever waits for the edits to be the owner's hears so.
 			this.#listener?.refused(unconfirmedEdits());

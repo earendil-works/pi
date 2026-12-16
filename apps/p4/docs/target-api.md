@@ -924,9 +924,9 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   fold delivered together with other rows are found through the text shown right before the fold, those rows taken.
 - **An agent's cursor:** an agent's server edit shows where it wrote as a cursor of its session's agents (`{ kind:
   "agent", session }`): the last insert's characters selected, or a caret where its last delete was. The cursor
-  carries no name: each page names it as its reader may see it (§8, "Hidden names", as the notes view names its
-  authors): `TextEditor` names the shown carets' sessions together (`useTargetNames`, one names hold), by the
-  session's name where the reader is present in it, else "Agent" (`textAgent`). A person's server edit and the
+  carries no name: each page names it as its reader may see it (§8, "Hidden names"): `TextEditor` names the shown
+  carets' sessions together (`useTargetNames`, one names hold), by the session's name where the reader is present in
+  it, else "Agent" (`textAgent`). A person's server edit and the
   server's own (a source's outside change) show no cursor. Every page drops an agent's cursor `AGENT_CURSOR_MS` (4 s)
   after the edit: an agent's edit is a moment, not a presence, so its caret marks where it just wrote and a finished
   agent leaves none behind; 4 s is long enough to see a run of its edits as one presence. Any kind's `replace` or
@@ -990,9 +990,9 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   a session of a visit before; `writable` follows Write, and an edit made after Write went is refused `forbidden`); a
   reader gets a session too: a view rendering the text, or a list of what is anchored in it, reads `session.text` and
   follows it with `session.follow(onChange)` (called after every change of the text shown: the person's own, others'
-  rows, a correction, a reopen, a fold; and when one of the session's own rows arrives, its acknowledgement, which
-  may change what `committedRangeOf` answers while the text shown stays; answers the stop), beside the editor's one
-  listener. `TextEditor` (`/v1/web`) is CodeMirror 6
+  rows, a correction, a reopen, a fold; and when the owner's text as received moves with the text shown unchanged,
+  one of the session's own rows arriving or a reopen's snapshot acknowledging its batches, which may change what
+  `committedRangeOf` answers; answers the stop), beside the editor's one listener. `TextEditor` (`/v1/web`) is CodeMirror 6
   over it, in a shadow root of its own (CodeMirror's styles are adopted style sheets there: as a `<style>` in the page
   the CSP, `style-src 'self'`, would refuse them), filling its box (height 100% unless the class sets one) and
   scrolling in it. The person's edits go out a batch per animation frame (typing "hello" fast is one insert), at most
@@ -1014,7 +1014,9 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   member, sends nothing more (a send queued for the next frame is cancelled), and every `flush` still waiting is
   refused. One reopen at a time, however many log values ask for one; a log taken after it that needs another is read
   once the first is done, and one asked for while a batch was out is read once that batch's call ends, answered or
-  failed (a read that fails waits for the next log value or the link). One timer
+  failed (a read that fails waits for the next log value or the link); a batch declined on the lineage it was made on
+  decides the reopen before anything more is sent. A session that ended reads and sends nothing more, whatever late
+  answer comes. One timer
   fades every cursor: an agent's `AGENT_CURSOR_MS` after its edit, anyone's `CURSOR_GONE_MS` (a minute) after it was
   last heard, also on an idle text; an open session sends its own again every 20 s.
 - **A text on an existing kind:** a kind that exists already adds the text's members in its next version with

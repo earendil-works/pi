@@ -335,16 +335,14 @@ export function defineThingText<K extends ThingKind, S extends string>(
 	};
 }
 
-/** Whose `caller`'s cursor is: a person's by their name, a session's agents' by the session; the server shows none. */
+/**
+ * Whose `caller`'s cursor is: a person's by their name (a person's caller is the call's principal, which names them), a
+ * session's agents' by the session; the server shows none.
+ */
 function cursorOwnerOf(caller: Caller, principal: P4Principal | undefined): CursorOwner | null {
-	switch (caller.kind) {
-		case "person":
-			return { kind: "person", name: principal?.kind === "person" ? principal.name : "" };
-		case "agent":
-			return { kind: "agent", session: caller.session };
-		case "server":
-			return null;
-	}
+	if (caller.kind === "agent") return { kind: "agent", session: caller.session };
+	if (caller.kind === "person" && principal?.kind === "person") return { kind: "person", name: principal.name };
+	return null;
 }
 
 /** What a server edit committed (see `TextWritten`). */
@@ -540,7 +538,7 @@ function serveOwner(
 				take(state, client, seq, state.counter);
 				return { state, row, result: { edited: APPLIED, due: foldDue(state, mutations.length, watch) } };
 			}, ctx);
-			// The fold after the batch's own commit: its answer names the batch's counter, which the fold's row follows.
+			// The fold after the batch's own commit: its row follows the batch's.
 			if (due) await fold(lineage, ctx);
 			return edited;
 		},

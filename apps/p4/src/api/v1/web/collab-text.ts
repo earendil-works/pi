@@ -68,15 +68,18 @@ export function useCollabText<S extends string>(
 	read: TextReading<S> | undefined,
 	write: TextWriting<S> | undefined,
 ): CollabText {
-	// What the session's effect set, for the visit it was set for: another visit (another reference, or the same one
-	// again after none) shows `loading` at once, never the session of a visit before (closing as this render commits).
-	const [state, setState] = useState<{ readonly visit: object; readonly opening: Opening }>();
+	// What the session's effect set, for the text and reference it was set for: another shows `loading` at once, never
+	// the session of the one before (closing as this render commits); the effect's cleanup clears it, so the same
+	// reference again after none (or after another) shows `loading` too, never a session closed meanwhile.
+	const [state, setState] = useState<{
+		readonly text: object;
+		readonly reference: object;
+		readonly opening: Opening;
+	}>();
 	const store = heldStoreOf(useHost());
 	// The held reference itself, what every snapshot names it by (`access.ts`, as an `object`): the same across grant
 	// changes.
 	const reference = read === undefined ? undefined : (Resource.refOf(read[RESOURCE]) as Reference<Contract>);
-	// This visit to the text of `reference`: one session, kept through grant changes (new snapshots of the reference).
-	const visit = useMemo(() => ({ text, reference }), [text, reference]);
 	// The snapshots of the latest render, and the reference they are of.
 	const latest = useRef({ reference, read, write });
 	useLayoutEffect(() => {
@@ -127,20 +130,22 @@ export function useCollabText<S extends string>(
 			(opened) => {
 				session = opened;
 				if (gone) void close(opened);
-				else setState({ visit, opening: { kind: "open", session: opened } });
+				else setState({ text, reference, opening: { kind: "open", session: opened } });
 			},
 			(error: unknown) => {
-				if (!gone) setState({ visit, opening: { kind: "failed", error } });
+				if (!gone) setState({ text, reference, opening: { kind: "failed", error } });
 			},
 		);
 		return () => {
 			gone = true;
+			setState(undefined);
 			if (session === undefined) end();
 			else void close(session);
 		};
-	}, [visit, text, reference, store]);
+	}, [text, reference, store]);
 	const writable = write !== undefined;
-	const opening = reference === undefined ? NONE : state?.visit === visit ? state.opening : LOADING;
+	const opening =
+		reference === undefined ? NONE : state?.reference === reference && state.text === text ? state.opening : LOADING;
 	return useMemo(
 		(): CollabText => (opening.kind === "open" ? { kind: "open", session: opening.session, writable } : opening),
 		[opening, writable],

@@ -1177,9 +1177,114 @@ describe("a session's close and failures", () => {
 			assert.equal(readsAfterFailure, 1, "the earlier log gap still needs a snapshot");
 		});
 	});
+
+	it("reopens before sending anything more when a flush's batch is declined for a forgotten member", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const calls: string[] = [];
+			let original = 0;
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: (args, c) => ref.textSelect!(args, c),
+					open: async (args, c) => {
+						if (args.client !== undefined) calls.push("reopen");
+						const opened = await ref.textOpen!(args, c);
+						if (args.client === undefined) original = opened.client;
+						return opened;
+					},
+					edit: async (args, c) => {
+						const member = args.client === original ? "old" : "new";
+						calls.push(member);
+						const answer = await ref.textEdit!(args, c);
+						// The redundant call under the already declined number loses its answer.
+						if (member === "old" && calls.length > 1) throw new Error("lost reply");
+						return answer;
+					},
+				},
+				undefined,
+				() => () => {},
+				ctx,
+			);
+			try {
+				for (let i = 0; i < 1025; i++) await ref.textOpen!({}, ctx);
+				session.edit(ChangeSet.of({ from: 6, insert: "!" }, 6));
+				const result = await session.flush().then(
+					() => "done",
+					() => "refused",
+				);
+				assert.deepEqual(
+					{ calls, result, text: await textNow(ref, ctx) },
+					{ calls: ["old", "reopen", "new"], result: "done", text: "seeded!" },
+				);
+			} finally {
+				await session.close();
+			}
+		});
+	});
+
+	it("starts no reopen once ended, however late a failed edit's answer comes", async (t) => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const answer = Promise.withResolvers<never>();
+			let reopens = 0;
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: (args, c) => ref.textSelect!(args, c),
+					open: (args, c) => {
+						if (args.client !== undefined) reopens++;
+						return ref.textOpen!(args, c);
+					},
+					edit: () => answer.promise,
+				},
+				undefined,
+				() => () => {},
+				ctx,
+			);
+			session.edit(ChangeSet.of({ from: 6, insert: "!" }, 6));
+			const flushed = session.flush().then(
+				() => "done",
+				() => "refused",
+			);
+			await ref.replace!({ edits: [{ old: "seeded", new: "x".repeat(80000) }] }, ctx);
+			assert.ok(ref.text!.value.first > 0);
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const closing = session.close();
+			t.mock.timers.tick(10001);
+			await closing;
+			assert.equal(await flushed, "refused");
+			assert.equal(reopens, 0);
+			// The hook ends the port's context after close; the formerly blocked edit rejects then.
+			answer.reject(new Error("unmounted"));
+			await answer.promise.catch(() => {});
+			assert.equal(reopens, 0, "no new calls after close");
+		});
+	});
 });
 
 describe("what the owner has, beside what is shown", () => {
+	it("tells the followers when a snapshot acknowledges an own edit, also when nothing shown changes", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const editor = await editorOn(ref, ctx);
+			const session = editor.session;
+			const anchor = session.anchor(0, 4);
+			const seen: string[] = [];
+			session.follow(() => seen.push(session.committedRangeOf(anchor).kind));
+			type(editor, 0, 4, "x".repeat(80000));
+			await session.flush();
+			assert.ok(ref.text!.value.first > 0);
+			assert.equal(ref.text!.value.lineage, anchor.lineage);
+			assert.equal(session.committedRangeOf(anchor).kind, "deleted");
+			assert.deepEqual(seen, ["range", "deleted"]);
+		});
+	});
+
 	it("tells the followers when an own row arrives, also when nothing shown changes", async () => {
 		const thing = await padOfBoth();
 		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
