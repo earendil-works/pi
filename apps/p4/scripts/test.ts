@@ -1,23 +1,21 @@
 // p4's test runner (`npm test`, `npm run test:page`; testing.md "Running the suite"): every test file of apps/p4 in
 // processes of their own, as many at once as the machine takes, planned by `test-plan.ts` from the recorded timings
-// (`test/timings.json`): longest first, a long file split into shards by its cases' names, the slow cases in a lane of
+// (`test/timings.json`): longest first, the slow cases in a lane of
 // their own from the start, the page stand-ins grouped a few files per process, the heavy end-to-end files a few at
 // once. With browser tests asked for (P4_BROWSER_TESTS=1
 // and CHROMIUM_BIN) the files that have them run in a pool of their own after the others, fewer at once; without, they
 // run with the rest and their browser cases skip. The stand-ins' groups run beside the files.
 //
 //   node scripts/test.ts [files...] [--page | --no-page] [--ungrouped] [--serial] [--concurrency <n>]
-//     [--browser-concurrency <n>] [--heavy-concurrency <n>] [--groups <n>] [--split-above <seconds>] [--no-split]
+//     [--browser-concurrency <n>] [--heavy-concurrency <n>] [--groups <n>]
 //     [--file-timeout <seconds>] [--logs <dir>] [--timings <file>] [--record] [--changed [--range <a..b>]]
 //
 // - files: only these (paths relative to apps/p4; a `.tsx` one is a stand-in file); default every test file.
 // - --page: the stand-ins only (`npm run test:page`); --no-page: the `.test.ts` files only.
 // - --ungrouped: each stand-in file in a process of its own (it catches a file that leaves state behind for the next
-//   one in its group); --serial: one process at a time, each file whole, nothing grouped, split or moved to the slow
-//   lane.
+//   one in its group); --serial: one process at a time, each file whole, nothing grouped or moved to the slow lane.
 // - --concurrency (or P4_TEST_CONCURRENCY), --browser-concurrency, --heavy-concurrency, --groups: override the counts
 //   `concurrencyFor` picks from this machine's CPUs (as this process may use them) and memory.
-// - --split-above: split a file recorded longer than this (default 60 s); --no-split: never.
 // - --changed (with browser tests asked for): run the browser files the change needs (`test-changes.ts`): every one
 //   when it changes the base, Chord, Durable, shared test code or p4's dependencies, else those of the plugins it
 //   changes and their importers; a browser file left out still runs its other cases. The change: --range <a..b>, else
@@ -60,10 +58,6 @@ import {
 	hasSlowCases,
 	isHeavy,
 	type Job,
-	mergeParts,
-	PARTS_FROM,
-	type Parts,
-	partsOf,
 	slowJobs,
 	type Timings,
 } from "./test-plan.ts";
@@ -88,8 +82,6 @@ const { values, positionals } = parseArgs({
 		"browser-concurrency": { type: "string" },
 		"heavy-concurrency": { type: "string" },
 		groups: { type: "string" },
-		"split-above": { type: "string", default: "60" },
-		"no-split": { type: "boolean", default: false },
 		"file-timeout": { type: "string", default: "1800" },
 		logs: { type: "string" },
 		timings: { type: "string", default: TIMINGS },
@@ -114,7 +106,6 @@ const PAGE_REGISTER = ["--import", "@earendil-works/p4/v1/testing/page"];
 
 const timings: Timings = readTimings(values.timings);
 const concurrency = pickConcurrency();
-const splitAbove = values["no-split"] || values.serial ? Number.POSITIVE_INFINITY : Number(values["split-above"]);
 const fileTimeoutMs = Number(values["file-timeout"]) * 1000;
 const logs = values.logs ?? mkdtempSync(join(tmpdir(), "p4-test-"));
 mkdirSync(logs, { recursive: true });
@@ -127,24 +118,22 @@ const slow = new Set(values.serial ? [] : slowFiles);
 const browserRun = browserTests ? selectBrowserFiles() : [];
 const leftOut = browserFiles.filter((file) => !browserRun.includes(file));
 const filePool = [
-	...fileJobs(browserTests ? files : [...files, ...browserFiles], timings, splitAbove, slow, heavyTests),
+	...fileJobs(browserTests ? files : [...files, ...browserFiles], timings, slow, heavyTests),
 	// A browser file left out still runs its other cases, its browser cases skipped as without browser tests.
-	...fileJobs(browserTests ? leftOut : [], timings, splitAbove, slow, heavyTests).map((job) => ({
+	...fileJobs(browserTests ? leftOut : [], timings, slow, heavyTests).map((job) => ({
 		...job,
 		withoutBrowser: true as const,
 	})),
 ].sort((a, b) => (b.seconds ?? Number.POSITIVE_INFINITY) - (a.seconds ?? Number.POSITIVE_INFINITY));
-const browserJobs = fileJobs(browserRun, timings, splitAbove, slow, heavyTests);
+const browserJobs = fileJobs(browserRun, timings, slow, heavyTests);
 const slowPool = slowJobs([...slow], timings);
-/** How many jobs each file runs as when it is more than one (shards, its slow cases): recorded once all passed. */
-const shardCounts = new Map<string, number>();
+/** How many jobs a file runs as when it is more than one (its slow cases and the rest): recorded once all passed. */
+const partCounts = new Map<string, number>();
 for (const job of [...filePool, ...browserJobs, ...slowPool]) {
-	if (job.shardOf !== undefined) shardCounts.set(job.shardOf, (shardCounts.get(job.shardOf) ?? 0) + 1);
+	if (job.partOf !== undefined) partCounts.set(job.partOf, (partCounts.get(job.partOf) ?? 0) + 1);
 }
 const pagePool =
-	values.ungrouped || values.serial
-		? fileJobs(pageFiles, timings, Number.POSITIVE_INFINITY)
-		: groupJobs(pageFiles, timings, concurrency.groups);
+	values.ungrouped || values.serial ? fileJobs(pageFiles, timings) : groupJobs(pageFiles, timings, concurrency.groups);
 
 console.log(
 	`p4 tests: ${files.length + browserFiles.length} files (${slow.size} with slow cases), ${pageFiles.length} stand-in files; ` +
@@ -187,7 +176,7 @@ process.on("SIGTERM", stopAll);
 const totals = { tests: 0, pass: 0, fail: 0, cancelled: 0, todo: 0 };
 const failed: Job[] = [];
 const recorded: Record<string, FileTiming> = {};
-const shardResults = new Map<string, { seconds: number; parts: Parts }[]>();
+const partSeconds = new Map<string, number[]>();
 
 // The slow cases and the stand-ins' groups beside the files from the start; the browser files after the others, fewer
 // at once. The slow cases wait out real bounds, idle: all of them at once (no more than the files' count).
@@ -367,7 +356,7 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 			writeFileSync(logOf(job), output);
 			count(output);
 			const ok = code === 0 && !timedOut;
-			if (ok) note(job, seconds, output);
+			if (ok) note(job, seconds);
 			else failed.push(job);
 			const why = ok ? "" : `, exit ${code ?? exitSignal}${timedOut ? ", timed out" : ""}`;
 			console.log(`${ok ? "✔" : "✖"} ${job.name} (${seconds.toFixed(1)} s${why})`);
@@ -389,30 +378,20 @@ function count(output: string): void {
 }
 
 /**
- * Keeps a passed job's timing for --record: a file's seconds and parts; a shard's until every shard of its file passed
- * (then the file's parts are theirs merged, its seconds their sum). A group's files are not timed one by one.
+ * Keeps a passed job's timing for --record: a file's seconds; a file run as its slow cases and the rest, their sum once
+ * both passed. A group's files are not timed one by one.
  */
-function note(job: Job, seconds: number, output: string): void {
+function note(job: Job, seconds: number): void {
 	if (job.files.length !== 1) return;
 	const file = job.files[0];
-	const timing = (total: number, parts: Parts): FileTiming => ({
-		seconds: Math.round(total * 10) / 10,
-		...(total < PARTS_FROM || Object.keys(parts).length === 0 ? {} : { parts }),
-	});
-	if (job.shardOf === undefined) {
-		recorded[file] = timing(seconds, partsOf(output));
+	if (job.partOf === undefined) {
+		recorded[file] = { seconds: Math.round(seconds * 10) / 10 };
 		return;
 	}
-	const done = [...(shardResults.get(file) ?? []), { seconds, parts: partsOf(output) }];
-	shardResults.set(file, done);
-	if (done.length !== shardCounts.get(file)) return;
-	// The file's seconds are its cases' (its parts' sum), not its shards' processes': each shard starts a process and runs
-	// the file's hooks again, and a sum of those would grow the file's estimate, and so its shards, run after run.
-	const parts = mergeParts(done.map((each) => each.parts));
-	recorded[file] = timing(
-		Object.values(parts).reduce((sum, part) => sum + part.seconds, 0),
-		parts,
-	);
+	const done = [...(partSeconds.get(file) ?? []), seconds];
+	partSeconds.set(file, done);
+	if (done.length !== partCounts.get(file)) return;
+	recorded[file] = { seconds: Math.round(done.reduce((sum, each) => sum + each, 0) * 10) / 10 };
 }
 
 /** Writes the recorded timings into the file at `path`, over what it had for those files, sorted by path. */
