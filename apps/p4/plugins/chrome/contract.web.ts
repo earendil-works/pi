@@ -69,13 +69,27 @@ export const meRoute: RouteShape<MeRoute> = {
 
 /**
  * One control for the window's title bar, rendered where it is declared (it keeps its context), shown at the bar's
- * start, before the chrome's statuses and account; the bar has no title. The bar shows its items in tree order; when
- * they don't fit, it folds them into ⋯ from the end, the deepest and last declared first, its content shown in ⋯'s
- * popover (a sheet on a phone). One control per item: the item is what folds; several controls share one only when
- * they must stay together, and fold as one. Only the page's top view fills the bar: inside a hosted view (a pane's
- * view) it renders nothing; with no bar (a whole-page view, the chrome hidden) neither.
+ * start, before the title and the chrome's statuses and account. The bar shows its items in tree order; when they
+ * don't fit, it folds them into ⋯ from the end, the deepest and last declared first, its content shown in ⋯'s popover
+ * (a sheet on a phone). One control per item: the item is what folds; several controls share one only when they must
+ * stay together, and fold as one. Only the page's top view fills the bar: inside a hosted view (a pane's view) it
+ * renders nothing; with no bar (a whole-page view, the chrome hidden) neither.
  */
 export const TitleBarItem = chromeWeb.component<{ readonly children: ReactNode }>("title-bar-item");
+
+/**
+ * What the page shows, named in the title bar after its items: its `icon`, its `title` (a heading) on the bar's text
+ * baseline, centred on the bar as the host's controls are, whatever the subtitle, and a `subtitle` under it in a smaller
+ * type and the secondary colour, within the bar; any content (a link to another place, a control). It takes only the
+ * room the items and the chrome's end items leave, never making an item fold: truncated, without its icon below 8rem of
+ * that room, gone below 4rem.
+ * The latest mounted shows; with none mounted the bar has no title. Not inside a hosted view, as `TitleBarItem`.
+ */
+export const TitleBarTitle = chromeWeb.component<{
+	readonly title: ReactNode;
+	readonly subtitle?: ReactNode;
+	readonly icon?: ReactNode;
+}>("title-bar-title");
 
 /**
  * Every listed app of the page the chrome's frame draws, as a list (the home app's main area, `AppCannotShow`'s ways

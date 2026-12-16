@@ -6,7 +6,8 @@
 //
 // Placed by another app (`PlacedSessionFrame`), it keeps its focused view and conversation in its own state, never the
 // address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
-// coding app's own session screen has not: the window's title bar names no screen and the rail shows where it is.
+// coding app's own session screen has not: the rail shows where it is, and while the rail is out of view the window's
+// title bar names the session (`SessionTitle`).
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -50,6 +51,7 @@ import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import type { SessionFrameProps } from "./contract.web.ts";
 import { SidePanelCommand } from "./pane-commands.tsx";
+import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
@@ -250,7 +252,9 @@ function FrameBody({
 							subagent={subagent}
 							things={moves.narrow ? undefined : thingsButton}
 						/>
-					) : null}
+					) : (
+						<SessionTitle conversation={shown} session={session} subagent={subagent} />
+					)}
 					<SessionArea
 						conversation={shown}
 						entries={parts.side}

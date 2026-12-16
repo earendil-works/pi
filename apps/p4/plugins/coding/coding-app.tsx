@@ -22,6 +22,7 @@ import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
 import { RailRootProvider, StartPlaceProvider, useRailModel } from "./rail-data.tsx";
 import { RailFoot, type RailFootProps } from "./rail-foot.tsx";
+import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
 import { codingManage, useSettingsExit } from "./settings-route.tsx";
 import { PluginsScreen, Start, StartOpener } from "./start.tsx";
@@ -190,7 +191,7 @@ function Inset({ children }: { readonly children: ReactNode }) {
 	return <div className={styles.inset}>{children}</div>;
 }
 
-/** The focus's ordinary view in the main area. */
+/** The focus's ordinary view in the main area, named in the title bar while the rail is out of view. */
 function HostedFocus({
 	target,
 	route,
@@ -200,15 +201,18 @@ function HostedFocus({
 	readonly route: ViewRoute<CodingRoute>;
 	readonly pick: ViewPick;
 }) {
-	if (pick.kind === "loading") return <div className={styles.screen} />;
+	const title = <FocusTitle target={target} />;
+	if (pick.kind === "loading") return <div className={styles.screen}>{title}</div>;
 	if (pick.kind !== "view")
 		return (
 			<div className={styles.screen} data-coding-hosted="">
+				{title}
 				{pick.kind === "failed" ? <ErrorLine text={pick.error} /> : <NotAvailable />}
 			</div>
 		);
 	return (
 		<div className={styles.screen} data-coding-hosted="">
+			{title}
 			<div className={styles.hosted} data-coding-hosted-view="">
 				<HostedView
 					onPiece={(piece, how) => {

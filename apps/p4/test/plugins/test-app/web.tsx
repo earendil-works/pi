@@ -5,7 +5,8 @@
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
 // (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome, `chrome: "app"`:
 // hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `p4-test-app.filled` (not listed;
-// it fills the title bar with two items; it throws at its piece `throws`), and
+// it fills the title bar with two items, a title at its pieces `titled` and `second` (a second one after it at
+// `second`); it throws at its piece `throws`), and
 // the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
 // the focus's Settings face), each
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes;
@@ -41,7 +42,7 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
-import { TitleBarItem, useChrome } from "@earendil-works/p4/v1/web/chrome";
+import { TitleBarItem, TitleBarTitle, useChrome } from "@earendil-works/p4/v1/web/chrome";
 import {
 	activatePane,
 	applyPaneEdit,
@@ -224,7 +225,9 @@ function ItemCommand() {
 /**
  * The app filling the title bar: its first item (`data-filled-bar`, a marker `data-filled-extra` in it at its piece
  * `extra`), a second item (`data-filled-action`), over its probe; at its piece `command` an item handling
- * `FilledCommand` between them; it throws while it renders at its piece `throws`.
+ * `FilledCommand` between them; a title (`data-filled-title`, its subtitle `data-filled-subtitle`) at its pieces
+ * `titled` and `second`, a second title after it (`data-filled-second`) at `second`; it throws while it renders at its
+ * piece `throws`.
  */
 function FilledApp(props: AppProps<string | undefined>) {
 	if (props.route.value === "throws") throw new Error(`${TestFilledApp} threw`);
@@ -242,6 +245,13 @@ function FilledApp(props: AppProps<string | undefined>) {
 			<TitleBarItem>
 				<span data-filled-action="">a</span>
 			</TitleBarItem>
+			{props.route.value === "titled" || props.route.value === "second" ? (
+				<TitleBarTitle
+					subtitle={<span data-filled-subtitle="">place</span>}
+					title={<span data-filled-title="">Filled</span>}
+				/>
+			) : null}
+			{props.route.value === "second" ? <TitleBarTitle title={<span data-filled-second="">Second</span>} /> : null}
 			<AppProbe {...props} app={TestFilledApp} />
 		</>
 	);

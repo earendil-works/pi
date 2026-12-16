@@ -190,9 +190,14 @@ it until one reaches a workspace that opens with another app. Home is ⌘K's Hom
 The chrome draws the window's one title bar above every app ([page.md "Phone and desktop"](page.md#phone-and-desktop)),
 holding its own items at the bar's end, the same for every app, never folded: the owner's Plugins chip, the connection
 while not connected, the account. It names no app and no screen. An app may put a control there that must stay in
-reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a phone, its drawer behind it); the bar has no
-title. It shows the items at its start in tree order (the app frame's first, then the screen's) and folds what doesn't
-fit into ⋯ from the end, the same rule at both widths.
+reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a phone, its drawer behind it), and name its
+screen with a `TitleBarTitle` where nothing else on screen does. The coding app gives a title only while its rail is
+out of view (a phone, a collapsed sidebar; `RailHidden`, `coding/screen-title.tsx`): the session (its status mark, its
+name or a subagent's breadcrumb) or the focus (its kind's icon and name), the place it is in under it (none at Global,
+where every path starts); beside the
+expanded rail, which selects what shows, the bar names nothing. Settings faces, the start screen and the Plugins page
+name themselves in their content. The bar shows the items at its start in tree order (the app frame's first, then the
+screen's) and folds what doesn't fit into ⋯ from the end, the same rule at both widths.
 
 An app draws the main area to its edges below the bar: no padding, so the app insets what it draws itself (the coding
 app's sidebar and screens; home's `Container`). A view and an app whose view failed are inset by the chrome.
