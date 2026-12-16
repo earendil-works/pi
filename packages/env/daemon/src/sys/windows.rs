@@ -17,13 +17,20 @@ use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle,
 use std::os::windows::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_ACCESS_DENIED, ERROR_IO_PENDING, FALSE, FILETIME, GENERIC_READ,
-    GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, LocalFree, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
-use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+use windows_sys::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    TokenUser,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CREATE_ALWAYS, CreateFileW, FILE_APPEND_DATA,
     FILE_ATTRIBUTE_NORMAL, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_FIRST_PIPE_INSTANCE,
@@ -48,9 +55,10 @@ use windows_sys::Win32::System::Pipes::{
 use windows_sys::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
     CREATE_UNICODE_ENVIRONMENT, CreateEventW, CreateProcessW, DETACHED_PROCESS,
-    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, GetProcessId,
-    GetProcessTimes, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
-    OpenProcess, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
+    GetExitCodeProcess, GetProcessId, GetProcessTimes, INFINITE, InitializeProcThreadAttributeList,
+    LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcess, OpenProcessToken,
+    PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
     PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
     PROCESS_TERMINATE, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
     UpdateProcThreadAttribute, WaitForSingleObject,
@@ -1069,6 +1077,116 @@ impl Drop for AttributeList<'_> {
     }
 }
 
+/// A security descriptor whose access list grants this process's user full access and nobody else any. A named pipe's
+/// default one lets every user read, while a Unix pipe or socket in a private folder is the user's alone.
+pub struct UserOnly(PSECURITY_DESCRIPTOR);
+
+// SAFETY: the descriptor is read-only memory, made once and kept for the process's life (`user_only`).
+unsafe impl Send for UserOnly {}
+// SAFETY: as above; nothing writes it after it was made.
+unsafe impl Sync for UserOnly {}
+
+impl UserOnly {
+    /// Security attributes with this descriptor, for a handle that is not inherited.
+    pub fn attributes(&self) -> SECURITY_ATTRIBUTES {
+        SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: self.0,
+            bInheritHandle: FALSE,
+        }
+    }
+}
+
+/// This user's `UserOnly` descriptor, made once per process.
+pub fn user_only() -> io::Result<&'static UserOnly> {
+    static DESCRIPTOR: OnceLock<Result<UserOnly, i32>> = OnceLock::new();
+    let made = DESCRIPTOR.get_or_init(|| {
+        let made = || -> io::Result<UserOnly> {
+            let sddl = wide(&format!("D:P(A;;GA;;;{})", user_sid()?))?;
+            let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+            // SAFETY: a NUL-terminated wide SDDL string; the call allocates the descriptor, kept for the process's life.
+            if unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    sddl.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut descriptor,
+                    std::ptr::null_mut(),
+                )
+            } == FALSE
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(UserOnly(descriptor))
+        };
+        made().map_err(|error| error.raw_os_error().unwrap_or(-1))
+    });
+    made.as_ref()
+        .map_err(|code| io::Error::from_raw_os_error(*code))
+}
+
+/// This process's user, as a SID string (`S-1-5-21-…`).
+pub fn user_sid() -> io::Result<String> {
+    // SAFETY: the pseudo-handle of this process, valid without closing.
+    process_user(unsafe { GetCurrentProcess() })
+}
+
+/// Whether the process `pid` runs as this process's user.
+pub fn same_user(pid: u32) -> bool {
+    // SAFETY: a plain query; the handle is closed below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
+    if process.is_null() {
+        return false;
+    }
+    let user = process_user(process);
+    // SAFETY: the handle opened above.
+    unsafe { CloseHandle(process) };
+    match (user, user_sid()) {
+        (Ok(theirs), Ok(ours)) => theirs == ours,
+        _ => false,
+    }
+}
+
+/// The user of the process `process`, as a SID string.
+fn process_user(process: HANDLE) -> io::Result<String> {
+    let mut token: HANDLE = std::ptr::null_mut();
+    // SAFETY: a process handle with query access; the token is owned from here.
+    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == FALSE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the token opened above.
+    let token = unsafe { OwnedHandle::from_raw_handle(token as _) };
+    // TOKEN_USER and the SID after it: a SID has at most 68 bytes.
+    let mut buffer = [0usize; 16];
+    let mut size = 0u32;
+    // SAFETY: a buffer of the given size, aligned for TOKEN_USER.
+    if unsafe {
+        GetTokenInformation(
+            token.as_raw_handle() as HANDLE,
+            TokenUser,
+            buffer.as_mut_ptr().cast(),
+            std::mem::size_of_val(&buffer) as u32,
+            &mut size,
+        )
+    } == FALSE
+    {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the call wrote a TOKEN_USER at the buffer's start.
+    let sid = unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid };
+    let mut text: *mut u16 = std::ptr::null_mut();
+    // SAFETY: a valid SID; the call allocates the string, freed below.
+    if unsafe { ConvertSidToStringSidW(sid, &mut text) } == FALSE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a NUL-terminated string the call allocated, freed once read.
+    unsafe {
+        let length = (0..).take_while(|&index| *text.add(index) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        LocalFree(text.cast());
+        Ok(sid)
+    }
+}
+
 /// Which way a standard stream's pipe carries data.
 pub enum Flow {
     ToChild,
@@ -1095,7 +1213,10 @@ pub fn pipe(flow: Flow) -> io::Result<(File, OwnedHandle)> {
         Flow::ToChild => (PIPE_ACCESS_OUTBOUND, GENERIC_READ | FILE_WRITE_ATTRIBUTES),
         Flow::FromChild => (PIPE_ACCESS_INBOUND, GENERIC_WRITE | FILE_READ_ATTRIBUTES),
     };
-    // SAFETY: a NUL-terminated wide name; the handle is owned from here.
+    // Only this user may open it, as only the daemon may open a Unix pipe: another user can't even race the daemon's
+    // own open of the other end.
+    let attributes = user_only()?.attributes();
+    // SAFETY: a NUL-terminated wide name and security attributes that outlive the call; the handle is owned from here.
     let ours = unsafe {
         let handle = CreateNamedPipeW(
             name.as_ptr(),
@@ -1105,7 +1226,7 @@ pub fn pipe(flow: Flow) -> io::Result<(File, OwnedHandle)> {
             PIPE_BUFFER,
             PIPE_BUFFER,
             0,
-            std::ptr::null(),
+            &attributes,
         );
         if handle == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
@@ -1434,6 +1555,50 @@ pub fn path_identity(path: &str, metadata: &Metadata, follow: bool) -> (u64, u64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_child_pipe_admits_only_this_user() {
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SE_KERNEL_OBJECT,
+        };
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+        let (ours, _theirs) = pipe(Flow::FromChild).unwrap();
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let mut text: *mut u16 = std::ptr::null_mut();
+        // SAFETY: a valid pipe handle; both calls allocate what they return, freed below.
+        let sddl = unsafe {
+            assert_eq!(
+                GetSecurityInfo(
+                    ours.as_raw_handle() as HANDLE,
+                    SE_KERNEL_OBJECT,
+                    DACL_SECURITY_INFORMATION,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    &mut descriptor,
+                ),
+                0
+            );
+            assert_ne!(
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    descriptor,
+                    SDDL_REVISION_1,
+                    DACL_SECURITY_INFORMATION,
+                    &mut text,
+                    std::ptr::null_mut(),
+                ),
+                FALSE
+            );
+            let length = (0..).take_while(|&index| *text.add(index) != 0).count();
+            let sddl = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+            LocalFree(text.cast());
+            LocalFree(descriptor);
+            sddl
+        };
+        // Protected (no inherited entries), one entry: full access for this user, nobody else.
+        assert_eq!(sddl, format!("D:P(A;;FA;;;{})", user_sid().unwrap()));
+    }
     use std::io::Read;
     use std::sync::mpsc;
     use std::time::Duration;

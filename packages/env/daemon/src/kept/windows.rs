@@ -8,7 +8,7 @@
 
 use super::place;
 use crate::errors::Failure;
-use crate::sys::wide;
+use crate::sys::{self, UserOnly, wide};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::os::windows::fs::MetadataExt;
@@ -19,14 +19,7 @@ use std::time::Duration;
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_OPERATION_ABORTED,
     ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_PIPE_NOT_CONNECTED, FALSE, GENERIC_READ,
-    GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, LocalFree, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
-};
-use windows_sys::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-};
-use windows_sys::Win32::Security::{
-    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
-    TokenUser,
+    GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED,
@@ -43,8 +36,7 @@ use windows_sys::Win32::System::Pipes::{
     PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, INFINITE, OpenProcess, OpenProcessToken,
-    PROCESS_QUERY_LIMITED_INFORMATION, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
+    CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 
 /// A connection between the daemon (the pipe's client) and a holder (its server), as one thread uses it: each handle
@@ -256,7 +248,7 @@ pub fn connect(folder: &Path, id: &str) -> io::Result<Stream> {
     let mut server = 0u32;
     // SAFETY: a connected pipe handle; the call writes the server's process id.
     let known = unsafe { GetNamedPipeServerProcessId(pipe.as_raw_handle() as HANDLE, &mut server) };
-    if known == FALSE || !same_user(server) {
+    if known == FALSE || !sys::same_user(server) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     Stream::new(pipe)
@@ -271,7 +263,7 @@ pub fn is_gone(error: &io::Error) -> bool {
 /// The holder's pipe: one instance waiting for the next connection.
 pub struct Listener {
     name: Vec<u16>,
-    access: Access,
+    access: &'static UserOnly,
     waiting: Option<OwnedHandle>,
 }
 
@@ -282,9 +274,9 @@ impl Listener {
         place::claim_folder(folder, scope)?;
         let name = pipe_name(folder, id);
         let failed = |error: io::Error| Failure::io(&error, "listen", &name);
-        let access = Access::user_only().map_err(failed)?;
+        let access = sys::user_only().map_err(failed)?;
         let wide_name = wide(&name).map_err(failed)?;
-        let first = instance(&wide_name, &access, true).map_err(|error| {
+        let first = instance(&wide_name, access, true).map_err(|error| {
             if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) {
                 Failure::new("EADDRINUSE", format!("The pipe {name} exists already"))
             } else {
@@ -303,7 +295,7 @@ impl Listener {
     pub fn accept(&mut self, timeout: Duration) -> Option<Stream> {
         let pipe = match self.waiting.take() {
             Some(pipe) => pipe,
-            None => instance(&self.name, &self.access, false).ok()?,
+            None => instance(&self.name, self.access, false).ok()?,
         };
         match connected(&pipe, timeout) {
             Wait::Connected => {}
@@ -315,17 +307,17 @@ impl Listener {
             // disconnected and waits again; a new one listens at once. Made before the old one closes, so the pipe
             // never looks gone.
             Wait::Abandoned => {
-                self.waiting = instance(&self.name, &self.access, false).ok();
+                self.waiting = instance(&self.name, self.access, false).ok();
                 return None;
             }
         }
-        self.waiting = instance(&self.name, &self.access, false).ok();
+        self.waiting = instance(&self.name, self.access, false).ok();
         let mut client = 0u32;
         // SAFETY: a connected pipe handle; the call writes the client's process id.
         let known =
             unsafe { GetNamedPipeClientProcessId(pipe.as_raw_handle() as HANDLE, &mut client) };
         // The pipe admits only the user; this holds where its access list did not.
-        if known == FALSE || !same_user(client) {
+        if known == FALSE || !sys::same_user(client) {
             return None;
         }
         Stream::new(pipe).ok()
@@ -396,17 +388,13 @@ const PIPE_BUFFER: u32 = 64 * 1024;
 
 /// A new instance of the pipe `name`, for overlapped I/O, only for local clients the access list admits; `first`
 /// fails if the pipe exists (`ERROR_ACCESS_DENIED`).
-fn instance(name: &[u16], access: &Access, first: bool) -> io::Result<OwnedHandle> {
+fn instance(name: &[u16], access: &UserOnly, first: bool) -> io::Result<OwnedHandle> {
     let first = if first {
         FILE_FLAG_FIRST_PIPE_INSTANCE
     } else {
         0
     };
-    let attributes = SECURITY_ATTRIBUTES {
-        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: access.0,
-        bInheritHandle: FALSE,
-    };
+    let attributes = access.attributes();
     // SAFETY: a NUL-terminated wide name and security attributes that outlive the call; the handle is owned from here.
     unsafe {
         let pipe = CreateNamedPipeW(
@@ -423,40 +411,6 @@ fn instance(name: &[u16], access: &Access, first: bool) -> io::Result<OwnedHandl
             return Err(io::Error::last_os_error());
         }
         Ok(OwnedHandle::from_raw_handle(pipe as _))
-    }
-}
-
-/// A security descriptor whose access list grants the user full access and nobody else any: a named pipe's default
-/// one lets everybody read.
-struct Access(PSECURITY_DESCRIPTOR);
-
-// SAFETY: the descriptor is read-only memory, freed once, by `drop`, on whichever thread owns it.
-unsafe impl Send for Access {}
-
-impl Access {
-    fn user_only() -> io::Result<Access> {
-        let sddl = wide(&format!("D:P(A;;GA;;;{})", user_sid()?))?;
-        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-        // SAFETY: a NUL-terminated wide SDDL string; the call allocates the descriptor, freed by `drop`.
-        if unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                sddl.as_ptr(),
-                SDDL_REVISION_1,
-                &mut descriptor,
-                std::ptr::null_mut(),
-            )
-        } == FALSE
-        {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Access(descriptor))
-    }
-}
-
-impl Drop for Access {
-    fn drop(&mut self) {
-        // SAFETY: memory the conversion allocated with LocalAlloc.
-        unsafe { LocalFree(self.0) };
     }
 }
 
@@ -480,71 +434,8 @@ pub fn check_address(_folder: &Path, _id: &str) -> Result<(), Failure> {
 /// What names this user in the runtime folder's and the pipes' names: the start of the SHA-256 of the user's SID.
 pub fn user_tag() -> String {
     static TAG: OnceLock<String> = OnceLock::new();
-    TAG.get_or_init(|| place::hash_prefix(&user_sid().unwrap_or_default()))
+    TAG.get_or_init(|| place::hash_prefix(&sys::user_sid().unwrap_or_default()))
         .clone()
-}
-
-/// This process's user, as a SID string (`S-1-5-21-…`).
-fn user_sid() -> io::Result<String> {
-    // SAFETY: the pseudo-handle of this process, valid without closing.
-    process_user(unsafe { GetCurrentProcess() })
-}
-
-/// Whether the process `pid` runs as this process's user.
-fn same_user(pid: u32) -> bool {
-    // SAFETY: a plain query; the handle is closed below.
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
-    if process.is_null() {
-        return false;
-    }
-    let user = process_user(process);
-    // SAFETY: the handle opened above.
-    unsafe { CloseHandle(process) };
-    match (user, user_sid()) {
-        (Ok(theirs), Ok(ours)) => theirs == ours,
-        _ => false,
-    }
-}
-
-/// The user of the process `process`, as a SID string.
-fn process_user(process: HANDLE) -> io::Result<String> {
-    let mut token: HANDLE = std::ptr::null_mut();
-    // SAFETY: a process handle with query access; the token is owned from here.
-    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == FALSE {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: the token opened above.
-    let token = unsafe { OwnedHandle::from_raw_handle(token as _) };
-    // TOKEN_USER and the SID after it: a SID has at most 68 bytes.
-    let mut buffer = [0usize; 16];
-    let mut size = 0u32;
-    // SAFETY: a buffer of the given size, aligned for TOKEN_USER.
-    if unsafe {
-        GetTokenInformation(
-            token.as_raw_handle() as HANDLE,
-            TokenUser,
-            buffer.as_mut_ptr().cast(),
-            std::mem::size_of_val(&buffer) as u32,
-            &mut size,
-        )
-    } == FALSE
-    {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: the call wrote a TOKEN_USER at the buffer's start.
-    let sid = unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid };
-    let mut text: *mut u16 = std::ptr::null_mut();
-    // SAFETY: a valid SID; the call allocates the string, freed below.
-    if unsafe { ConvertSidToStringSidW(sid, &mut text) } == FALSE {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: a NUL-terminated string the call allocated, freed once read.
-    unsafe {
-        let length = (0..).take_while(|&index| *text.add(index) != 0).count();
-        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
-        LocalFree(text.cast());
-        Ok(sid)
-    }
 }
 
 /// A manual-reset event, not set.
