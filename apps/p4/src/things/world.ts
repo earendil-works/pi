@@ -62,7 +62,6 @@ import {
 	type RoleMemo,
 	type Who,
 } from "./access-rules.ts";
-import { rolePersons } from "./all-people.ts";
 import type { ArchivedRead, ArchivedSource } from "./archived-lists.ts";
 import type { Caches, PlaceLine, RoleLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
@@ -89,6 +88,7 @@ import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import { partyInherited } from "./previews.ts";
 import { type MovePulseSource, Pulses } from "./pulses.ts";
 import type { RoleAnswer } from "./role-at.ts";
+import { rolePersons } from "./role-persons.ts";
 import { type RolePlacesChange, type RolePlacesSource, RolePlacesView } from "./role-places.ts";
 import { type Answer, GONE, sameAnswer, type ThingHere, thingAnswerOf, type WorkspaceAccess } from "./rules.ts";
 import { admin } from "./rungs.ts";

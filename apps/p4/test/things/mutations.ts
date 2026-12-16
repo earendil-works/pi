@@ -8443,7 +8443,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a group's role counts for its members among the persons with a role",
-		file: "src/things/all-people.ts",
+		file: "src/things/role-persons.ts",
 		find: " || inPlacedGroup(person))",
 		replace: ")",
 		tests: ["test/things/role-persons.test.ts"],
@@ -8451,7 +8451,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a none row gives no role among the persons with a role",
-		file: "src/things/all-people.ts",
+		file: "src/things/role-persons.ts",
 		find: 'if (role === "none") continue;',
 		replace: "",
 		tests: ["test/things/role-persons.test.ts"],

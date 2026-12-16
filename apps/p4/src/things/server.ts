@@ -38,6 +38,7 @@ import { servePublicAddresses } from "./public-address-object.ts";
 import { serveRequestInbox } from "./request-objects.ts";
 import { RequestTypes, requestTypesOf } from "./request-server.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
+import { serveRolePersons } from "./role-persons.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
 import { TextWriters } from "./text-source.ts";
@@ -145,6 +146,7 @@ export default defineFacet((host) => {
 	serveThingRecords(host);
 	serveInterfaceReports(host);
 	serveGives(host);
+	serveRolePersons(host);
 	servePolicy(host);
 	servePolicyPush(host);
 	serveLists(host);

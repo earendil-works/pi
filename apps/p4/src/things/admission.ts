@@ -12,10 +12,8 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type FollowAttachment,
 	type KindName,
 	type P4Principal,
-	type PersonId,
 	PI_WORKSPACE,
 	type Reference,
 	type Static,
@@ -32,7 +30,6 @@ import {
 	attachToWorld,
 	Gives,
 	OnPath,
-	RolePersons,
 	ThingBlocks,
 	type ThingRow,
 	ThingsStore,
@@ -161,8 +158,8 @@ const CATCHING_UP: Admission<never> = deny(
 );
 
 /**
- * Serves `Gives` on `host` (what a workspace gives one caller), `OnPath` (whether it is on a path to where they are
- * present) and `RolePersons` (the persons with a role), following the World the store contributes.
+ * Serves `Gives` on `host` (what a workspace gives one caller) and `OnPath` (whether it is on a path to where they are
+ * present), following the World the store contributes.
  */
 export function serveGives(host: FacetHost<P4Principal>): void {
 	host.serve(OnPath, ({ workspace, callerKey: caller }, self) => {
@@ -175,22 +172,6 @@ export function serveGives(host: FacetHost<P4Principal>): void {
 			onPath: self.follow<boolean>((observer, ctx) =>
 				attachToWorld(handles, (handle) => handle.onPath(workspace, asker, observer, ctx), ctx),
 			) as Watchable<boolean>,
-		};
-	});
-	host.serve(RolePersons, ({ workspace }, self) => {
-		const handles = self.registry(AccessHandles);
-		self.retryOn(handles);
-		const source = { kind: "rolePersons", workspace, asker: SERVER } as const;
-		return {
-			persons: self.follow<PersonId[]>((observer, ctx) =>
-				attachToWorld(
-					handles,
-					// The World's value of a `rolePersons` source is `rolePersons`'s: person ids.
-					async (handle) =>
-						(await handle.value(source, observer, ctx)) as FollowAttachment<PersonId[]> | undefined,
-					ctx,
-				),
-			) as Watchable<PersonId[]>,
 		};
 	});
 	host.serve(Gives, ({ workspace, callerKey: caller }, self) => {
