@@ -546,3 +546,52 @@ function gatewayModel(id: string) {
 		maxTokens: 8_000,
 	};
 }
+
+describe("an own list's key source", () => {
+	// A reviewer's reproduction: a proxy's key was sent to OpenRouter's own address for the key's list.
+	it("fetches at the configured address, never the default one, with a proxy's key", async () => {
+		const ids = await started();
+		const targets: string[] = [];
+		mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+			targets.push(input instanceof Request ? input.url : String(input));
+			return Response.json({ data: [{ id: ids[0] }] });
+		});
+		const provider = await s!.thing();
+		await signIn(provider, "openrouter", "k");
+		const store = await s!.host.get(ModelProviderStore, {}, context);
+		const config = await store.setConnection(
+			{ provider, owner: true, patch: { baseUrl: `${stand.origin}/proxy` } },
+			context,
+		);
+		await store.signInAt(
+			{ signIn: await held(provider, "openrouter", "test-proxy"), revision: config.revision },
+			context,
+		);
+		await holdingAccount(provider, "openrouter", async (account, _store, ctx) => {
+			await until(account.refreshedAt, ({ kind }) => kind === "refreshed", ctx);
+			assert.deepEqual(targets, [`${stand.origin}/proxy/models/user`]);
+		});
+	});
+
+	// A reviewer's reproduction: owners' key values have no secret token, so one's list stayed shown for the next.
+	it("drops the list of an owner's former key value and fetches again", async () => {
+		const ids = await started();
+		stand.answer = byKey(ids);
+		const provider = await s!.thing();
+		await signIn(provider, "openrouter", "k");
+		const store = await s!.host.get(ModelProviderStore, {}, context);
+		const config = await store.setKeyValue({ provider, keyValue: "!echo k", revision: own.revision("") }, context);
+		await holdingAccount(provider, "openrouter", async (account, _store, ctx) => {
+			await until(account.refreshedAt, ({ kind }) => kind === "refreshed", ctx);
+			const before = account.refreshedAt.value;
+			await store.setKeyValue({ provider, keyValue: "!echo k2", revision: config.revision }, ctx);
+			const rows = await accountModelsOf(s!, provider, "openrouter");
+			assert.notDeepEqual(sorted(idsOf(rows)), sorted(ids.slice(0, 2)), "not the former key's list");
+			await until(
+				account.refreshedAt,
+				(now) => now.kind === "refreshed" && now !== before,
+				within("the new key's list", ctx),
+			);
+		});
+	});
+});

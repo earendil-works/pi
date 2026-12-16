@@ -1,16 +1,19 @@
 // A login's own model catalog (`OwnCatalog`, on its account: `model-provider-account.ts`): OpenRouter's per key (its
 // key's list, `/models/user`, over the provider's live catalog: pi-ai's `personalizeOpenRouterCatalog`), a person's own
 // Radius login's from its gateway (`/v1/config`, through pi-ai's Radius `refreshModels` in a private `Models`). It is
-// saved in a table of its own with the secret it was fetched with, only while the login still selects that secret, and
-// shown only while it does (`model-provider-store.ts`), so after a sign-in again or a followed variable's new key the
-// login has none and fetches at once; until it has one, the login shows its provider's catalog as before.
+// saved in a table of its own with the key source it was fetched with (the stored credential's secret, or the
+// configuration revision an owner's key value or a file's key came with: `keySourceOf`), only while the provider still
+// uses that source, and shown only while it does (`model-provider-store.ts`), so after a sign-in again or a new key
+// value the login has none and fetches at once; until it has one, the login shows its provider's catalog as before. A
+// fetch goes to the credential's own endpoint, else the provider's configured address: a proxy's key never goes to
+// the provider's default one.
 //
 // When: at once without a catalog, four hours after the last check, at once when OpenRouter's catalog is another than
 // the one the saved list was built from (`catalogAt`), and a person's Refresh. Paused while the login must sign in
 // again (its saved catalog kept and shown). A fetch's request has up to 30 s from its credential on (OpenRouter's
 // `/models/user` pi-ai's own 15 s), its save not included. A failed fetch (unreached, an error, no answer in time,
 // nothing usable) keeps the saved catalog and is tried again after a quarter of an hour, while the row selects the same
-// secret; one under a secret the login no longer selects is no failure. Until a login's own list was fetched once, its
+// key source; one under a key source the login no longer uses is no failure. Until a login's own list was fetched once, its
 // time is `never` (it shows its provider's catalog meanwhile). One fetch at a time; the credential comes through the
 // store's `authorize`, under the row's lease, as a request's. Every fetch, a person's Refresh too (its pi.dev step
 // included), stops at the account's end, saving and reporting nothing, and never with its caller. The fetched models
@@ -73,8 +76,13 @@ export type FetchOutcome =
 export type OwnCatalogSource = {
 	readonly provider: ProviderId;
 	readonly kind: OwnCatalogKind;
-	/** One request's auth for the login (the store's `authorize`). */
-	authorize(context: Context): Promise<RequestAuth>;
+	/**
+	 * One fetch's auth for the login (the store's `catalogAuth`): the auth, the key source it used, and where the
+	 * provider's configuration sends requests (none: its own address).
+	 */
+	authorize(
+		context: Context,
+	): Promise<{ readonly auth: RequestAuth; readonly keySource: string; readonly destination?: string }>;
 	/** Saves `catalog` while the row still selects `token`; whether it did. */
 	save(token: string, catalog: AccountCatalog, context: Context): Promise<boolean>;
 	/** The provider's live catalog's chat models now and which pi.dev catalog they are (OpenRouter's). */
@@ -167,11 +175,18 @@ export class OwnCatalog {
 		const { token } = state;
 		let key: string | undefined;
 		try {
-			const { auth } = await this.#source.authorize(context);
+			const { auth: request, keySource, destination } = await this.#source.authorize(context);
+			const { auth } = request;
 			key = auth.apiKey;
+			// Another key source than the list is for: the next follow fetches with it.
+			if (keySource !== token) {
+				this.#reschedule(token, undefined);
+				return SUPERSEDED;
+			}
 			const ends = [AbortSignal.timeout(OWN_FETCH_MS), this.#ended, context.abortSignal];
 			const signal = AbortSignal.any(ends.filter((one) => one !== undefined));
-			const catalog = await this.#fetched(auth, signal);
+			// The credential's own endpoint, else the configured address: a proxy's key never goes to the default one.
+			const catalog = await this.#fetched({ ...auth, baseUrl: auth.baseUrl ?? destination }, signal);
 			if (this.#stopped()) return STOPPED;
 			if (!(await this.#source.save(token, catalog, context))) {
 				this.#reschedule(token, undefined);

@@ -69,7 +69,15 @@ import {
 	ProviderSetup,
 } from "./own.server.ts";
 import { refreshFailed } from "./provider-catalog.ts";
-import { entryOf, setupConfig, setupRevision } from "./provider-config.ts";
+import {
+	entryOf,
+	fileKeyOf,
+	keySourceOf,
+	sameRoute,
+	setupConfig,
+	setupRevision,
+	setupRoute,
+} from "./provider-config.ts";
 import { needsSignIn } from "./stored-credential.ts";
 
 /** A provider's listed catalog: each model (pi-ai's `Model`) with its summary. */
@@ -202,38 +210,39 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 
 		/**
 		 * The login's own catalog of `ownKind` (see `account-catalog.ts`): as shown (its saved one while it was fetched with
-		 * the secret the login selects), which one is shown (`shownAt`: its check time, -1 for none), when it was last
-		 * refreshed, its fetching and a Refresh.
+		 * the key source the provider uses now: `keySource`), which one is shown (`shownAt`: its check time, -1 for none),
+		 * when it was last refreshed, its fetching and a Refresh.
 		 */
 		function ownCatalogOf(ownKind: OwnCatalogKind) {
 			const tokens = self.liveQuery(store.tokens.one, { provider }, { first: 1 });
 			const catalogs = self.liveQuery(store.catalogs.one, { provider }, { first: 1 });
 			const source = catalogSourceOf(ownKind);
-			/** The catalog shown, of the login's rows `login` and its saved catalog's `mine`: `null` unless of its secret. */
-			const shownOf = (login: readonly { token: string }[], mine: readonly SavedCatalog[]) => {
+			/** The key source its requests use now, and whether it may fetch with it (`KeyNow`). */
+			const keyNow = self.derive([row, tokens, setup], ([{ rows }, { rows: login }, now]) =>
+				keyOf(rows[0], login[0]?.token ?? "", now),
+			);
+			/** The catalog shown, of key source `key` and its saved catalog's `mine`: `null` unless saved for that source. */
+			const shownOf = (key: KeyNow, mine: readonly SavedCatalog[]) => {
 				const saved = mine[0];
-				return saved === undefined || saved.token !== login[0]?.token ? null : shownCatalog(saved.catalog, source);
+				return saved === undefined || key.source === "" || saved.token !== key.source
+					? null
+					: shownCatalog(saved.catalog, source);
 			};
-			const shown = () => shownOf(tokens.value.rows, catalogs.value.rows);
-			const fetching = fetchingOf(ownKind, tokens, catalogs, shown);
+			const shown = () => shownOf(keyNow.value, catalogs.value.rows);
+			const fetching = fetchingOf(ownKind, keyNow, catalogs, shown);
 			return {
 				shown,
-				// A new secret's list is shown only after its own save, with a check time of its own.
-				shownAt: self.derive([tokens, catalogs], ([{ rows: login }, { rows: mine }]) => {
-					return shownOf(login, mine)?.checkedAt ?? -1;
+				// A new key source's list is shown only after its own save, with a check time of its own.
+				shownAt: self.derive([keyNow, catalogs], ([key, { rows: mine }]) => shownOf(key, mine)?.checkedAt ?? -1),
+				refreshedAt: self.derive([keyNow, catalogs], ([key, { rows: mine }]): ModelsRefreshedAt => {
+					// Nothing to refresh without a usable key (the Settings face shows no time and no Refresh).
+					if (!key.usable) return NOT_REFRESHABLE;
+					// Its own list never fetched yet (its provider's catalog shown meanwhile).
+					const catalog = shownOf(key, mine);
+					if (catalog === null || catalog.checkedAt === 0) return NOT_YET;
+					return { kind: "refreshed", at: epochOf(catalog.checkedAt) };
 				}),
-				refreshedAt: self.derive(
-					[row, tokens, catalogs],
-					([{ rows }, { rows: login }, { rows: mine }]): ModelsRefreshedAt => {
-						// Nothing to refresh while it must sign in again (the Settings face shows no time and no Refresh).
-						if (rows[0]?.status !== "signedIn") return NOT_REFRESHABLE;
-						// Its own list never fetched yet (its provider's catalog shown meanwhile).
-						const catalog = shownOf(login, mine);
-						if (catalog === null || catalog.checkedAt === 0) return NOT_YET;
-						return { kind: "refreshed", at: epochOf(catalog.checkedAt) };
-					},
-				),
-				refresh: refreshOf(ownKind, fetching),
+				refresh: refreshOf(ownKind, fetching, keyNow),
 			};
 		}
 
@@ -243,14 +252,14 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 		 */
 		function fetchingOf(
 			ownKind: OwnCatalogKind,
-			tokens: Watchable<{ readonly rows: readonly { readonly token: string }[] }>,
+			keyNow: Watchable<KeyNow>,
 			catalogs: Watchable<unknown>,
 			shown: () => AccountCatalog | null,
 		): OwnCatalog {
 			const fetching = new OwnCatalog({
 				provider,
 				kind: ownKind,
-				authorize: (context) => store.authorize({ provider }, context),
+				authorize: (context) => store.catalogAuth({ provider }, context),
 				save: (token, catalog, context) => store.saveCatalog({ provider, token, catalog }, context),
 				providerModels: () => ({
 					models: modelsOf(providerCatalog.models.value),
@@ -259,22 +268,20 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 			});
 			/** The login's state now, followed by its fetching (none while it has no row). */
 			const follow = () => {
-				const found = row.value.rows[0];
-				const login = tokens.value.rows[0];
-				if (found === undefined || login === undefined) {
+				const key = keyNow.value;
+				if (row.value.rows[0] === undefined) {
 					fetching.forget();
 					return;
 				}
 				const state: OwnState = {
-					token: login.token,
+					token: key.source,
 					catalog: shown(),
-					signInAgain: found.status === "signInAgain",
+					signInAgain: !key.usable,
 					catalogAt: providerCatalog.catalogAt.value,
 				};
 				fetching.follow(state);
 			};
-			self.on(row, follow);
-			self.on(tokens, follow);
+			self.on(keyNow, follow);
 			self.on(catalogs, follow);
 			self.on(providerCatalog.catalogAt, follow);
 			self.open(
@@ -293,9 +300,9 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 		 * OpenRouter's pi.dev catalog first, then the login's list whatever pi.dev answered. Both steps run under the
 		 * account's life, never its caller's: a caller that leaves can't have the list made from the catalog before.
 		 */
-		function refreshOf(ownKind: OwnCatalogKind, fetching: OwnCatalog) {
+		function refreshOf(ownKind: OwnCatalogKind, fetching: OwnCatalog, keyNow: Watchable<KeyNow>) {
 			return async (): Promise<null> => {
-				if (row.value.rows[0]?.status !== "signedIn") throw needsSignIn(provider);
+				if (!keyNow.value.usable) throw needsSignIn(provider);
 				const life = fetching.lifetime();
 				// Its failure kept for after the key's list.
 				let catalogFailed: unknown;
@@ -314,6 +321,27 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 		}
 	});
 }
+
+/** Which key source a login's requests use now (`keySourceOf`), and whether a fetch may use it. */
+type KeyNow = { readonly source: string; readonly usable: boolean };
+
+/**
+ * The key source of row `found` (its secret `token`) under setup `setup`: a kept entry's declared key, an owner's key
+ * value or the stored credential; usable unless there is none, the entry isn't in force, or a stored credential must
+ * sign in again (its cooldown, or signed in for another route).
+ */
+function keyOf(found: ModelProviderRow | undefined, token: string, setup: EffectiveSetup): KeyNow {
+	if (found === undefined || setup.kind === "pending") return NO_KEY;
+	const from = fileKeyOf(setup) === undefined ? found.keyFrom : "file";
+	const source = keySourceOf(from, token, setupRevision(setup));
+	const usable =
+		source !== "" &&
+		(from !== "secret" || (found.status === "signedIn" && sameRoute(found.signedFor, setupRoute(setup))));
+	return { source, usable };
+}
+
+/** No key: nothing to fetch with. Never changed. */
+const NO_KEY: KeyNow = { source: "", usable: false };
 
 /** No own catalog shown: a provider whose logins have none. Never changed. */
 const NO_SAVED: Watchable<number> = constant(-1);

@@ -2544,9 +2544,10 @@ per login: the secret it was fetched with and an `AccountCatalog`; never read wi
 auth reads) and shown instead of its provider's once it has one: OpenRouter's is its key's list (`/models/user`
 through pi-ai's `personalizeOpenRouterCatalog`, at the request auth's `baseUrl` or OpenRouter's own) over the
 provider's live catalog, Radius's its gateway's (`/v1/config`, a fresh pi-ai Radius provider's `refreshModels`; one of
-another gateway is not shown). It belongs to the secret the login selects: saved only while the login still selects
-the one it was fetched with, and shown only while it does, so after a sign-in again
-the login has none and fetches at once (a row left behind goes as the store opens, and with its login); a rotation
+another gateway is not shown). It belongs to the key source the login uses (its stored secret, or the configuration
+revision an owner's key value or a file's key came with; never a key's text): saved only while the login still uses
+the one it was fetched with, and shown only while it does, so after a sign-in again or a new key value the login has
+none and fetches at once; it is fetched at the credential's own endpoint, else the provider's configured address (a row left behind goes as the store opens, and with its login); a rotation
 keeps it. Fetched while the account is held: at once without one, 4 h after
 its last check, at once when OpenRouter's catalog is another than the one it was built from (`catalogAt`,
 `ProviderCatalog.catalogAt`), and by a Refresh (OpenRouter: pi.dev's catalog first, then the key's list whatever pi.dev

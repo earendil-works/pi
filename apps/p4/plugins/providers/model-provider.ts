@@ -177,10 +177,14 @@ function providerMembers(
 			{ model, revision }: { readonly model?: ModelId; readonly revision?: string },
 			ctx: Ctx<P4Principal>,
 		): Promise<RequestAuth> => {
-			// A holder of version 4, or one that names no model: today's request, while there is no configuration.
-			if (model === undefined || revision === undefined) {
+			// A holder of version 4 names neither: today's request, while there is no configuration (the store checks it
+			// again before and after the key is resolved).
+			if (model === undefined && revision === undefined) {
 				if (setup.value.kind !== "none") throw refusal("needs-model", provider, messages.message("needsModel"));
 				return store.authorize({ provider }, ctx);
+			}
+			if (model === undefined || revision === undefined) {
+				throw invalid("args", `providers: ${provider}: a request names its model and its revision, or neither`);
 			}
 			const before = checked(await account.bound({ model }, ctx), provider, model, revision);
 			// The configuration the definition was composed from binds the key's resolution.

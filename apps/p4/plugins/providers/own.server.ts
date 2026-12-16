@@ -177,8 +177,9 @@ export type LoginPlace = Static<typeof LoginPlace>;
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 14: no logins following a variable: no `notFollowed`, `following`, `keyChanged` or `setNotFollowed`, no row
-	// `source`. 15: kept providers, `createKept` and `settleKept`.
-	version: 15,
+	// `source`. 15: kept providers, `createKept` and `settleKept`. 16: `authorize` only without a configuration,
+	// `catalogAuth` with its key source, `saveCatalog` bound to it.
+	version: 16,
 	params: {},
 	members: {
 		/**
@@ -296,11 +297,20 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		/** Removes a model provider's row and its own catalog. Safe to repeat. */
 		remove: method(obj({ provider: ProviderId })),
 		/**
-		 * One request's auth for model provider `provider` from its configuration now (no model's headers): an account's
-		 * own catalog's fetch, and a provider without a configuration. A stored credential is refreshed here when it
-		 * expired (one request at a time per provider).
+		 * One request's auth for model provider `provider` with no configuration (a version 4 holder's `authorize({})`):
+		 * refused `pi.providers.needs-model` when a configuration is there before or after its key was resolved. A stored
+		 * credential is refreshed here when it expired (one request at a time per provider).
 		 */
 		authorize: method(obj({ provider: ProviderId }), RequestAuth),
+		/**
+		 * An own catalog's fetch's auth for model provider `provider` from its configuration now (no model's headers),
+		 * with the key source it used (`keySource`: what `saveCatalog` binds the list to; never a key's text) and where
+		 * its configuration sends requests (`destination`: its address; none, the provider's own).
+		 */
+		catalogAuth: method(
+			obj({ provider: ProviderId }),
+			obj({ auth: RequestAuth, keySource: str(), destination: opt(str()) }),
+		),
 		/**
 		 * One request's auth for model `model` of model provider `provider` at configuration revision `revision`: its key
 		 * (a stored credential, an owner's key value resolved now), its configured headers (the provider's, then the
@@ -309,7 +319,10 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		 * (then `pi.providers.key-switched`). One request at a time per provider, everything it waits on within one budget.
 		 */
 		request: method(obj({ provider: ProviderId, model: ModelId, revision: ConfigRevision }), RequestAuth),
-		/** Saves model provider `provider`'s own catalog while its row still selects `token`; answers whether it did. */
+		/**
+		 * Saves model provider `provider`'s own catalog while its key source is still `token` (`catalogAuth`'s
+		 * `keySource`); answers whether it did.
+		 */
 		saveCatalog: method(obj({ provider: ProviderId, token: str(), catalog: AccountCatalog }), bool()),
 		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
 		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: CredentialChange }), bool()),

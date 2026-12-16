@@ -157,8 +157,11 @@ const rowOf = async (provider: ProviderId) => (await store.rows.one.page({ provi
 const revisionOf = async (provider: ProviderId) =>
 	(await store.configs.one.page({ provider }, 1, context)).items[0]?.revision ?? own.revision("");
 
+/** The auth a request of `provider` from its configuration now gets (its own catalog's fetch's). */
+const authOf = async (provider: ProviderId) => (await store.catalogAuth({ provider }, context)).auth;
+
 /** The API key a request of `provider` gets now. */
-const keyOf = async (provider: ProviderId) => (await store.authorize({ provider }, context)).auth.apiKey;
+const keyOf = async (provider: ProviderId) => (await authOf(provider)).auth.apiKey;
 
 /** Whether `error` is the providers plugin's refusal `code`. */
 const coded = (code: string) => (error: { readonly code?: unknown }) => error.code === `pi.providers.${code}`;
@@ -401,7 +404,7 @@ describe("a request", () => {
 		assert.equal(await problemOf(provider), undefined);
 		await followed("HDR2");
 		await shell.set("HDR2", "h");
-		assert.deepEqual((await store.authorize({ provider }, context)).auth.headers, { "X-Token": "h" });
+		assert.deepEqual((await authOf(provider)).auth.headers, { "X-Token": "h" });
 	});
 
 	it("refuses while the login shell's variables can't be read", async () => {
@@ -451,7 +454,7 @@ describe("a request", () => {
 		);
 		const config = await store.setConnection({ provider, owner: false, patch: { authHeader: true } }, context);
 		assert.equal(await keyOf(provider), "sk-a", "authHeader is no route: the key stays");
-		assert.deepEqual((await store.authorize({ provider }, context)).auth.headers, {
+		assert.deepEqual((await authOf(provider)).auth.headers, {
 			"X-Plain": "p",
 			Authorization: "Bearer sk-a",
 		});
@@ -493,7 +496,7 @@ describe("a request", () => {
 	it("gives an OAuth-only provider's key value as plain key auth, and refuses a provider needing more than a key", async () => {
 		const oauth = await login({ type: "oauth", access: "a", refresh: "r", expires: Date.now() + 3_600_000 }, "oauth");
 		await setKeyValue(oauth, "!echo sk-oauth-key");
-		assert.deepEqual(await store.authorize({ provider: oauth }, context), {
+		assert.deepEqual(await authOf(oauth), {
 			auth: { apiKey: "sk-oauth-key" },
 			source: "configured key",
 		});
@@ -516,5 +519,42 @@ describe("a key value's row", () => {
 			false,
 		);
 		assert.equal(await keyOf(provider), "sk-command");
+	});
+});
+
+describe("a request that names no model (a version 4 holder's)", () => {
+	// A reviewer's reproduction: a configuration landing while its key resolved still handed out the new key.
+	it("is refused needs-model when a configuration lands while its key resolves", async (t) => {
+		const maker = await s.person("Ana");
+		const session = await s.workspace("S");
+		const provider = await s.make(maker, session, KINDS.key.Kind);
+		const start = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const method = KINDS.key.provider.auth.apiKey!;
+		const original = method.resolve!;
+		t.mock.method(method, "resolve", async (args: Parameters<typeof original>[0]) => {
+			start.resolve();
+			await finish.promise;
+			return original(args);
+		});
+		await s.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(KINDS.key.Kind.contract, { workspace: session, thing: provider });
+				const pending = ref.authorize!({}, ctx);
+				try {
+					await start.promise;
+					await setKeyValue(provider, "!echo test-new");
+				} finally {
+					finish.resolve();
+				}
+				await assert.rejects(pending, coded("needs-model"));
+				await assert.rejects(
+					ref.authorize!({ model: own.model("small") }, ctx),
+					(error: { readonly code?: unknown }) => error.code === "invalid",
+				);
+			},
+			context,
+			{ principal: { kind: "worker", session } },
+		);
 	});
 });
