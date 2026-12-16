@@ -2,7 +2,7 @@
 // device policy's change, the Pi's, the person's: each less its `remove`, plus its `add`), the person's added keys
 // first, then the Pi's, then the device policy's, then the defaults; the index by first step in that order, each layer
 // in plugin order; a change naming a command no plugin declares kept and ignored; a change holding a key that doesn't
-// parse skipped whole and listed; the index built once per change of the declarations or the rules (and per kind of
+// parse skipped whole and listed; a default marked for a Mac or for other devices counted only there; the index built once per change of the declarations or the rules (and per kind of
 // device), kept only while the declarations live, a command's list kept across a rebuild that didn't change it; the
 // declarations' value reports a second declaration of an id and a default key that doesn't parse; and a command taking
 // args has their schema, a handler may answer any promise.
@@ -27,7 +27,7 @@ const Send: Command = { id: "pi.transcript.send", title: TITLE, keys: ["enter"] 
 const Open: Command = {
 	id: "pi.commands.open",
 	title: TITLE,
-	keys: ["mod+k", { key: "mod+shift+k", inKeptViews: true }],
+	keys: ["mod+k", { key: "mod+shift+k", platform: "other" }, { key: "mod+;", args: 1, platform: "mac" }],
 };
 
 /** The declarations' value of plugins contributing `byPlugin` (in plugin order), with what compose reported. */
@@ -110,7 +110,7 @@ describe("layers", () => {
 		);
 		assert.deepEqual(
 			keysOf(bindings, Open),
-			["pi:mod+enter", "default:mod+k", "default:mod+shift+k"],
+			["pi:mod+enter", "default:mod+k", "default:mod+;"],
 			"the person removes the policy's key",
 		);
 		const onEnter = bindings.byFirstStep.get(stepIndexKey({ ...NO_MODIFIERS, mod: true, key: ENTER }, true)) ?? [];
@@ -121,12 +121,14 @@ describe("layers", () => {
 		);
 	});
 
-	it("has the defaults alone without rules, and keeps a key's args and flag", () => {
-		const bindings = bindingsOf(declared([[Open]]).value, undefined, false);
-		assert.deepEqual(keysOf(bindings, Open), ["default:mod+k", "default:mod+shift+k"]);
+	it("has the defaults alone without rules, each for its kind of device, and keeps a key's args", () => {
+		const commands = declared([[Open]]).value;
+		assert.deepEqual(keysOf(bindingsOf(commands, undefined, false), Open), ["default:mod+k", "default:mod+shift+k"]);
+		const apple = bindingsOf(commands, undefined, true);
+		assert.deepEqual(keysOf(apple, Open), ["default:mod+k", "default:mod+;"]);
 		assert.deepEqual(
-			bindings.byCommand.get(Open.id)?.map((key) => key.inKeptViews),
-			[false, true],
+			apple.byCommand.get(Open.id)?.map((key) => key.args),
+			[undefined, 1],
 		);
 	});
 

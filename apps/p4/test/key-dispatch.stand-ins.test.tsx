@@ -3,13 +3,14 @@
 // (target §21, "Commands and keys"): on a Mac Cmd+T in a session's composer runs New terminal in that session, the default
 // Anna removed and a view handling nothing leave the key to the browser, the right pane's focus runs the right session's,
 // nothing focused starts at the main scope, Cmd+K in a terminal runs its Clear and in the composer the page's menu; off a
-// Mac Ctrl+R in a terminal is the terminal's while Ctrl+Shift+K (`inKeptViews`) opens the menu; a sheet's Cmd+Enter runs
-// its save, Cmd+T over it nothing (the sheet is modal), Cmd+K the menu; the kiosk switch leaves no page-level command.
+// Mac Ctrl+R and Ctrl+_ (Ctrl+Shift+-) in a terminal are the terminal's (control keys) while Ctrl+Shift+K, Ctrl+- and Ctrl+=
+// reach the page's commands, and on a Mac a control key bound to a page's command (Anna's Ctrl+L) is the terminal's
+// too; a sheet's Cmd+Enter runs its save, Cmd+T over it nothing (the sheet is modal), Cmd+K the menu; the kiosk switch leaves no page-level command.
 // Then the mechanisms: where a press starts (an open popover that took no focus, a popup drawing no scope), leaving a key
 // alone (an element handled it, an input method, a plain key in a field, a frame), a plain key's command in a list, two
 // steps (pending with its hint, completed, cancelled by Escape, also one a key ends in, by a click, by a focus change
 // to an element or the body, by a change of the rules; a plain second step in a field the field's; a two-step key not
-// on the walk or with refused args holding back no one-step key; a second step's Ctrl chord kept in a terminal),
+// on the walk or with refused args holding back no one-step key; a second step's control key in a terminal taken),
 // repeats, args refused, a page answered to the command menu, a failed command told to it (a rejection, a page
 // action's failed result), the key log's lines, and the details built only for it.
 
@@ -174,14 +175,28 @@ describe("the traces, on a Mac", () => {
 		);
 	});
 
-	it("Cmd+R in a terminal on a Mac: nothing is kept, the page's reload runs", async () => {
+	it("Cmd+R in a terminal on a Mac: no control key, the page's reload runs", async () => {
 		await opened("session", true);
 		press('[data-terminal="session"]', { key: "r", code: "KeyR", metaKey: true });
 		assert.deepEqual([seen.ran, seen.typed], [["reload"], []]);
 	});
+
+	it("Ctrl+L in a terminal on a Mac is the terminal's though Anna bound it to reload; reload runs outside it", async () => {
+		await opened("session", true);
+		press('[data-terminal="session"]', { key: "l", code: "KeyL", ctrlKey: true });
+		assert.deepEqual([seen.ran, seen.typed], [[], ["session:l"]], "the terminal keeps the control key");
+		press('[data-composer="session"]', { key: "l", code: "KeyL", ctrlKey: true });
+		assert.deepEqual(seen.ran, ["reload"]);
+	});
+
+	it("Cmd+Shift+K on a Mac runs nothing: the menu's second key is for other devices", async () => {
+		await opened("session", true);
+		press('[data-composer="session"]', { ...K, metaKey: true, shiftKey: true });
+		assert.deepEqual(seen.ran, []);
+	});
 });
 
-describe("kept keys, off a Mac", () => {
+describe("control keys in a terminal, off a Mac", () => {
 	it("Ctrl+R in a terminal is the terminal's: no command takes it, its shell gets it", async () => {
 		await opened("session", false);
 		const event = press('[data-terminal="session"]', { key: "r", code: "KeyR", ctrlKey: true });
@@ -194,21 +209,37 @@ describe("kept keys, off a Mac", () => {
 		assert.equal(decision.kind === "left" && decision.why, "element", "the terminal handled it");
 	});
 
-	it("Ctrl+Shift+K in a terminal, flagged `inKeptViews`, opens the menu; Ctrl+K is the terminal's own Clear", async () => {
+	it("Ctrl+Shift+K in a terminal (no control key) opens the menu; Ctrl+K is the terminal's own Clear", async () => {
 		await opened("session", false);
 		press('[data-terminal="session"]', { ...K, ctrlKey: true, shiftKey: true });
 		press('[data-terminal="session"]', { ...K, ctrlKey: true });
-		assert.deepEqual([seen.ran, seen.typed], [["open", "clear session"], []]);
+		assert.deepEqual(
+			[seen.ran, seen.typed],
+			[["open", "clear session"], []],
+			"Ctrl+Shift+K in a terminal opens the menu",
+		);
 	});
 
-	it("keeps a second step's Ctrl chord in a terminal: Alt+K Ctrl+R is the shell's there, the page's elsewhere", async () => {
+	it("Ctrl+= in a terminal types no control character: the page's bigger text runs", async () => {
+		await opened("session", false);
+		press('[data-terminal="session"]', { key: "=", code: "Equal", ctrlKey: true });
+		assert.deepEqual([seen.ran, seen.typed], [["bigger"], []]);
+	});
+
+	it("Ctrl+Shift+- types Ctrl+_ (a shell's undo): the terminal's; Ctrl+- and outside it, the page's smaller text", async () => {
+		await opened("session", false);
+		press('[data-terminal="session"]', { key: "_", code: "Minus", ctrlKey: true, shiftKey: true });
+		assert.deepEqual([seen.ran, seen.typed], [[], ["session:_"]], "the terminal keeps Ctrl+_");
+		press('[data-terminal="session"]', { key: "-", code: "Minus", ctrlKey: true });
+		press('[data-composer="session"]', { key: "_", code: "Minus", ctrlKey: true, shiftKey: true });
+		assert.deepEqual(seen.ran, ["smaller", "smaller"]);
+	});
+
+	it("takes a second step's control key in a terminal: Alt+K then Ctrl+R completes the page's key there too", async () => {
 		await opened("session", false);
 		press('[data-terminal="session"]', { key: "k", code: "KeyK", altKey: true });
 		press('[data-terminal="session"]', { key: "r", code: "KeyR", ctrlKey: true });
-		assert.deepEqual([seen.ran, seen.typed], [[], ["session:r"]], "the terminal keeps the second step's Ctrl+R");
-		press('[data-composer="session"]', { key: "k", code: "KeyK", altKey: true });
-		press('[data-composer="session"]', { key: "r", code: "KeyR", ctrlKey: true });
-		assert.deepEqual(seen.ran, ["kept-chord"]);
+		assert.deepEqual([seen.ran, seen.typed], [["kept-chord"], []], "the key started stays the page's");
 	});
 
 	it("Ctrl+R outside a terminal runs the page's reload", async () => {
@@ -398,7 +429,7 @@ describe("two steps", () => {
 		assert.equal(again.defaultPrevented, false, "the step ended: typing goes on");
 	});
 
-	it("takes a plain second step of a key into kept views in a terminal: Ctrl+; then → runs, Ctrl+; then x types", async () => {
+	it("takes a plain second step in a terminal: Ctrl+; then → runs, Ctrl+; then x types", async () => {
 		await opened("session", false);
 		press('[data-terminal="session"]', { key: ";", code: "Semicolon", ctrlKey: true });
 		press('[data-terminal="session"]', { key: "ArrowRight", code: "ArrowRight" });

@@ -8820,13 +8820,13 @@ useCommand(NewTerminal, () => create.run((ctx) => terminals.create({ at: workspa
 
 | Name (`/v1/web`) | What |
 |---|---|
-| `Command<A>` | `{ id, title, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, inKeptViews? }`); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
+| `Command<A>` | `{ id, title, icon?, keys?, args?, repeats? }`: `id` from its plugin's `id(short)`, `title` a message; `keys` its defaults (`KeyBinding`: a key's text, or `{ key, args?, platform? }`, `platform` `"mac"` or `"other"` for a key of one kind of device only, `"other"` every device but a Mac); `args` the schema a key's args are checked against at the press, required for a command whose handler takes args (`A` not `undefined`), none for one that takes none; `repeats` a held key runs it again. `Command<unknown>` takes any command |
 | `command(self, command)` | declares a command (a contract's constant) from a web facet into the base's `Commands`, a default key that doesn't parse reported |
 | `useCommand(command, handler)` | runs `handler(args)` for the command while the component is mounted, in its nearest scope; `undefined`: no handler now (the reader can't, nothing to act on). One insert at mount, one delete at unmount (a handler something still holds then, the menu's list, runs nothing); the handler is kept in a ref, so a re-render registers nothing. It answers `CommandResult`: nothing, any promise (watched, not awaited: a rejection or a page action's failed `Result` shows as the command menu's notice, `CommandMenu.failed`; any other value is dropped), or `{ page }`, which the command menu opens on (a command that asks first) |
 | `useKeyMatch(command)` | for a widget listening for a command's keys itself (the composer's Send, Queue and Stop: their meaning depends on its state): whether a press is one of the command's one-step keys now. The widget calls `preventDefault()` on it; the dispatcher then leaves it |
 | `useCommandTakes()` | for a widget taking keys itself (the terminal): whether the dispatcher would take a press from where the focus is (a command runs, or a two-step key's first step); the widget leaves such a press alone |
 | `useCommandKeys(command)` | the first key in effect on this device written for people ("⇧⌘T", "Ctrl+Shift+T"); `null` for none |
-| `CommandScope { modal?, keeps? }` | a scope: the handlers below it belong to it (a list whose Backspace deletes the selected row). `modal`: an overlay; `keeps: "ctrl"`: off a Mac, Ctrl chords inside stay with the content (below) |
+| `CommandScope { modal?, keeps? }` | a scope: the handlers below it belong to it (a list whose Backspace deletes the selected row). `modal`: an overlay; `keeps: "control-keys"`: a key typing a control character inside is the content's (below) |
 | `usePageCommands(enabled)` | the page-level scope off while mounted with `false`; the chrome's frame calls it while an app keeps the reader in (`chrome: "app"` without `useChrome(true)`): no Cmd+K, no text size, no command with no view; the app's own handlers still run |
 | `Menu`, `ContextMenu`, `Popover` | Elanor's, their `Root` taking `usePopup` (its own, or the caller's as `popup`, whose open state is then the one the popup and its overlay follow: no `open` or `onOpenChange` beside it) and their `Popup` drawn as the popup's modal scope. A press "outside" on an element no longer in the page (a step's row the content replaced at that press) is inside: the popup stays. Plugins use these, never Elanor's own |
 
@@ -8909,10 +8909,14 @@ base's page facet. Per press:
    nothing runs. Escape, a focus change (also to the body), a click or a change of the bindings ends it.
 6. **Nobody handles it:** the key goes on.
 
-**Kept keys.** Off a Mac, a press with Ctrl whose focus is inside a `keeps: "ctrl"` scope (the terminal; any view whose
-content needs Ctrl chords) is considered beyond that scope only for keys flagged `inKeptViews`; everything else is the
-content's (`{ key: "mod+shift+k", inKeptViews: true }` reaches the menu from a terminal on Windows and Linux); a second
-step holding Ctrl too. On a Mac programs never see Cmd: nothing is kept. **Args:** a key's `args` are checked against the declaration's schema at the
+**Control keys.** A first press that types a control character (Ctrl with a letter, `[`, `\`, `]`, `/` or Space and
+nothing else held: Ctrl+C, Ctrl+R; or Ctrl on a key typing `@`, `^` or `_`, Shift or not: Ctrl+Shift+- is Ctrl+_, a
+line editor's undo) whose focus is inside a `keeps: "control-keys"` scope (the terminal; any view whose
+content reads control characters) is the content's: only the handlers in that scope and inside it are asked (a
+terminal's own commands). Every other key walks on as anywhere, Ctrl+Shift+K (the menu off a Mac), Ctrl+; (the pane
+keys), Ctrl+= and Ctrl+- among them, and so does the second step of a key already started. The rule is the same on every
+device: a Mac's terminal reads Ctrl+C too, where Cmd is never a program's. No key says where it reaches: a key a
+person binds follows the same rule. **Args:** a key's `args` are checked against the declaration's schema at the
 press (a command without one takes none); a key that fails is skipped and logged. **Repeats:** a held key's repeats run
 a command that `repeats`; another's are consumed and run nothing (decided, above). **Answers:** a promise is
 watched, not awaited: a rejection (also reported) or a page action's failed `Result` (`{ kind: "failed", error }`,
@@ -8940,8 +8944,9 @@ its modifiers in the device's order, then its key, and the separator between the
 `useOverlayCommandScope`, `CommandScopeProvider`, `NamedCommandScope`, `useKeyedCommandScopes`,
 `useDefaultCommandScope`, `CommandScopeMark` and `useCommandScopeMark`.
 
-**The commands plugin** (`plugins/commands`). The **person's keys** are the preference `pi.commands.keys` (version 1), a
-map from command id to `{ add, remove }` (`own.ts`, `Keys`). The **Pi's** are `keybindings.json` in the Pi's config
+**The commands plugin** (`plugins/commands`). The **person's keys** are the preference `pi.commands.keys` (version 2: version 1's keys
+lose their `inKeptViews`), a map from command id to `{ add, remove }`, `add` holding keys or `{ key, args? }` (`own.ts`,
+`Keys`). The **Pi's** are `keybindings.json` in the Pi's config
 folder beside `pi.json`, the same map (and an optional `$schema`), and the **device policy's** the same file in its
 folder (`/etc/pi/keybindings.json` and `keybindings.d/`), both read by the config reader (section 28): the plugin
 declares the file (`KeybindingsFile`, `own.server.ts`: `jsonc`, so comments and trailing commas read; its schema
@@ -8958,7 +8963,7 @@ person signed in follows the changes in effect (`PiKeys` version 2: `keys`, the 
 policy's); only owners see how each layer stands (`PiKeysFile` version 2, `admitOwner`: per layer read with its paths,
 whether a source's last good content stands in and the entries skipped, absent, or unreadable with the reader's
 problems and whether its held changes apply), which the editor shows them. The page merges them into `KeyRules` (a
-`contribute` object following the preference and `PiKeys` live, a side that didn't change keeping its map). **The menu** (`OpenMenu`, `pi.commands.open`: `mod+k`, and `{ key: "mod+shift+k", inKeptViews: true }` for a
+`contribute` object following the preference and `PiKeys` live, a side that didn't change keeping its map). **The menu** (`OpenMenu`, `pi.commands.open`: `mod+k`, and `{ key: "mod+shift+k", platform: "other" }` for a
 terminal off a Mac) is handled by a page hold at the page level: pressed while open it closes; an app keeping the reader
 in has none. It is Elanor's `SearchDialog` (the whole screen on a phone), one sheet (Back closes it whole), its popup
 the menu's modal scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again whenever the page's scopes
@@ -9028,7 +9033,7 @@ the one race left. Keys are compared as the device presses them (`stepIndexKey`:
 press, on a Mac `super` and `mod`) for "Also on" and the search by key, and stored as written. For people who like
 files, in the ⋯ at the search's end: Edit as JSON (the entries as text, checked whole on save: an object of `{ add,
 remove }`, every key one that reads), Import (a file read and checked, the latest one picked, a read that fails said;
-then what changes per command, a key's args and flag included, before Replace), Export (a download, with `$schema`),
+then what changes per command, a key's args included, before Replace), Export (a download, with `$schema`),
 Copy as JSON.
 
 **The pane grid's commands** (`plugins/layout/pane-commands.tsx`). Every `PaneLayout` on a desktop handles them in the
@@ -9036,8 +9041,8 @@ scope around it, so of nested grids the innermost around the focus acts (a grid 
 pane's scope); on a phone, one pane at a time, none. Each acts on the host's focused pane through the grid's props
 (the history and the storage stay the host's), the DOM's focus following to the pane's body, and each is handled only
 where it applies, so the menu never offers one that would do nothing. Their keys are two steps behind `mod+;` (Cmd+; on
-a Mac, Ctrl+; elsewhere: no browser or menu key), each flagged `inKeptViews`: the grid's handlers sit outside a
-terminal's kept scope, and Ctrl+; does nothing in a shell.
+a Mac, Ctrl+; elsewhere: no browser or menu key): Ctrl+; types no control character, so they work from a terminal
+too, and it does nothing in a shell.
 
 | Command | Handled while | What it does |
 |---|---|---|

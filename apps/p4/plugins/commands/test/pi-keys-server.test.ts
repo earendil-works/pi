@@ -206,7 +206,7 @@ describe("keybindings.json through the config reader", () => {
 	it("shows a key by its text in p4 config, never its args, also in a skipped entry", async () => {
 		await started();
 		const entries = {
-			"pi.sessions.open": { add: [{ key: "mod+1", args: { token: MARKER }, inKeptViews: true }] },
+			"pi.sessions.open": { add: [{ key: "mod+1", args: { token: MARKER } }] },
 			"acme.tools.run": { add: [{ key: "mod+nope", args: { token: MARKER } }], remove: ["mod+shift+r"] },
 		};
 		await writeFile(join(t.dataDir, FILE), JSON.stringify(entries));
@@ -215,7 +215,7 @@ describe("keybindings.json through the config reader", () => {
 		assert.doesNotMatch(JSON.stringify(file), new RegExp(MARKER), "nothing of args in --json or the tool's report");
 		assert.doesNotMatch(configReportLines([file]).join("\n"), new RegExp(MARKER), "nor in the text");
 		assert.deepEqual(file.layers.find(({ layer }) => layer === "pi")?.leaves, [
-			{ at: "/pi.sessions.open/add/0", value: "mod+1 (in kept views, with args)" },
+			{ at: "/pi.sessions.open/add/0", value: "mod+1 (with args)" },
 			{ at: "/acme.tools.run/add/0", value: "(not a key)" },
 			{ at: "/acme.tools.run/remove", value: ["mod+shift+r"] },
 		]);

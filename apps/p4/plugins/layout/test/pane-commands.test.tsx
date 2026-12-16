@@ -6,8 +6,8 @@
 // right, `w` closes it (and does nothing for one that can't close), `z` zooms its group (the other drawn out of sight) until
 // the focus moves to another group (the DOM's focus landing there once it shows), `]` and a digit show a tab of its group (by tab), shift and an arrow move it to the
 // neighbouring group. Select all (Ctrl+A) selects the focused pane's region alone, and leaves the key to the browser in
-// a pane without one and in a text field (its own text). The prefix is taken inside a view that keeps its keys too (its keys flagged `inKeptViews`). The
-// platform is Windows here, so `mod` is Ctrl and the terminal keeps its Ctrl chords.
+// a pane without one and in a text field (its own text). The prefix is taken inside a view that keeps its control keys too
+// (Ctrl+; types none). The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -103,7 +103,7 @@ function Host({ seen }: { readonly seen: Seen }) {
 /** A view that keeps its keys (a terminal), with a field to focus. */
 function Terminal() {
 	return (
-		<CommandScope keeps="ctrl">
+		<CommandScope keeps="control-keys">
 			<textarea data-terminal="" />
 		</CommandScope>
 	);

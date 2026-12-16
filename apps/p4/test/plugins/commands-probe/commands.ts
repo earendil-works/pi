@@ -1,8 +1,8 @@
 // The commands probe's commands and the key changes of its person, Anna (the brief's traces, target §21 "Commands and
-// keys"): the menu (`mod+k`, and `mod+shift+k` into kept views), reload (`mod+r`), a new terminal (`mod+shift+t`, which
+// keys"): the menu (`mod+k`, and `mod+shift+k` off a Mac), reload (`mod+r`, and Anna's `ctrl+l`), a new terminal (`mod+shift+t`, which
 // Anna moves to `mod+t`), a terminal's clear (no default, Anna's `mod+k`), a sheet's save (`mod+enter`), jump (`mod+j`)
 // beside save all (`mod+j mod+s`, also `mod+j e` and `mod+j escape`), a page-level two-step key ending in a Ctrl chord
-// (`alt+k ctrl+r`), a pane key into kept views with a plain second step (`mod+; right`), bigger text (`mod+=`, repeating), open a session by its args (Anna's `mod+1` with good args, `mod+2`
+// (`alt+k ctrl+r`), a pane key with a plain second step (`mod+; right`), bigger text (`mod+=`, repeating), smaller text (`mod+-` and `mod+shift+-`, which types Ctrl+_), open a session by its args (Anna's `mod+1` with good args, `mod+2`
 // and the two-step `mod+j mod+o` with bad), move (`mod+m`, answering a page), remember (`mod+b`, a
 // handler typed `void` whose arrow answers `true`), fail (`mod+u`, its promise
 // rejecting), refuse (`mod+i`, a page action's failed `Result`), throw (`mod+y`, a
@@ -22,7 +22,7 @@ const title = messages.message("title");
 export const Open: Command = {
 	id: commandsProbePlugin.id("open"),
 	title,
-	keys: ["mod+k", { key: "mod+shift+k", inKeptViews: true }],
+	keys: ["mod+k", { key: "mod+shift+k", platform: "other" }],
 };
 export const Reload: Command = { id: commandsProbePlugin.id("reload"), title, keys: ["mod+r"] };
 export const NewTerminal: Command = { id: commandsProbePlugin.id("new-terminal"), title, keys: ["mod+shift+t"] };
@@ -38,9 +38,10 @@ export const KeptChord: Command = { id: commandsProbePlugin.id("kept-chord"), ti
 export const PaneRight: Command = {
 	id: commandsProbePlugin.id("pane-right"),
 	title,
-	keys: [{ key: "mod+; right", inKeptViews: true }],
+	keys: ["mod+; right"],
 };
 export const Bigger: Command = { id: commandsProbePlugin.id("bigger"), title, keys: ["mod+="], repeats: true };
+export const Smaller: Command = { id: commandsProbePlugin.id("smaller"), title, keys: ["mod+-", "mod+shift+-"] };
 export const OpenSession: Command<{ readonly session: string }> = {
 	id: commandsProbePlugin.id("open-session"),
 	title,
@@ -66,6 +67,7 @@ export const COMMANDS: readonly Command<unknown>[] = [
 	KeptChord,
 	PaneRight,
 	Bigger,
+	Smaller,
 	OpenSession,
 	Move,
 	Remember,
@@ -81,6 +83,7 @@ export const ANNA: KeyRulesValue = {
 	admin: new Map(),
 	pi: new Map(),
 	person: new Map([
+		[Reload.id, { add: ["ctrl+l"] }],
 		[NewTerminal.id, { add: ["mod+t"], remove: ["mod+shift+t"] }],
 		[Clear.id, { add: ["mod+k"] }],
 		[Send.id, { add: ["mod+enter"], remove: ["enter"] }],

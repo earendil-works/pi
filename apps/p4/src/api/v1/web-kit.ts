@@ -122,6 +122,7 @@ export {
 	useOverlayCommandScope,
 } from "./web/command-scope.ts";
 export {
+	type AddedKey,
 	CommandMenu,
 	type CommandMenuValue,
 	Commands,

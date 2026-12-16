@@ -14,14 +14,14 @@ import { commandsPlugin } from "./plugin.ts";
 
 /**
  * Opens the command menu, and closes it when pressed again while it is open (handled at the page level, so it runs from
- * everywhere but an app keeping the reader in); `mod+shift+k` reaches it from a view that keeps its Ctrl chords off a
- * Mac (a terminal).
+ * everywhere but an app keeping the reader in); off a Mac also `mod+shift+k`, which reaches it from a terminal, where
+ * Ctrl+K is the program's.
  */
 export const OpenMenu: Command = {
 	id: commandsPlugin.id("open"),
 	title: messages.message("open"),
 	icon: SearchIcon,
-	keys: ["mod+k", { key: "mod+shift+k", inKeptViews: true }],
+	keys: ["mod+k", { key: "mod+shift+k", platform: "other" }],
 };
 
 /** Switches logging every key press to the page's console on and off (handled at the page level). */

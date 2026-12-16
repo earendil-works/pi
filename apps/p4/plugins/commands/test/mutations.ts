@@ -45,8 +45,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a key's label never shows its args",
 		file: `${C}/own.server.ts`,
-		find: '...(object?.args !== undefined ? ["with args"] : []),',
-		replace: "...(object?.args !== undefined ? [JSON.stringify(object.args)] : []),",
+		find: 'const note = object?.args === undefined ? "" : " (with args)";',
+		replace: 'const note = object?.args === undefined ? "" : JSON.stringify(object.args);',
 		tests: SERVER,
 		fails: "nothing of args in --json or the tool's report",
 	},

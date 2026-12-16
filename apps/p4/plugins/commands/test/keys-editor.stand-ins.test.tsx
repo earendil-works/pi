@@ -394,18 +394,18 @@ describe("the keys editor", () => {
 		);
 	});
 
-	it("shows a change of a key's args or flag alone in the import's preview", async () => {
+	it("shows a change of a key's args alone in the import's preview", async () => {
 		const open = await opened({ [Save.id]: { add: [{ key: "mod+s", args: { all: true } }] } });
 		await listsCommands();
 		const file = new File(
-			['{ "acme.tools.save": { "add": [{ "key": "mod+s", "args": { "all": false }, "inKeptViews": true }] } }'],
+			['{ "acme.tools.save": { "add": [{ "key": "mod+s", "args": { "all": false } }] } }'],
 			"keys.json",
 		);
 		await open.user.upload(found("[data-keys-file]") as HTMLInputElement, file);
 		await waitFor(() =>
 			assert.deepEqual(
 				Array.from(document.querySelectorAll("[data-keys-import-change]"), (row) => row.textContent),
-				['Save alladds Ctrl+S (in kept views, args {"all":false})'],
+				['Save alladds Ctrl+S (args {"all":false})'],
 			),
 		);
 	});

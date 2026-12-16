@@ -70,7 +70,6 @@ export const messages = commandsPlugin.messages({
 		editorBackToDefaults: "back to its defaults",
 		editorAdds: (keys: string) => `adds ${keys}`,
 		editorRemoves: (keys: string) => `removes ${keys}`,
-		editorInKeptViews: "in kept views",
 		editorWithArgs: (args: string) => `args ${args}`,
 	},
 });

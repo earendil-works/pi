@@ -113,7 +113,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 		);
 	}, [t, touch]);
 	return (
-		<CommandScope keeps="ctrl">
+		<CommandScope keeps="control-keys">
 			<TerminalCommands paste={run.kind === "running" ? paste : undefined} />
 			<div
 				className={styles.terminal}

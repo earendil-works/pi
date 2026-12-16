@@ -21,7 +21,7 @@ export type Scope = {
 	readonly kind: ScopeKind;
 	readonly name: string;
 	readonly parent: Scope | undefined;
-	/** Off a Mac, Ctrl chords inside stay with the content but for its own handlers and `inKeptViews` keys. */
+	/** A control key pressed inside (Ctrl+C) is the content's, but for the handlers in this scope and inside it. */
 	readonly keeps: boolean;
 	readonly handlers: Map<string, Handler[]>;
 	/** The parts a press with nothing focused inside this scope continues into, newest last (the last counts). */

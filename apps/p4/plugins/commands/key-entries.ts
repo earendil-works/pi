@@ -91,7 +91,7 @@ export type ReadEntries =
 
 /**
  * Reads `text` as the person's entries: JSON, an object of entries (a `$schema` key is let through and dropped), each
- * `{ add?, remove? }` with `add` holding keys or `{ key, args?, inKeptViews? }` and `remove` keys, every key one that
+ * `{ add?, remove? }` with `add` holding keys or `{ key, args? }` and `remove` keys, every key one that
  * parses. Typed or a file's: a trust boundary, so every part is checked.
  */
 export function readEntries(text: string): ReadEntries {
@@ -155,19 +155,10 @@ function readBinding(
 	if (typeof binding === "string") return { kind: "binding", binding };
 	if (!isObject(binding)) return { kind: "invalid", reason: `${command}: "add" holds something that isn't a key` };
 	for (const field of Object.keys(binding))
-		if (field !== "key" && field !== "args" && field !== "inKeptViews")
+		if (field !== "key" && field !== "args")
 			return { kind: "invalid", reason: `${command}: a key's unknown "${field}"` };
-	if (binding.inKeptViews !== undefined && binding.inKeptViews !== true)
-		return { kind: "invalid", reason: `${command}: "inKeptViews" is true or left out` };
 	const args = binding.args as JsonValue | undefined;
-	return {
-		kind: "binding",
-		binding: {
-			key,
-			...(args === undefined ? {} : { args }),
-			...(binding.inKeptViews === true ? { inKeptViews: true as const } : {}),
-		},
-	};
+	return { kind: "binding", binding: args === undefined ? { key } : { key, args } };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -193,7 +184,7 @@ export function changesBetween(before: KeyEntries, after: KeyEntries): readonly 
 	return changes;
 }
 
-/** Whether two entries hold the same keys, field by field: every key's text, its args (structurally) and its flag. */
+/** Whether two entries hold the same keys, field by field: every key's text and its args (structurally). */
 function sameEntry(a: StoredChange | undefined, b: StoredChange | undefined): boolean {
 	if (a === undefined || b === undefined) return a === b;
 	const added = a.add ?? [];
@@ -208,7 +199,7 @@ function sameEntry(a: StoredChange | undefined, b: StoredChange | undefined): bo
 function sameBinding(a: StoredKey, b: StoredKey): boolean {
 	const x = typeof a === "string" ? { key: a } : a;
 	const y = typeof b === "string" ? { key: b } : b;
-	return sameText(x.key, y.key) && x.inKeptViews === y.inKeptViews && sameJson(x.args, y.args);
+	return sameText(x.key, y.key) && sameJson(x.args, y.args);
 }
 
 /** Whether two JSON values (or none) are the same, structurally: arrays item by item, objects key by key. */

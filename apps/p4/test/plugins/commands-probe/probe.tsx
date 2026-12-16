@@ -1,10 +1,10 @@
 // The commands probe's page (`test/key-dispatch*.test.ts*`): the scopes a real page has, drawn as the base and the
-// built-ins draw them, with the probe's handlers in them. Page-level handlers (the menu, reload, jump, bigger text, open
+// built-ins draw them, with the probe's handlers in them. Page-level handlers (the menu, reload, jump, bigger and smaller text, open
 // a session by its args, move answering a page); the main area (the main scope on its own element, as the chrome's
 // frame draws it) showing one session registering its handlers there, as an app does (`session`), two sessions in
 // panes (`panes`), or a notes view with a list whose rows take Backspace (`notes`); in each session a composer
-// listening for Send itself (`useKeyMatch`), a button, and a terminal keeping its Ctrl chords (`CommandScope
-// keeps="ctrl"`) that clears and takes every other key unless a command takes it (`useCommandTakes`); a sheet
+// listening for Send itself (`useKeyMatch`), a button, and a terminal keeping its control keys (`CommandScope
+// keeps="control-keys"`) that clears and takes every other key unless a command takes it (`useCommandTakes`); a sheet
 // (`SheetFrame`, whose save takes `mod+enter`), a modal scope of its own saving alike, a popover (`/v1/web`'s
 // `Popover`, whose save does too), a popup drawing no scope (a bare `usePopup`), and the kiosk switch
 // (`usePageCommands(false)`), each on a button or a prop. What ran, what the dispatcher decided, the pages answered and
@@ -47,6 +47,7 @@ import {
 	Save,
 	SaveAll,
 	Send,
+	Smaller,
 	Throw,
 } from "./commands.ts";
 
@@ -138,6 +139,9 @@ function PageHandlers() {
 	useCommand(Bigger, () => {
 		seen.ran.push("bigger");
 	});
+	useCommand(Smaller, () => {
+		seen.ran.push("smaller");
+	});
 	useCommand(OpenSession, ({ session }) => {
 		seen.ran.push(`open-session ${session}`);
 	});
@@ -178,7 +182,7 @@ function SessionBody({ name }: { readonly name: string }) {
 			<button type="button" data-button={name}>
 				{name}
 			</button>
-			<CommandScope keeps="ctrl">
+			<CommandScope keeps="control-keys">
 				<Terminal name={name} />
 			</CommandScope>
 		</section>

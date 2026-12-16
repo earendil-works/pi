@@ -223,7 +223,7 @@ export { CodeLines, CodeText } from "./web/code-lines.ts";
 export { type CollabText, useCollabText } from "./web/collab-text.ts";
 export { useCommandKeys, useCommandTakes, useKeyMatch } from "./web/command-hooks.ts";
 export { CommandScope, useCommand, usePageCommands } from "./web/command-scope.ts";
-export { type Command, type CommandResult, command, type KeyBinding } from "./web/commands.ts";
+export { type Command, type CommandResult, command, type KeyBinding, type KeyPlatform } from "./web/commands.ts";
 export { Components, componentOf, useComponent } from "./web/component-tokens.ts";
 export { type Hold, useHeld, useHeldEach } from "./web/held.ts";
 export { LinkBase, useLinkHref } from "./web/links.ts";

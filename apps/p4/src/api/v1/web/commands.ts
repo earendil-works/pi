@@ -51,10 +51,16 @@ type CommandArgs<A> = unknown extends A
 		: { readonly args: Schema<A> };
 
 /**
- * A key of a command: its text (`mod+shift+t`, `mod+k mod+s`), or with the args it hands the handler and whether it
- * reaches into a view that keeps its Ctrl chords (`inKeptViews`: the terminal off a Mac).
+ * A default key of a command: its text (`mod+shift+t`, `mod+k mod+s`), or with the args it hands the handler and the
+ * one kind of device it is for (`platform`: `"mac"` a Mac, `"other"` every other device; left out, every device).
  */
-export type KeyBinding = string | { readonly key: string; readonly args?: unknown; readonly inKeptViews?: true };
+export type KeyBinding = string | { readonly key: string; readonly args?: unknown; readonly platform?: KeyPlatform };
+
+/** The kinds of device a default key may be for: a Mac, or every other. */
+export type KeyPlatform = "mac" | "other";
+
+/** A key a change adds: its text, or with the args it hands the handler. */
+export type AddedKey = string | { readonly key: string; readonly args?: unknown };
 
 /**
  * What a handler may answer: nothing, a promise (not awaited: its `useAction` shows pending and errors; its value is
@@ -64,7 +70,7 @@ export type KeyBinding = string | { readonly key: string; readonly args?: unknow
 export type CommandResult = void | Promise<unknown> | { readonly page: ReactNode };
 
 /** A change to one command's keys: keys added, default keys removed (by their key's text). */
-export type KeyChange = { readonly add?: readonly KeyBinding[]; readonly remove?: readonly string[] };
+export type KeyChange = { readonly add?: readonly AddedKey[]; readonly remove?: readonly string[] };
 
 /**
  * The key changes in effect, per command id: the device policy's file's, applied to the plugins' defaults, then the

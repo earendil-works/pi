@@ -24,9 +24,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { commandsPlugin } from "./plugin.ts";
 
-/** A key as stored: its text, or with the args it hands the handler and whether it reaches into a view keeping Ctrl. */
+/** A key as stored: its text, or with the args it hands the handler. */
 // Written mutable, as JSON's types are (`JsonValue`): never changed once made, as every value handed to Chord.
-export type StoredKey = string | { key: string; args?: JsonValue; inKeptViews?: true };
+export type StoredKey = string | { key: string; args?: JsonValue };
 
 /** One command's change as stored: keys added, default keys removed (by their text). */
 export type StoredChange = { add?: StoredKey[]; remove?: string[] };
@@ -38,7 +38,7 @@ export type StoredChanges = { [command: string]: StoredChange };
 const KeyText = str({ min: 1, max: 64 });
 
 /** A key as stored (see `StoredKey`). */
-const StoredKeySchema = union([KeyText, obj({ key: KeyText, args: opt(unknown()), inKeptViews: opt(lit(true)) })]);
+const StoredKeySchema = union([KeyText, obj({ key: KeyText, args: opt(unknown()) })]);
 
 /** One command's change, bounded on the wire. */
 export const StoredChangeSchema = obj({
@@ -50,12 +50,33 @@ export const StoredChangeSchema = obj({
 // `args` is any value the wire carries, which is JSON: a preference's read checks the whole value is (`isJsonValue`).
 export const StoredChangesSchema = map(StoredChangeSchema) as Schema<StoredChanges>;
 
-/** The person's changes to the keys, per command id, applied after the Pi's; none by default. */
+/**
+ * The person's changes to the keys, per command id, applied after the Pi's; none by default. Version 2 drops a key's
+ * `inKeptViews` (`withoutKeptViews`): which keys a terminal keeps is its scope's rule, never a key's.
+ */
 export const Keys = commandsPlugin.preference<StoredChanges>("keys", {
-	version: 1,
+	version: 2,
 	schema: StoredChangesSchema,
 	default: {},
+	migrate: (old) => withoutKeptViews(old as StoredChangesV1),
 });
+
+/** A version 1 value: a key may say `inKeptViews`. */
+type StoredChangesV1 = {
+	[command: string]: { add?: (string | { key: string; args?: JsonValue; inKeptViews?: true })[]; remove?: string[] };
+};
+
+/** `changes` (version 1, checked by its schema when stored) without any key's `inKeptViews`. */
+function withoutKeptViews(changes: StoredChangesV1): StoredChanges {
+	const next: StoredChanges = {};
+	for (const [command, change] of Object.entries(changes)) {
+		const add = change.add?.map((key) =>
+			typeof key === "string" ? key : { key: key.key, ...(key.args === undefined ? {} : { args: key.args }) },
+		);
+		next[command] = { ...change, ...(add === undefined ? {} : { add }) };
+	}
+	return next;
+}
 
 /**
  * The Pi's `keybindings.json` for every person signed in, followed live: its changes in effect (`keys`: the file's, a

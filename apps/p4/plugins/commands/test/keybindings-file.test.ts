@@ -7,11 +7,11 @@ import { describe, it } from "node:test";
 import { entriesOf } from "../keybindings-file.ts";
 
 describe("entriesOf", () => {
-	it("reads each entry, keys as written, args and inKeptViews kept, unknown command ids kept", () => {
+	it("reads each entry, keys as written, args kept, unknown command ids kept", () => {
 		const value = {
 			"pi.terminals.new-terminal": { add: ["mod+t"], remove: ["mod+shift+t"] },
 			"pi.sessions.open": { add: [{ key: "mod+1", args: { session: "s1" } }] },
-			"acme.tools.run": { add: [{ key: "shift+mod+r", inKeptViews: true }] },
+			"acme.tools.run": { add: [{ key: "shift+mod+r" }] },
 			"no.such.command": { remove: ["mod+0"] },
 		};
 		assert.deepEqual(entriesOf(value), { changes: value, skipped: {} });
@@ -26,12 +26,14 @@ describe("entriesOf", () => {
 			"a.b.bad-add-object": { add: [{ key: "mod+nope", args: 1 }] },
 			"a.b.bad-remove": { remove: ["mod+k+k"], add: ["mod+k"] },
 			"a.b.unknown-field": { add: ["mod+j"], keys: ["mod+j"] },
+			"a.b.kept-views": { add: [{ key: "mod+j", inKeptViews: true }] },
 		});
 		assert.deepEqual(read.changes, { "pi.chrome.text-reset": { remove: ["mod+0"] } }, "only the good entry kept");
 		assert.deepEqual(Object.keys(read.skipped).sort(), [
 			"a.b.bad-add",
 			"a.b.bad-add-object",
 			"a.b.bad-remove",
+			"a.b.kept-views",
 			"a.b.not-a-change",
 			"a.b.null",
 			"a.b.unknown-field",

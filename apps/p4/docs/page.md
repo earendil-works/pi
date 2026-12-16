@@ -993,7 +993,7 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
 - **A narrower part** (a list whose Backspace deletes the selected row) wraps itself in `<CommandScope>`; the base and
   the built-ins draw every other scope (the page, the main area, each hosted view and pane, the sheets and popups, and
   what a title bar item or a drawer portals out of its scope). A command taking args declares their schema (`args`,
-  required by the type); its keys hand them. A view whose content needs its Ctrl chords (a terminal, a code editor) is `<CommandScope keeps="ctrl">`, and
+  required by the type); its keys hand them. A view whose content reads control characters (a terminal) is `<CommandScope keeps="control-keys">`, and
   its own key handling asks `useCommandTakes()` before taking a key, leaving one a command takes alone.
 - **A field's own keys** (the composer's Send: its meaning depends on its state) are commands too, so the person can
   change them; the field listens itself with `useKeyMatch(Send)` in its `onKeyDown` and calls `preventDefault()` on a

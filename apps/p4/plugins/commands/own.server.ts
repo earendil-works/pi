@@ -1,8 +1,7 @@
 // The Pi's and the device policy's `keybindings.json` as the commands plugin declares it to the config reader (target
 // §21, "Commands and keys"; target §28): comments and trailing commas taken; the entries raw, each checked by the plugin
 // (`keybindings-file.ts`), so one bad entry is skipped and reported, never the whole file dropped; what `p4 config` may
-// show: a key's text, whether it reaches into kept views and whether it has args, never the args (any JSON a handler
-// takes).
+// show: a key's text and whether it has args, never the args (any JSON a handler takes).
 
 import { type JsonValue, map, parseKey, unknown } from "@earendil-works/p4/v1";
 import { defineConfigFile } from "@earendil-works/p4/v1/server";
@@ -21,7 +20,7 @@ export const KeybindingsFile = defineConfigFile({
 	reporters: [KEYS_REPORTER],
 });
 
-/** A key's label for output: its text, whether it reaches into kept views and whether it has args, never the args. */
+/** A key's label for output: its text and whether it has args, never the args. */
 // A trust boundary: the file's raw entry, checked here by its shape.
 function keyLabel(key: JsonValue): JsonValue {
 	const object = key !== null && typeof key === "object" && !Array.isArray(key) ? key : undefined;
@@ -29,11 +28,8 @@ function keyLabel(key: JsonValue): JsonValue {
 	if (typeof written !== "string") return NOT_A_KEY;
 	const parsed = parseKey(written);
 	if (parsed.kind === "invalid") return NOT_A_KEY;
-	const notes = [
-		...(object?.inKeptViews === true ? ["in kept views"] : []),
-		...(object?.args !== undefined ? ["with args"] : []),
-	];
-	return notes.length === 0 ? parsed.text : `${parsed.text} (${notes.join(", ")})`;
+	const note = object?.args === undefined ? "" : " (with args)";
+	return `${parsed.text}${note}`;
 }
 
 /** The keys an entry removes, each by its text; anything else as no key. */

@@ -96,9 +96,14 @@ describe("the published schemas", () => {
 
 	it("take a keybindings.json with $schema, and flag an entry the commands plugin skips", async () => {
 		const keys = compile(await published("p4-keys.schema.json"));
-		const entry = { add: ["mod+k", { key: "mod+j", args: { session: "s1" }, inKeptViews: true }], remove: ["mod+t"] };
+		const entry = { add: ["mod+k", { key: "mod+j", args: { session: "s1" } }], remove: ["mod+t"] };
 		assert.ok(keys.check({ $schema: "https://pi.dev/schemas/p4-keys.schema.json", "pi.commands.open": entry }));
-		for (const skipped of [{ "a.b": ["mod+k"] }, { "a.b": { add: "mod+k" } }, { "a.b": { keys: ["mod+k"] } }]) {
+		for (const skipped of [
+			{ "a.b": ["mod+k"] },
+			{ "a.b": { add: "mod+k" } },
+			{ "a.b": { keys: ["mod+k"] } },
+			{ "a.b": { add: [{ key: "mod+k", inKeptViews: true }] } },
+		]) {
 			assert.equal(keys.check(skipped), false, `flags ${JSON.stringify(skipped)}`);
 		}
 	});

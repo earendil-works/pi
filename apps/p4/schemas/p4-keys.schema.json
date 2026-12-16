@@ -24,11 +24,7 @@
                     "minLength": 1,
                     "maxLength": 64
                   },
-                  "args": {},
-                  "inKeptViews": {
-                    "type": "boolean",
-                    "const": true
-                  }
+                  "args": {}
                 },
                 "required": [
                   "key"

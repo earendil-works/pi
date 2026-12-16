@@ -72,7 +72,6 @@ export const catalog = {
 		editorBackToDefaults: "zurück zu den Standards",
 		editorAdds: (keys: string) => `fügt ${keys} hinzu`,
 		editorRemoves: (keys: string) => `entfernt ${keys}`,
-		editorInKeptViews: "in behaltenen Ansichten",
 		editorWithArgs: (args: string) => `Argumente ${args}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
