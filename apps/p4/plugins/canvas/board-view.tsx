@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type CSSProperties, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./board.module.css";
-import { BoardCamera, type Camera, fitted, zoomedAt } from "./camera.ts";
+import { BoardCamera, type Camera, fitted, ZOOM_MAX, ZOOM_MIN, zoomedAt } from "./camera.ts";
 import {
 	FitCommand,
 	RedoCommand,
@@ -100,6 +100,8 @@ function Board(props: {
 	const [stacks, setStacks] = usePageSlot(BoardUndo, board);
 	const [tool, setTool] = useState<Tool>("pen");
 	const [asking, setAsking] = useState(false);
+	// Whose view this one follows (their key): the camera shows what theirs does, until this person moves it.
+	const [following, setFollowing] = useState<string | undefined>(undefined);
 	// Where the pointer is on the board (`null`: off it), for the view's look.
 	const pointer = useRef<BoardPoint | null>(null);
 	const latestCamera = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
@@ -217,15 +219,34 @@ function Board(props: {
 		onStrokeCancel: (item) => live.strokeDone(item, "cancel"),
 	});
 	latestCamera.current = camera;
+	const followed = following === undefined ? undefined : live.others.find(({ key }) => key === following);
+	const followedView = followed?.viewport;
+	// The followed view by value: a new `here` with the same viewport moves nothing.
+	const viewKey = followedView === undefined ? "" : JSON.stringify(followedView);
+	const gone = followed === undefined;
+	useLayoutEffect(() => {
+		if (following === undefined) return;
+		// They left: following ends.
+		if (gone) {
+			setFollowing(undefined);
+			return;
+		}
+		const box = element.current?.getBoundingClientRect();
+		if (viewKey === "" || box === undefined || box.width === 0) return;
+		const view = JSON.parse(viewKey) as Rect;
+		setCamera(() => shownAs(view, box.width, box.height));
+	}, [following, gone, viewKey, setCamera]);
 	// The wheel and Safari's pinch over the board move the board alone, never the page (a passive listener can't stop
 	// the page zooming, so the view listens itself).
 	const wheel = useRef(onWheel);
 	wheel.current = onWheel;
+	const stopFollowing = useRef(() => setFollowing(undefined));
 	useLayoutEffect(() => {
 		const section = element.current;
 		if (section === null) return;
 		const onBoardWheel = (event: WheelEvent) => {
 			event.preventDefault();
+			stopFollowing.current();
 			wheel.current(event, section.getBoundingClientRect());
 		};
 		const stop = (event: Event) => event.preventDefault();
@@ -265,6 +286,8 @@ function Board(props: {
 				onStyle={(patch) => setStyle((now) => ({ ...now, ...patch }))}
 				onTool={setTool}
 				onUndo={done.done.length > 0 ? onUndo : undefined}
+				following={following}
+				onFollow={setFollowing}
 				present={live.present}
 				send={
 					props.read === undefined ? null : (
@@ -285,6 +308,11 @@ function Board(props: {
 					}}
 					role="img"
 					{...handlers}
+					onPointerDown={(event) => {
+						// A press of the person's own takes the camera back.
+						setFollowing(undefined);
+						handlers.onPointerDown(event);
+					}}
 				>
 					<g transform={`scale(${camera.zoom}) translate(${-camera.x} ${-camera.y})`}>
 						{shown.map((item) => (
@@ -294,6 +322,9 @@ function Board(props: {
 						{live.others.map((other) => (
 							<OthersStrokes key={other.key} other={other} />
 						))}
+						{live.others.flatMap((other) =>
+							other.shapes.map((item) => <ItemSvg faded item={item} key={item.id} />),
+						)}
 					</g>
 				</svg>
 				{live.others.map((other) =>
@@ -363,6 +394,15 @@ function Cursor({ other, camera }: { readonly other: Other; readonly camera: Cam
 			</span>
 		</div>
 	);
+}
+
+/** The camera showing `region` whole and centred in a view `width` by `height` pixels (another's view, followed). */
+function shownAs(region: Rect, width: number, height: number): Camera {
+	const zoom = Math.min(
+		ZOOM_MAX,
+		Math.max(ZOOM_MIN, Math.min(width / Math.max(region.w, 1), height / Math.max(region.h, 1))),
+	);
+	return { x: region.x + region.w / 2 - width / 2 / zoom, y: region.y + region.h / 2 - height / 2 / zoom, zoom };
 }
 
 /** What of the board `element` shows through `camera`. */
