@@ -51,7 +51,7 @@ function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace"
 	if (look === "phrase")
 		return (
 			<>
-				{folder.name} <span data-sessions-location-joiner="">{t("on")}</span>{" "}
+				{folder.name} <span data-sessions-location-joiner="">{t("onJoiner")}</span>{" "}
 				<ComputerIcon className={styles.machineIcon} />
 				{machine}
 			</>

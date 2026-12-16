@@ -54,7 +54,7 @@ export const messages = sessionsPlugin.messages({
 		thisDevice: "This device",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
 		/** A location in a sentence: "webshop on build-box", the word between the folder and the machine. */
-		on: "on",
+		onJoiner: "on",
 		machineHeading: "Machine",
 		folderOnMachine: (machine: string) => `Folder on ${machine}`,
 		machineOffline: "offline",
