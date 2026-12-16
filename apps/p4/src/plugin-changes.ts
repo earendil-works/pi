@@ -1,7 +1,14 @@
-// The one ordering point for what runs (target §21, "On and off"): a plugin source's publication and Apply, one at a
-// time, each to settlement once its turn came, in the server's own context; the caller's context bounds only its wait.
-// It keeps what committed changes owe, apart from the plugins' pending edits (in memory: a restart pays everything, as
-// the start loads what is listed), paid only by a rollout that delivered it.
+// The one ordering point for what runs (target §21, "On and off"): a switch, a plugin source's publication and Apply,
+// one at a time, each to settlement once its turn came, in the server's own context; the caller's context bounds only
+// its wait. It keeps what committed changes owe, apart from the plugins' pending edits (in memory: a restart pays
+// everything, as the start loads what is listed), paid only by a rollout that delivered it.
+//
+// A switch is checked whole against the plugins listed now (`proposalFor`, and each named plugin's scope: a name two
+// folders claim, or whose folder moved, is refused), then written (the selection store, then the selection's inputs:
+// the next discovery chooses by them), and each named plugin whose wanted state differs from what runs is owed: its
+// removal (some kind runs its folder) or its start (no kind runs all its facets). An owed plugin is paid when, after a
+// rollout, no kind runs its folder (off), or every kind of its facets runs its folder and none of them failed to build
+// (on: a kind no host runs yet starts with it).
 //
 // Until Chord's targeted apply (`applyOnly`) lands, a change's rollout is the one full apply (`Applying.apply`): it
 // also ships every other pending edit. A published repository is paid by a rollout that stopped at no step and
@@ -12,14 +19,42 @@
 // source change shipping only its own repository.
 
 import { awaitWithContext, type Context } from "@earendil-works/chord/context";
-import type { ApplyRecord, ChangeAnswer, PluginPath, PluginSourceKey } from "@earendil-works/p4/v1";
-import type { ApplyResult, OwedState, PluginChange } from "@earendil-works/p4/v1/server";
+import type {
+	ApplyRecord,
+	ChangeAnswer,
+	PluginName,
+	PluginOnOff,
+	PluginPath,
+	PluginRow,
+	PluginSourceKey,
+	RequiredWhy,
+	SourceOutcomeEntry,
+	SwitchRefusal,
+	SwitchRequest,
+} from "@earendil-works/p4/v1";
+import type { ApplyResult, OwedState, PluginChange, PublishChange, SettledAnswer } from "@earendil-works/p4/v1/server";
 import type { AppliedIdentity, AppliedPlugins } from "./applied-plugins.ts";
 import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
 import { FollowedValue } from "./followed-value.ts";
+import type { PluginRows } from "./plugin-rows.ts";
+import { type ListedPlugin, proposalFor, selected, selectionOf } from "./plugin-switches.ts";
+import type { SelectionHook } from "./selection-hook.ts";
 
-/** What the queue works with once the plugins loaded: the apply path, and the record of what each kind runs. */
-export type Loaded = { readonly applying: Pick<Applying, "apply">; readonly applied: Pick<AppliedPlugins, "value"> };
+/**
+ * What the queue works with once the plugins loaded: the apply path, the record of what each kind runs, the judged
+ * rows, the selection's inputs (read and changed), and the selection store's write.
+ */
+export type Loaded = {
+	readonly applying: Pick<Applying, "apply">;
+	readonly applied: Pick<AppliedPlugins, "value">;
+	readonly rows: () => PluginRows;
+	readonly selection: Pick<SelectionHook, "inputs" | "switched">;
+	/** Writes `switches` to the selection store, one transaction. */
+	readonly write: (switches: readonly PluginOnOff[], context: Context) => Promise<void>;
+};
+
+/** What an answer says of the change itself: the switches it wrote, each source's outcome. */
+type Answered = { readonly switched: PluginOnOff[]; readonly sources: SourceOutcomeEntry[] };
 
 /** The base's changes of what runs, one at a time. */
 export class PluginChanges {
@@ -46,10 +81,16 @@ export class PluginChanges {
 		this.#bound.resolve(loaded);
 	}
 
-	/** Runs `change` at its turn (`ServerRuntime.plugins.change`). */
+	/** Runs `change` at its turn (`ServerRuntime.plugins.change`): a source change is never refused. */
+	change(change: PublishChange, context: Context): Promise<SettledAnswer>;
+	change(change: PluginChange, context: Context): Promise<ChangeAnswer>;
 	change(change: PluginChange, context: Context): Promise<ChangeAnswer> {
 		return awaitWithContext(
-			this.#turn((loaded) => this.#source(change, loaded), context),
+			this.#turn(
+				(loaded) =>
+					change.kind === "switch" ? this.#switch(change.request, loaded) : this.#source(change, loaded),
+				context,
+			),
 			context,
 		);
 	}
@@ -62,7 +103,7 @@ export class PluginChanges {
 		return awaitWithContext(
 			this.#turn(async (loaded) => {
 				const applied = await loaded.applying.apply(context);
-				this.#pay(applied, loaded.applied.value);
+				this.#pay(applied, loaded);
 				// The evidence is the base's: plugin code gets the result alone.
 				const { evidence: _evidence, ...result } = applied;
 				return result;
@@ -98,7 +139,7 @@ export class PluginChanges {
 	 * A source change at its turn: its publication, the repositories it published owed, then a rollout of everything
 	 * owed (none when nothing is), answered with what it delivered.
 	 */
-	async #source(change: PluginChange, { applying, applied }: Loaded): Promise<ChangeAnswer> {
+	async #source(change: PublishChange, loaded: Loaded): Promise<SettledAnswer> {
 		const { published, outcomes } = await change.publish(this.#own);
 		const sources = new Map(change.sources.map(({ repository, source }) => [repository, source]));
 		this.#owe(
@@ -108,11 +149,47 @@ export class PluginChanges {
 				source: sources.get(repository) as PluginSourceKey,
 			})),
 		);
-		const answered = { switched: [], sources: outcomes };
-		if (this.owed.value.repositories.length === 0) return { kind: "delivered", ...answered, record: null };
+		return this.#settle({ switched: [], sources: outcomes }, loaded);
+	}
+
+	/**
+	 * A switch at its turn (the file's head): refused, nothing written; or written, what it owes rolled out with
+	 * everything else owed, answered with what it delivered.
+	 */
+	async #switch(request: SwitchRequest, loaded: Loaded): Promise<ChangeAnswer> {
+		const rows = loaded.rows();
+		const named = [...new Set(request.plugins)];
+		const listed = listedOf(rows.all);
+		const inputs = { ...loaded.selection.inputs, required: requiredOf(rows.all) };
+		const refusals = [...proposalFor(request, listed, inputs), ...identityRefusals(named, rows)];
+		if (refusals.length > 0) return { kind: "refused", refusals };
+		// Checked above: each named plugin is listed by its name.
+		const switched = named.map((plugin) => ({ plugin: plugin as PluginName, on: request.on }));
+		await loaded.write(switched, this.#own);
+		loaded.selection.switched(switched);
+		const wanted = selectionOf(listed, { ...loaded.selection.inputs, required: inputs.required });
+		const owed = { ...this.owed.value.plugins };
+		for (const { plugin } of switched) {
+			const on = selected(wanted.get(plugin) ?? null);
+			const row = rows.byName(plugin);
+			if (row !== undefined && runs(row, loaded.applied.value, on) !== on) owed[plugin] = on ? "on" : "off";
+			else delete owed[plugin];
+		}
+		this.owed.set({ ...this.owed.value, plugins: owed });
+		return this.#settle({ switched, sources: [] }, loaded);
+	}
+
+	/**
+	 * Rolls out everything owed (nothing when nothing is) and answers with what it delivered: `delivered` once nothing
+	 * is owed, else `owed` with the rollout's record and why.
+	 */
+	async #settle(answered: Answered, loaded: Loaded): Promise<SettledAnswer> {
+		const { plugins, repositories } = this.owed.value;
+		if (repositories.length === 0 && Object.keys(plugins).length === 0)
+			return { kind: "delivered", ...answered, record: null };
 		let rollout: AppliedRollout;
 		try {
-			rollout = await applying.apply(this.#own);
+			rollout = await loaded.applying.apply(this.#own);
 		} catch (error) {
 			return {
 				kind: "owed",
@@ -121,10 +198,7 @@ export class PluginChanges {
 				why: error instanceof Error ? error.message : String(error),
 			};
 		}
-		this.#pay(rollout, applied.value);
-		// What is still owed is what this rollout didn't deliver: the first such repository says why.
-		const left = this.owed.value.repositories[0];
-		const why = left === undefined ? undefined : undelivered(rollout, applied.value, left.repository);
+		const why = this.#pay(rollout, loaded);
 		return why === undefined
 			? { kind: "delivered", ...answered, record: rollout.record }
 			: { kind: "owed", ...answered, record: rollout.record, why };
@@ -138,12 +212,114 @@ export class PluginChanges {
 		this.owed.set({ ...this.owed.value, repositories: [...kept, ...repositories] });
 	}
 
-	/** Pays each owed repository `rollout` delivered, `applied` the record of what each kind runs after it. */
-	#pay(rollout: AppliedRollout, applied: AppliedIdentity): void {
-		const { repositories } = this.owed.value;
-		const left = repositories.filter(({ repository }) => undelivered(rollout, applied, repository) !== undefined);
-		if (left.length !== repositories.length) this.owed.set({ ...this.owed.value, repositories: left });
+	/**
+	 * Pays what `rollout` delivered of what is owed, by the record of what each kind runs after it; why the first debt
+	 * left is still owed, or `undefined` when none is.
+	 */
+	#pay(rollout: AppliedRollout, loaded: Loaded): string | undefined {
+		const applied = loaded.applied.value;
+		const rows = loaded.rows();
+		const reasons: string[] = [];
+		const repositories = this.owed.value.repositories.filter(({ repository }) => {
+			const why = undelivered(rollout, applied, repository);
+			if (why !== undefined) reasons.push(why);
+			return why !== undefined;
+		});
+		const plugins: Record<string, "on" | "off"> = {};
+		for (const [name, owed] of Object.entries(this.owed.value.plugins)) {
+			// The owed state's keys are the plugin names a switch wrote.
+			const why = notSwitched(rollout, applied, rows.byName(name as PluginName), name, owed);
+			if (why === undefined) continue;
+			plugins[name] = owed;
+			reasons.push(why);
+		}
+		this.owed.set({ plugins, repositories });
+		return reasons[0];
 	}
+}
+
+/** The chosen rows' plugins, by their manifests: what a switch is checked against. */
+function listedOf(rows: readonly PluginRow[]): ListedPlugin[] {
+	return rows.flatMap((row) =>
+		row.verdict.kind === "chosen" && row.manifest !== null
+			? [{ name: row.manifest.name, manifest: row.manifest }]
+			: [],
+	);
+}
+
+/** The required set as the installed discovery judged it: each row whose switch is required, with why. */
+function requiredOf(rows: readonly PluginRow[]): ReadonlyMap<PluginName, RequiredWhy> {
+	const required = new Map<PluginName, RequiredWhy>();
+	for (const row of rows)
+		if (row.manifest !== null && row.switch?.kind === "required") required.set(row.manifest.name, row.switch.why);
+	return required;
+}
+
+/**
+ * The named plugins a switch can't take by their names now: two folders claim one, its folder moved, or only a
+ * shadowed copy holds it (the rows' scopes; a full Apply delivers those). A name no plugin has is the check's.
+ */
+function identityRefusals(named: readonly string[], rows: PluginRows): SwitchRefusal[] {
+	return named.flatMap((name) => {
+		// The check refuses what is no plugin's name; a name it passes is one.
+		const scope = rows.byName(name as PluginName) === undefined ? undefined : rows.scopeOf(name as PluginName);
+		if (scope?.kind !== "refused") return [];
+		return [{ kind: "identity" as const, plugin: name as PluginName, words: identityWords(name, scope.why) }];
+	});
+}
+
+/** What an identity refusal says. */
+function identityWords(name: string, why: "ambiguous" | "moved" | "shadowed"): string {
+	switch (why) {
+		case "ambiguous":
+			return `two plugin folders are named ${name}: remove or rename one of them`;
+		case "moved":
+			return `${name} moved to another folder since it was applied: Apply delivers both`;
+		case "shadowed":
+			return `${name} is shadowed by the Pi's own copy: switch that one`;
+	}
+}
+
+/**
+ * Whether `row`'s plugin runs, as `applied` records it: off (`on` false) asks whether some kind still runs its folder;
+ * on asks whether every kind of its facets with a baseline runs it (a kind no host runs yet starts with it).
+ */
+function runs(row: PluginRow, applied: AppliedIdentity, on: boolean): boolean {
+	const at = (kind: string) =>
+		applied.kinds[kind]?.some(
+			({ plugin, root, dir }) => plugin === row.plugin && root === row.root && dir === row.dir,
+		);
+	if (!on) return Object.keys(applied.kinds).some((kind) => at(kind) === true);
+	return row.facets.every((kind) => applied.kinds[kind] === undefined || at(kind) === true);
+}
+
+/**
+ * Why the switch of `name` (`row` its chosen row now, if any) owed `owed` isn't delivered after `rollout`, or
+ * `undefined` when it is: off, no kind runs its folder; on, it runs where its facets' kinds run and none of them failed
+ * to build.
+ */
+function notSwitched(
+	{ record, evidence }: AppliedRollout,
+	applied: AppliedIdentity,
+	row: PluginRow | undefined,
+	name: string,
+	owed: "on" | "off",
+): string | undefined {
+	if (record.stopped !== null) return `the rollout stopped at its ${record.stopped.step} step`;
+	if (owed === "off") {
+		const kind = Object.entries(applied.kinds).find(([, folders]) => folders.some((folder) => folder.name === name));
+		return kind === undefined ? undefined : `${name} is not removed from every ${kind[0]} host yet`;
+	}
+	if (row === undefined) return `${name} is not listed`;
+	const failed = evidence?.built.facets.find(
+		(facet) => facet.plugin === row.plugin && facet.kind === "failed" && row.facets.includes(facet.facet),
+	);
+	if (failed !== undefined) return `${name}'s ${failed.facet} facet failed to build`;
+	if (!runs(row, applied, true)) {
+		const kind = row.facets.find((each) => applied.kinds[each] !== undefined);
+		return `${name} is not running on every ${kind ?? "host"} host yet`;
+	}
+	return undefined;
 }
 
 /**

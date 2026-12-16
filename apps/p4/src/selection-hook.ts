@@ -14,7 +14,7 @@
 
 import type { Context } from "@earendil-works/chord/context";
 import type { Discovery, PluginChoice, PluginsDiscovery } from "@earendil-works/chord/plugins";
-import type { PluginName, PluginRow, PluginSwitch, RequiredWhy } from "@earendil-works/p4/v1";
+import type { PluginName, PluginOnOff, PluginRow, PluginSwitch, RequiredWhy } from "@earendil-works/p4/v1";
 import { unread } from "./observed-plugins.ts";
 import type { PluginSelection, SelectionSnapshot } from "./plugin-selection.ts";
 import { type ListedPlugin, type SwitchInputs, selected, selectionOf } from "./plugin-switches.ts";
@@ -41,8 +41,11 @@ export type SelectionSteps = {
 export class SelectionHook {
 	readonly #selection: Pick<PluginSelection, "judge" | "adopt">;
 	readonly #steps: SelectionSteps;
-	/** The switches' inputs, as the start read them. */
-	readonly #inputs: SelectionInputs;
+	/**
+	 * The switches' inputs: the device policy's deny and the Pi's `pi.json` as the start read them, the app's switches
+	 * as the start read them and as each switch since wrote them (`switched`).
+	 */
+	#inputs: SelectionInputs;
 	/** Each judgement, by the choices it answered: what the installed discovery's `choices` finds again. */
 	readonly #judged = new WeakMap<ReadonlyMap<string, PluginChoice>, SelectionSnapshot>();
 
@@ -54,6 +57,18 @@ export class SelectionHook {
 		this.#selection = selection;
 		this.#inputs = inputs;
 		this.#steps = steps;
+	}
+
+	/** The switches' inputs now. */
+	get inputs(): SelectionInputs {
+		return this.#inputs;
+	}
+
+	/** Takes `switches`, written to the selection store, as the app's: the next discovery chooses by them. */
+	switched(switches: readonly PluginOnOff[]): void {
+		const stored = new Map(this.#inputs.switches);
+		for (const { plugin, on } of switches) stored.set(plugin, on);
+		this.#inputs = { ...this.#inputs, switches: stored };
 	}
 
 	/** Which plugins of `found` load (Chord's hook): the file's head, in order. */

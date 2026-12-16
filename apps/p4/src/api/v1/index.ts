@@ -781,6 +781,7 @@ export {
 	ApplyRecord,
 	Artifact,
 	BaseComparison,
+	Blocker,
 	ChangeAnswer,
 	FailedPlugin,
 	HostFailures,
@@ -802,6 +803,8 @@ export {
 	SourceOutcome,
 	SourceOutcomeEntry,
 	SwitchLock,
+	SwitchRefusal,
+	SwitchRequest,
 	shownVersion,
 	UpdateCheck,
 } from "./shared/plugin-state.ts";

@@ -262,9 +262,15 @@ the agents' `pi__control__plugins__apply`).
 One at a time; a requester's abort counts only before the rollout's first step; recorded in
 `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
 
-**One ordering point for what runs** (`src/plugin-changes.ts`, `PluginChanges`): Apply and a plugin source's
-publication (`ServerRuntime.plugins.change({ kind: "source", sources, publish })`) take turns, one at a time, each to
-settlement, starting once the plugins loaded. A caller aborted before its turn drops its change (nothing written);
+**One ordering point for what runs** (`src/plugin-changes.ts`, `PluginChanges`): Apply, a switch
+(`ServerRuntime.plugins.change({ kind: "switch", request })`) and a plugin source's publication
+(`ServerRuntime.plugins.change({ kind: "source", sources, publish })`) take turns, one at a time, each to settlement,
+starting once the plugins loaded. A switch is checked whole at its turn against the rows listed now (`proposalFor`, and
+each named plugin's scope: a name two folders claim, or whose folder moved, is refused `identity`); refused, nothing is
+written. Else it is written to the selection store and taken by the selection (the next discovery chooses by it), and
+each named plugin whose wanted state differs from what runs is owed (`OwedState.plugins`): its removal while some kind
+runs its folder, its start while a kind of its facets doesn't; paid once no kind runs it (off), or every kind of its
+facets with hosts runs it and none failed to build (on). A caller aborted before its turn drops its change (nothing written);
 from its turn on a change runs in the server's own context: `publish` (its checks, the transaction, the links), the
 repositories it published owed (`ServerRuntime.plugins.owed`, followed), a rollout of everything owed, and an answer
 (`ChangeAnswer`): `delivered`, or `owed` with the record and why. What is owed is kept in memory: a restart forgets

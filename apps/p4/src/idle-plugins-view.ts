@@ -31,7 +31,7 @@ export function idlePluginsView(failures: PluginFailures): ServerRuntime["plugin
 			change: { kind: "same" },
 		}).attach,
 		recordBases: () => {},
-		change: () => Promise.reject(new Error(CHANGES_NOTHING)),
+		change: (): Promise<never> => Promise.reject(new Error(CHANGES_NOTHING)),
 		sources: {
 			listed: new FollowedValue<SourcesListing>({ kind: "ready", sources: [], updateChecks: null }).attach,
 			request: (text, base) => {

@@ -3096,6 +3096,38 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/plugin-sources/publish.test.ts"],
 		fails: "no copy of the batch left",
 	},
+	{
+		rule: "ERNDL-1666: a refused switch writes nothing",
+		file: "src/plugin-changes.ts",
+		find: 'if (refusals.length > 0) return { kind: "refused", refusals };',
+		replace: "",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "nothing written for a refused switch",
+	},
+	{
+		rule: "ERNDL-1666: a switch owes the removal of a plugin some kind runs",
+		file: "src/plugin-changes.ts",
+		find: 'if (row !== undefined && runs(row, loaded.applied.value, on) !== on) owed[plugin] = on ? "on" : "off";',
+		replace: 'if (false) owed[plugin] = on ? "on" : "off";',
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "the switch owes the removal",
+	},
+	{
+		rule: "ERNDL-1666: a switched-off plugin a kind still runs stays owed",
+		file: "src/plugin-changes.ts",
+		find: "return kind === undefined ? undefined :",
+		replace: "return true ? undefined :",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "owed while a worker runs it",
+	},
+	{
+		rule: "ERNDL-1666: a plugin switched on whose facet failed to build stays owed",
+		file: "src/plugin-changes.ts",
+		find: '(facet) => facet.plugin === row.plugin && facet.kind === "failed" && row.facets.includes(facet.facet),',
+		replace: "() => false,",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "a failed build is never paid",
+	},
 ];
 
 await mutate(MUTATIONS);

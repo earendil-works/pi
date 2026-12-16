@@ -15,6 +15,7 @@ import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { KINDS } from "../../src/app.ts";
 import { PluginChanges } from "../../src/plugin-changes.ts";
+import { pluginRows } from "../../src/plugin-rows.ts";
 import { SourcesBase, type SourcesOptions, type SourcesStore } from "../../src/plugin-sources/plugin-sources.ts";
 import { PluginStateStore, type SelectionStoreRead } from "../../src/selection-store.ts";
 import { folders, gitRepository, plugin, serveSources, staged, write } from "./sources-server.ts";
@@ -250,6 +251,17 @@ describe("the startup change", () => {
 				},
 			},
 			applied: { value: { kinds: {} } },
+			// No plugin is listed, and nothing switches: a source change reads neither.
+			rows: () =>
+				pluginRows(
+					{ discovery: { plugins: [], shadowed: [], problems: [] }, verdicts: [], rows: [], locations: new Map() },
+					{ kinds: {} },
+				),
+			selection: {
+				inputs: { denied: new Map(), file: { off: new Map(), on: new Map() }, switches: new Map() },
+				switched: () => {},
+			},
+			write: async () => {},
 		});
 		assert.equal((await pending)?.kind, "owed");
 		assert.deepEqual(

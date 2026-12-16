@@ -10,7 +10,6 @@ import { lstat, readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { installDependencies } from "@earendil-works/chord/plugins";
-import type { ChangeAnswer } from "@earendil-works/p4/v1";
 import {
 	type Artifact,
 	BACKGROUND_CONTEXT,
@@ -24,7 +23,7 @@ import {
 	type SourceOutcome,
 	type UpdateCheck,
 } from "@earendil-works/p4/v1";
-import type { PluginChange, SourcePublished } from "@earendil-works/p4/v1/server";
+import type { PublishChange, SettledAnswer, SourcePublished } from "@earendil-works/p4/v1/server";
 import type { ConfigEntryReport, ConfigState, ServerConfig, SourceRead } from "../config/config-file.ts";
 import { type PiConfig, PiConfigFile, SOURCES_REPORTER } from "../config/pi-config.ts";
 import { privateDirectory } from "../files.ts";
@@ -145,7 +144,7 @@ export type SourcesOptions = {
 /** What the sources take once the plugins loaded: the store, the change queue, the plugins found now. */
 export type SourcesBinding = {
 	readonly store: SourcesStore;
-	change(change: PluginChange, context: Context): Promise<ChangeAnswer>;
+	change(change: PublishChange, context: Context): Promise<SettledAnswer>;
 	/** Every plugin discovered now: its Chord name and real folder. */
 	plugins(): readonly { readonly name: string; readonly dir: string }[];
 	/** Chord's marks, followed: the Chord names whose dependencies are marked for install among them. */
@@ -289,7 +288,7 @@ export class SourcesBase implements PluginSources {
 	 * The startup commit as the change queue's first turn (queued before the plugins load), declaring every record's
 	 * link (dropped ones too): a plan made again at the turn may change any of them, owed under its source.
 	 */
-	startupChange(): PluginChange {
+	startupChange(): PublishChange {
 		const sources = this.#records.map(({ source }) => ({ source, repository: symlinkName(source) }));
 		return { kind: "source", sources, publish: (own) => this.#startupCommit(own) };
 	}
@@ -418,7 +417,7 @@ export class SourcesBase implements PluginSources {
 		// waiting then undoes nothing.
 		let taken = false;
 		let restartNeeded = false;
-		let answer: ChangeAnswer;
+		let answer: SettledAnswer;
 		try {
 			answer = await this.#bound().change(
 				{

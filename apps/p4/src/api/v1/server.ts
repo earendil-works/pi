@@ -37,6 +37,7 @@ import type {
 	PluginsPolicy,
 	ProblemRow,
 	SourceOutcomeEntry,
+	SwitchRequest,
 } from "./shared/plugin-state.ts";
 // `/v1` evaluates first: the things layer's files this module exports import it and call its `plugin()` at their top
 // level, so a module whose first import is this one finds `/v1` loaded.
@@ -386,7 +387,10 @@ export type ServerRuntime = {
 		 * wait for the turn (aborted before it: the change is dropped, nothing written) and then only the wait for the
 		 * answer: from its turn on the change runs in the server's own context to its end.
 		 */
-		change(change: PluginChange, context: Context): Promise<ChangeAnswer>;
+		change: {
+			(change: PublishChange, context: Context): Promise<SettledAnswer>;
+			(change: PluginChange, context: Context): Promise<ChangeAnswer>;
+		};
 		/**
 		 * The plugin sources (target §21, "Plugin sources"): the effective list followed, a request read from text, the
 		 * inert preview, and every change of a source after the start through `submit`, at its turn of `change`.
@@ -493,17 +497,27 @@ export type ApplyResult = RolloutResult & {
 };
 
 /**
- * A change of what runs, through `ServerRuntime.plugins.change`: a plugin source's publication (an install, update,
- * removal or retry). At its turn `publish` writes it, in the server's context: its checks, one transaction over the
- * sources' tables, the links flipped. It answers the repositories it published (only those are owed) and each source's
- * outcome. Every change refused: it throws before any commit (nothing written, nothing owed); nothing to change: it
- * answers `published: []`.
+ * A change of what runs, through `ServerRuntime.plugins.change`: plugins switched on or off, or a plugin source's
+ * publication (an install, update, removal or retry). A switch is checked whole at its turn and refused with why
+ * (nothing written), or written. A publication's `publish` writes it at its turn, in the server's context: its checks,
+ * one transaction over the sources' tables, the links flipped. It answers the repositories it published (only those are
+ * owed) and each source's outcome. Every change refused: it throws before any commit (nothing written, nothing owed);
+ * nothing to change: it answers `published: []`.
  */
-export type PluginChange = {
-	readonly kind: "source";
-	readonly sources: readonly { readonly source: PluginSourceKey; readonly repository: string }[];
-	publish(context: Context): Promise<SourcePublished>;
-};
+export type PluginChange =
+	/** Plugins switched on or off (`SwitchRequest`): checked whole at its turn, refused with why, or written. */
+	| { readonly kind: "switch"; readonly request: SwitchRequest }
+	| {
+			readonly kind: "source";
+			readonly sources: readonly { readonly source: PluginSourceKey; readonly repository: string }[];
+			publish(context: Context): Promise<SourcePublished>;
+	  };
+
+/** A plugin source's publication through the queue (see `PluginChange`). */
+export type PublishChange = Extract<PluginChange, { readonly kind: "source" }>;
+
+/** The answer of a change that is never refused: a source change's (it throws instead, nothing written). */
+export type SettledAnswer = Exclude<ChangeAnswer, { readonly kind: "refused" }>;
 
 /** What a source change's `publish` did: the repositories it published, and each source's outcome. */
 export type SourcePublished = {

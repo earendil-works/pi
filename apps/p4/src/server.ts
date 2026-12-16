@@ -620,7 +620,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				owed: changes.owed.attach,
 				policy: policyView.attach,
 				recordBases: () => bases.record(),
-				change: (change, ctx) => changes.change(change, ctx),
+				change: changes.change.bind(changes),
 				sources,
 			},
 			workerReported: (session, report) => failures.worker(session, report),
@@ -663,7 +663,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await sources.bind(
 			{
 				store: await host.get(PluginStateStore, {}, context),
-				change: (change, ctx) => changes.change(change, ctx),
+				change: changes.change.bind(changes),
 				// Every folder discovery found owns its path, whether it loads or not: chosen, excluded and shadowed alike.
 				plugins: () => {
 					const { plugins: chosen, excluded, shadowed } = plugins.discovery;
@@ -675,7 +675,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			},
 			context,
 		);
-		changes.bind({ applying, applied: plugins.applied });
+		changes.bind({
+			applying,
+			applied: plugins.applied,
+			rows: () => plugins.rows(),
+			selection: hook,
+			write: async (switches, ctx) => {
+				await (await host.get(PluginStateStore, {}, ctx)).switch({ switches: [...switches] }, ctx);
+			},
+		});
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
 		reader.declarations(await host.registry(ConfigFiles, context), own.context);
