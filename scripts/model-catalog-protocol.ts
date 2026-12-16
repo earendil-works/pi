@@ -32,7 +32,8 @@ export const MODEL_CATALOG_REVISION_RE = /^sha256-[0-9a-f]{64}$/;
 
 const PI_VERSION_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 /** Pi `User-Agent`: version, then optional os, runtime, and arch, then an optional client token. */
-export const PI_USER_AGENT_RE = /^pi\/([^\s()]+)(?: \(([^;()]+)(?:;\s*([^;()]+)(?:;\s*([^()]+))?)?\))?(?: [^\s()]+)?$/i;
+export const PI_USER_AGENT_RE =
+	/^pi\/([^\s()]+)(?: \(([^;()]+)(?:;\s*([^;()]+)(?:;\s*([^()]+))?)?\))?(?: ([^\s()]+))?$/i;
 const MODEL_TYPE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 type ParsedPiVersion = readonly [major: number, minor: number, patch: number, prerelease: string];
