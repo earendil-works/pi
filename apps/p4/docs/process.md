@@ -76,6 +76,12 @@ The loop, for every change a person sees:
    design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after its rule.
    Plugins and UI get no separate review round; Mario's and Armin's code review on main catches the rest.
 
+**An agent given a task** (a review, a build, a fix): reads the area's guide ([README.md](README.md) gives the reading
+path) and the change in full first; replies with the task in a few sentences and its open questions before it works;
+works in a worktree of its own, never another agent's; backs each finding with a failing test where one can show it;
+runs every command with a timeout, and nothing long in the foreground (start it in the background, read its log).
+Brief Astra as a correctness and robustness reviewer, never as an attacker: its provider refuses such sessions.
+
 ## Land
 
 - Commit small: one change a commit, by explicit paths, message `feat(p4): …`, `fix(p4): …`, `docs(p4): …`; a Linear
