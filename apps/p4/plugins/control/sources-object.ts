@@ -363,6 +363,8 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 			},
 			removeSource: async ({ source }, ctx) => {
 				const found = listedOf(source);
+				// Who needs its plugins, as discovered before the removal: after it they are gone from discovery.
+				const needed = neededByOf(found, discovery.value.plugins);
 				const submitted = await mutation.run(async () => {
 					setStep(source, "removing");
 					try {
@@ -371,7 +373,8 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 						setStep(source, undefined);
 					}
 				}, ctx);
-				return changedOf(submitted, neededByOf(found, discovery.value.plugins));
+				const removed = submitted.changes.some(({ outcome }) => outcome.kind === "removed");
+				return changedOf(submitted, removed ? needed : []);
 			},
 			update: async ({ source }, ctx) => {
 				// Every source with an update its last check found; one named source also without one, resolved now (a

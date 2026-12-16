@@ -2,14 +2,14 @@
 // base the test drives (`sources-base.ts`): a lookup's inert preview waits as a ticket an install takes whole (a newer
 // lookup, the expiry and the object's end discard only a ticket still waiting); the rows come by key; an install turns
 // on only what its preview offered, through the switch after its rollout (none when it didn't go through); `add` looks
-// up and installs in one call; a removal names who needs its plugins; an update stages exactly what the last check
-// found (one source without a check result resolved now, nothing submitted when it resolves to what runs, a pinned one
-// not fetched); Retry follows the source (no stage for a drop, nothing for a ready current one); the live reconcile
-// gives an owner's source that needs work one attempt, never an admin's, a failed or a pending one; the update checks
-// ask only sources that follow something, are admitted and run a copy, their results shown while they judged what is
-// listed now; the schedule checks once at a start; the app's switch persists across a close and an open of the store,
-// and is refused while pi.json sets it; the chip counts the updates; the `p4 plugin` commands check their arguments and
-// answer a change's lines.
+// up and installs in one call; a removal names who needed its plugins before it (nobody when it wasn't removed); an
+// update stages exactly what the last check found (one source without a check result resolved now, nothing submitted
+// when it resolves to what runs, a pinned one not fetched); Retry follows the source (no stage for a drop, nothing for
+// a ready current one); the live reconcile gives an owner's source that needs work one attempt, never an admin's, a
+// failed or a pending one; the update checks ask only sources that follow something, are admitted and run a copy, their
+// results shown while they judged what is listed now; the schedule checks once at a start; the app's switch persists
+// across a close and an open of the store, and is refused while pi.json sets it; the chip counts the updates; the `p4
+// plugin` commands check their arguments and answer a change's lines.
 // Each case its own world: every case drives the base's list.
 
 import assert from "node:assert/strict";
@@ -287,6 +287,36 @@ describe("removal, update and retry", () => {
 			const answer = await sources.removeSource({ source: KEY }, ctx);
 			assert.deepEqual(base.asked.submits, [[{ kind: "remove", source: KEY, revision: 4 }]]);
 			assert.deepEqual(answer.neededBy, [{ plugin: "ana.mine", requires: "acme.polls" }]);
+		});
+	});
+
+	// Astra, ERNDL-1737 5a/5b review (7): read after the removal, discovery no longer had the removed plugins.
+	it("a removal names who needed its plugins as they were before it, and nobody when it wasn't removed", async () => {
+		const polls = listedSource(POLLS);
+		base.list([polls]);
+		const mine = pluginRow("mine", "ana.mine", ["acme.polls"]);
+		discovery.set({ plugins: [pluginRow(polls.repository, "acme.polls"), mine], problems: [] });
+		let outcome: "removed" | "refused" = "removed";
+		base.answer = (changes) => {
+			// The removal's rollout: its plugins gone from discovery before the answer comes back.
+			if (outcome === "removed") discovery.set({ plugins: [mine], problems: [] });
+			return {
+				changes: changes.map(() => ({
+					source: KEY,
+					label: POLLS,
+					outcome: outcome === "removed" ? { kind: "removed" } : { kind: "refused", why: "changed meanwhile" },
+				})),
+				rollout: outcome === "removed" ? { kind: "applied", record: null } : { kind: "none" },
+				restartNeeded: false,
+			};
+		};
+		await withSources(async (sources, ctx) => {
+			const removed = await sources.removeSource({ source: KEY }, ctx);
+			assert.deepEqual(removed.neededBy, [{ plugin: "ana.mine", requires: "acme.polls" }]);
+			outcome = "refused";
+			discovery.set({ plugins: [pluginRow(polls.repository, "acme.polls"), mine], problems: [] });
+			const refused = await sources.removeSource({ source: KEY }, ctx);
+			assert.deepEqual(refused.neededBy, []);
 		});
 	});
 
