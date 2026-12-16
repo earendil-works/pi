@@ -164,7 +164,7 @@ first apply; a release records none, its code changes by an upgrade).
   `classify` and `generate_images` over the image and classifier models their model providers offer, with `models`
   listing them, by two switches; Pi ships none); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
-  `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
+  the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
   session's uploads folder; on a new-session screen held until the first send, then uploaded into the session it
   makes);
   `html-widgets` (HTML widgets the agent writes, every version kept, each shown in a sandboxed frame of its own origin

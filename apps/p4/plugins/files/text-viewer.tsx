@@ -18,7 +18,6 @@ export const TEXT_VIEWER: FileViewer = {
 	title: messages.message("viewerText"),
 	extensions: [],
 	holds: "text",
-	previews: false,
 	component: TextViewer,
 };
 

@@ -70,7 +70,7 @@ describe("the file card", () => {
 	it("saves a download through a download link, the page staying where it is", async () => {
 		const { files, answer } = machine();
 		const before = window.location.href;
-		page.render(<FileView entry={ENTRY} files={files} machine={MACHINE} place="pane" />);
+		page.render(<FileView entry={ENTRY} files={files} machine={MACHINE} />);
 		await page.user.click(await page.screen.findByLabelText("Download a.txt"));
 		answer("/x/pi.files/download/a?token=t");
 		await waitFor(() => assert.deepEqual(clicked, [{ href: "/x/pi.files/download/a?token=t", download: "a.txt" }]));
@@ -85,7 +85,7 @@ describe("the file card", () => {
 		function Closing() {
 			const [open, setOpen] = useState(true);
 			close = () => setOpen(false);
-			return open ? <FileView entry={ENTRY} files={files} machine={MACHINE} place="pane" /> : null;
+			return open ? <FileView entry={ENTRY} files={files} machine={MACHINE} /> : null;
 		}
 		page.render(<Closing />);
 		await page.user.click(await page.screen.findByLabelText("Download a.txt"));
@@ -99,7 +99,7 @@ describe("the file card", () => {
 
 	it("says the size in Pi's language", async () => {
 		const { files } = machine();
-		page.render(<FileView entry={ENTRY} files={files} machine={MACHINE} place="pane" />);
+		page.render(<FileView entry={ENTRY} files={files} machine={MACHINE} />);
 		await page.screen.findByText("1.5 kB · text/plain");
 		page.behavior.setLanguage("de");
 		await page.screen.findByText("1,5 kB · text/plain");
@@ -111,7 +111,7 @@ describe("the file card", () => {
 			read: async () => ({ kind: "text", text: "# Notes\n\nfirst *line*", size: 21 }),
 		} as unknown as FilesAccess;
 		const entry: FileEntry = { ...ENTRY, name: "notes.md", path: "/w/notes.md", size: 21 };
-		page.render(<FileView entry={entry} files={files} machine={MACHINE} place="pane" />);
+		page.render(<FileView entry={entry} files={files} machine={MACHINE} />);
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-files-markdown] h2, [data-files-markdown] h1")?.textContent,
@@ -148,7 +148,7 @@ describe("the file card", () => {
 		const entry: FileEntry = { ...ENTRY, name: "notes.md", path: "/w/notes.md", size: 28 };
 		const asked = slotOf(page.host, AskedLines, fileKey({ machine: MACHINE, path: entry.path }));
 		asked.set({ line: 3, reveal: true });
-		page.render(<FileView entry={entry} files={files} machine={MACHINE} place="pane" />);
+		page.render(<FileView entry={entry} files={files} machine={MACHINE} />);
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-files-shown]")?.getAttribute("data-files-shown"), "pi.files.text"),
 		);
@@ -170,12 +170,7 @@ describe("the file card", () => {
 	it("says the type another plugin names for a file's extension", async () => {
 		const { files } = machine();
 		page.render(
-			<FileView
-				entry={{ ...ENTRY, name: "main.rs", path: "/w/main.rs" }}
-				files={files}
-				machine={MACHINE}
-				place="pane"
-			/>,
+			<FileView entry={{ ...ENTRY, name: "main.rs", path: "/w/main.rs" }} files={files} machine={MACHINE} />,
 		);
 		await page.screen.findByText("1.5 kB · text/x-rust");
 		assert.deepEqual(page.errors, []);

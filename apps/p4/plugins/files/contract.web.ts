@@ -39,21 +39,13 @@ export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
  */
 export const FilePane = filesWeb.sidePart<FilesSpot | undefined>("file");
 
-/**
- * Path `path` of session `session` (full, or relative to the session's location; a relative one in its location's
- * folder), placed on the session's start machine, shown in place (a tool card's file) by the viewers its name has, cut
- * to the card's height with Show more; nothing for a file only the text viewer shows (its text is the card's already),
- * nor for a reader without Use on its machine or a path that can't be placed.
- */
-export const FilePreview = filesWeb.component<{ readonly session: SessionId; readonly path: string }>("file-preview");
-
 /** What `FileLinks` is placed with: the session whose files the links it holds name, and what it holds. */
 export type FileLinksProps = { readonly session: SessionId; readonly children: ReactNode };
 
 /**
  * Gives what it holds links to session `session`'s files (`useFileLink`): a path as a tool names it (full, or relative
- * to the session's location; a tool's spelling) placed on the session's start machine, as `FilePreview` places it, and
- * asked of the machine once per path while it holds it; a link opens the file in the File pane's pending tab of the
+ * to the session's location, a relative one in its location's folder; a tool's spelling) placed on the session's start
+ * machine, and asked of the machine once per path while it holds it; a link opens the file in the File pane's pending tab of the
  * session's area, at a line when given (its text shown, the line in sight and marked). Its children as they are, with
  * no links, where the session has no files the reader may use, where it shows without an area, and while no page facet
  * implements `FileLinksProvider` (the files plugin's not loaded): what it holds never goes with the links.
@@ -99,9 +91,6 @@ export function useFileLink(path: string): ((line?: number) => void) | undefined
 /** The end of no following. */
 const NOT_FOLLOWED = () => {};
 
-/** Where a file shows: in its own pane (the File pane: the whole file), or `inline` in a card (cut, Show more). */
-export type FilePlace = "pane" | "inline";
-
 /**
  * A file as a viewer gets it: its name, full path and size, and how its bytes are read (as the reader, its `Files`).
  *
@@ -118,39 +107,35 @@ export type ViewedFile = {
 	page(ctx: Context): Promise<string>;
 };
 
-/** How a viewer's showing stands: under way, shown, or failed, with the text the card says in its place. */
+/** How a viewer's showing stands: under way, shown, or failed, with the text the File pane says in its place. */
 export type ViewerStatus =
 	| { readonly kind: "loading" }
 	| { readonly kind: "shown" }
 	| { readonly kind: "failed"; readonly text: string };
 
 /**
- * What a viewer's component gets: the file, where it shows, where it reports how its showing stands, and the line asked
+ * What a viewer's component gets: the file, where it reports how its showing stands, and the line asked
  * for (a file opened at a line, `FileLinks`: 1-based), which a viewer that shows lines marks (the File pane brings the
  * mark, `[data-files-line-mark]`, into sight).
  */
 export type FileViewerProps = {
 	readonly file: ViewedFile;
-	readonly place: FilePlace;
 	readonly onStatus: (status: ViewerStatus) => void;
 	readonly line?: number | undefined;
 };
 
 /**
- * A way to show files, a tab of the file's card (`title`, "Page", "Picture") for the names whose extension it lists
- * (lower case, no dot): `viewer` names it, `<plugin>.<short>`. `holds` says what such files are: `text` (a page, a
- * drawing in SVG, Markdown: the text viewer is a tab after it) or `bytes` (a picture, a sound: only its own tab).
- * `previews` says whether a tool card's file shows in place by it (`FilePreview`: a picture, a page), or not because
- * the card holds the file's text already (Markdown rendered: its words are the card's).
- * `Viewer` draws the file inside the card's media, mounted while loading and on failure too (it reports both through
- * `onStatus`, the card showing its placeholder and its text).
+ * A way to show files, a choice in the File pane's viewers menu (`title`, "Page", "Picture") for the names whose
+ * extension it lists (lower case, no dot): `viewer` names it, `<plugin>.<short>`. `holds` says what such files are:
+ * `text` (a page, a drawing in SVG, Markdown: the text viewer is a choice after it) or `bytes` (a picture, a sound: only
+ * its own). `component` draws the file in the File pane, mounted while loading and on failure too (it reports both
+ * through `onStatus`, the pane saying it loads or its text).
  */
 export type FileViewer = {
 	readonly viewer: string;
 	readonly title: MessageData;
 	readonly extensions: readonly string[];
 	readonly holds: "text" | "bytes";
-	readonly previews: boolean;
 	readonly component: ComponentType<FileViewerProps>;
 };
 
@@ -164,7 +149,7 @@ export const FileViewers = filesPlugin.registry<readonly FileViewer[], ReadonlyM
 	{ version: 1 },
 );
 
-/** Adds viewer `viewer` to the files every card and the File pane show. */
+/** Adds viewer `viewer` to the files the File pane shows. */
 export function fileViewer(self: FacetSelf, viewer: FileViewer): void {
 	collect(self, FileViewers, [viewer]);
 }

@@ -2,8 +2,7 @@
 // piece `<machine>/<path…>`; the File pane opened only by what opens a file, a tab per file named after it, grouped
 // beside the chat), the registry of viewers (`FileViewers`, by name, the first by plugin name keeping one) with its
 // own (text, picture, sound, video, PDF, page, Markdown rendered), the registry of file types (`FileTypes`, by
-// extension, the same rule) with the extensions it knows, the tokens' implementations (`FilePreview`: a file shown in
-// place; `FileLinks`: links to a session's files, at a line; the pickers), the `file` mention type's page side (`file-mention-web.tsx`: `@` lists files), the composer's
+// extension, the same rule) with the extensions it knows, the tokens' implementations (`FileLinks`: links to a session's files, at a line; the pickers), the `file` mention type's page side (`file-mention-web.tsx`: `@` lists files), the composer's
 // `attach` part (`attach.tsx`: a file from the browser uploaded to the session's uploads folder), and the plugin's
 // texts.
 
@@ -16,7 +15,6 @@ import {
 	FileLinksProvider,
 	FilePane,
 	FilePicker,
-	FilePreview,
 	FilesPane,
 	type FileViewer,
 	FileViewers,
@@ -26,7 +24,6 @@ import {
 import { FileLinksPart } from "./file-links.tsx";
 import { fileMentionPage } from "./file-mention-web.tsx";
 import { FilePaneView } from "./file-pane.tsx";
-import { FilePreviewPart } from "./file-preview.tsx";
 import { KNOWN_TYPES } from "./file-type.ts";
 import { FilesCommands, filesCommands } from "./files-commands.tsx";
 import { FilesPane as FilesPaneView } from "./files-pane.tsx";
@@ -71,7 +68,6 @@ export default defineFacet((host, self) => {
 		}),
 	]);
 	self.contribute(Components, [
-		componentOf(FilePreview, FilePreviewPart),
 		componentOf(FileLinksProvider, FileLinksPart),
 		componentOf(FolderPicker, FolderPickerSheet),
 		componentOf(FilePicker, FilePickerSheet),

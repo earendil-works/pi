@@ -1119,36 +1119,33 @@ See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`),
 
 ### I want files of a type shown my way
 
-A file shows (the File pane, a tool card's preview) by every viewer listing its extension. Add yours from your web
-facet with `fileViewer` (`/v1/web/files`); your component draws inside the card's media and reports how it stands:
+A file shows in the File pane by every viewer listing its extension. Add yours from your web facet with `fileViewer`
+(`/v1/web/files`); your component draws the file in the pane and reports how it stands:
 
 ```tsx
 // md/web.tsx
 fileViewer(self, {
 	viewer: mdPlugin.id("rendered"), title: messages.message("rendered"), extensions: ["md", "markdown"],
-	holds: "text", // the text viewer stays a tab after yours; "bytes" leaves it out
-	previews: true, // a tool card's file shows in place by it; false where the card holds its text already
-	component: ({ file, place, onStatus }) => { /* file.text(ctx), file.url("once", ctx); onStatus({ kind: "shown" }) */ },
+	holds: "text", // the text viewer stays a choice after yours; "bytes" leaves it out
+	component: ({ file, onStatus }) => { /* file.text(ctx), file.url("once", ctx); onStatus({ kind: "shown" }) */ },
 });
 ```
 
-- The viewers listing an extension are the card's tabs, in plugin order; the first shows at the start.
-- `onStatus`: nothing reported is loading (the card's placeholder); `{ kind: "shown" }` shows your media;
+- The viewers listing an extension are the choices of the pane's viewers menu, in plugin order; the first shows at the
+  start.
+- `onStatus`: nothing reported is loading (the pane says so); `{ kind: "shown" }` shows your media;
   `{ kind: "failed", text }` says `text` in its place. Your component stays mounted through all three.
 - Read through `file`: `text(ctx)` (the text up to `Files.read`'s limit), `url(lasts, ctx)` (a download address:
   `"once"` for a fetch, `"day"` for a player's ranged reads), `page(ctx)` (an HTML file as a sandboxed page). The page's
   CSP is the page's: a blob URL shows in an `img`, a frame or a player; anything else a plugin's own `Http` `csp`.
-- `place` is `"pane"` (the File pane: the whole file, flat, no card around it) or `"inline"` (a card, cut to its
-  height).
 - A file type your plugin knows (its extension's MIME type):
   `fileTypes(self, [{ extension: "rs", type: "text/x-rust" }])` (`/v1/files`), from your page facet for the File
   pane's foot and from your server facet for the download route's type. A download stays an attachment (never shown
   on Pi's origin), so a type makes nothing run; how a file shows is your viewer's.
-- `FilePreview { session, path }` shows a file in place by its viewers (nothing for a file only the text viewer
-  shows); the transcript's `PathChip { path }` is its chip, opening it in the File pane's pending tab (a folder's, its
+- The transcript's `PathChip { path }` is a file's chip, opening it in the File pane's pending tab (a folder's, its
   label ending in a slash, in the Files pane).
 
-See: target [§18](target-api.md#18-reusing-built-ins) (`FileViewers`, `FilePreview`).
+See: target [§18](target-api.md#18-reusing-built-ins) (`FileViewers`, `FilePane`).
 
 ### I want another transcript or composer for every session
 

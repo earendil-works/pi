@@ -29,8 +29,6 @@ export const catalog = {
 		uploadHere: "Hier hochladen…",
 		folderMenu: (name: string) => `Mehr zu ${name}`,
 		downloadFile: (name: string) => `${name} herunterladen`,
-		showMore: "Mehr anzeigen",
-		showLess: "Weniger anzeigen",
 		sizeAndType: (size: string, type: string) => `${size} · ${type}`,
 		failedRetry: (why: string) => `${why} · Erneut versuchen`,
 		uploadRefused: "Du darfst hier nichts hochladen.",

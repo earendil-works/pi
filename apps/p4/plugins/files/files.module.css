@@ -1,7 +1,7 @@
 /*
  * The files plugin's page parts: the Files pane (its head of crumbs and menu, the tree on a desktop and the rows on a
- * phone, the upload cards' rows in the tree), a file's card with its viewers' media (text, a frame, a player), the
- * File pane's flat file, and the link a tool card shows. Elanor's tokens
+ * phone, the upload cards' rows in the tree), the File pane's flat file with its viewers' media (text, a frame, a
+ * player), and the link a tool card shows. Elanor's tokens
  * only; the pane follows its own width (the side pane's body is a query container).
  */
 
@@ -62,28 +62,12 @@
 	cursor: default;
 }
 
-/* A file's card and what is said below it. */
-.file {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-}
-
-.card {
-	max-inline-size: none;
-}
-
-/* A frame (a page, a PDF) across the card: as tall as the media shows uncut in place, taller in the File pane. */
+/* A frame (a page, a PDF) across the File pane, most of the window tall. */
 .frame {
 	display: block;
 	inline-size: 100%;
-	block-size: var(--semantic-dimension-size-max-height-file-card-media);
-	border: 0;
-}
-
-.tall {
 	block-size: 70vh;
+	border: 0;
 }
 
 /* A picture is its own button, opening it full screen: no frame of its own, the picture as it shows. */
