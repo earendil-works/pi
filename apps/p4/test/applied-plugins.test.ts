@@ -117,7 +117,11 @@ describe("baselines", () => {
 		const a = plugin("a", "server");
 		const b = plugin("b", "server");
 		record.baseline("server", [script(a, "server"), script(b, "server", "failed")], nameOf);
-		assert.deepEqual(record.value.kinds.server, [{ plugin: "a", root: "/r", dir: "/r/a", name: "acme.a" }]);
+		assert.deepEqual(
+			record.value.kinds.server,
+			[{ plugin: "a", root: "/r", dir: "/r/a", name: "acme.a" }],
+			"a failed build runs nowhere",
+		);
 		record.baseline("server", [script(b, "server")], nameOf);
 		assert.deepEqual(names(record, "server"), ["a"]);
 	});
@@ -127,7 +131,7 @@ describe("baselines", () => {
 		const a = plugin("a", "server");
 		record.baseline("server", [script(a, "server")], nameOf);
 		record.failedToLoad("server", ["a"]);
-		assert.deepEqual(names(record, "server"), []);
+		assert.deepEqual(names(record, "server"), [], "a failed evaluation runs nowhere");
 		deliver(record, applied({ server: [reloaded("server")] }), built([a], [facet("a", "server")]));
 		assert.deepEqual(names(record, "server"), ["a"]);
 	});
@@ -173,7 +177,7 @@ describe("deliveries", () => {
 			applied({ workers: [] }),
 			built([good, bad], [facet("good", "worker"), facet("bad", "worker", "failed")]),
 		);
-		assert.deepEqual(names(record, "worker"), ["good"]);
+		assert.deepEqual(names(record, "worker"), ["good"], "a failed build never delivered");
 	});
 
 	it("keeps a plugin's old folder on a host it failed on, and a kind's whole set when a host failed", () => {
@@ -245,5 +249,5 @@ it("takes a facet a step left out (a newer build superseded it) for no removal: 
 	const a = plugin("a", "worker", "server");
 	record.baseline("worker", [script(a, "worker")], nameOf);
 	deliver(record, applied({ server: [reloaded("server")], workers: [] }), built([a], [facet("a", "server")]));
-	assert.deepEqual(names(record, "worker"), ["a"]);
+	assert.deepEqual(names(record, "worker"), ["a"], "a facet left out keeps its folder");
 });

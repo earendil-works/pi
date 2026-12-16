@@ -172,8 +172,8 @@ describe("who reads them", () => {
 			(ctx) => ctx.get(OffPlugins, {}, { readyTimeout: 500 }),
 		];
 		for (const read of reads) {
-			await assert.rejects(as(agent, read), forbidden);
-			await assert.rejects(w.host.root(read, context), forbidden);
+			await assert.rejects(as(agent, read), forbidden, "an agent refused");
+			await assert.rejects(w.host.root(read, context), forbidden, "the server refused");
 		}
 	});
 });

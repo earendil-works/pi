@@ -8154,6 +8154,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [POLICY],
 		fails: "a requested lock protects while its field is frozen",
 	},
+	{
+		rule: "what everyone sees of the plugins is a signed-in person's alone",
+		file: "src/things/plugin-info-object.ts",
+		find: 'principal.kind === "person" ? PERSON : NOT_A_PERSON',
+		replace: "PERSON",
+		tests: ["test/things/plugin-info-object.test.ts"],
+		fails: "an agent refused",
+	},
 ];
 
 await mutate(MUTATIONS);

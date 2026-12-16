@@ -177,7 +177,7 @@ describe("a folder's row", () => {
 		assert.deepEqual(
 			entryState(folder("r", "/own", refused), inputs),
 			{ kind: "refused_running", reason: "plugin.json: version: missing" },
-			"refused but still running while a kind runs it",
+			"a kind still records the refused folder: refused_running",
 		);
 	});
 

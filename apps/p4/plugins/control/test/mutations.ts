@@ -23,7 +23,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'kind: lookups.recorded.has(runKey(row.plugin, row.root, row.dir)) ? "refused_running" : "refused",',
 		replace: 'kind: "refused",',
 		tests: [`${C}/test/plugin-states.test.ts`],
-		fails: "refused but still running while a kind runs it",
+		fails: "a kind still records the refused folder: refused_running",
 	},
 	{
 		rule: "a shadowed folder never borrows the state of its winner of the same Chord name",
@@ -47,7 +47,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (file.kind === "topic" && !(await pluginTopicNames(location)).includes(file.topic))',
 		replace: "if (false)",
 		tests: [`${C}/test/plugins-object.test.ts`],
-		fails: "an unlisted topic refused",
+		fails: "a topic outside the listing: invalid",
 	},
 	{
 		rule: "the chip: changed base files need a restart",

@@ -181,8 +181,16 @@ describe("duplicates", () => {
 		);
 	});
 
-	it("lets no copy of a reserved name contend with the shipped one", () => {
+	it("lets no copy of a reserved name contend with the shipped one, nor claim the name", () => {
 		const notes = { name: "pi.notes", title: "Notes", description: "Notebooks." };
+		assert.deepEqual(
+			judgeFolders([
+				candidate("notes", { root: "/shipped", origin: "earendil", manifest: notes }),
+				candidate("notes", { root: "/own", manifest: notes }),
+			]).map(({ claim }) => claim),
+			["pi.notes", undefined],
+			"the reserved copy claims nothing",
+		);
 		assert.deepEqual(
 			verdicts([
 				candidate("notes", { root: "/shipped", origin: "earendil", manifest: notes }),

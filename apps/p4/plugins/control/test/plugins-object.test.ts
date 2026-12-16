@@ -325,11 +325,11 @@ describe("pi.control.plugins", () => {
 				);
 				await refusedInvalid(
 					ref.file({ ...key, file: { kind: "topic", topic: "missing" } }, ctx),
-					"an unlisted topic refused",
+					"a topic outside the listing: invalid",
 				);
 				await refusedInvalid(
 					ref.file({ ...key, file: { kind: "topic", topic: "../README" } }, ctx),
-					"an unlisted topic refused",
+					"a topic outside the listing: invalid",
 				);
 				await refusedInvalid(
 					ref.topics({ plugin: ids.pluginPath("z"), root: "/r", after: null }, ctx),
@@ -422,7 +422,7 @@ it("refuses a topic the plugin doesn't list before reading anything, also one lo
 			const ref = await ctx.get(ControlPlugins, {});
 			await refusedInvalid(
 				ref.file({ plugin: ids.pluginPath("a"), root: "/r", file: { kind: "topic", topic: "x".repeat(500) } }, ctx),
-				"an unlisted topic refused",
+				"a topic outside the listing: invalid",
 			);
 		},
 		context,

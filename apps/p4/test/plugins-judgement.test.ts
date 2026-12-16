@@ -58,7 +58,11 @@ describe("the plugins' judgement on a server", () => {
 				{ times: 1 },
 			);
 			const stopped = await server.apply(context);
-			assert.match(stopped.record.stopped?.lines.join("\n") ?? "", /p4: the plugins could not be read: EMFILE/);
+			assert.match(
+				stopped.record.stopped?.lines.join("\n") ?? "",
+				/p4: the plugins could not be read: EMFILE/,
+				"the rollout stopped before any host reloaded",
+			);
 			assert.ok(
 				server.errors.some(({ kind }) => kind === "plugin_manifests"),
 				"the failed read reported",

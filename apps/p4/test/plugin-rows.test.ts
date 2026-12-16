@@ -149,7 +149,7 @@ describe("scopeOf", () => {
 
 	it("refuses moved: z runs X, renamed on disk to a", () => {
 		const snapshot = snapshotOf([{ name: "a", root: "/own", claims: X }]);
-		assert.equal(said(pluginRows(snapshot, running(["z", "/own", X])).scopeOf(X)), "moved");
+		assert.equal(said(pluginRows(snapshot, running(["z", "/own", X])).scopeOf(X)), "moved", "moved by name");
 	});
 
 	it("refuses moved both ways across the owner layers, on different paths and on the same path", () => {
@@ -176,7 +176,11 @@ describe("scopeOf", () => {
 			{ name: "polls", root: "/shared", claims: "acme.old", layer: "shared" },
 		]);
 		const rows = pluginRows(snapshot, running(["polls", "/shared", "acme.old"]));
-		assert.equal(said(rows.scopeOf("acme.new" as PluginName)), "moved");
+		assert.equal(
+			said(rows.scopeOf("acme.new" as PluginName)),
+			"moved",
+			"the Chord path the scope takes runs acme.old elsewhere",
+		);
 		assert.equal(said(rows.folderScope("polls" as PluginPath, "/own")), "moved");
 	});
 
@@ -190,7 +194,7 @@ describe("scopeOf", () => {
 			{ name: "a", root: "/own", claims: X },
 			{ name: "b", root: "/own", claims: X },
 		]);
-		assert.equal(said(pluginRows(two, { kinds: {} }).scopeOf(X)), "ambiguous");
+		assert.equal(said(pluginRows(two, { kinds: {} }).scopeOf(X)), "ambiguous", "two claimants ambiguous");
 		const shadowed = snapshotOf([
 			{ name: "o", root: "/own", claims: "acme.y", layer: "own" },
 			{ name: "s", root: "/shared", claims: X, layer: "shared" },

@@ -540,7 +540,11 @@ it("publishes no judgement whose discovery was replaced while it read, also when
 		const stale = held.rows().all.some((p) => p.plugin === "gamma");
 		selection.turns[2]!.release(new Error("later read failed"));
 		await held.judged(context);
-		assert.deepEqual([stale, held.rows().all.some((p) => p.plugin === "gamma")], [false, false]);
+		assert.deepEqual(
+			[stale, held.rows().all.some((p) => p.plugin === "gamma")],
+			[false, false],
+			"no superseded judgement's rows",
+		);
 	} finally {
 		held.close();
 	}
@@ -557,7 +561,7 @@ it("records no baseline after the close, also once a held first judgement settle
 	held.close();
 	selection.turns[0]!.release();
 	await starting.catch(() => {});
-	assert.equal(held.applied.has("server"), false);
+	assert.equal(held.applied.has("server"), false, "nothing recorded after the close");
 });
 
 it("refuses moved for a folder found under another Chord name (its root's link renamed) while the old name runs", async () => {
@@ -580,6 +584,7 @@ it("refuses moved for a folder found under another Chord name (its root's link r
 		assert.equal(
 			scope.kind === "scope" ? [scope.winner, ...scope.claimants].map((p) => p.plugin).join(",") : scope.why,
 			"moved",
+			"moved while the old Chord name runs",
 		);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
