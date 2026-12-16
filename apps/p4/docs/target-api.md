@@ -5632,9 +5632,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   I and L read as 1, O as 0). The owner can show it in Backup Settings while backups are on (`RecoveryKeyRow`,
   `VaultRecovery.recoveryKey`) or temporarily after switching to or rotating a file vault. A vault that keeps its own
   key, or no vault, has no recovery key (`no-recovery-key`).
-- **Vault settings:** Settings → Things → Vault shows things with committed secret bindings, grouped by their
-  plugin, and the active vault. It offers compatible `VaultBackends` registered by their vault kinds' owners. The
-  backend can supply the display label and the Thing's make input. The inventory reads metadata without decrypting values.
+- **Vault settings:** Global's fixed Vault Thing opens the owner's Settings page. It shows the active vault and
+  compatible destinations above the things with committed secret bindings. A vault kind's owner registers its
+  `VaultBackends` contribution and can supply its display label and make input. The inventory reads metadata without
+  decrypting values.
 
 ---
 

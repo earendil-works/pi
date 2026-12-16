@@ -1,6 +1,7 @@
 // The owner-only page contract for vault metadata and explicit changes to key storage.
 
 import {
+	admin,
 	arr,
 	bool,
 	KindName,
@@ -15,7 +16,16 @@ import {
 	union,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
+import { messages } from "./messages.ts";
 import { secretsPlugin } from "./plugin.ts";
+
+/** The fixed Thing for Vault settings in Global. Key custody belongs to the selected backend. */
+export const VaultSettingsKind = secretsPlugin.thing("settings", {
+	version: 1,
+	seed: { name: "Vault", input: {} },
+	input: obj({}),
+	ticks: { view: { label: messages.message("vault"), atLeast: admin, for: "people", gives: [] } },
+});
 
 export const VaultPosition = union([
 	obj({ kind: lit("idle"), primary: ThingId }),

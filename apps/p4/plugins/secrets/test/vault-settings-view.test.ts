@@ -1,47 +1,161 @@
-// Pi's Things section opens the owner's Vault sheet and offers the vaults available on the server.
+// Pi's Things section opens the owner's Vault settings page with saved things and the available vaults.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	type OpenedPage,
+	openPage,
+	owner,
+	PHONE,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { piSettings, press } from "../../../test/page-tools.ts";
+import { Secrets } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { MacKeychainKind } from "../keychain-kind.ts";
+import { VaultSettingsKind } from "../vault-settings.ts";
 
-const ROW = "[data-things-list] [data-vault-settings-open]";
 const SCREEN = "[data-vault-settings]";
+const BACK = "[data-things-settings-up]";
+const INVENTORY = "[data-secrets-inventory]";
 const ACTIVE = "[data-secrets-active]";
+const PICKER = "[data-secrets-destination]";
+const NOTICE = "[data-secrets-vault-notice]";
+const MIGRATE = "[data-secrets-migrate]";
+const FILE = `[data-pick-option="${FileVaultKind.name}"]`;
 const KEYCHAIN = `[data-pick-option="${MacKeychainKind.name}"]`;
+
+async function openVault(page: OpenedPage): Promise<void> {
+	const one = await page.server.host.get(OneThing, { kind: VaultSettingsKind.name }, context);
+	const vault = await until(one.thing, (id) => id !== "", context);
+	await page.open(await piSettings(page));
+	await press({ page }, `[data-things-list] [data-things-row="${vault}"]`);
+	await page.browser.wait(`document.querySelector('[data-things-thing-settings] ${SCREEN}') !== null`);
+}
 
 describe("Vault settings in a browser", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
+		it(`lists each thing by name and kind (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const page = await openPage({ plugins: [TEST_MODEL_PROVIDER], as: owner, viewport }, context);
+			const { browser } = page;
+			try {
+				const { host } = page.server;
+				const things = await thingsStore(host, context);
+				const secrets = await host.get(Secrets, {}, context);
+				const by = { kind: "person", person: page.as.person } as const;
+				for (const name of ["Zebra runbook", "Alpha notes"]) {
+					const thing = await things.make(
+						{ kind: DocumentKind.name, name, workspace: things.pi, input: {}, by },
+						context,
+					);
+					await secrets.put({ thing, value: Uint8Array.of(1) }, context);
+				}
+				const provider = await testModelProvider(
+					page.server,
+					{ workspace: things.pi, by: page.as, name: "Model login" },
+					context,
+				);
+				await secrets.put({ thing: provider, value: Uint8Array.of(1) }, context);
+				const account = await host.get(OneThing, { kind: RadiusAccount.name }, context);
+				const radius = await until(account.thing, (id) => id !== "", context);
+				assert.ok(radius);
+				await secrets.put({ thing: radius, value: Uint8Array.of(1) }, context);
+
+				await openVault(page);
+				await browser.wait(`document.querySelectorAll('${INVENTORY} tbody tr').length === 4`);
+				assert.equal(await browser.evaluate("document.querySelector('[data-sheet-frame]') === null"), true);
+				assert.match(await browser.text(BACK), /Global Settings/i);
+				assert.ok(
+					await browser.evaluate(`Boolean(document.querySelector('${PICKER}')
+						.compareDocumentPosition(document.querySelector('${INVENTORY}')) & Node.DOCUMENT_POSITION_FOLLOWING)`),
+					"vault controls appear above the inventory",
+				);
+				assert.deepEqual(
+					await browser.evaluate(`Array.from(document.querySelector('${INVENTORY}').rows, (row) =>
+						Array.from(row.cells, (cell) => cell.textContent.trim()))`),
+					[
+						["Thing", "Kind", ""],
+						["Alpha notes", "Document", ""],
+						["Model login", "Model provider", ""],
+						["Radius", "Account", ""],
+						["Zebra runbook", "Document", ""],
+					],
+				);
+				assert.equal(await browser.evaluate(`document.querySelector('${INVENTORY} tbody th a') === null`), true);
+				await press(
+					{ page },
+					`${INVENTORY} tbody tr:first-child button[aria-label="Open settings for Alpha notes"]`,
+				);
+				await browser.wait(
+					`document.querySelector('[data-things-thing-settings]')?.textContent.includes('Alpha notes')`,
+				);
+				await browser.back();
+				await browser.wait(`document.querySelector('${SCREEN}') !== null`);
+				await press({ page }, BACK);
+				await browser.wait(
+					`document.querySelector('[data-things-settings="workspace"] [data-things-list]') !== null`,
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+
 		it(`offers Keychain only when the server runs on macOS (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const page = await openPage({ plugins: [], as: owner, viewport }, context);
 			const { browser } = page;
 			try {
-				await page.open(await piSettings(page));
-				await press({ page }, ROW);
-				assert.equal(await browser.evaluate(`document.querySelector('${ROW}')?.textContent?.trim()`), "Vault");
-				await browser.wait(`document.querySelector('[data-sheet-frame] h2')?.textContent?.trim() === 'Vault'`);
-				await press({ page }, "[data-secrets-vault-toggle]");
-				await press({ page }, "[data-secrets-destination]");
-				await browser.wait(`document.querySelector('[data-pick-option="${FileVaultKind.name}"]') !== null`);
+				await openVault(page);
+				assert.match(await browser.text("[data-things-thing-settings] [data-things-head]"), /Vault/);
+				await browser.wait(`document.querySelector('${PICKER}') !== null`);
+				assert.equal(await browser.evaluate(`document.querySelector('${ACTIVE}').textContent`), "File vault");
+				assert.equal(await browser.evaluate(`document.querySelector('${NOTICE}') === null`), true);
+				await press({ page }, PICKER);
+				await browser.wait(`document.querySelector('${FILE}') !== null`);
 				if (process.platform === "darwin") {
 					await browser.wait(`document.querySelector('${KEYCHAIN}')?.textContent?.trim() === 'macOS Keychain'`);
 					await press({ page }, KEYCHAIN);
-					await browser.wait(
-						`document.querySelector('[data-secrets-migrate]')?.textContent?.trim() === 'Migrate vault'`,
-					);
+					await browser.wait(`document.querySelector('${MIGRATE}')?.textContent?.trim() === 'Migrate vault'`);
 					assert.match(
 						await browser.evaluate<string>(`document.querySelector('${SCREEN}').textContent`),
-						/If macOS asks.*Pi does not include this key in backups/s,
+						/If macOS asks.*Keep the Keychain item for restores/s,
 					);
-					assert.equal(await browser.evaluate(`document.querySelector('${ACTIVE}').textContent`), "File vault");
-					await browser.back();
-					await browser.wait(`document.querySelector('${SCREEN}') === null`);
 				} else {
 					assert.equal(await browser.evaluate(`document.querySelector('${KEYCHAIN}') === null`), true);
+					await press({ page }, FILE);
+					await browser.wait(`document.querySelector('${MIGRATE}')?.textContent?.trim() === 'Rotate key'`);
 				}
+				assert.equal(await browser.text(ACTIVE), "File vault", "picking a vault does not start migration");
+				assert.match(await browser.text(NOTICE), /re-encrypts all saved secrets/);
+				if (!viewport.phone) {
+					if (process.platform === "darwin") {
+						await press({ page }, PICKER);
+						await press({ page }, FILE);
+					}
+					await press({ page }, MIGRATE);
+					await browser.wait(
+						"document.querySelector('[data-sheet-frame] h2')?.textContent?.trim() === 'Key rotated'",
+					);
+					const key = "[data-secrets-new-key-value]";
+					assert.equal(await browser.evaluate(`document.querySelector('${key}') === null`), true);
+					await press({ page }, "[data-secrets-new-key] button");
+					await browser.wait(`document.querySelector('${key}') !== null`);
+					await browser.back();
+					await browser.wait("document.querySelector('[data-sheet-frame]') === null");
+					assert.equal(await browser.evaluate(`document.querySelector('${key}') === null`), true);
+				}
+				await browser.back();
+				await browser.wait(
+					`document.querySelector('[data-things-settings="workspace"] [data-things-list]') !== null`,
+				);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);
