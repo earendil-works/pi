@@ -1,10 +1,12 @@
 // A shared text's owner as a page stand-in's test plays it (`/v1/testing/page`'s `standIn`): the owner's rules run in
 // the test (`text-log.ts`: joins and batches), its log a stand-in value, its cursors the held object's own events. A
 // kind's stand-in spreads `members(self)` into its object; the test reads `state`, the `batches` the page sent, and
-// commits another client's typing with `type`. For the editor's and the documents view's stand-in tests.
+// commits another client's typing with `type` and `replace`, and a fold with `fold`. For the editor's and the documents
+// view's stand-in tests.
 
 import type { EventSource, Self } from "@earendil-works/p4/v1";
 import { standInValue } from "@earendil-works/p4/v1/testing/page";
+import { foldStep } from "../src/things/text-fold.ts";
 import {
 	applyBatch,
 	joined,
@@ -15,7 +17,7 @@ import {
 	type TextRow,
 	take,
 } from "../src/things/text-log.ts";
-import { stateOf } from "../src/things/text-mutations.ts";
+import { deleteOf, type Mutation, stateOf } from "../src/things/text-mutations.ts";
 import type { TextCursor, TextEditArgs, TextEdited } from "../src/things/thing-text.ts";
 
 /** A shared text's owner played by a test (see the file's head). */
@@ -57,20 +59,37 @@ export class TextOwnerStandIn {
 
 	/** Another client types `insert` at the end of the text: committed and published as the owner would. */
 	type(insert: string): void {
+		const length = this.state.text.text.length;
+		this.replace(length, length, insert);
+	}
+
+	/**
+	 * Another client (a new one each call) replaces `from` to `to` of the text with `insert`: a delete and an insert after
+	 * the character before `from`, committed and published as the owner would.
+	 */
+	replace(from: number, to: number, insert: string): void {
 		const join = joined(this.state, "person:other");
 		this.#commit(join.state, join.row);
-		const length = this.state.text.text.length;
-		const after = length === 0 ? null : this.state.text.ids.at(length - 1);
-		const typed = applyBatch(this.state, join.client, 1, [
-			[2, after?.bunchId ?? null, after?.counter ?? 0, `${join.client.toString(36)}.0`, 0, insert],
-		]);
+		const mutations: Mutation[] = [];
+		if (to > from) mutations.push(deleteOf(this.state.text.ids, from, to));
+		if (insert !== "") {
+			const after = from === 0 ? undefined : this.state.text.ids.at(from - 1);
+			mutations.push([2, after?.bunchId ?? null, after?.counter ?? 0, `${join.client.toString(36)}.0`, 0, insert]);
+		}
+		const typed = applyBatch(this.state, join.client, 1, mutations);
 		this.#commit(typed.state, typed.row);
+	}
+
+	/** The owner folds the text's ids into lineage `lineage`: the same text, fresh ids, its row published. */
+	fold(lineage: string): void {
+		const { state, row } = foldStep(this.state, lineage);
+		this.#commit(state, row);
 	}
 
 	#commit(state: OwnerState, row: TextRow | undefined): void {
 		this.state = state;
 		if (row === undefined) return;
 		this.#rows.push(row);
-		this.log.set({ lineage: "l1", first: 0, rows: [...this.#rows] });
+		this.log.set({ lineage: state.lineage, first: 0, rows: [...this.#rows] });
 	}
 }
