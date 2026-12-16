@@ -112,7 +112,7 @@ export class PluginSelection {
 		const verdicts = judgeFolders(candidates);
 		const claims = new Map<string, PluginName>();
 		for (const { candidate, claim } of verdicts)
-			if (claim !== undefined) claims.set(folderKey(candidate.plugin), claim);
+			if (claim !== undefined) claims.set(folderKey(candidate.plugin.root, candidate.plugin.dir), claim);
 		this.#claims = claims;
 		return { discovery, verdicts, rows: verdicts.map(rowOf), locations };
 	}
@@ -146,7 +146,7 @@ export class PluginSelection {
 					: maker.kind === "unshown" && maker.why === "too_large"
 						? MAKER_TOO_LARGE
 						: MISSING,
-			lastClaim: this.#claims.get(folderKey(plugin)),
+			lastClaim: this.#claims.get(folderKey(plugin.root, plugin.dir)),
 			docs: { readme: readme.kind === "file", changelog: changelog.kind === "file" },
 		};
 	}
@@ -194,9 +194,9 @@ const UNKNOWN_ROOT: Pick<SelectionRoot, "origin" | "required" | "layer"> = {
 	layer: undefined,
 };
 
-/** A folder's key among the claims: its root and its real path. */
-function folderKey(plugin: Plugin): string {
-	return `${plugin.root}\0${plugin.dir}`;
+/** A folder as one key: its root's and its own real path (the claims', the applied record's names). */
+export function folderKey(root: string, dir: string): string {
+	return `${root}\0${dir}`;
 }
 
 /**

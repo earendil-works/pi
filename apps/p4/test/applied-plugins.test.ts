@@ -86,14 +86,24 @@ function built(plugins: readonly Plugin[], facets: readonly BuiltFacet[], remove
 	return { plugins: Object.fromEntries(plugins.map((each) => [each.name, each])), facets, removed };
 }
 
-/** Takes `outcome` of shipping `shipped` into `record`, over `kinds`. */
+/** Every step of `outcome` shipping `shipped`, by step name (Chord filters each step's; most cases ship one `Built`). */
+function eachStep(outcome: AppliedChanges, shipped: Built): ReadonlyMap<string, Built> {
+	return new Map(outcome.steps.map(({ name }) => [name, shipped]));
+}
+
+/** What `outcome` of shipping `shipped` at every step delivered. */
+function deliveryIn(outcome: AppliedChanges, shipped: Built) {
+	return deliveryOf(outcome, eachStep(outcome, shipped), KINDS);
+}
+
+/** Takes `outcome` of shipping `shipped` (at every step) into `record`, over `kinds`. */
 function deliver(
 	record: AppliedPlugins,
 	outcome: AppliedChanges,
 	shipped: Built,
 	kinds: readonly string[] = ["server", "worker", "web"],
 ): void {
-	record.delivered(deliveryOf(outcome, shipped, KINDS), shipped, kinds, nameOf);
+	record.delivered(deliveryIn(outcome, shipped), kinds, nameOf);
 }
 
 /** The Chord names `record` holds for `kind`. */
@@ -171,7 +181,7 @@ describe("deliveries", () => {
 		const a = plugin("a", "server", "worker");
 		const shipped = built([a], [facet("a", "server"), facet("a", "worker")]);
 		const outcome = applied({ server: [reloaded("server", "a")], workers: [reloaded("s0"), FAILED_HOST] });
-		const delivery = deliveryOf(outcome, shipped, KINDS);
+		const delivery = deliveryIn(outcome, shipped);
 		assert.equal(delivery.built("a" as PluginPath, "server"), "script");
 		assert.equal(delivery.delivered("a" as PluginPath, "server"), false, "its new code failed there");
 		assert.equal(delivery.delivered("a" as PluginPath, "worker"), false, "a worker of the step failed");
@@ -183,7 +193,7 @@ describe("deliveries", () => {
 	it("counts a stopped host as delivered: it takes the current set at its next start", () => {
 		const a = plugin("a", "worker");
 		const shipped = built([a], [facet("a", "worker")]);
-		const delivery = deliveryOf(applied({ workers: [{ kind: "stopped", host: "s1" }] }), shipped, KINDS);
+		const delivery = deliveryIn(applied({ workers: [{ kind: "stopped", host: "s1" }] }), shipped);
 		assert.equal(delivery.delivered("a" as PluginPath, "worker"), true);
 	});
 
@@ -228,4 +238,12 @@ describe("deliveries", () => {
 		deliver(record, applied({ workers: [] }), built([a], [facet("a", "worker")]), ["worker"]);
 		assert.equal(record.value.kinds.worker, undefined);
 	});
+});
+
+it("takes a facet a step left out (a newer build superseded it) for no removal: its plugin still declares it", () => {
+	const record = new AppliedPlugins();
+	const a = plugin("a", "worker", "server");
+	record.baseline("worker", [script(a, "worker")], nameOf);
+	deliver(record, applied({ server: [reloaded("server")], workers: [] }), built([a], [facet("a", "server")]));
+	assert.deepEqual(names(record, "worker"), ["a"]);
 });

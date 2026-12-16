@@ -8,7 +8,7 @@
 // first worker starts in it); only successful builds count, and the server's load drops the plugins whose evaluation
 // failed. After each rollout, each kind takes what `deliveryOf` says reached it; everything else keeps its old folder.
 
-import type { Built, Plugin, PluginScript } from "@earendil-works/chord/plugins";
+import type { Plugin, PluginScript } from "@earendil-works/chord/plugins";
 import type { PluginName, PluginPath } from "@earendil-works/p4/v1";
 import type { Delivery } from "./delivery.ts";
 import { FollowedValue } from "./followed-value.ts";
@@ -64,8 +64,8 @@ export class AppliedPlugins {
 		);
 	}
 
-	/** Takes what `delivery` says reached each kind of `kinds` of what `built` shipped; the rest keeps its folder. */
-	delivered(delivery: Delivery, built: Built, kinds: readonly string[], nameOf: NameOf): void {
+	/** Takes what `delivery` says reached each kind of `kinds`; the rest keeps its folder. */
+	delivered(delivery: Delivery, kinds: readonly string[], nameOf: NameOf): void {
 		for (const kind of kinds) {
 			const folders = this.followed.value.kinds[kind];
 			// A kind with no baseline yet takes its first set as its baseline, not from a delivery.
@@ -73,10 +73,8 @@ export class AppliedPlugins {
 			const byPlugin = new Map(folders.map((folder) => [folder.plugin as string, folder]));
 			let changed = false;
 			for (const plugin of delivery.removed.get(kind) ?? []) changed = byPlugin.delete(plugin) || changed;
-			for (const [name, plugin] of Object.entries(built.plugins)) {
-				// Chord names the plugins it built: a plugin's Chord name enters p4 here.
-				if (!delivery.delivered(name as PluginPath, kind)) continue;
-				byPlugin.set(name, folderOf(plugin, nameOf));
+			for (const plugin of delivery.reached.get(kind) ?? []) {
+				byPlugin.set(plugin.name, folderOf(plugin, nameOf));
 				changed = true;
 			}
 			if (changed) this.#set(kind, sorted([...byPlugin.values()]));

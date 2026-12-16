@@ -526,8 +526,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					await reader.reconcile(ctx);
 					await checkPluginRoots(dirs.plugins);
 				},
-				delivered: (delivery, built) =>
-					plugins.applied.delivered(delivery, built, Object.keys(KINDS), plugins.nameOf()),
+				delivered: (delivery) => plugins.applied.delivered(delivery, Object.keys(KINDS), plugins.rolledNames()),
 				onWaiting: ({ on, since }) =>
 					options.onError({
 						kind: "apply_waiting",
@@ -604,16 +603,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		];
 		startStep("building and reading the plugins");
 		// The server's set is built and its discovery judged before anything loads: every host-lifetime object reads the
-		// judged rows from its activation on.
+		// judged rows from its activation on. A first judgement that failed fails the start ("p4: the plugins could not be
+		// read: …").
 		await plugins.scripts("server", context);
-		await plugins.judged(context).catch((error: unknown) => {
-			throw new Error(
-				`p4: the plugins could not be read: ${error instanceof Error ? error.message : String(error)}`,
-				{
-					cause: error,
-				},
-			);
-		});
 		startStep("loading the plugins");
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
 		await sources.bind(

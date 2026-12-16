@@ -11,7 +11,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { type Context, withCancel } from "@earendil-works/chord/context";
-import type { AppliedChanges, Built, BuiltFacet, RolloutHost } from "@earendil-works/chord/plugins";
+import type { AppliedChanges, Built, BuiltFacet, Plugin, RolloutHost } from "@earendil-works/chord/plugins";
 import {
 	type AppliedHost,
 	type ApplyRecord,
@@ -500,16 +500,35 @@ function result(
 		facets === undefined
 			? undefined
 			: {
-					// The payment reads a facet's plugin, kind and build outcome only.
+					// The payment reads a facet's plugin, kind and build outcome only; the delivery reads each built plugin's
+					// facet kinds (a kind it declares none of is removed from that kind's hosts).
 					facets: facets.map(([plugin, facet, kind]) => ({ kind, plugin, facet }) as unknown as BuiltFacet),
-					plugins: {},
+					plugins: Object.fromEntries(
+						facets.map(([plugin]) => [
+							plugin,
+							{
+								name: plugin,
+								facets: Object.fromEntries(
+									facets.filter(([of]) => of === plugin).map(([, facet]) => [facet, ""]),
+								),
+							} as unknown as Plugin,
+						]),
+					),
 					removed,
 				};
 	return {
 		...rolled,
 		comparison: { kind: "compared" },
 		record,
-		evidence: built === undefined ? undefined : { delivery: deliveryOf(rolled, built, KINDS), built, kinds: KINDS },
+		evidence:
+			built === undefined
+				? undefined
+				: {
+						// Every step shipped the same build: nothing superseded during the rollout.
+						delivery: deliveryOf(rolled, new Map(rolled.steps.map(({ name }) => [name, built])), KINDS),
+						built,
+						kinds: KINDS,
+					},
 	};
 }
 

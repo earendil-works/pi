@@ -2,14 +2,16 @@
 // test's own: after a call that discovered, the new discovery is judged (its manifests read) and reaches its followers
 // as rows, an unchanged one publishes nothing, a manifest-only edit publishes; judgements run in order, a later one wins
 // and a failed one keeps the last rows (an initial failure fails `judged`); a kind's first set is its baseline of what
-// runs; the page's first web set tells its failed builds once; the marks are followed through a watch; a base file
+// runs, also from a step whose reload throws; a judgement superseded while it read publishes nothing; nothing is
+// recorded after the close; a folder found under a renamed link is moved while its old Chord name runs; the page's first
+// web set tells its failed builds once; the marks are followed through a watch; a base file
 // counts as changed only when its code did (a comment or a type alone is no change), and the marks show an apply's
 // comparison though Chord's list did not change (a code edit after a comment-only one, and back), the same marks not
 // published again.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -55,6 +57,7 @@ function observed(selection: PluginSelection, codeChanges = new BaseCodeChanges(
 				roots: [{ path: root, required: false }],
 				kinds: {
 					server: { platform: "node", hostPackages: [] },
+					worker: { platform: "node", hostPackages: [] },
 					web: { platform: "browser", hostPackages: [] },
 				},
 				onError: () => {},
@@ -484,4 +487,101 @@ describe("the base code", () => {
 		attached?.detach();
 		hold.close();
 	});
+});
+
+it("takes a kind's first set made in a step as its baseline, also when the step's reload throws", async () => {
+	await pluginFolder("work", "worker.ts");
+	await plugins.scripts("server", context);
+	const result = await plugins.apply(
+		[
+			{
+				name: "workers",
+				kinds: ["worker"],
+				reload: async () => {
+					throw Error("step threw");
+				},
+			},
+		],
+		context,
+	);
+	assert.equal(result.stopped?.step, "workers");
+	assert.equal(plugins.current("worker")?.[0]?.plugin.name, "work");
+	assert.equal(plugins.rows().applied().kinds.worker?.[0]?.plugin, "work");
+});
+
+it("publishes no judgement whose discovery was replaced while it read, also when the later one fails", async () => {
+	const selection = new HeldSelection([{ path: root, origin: "yours", required: false, layer: undefined }], "9.9.9");
+	const held = observed(selection);
+	try {
+		await held.build([], context);
+		await eventually(
+			() => selection.turns.length,
+			(n) => n === 1,
+		);
+		selection.turns[0]!.release();
+		await held.judged(context);
+		await pluginFolder("gamma", "server.ts");
+		await held.build([], context);
+		await eventually(
+			() => selection.turns.length,
+			(n) => n === 2,
+		);
+		await rm(join(root, "gamma"), { recursive: true });
+		await held.build([], context);
+		assert.equal(
+			held.discovery.plugins.some((p) => p.name === "gamma"),
+			false,
+		);
+		selection.turns[1]!.release();
+		await eventually(
+			() => selection.turns.length,
+			(n) => n === 3,
+		);
+		const stale = held.rows().all.some((p) => p.plugin === "gamma");
+		selection.turns[2]!.release(new Error("later read failed"));
+		await held.judged(context);
+		assert.deepEqual([stale, held.rows().all.some((p) => p.plugin === "gamma")], [false, false]);
+	} finally {
+		held.close();
+	}
+});
+
+it("records no baseline after the close, also once a held first judgement settles", async () => {
+	const selection = new HeldSelection([{ path: root, origin: "yours", required: false, layer: undefined }], "9.9.9");
+	const held = observed(selection);
+	const starting = held.scripts("server", context);
+	await eventually(
+		() => selection.turns.length,
+		(n) => n === 1,
+	);
+	held.close();
+	selection.turns[0]!.release();
+	await starting.catch(() => {});
+	assert.equal(held.applied.has("server"), false);
+});
+
+it("refuses moved for a folder found under another Chord name (its root's link renamed) while the old name runs", async () => {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "real-")));
+	try {
+		await writeFile(join(dir, "server.ts"), "export const x=1");
+		await writeFile(
+			join(dir, "plugin.json"),
+			JSON.stringify({ name: "acme.x", title: "X", description: "X", version: "1.0.0" }),
+		);
+		await symlink(dir, join(root, "z"), "dir");
+		await plugins.scripts("server", context);
+		assert.ok(plugins.applied.value.kinds.server?.some((p) => p.plugin === "z" && p.name === "acme.x"));
+		await rename(join(root, "z"), join(root, "a"));
+		await plugins.build([], context);
+		await plugins.judged(context);
+		const name = ids.plugin("acme.x");
+		assert.equal(plugins.rows().byName(name)?.plugin, "a");
+		const scope = plugins.rows().scopeOf(name);
+		assert.equal(
+			scope.kind === "scope" ? [scope.winner, ...scope.claimants].map((p) => p.plugin).join(",") : scope.why,
+			"moved",
+		);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });

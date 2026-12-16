@@ -60,17 +60,18 @@ export type ApplyingOptions = {
 	 */
 	prepare(context: Context): Promise<void>;
 	/**
-	 * Told once per rollout what it delivered of what it shipped (`built`), the one reading of its outcome: the applied
-	 * record takes it.
+	 * Told once per rollout what it delivered, each step read from what it shipped, the one reading of its outcome: the
+	 * applied record takes it.
 	 */
-	readonly delivered: (delivery: Delivery, built: Built) => void;
+	readonly delivered: (delivery: Delivery) => void;
 	/** Told every minute an apply goes on, with what it waits on. */
 	readonly onWaiting: (waiting: ApplyWaiting) => void;
 };
 
 /**
- * What a rollout delivered of what it shipped: the one reading of its outcome (`deliveryOf`), the build its server step
- * received, and each step's facet kinds by step name.
+ * What a rollout delivered of what it shipped: the one reading of its outcome (`deliveryOf`, each step read from what
+ * it shipped), the build its server step received (every facet the rollout ships; a later step leaves out one a newer
+ * build superseded, and the delivery says it didn't reach that step's kinds), and each step's facet kinds by step name.
  */
 export type RolloutEvidence = {
 	readonly delivery: Delivery;
@@ -146,12 +147,12 @@ export class Applying {
 		});
 		const steps = this.#options.steps();
 		const run = rolloutContext(requester, this.#own);
-		// What the rollout ships, as its first step receives it (Chord's answer leaves it out).
-		let shipped: Built | undefined;
+		// What each step shipped, by step name, as it received it (Chord's answer leaves it out; it filters each step's).
+		const shipped = new Map<string, Built>();
 		const server: RolloutStep = {
 			...steps.server,
 			reload: (built, context) => {
-				shipped = built;
+				shipped.set(steps.server.name, built);
 				run.started();
 				waits("rollout: server");
 				return this.#serverStep(steps.server, built, context);
@@ -160,6 +161,7 @@ export class Applying {
 		const workers: RolloutStep = {
 			...steps.workers,
 			reload: (built, context) => {
+				shipped.set(steps.workers.name, built);
 				waits("rollout: workers");
 				return steps.workers.reload(built, context);
 			},
@@ -174,6 +176,7 @@ export class Applying {
 		const web: RolloutStep = {
 			...steps.web,
 			reload: async (built, context) => {
+				shipped.set(steps.web.name, built);
 				waits("rollout: web");
 				// The surface's step waits for its build: one past its deadline would hold this apply and every one
 				// queued behind it. Its host failed instead: Chord keeps the page's plugins dirty, and a later apply
@@ -201,12 +204,12 @@ export class Applying {
 			try {
 				waits("building");
 				const rolled = await plugins.apply([server, workers, web], run.context);
-				let evidence: RolloutEvidence | undefined;
-				if (shipped !== undefined) {
-					const kinds = new Map([server, workers, web].map(({ name, kinds }) => [name, kinds] as const));
-					evidence = { delivery: deliveryOf(rolled, shipped, kinds), built: shipped, kinds };
-					this.#options.delivered(evidence.delivery, shipped);
-				}
+				const kinds = new Map([server, workers, web].map(({ name, kinds }) => [name, kinds] as const));
+				const delivery = deliveryOf(rolled, shipped, kinds);
+				this.#options.delivered(delivery);
+				const first = shipped.get(steps.server.name);
+				const evidence: RolloutEvidence | undefined =
+					first === undefined ? undefined : { delivery, built: first, kinds };
 				const restartNeeded = compared ?? (await plugins.changedBaseNow());
 				const applied = { ...rolled, restartNeeded };
 				await before;

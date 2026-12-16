@@ -58,7 +58,10 @@ import { BaseCodeChanges } from "./base-code-changes.ts";
 import { FollowedValue } from "./followed-value.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
 import { type PluginRows, pluginRows } from "./plugin-rows.ts";
-import type { PluginSelection, SelectionSnapshot } from "./plugin-selection.ts";
+import { folderKey, type PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
+
+/** No folder claims a name: before any judgement. */
+const NO_NAMES: NameOf = () => null;
 
 /** Chord's plugins component, seen after each call: its discovery judged as rows, and the page's first web scripts. */
 export class ObservedPlugins implements Plugins {
@@ -71,12 +74,16 @@ export class ObservedPlugins implements Plugins {
 	#seen: PluginsDiscovery;
 	/** The judgement of the last discovery seen; its outcome stands once it is the last one started. */
 	#judging: Promise<void>;
-	/** The last judgement that succeeded: what the rows are. */
+	/** The last judgement that succeeded: what the rows are, and the name each of its folders claims. */
 	#snapshot: SelectionSnapshot;
-	/** The last judgement's failure, if it failed: before any judgement succeeded, an initial read failure fails the start. */
-	#failed: { readonly error: unknown } | undefined;
-	/** Whether a judgement succeeded yet. */
-	#judgedOnce = false;
+	#names: NameOf = NO_NAMES;
+	/** The names of the judgement the last rollout's steps shipped by. */
+	#rolledNames: NameOf = NO_NAMES;
+	/**
+	 * How the judgements stand: none yet; the first failed (an initial read failure fails the start); the last succeeded;
+	 * a later one failed (the rows are an earlier one's).
+	 */
+	#judgement: Judgement = { kind: "none" };
 	/** The judgements' own context, ended at the close: a judgement still reading then takes nothing. */
 	readonly #judgements = withCancel(BACKGROUND_CONTEXT);
 	/** The rows' lookups, made again when the snapshot or the applied record changed. */
@@ -133,12 +140,14 @@ export class ObservedPlugins implements Plugins {
 	}
 
 	/**
-	 * Waits for the judgement of the last discovery seen; rejects with its error while no judgement ever succeeded (the
-	 * start's first read failed), else answers once it settled (a later failure keeps the rows, reported).
+	 * Waits for the judgement of the last discovery seen; rejects while no judgement ever succeeded (the start's first
+	 * read failed: "p4: the plugins could not be read: …", its error the cause), else answers once it settled (a later
+	 * failure keeps the rows, reported).
 	 */
 	async judged(context: Context): Promise<void> {
 		await awaitWithContext(this.#judging, context);
-		if (this.#failed !== undefined && !this.#judgedOnce) throw this.#failed.error;
+		const judgement = this.#judgement;
+		if (judgement.kind === "unread") throw unread(judgement.error);
 	}
 
 	/** The last judged discovery: each folder read and its verdict (what a plugin source's candidate check starts from). */
@@ -217,7 +226,8 @@ export class ObservedPlugins implements Plugins {
 	async scripts(kind: string, context: Context): Promise<readonly PluginScript[]> {
 		const scripts = await this.#seenAfter(this.#inner.scripts(kind, context));
 		await this.judged(context);
-		this.applied.baseline(kind, scripts, this.nameOf());
+		// After the close nothing is recorded.
+		if (!this.#closed()) this.applied.baseline(kind, scripts, this.#names);
 		// The page's first set: later web sets are a rollout's web step, whose report the apply's record has.
 		if (kind === WEB_KIND) this.#failures.webStarted(servedPlugins(scripts), failedBuilds(scripts));
 		return scripts;
@@ -234,8 +244,10 @@ export class ObservedPlugins implements Plugins {
 		context: Context,
 	): Promise<LoadReport> {
 		const report = await this.#seenAfter(this.#inner.load(host, options, context));
+		if (this.#closed()) return report;
+		// The kind's baseline unless `scripts` took it already (the server's start does, before it loads).
 		const current = this.#inner.current(options.kind);
-		if (current !== undefined) this.applied.baseline(options.kind, current, this.nameOf());
+		if (current !== undefined) this.applied.baseline(options.kind, current, this.#names);
 		this.applied.failedToLoad(
 			options.kind,
 			report.failed.map(({ plugin }) => plugin),
@@ -274,38 +286,39 @@ export class ObservedPlugins implements Plugins {
 		);
 	}
 
-	/** `step` judging its discovery first, and taking a kind's first set made in it as that kind's baseline. */
+	/**
+	 * `step` judging its discovery first, and taking a kind's first set made in it as that kind's baseline (also when
+	 * its reload throws: Chord made the set before it). The rollout stops before any host reloads when the apply's
+	 * discovery couldn't be judged: what it ships would be recorded under names read from other files; Chord keeps it
+	 * dirty, and the next apply judges and ships it.
+	 */
 	#judgedStep(step: RolloutStep): RolloutStep {
 		return {
 			...step,
 			reload: async (built, context) => {
-				// The apply's discovery is installed before its rollout: its rows are judged before any host reloads.
-				this.#see();
-				await this.#settled(context);
-				const reloaded = await step.reload(built, context);
-				for (const kind of step.kinds) {
-					const current = this.#inner.current(kind);
-					if (current !== undefined) this.applied.baseline(kind, current, this.nameOf());
+				try {
+					// The apply's discovery is installed before its rollout: its rows are judged before any host reloads.
+					this.#see();
+					await awaitWithContext(this.#judging, context);
+					const judgement = this.#judgement;
+					if (this.#snapshot.discovery !== this.#inner.discovery)
+						throw unread(judgement.kind === "unread" || judgement.kind === "stale" ? judgement.error : undefined);
+					this.#rolledNames = this.#names;
+					return await step.reload(built, context);
+				} finally {
+					if (!this.#closed())
+						for (const kind of step.kinds) {
+							const current = this.#inner.current(kind);
+							if (current !== undefined) this.applied.baseline(kind, current, this.#names);
+						}
 				}
-				return reloaded;
 			},
 		};
 	}
 
-	/** Waits for the judgement of the last discovery seen; a failed one was reported and keeps the rows. */
-	async #settled(context: Context): Promise<void> {
-		await awaitWithContext(this.#judging, context);
-	}
-
-	/**
-	 * The name each folder of the last judged discovery claims, for the applied record: by its root and real path (a
-	 * folder of another discovery, gone since, claims none).
-	 */
-	nameOf(): NameOf {
-		const names = new Map<string, PluginName>();
-		for (const { candidate, claim } of this.#snapshot.verdicts)
-			if (claim !== undefined) names.set(`${candidate.plugin.root}\0${candidate.plugin.dir}`, claim);
-		return (plugin) => names.get(`${plugin.root}\0${plugin.dir}`) ?? null;
+	/** The name each folder claimed in the judgement the last rollout's steps shipped by: what its delivery records. */
+	rolledNames(): NameOf {
+		return this.#rolledNames;
 	}
 
 	installDependencies(name: string, context: Context): Promise<void> {
@@ -371,11 +384,15 @@ export class ObservedPlugins implements Plugins {
 			if (discovery !== this.#seen || this.#closed()) return;
 			try {
 				const snapshot = await this.#selection.judge(discovery, this.#judgements.context);
-				// After the close nothing is taken.
-				if (!this.#closed()) this.#take(snapshot);
+				// After the close nothing is taken; a judgement whose discovery was replaced while it read publishes
+				// nothing (its folders' claims were kept by the selection all the same): the later one's turn is next.
+				if (!this.#closed() && discovery === this.#seen) this.#take(snapshot);
 			} catch (error) {
 				if (this.#closed()) return;
-				this.#failed = { error };
+				this.#judgement =
+					this.#judgement.kind === "none" || this.#judgement.kind === "unread"
+						? { kind: "unread", error }
+						: { kind: "stale", error };
 				this.#onJudgeFailed(error);
 			}
 		});
@@ -389,14 +406,38 @@ export class ObservedPlugins implements Plugins {
 	/** Takes `snapshot` as the rows, published when they differ from the last ones, field by field. */
 	#take(snapshot: SelectionSnapshot): void {
 		this.#snapshot = snapshot;
-		this.#judgedOnce = true;
-		this.#failed = undefined;
+		this.#names = namesOf(snapshot);
+		this.#judgement = JUDGED;
 		const rows = rowsOf(snapshot);
 		const last = this.discoveryRows.value;
 		if (sameRows(rows.plugins, last.plugins, samePlugin) && sameRows(rows.problems, last.problems, sameProblem))
 			return;
 		this.discoveryRows.set(rows);
 	}
+}
+
+/** How the judgements stand (see `ObservedPlugins.#judgement`). */
+type Judgement =
+	| { readonly kind: "none" }
+	| { readonly kind: "unread"; readonly error: unknown }
+	| { readonly kind: "judged" }
+	| { readonly kind: "stale"; readonly error: unknown };
+
+/** The last judgement succeeded: one value. */
+const JUDGED: Judgement = { kind: "judged" };
+
+/** The plugins' files could not be read: what a start or a rollout of an unjudged discovery stops with. */
+function unread(error: unknown): Error {
+	const why = error instanceof Error ? error.message : String(error);
+	return new Error(`p4: the plugins could not be read: ${why}`, { cause: error });
+}
+
+/** The name each folder of `snapshot` claims, for the applied record: by its root and real path, looked up in one map. */
+function namesOf(snapshot: SelectionSnapshot): NameOf {
+	const names = new Map<string, PluginName>();
+	for (const { candidate, claim } of snapshot.verdicts)
+		if (claim !== undefined) names.set(folderKey(candidate.plugin.root, candidate.plugin.dir), claim);
+	return (plugin) => names.get(folderKey(plugin.root, plugin.dir)) ?? null;
 }
 
 /** The facet kind the page's scripts are. */
