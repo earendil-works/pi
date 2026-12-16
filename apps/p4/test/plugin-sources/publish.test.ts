@@ -135,23 +135,23 @@ describe("a folder source", () => {
 		await write(first, plugin("ana.mine"));
 		await write(second, plugin("ana.mine"));
 		const { server, sources } = await serve();
-		await sources.submit(
-			[{ kind: "add", staged: staged(await sources.stage(`dir:${first}`, undefined, context)), turnOn: [] }],
-			context,
-		);
+		// Both previewed while neither runs (a preview refuses a name a running plugin holds already).
+		const one = staged(await sources.stage(`dir:${first}`, undefined, context));
+		const other = staged(await sources.stage(`dir:${second}`, undefined, context));
+		await sources.submit([{ kind: "add", staged: one, turnOn: [] }], context);
 		const runtime = (await server.host.registry(ServerRuntime, context)).value;
 		const link = symlinkName(`dir:${first}` as PluginSourceKey);
 		await followed(runtime.plugins.discovery, (rows) => rows.plugins.some(({ plugin }) => plugin === link));
-		const clash = await sources.submit(
-			[{ kind: "add", staged: staged(await sources.stage(`dir:${second}`, undefined, context)), turnOn: [] }],
-			context,
-		);
+		const clash = await sources.submit([{ kind: "add", staged: other, turnOn: [] }], context);
 		assert.deepEqual(clash.rollout, { kind: "none" });
 		assert.match(
 			clash.changes[0]?.outcome.kind === "refused" ? clash.changes[0].outcome.why : "",
 			/"ana.mine" is also claimed by/,
 		);
 		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [link]);
+		// Previewed now, the same clash is refused before any confirm.
+		const late = await sources.stage(`dir:${second}`, undefined, context);
+		assert.match(late.kind === "refused" ? late.why : late.kind, /"ana.mine" is also claimed by/);
 	});
 });
 

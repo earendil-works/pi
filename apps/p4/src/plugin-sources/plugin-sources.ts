@@ -364,6 +364,19 @@ export class SourcesBase implements PluginSources {
 			);
 			result = { kind: "failed", why: `${label}: staging it failed` };
 		}
+		// The candidate check the turn makes again, made inert before a preview is offered: a plugin named as one
+		// installed, a broken requirement, refused now rather than after the confirm.
+		if (result.kind === "staged" && this.#binding !== undefined) {
+			const why = judgeCandidates(
+				[{ link: result.link, origin: "installed", plugins: result.plugins }],
+				this.#binding.candidates(),
+				await realpath(this.#options.root),
+			).get(result.link);
+			if (why !== undefined) {
+				await this.discard(result, context);
+				result = { kind: "refused", why: `${result.label}: ${why}` };
+			}
+		}
 		if (result.kind !== "staged" && this.#needsWork(source)) this.#fail(source, inputs, result.why);
 		return result;
 	}

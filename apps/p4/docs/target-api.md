@@ -8735,29 +8735,29 @@ link is rolled out), `discard` and `check` (an update check: reads only).
 
 The control plugin's `pi.control.sources` (`plugins/control/sources-object.ts`, live from the start) is the owner's way
 to them: its rows (each source with its plugins, its step under way and its last update check, shown only while it
-judged what is listed now), a lookup's inert preview held as a ticket for an hour (a newer lookup of the source or the
-expiry discards only a ticket still waiting; an install takes its ticket whole before its first wait; its `turnOn`,
-within the preview's `offered` (its requirements switched off then; a switch made since refuses the install at its
-turn), is a switch asked after its rollout, whose answer it carries as `switched`), `add` (lookup and install in one
-call), removal (naming the plugins needing its own), update (what the last check found; one source named without a check
-result resolved now, also one whose copy is lost, nothing when that is what runs or it is pinned: "nothing to update"),
-Retry (a `follow`), the update checks (sources that follow something, are admitted and run what their request asks, not
-a changed request's fallback, four at a time; stored with what they judged in `pi.control.sources-store`) and their
-schedule (once at a start of the server, then a day after the last run, and by hand; off by the app's switch or
-`plugins.updateChecks` in the Pi's `pi.json`). Two lanes: fetches one at a time, submissions in their own, so a
-submission never waits behind a fetch. The live reconcile gives an owner's source that needs work one attempt per set of
-inputs (inputs that changed while an attempt ran get theirs once it settles; an unshadowed source follows without a
-fetch when its approved copy is on disk or can't be fetched, so the dropped file entry's copy stops) (the base remembers
-a failure only for a source that needs work: a failed update of one running what its list asks leaves it ready); Retry
-of a ready source running what its list asks fetches nothing ("nothing to retry"); the device policy's sources are the
-start's. `ControlPlugins` (version 7) carries its rows, the schedule and its methods; the chip counts the updates. `p4
-plugin install <source> [--yes]` shows the preview and asks first (`--yes` doesn't; without a terminal `--yes` is
-needed), a relative folder from the working folder; `remove <source>`, `update [<source>]`, `retry <source>`,
-`check-updates` and `sources [--json]` (`{ v: 1, sources }`, every source); only a running Pi installs (a stopped one
-says to start it or list the source in `pi.json`); exit 1 when a change didn't go through (refused, failed, pending, not
-rolled out, a host failing, its requirements' switch refused or owed). They are the control plugin's `ServerCommands`
-`plugin-look-up`, `plugin-install`, `plugin-remove`, `plugin-update`, `plugin-retry`, `plugin-check-updates` and
-`plugin-sources`.
+judged what is listed now), a lookup's inert preview (refused when the turn's candidate check would refuse it: a plugin
+named as one installed) held as a ticket for an hour (a newer lookup of the source or the expiry discards only a ticket
+still waiting; an install takes its ticket whole before its first wait; its `turnOn`, within the preview's `offered`
+(its requirements switched off then; a switch made since refuses the install at its turn), is a switch asked after its
+rollout, whose answer it carries as `switched`), `add` (lookup and install in one call), removal (naming the plugins
+needing its own), update (what the last check found; one source named without a check result resolved now, also one
+whose copy is lost, nothing when that is what runs or it is pinned: "nothing to update"), Retry (a `follow`), the update
+checks (sources that follow something, are admitted and run what their request asks, not a changed request's fallback,
+four at a time; stored with what they judged in `pi.control.sources-store`) and their schedule (once at a start of the
+server, then a day after the last run, and by hand; off by the app's switch or `plugins.updateChecks` in the Pi's
+`pi.json`). Two lanes: fetches one at a time, submissions in their own, so a submission never waits behind a fetch. The
+live reconcile gives an owner's source that needs work one attempt per set of inputs (inputs that changed while an
+attempt ran get theirs once it settles; an unshadowed source follows without a fetch when its approved copy is on disk
+or can't be fetched, so the dropped file entry's copy stops) (the base remembers a failure only for a source that needs
+work: a failed update of one running what its list asks leaves it ready); Retry of a ready source running what its list
+asks fetches nothing ("nothing to retry"); the device policy's sources are the start's. `ControlPlugins` (version 7)
+carries its rows, the schedule and its methods; the chip counts the updates. `p4 plugin install <source> [--yes]` shows
+the preview and asks first (`--yes` doesn't; without a terminal `--yes` is needed), a relative folder from the working
+folder; `remove <source>`, `update [<source>]`, `retry <source>`, `check-updates` and `sources [--json]` (`{ v: 1,
+sources }`, every source); only a running Pi installs (a stopped one says to start it or list the source in `pi.json`);
+exit 1 when a change didn't go through (refused, failed, pending, not rolled out, a host failing, its requirements'
+switch refused or owed). They are the control plugin's `ServerCommands` `plugin-look-up`, `plugin-install`,
+`plugin-remove`, `plugin-update`, `plugin-retry`, `plugin-check-updates` and `plugin-sources`.
 
 The agents' tools over them are section 6's ("The control plugin's tools").
 

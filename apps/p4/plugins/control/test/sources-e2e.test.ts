@@ -1,8 +1,7 @@
 // `pi.control.sources` end to end (`sources-object.ts` over the base's plugin sources, target §21 "Plugin sources"): a
 // real server with the control plugin, folder sources written by the case, the owner's `pi.control.plugins` and the
 // control's server commands. A preview offers a requirement that is switched off, and a switch made after the preview
-// refuses its install; a preview of a plugin named as one installed is refused before any ticket; `p4 plugin list`
-// shows a source's plugin with its version and source.
+// refuses its install; a preview of a plugin named as one installed is refused before any ticket.
 // Each case its own server: every case installs sources, which the others would see.
 
 import assert from "node:assert/strict";
@@ -84,5 +83,15 @@ describe("a preview and the switches", () => {
 		assert.equal((await plugins.switch({ plugins: ["z.base"], on: false }, context)).kind, "delivered");
 		const answer = await plugins.install({ ticket: preview.ticket, turnOn: [] }, context);
 		assert.equal(answer.kind, "refused", JSON.stringify(answer));
+	});
+});
+
+describe("a preview and the plugins found", () => {
+	// Astra, ERNDL-1737 5a/5b review (11): a repository naming a plugin as one installed got a ready preview and ticket.
+	it("refuses the preview of a plugin named as one installed, before any ticket", async () => {
+		const other = await repository("z.base", [], "z-other");
+		const plugins = await owned();
+		const preview = await plugins.lookUp({ source: other }, context);
+		assert.equal(preview.kind, "refused", JSON.stringify(preview));
 	});
 });
