@@ -990,7 +990,8 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   last heard, also on an idle text; an open session sends its own again every 20 s.
 - **A text on an existing kind:** a kind that exists already adds the text's members in its next version with
   `evolve`: Chord's `addMembers` adds the group `<plugin>Plugin.text` gives (state, methods, event, typed as declared),
-  and the ticks give what `reads` and `writes` name:
+  and the ticks give what `reads` and `writes` name. Adding members maps nothing of the version before, so its holders
+  bind when `thingServer` accepts it (`accepts: { 2: {} }` here):
   ```ts
   export const DocumentKind = DocumentKindV2.evolve((e) =>
     e
