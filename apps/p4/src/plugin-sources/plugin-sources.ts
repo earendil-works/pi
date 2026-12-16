@@ -737,8 +737,9 @@ export class SourcesBase implements PluginSources {
 	 * next start (a stale failure counts for nothing: `sameInputs`).
 	 */
 	#fail(source: PluginSourceKey, inputs: FailedInputs, why: string): void {
-		// A source the list doesn't know (an add's lookup) has no state to remember it in.
-		if (!this.#known(source)) return;
+		// A source the list doesn't know (an add's lookup) has no state to remember it in; a failure of inputs the list
+		// no longer has would be ignored, and must not replace one of the inputs now.
+		if (!this.#known(source) || !sameInputs(inputs, this.#inputsOf(source, inputs.request))) return;
 		this.#failed.set(source, { kind: "failed", why, at: epochNow(), inputs });
 		if (this.#listing.value.kind === "ready") this.#publishListing();
 		// A file entry's outcome changed: reported again under the generation now.
@@ -887,7 +888,7 @@ export class SourcesBase implements PluginSources {
 		const prepared: Prepared = { change, source, label, link: symlinkName(source) };
 		if (staged?.copy === undefined) return { kind: "prepared", prepared };
 		try {
-			await this.#installDependencies(staged, context);
+			await this.#installDependencies(staged, staged.copy, context);
 			return { kind: "prepared", prepared };
 		} catch (error) {
 			// Stopped by its caller: no failed attempt, nothing to remember; the copy goes all the same.
@@ -898,7 +899,13 @@ export class SourcesBase implements PluginSources {
 			const why = `${label}: installing its dependencies failed`;
 			this.#log(`plugin sources: ${why}: ${error instanceof Error ? error.message : String(error)}`);
 			await this.discard(staged, context);
-			this.#fail(source, this.#inputsOf(source, staged.request), why);
+			// What it was staged against, not the list after the install: a failure of a stale staging counts for nothing.
+			const { generation, revision } = staged.against;
+			this.#fail(
+				source,
+				{ ...this.#inputsOf(source, staged.request), generation: generation ?? null, revision },
+				why,
+			);
 			return { kind: "failed", entry: { source, label, outcome: { kind: "failed", why } } };
 		}
 	}
@@ -913,9 +920,8 @@ export class SourcesBase implements PluginSources {
 		return spec === undefined || spec.kind === "refused" ? source : sourceLabel(spec, this.#options.home);
 	}
 
-	/** Installs the dependencies of `staged`'s copy, once per install top, and marks its record so. */
-	async #installDependencies(staged: Staged, context: Context): Promise<void> {
-		const copy = staged.copy as string;
+	/** Installs the dependencies of `staged`'s copy `copy`, once per install top, and marks its record so. */
+	async #installDependencies(staged: Staged, copy: string, context: Context): Promise<void> {
 		const { plugins } = await discoverOneRepository(
 			copyPackage(this.#options.copies, copy),
 			this.#options.kinds,
@@ -1112,6 +1118,8 @@ export class SourcesBase implements PluginSources {
 				const { staged } = change;
 				if (view !== undefined) return refused(`${label} is listed already`);
 				if (!this.#options.policy.admits(source)) return refused(`${label}: not allowed by device policy`);
+				// Windows: a junction still there (a removal waiting for the start) changes only at the next start.
+				if (deferring) return refused(`${label}: its earlier link goes at the next start: restart, then add it`);
 				return planned(each, before, {
 					app: {
 						kind: "put",
@@ -1638,9 +1646,14 @@ function appAddedAt(app: readonly AppSource[], source: PluginSourceKey, now: Epo
 
 /** Where a staged source's link points: its copy's repository, or its folder. */
 function stagedTarget(copies: string, staged: Staged): string {
-	if (staged.copy !== undefined) return copyPackage(copies, staged.copy);
-	// A folder source is staged without a copy: its artifact is its folder.
-	return staged.artifact.kind === "dir" ? staged.artifact.path : "";
+	switch (staged.artifact.kind) {
+		case "dir":
+			return staged.artifact.path;
+		case "npm":
+		case "git":
+			// A fetched artifact is always staged into a copy (`staging.ts` `newCopy`).
+			return copyPackage(copies, staged.copy as string);
+	}
 }
 
 /** `record` without its revision (a publication raises it). */
@@ -1729,7 +1742,7 @@ function entryReport(
 			at,
 			layer: "pi",
 			status: "not-applied",
-			text: `${view.label}: device policy lists it, and its entry applies`,
+			text: `${view.label}: listed by device policy: its entry applies, not this one`,
 		};
 	if (!view.admitted)
 		return { at, layer: "pi", status: "not-applied", text: `${view.label}: not allowed by device policy` };
