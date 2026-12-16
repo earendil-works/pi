@@ -1,0 +1,371 @@
+/* The tour (tour.tsx): the Pi mark and title, the step's words under it (no card), the box under them; once the tour talks to the session, the
+ * box on the left and the session's chat on the right, the card on top of the chat. Each workspace's frame takes one
+ * of the Pi mark's colours (Global blue, the session coral, the project yellow), tinted, as radius.earendil.com draws
+ * its cards; what a step is about is lit with its frame's colour, a block that comes in drops in. Elanor's tokens
+ * only. */
+
+.tour {
+	block-size: 100%;
+	min-block-size: 0;
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding: var(--semantic-dimension-space-padding-large);
+	overflow: auto;
+	background: var(--semantic-color-background-canvas);
+	/* Things arriving slow down into place; a block drops in with a small bounce (as in Mario's walkthrough). */
+	--ease: cubic-bezier(0.16, 1, 0.3, 1);
+	--bounce: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.stage {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-large);
+	max-inline-size: 720px;
+	margin-inline: auto;
+}
+
+.tour[data-talking] .stage {
+	flex: 0 1 420px;
+	align-items: stretch;
+	margin-inline: 0;
+}
+
+.title {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.heading {
+	margin: 0;
+	font: var(--semantic-typography-heading-marketing-4);
+}
+
+/* Each workspace's colour, by tone: a frame's and its blocks'. */
+[data-tone="global"] {
+	--tone: var(--semantic-color-logo-symbol-1);
+}
+
+[data-tone="session"] {
+	--tone: var(--semantic-color-logo-symbol-2);
+}
+
+[data-tone="project"] {
+	--tone: var(--semantic-color-logo-symbol-3);
+}
+
+.frame {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid color-mix(in oklab, var(--tone) 45%, transparent);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: color-mix(in oklab, var(--tone) 7%, var(--semantic-color-background-surface));
+	transition:
+		box-shadow var(--semantic-transition-feedback),
+		border-color var(--semantic-transition-feedback);
+	animation: rise 700ms var(--ease) both;
+}
+
+.frame[data-lit] {
+	border-color: var(--tone);
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-halo) color-mix(in oklab, var(--tone) 30%, transparent);
+}
+
+.frameLabel {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.frameLabel svg {
+	color: var(--tone);
+	font-size: var(--semantic-dimension-size-icon-small);
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.row:empty {
+	display: none;
+}
+
+.thing {
+	inline-size: 96px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	text-align: center;
+	transition: background var(--semantic-transition-feedback);
+	animation: drop 900ms var(--bounce) both;
+}
+
+.thing[data-lit] {
+	background: color-mix(in oklab, var(--tone, var(--semantic-color-logo-symbol-1)) 16%, transparent);
+}
+
+.block {
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--tone);
+	color: var(--semantic-color-background-surface);
+	font-size: var(--semantic-dimension-size-icon);
+	box-shadow:
+		inset 0 2px 0 color-mix(in oklab, white 28%, transparent),
+		inset 0 -3px 0 color-mix(in oklab, black 22%, transparent);
+}
+
+/* What the step is about pulses twice; its tinted background (above) keeps marking it. */
+.thing[data-lit] .block {
+	animation: pulse 1600ms var(--ease) 2;
+}
+
+.thingTitle {
+	font: var(--semantic-typography-ui-label);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.thingLabel {
+	max-inline-size: 100%;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Global's things come down into the session: a small copy of each, faded where the session hides it. */
+.copies {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.copy {
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: color-mix(in oklab, var(--tone) 70%, transparent);
+	color: var(--semantic-color-background-surface);
+	font-size: var(--semantic-dimension-size-icon-small);
+	transition: opacity var(--semantic-transition-fade);
+}
+
+.copy[data-hidden] {
+	opacity: 0.25;
+}
+
+.copy[data-lit] {
+	outline: var(--semantic-dimension-border-width-medium) solid var(--tone);
+	outline-offset: 2px;
+}
+
+/* The step's words over the box, centred and plain: where the tour is, what the step says and does, Back and Next.
+ * Once the tour talks to the session it sits on top of the chat as a card, so its controls stay in sight. */
+.card {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	text-align: center;
+}
+
+.chat .card {
+	align-items: stretch;
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-sticky);
+	text-align: start;
+}
+
+/* One short bar per chapter, the done ones filled, the current one long and thick; only it is named. */
+.progress {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.chapters {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.chapter {
+	inline-size: 14px;
+	block-size: 4px;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-border-secondary);
+	transition:
+		inline-size 500ms var(--ease),
+		block-size 500ms var(--ease),
+		background 500ms var(--ease);
+}
+
+.chapter[data-done] {
+	background: color-mix(in oklab, var(--semantic-color-logo-symbol-1) 60%, transparent);
+}
+
+.chapter[data-now] {
+	inline-size: 28px;
+	block-size: 6px;
+	background: var(--semantic-color-logo-symbol-1);
+}
+
+.chapterName {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-label);
+}
+
+.body {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	animation: rise 700ms var(--ease) 100ms both;
+}
+
+.chat .body {
+	align-items: stretch;
+}
+
+.text {
+	margin: 0;
+	font: var(--semantic-typography-heading-marketing-4);
+}
+
+.more {
+	margin: 0;
+	max-inline-size: 52ch;
+	color: var(--semantic-color-text-secondary);
+	font-size: 1.05rem;
+}
+
+.controls {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.chat .controls {
+	align-items: flex-start;
+}
+
+.controls > :not(button) {
+	align-self: stretch;
+	text-align: start;
+}
+
+/* A Settings part's list of what applies (the prompt plugin's skills, AGENTS.md files) can run long: it scrolls, the
+ * switches above it stay. */
+.controls ul:has([data-skills-skill], [data-skills-skipped], [data-agents-files-files]) {
+	max-block-size: 240px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+/* A list of choices (connect.tsx): its buttons one width, the list no wider than it needs. */
+.controls > .choices {
+	align-self: center;
+	inline-size: min(100%, 280px);
+}
+
+.chat .controls > .choices {
+	align-self: flex-start;
+}
+
+.nav {
+	align-self: stretch;
+	display: flex;
+	justify-content: space-between;
+}
+
+/* The chat: the card on top, the session's transcript filling the room below it, its composer at the bottom. */
+.chat {
+	flex: 1;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.conversation {
+	flex: 1;
+	min-block-size: 0;
+	display: flex;
+	flex-direction: column;
+	border: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklab, var(--semantic-color-logo-symbol-2) 45%, transparent);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-surface);
+	overflow: hidden;
+}
+
+@keyframes drop {
+	from {
+		opacity: 0;
+		translate: 0 -48px;
+	}
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		translate: 0 14px;
+	}
+}
+
+@keyframes pulse {
+	50% {
+		scale: 1.08;
+	}
+}
+
+@media (max-width: 900px) {
+	.tour[data-talking] {
+		flex-direction: column;
+	}
+
+	.tour[data-talking] .stage {
+		flex: none;
+	}
+
+	.chat {
+		min-block-size: 80vh;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.frame,
+	.thing,
+	.body,
+	.thing[data-lit] .block {
+		animation: none;
+	}
+}

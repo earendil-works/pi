@@ -3,5 +3,6 @@
 	"name": "pi.prompt",
 	"title": "Prompt",
 	"description": "What reaches the agents' prompt: instructions, AGENTS.md files, skills and prompt templates.",
-	"icon": "edit_square"
+	"icon": "edit_square",
+	"requires": ["pi.files"]
 }

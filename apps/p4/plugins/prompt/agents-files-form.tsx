@@ -23,7 +23,7 @@ import { memo, useState } from "react";
 import { AgentsFilesList, applied } from "./agents-files-list.ts";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
+import { type ListAt, type PlaceLine, PlaceList, useFromHome } from "./place-location.tsx";
 
 /** What the make form hands over. */
 type Props = MakeProps<AgentsFilesSwitches>;
@@ -114,6 +114,7 @@ const Files = memo(function Files({
 }: ListAt & { readonly switches: AgentsFilesSwitches }) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(AgentsFilesList, { workspace, machine, folder }, FILES);
+	const shown = useFromHome(workspace, machine);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
 	if (hold.kind === "failed") return <Line line="failed" />;
 	if (hold.kind === "loading") return <Line line="reading" />;
@@ -126,7 +127,7 @@ const Files = memo(function Files({
 		<>
 			<RowNote data={{ "data-agents-files-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
 			<RowList>
-				<TextRow data={{ "data-agents-files-files": "" }} empty="" text={paths.join("\n")} whole />
+				<TextRow data={{ "data-agents-files-files": "" }} empty="" text={paths.map(shown).join("\n")} whole />
 			</RowList>
 		</>
 	);

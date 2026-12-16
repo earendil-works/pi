@@ -3,6 +3,7 @@
 // alike.
 
 import { Stack } from "@earendil-works/elanor-react";
+import { lastName, parentPath } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -14,11 +15,11 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { memo } from "react";
+import { type ComponentProps, memo, useState } from "react";
 import { SkillsKind, type SkillsSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { offered } from "./offered.ts";
-import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
+import { type ListAt, type PlaceLine, PlaceList, useFromHome } from "./place-location.tsx";
 import { isMentionable } from "./skill-mention.ts";
 import { SkillsList } from "./skills-list.ts";
 import { type SWITCHES, type SwitchesLook, SwitchesMake, SwitchRows } from "./switches-form.tsx";
@@ -81,6 +82,7 @@ const Skills = memo(function Skills({
 }: ListAt & { readonly switches: SkillsSwitches }) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(SkillsList, { workspace, machine, folder }, FOUND);
+	const shown = useFromHome(workspace, machine);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
 	if (hold.kind === "failed") return <Line line="failed" />;
 	if (hold.kind === "loading") return <Line line="reading" />;
@@ -95,7 +97,7 @@ const Skills = memo(function Skills({
 		...left.rows
 			.filter((file) => switches[file.source])
 			.map((file) => ({ path: file.path, why: t("noDescription") })),
-		...taken.map((file) => ({ path: file.path, why: t("nameTaken", file.by) })),
+		...taken.map((file) => ({ path: file.path, why: t("nameTaken", shown(file.by)) })),
 	];
 	return (
 		<>
@@ -105,14 +107,8 @@ const Skills = memo(function Skills({
 				<>
 					<RowNote data={{ "data-skills-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
 					<RowList>
-						{skills.map(({ name, description, path, disableModelInvocation }) => (
-							<SkillRow
-								description={description}
-								key={path}
-								mentionOnly={disableModelInvocation}
-								name={name}
-								path={path}
-							/>
+						{skills.map(({ name, path, disableModelInvocation }) => (
+							<SkillRow file={shown(path)} key={path} mentionOnly={disableModelInvocation} name={name} />
 						))}
 					</RowList>
 				</>
@@ -122,7 +118,7 @@ const Skills = memo(function Skills({
 					<RowNote data={{ "data-skills-skipped-heading": "" }}>{t("skillsSkipped")}</RowNote>
 					<RowList>
 						{skipped.map(({ path, why }) => (
-							<SkippedRow key={path} path={path} why={why} />
+							<SkippedRow file={shown(path)} key={path} path={path} why={why} />
 						))}
 					</RowList>
 				</>
@@ -132,36 +128,70 @@ const Skills = memo(function Skills({
 });
 
 /**
- * A skill's row, one line each: its name, its description, its file, and for one the agent gets only when mentioned
- * (`mentionOnly`: left out of its list of skills) that it does.
+ * A skill's row, folded to its name (and for one the agent gets only when mentioned, `mentionOnly`: left out of its
+ * list of skills, that it does); unfolded, its file as shown too (`~…` below the home).
  */
 const SkillRow = memo(function SkillRow({
 	name,
-	description,
-	path,
+	file,
 	mentionOnly,
 }: {
 	readonly name: string;
-	readonly description: string;
-	readonly path: string;
+	readonly file: string;
 	readonly mentionOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const lines = mentionOnly ? [name, description, t("skillMentionOnly"), path] : [name, description, path];
+	const mention = mentionOnly ? [t("skillMentionOnly")] : [];
 	return (
-		<TextRow
+		<FoldedRow
 			data={{ "data-skills-skill": name, "data-skills-mention-only": mentionOnly ? "" : undefined }}
-			empty=""
-			text={lines.join("\n")}
-			whole
+			folded={[name, ...mention].join("\n")}
+			whole={[name, file, ...mention].join("\n")}
 		/>
 	);
 });
 
-/** A skill file left out: its path, and why. */
-const SkippedRow = memo(function SkippedRow({ path, why }: { readonly path: string; readonly why: string }) {
-	return <TextRow data={{ "data-skills-skipped": path }} empty="" text={`${path}\n${why}`} whole />;
+/** A skill file left out, folded to its folder's name and why; unfolded, its file as shown (`file`) and why. */
+const SkippedRow = memo(function SkippedRow({
+	path,
+	file,
+	why,
+}: {
+	readonly path: string;
+	readonly file: string;
+	readonly why: string;
+}) {
+	const folder = parentPath(path);
+	return (
+		<FoldedRow
+			data={{ "data-skills-skipped": path }}
+			folded={`${folder === undefined ? path : lastName(folder)}\n${why}`}
+			whole={`${file}\n${why}`}
+		/>
+	);
 });
+
+/** A row showing `folded` (two lines at most), opening to `whole` and closing again when chosen, as an accordion. */
+function FoldedRow({
+	folded,
+	whole,
+	data,
+}: {
+	readonly folded: string;
+	readonly whole: string;
+	readonly data: ComponentProps<typeof TextRow>["data"];
+}) {
+	const [open, setOpen] = useState(false);
+	return (
+		<TextRow
+			data={{ ...data, "data-open": open ? "" : undefined }}
+			empty=""
+			onChoose={() => setOpen(!open)}
+			text={open ? whole : folded}
+			whole={open}
+		/>
+	);
+}
 
 /** What `Skills` reads of the list: how the look stands, the skills and the files skipped. */
 const FOUND = ["status", "skills", "skipped"] as const;

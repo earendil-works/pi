@@ -4,6 +4,7 @@
 // it; under another thing, one line says a nearer one applies.
 
 import {
+	fromHome,
 	type KindName,
 	type SessionId,
 	sessionOf,
@@ -12,9 +13,10 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { Files } from "@earendil-works/p4/v1/files";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { overrideStateOf, useErrorText, useLocate, useThings } from "@earendil-works/p4/v1/web";
+import { overrideStateOf, useErrorText, useHeld, useLocate, useThings } from "@earendil-works/p4/v1/web";
 import { useConversationLocation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import { type ComponentType, type ReactNode, useMemo } from "react";
 import type { AgentsFilesKind, SkillsKind, TemplatesKind } from "./contract.ts";
@@ -219,3 +221,16 @@ function InEffectList({
 	if (inEffect.row === null) return <Line line="none" />;
 	return list({ workspace, machine: location.machine, folder: location.folder, heading });
 }
+
+/**
+ * Shortens a full path on `machine` to `~…` below its home (`Files`' followed `home`), for showing only; the full
+ * path while the home loads, can't be read, or for a path outside it.
+ */
+export function useFromHome(workspace: WorkspaceId, machine: MachineId): (path: string) => string {
+	const hold = useHeld(Files, { workspace, machine }, HOME);
+	const home = hold.kind === "ready" && hold.held.data.home.kind === "found" ? hold.held.data.home.home : undefined;
+	return (path) => (home === undefined ? undefined : fromHome(path, home)) ?? path;
+}
+
+/** What `useFromHome` reads of a machine's `Files`: its home. */
+const HOME = ["home"] as const;

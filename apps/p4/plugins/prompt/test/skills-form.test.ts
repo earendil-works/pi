@@ -1,6 +1,6 @@
 // The skills' Settings part in a browser (`skills-form.tsx`), in the coding app on a phone, Pi's skills opened from a
-// session's Settings: the skills its agent gets under the switches, under "This session's agent gets:", each its name,
-// its description and its file's full path, project ones first; a skill file left out listed with why; as the real
+// session's Settings: the skills its agent gets under the switches, under "This session's agent gets:", each its
+// name, opening to its file's path (`~` for the home), project ones first; a skill file left out listed with why; as the real
 // server finds them, the session working on This device in a folder of the case's own, the user's skills in This
 // device's home. The desktop's run and the project's and Global's lists are `skills-form.test.tsx`'s (ERNDL-1768).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -178,18 +178,19 @@ describe("the skills a place's Settings list", { skip: BROWSER_SKIP }, () => {
 	// One run, the phone's, as the real server finds the files: the desktop's and the other places' are
 	// `skills-form.test.tsx`'s (ERNDL-1768).
 	for (const [form, viewport] of [["phone", PHONE]] as const) {
-		it(`lists the session's skills under the switches: name, description, file; then those left out (${form})`, async () => {
+		it(`lists the session's skills under the switches: folded to their names, opening to their files; then those left out (${form})`, async () => {
 			const w = await skillsWorld(viewport);
 			try {
 				await openFromSettings(w, 2);
-				assert.deepEqual(await rowLines(w, `[data-skills-skill="review"]`), ["review", "Reviews code.", w.review]);
-				assert.deepEqual(await rowLines(w, `[data-skills-skill="commit"]`), [
-					"commit",
-					"Writes commits.",
-					w.commit,
-				]);
+				assert.deepEqual(await rowLines(w, `[data-skills-skill="review"]`), ["review"]);
+				await press(w.page, `[data-skills-skill="commit"]`);
+				assert.deepEqual(
+					await rowLines(w, `[data-skills-skill="commit"][data-open]`),
+					["commit", "~/.agents/skills/commit/SKILL.md"],
+					"opened: its file, the home shortened",
+				);
 				assert.equal(await heading(w), "This session's agent gets:");
-				assert.deepEqual(await rowLines(w, `[data-skills-skipped="${w.bare}"]`), [w.bare, "No description."]);
+				assert.deepEqual(await rowLines(w, `[data-skills-skipped="${w.bare}"]`), ["bare", "No description."]);
 				const order = await w.page.browser.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-skills-skill]")].map((row) => row.dataset.skillsSkill)`,
 				);

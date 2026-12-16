@@ -1,0 +1,17 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.onboarding-tour",
+	"title": "Build your Pi",
+	"description": "A tour of Pi at the owner's onboarding session: their real things, a session, a project and plugins, step by step.",
+	"icon": "auto_awesome",
+	"requires": [
+		"pi.onboarding",
+		"pi.coding",
+		"pi.sessions",
+		"pi.prompt",
+		"pi.providers",
+		"pi.transcript",
+		"pi.auth",
+		"pi.radius"
+	]
+}

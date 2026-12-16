@@ -1,8 +1,8 @@
 // The skills' Settings part at a place (`skills-form.tsx`) on page stand-ins, ten project skills listed at This
-// device's home: one skill's description changing draws that skill's row alone, though every listing arrives as new
+// device's home: one skill turning mention-only draws that skill's row alone, though every listing arrives as new
 // objects (a row takes its skill's fields); a switch turned with nothing it offers changing draws no row. At each place
 // of the place world (`place-stand-ins.tsx`, ERNDL-1768): from a session the skills its agent gets under the switches,
-// each its name, description and file, project ones first, then the files left out, listed where the session works;
+// each folded to its name and opening to its file, project ones first, then the files left out, listed where the session works;
 // at Global This device's home's, a switch turned off taking its skills out; at a project where its defaults start new
 // sessions. The part in a browser on the real server: `skills-form.test.ts` (the session's list on a phone).
 
@@ -116,9 +116,9 @@ describe("the skills a place's Settings list, on the page", () => {
 		page.render(<Part />);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-skills-skill]").length, 10));
 		page.rendered("SkillRow");
-		listed.set(found("Reviews a change, line by line"));
-		await page.screen.findByText(/line by line/);
-		assert.deepEqual(page.rendered("SkillRow"), ["/home/anna/.agents/skills/skill-0/SKILL.md"]);
+		listed.set(found("Reviews a change", true));
+		await page.screen.findByText(/Only when mentioned/);
+		assert.deepEqual(page.rendered("SkillRow"), ["/home/anna/.agents/skills/skill-9/SKILL.md"]);
 		page.rendered("Skills");
 		user.set(false);
 		await waitFor(() => assert.notEqual(page!.rendered("Skills").length, 0));
@@ -255,12 +255,18 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 			.filter((hold) => hold.contract === SkillsList.name)
 			.map((hold) => JSON.parse(hold.params));
 
-	it("lists the session's skills under the switches: name, description, file; then those left out (desktop)", async () => {
+	it("lists the session's skills under the switches: folded to their names, opening to their files; then those left out (desktop)", async () => {
 		const p = await open(SESSION);
-		assert.deepEqual(await rowLines('[data-skills-skill="review"]'), ["review", "Reviews code.", REVIEW]);
-		assert.deepEqual(await rowLines('[data-skills-skill="commit"]'), ["commit", "Writes commits.", COMMIT]);
+		assert.deepEqual(await rowLines('[data-skills-skill="review"]'), ["review"]);
+		assert.deepEqual(await rowLines('[data-skills-skill="commit"]'), ["commit"]);
+		document.querySelector<HTMLElement>('[data-skills-skill="review"]')?.click();
+		assert.deepEqual(
+			await rowLines('[data-skills-skill="review"][data-open]'),
+			["review", REVIEW],
+			"opened: its file",
+		);
 		assert.equal(await heading(), "This session's agent gets:");
-		assert.deepEqual(await rowLines(`[data-skills-skipped="${BARE}"]`), [BARE, "No description."]);
+		assert.deepEqual(await rowLines(`[data-skills-skipped="${BARE}"]`), ["bare", "No description."]);
 		assert.deepEqual(
 			[...document.querySelectorAll<HTMLElement>("[data-skills-skill]")].map((row) => row.dataset.skillsSkill),
 			["review", "commit"],
