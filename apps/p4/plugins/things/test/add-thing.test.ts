@@ -6,8 +6,8 @@
 // search finding a kind by name. Its steps in Team (a place): a Session picked the moment its row shows goes to the
 // start screen; on a phone a drawer; a blank name holds Make with its line and the name stops at its bound; `opens`:
 // what was made opens in the sheet's entry (Back lands where the person was), a make answered after Back opens nothing.
-// In a session (its workspace kind folds configuration): Document recommended, the configuration kinds under one folded
-// row with its line, opened in place and kept open across a make step, the HTML widget in Things (a thing, as a
+// In a session (its workspace kind folds configuration): Document and Board recommended, configuration kinds under
+// one folded row with its line, opened in place and kept open across a make step, the HTML widget in Things (a thing, as a
 // document is), a search showing a folded kind in Things marked "Configuration"; in Team nothing folded. Recommended,
 // Places and Things, the search kept across the steps and a refused make's form kept: `add-thing.stand-ins.test.tsx`.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -164,6 +164,7 @@ const PLACE = "pi.test-places.place";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
 const TOOLS = "pi.tools.coding";
+const BOARD = "pi.canvas.board";
 const WIDGET = "pi.html-widgets.widget";
 const DOCUMENT = "pi.markdown-documents.document";
 
@@ -310,7 +311,7 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [undefined, PHONE]) {
 		const form = viewport === undefined ? "desktop" : "phone";
-		it(`recommends Document and folds the configuration kinds under one row, kept across the steps; a search shows them marked (${form})`, async () => {
+		it(`recommends Document and Board and keeps configuration folded until opened or searched (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], ...(viewport === undefined ? {} : { viewport }) });
 			try {
 				const { browser } = w.page;
@@ -318,6 +319,7 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 				await w.probe("add", { w: session });
 				const sheet = `[data-things-add-thing="${session}"][data-things-held]`;
 				await w.shows(`${sheet} [data-things-recommended] [data-things-make="${DOCUMENT}"]`);
+				await w.shows(`${sheet} [data-things-recommended] [data-things-make="${BOARD}"]`);
 				// Folded: one row, its count, none of its kinds drawn. Things lists the rest: an HTML widget, a thing as a
 				// document is, never configuration.
 				const fold = `${sheet} [data-things-configuration-fold]`;
@@ -335,7 +337,7 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 				const count = await browser.evaluate<number>(
 					`document.querySelectorAll(${JSON.stringify(`${sheet} [data-things-make], ${sheet} [data-things-interface]`)}).length`,
 				);
-				assert.equal(count, 2, "the document and the widget drawn, the configuration folded");
+				assert.equal(count, 3, "the document, board and widget drawn, the configuration folded");
 				await browser.click(fold);
 				const tools = `${sheet} [data-things-configuration] [data-things-make="${TOOLS}"]`;
 				await w.shows(tools);
