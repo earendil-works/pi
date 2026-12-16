@@ -3230,11 +3230,13 @@ anything to answer is checked when the run's generation prepares (section 8.3),
 not at admission: a context that does not end in a user message or tool results,
 system messages aside, ends the run without a request, `unanswered` with
 `nothing_to_answer`. An answer cut off at its output limit (`length`) is an
-answer when it has text to read, so a text answer is not continued; one with tool
-calls is, because its calls never ran and the context ends in their synthesized
-`missing_result` error results (section 2.1). One cut off before any text, with
-calls only, is not an answer: it is retried as the same request (section 8.3), or
-fails `empty_answer`, and its calls never run. A host offers continue while the conversation is
+answer: with text to read it is not continued; with tool calls it is continued,
+because its calls never ran and the context ends in their synthesized
+`missing_result` error results (section 2.1); with nothing at all it is a silent
+overflow, which the next threshold check compacts (section 8.3). One cut off before
+any text that carries calls is not among them: its calls would never run and there
+is nothing to read, so the same request is sent again (section 8.3), or the run
+fails `empty_answer`. A host offers continue while the conversation is
 idle and `pi.live.runFailure` is set (section 8.2); a stale failure (one a later
 run started in its commit kept) settles `nothing_to_answer`. Each continue starts
 a run with its own turn budget.
@@ -5832,8 +5834,9 @@ The run's inputs live in `pi.live.run`, not in the task input.
 - Before classifying, the handler stops the partial throttle and awaits any
   partial commit in flight, so no stale partial lands after the outcome. The
   terminal message is classified in one commit that also clears the partial:
-  - `stop`/`length`/`toolUse` with no text to read and no round to run (no call
-    at all, or calls under a stop that is not `toolUse`): the commit adds the
+  - a `stop` or `toolUse` with no text to read and no call at all, or a `length`
+    that carries calls and no text (a `length` with nothing at all is silent
+    overflow, below, and stays an answer): the commit adds the
     attempt's `usage` to the ledger with no entry of its own (section 8.7) and
     clears the partial; the retry policy then sends the same request again
     (`retry`, section 5.6, with `pi.live.generation.retry.error` saying so) or the

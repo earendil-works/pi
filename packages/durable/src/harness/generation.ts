@@ -840,14 +840,18 @@ async function streamResponse(
 /**
  * What makes a terminal message an answer: text a person can read, or a round the host runs. A reply is the text a
  * person reads (getLastAssistantText() in coding-agent's agent-session, #12119), and only a `toolUse` stop is a round
- * the loop runs (runLoop() in agent's agent-loop). A `stop` or `length` that carries calls and no text is neither:
- * its calls never run, and an answer with no text is one nobody can read, so it is as empty as a message with nothing
- * in it.
+ * the loop runs (runLoop() in agent's agent-loop). A `stop` that carries calls and no text is neither — its calls
+ * never run, and an answer with no text is one nobody can read — so it is as empty as a message with nothing in it.
+ *
+ * A `length` with nothing at all is the exception, and stays an answer: the output limit was reached before any text,
+ * which is a silent overflow, and the next threshold check compacts it (section 8.3). Retrying the same request would
+ * spend on a context that already did not fit.
  */
 function readableAnswer(message: AssistantMessage, calls: readonly ToolCall[]): boolean {
 	for (const part of message.content) {
 		if (part.type === "text" && part.text.trim() !== "") return true;
 	}
+	if (message.stopReason === "length" && calls.length === 0) return true;
 	return message.stopReason === "toolUse" && calls.length > 0;
 }
 
