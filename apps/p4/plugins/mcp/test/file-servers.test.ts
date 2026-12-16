@@ -352,7 +352,7 @@ describe("a server of the machine's mcp.json", () => {
 		await writeFile(join(folder, "home/.config/pi/mcp.json"), "{ not json");
 		const broken = await placeState(
 			work,
-			(now) => now.kind === "read" && now.files[0]?.problems[0]?.reason.startsWith("not JSON") === true,
+			(now) => now.kind === "read" && now.files[0]?.problems[0]?.reason === "not valid JSON",
 		);
 		assert.equal(broken.kind, "read");
 		await running(0);

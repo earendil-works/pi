@@ -269,16 +269,18 @@ export async function machineHome(
  * `location` as typed (the harness's `LocationInput`) placed on its machine as the server reaches it in `workspace`:
  * its folder the machine's spelling (`placedFolder` on that machine), the one `Location` a writer stores; refused in
  * words when the machine isn't there or can't be reached, when the folder is missing, or when it is no folder. For
- * server code that has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`.
+ * server code that has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`. `context` (`ctx` by
+ * default) is what the placement waits under: a caller's own cancellable one ends it early.
  */
 export async function placedLocation(
 	workspace: WorkspaceId,
 	{ machine, folder }: { readonly machine: MachineId; readonly folder: string },
 	ctx: Ctx<P4Principal>,
+	context: Context = ctx,
 ): Promise<{ machine: MachineId; folder: FolderPath }> {
 	return {
 		machine,
-		folder: await (await ctx.get(MachineKeeper, {})).place({ workspace, machine, path: folder }, ctx),
+		folder: await (await ctx.get(MachineKeeper, {})).place({ workspace, machine, path: folder }, context),
 	};
 }
 

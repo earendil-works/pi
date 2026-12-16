@@ -2,6 +2,10 @@
 // Read by key, never listed: a document, not a table. It checks no caller and touches no secret: `McpSignIns` is its
 // one writer. A new address drops the sign-in (it was the old address's); a selected token whose address changed
 // meanwhile is refused. The alias names the server's tools only: a sign-in is the thing's, whatever its alias. Older documents migrate when read.
+//
+// `setTransport` is the one write of a live transport change, whoever asks (a person over the wire, a sign-in source,
+// the keeper of this Pi's `mcp.json`): it never makes a document (`make` does), writes nothing for the same transport,
+// and the keeper's write commits only while the file's state it decided from is the current one.
 
 import {
 	arr,
@@ -9,6 +13,7 @@ import {
 	type Ctx,
 	type FacetHost,
 	FolderColumn,
+	int,
 	keyed,
 	lit,
 	method,
@@ -16,12 +21,34 @@ import {
 	obj,
 	opt,
 	type P4Principal,
+	PluginName,
 	type Static,
 	str,
 	union,
 } from "@earendil-works/p4/v1";
+import { configFile, staleConfig } from "@earendil-works/p4/v1/server";
 import { McpServerId, McpTransport } from "./contract.ts";
+import { McpFile } from "./own.server.ts";
+import { sameTransport } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
+
+/**
+ * Who writes a live transport change: a caller (a person over the wire, a sign-in source following its address) or the
+ * keeper of this Pi's `mcp.json`, with the generation of the file's state it decided from.
+ */
+export const McpWriter = union([
+	obj({ kind: lit("caller") }),
+	obj({ kind: lit("keeper"), keeper: PluginName, file: str({ min: 1 }), generation: int({ min: 1 }) }),
+]);
+
+/** Who writes a live transport change (see `McpWriter`). */
+export type McpWriter = Static<typeof McpWriter>;
+
+/** What a live transport change did: written, nothing to write (the same transport), or no document (gone). */
+export const SetTransportResult = union([lit("written"), lit("unchanged"), lit("gone")]);
+
+/** What a live transport change did (see `SetTransportResult`). */
+export type SetTransportResult = Static<typeof SetTransportResult>;
 
 /** A transport as stored: the contract's, unbounded (the arguments' schemas bound it). */
 const StoredTransport = union([
@@ -82,16 +109,25 @@ const Servers = mcpPlugin.document("servers", {
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
 	// Tokens and ids; a server's `source`, set by `make`; `setToken` answers whether it selected the token; a folder or
-	// path in either system's spelling (`FolderPath`: a Windows one too); `setAlias`.
-	version: 6,
+	// path in either system's spelling (`FolderPath`: a Windows one too); `setAlias`. 7: `setTransport`'s `writer` and
+	// its answer; it never makes a document.
+	version: 7,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */
 		servers: keyed(Stored),
-		/** Writes a new MCP server `server`'s transport and the sign-in source it reaches it with. */
+		/** Writes a new MCP server `server`'s transport and the sign-in source it reaches it with (`""`: none). */
 		make: method(obj({ server: McpServerId, transport: McpTransport, source: str() })),
-		/** Writes MCP server `server`'s transport (a new server's, or a change: another address drops its sign-in). */
-		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
+		/**
+		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in): `gone`
+		 * when it has no document (deleted, or never made: nothing is made), `unchanged` for the same transport (nothing
+		 * written), else `written`. A keeper's write commits only while its generation is the file's current one
+		 * (`staleConfig`).
+		 */
+		setTransport: method(
+			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter }),
+			SetTransportResult,
+		),
 		/** Writes MCP server `server`'s alias (`""`: its name). */
 		setAlias: method(obj({ server: McpServerId, alias: str() })),
 		/**
@@ -114,6 +150,8 @@ export const McpStore = mcpPlugin.local("store", {
 export function serveStore(host: FacetHost<P4Principal>): void {
 	host.serve(McpStore, (_params, self) => {
 		const servers = self.document(Servers);
+		// This Pi's mcp.json: its keeper's writes are fenced by the generation they were decided from.
+		const file = configFile(self, McpFile);
 		const write = async (server: McpServerId, change: (draft: StoredServer) => void, ctx: Ctx<P4Principal>) => {
 			await servers.change(server, change, ctx);
 			return null;
@@ -129,16 +167,21 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					},
 					ctx,
 				),
-			setTransport: ({ server, transport }, ctx) =>
-				write(
-					server,
-					(draft) => {
-						// A sign-in is its address's: another address, or a program, has none.
-						if (draft.token !== "" && !sameAddress(draft.transport, transport)) retire(draft);
-						draft.transport = transport;
-					},
-					ctx,
-				),
+			setTransport: ({ server, transport, writer }, ctx) =>
+				self.tx(async (tx): Promise<SetTransportResult> => {
+					const draft = await tx.draft(servers, server);
+					// Gone (deleted, or never made): a live write never makes a document (`make` does).
+					if (draft.transport === null) return "gone";
+					// The same transport: no check, nothing written.
+					if (sameTransport(draft.transport, transport)) return "unchanged";
+					tx.check(() => {
+						if (writer.kind === "keeper" && !file.current(writer.generation)) throw staleConfig(writer.file);
+					});
+					// A sign-in is its address's: another address, or a program, has none.
+					if (draft.token !== "" && !sameAddress(draft.transport, transport)) retire(draft);
+					draft.transport = transport;
+					return "written";
+				}, ctx),
 			setAlias: ({ server, alias }, ctx) =>
 				write(
 					server,

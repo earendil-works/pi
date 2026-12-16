@@ -2,11 +2,13 @@
 // from connected to connecting draws none of the tools again (the tools stay while it reconnects), and one tool's
 // description changing draws that tool's row alone. Read only (seen from a place below), an Editor sees the status,
 // the tools and the address as a value, nothing to press; a Viewer sees the status and the tools, no field (both moved
-// from `web.test.ts`, ERNDL-1768). An alias typed in is saved with `setAlias` alone. The part in a browser on the real server: `web.test.ts`.
+// from `web.test.ts`, ERNDL-1768). An alias typed in is saved with `setAlias` alone. A server kept from this Pi's
+// mcp.json shows its address read only with the file's line, its alias and sign-in as any server's; seen read only, no
+// sign-in. The part in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, type KeptFrom, type PluginName } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -98,14 +100,14 @@ describe("an MCP server's tools on the page", () => {
 	});
 });
 
-/** The part for Anna with Edit, or as its host shows it read only (`readOnly`). */
-function EditPart({ readOnly = false }: { readonly readOnly?: boolean }) {
+/** The part for Anna with Edit, or as its host shows it read only (`readOnly`); `kept` from a file, or not. */
+function EditPart({ readOnly = false, kept = null }: { readonly readOnly?: boolean; readonly kept?: KeptFrom | null }) {
 	const hold = useThing(McpServerKind, pi, server, []);
 	return hold.kind === "ready" ? (
 		<McpServerSettings
 			held={hold.held}
 			readOnly={readOnly}
-			kept={null}
+			kept={kept}
 			route={NO_ROUTE}
 			thing={server}
 			workspace={pi}
@@ -282,6 +284,45 @@ describe("an MCP server's Settings, read only", () => {
 		await shown("[data-mcp-tools-open]");
 		assert.ok(document.querySelector("[data-mcp-url]") === null, "no address field");
 		assert.ok(document.querySelector("[data-mcp-reconnect]") === null, "no Reconnect");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("an MCP server kept from this Pi's mcp.json", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	/** Kept by the mcp plugin from this Pi's file. */
+	const KEPT: KeptFrom = { keeper: "pi.mcp" as PluginName, layer: "pi", file: "mcp.json" };
+
+	/** The case's page: an HTTP server asking for a sign-in. */
+	const asking = () =>
+		editable(
+			standInValue<McpTransport | null>(AT_A),
+			standInValue<McpStatus>({
+				kind: "signIn",
+				problem: { message: messages.message("signInAction"), details: "" },
+			}),
+		);
+
+	it("shows its address read only with the file's line; its alias and sign-in work as for any server", async () => {
+		page = await asking();
+		page.render(<EditPart kept={KEPT} />);
+		const kept = await shown('[data-mcp-kept="pi"]');
+		assert.match(kept.textContent ?? "", /a\.example/);
+		assert.match(kept.textContent ?? "", /Its address is set in mcp\.json: edit the file to change it\./);
+		assert.ok(document.querySelector("input[data-mcp-url]") === null, "no address field");
+		await shown("input[data-mcp-alias]");
+		await shown('[data-mcp-sign-in="ask"] [data-fake-done]');
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("seen from a place below (read only), it offers no sign-in", async () => {
+		page = await asking();
+		page.render(<EditPart kept={KEPT} readOnly />);
+		await shown('[data-mcp-transport="http"] [data-mcp-url]');
+		for (const absent of ["[data-fake-done]", "input", "[data-mcp-save]"])
+			assert.ok(document.querySelector(absent) === null, `no ${absent}`);
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -36,6 +36,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { McpServerId, McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore, serveStore } from "../store.ts";
+import { CONFIG_RUNTIME } from "./config-stand-in.ts";
 
 /** A transport as versions 1 to 3 stored it: a stdio server's folder POSIX only. */
 const TransportV3 = union([
@@ -293,6 +294,68 @@ describe("a version 4 store", () => {
 	});
 });
 
+describe("a live transport change (`setTransport`)", () => {
+	const server = ids.thing("linear", McpServerKind);
+	const A = { kind: "http" as const, url: "https://a.example/mcp" };
+	const B = { kind: "http" as const, url: "https://b.example/mcp" };
+	/** The keeper of this Pi's mcp.json at generation `generation` (the stand-in's current one is 1). */
+	const keeper = (generation: number) =>
+		({ kind: "keeper", keeper: mcpPlugin.name, file: "mcp.json", generation }) as const;
+
+	it("never makes a document: a server not made, or gone, is `gone`", async () => {
+		await on(
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const store = await host.get(McpStore, {}, context);
+				assert.equal(
+					await store.setTransport({ server, transport: A, writer: { kind: "caller" } }, context),
+					"gone",
+				);
+				assert.equal(await store.servers.get(server, context), undefined, "nothing made");
+			},
+		);
+	});
+
+	it("writes nothing for the same transport, the keeper's at any generation included", async () => {
+		await on(
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const store = await host.get(McpStore, {}, context);
+				await store.make({ server, transport: A, source: "" }, context);
+				assert.equal(await store.setToken({ server, token: "t1", url: A.url }, context), true);
+				const before = await store.servers.get(server, context);
+				assert.equal(await store.setTransport({ server, transport: A, writer: keeper(7) }, context), "unchanged");
+				assert.deepEqual(await store.servers.get(server, context), before);
+			},
+		);
+	});
+
+	it("refuses the keeper's change decided from a file's state no longer current: the old address keeps its sign-in", async () => {
+		await on(
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const store = await host.get(McpStore, {}, context);
+				await store.make({ server, transport: A, source: "" }, context);
+				await store.setToken({ server, token: "t1", url: A.url }, context);
+				await assert.rejects(
+					store.setTransport({ server, transport: B, writer: keeper(2) }, context),
+					(error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+						error.details?.message?.key === "staleConfig",
+				);
+				const kept = await store.servers.get(server, context);
+				assert.deepEqual([kept?.transport, kept?.token], [A, "t1"], "nothing written");
+				assert.equal(await store.setTransport({ server, transport: B, writer: keeper(1) }, context), "written");
+				const moved = await store.servers.get(server, context);
+				assert.deepEqual(
+					[moved?.transport, moved?.token, moved?.retired],
+					[B, "", ["t1"]],
+					"another address: signed out",
+				);
+			},
+		);
+	});
+});
+
 /** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
 async function on(facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>): Promise<void> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
@@ -304,7 +367,8 @@ async function on(facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => 
 		onError: (error) => assert.fail(error.kind),
 	});
 	try {
-		await host.load([{ name: mcpPlugin.name, facet }], context);
+		// The runtime's config files: `McpStore` fences its keeper's writes by this Pi's mcp.json.
+		await host.load([CONFIG_RUNTIME, { name: mcpPlugin.name, facet }], context);
 		await work(host);
 	} finally {
 		await host.close(context);

@@ -2,26 +2,19 @@
 // transport runs a program on This device, so making or changing one passes the machine rule there, as the session it
 // starts would (`checkMachine`): Use of This device (server code may), and its folder placed there (This device's
 // spelling is stored; a missing folder refuses). `setAlias` stores the alias, which names its tools only: the sign-in
-// stays the thing's. `signIn` adopts only the caller's finished sign-in that `startSignIn` started for this server. The
-// connection is shared by every holder and ends with its last holder.
+// stays the thing's. `signIn` adopts only the caller's finished sign-in that `startSignIn` started for this server. A
+// server kept from this Pi's or its administrator's mcp.json (`pi-file.ts`) takes no transport over the wire
+// (`keptField`): its file says it; its sign-in, alias and reconnect work as for any server. The connection is shared
+// by every holder and ends with its last holder.
 
-import {
-	type Caller,
-	type Ctx,
-	type FacetHost,
-	forbidden,
-	invalid,
-	type P4Principal,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
-import { callerOf, OneThing, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { type Ctx, type FacetHost, forbidden, invalid, type P4Principal } from "@earendil-works/p4/v1";
+import { callerOf, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
-import { machineAnswer, machineAvailable, placedLocation } from "@earendil-works/p4/v1/server/environments";
 import { McpConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
-import { McpServerKind, type McpTransport, type McpTransportInput } from "./contract.ts";
+import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { placedTransport } from "./own.server.ts";
 import { MCP_FLOW, personOf } from "./own.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
@@ -32,6 +25,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpStore, {});
 			const signIns = self.get(McpSignIns, {});
+			const things = self.get(Things, {});
 			const connection = self.get(McpConnection, { server: thing });
 			const sources = self.registry(McpSignInSources);
 			// Pinned for this object: loaded before it goes live, kept while it lives.
@@ -58,8 +52,15 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				instructions: () => connection.instructions,
 				setTransport: async ({ transport }, ctx) => {
 					await unsourced(ctx);
+					// Kept from its first commit and never marked later: nothing marks it between this read and the write.
+					const kept = await things.keptOf({ thing }, ctx);
+					if (kept !== null) {
+						throw invalid("args", `mcp: ${thing}'s address is set in the ${kept.layer} layer's ${kept.file}`, {
+							message: messages.message("keptField", kept.file),
+						});
+					}
 					const placed = await placedTransport(transport, workspace, caller, ctx);
-					await signIns.setTransport({ server: thing, transport: placed }, ctx);
+					await signIns.setTransport({ server: thing, transport: placed, writer: { kind: "caller" } }, ctx);
 					return null;
 				},
 				setAlias: async ({ alias }, ctx) => {
@@ -109,47 +110,12 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				await signIns.makeWithSource({ server: thing, transport: placed, source, by: by.plugin }, ctx);
 				return;
 			}
+			// A new server's document, its transport in it: from Settings, or from this Pi's mcp.json.
 			const placed = await placedTransport(transport, workspace, callerOf(by), ctx);
-			await signIns.setTransport({ server: thing, transport: placed }, ctx);
+			await signIns.make({ server: thing, transport: placed }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(McpSignIns, {})).deleted({ server: thing }, ctx);
 		},
-	});
-}
-
-/**
- * `transport` as stored: refused when an HTTP one's address doesn't parse (the schema checks its shape only), and for
- * `caller` a stdio one in `workspace` unless the machine rule lets them use This device there (server code always
- * may); a stdio one's folder placed on This device (`placedLocation`: its spelling there, refused when missing).
- */
-async function placedTransport(
-	transport: McpTransportInput,
-	workspace: WorkspaceId,
-	caller: Caller,
-	ctx: Ctx<P4Principal>,
-): Promise<McpTransport> {
-	if (transport.kind === "http") {
-		if (URL.canParse(transport.url)) return transport;
-		throw invalid("args", "mcp: the server's address is no web address", { message: messages.message("missingUrl") });
-	}
-	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
-	if (caller.kind !== "server") {
-		const answer =
-			device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), workspace, device, caller, ctx);
-		if (!machineAvailable(caller, answer)) throw needsDevice();
-	}
-	const { folder, ...rest } = transport;
-	if (folder === undefined) return rest;
-	if (device === "") throw needsDevice();
-	// This device's one thing implements the machine interface.
-	const at = await placedLocation(workspace, { machine: device as MachineId, folder }, ctx);
-	return { ...rest, folder: at.folder };
-}
-
-/** The refusal of a stdio server whose caller may not use This device here, or where there is none. */
-function needsDevice() {
-	return forbidden("mcp: a stdio server runs a program on This device, which the caller may not use here", {
-		message: messages.message("stdioNeedsDevice"),
 	});
 }

@@ -474,6 +474,7 @@ describe("the entry points", () => {
 			"uncrossedReport",
 			"unmarkStaged",
 			"uploadSession",
+			"validateMcpServerConfig",
 			"waitForLoopbackSignIn",
 			"workerControl",
 			"workerMessage",

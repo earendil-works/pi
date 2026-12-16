@@ -1,10 +1,11 @@
 // The MCP server's Settings face: its status line (`McpServerStatus`) and its Settings part (`McpServerSettings`).
 // The sign-in's rows are the server's own while it has an HTTP address, its steps in place under them. A server signed in through a sign-in
-// source (Radius's) offers Reconnect alone: its address and sign-in are the source's. Its alias is edited beside how it
-// is reached, saved by the same Save. One column, desktop and phone.
+// source (Radius's) offers Reconnect alone: its address and sign-in are the source's. A server kept from an mcp.json file
+// (`kept`) shows how it is reached read only, with a line saying the file sets it; its alias, sign-in and Reconnect stay.
+// Its alias is edited beside how it is reached, saved by the same Save. One column, desktop and phone.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
-import type { Context, Problem } from "@earendil-works/p4/v1";
+import type { Context, KeptFrom, Problem } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import {
 	type Access,
@@ -62,7 +63,7 @@ export function StatusDot({ status }: { readonly status: McpStatus["kind"] }) {
 }
 
 /** The Settings part: see the file's head. */
-export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
+export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const read = held.can.read;
@@ -109,7 +110,7 @@ export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<
 				</>
 			) : null}
 			{edit === undefined || source !== null || transport === undefined || transport === null ? null : (
-				<Editing alias={alias} edit={edit} signIn={signIn} thing={thing} transport={transport} />
+				<Editing alias={alias} edit={edit} kept={kept} signIn={signIn} thing={thing} transport={transport} />
 			)}
 			{sheet.isOpen(TOOLS_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("tools")}>
@@ -147,8 +148,9 @@ export function ProblemLines({ problem, retrying }: { readonly problem: Problem;
 type Edit = Access<typeof McpServerKind.contract, "edit">;
 
 /**
- * How the server is reached and its alias (as edited, else the server's own, followed: another editor's change shows),
- * Save once changed, the sign-in's rows (`signIn`) with its steps in place for an HTTP server, Reconnect.
+ * How the server is reached (read only for one `kept` from a file) and its alias (as edited, else the server's own,
+ * followed: another editor's change shows), Save once changed, the sign-in's rows (`signIn`) with its steps in place for
+ * an HTTP server, Reconnect.
  */
 function Editing({
 	thing,
@@ -156,12 +158,14 @@ function Editing({
 	transport,
 	alias,
 	signIn,
+	kept,
 }: {
 	readonly thing: McpServerId;
 	readonly edit: Edit;
 	readonly transport: McpTransport;
 	readonly alias: string;
 	readonly signIn: SignInAsk;
+	readonly kept: KeptFrom | null;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(edit);
@@ -172,12 +176,21 @@ function Editing({
 	const draft = edited ?? saved;
 	const aliasDraft = aliasEdited ?? alias;
 	const checked = useMemo(() => checkedTransport(draft), [draft]);
-	const moved = checked.kind === "ready" && !sameTransport(checked.transport, transport);
+	const moved = kept === null && checked.kind === "ready" && !sameTransport(checked.transport, transport);
 	const renamed = aliasDraft.trim() !== alias;
 	return (
 		<Stack align="stretch" gap="small">
-			<TransportFields onChange={setEdited} value={draft} />
-			{checked.kind === "missing" ? <RowNote>{t(checked.key)}</RowNote> : null}
+			{kept === null ? (
+				<>
+					<TransportFields onChange={setEdited} value={draft} />
+					{checked.kind === "missing" ? <RowNote>{t(checked.key)}</RowNote> : null}
+				</>
+			) : (
+				<div data-mcp-kept={kept.layer}>
+					<TransportRows transport={transport} />
+					<RowNote>{t("keptField", kept.file)}</RowNote>
+				</div>
+			)}
 			<RowList>
 				<InputRow
 					data={{ "data-mcp-alias": "" }}

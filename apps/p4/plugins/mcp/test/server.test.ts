@@ -49,6 +49,7 @@ import {
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { McpStore } from "../store.ts";
+import { serveConfigFiles } from "./config-stand-in.ts";
 import { type HttpMcp, httpMcp } from "./http-server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -72,7 +73,9 @@ beforeEach(async () => {
 	home = dir as FolderPath;
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`config-stand-in.ts`).
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, This device and the connection the data directory and home.
 				compose: () =>
@@ -83,8 +86,8 @@ beforeEach(async () => {
 						stateDir: dir,
 						home,
 					}) as unknown as ServerRuntime,
-			}),
-		),
+			});
+		}),
 	};
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,

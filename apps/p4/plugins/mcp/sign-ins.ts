@@ -4,8 +4,9 @@
 // a sign-in again or out) is retired, then leaves Secrets and the store's list as best it can
 // (a failure is reported; the next write, or the next activation, tries again). Before it goes live, every secret of a
 // server the store no longer selects is removed, an interrupted sign-in's included. A server signed in through a
-// sign-in source is made only by the source's plugin, at the source's address. Server code of this plugin only: the
-// server kind checks who may.
+// sign-in source is made only by the source's plugin, at the source's address; any other is made with its transport
+// (`make`: a person's in Settings, the keeper's of this Pi's mcp.json). Server code of this plugin only: the server kind
+// checks who may.
 
 import {
 	type Ctx,
@@ -29,17 +30,25 @@ import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { MCP_FLOW } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
-import { McpStore } from "./store.ts";
+import { McpStore, McpWriter, SetTransportResult } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
 	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
-	// (`FolderPath`: a Windows one too); `setAlias`.
-	version: 5,
+	// (`FolderPath`: a Windows one too); `setAlias`. 6: `make`; `setTransport`'s `writer` and its answer.
+	version: 6,
 	params: {},
 	members: {
-		/** Writes MCP server `server`'s transport (another address drops its sign-in). */
-		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
+		/** Makes MCP server `server` reach `transport`, with no sign-in source: its document written. */
+		make: method(obj({ server: McpServerId, transport: McpTransport })),
+		/**
+		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in; see
+		 * `McpStore.setTransport`): answers what it did.
+		 */
+		setTransport: method(
+			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter }),
+			SetTransportResult,
+		),
 		/** Writes MCP server `server`'s alias (`""`: its name): its tools' names only, its sign-in stays. */
 		setAlias: method(obj({ server: McpServerId, alias: McpAlias })),
 		/**
@@ -92,10 +101,14 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			}
 		};
 		return {
-			setTransport: async (args, ctx) => {
-				await store.setTransport(args, ctx);
-				await cleanUp(args.server, ctx);
+			make: async ({ server, transport }, ctx) => {
+				await store.make({ server, transport, source: "" }, ctx);
 				return null;
+			},
+			setTransport: async (args, ctx) => {
+				const result = await store.setTransport(args, ctx);
+				if (result === "written") await cleanUp(args.server, ctx);
+				return result;
 			},
 			setAlias: async (args, ctx) => {
 				await store.setAlias(args, ctx);
@@ -138,7 +151,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				const url =
 					stored === undefined || stored.source === "" ? undefined : sources.value.get(stored.source)?.url();
 				if (url === undefined || (stored?.transport?.kind === "http" && stored.transport.url === url)) return null;
-				await store.setTransport({ server, transport: { kind: "http", url } }, ctx);
+				await store.setTransport({ server, transport: { kind: "http", url }, writer: CALLER }, ctx);
 				return null;
 			},
 			deleted: async ({ server }, ctx) => {
@@ -157,3 +170,6 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		};
 	});
 }
+
+/** A write a caller asks for (a source following its address). */
+const CALLER: McpWriter = { kind: "caller" };

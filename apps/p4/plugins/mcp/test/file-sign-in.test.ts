@@ -49,6 +49,7 @@ import { McpFilesStore } from "../files-store.ts";
 import { serverKey } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
+import { serveConfigFiles } from "./config-stand-in.ts";
 import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
 
 /** The secrets plugin's records' owner on the things store: its name. */
@@ -67,7 +68,9 @@ beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-file-sign-in-")));
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`config-stand-in.ts`).
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				compose: () =>
 					({
@@ -76,8 +79,8 @@ beforeEach(async () => {
 						dataDir: dir,
 						home: dir,
 					}) as unknown as ServerRuntime,
-			}),
-		),
+			});
+		}),
 	};
 	boxes = new BoxConnects();
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpFilesKind, context, [
