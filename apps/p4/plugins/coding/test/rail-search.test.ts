@@ -154,6 +154,9 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				ROOT_CONVERSATION,
 			);
 			await pick(browser, oldest, NEEDLE);
+			// With the rail collapsed the title distinguishes the main conversation from a subagent.
+			const collapse = "[data-coding-rail-collapse]";
+			await browser.click(collapse);
 			await browser.wait('document.querySelector("[data-coding-title-mark]") !== null');
 			const hitTop = await browser.evaluate<number>(`${SCROLLER}.scrollTop`);
 			await wheel(browser, 340);
@@ -169,10 +172,11 @@ describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
 				context,
 			);
 			await browser.wait(`document.querySelector('[data-transcript="${ROOT_CONVERSATION}"]') !== null &&
-				document.querySelector('[data-coding-title-mark]') === null`);
+				document.querySelector('[data-subagent-title="${ROOT_CONVERSATION}"]') !== null`);
 			await frames(browser);
 			assert.equal(await browser.evaluate(HERE), beforeMain);
 			assert.ok(await browser.evaluate(restoredTo(reading)), "the former main keeps the same visible row");
+			await browser.click(collapse);
 			await browser.click('[aria-label="Clear search"]');
 			await browser.type(INPUT, "separatebranch");
 			await pick(browser, branchHit, "separatebranch");
