@@ -108,7 +108,7 @@ describe("p4 plugin install", () => {
 });
 
 describe("p4 plugin remove, update, retry", () => {
-	it("prints the change's lines and exits 1 when it failed", async () => {
+	it("prints the change's lines and exits 1 when it failed; the source sent as written, with the working folder", async () => {
 		const failedChange = { kind: "changed", lines: ["pending npm:@acme/polls: restart"], failed: true };
 		const { pi, asked } = standIn({ "plugin-remove": failedChange, "plugin-update": { lines: [], failed: false } });
 		assert.deepEqual(await changeCommand("plugin-remove", "npm:@acme/polls", pi), {
@@ -118,7 +118,7 @@ describe("p4 plugin remove, update, retry", () => {
 		assert.deepEqual(await changeCommand("plugin-update", undefined, pi), { output: "", code: 0 });
 		assert.deepEqual(
 			asked.map((request) => (request.kind === "command" ? request.args : undefined)),
-			[{ source: "npm:@acme/polls" }, {}],
+			[{ source: "npm:@acme/polls", base: "/home/ana/code" }, {}],
 		);
 	});
 });

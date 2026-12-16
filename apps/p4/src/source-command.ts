@@ -68,7 +68,8 @@ export async function changeCommand(
 	source: string | undefined,
 	pi: SourcePi,
 ): Promise<CommandRun> {
-	return changeRun(await command(pi, name, source === undefined ? {} : { source }, CHANGE_MS));
+	// The source as written: its key, its label, or what added it (a relative folder from here).
+	return changeRun(await command(pi, name, source === undefined ? {} : { source, base: pi.cwd }, CHANGE_MS));
 }
 
 /** `p4 plugin check-updates|sources [--json]`: every source with its version and state (`check`: checked now). */

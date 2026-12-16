@@ -95,3 +95,18 @@ describe("a preview and the plugins found", () => {
 		assert.equal(preview.kind, "refused", JSON.stringify(preview));
 	});
 });
+
+describe("p4 plugin remove", () => {
+	// Opus, ERNDL-1737 5a/5b review (S1): only the key was taken, which `p4 plugin sources` prints only in --json.
+	it("takes a source by the folder that added it, relative to the command's working folder", async () => {
+		const removed = await command<{ sources: { outcome: { kind: string } }[] }>("plugin-remove", {
+			source: "./z.base",
+			base: join(base, ".."),
+		});
+		assert.deepEqual(
+			removed.sources.map(({ outcome }) => outcome.kind),
+			["removed"],
+			JSON.stringify(removed),
+		);
+	});
+});

@@ -373,7 +373,8 @@ function sourceTools(session: SessionId) {
 			description:
 				"Removes a plugin source added here (one listed in pi.json is the file's to edit; the device policy's " +
 				"can't be): its plugins stop, their data stays. Answers each source's outcome, the plugins that needed its " +
-				"own, and the rollout. Needs Work on This device.",
+				"own, and the rollout. `source` is a source's `source` field as the sources tool lists it. Needs Work on This " +
+				"device.",
 			parameters: obj({ source: PluginSourceKey }),
 			structuredOutputSchema: SourcesChanged,
 			execute: async (args, _api, context) =>
@@ -382,8 +383,9 @@ function sourceTools(session: SessionId) {
 		defineTool({
 			name: UPDATE_TOOL,
 			description:
-				"Updates a plugin source to what its last update check found (no `source`: every source with one), and " +
-				"rolls it out. Answers each source's outcome and the rollout. Needs Work on This device.",
+				"Updates a plugin source to what its last update check found, or to its newest match now (no `source`: every " +
+				"source with an update found), and rolls it out. Answers each source's outcome and the rollout. `source` is " +
+				"a source's `source` field as the sources tool lists it. Needs Work on This device.",
 			parameters: obj({ source: opt(PluginSourceKey) }),
 			structuredOutputSchema: SourcesChanged,
 			execute: async (args, _api, context) => changed(await agents((ref, ctx) => ref.update(args, ctx), context)),
@@ -392,7 +394,8 @@ function sourceTools(session: SessionId) {
 			name: RETRY_TOOL,
 			description:
 				"Tries a plugin source's install or link again (after it failed, or a folder came back): it fetches, " +
-				"installs and rolls out code. Answers the source's outcome and the rollout. Needs Work on This device.",
+				"installs and rolls out code. Answers the source's outcome and the rollout. `source` is a source's `source` " +
+				"field as the sources tool lists it. Needs Work on This device.",
 			parameters: obj({ source: PluginSourceKey }),
 			structuredOutputSchema: SourcesChanged,
 			execute: async (args, _api, context) =>
