@@ -8,7 +8,7 @@
 // to where it was), the code's text as written; a path its links don't name a file stays words.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context, type JsonObject } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
@@ -50,6 +50,11 @@ function rendered(selector: string): Promise<Element> {
 }
 
 describe("the coding tools' code blocks", () => {
+	// Shiki stops partway through a line after 500 ms by Date.now(). Under load a cold grammar can take that
+	// long on the first token. Test the colors, not the machine's speed; leave timers and performance.now real.
+	beforeEach(() => mock.timers.enable({ apis: ["Date"], now: Date.now() }));
+	afterEach(() => mock.timers.reset());
+
 	it("color a write's content in its file's language, plain for a name that names none and a command's output", async () => {
 		const page = await pageStandIns({}, context);
 		// jsdom has no animations; the code snippets' scroller asks for them.
