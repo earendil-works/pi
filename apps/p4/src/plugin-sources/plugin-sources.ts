@@ -348,9 +348,13 @@ export class SourcesBase implements PluginSources {
 		if (typeof range === "string" && !peerRangeFits(range, this.#options.version)) this.#needsP4.set(source, range);
 	}
 
-	/** The startup commit as the change queue's first turn (queued before the plugins load). */
+	/**
+	 * The startup commit as the change queue's first turn (queued before the plugins load), declaring every record's
+	 * link (dropped ones too): a plan made again at the turn may change any of them, owed under its source.
+	 */
 	startupChange(): PluginChange {
-		return { kind: "source", sources: [], publish: (own) => this.#startupCommit(own) };
+		const sources = this.#records.map(({ source }) => ({ source, repository: symlinkName(source) }));
+		return { kind: "source", sources, publish: (own) => this.#startupCommit(own) };
 	}
 
 	/** The plugins loaded: changes go through `binding`; `pi.json` is followed from now on. */

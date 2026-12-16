@@ -9,10 +9,11 @@ import { writeFileSync } from "node:fs";
 import { readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { type ChangeAnswer, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { KINDS } from "../../src/app.ts";
+import { PluginChanges } from "../../src/plugin-changes.ts";
 import { SourcesBase, type SourcesOptions, type SourcesStore } from "../../src/plugin-sources/plugin-sources.ts";
 import { PluginStateStore, type SelectionStoreRead } from "../../src/selection-store.ts";
 import { folders, plugin, serveSources, staged, write } from "./sources-server.ts";
@@ -34,7 +35,9 @@ type StandInOptions = {
 	/** Runs each time the stand-in reads the plugins' rows (a staging begins). */
 	readonly onRows?: () => void;
 	/** Runs between the start's steps before discovery and the binding (the startup commit's wait). */
-	readonly beforeBind?: () => Promise<void>;
+	readonly beforeBind?: (sources: SourcesBase) => Promise<void>;
+	/** The change queue the stand-in's changes take (none: each publishes at once, no rollout). */
+	readonly changes?: PluginChanges;
 };
 
 /**
@@ -65,11 +68,12 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 		...made.options,
 	});
 	await sources.prepare({ switches: new Map(), sources: [], records: made.records ?? [] }, config.piConfig, context);
-	await made.beforeBind?.();
+	await made.beforeBind?.(sources);
 	await sources.bind(
 		{
 			store,
 			change: async (change, ctx) => {
+				if (made.changes !== undefined) return made.changes.change(change, ctx);
 				const { outcomes } = await change.publish(ctx);
 				return { kind: "delivered", sources: [...outcomes], switched: [], record: null };
 			},
@@ -206,5 +210,51 @@ describe("the pi.json fence", () => {
 			[first.source],
 		);
 		assert.deepEqual(published.published, [first.link], "its link made again, owed");
+	});
+});
+
+describe("the startup change", () => {
+	it("a plan made again at its turn owes each changed link under its source", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const { server, sources: real } = await serveSources();
+		t = server;
+		await listInFile(server, [folder]);
+		const first = staged(await real.stage(folder, undefined, context));
+		await real.submit([{ kind: "follow", source: first.source, revision: 0, staged: first }], context);
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const store = await server.host.get(PluginStateStore, {}, context);
+		const { records } = await store.readSources({}, context);
+		// The stand-in's start reads pi.json without the entry; the file lists it again before the startup turn.
+		await unlink(join(server.dataDir, "pi.json"));
+		await config.reconcile(context);
+		const changes = new PluginChanges(context);
+		let pending: Promise<ChangeAnswer> | undefined;
+		await standIn(
+			{
+				records,
+				changes,
+				beforeBind: async (sources) => {
+					pending = changes.change(sources.startupChange(), context);
+					await listInFile(server, [folder]);
+				},
+			},
+			server,
+		);
+		// A rollout that delivers nothing: what the turn published stays owed.
+		changes.bind({
+			applying: {
+				apply: async () => {
+					throw new Error("not delivered");
+				},
+			},
+			applied: { value: { kinds: {} } },
+		});
+		assert.equal((await pending)?.kind, "owed");
+		assert.deepEqual(
+			changes.owed.value.repositories,
+			[{ repository: first.link, source: first.source }],
+			"owed under its source",
+		);
 	});
 });

@@ -359,7 +359,8 @@ are read below Chord (`readSelectionStore`), the list made from them and `pi.jso
 made to match what may run; the sources root is a plugin root of the root set, after the shipped roots and the
 device policy's folders, before a test's and the owner's. The startup commit is the change queue's first turn (queued before the plugins load): the plan's record changes
 in one transaction fenced by the `pi.json` generation the plan was judged on (a plan `pi.json` overtook is made again
-from the list then, its changed links owed to the queue's rollout), then the sweep, and only then is the list `ready`
+from the list then, its changed links owed to the queue's rollout under their sources: the startup change declares
+every record's link, dropped ones too), then the sweep, and only then is the list `ready`
 (`starting` before); the server's close cancels it quietly (no error, the list left `starting`); a failed one is
 logged, sweeps nothing and leaves the list `starting` until the next start. After the start, `pi.json` is
 followed: each generation makes the list again, republished and reported (`pi.plugin-sources`, a reporter
