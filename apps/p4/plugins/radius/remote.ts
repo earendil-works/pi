@@ -12,7 +12,8 @@
 // and are this Pi's public addresses (`PublicAddresses`) while remote access is on and the Pi signed in.
 //
 // While the link is kept, who may reach the Pi through Radius is reported at every connect and change
-// (`access-report.ts`); turning remote access off reports no one first, so Radius stops listing the Pi at once. A link
+// (`access-report.ts`), the set computed by `ReportedAccess` held only while the link is kept; turning remote access
+// off stops the reports and then reports no one, so Radius stops listing the Pi at once. A link
 // redeemed by a Radius user joining is answered once Radius took a report naming them (at most `REPORTED_WAIT_MS`).
 //
 // The relay that admits the link's loopback requests marks them with a secret (`remote-mark.ts`); who stands behind
@@ -29,29 +30,27 @@ import {
 	nul,
 	obj,
 	type P4Principal,
-	PI_WORKSPACE,
 	type Problem,
 	reportError,
 	type Static,
 	str,
 	union,
 	until,
+	untilAborted,
 	uuidv7,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
-import { Http, type PublicAddress, PublicAddresses, RolePersons, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { Http, type PublicAddress, PublicAddresses, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
-import { RelayedIdentities, SignInFlow, SignInProviders, SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { RelayedIdentities, SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
 import {
 	type AccessSet,
-	admissionsOf,
 	type Connects,
 	keepReported,
 	NO_ACCESS,
 	putAccess,
 	type ReportState,
-	usersOf,
 } from "./access-report.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RadiusServerId, RemoteStatus } from "./contract.ts";
@@ -63,15 +62,10 @@ import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { problemOf, REMOTE_OFF_FIX, SIGNED_OUT_FIX } from "./problems.ts";
 import { NO_ORIGINS, type RemoteOrigins } from "./relay-origins.ts";
-import {
-	ADMISSION_PROVIDER,
-	RadiusSignIn,
-	RemoteOwnerSignIn,
-	remoteIdentities,
-	rosterProvider,
-} from "./remote-identities.ts";
+import { Admitted, RadiusSignIn, RemoteOwnerSignIn, remoteIdentities, rosterProvider } from "./remote-identities.ts";
 import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
+import { ReportedAccess } from "./reported-access.ts";
 
 /**
  * Remote access: whether it is `on`, how it stands (`status`), the server id this Pi last registered as (`server`,
@@ -122,12 +116,6 @@ export const Remote = radiusPlugin.document("remote", {
 
 const OFF: RemoteStatus = { status: "off" };
 
-/** The most identities of the roster's provider read for the access report: far more than an organization's people. */
-const IDENTITIES_MAX = 100_000;
-
-/** The most sign-ins of admissions read for the access report: each admission's, far more than Radius takes. */
-const SIGN_INS_MAX = 100_000;
-
 /** How long a Radius user's redeemed link waits for Radius to take the report naming them. */
 const REPORTED_WAIT_MS = 15_000;
 
@@ -173,9 +161,10 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 			const bounded = withAbortSignal(AbortSignal.timeout(REPORTED_WAIT_MS), ctx);
 			await until(committed, (set) => set.users.includes(user), bounded).catch(() => {});
 		};
+		const admitted = new Admitted();
 		self.contribute(
 			RelayedIdentities,
-			remoteIdentities(() => remote.value.registration ?? undefined, reportedWith),
+			remoteIdentities(() => remote.value.registration ?? undefined, admitted, reportedWith),
 		);
 		// The access to connect with: the sign-in's while the switch is on, none otherwise; a new one is a new link.
 		const on = self.derive([remote], ([{ on }]) => on);
@@ -190,31 +179,8 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		});
 		const port = () => runtime.value.listening()?.port;
 		self.contribute(ForwardCarriers, [deviceCarrier({ forwards, store, port, origins: () => origins.value })]);
-		// Who may reach the Pi through Radius (`access-report.ts`): the identities of the registration's provider, by
-		// subject, whose person has a role. Read whole up to `IDENTITIES_MAX`.
-		const provider = self.derive([remote], ([{ registration }]) =>
-			registration === null ? "" : rosterProvider(registration.gateway),
-		);
-		const identities = self.liveQuery(
-			self.get(SignInFlow, {}).identities.ofProvider,
-			self.derive([provider], ([now]) => ({ provider: now })),
-			{ first: IDENTITIES_MAX },
-		);
-		const roles = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
-		// The admissions: the subjects of the live sign-ins of admission identities, by subject.
-		const signIns = self.get(SignIns, {});
-		const admitted = self.liveQuery(
-			signIns.rows.ofProvider,
-			{ provider: ADMISSION_PROVIDER },
-			{ first: SIGN_INS_MAX },
-		);
-		const set = self.derive(
-			[identities, roles, remote, admitted],
-			([{ rows }, persons, { registration }, admissions]): AccessSet => ({
-				users: usersOf(rows, persons, registration?.principal),
-				admissions: admissionsOf(admissions.rows),
-			}),
-		);
+		// Who may reach the Pi through Radius now (`ReportedAccess`), mirrored while a link is kept (`mirrorAccess`).
+		const set = self.writable<AccessSet>(NO_ACCESS);
 		const connects = self.writable<Connects>({ count: 0, server: "" });
 		const reported = self.derive([connects, set], ([told, now]): ReportState => ({ connects: told, set: now }));
 		const want = () => wanted.set(on.value ? access.value : undefined);
@@ -274,15 +240,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 						},
 						addresses: (named) => void keepAddresses(named, context),
 						connected: (server) => connects.set({ count: connects.value.count + 1, server }),
-						admitted: async (admission, ctx) => {
-							const identity = { provider: ADMISSION_PROVIDER, subject: admission };
-							try {
-								return (await signIns.rows.ofIdentity.page(identity, 1, ctx)).items.length > 0;
-							} catch (error) {
-								reportError("radius: reading whether a joiner was signed in", error, ctx);
-								return false;
-							}
-						},
+						admitted,
 					},
 					context,
 				);
@@ -291,21 +249,49 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 				reportError("radius: the link to Radius stopped", error, context);
 			}
 		};
+		/**
+		 * Mirrors `ReportedAccess` for the link of `current` into `set` until `lifetime` ends (holding it only so long);
+		 * its failure goes to the log.
+		 */
+		const mirrorAccess = async (current: RadiusAccessValue, lifetime: Context) => {
+			const params = { provider: rosterProvider(current.gateway), owner: current.principal };
+			await runtime.value.host
+				.root(async (ctx) => {
+					const watch = await (await ctx.get(ReportedAccess, params)).set.watch(ctx);
+					set.set(watch.value);
+					try {
+						watch.start(async (call) => {
+							if (call.kind === "value") set.set(call.value);
+						});
+						await untilAborted(lifetime);
+					} finally {
+						await watch.stop();
+					}
+				}, lifetime)
+				.catch((error: unknown) => {
+					if (!lifetime.abortSignal?.aborted)
+						reportError("radius: following who may reach this Pi", error, lifetime);
+				});
+		};
 		self.onLive(async (ctx) => {
 			want();
 			let current = wanted.value;
 			for (;;) {
 				const stop = new AbortController();
 				const kept = withAbortSignal(stop.signal, ctx);
+				// A new link: Radius took nothing of it yet.
+				committed.set(NO_ACCESS);
+				set.set(NO_ACCESS);
 				const running =
 					current === undefined
 						? Promise.resolve()
 						: Promise.all([
 								keep(current, kept),
-								keepReported(current, reported, (set) => committed.set(set), kept),
+								mirrorAccess(current, kept),
+								keepReported(current, reported, (taken) => committed.set(taken), stop.signal, ctx),
 							]);
+				const seen = current;
 				try {
-					const seen = current;
 					current = await until(wanted, (now) => now !== seen, ctx);
 				} catch {
 					// The object ended.
@@ -315,6 +301,14 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 					if (!ctx.abortSignal?.aborted) status.set(OFF);
 					await running;
 				}
+				// Turned off on purpose: Radius lets no one in from now on, sent after the last report of the link (a
+				// failure goes to the log; Radius drops a Pi offline for 30 days anyway).
+				const registration = remote.value.registration;
+				if (!on.value && seen !== undefined && registration !== null && sameOwner(registration, seen)) {
+					await putAccess(seen, registration.server, NO_ACCESS, ctx).catch((error: unknown) =>
+						reportError("radius: reporting that no one may reach this Pi", error, ctx),
+					);
+				}
 			}
 		});
 		return {
@@ -322,15 +316,6 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 			status: self.derive([status], ([now]) => now),
 			server: self.derive([remote], ([{ registration }]) => registration?.server ?? null),
 			setOn: async ({ on: next }, ctx) => {
-				const current = wanted.value;
-				const registration = remote.value.registration;
-				// Turned off on purpose: Radius lets no one in from now on (a failure goes to the log; Radius drops a
-				// Pi offline for 30 days anyway).
-				if (!next && current !== undefined && registration !== null && sameOwner(registration, current)) {
-					await putAccess(current, registration.server, NO_ACCESS, ctx).catch((error: unknown) =>
-						reportError("radius: reporting that no one may reach this Pi", error, ctx),
-					);
-				}
 				await remote.change((draft) => {
 					draft.on = next;
 				}, ctx);

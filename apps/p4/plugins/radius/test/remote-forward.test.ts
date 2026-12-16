@@ -1,7 +1,7 @@
 // This device's forwards on the host link (`remote-forward.ts`, `remote-link.ts`) on p4's real server against a fake
 // relay (`remote-world.ts`), with a program of the case's own on a port of `localhost`: the owner reaches a forward,
 // HTTP and WebSocket, bodies both ways, the program seeing its own host and origin, the public origin forwarded, its
-// cookies and its `Set-Cookie`; a redirect to the program's own address points at the forward's origin; nobody signed
+// cookies and its `Set-Cookie` (never its own `x-radius-admit`); a redirect to the program's own address points at the forward's origin; nobody signed
 // in reaches only a public forward, anyone else none, and an unknown forward or p4's own port looks unknown (404,
 // 1008); another page's WebSocket or post is refused with the owner's access; a visitor's channels end once the forward
 // is private, and visitors hold at most 8 WebSockets at once; a port nothing listens on answers 502.
@@ -123,6 +123,7 @@ describe("the owner's channels", () => {
 			bytes: 300 * 1024,
 		});
 		assert.equal(answer.kind === "response" && answer.headers.get("set-cookie"), "app=2; Path=/");
+		assert.equal(answer.kind === "response" && answer.headers.get("x-radius-admit"), null, "a forward admits no one");
 		const big = await w.relay.http({ method: "GET", path: "/big" }, { open: toForward(forward), window: 64 * 1024 });
 		assert.equal(big.kind === "response" && big.body.byteLength, 1024 * 1024, "a body larger than the window back");
 	});
@@ -263,7 +264,11 @@ async function startProgram(): Promise<Program> {
 				return void response.writeHead(302, { location: `http://localhost:${port}/next?a=1` }).end();
 			}
 			const header = (name: string) => request.headers[name] ?? null;
-			response.writeHead(200, { "content-type": "application/json", "set-cookie": "app=2; Path=/" });
+			response.writeHead(200, {
+				"content-type": "application/json",
+				"set-cookie": "app=2; Path=/",
+				"x-radius-admit": "forged",
+			});
 			response.end(
 				JSON.stringify({
 					method: request.method,

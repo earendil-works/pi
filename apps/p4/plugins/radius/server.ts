@@ -24,6 +24,7 @@ import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
 import { RADIUS_MODEL_DEFINITIONS, serveRadiusModels } from "./radius-models.ts";
 import { serveRemote } from "./remote.ts";
+import { serveReportedAccess } from "./reported-access.ts";
 import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveRosterSync } from "./roster-sync.ts";
 import { serveStore } from "./store.ts";
@@ -55,6 +56,7 @@ export default defineFacet((host, self) => {
 	serveMcpSync(host);
 	serveDeviceForwards(host);
 	serveRemote(host);
+	serveReportedAccess(host);
 	serveRosterSync(host);
 	host.serve(RadiusAccess, {
 		compose: ([first, ...others], { report }) => {

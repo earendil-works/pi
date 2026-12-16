@@ -2,11 +2,9 @@
 // to Radius whole (`PUT /v1/servers/<server>/access`) at every connect and every change while the link is kept. A
 // failed report is repaired by the next change or connect; nothing retries on its own.
 //
-// `users`: the Radius user ids of the persons with an identity of the gateway's provider who have a role at a live
-// place (`RolePersons`), the owner's left out. `admissions`: the admissions of the live sign-ins that came by link
-// (the admission identities' sign-ins: an admission lives as long as one of them).
+// What one report says is computed by `ReportedAccess` (`reported-access.ts`), held while a link is kept.
 
-import { type Context, type PersonId, reportError, until, type Watchable } from "@earendil-works/p4/v1";
+import { type Context, reportError, until, type Watchable, withAbortSignal } from "@earendil-works/p4/v1";
 import type { RadiusAccessValue } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { radiusError } from "./problems.ts";
@@ -24,32 +22,6 @@ export const USERS_MAX = 1_000;
 /** The most admissions one report names (Radius's limit). */
 export const ADMISSIONS_MAX = 10_000;
 
-/**
- * The Radius user ids to report: of `identities` (one provider's, each with its person), those whose person is in
- * `persons` (`RolePersons`, sorted), `owner`'s left out, sorted, at most `USERS_MAX` (more is reported).
- */
-export function usersOf(
-	identities: readonly { readonly subject: string; readonly person: PersonId }[],
-	persons: readonly PersonId[],
-	owner: string | undefined,
-): string[] {
-	const withRole = new Set(persons);
-	const users: string[] = [];
-	for (const { subject, person } of identities) if (subject !== owner && withRole.has(person)) users.push(subject);
-	users.sort();
-	return users;
-}
-
-/**
- * The admission ids to report: the subjects of `signIns` (the live sign-ins of admission identities, by subject), each
- * once, sorted.
- */
-export function admissionsOf(signIns: readonly { readonly subject: string }[]): string[] {
-	const admissions: string[] = [];
-	for (const { subject } of signIns) if (admissions.at(-1) !== subject) admissions.push(subject);
-	return admissions;
-}
-
 /** What the reporting loop follows, live: the connects the host link told, and the set to report now. */
 export type ReportState = { readonly connects: Connects; readonly set: AccessSet };
 
@@ -58,23 +30,26 @@ export type Connects = { readonly count: number; readonly server: string };
 
 /**
  * Reports `state`'s set as `access` after each connect counted after this began, and again after each change of it,
- * until `context` aborts, telling `committed` each set Radius took; a failure goes to the log and is left to the next
- * change or connect.
+ * telling `committed` each set Radius took, until `stop` aborts (or `context`); a report under way is finished first
+ * (sent with `context`), so a report sent after this resolved is never overtaken. A failure goes to the log and is
+ * left to the next change or connect.
  */
 export async function keepReported(
 	access: RadiusAccessValue,
 	state: Watchable<ReportState>,
 	committed: (set: AccessSet) => void,
+	stop: AbortSignal,
 	context: Context,
 ): Promise<void> {
 	const before = state.value.connects.count;
+	const waiting = withAbortSignal(stop, context);
 	let sent: ReportState | undefined;
 	const due = ({ connects, set }: ReportState) =>
 		connects.count > before &&
 		(sent === undefined || sent.connects.count !== connects.count || !sameSet(sent.set, set));
 	for (;;) {
 		try {
-			sent = await until(state, due, context);
+			sent = await until(state, due, waiting);
 		} catch {
 			// The link is no longer kept.
 			return;

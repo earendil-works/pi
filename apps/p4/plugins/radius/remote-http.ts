@@ -30,13 +30,13 @@ export type HttpOpen = {
 
 /**
  * How a response's head passes on: p4's page (cookies dropped, and any admit header: only the link sets it); p4's
- * page to a joining channel (`admit`), as the page, with `x-radius-admit: <admission>` added when `admitted` says,
- * once the response came, that p4 signed the admission's identity in; or a forward's program answering for the forward
- * at `origin` (the channel's public origin).
+ * page to a joining channel (`admit`), as the page, with `x-radius-admit: <admission>` added when `admits` says, once
+ * the response came, that p4 signed the admission's identity in for it; or a forward's program answering for the
+ * forward at `origin` (the channel's public origin; its own admit header dropped too).
  */
 export type ResponsePass =
 	| { readonly kind: "page" }
-	| { readonly kind: "admit"; readonly admission: string; readonly admitted: () => Promise<boolean> }
+	| { readonly kind: "admit"; readonly admission: string; readonly admits: () => boolean }
 	| { readonly kind: "forward"; readonly origin: string };
 
 /** The largest data frame's payload the link sends. */
@@ -81,11 +81,10 @@ export function httpChannel(open: HttpOpen, sink: ChannelSink): Channel {
 	const { target, pass } = open;
 	const upstream = request(
 		{ host: target.host, port: target.port, method: head.method, path: head.path, headers: flat, setHost: false },
-		async (response) => {
+		(response) => {
 			source = response;
-			// Read after p4 answered: its sign-in, if it made one, is committed. The body waits (no reader yet).
-			const admit = pass.kind === "admit" && (await pass.admitted()) ? pass.admission : undefined;
-			if (over) return;
+			// Asked once p4 answered: it records an admission before it answers.
+			const admit = pass.kind === "admit" && pass.admits() ? pass.admission : undefined;
 			const answer = responseHead(id, response, target, pass, admit);
 			if (answer === undefined || !sink.control(answer)) return end(1011);
 			response.on("data", (chunk: Buffer) => {
@@ -166,9 +165,9 @@ function responseHead(
 	for (let at = 0; at + 1 < raw.length; at += 2) {
 		const name = raw[at]!;
 		const lower = name.toLowerCase();
-		if (HOP_BY_HOP.has(lower)) continue;
+		if (HOP_BY_HOP.has(lower) || lower === ADMIT) continue;
 		if (pass.kind !== "forward") {
-			if (lower !== SET_COOKIE && lower !== ADMIT) headers.push([name, raw[at + 1]!]);
+			if (lower !== SET_COOKIE) headers.push([name, raw[at + 1]!]);
 		} else {
 			headers.push([
 				name,

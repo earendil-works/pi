@@ -126,6 +126,9 @@ export class FakeRelay {
 	reportStatus = 204;
 	/** While set, an access report is answered only once it settles (taken at once otherwise). */
 	reportsHeld: Promise<void> | undefined;
+	/** For each access report, how many earlier ones were not answered yet when it came. */
+	readonly pendingAt: number[] = [];
+	#unanswered = 0;
 	/** The next connects' refusal (a status, and `Retry-After` for 429), until a case clears it. */
 	refusing: { readonly status: number; readonly retryAfter?: string } | undefined;
 	gateway = "";
@@ -156,9 +159,13 @@ export class FakeRelay {
 					const { users, admissions } = JSON.parse(body) as Pick<AccessReport, "users" | "admissions">;
 					const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
 					this.reports.push({ server: decodeURIComponent(access[1]!), bearer, users, admissions });
+					this.pendingAt.push(this.#unanswered++);
 					for (const resolve of this.#reported.splice(0)) resolve();
 					const status = this.reportStatus;
-					void (this.reportsHeld ?? Promise.resolve()).then(() => response.writeHead(status).end());
+					void (this.reportsHeld ?? Promise.resolve()).then(() => {
+						this.#unanswered--;
+						response.writeHead(status).end();
+					});
 					return;
 				}
 				// The owner's machines, which the machines' sync lists: none here.

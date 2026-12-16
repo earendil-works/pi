@@ -37,6 +37,7 @@ import { addressesOf, originsOf, type RemoteOrigins } from "./relay-origins.ts";
 import type { Channel, ChannelSink } from "./remote-channel.ts";
 import { type ForwardCaller, forwardRoute, type LinkForward } from "./remote-forward.ts";
 import { httpChannel, type ResponsePass, textAnswer } from "./remote-http.ts";
+import type { Admitted } from "./remote-identities.ts";
 import type { MarkedPrincipal, RemoteMark } from "./remote-mark.ts";
 import {
 	type ChannelOpen,
@@ -76,11 +77,8 @@ export type LinkParts = {
 	addresses(addresses: PublicAddress): void;
 	/** Told at each connect, once the host socket is open, with the server id it connected as. */
 	connected(server: string): void;
-	/**
-	 * Whether p4 signed in admission `admission`'s identity (asked once p4 answered a joining channel of that id); a
-	 * failure to tell counts as not.
-	 */
-	admitted(admission: string, context: Context): Promise<boolean>;
+	/** The admissions p4 signed in, which its answer to a joining channel of that id takes. */
+	readonly admitted: Admitted;
 };
 
 const RETRY_MIN_MS = 1_000;
@@ -510,7 +508,7 @@ class HostLink implements ChannelSink {
 	#passOf(principal: MarkedPrincipal): ResponsePass {
 		if (principal.kind !== "joining") return PAGE;
 		const { admission } = principal;
-		return { kind: "admit", admission, admitted: () => this.#parts.admitted(admission, this.#context) };
+		return { kind: "admit", admission, admits: () => this.#parts.admitted.take(admission) };
 	}
 
 	/**

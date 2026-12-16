@@ -6,8 +6,9 @@
 // the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names
 // are its public addresses while remote access is on: invite links start at its join URL, also after a restart before
 // the link is up; turned off, they are the Pi's own again. Who may reach the Pi is reported at every connect and
-// change (the roster identities with a role, the owner's left out), no one once turned off; a failed report is logged
-// and repaired by the next change.
+// change (the roster identities with a role, the owner's left out), no one once turned off (last, after a report under
+// way); a failed report is logged and repaired by the next change. Nothing of the report is followed while remote
+// access is off.
 
 import assert from "node:assert/strict";
 import { hostname } from "node:os";
@@ -20,7 +21,7 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ServerCommands, Things } from "@earendil-works/p4/v1/server";
+import { RolePersons, ServerCommands, Things } from "@earendil-works/p4/v1/server";
 import { SignInFlow } from "@earendil-works/p4/v1/server/sign-in";
 import { ids, owner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
@@ -256,6 +257,44 @@ describe("the access report", () => {
 		await w.setRemote(false);
 		const off = await w.relay.report(1);
 		assert.deepEqual([off.users, off.admissions], [[], []]);
+	});
+
+	it("turning remote access off reports no one last, after the report under way", async () => {
+		const people = await enroll([
+			["usr_ada", "Ada"],
+			["usr_bob", "Bob"],
+			["usr_cy", "Cy"],
+		]);
+		await roleAtPi(people.get("usr_ada")!, "viewer");
+		await w.online();
+		await w.relay.report(0);
+		const held = Promise.withResolvers<void>();
+		w.relay.reportsHeld = held.promise;
+		await roleAtPi(people.get("usr_bob")!, "viewer");
+		await w.relay.report(1);
+		await w.setRemote(false);
+		await roleAtPi(people.get("usr_cy")!, "viewer");
+		// Long enough for a report not waiting for the one under way to come.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		held.resolve();
+		await w.relay.report(2);
+		// Long enough for a report sent after it to come.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.deepEqual(
+			w.relay.reports.map(({ users }) => users),
+			[["usr_ada"], ["usr_ada", "usr_bob"], []],
+			"no one, last",
+		);
+		assert.equal(w.relay.pendingAt[2], 0, "sent after the report under way was answered");
+	});
+
+	it("follows no roles, identities or sign-ins while remote access is off", async () => {
+		const held = w.t.host.references(RolePersons);
+		assert.equal(held.value.length, 0, "never on");
+		await w.online();
+		await until(held, (all) => all.length === 1, within("held while kept", context));
+		await w.setRemote(false);
+		await until(held, (all) => all.length === 0, within("let go once off", context));
 	});
 
 	it("logs a failed report and repairs it with the next change", async (t) => {

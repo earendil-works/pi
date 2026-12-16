@@ -43,11 +43,13 @@ export function rosterProvider(gateway: string): string {
 
 /**
  * The relayed identities of the host link, for the Pi registered as `registration` now (`undefined`: none). A link
- * redeemed for a Radius user joining is answered once `reported` says Radius took a report naming them: the page then
- * opens the Pi, where Radius's sign-in finds them among its users.
+ * redeemed for an anonymous joiner records its admission in `admitted`, which the link's answer to that channel takes
+ * (`x-radius-admit`); one redeemed for a Radius user joining is answered once `reported` says Radius took a report
+ * naming them: the page then opens the Pi, where Radius's sign-in finds them among its users.
  */
 export function remoteIdentities(
 	registration: () => { readonly gateway: string; readonly principal: string } | undefined,
+	admitted: Admitted,
 	reported: (user: string, ctx: Ctx) => Promise<void>,
 ): RelayedIdentitySource {
 	return {
@@ -55,7 +57,8 @@ export function remoteIdentities(
 		route: RADIUS_SIGN_IN_PROVIDER,
 		leave: LEAVE,
 		joined: async ({ provider, subject }, ctx) => {
-			if (provider !== ADMISSION_PROVIDER) await reported(subject, ctx);
+			if (provider === ADMISSION_PROVIDER) admitted.record(subject);
+			else await reported(subject, ctx);
 		},
 		identityOf: (request) => {
 			const principal = principalOf(request);
@@ -64,6 +67,35 @@ export function remoteIdentities(
 			return identityOf(principal, registered);
 		},
 	};
+}
+
+/** How long a recorded admission waits for the answer to its channel to take it. */
+const ADMITTED_MS = 60_000;
+
+/**
+ * The admissions p4 just signed in, each until the link's answer to its channel takes it (`take`), at most
+ * `ADMITTED_MS` (a channel that closed before its answer never takes one).
+ */
+export class Admitted {
+	/** Each admission's time recorded, in the order recorded: the oldest first. */
+	readonly #at = new Map<string, number>();
+
+	/** Records admission `admission`, signed in now. */
+	record(admission: string): void {
+		const now = Date.now();
+		for (const [old, at] of this.#at) {
+			if (now - at < ADMITTED_MS) break;
+			this.#at.delete(old);
+		}
+		this.#at.set(admission, now);
+	}
+
+	/** Whether admission `admission` was recorded (and not expired), taking it out. */
+	take(admission: string): boolean {
+		const at = this.#at.get(admission);
+		this.#at.delete(admission);
+		return at !== undefined && Date.now() - at < ADMITTED_MS;
+	}
 }
 
 /** The identity of marked principal `principal` on the Pi registered as `registered`. */

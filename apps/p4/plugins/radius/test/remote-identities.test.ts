@@ -512,6 +512,27 @@ describe("joining by link with a Radius account", () => {
 		assert.equal(status(await w.relay.http({ method: "GET", path: "/" }, JOINING)), undefined, "a join grant at /");
 	});
 
+	it("answers a join grant once Radius took the report of the link kept now, not an earlier one's", async () => {
+		await enrollUser(true);
+		await w.online();
+		assert.deepEqual((await w.relay.report(0)).users, [USER.id]);
+		await w.setRemote(false);
+		await w.relay.report(1);
+		const held = Promise.withResolvers<void>();
+		w.relay.reportsHeld = held.promise;
+		await w.online();
+		let answered = false;
+		const posted = redeem({ token: await link() }).then((answer) => {
+			answered = true;
+			return answer;
+		});
+		await w.relay.report(2);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.equal(answered, false, "answered before Radius took the new link's report");
+		held.resolve();
+		assert.equal(status(await posted), 200);
+	});
+
 	it("asks a Radius user unknown here a name, and makes them a person with their Radius identity", async () => {
 		await w.online();
 		const token = await link();
