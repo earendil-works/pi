@@ -7,6 +7,7 @@
 
 import { checkValue, type JsonValue } from "@earendil-works/p4/v1";
 import { CONFIG_LAYERS, type ConfigLayer } from "../api/v1/shared/config-layer.ts";
+import { pointerOf } from "../config/display.ts";
 import type { KindFacts } from "./kind-facts.ts";
 import { messages } from "./messages.ts";
 import type { KindPolicy, LayerInput, PolicyProblem } from "./policy-compile.ts";
@@ -60,7 +61,7 @@ export function kindValuesOf(
 	const set = new Set<string>();
 	for (const entry of own) {
 		for (const [field, value] of Object.entries(entry.value ?? {})) {
-			const at = `/kinds/${entry.key}/value/${field}`;
+			const at = pointerOf(["kinds", entry.key, "value", field]);
 			const schema = fields[field];
 			if (schema === undefined) {
 				problems.push({ layer: entry.layer, at, why: messages.message("policyNoSuchField") });
@@ -92,7 +93,11 @@ function lockOf(
 	const locking = own.find((entry) => entry.lock);
 	if (locking === undefined) return undefined;
 	if (facts.withholds === undefined) {
-		problems.push({ layer: locking.layer, at: `/kinds/${locking.key}/lock`, why: messages.message("policyNoLock") });
+		problems.push({
+			layer: locking.layer,
+			at: pointerOf(["kinds", locking.key, "lock"]),
+			why: messages.message("policyNoLock"),
+		});
 		return undefined;
 	}
 	const all = Object.keys(facts.values ?? {});
@@ -104,7 +109,7 @@ function lockOf(
 function notSeeded(entry: ValueEntry): PolicyProblem[] {
 	const why = messages.message("policyValueNotSeeded");
 	return [
-		...(entry.value === undefined ? [] : [{ layer: entry.layer, at: `/kinds/${entry.key}/value`, why }]),
-		...(entry.lock ? [{ layer: entry.layer, at: `/kinds/${entry.key}/lock`, why }] : []),
+		...(entry.value === undefined ? [] : [{ layer: entry.layer, at: pointerOf(["kinds", entry.key, "value"]), why }]),
+		...(entry.lock ? [{ layer: entry.layer, at: pointerOf(["kinds", entry.key, "lock"]), why }] : []),
 	];
 }

@@ -4,7 +4,7 @@
 // locking layer, naming every value field for a whole-switch lock and the fields the files set otherwise (all for a
 // lock with no value); a kind without a lock takes none; values on a kind that takes none (a workspace kind too) and
 // under an interface's key are problems; and the compile merges them beside the restrictions, an unchanged kind
-// keeping its policy object.
+// keeping its policy object. Problems are named by escaped JSON pointers.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -81,6 +81,20 @@ describe("values", () => {
 			],
 		);
 		assert.ok(!JSON.stringify(got.problems).includes("red"), "no value in a problem");
+	});
+
+	it("name their problems by escaped pointers: a kind name's slash and tilde, a field's", () => {
+		const odd = { ...PLAIN, kind: "acme/odd~kind" as KindName };
+		const got = merged(odd, [layer("pi", { "acme/odd~kind": { value: { "a/b": true }, lock: true } })])!;
+		assert.deepEqual(
+			got.problems.map(({ at }) => at),
+			["/kinds/acme~1odd~0kind/value", "/kinds/acme~1odd~0kind/lock"],
+		);
+		const field = merged({ ...SWITCH, kind: odd.kind }, [layer("pi", { [odd.kind]: { value: { "a/b": true } } })])!;
+		assert.deepEqual(
+			field.problems.map(({ at }) => at),
+			["/kinds/acme~1odd~0kind/value/a~1b"],
+		);
 	});
 
 	it("are problems on a kind that takes none, and under an interface's key", () => {
