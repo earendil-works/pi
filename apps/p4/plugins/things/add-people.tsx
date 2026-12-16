@@ -143,6 +143,7 @@ export function AddPeople({
 				<RecipientPicker
 					autoFocus={!inSheet}
 					browse={browse}
+					excludeSession={thing === undefined ? workspace : undefined}
 					onBrowse={setBrowse}
 					onPick={setPicked}
 					workspace={workspace}
@@ -154,9 +155,7 @@ export function AddPeople({
 							{createElement(partyIcon(row.party))}
 						</span>
 						<Stack className={styles.recipientText} data-things-add-recipient="" gap="xxSmall">
-							<Heading id={recipientId} level={3} size={5}>
-								{recipient}
-							</Heading>
+							<Text id={recipientId}>{recipient}</Text>
 							{description === undefined ? null : <Text className={styles.accessDetail}>{description}</Text>}
 						</Stack>
 					</Stack>

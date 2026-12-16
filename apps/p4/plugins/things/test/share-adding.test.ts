@@ -174,6 +174,7 @@ for (const [form, viewport] of [
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const sessionKind = ids.kind("pi.sessions.session");
+				const shared = await w.workspace("Check the rollout", w.team, sessionKind);
 				const first = await w.workspace("Check the rollout", w.team, sessionKind);
 				const other = await w.workspace("Releases", w.pi);
 				const name =
@@ -182,7 +183,7 @@ for (const [form, viewport] of [
 				const button = (session: string) =>
 					`[data-things-pick="${partyKey({ kind: "agent", session: ids.session(session) })}"]`;
 				const { browser } = w.page;
-				await w.probe("manage-share");
+				await w.probe("manage-share", { w: shared });
 				await holder(w);
 				await press(w, "[data-things-add-people]");
 				await press(w, '[data-things-recipient-tab="agents"]');
@@ -190,8 +191,13 @@ for (const [form, viewport] of [
 				await browser.type("[data-things-picker-query]", "Check the rollout");
 				await w.shows(button(first));
 				await w.shows(button(second));
+				assert.equal(await w.gone(button(shared)), true, "search omits the session being shared");
 				assert.match(await browser.text(button(first)), /Started /, "a session shows its creation time");
 				await press(w, '[aria-label="Clear recipient search"]');
+				await press(w, `[data-things-picker-place="${w.team}"]`);
+				await w.shows(button(first));
+				assert.equal(await w.gone(button(shared)), true, "workspace browsing omits the session being shared");
+				await press(w, "[data-things-add-back]");
 				await press(w, `[data-things-picker-place="${other}"]`);
 				await w.shows(button(second));
 				assert.equal(await w.gone(button(first)), true, "the workspace shows only its own sessions");

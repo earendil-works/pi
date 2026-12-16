@@ -49,6 +49,8 @@ export type Recipient = { readonly row: PickerRow; readonly description?: string
 type PickerProps = {
 	readonly workspace: WorkspaceId;
 	readonly browse: RecipientBrowse;
+	/** When sharing a session itself, its agents already have a role there. */
+	readonly excludeSession?: WorkspaceId;
 	readonly onBrowse: (next: RecipientBrowse) => void;
 	readonly onPick: (recipient: Recipient) => void;
 };
@@ -140,7 +142,7 @@ function RecipientSearch({
 }
 
 /** Shows workspace choices only when the reader has named workspaces, with search across all sessions above them. */
-function AgentPicker({ browse, onBrowse, onPick, workspace }: PickerProps) {
+function AgentPicker({ browse, excludeSession, onBrowse, onPick, workspace }: PickerProps) {
 	const { t } = useMessages(page);
 	const names = useNames();
 	const held = useRolePlaces(PI_WORKSPACE, { containers: true });
@@ -195,6 +197,7 @@ function AgentPicker({ browse, onBrowse, onPick, workspace }: PickerProps) {
 				</PickerResults>
 			) : held.kind !== "loading" ? (
 				<AgentResults
+					excludeSession={excludeSession}
 					multiple={multi}
 					onPick={onPick}
 					parent={parent}
@@ -210,12 +213,13 @@ function AgentPicker({ browse, onBrowse, onPick, workspace }: PickerProps) {
 /** The paged results, with workspace headings when searching across workspaces. */
 function AgentResults({
 	workspace,
+	excludeSession,
 	parent,
 	query,
 	places,
 	multiple,
 	onPick,
-}: Pick<PickerProps, "workspace" | "onPick"> & {
+}: Pick<PickerProps, "workspace" | "excludeSession" | "onPick"> & {
 	readonly parent?: WorkspaceId;
 	readonly query: string;
 	readonly places: readonly PlaceChoice[];
@@ -227,13 +231,15 @@ function AgentResults({
 	const agents = useAgentsPicker(workspace, { query: asked, parent });
 	if (agents.kind !== "ready") return <HoldError hold={agents} />;
 	const prefix = foldName(query.trim());
-	const matching = agents.rows.filter(
-		(row) =>
+	const matching = agents.rows.filter((row) => {
+		if (row.party.kind === "agent" && row.party.session === excludeSession) return false;
+		return (
 			prefix === "" ||
 			(!row.unnamed &&
 				(foldName(row.name).startsWith(prefix) ||
-					(parent === undefined && foldName(row.place?.name ?? "").startsWith(prefix)))),
-	);
+					(parent === undefined && foldName(row.place?.name ?? "").startsWith(prefix))))
+		);
+	});
 	const byWorkspace = multiple && parent === undefined && prefix !== "";
 	const names = new Map(places.map((place) => [place.workspace, place.name]));
 	const groups = Map.groupBy(matching, (row) => (byWorkspace ? row.place?.workspace : undefined));
