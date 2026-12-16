@@ -1,6 +1,7 @@
 // The plugins as `p4 plugin list` and the agents' `list` tool show them (target §21, "On and off"): each listed plugin
 // by its name, with its switch and its state by the Plugins page's one rule (`judgedRows`), what it requires and which
-// of those are off; and the lines the command prints. Read once per call from the base's views. And a switch's answer
+// of those are off; and the lines the command prints, with each plugin's source (a plugin source's label) and version.
+// Read once per call from the base's views. And a switch's answer
 // with each switched plugin's state after it (`switchedAnswer`), by the same rule.
 
 import {
@@ -8,7 +9,6 @@ import {
 	type Context,
 	configSourceText,
 	type FollowAttach,
-	type JsonValue,
 	type PluginSwitch,
 } from "@earendil-works/p4/v1";
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/p4/v1/server";
@@ -17,7 +17,10 @@ import { type JudgedRow, judgedRows } from "./plugin-states.ts";
 
 /** Every listed plugin (a row with a manifest) as the command and the tool show it, by name, with its lines. */
 export async function pluginList(runtime: ServerRuntime, context: Context): Promise<PluginListAnswer> {
-	const listed: { readonly row: PluginListRow; readonly state: PluginEntryState }[] = [];
+	const sources = await now(runtime.plugins.sources.listed, context);
+	// Each plugin source's label by its link: a plugin's source is the link its Chord name starts with.
+	const labels = new Map(sources.kind === "ready" ? sources.sources.map((each) => [each.repository, each.label]) : []);
+	const listed: { readonly row: PluginListRow; readonly state: PluginEntryState; readonly shown: Shown }[] = [];
 	for (const { row, state, switch: current, needs } of await judgedNow(runtime, context)) {
 		if (row.manifest === null) continue;
 		const { name, title, description, requires } = row.manifest;
@@ -33,10 +36,14 @@ export async function pluginList(runtime: ServerRuntime, context: Context): Prom
 				needs,
 			},
 			state,
+			shown: { source: labels.get(row.plugin.split("/")[0] ?? "") ?? "", version: row.manifest.version },
 		});
 	}
 	listed.sort((a, b) => (a.row.name < b.row.name ? -1 : a.row.name > b.row.name ? 1 : 0));
-	return { plugins: listed.map(({ row }) => row), lines: listed.map(({ row, state }) => lineOf(row, state)) };
+	return {
+		plugins: listed.map(({ row }) => row),
+		lines: listed.map(({ row, state, shown }) => lineOf(row, state, shown)),
+	};
 }
 
 /**
@@ -72,18 +79,30 @@ async function judgedNow(runtime: ServerRuntime, context: Context): Promise<Judg
 }
 
 /** The value `attach` follows now, read once. */
-async function now<T extends JsonValue>(attach: FollowAttach<T>, context: Context): Promise<T> {
+async function now<T>(attach: FollowAttach<T>, context: Context): Promise<T> {
 	const attached = await attach({ advance: () => {}, end: () => {} }, context);
 	attached?.detach();
 	// A base view always attaches with its value.
-	return attached!.value as T;
+	return attached!.value;
 }
 
-/** One plugin's line: where it comes from, its name, its position, and what else says how it stands. */
-function lineOf(row: PluginListRow, state: PluginEntryState): string {
+/** What a line shows of a plugin beside its row: its plugin source's label (none: no source) and its version. */
+type Shown = { readonly source: string; readonly version: string };
+
+/** One plugin's line: where it comes from, its name, its position, its source and version, and how it stands. */
+function lineOf(row: PluginListRow, state: PluginEntryState, shown: Shown): string {
 	const position = row.switch === null ? state.kind : positionOf(row.switch);
 	const notes = [lockOf(row.switch), stateText(state)].filter((note) => note !== undefined);
-	return [row.origin.padEnd(10), row.name.padEnd(24), position.padEnd(10), notes.join("; ")].join(" ").trimEnd();
+	return [
+		row.origin.padEnd(10),
+		row.name.padEnd(24),
+		position.padEnd(10),
+		shown.source.padEnd(24),
+		shown.version.padEnd(10),
+		notes.join("; "),
+	]
+		.join(" ")
+		.trimEnd();
 }
 
 /** A switch's position in a word or two. */

@@ -165,7 +165,7 @@ describe("p4 plugin's commands", () => {
 			state: "off",
 		});
 		assert.ok(
-			lines.some((line) => /^yours\s+acme\.folders\s+off$/.test(line)),
+			lines.some((line) => /^yours\s+acme\.folders\s+off\s+1\.0\.0$/.test(line)),
 			`the line of an off plugin: ${lines.join("\n")}`,
 		);
 	});

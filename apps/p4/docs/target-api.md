@@ -8671,7 +8671,9 @@ planned). Any plugin that isn't required can be turned off and on again, without
   page gets the names from `OffPlugins`. Connected pages converge at the page step; a page cached offline runs its
   cached set until it reconnects.
 - **The command:** `p4 plugin on|off <names…> [--only]` and `p4 plugin list [--json]` ask the running server (a
-  stopped Pi: start it, or set `plugins.off` in its `pi.json`).
+  stopped Pi: start it, or set `plugins.off` in its `pi.json`). The list's lines show each plugin's origin, name,
+  position, its plugin source's label (none for a plugin of no source) and its version, then how it stands; `--json`
+  carries the rows without them.
 
 ### Plugin sources
 
