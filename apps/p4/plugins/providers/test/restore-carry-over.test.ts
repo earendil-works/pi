@@ -20,7 +20,7 @@ import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Things } from "@earendil-works/p4/v1/server";
 import { type RestoreCarryOver, RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { BUILT_IN_MODEL_PROVIDERS, type ProviderId, type ProviderTypeId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, NO_CONFIG, type ProviderId, type ProviderTypeId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { holdProviderSignIn, type ProvidersServer, providersServer, storedProviderIds } from "./server-world.ts";
 
@@ -271,5 +271,55 @@ describe("the apply", () => {
 		assert.equal(name, "First start key", "named as on the new Pi");
 		await apply();
 		assert.equal((await providers()).size, 2, "a second run makes none");
+	});
+});
+
+describe("a carried login's key and route", () => {
+	// A reviewer's reproduction: an owner's key value has no stored secret, and was taken for an unusable login.
+	it("never replaces an owner's working key value", async () => {
+		const provider = await made(Anthropic, "Configured", "test-key");
+		const store = await s.host.get(ModelProviderStore, {}, context);
+		await store.setKeyValue({ provider, keyValue: "!echo test-owner", revision: NO_CONFIG }, context);
+		const other = [
+			{
+				provider: "new-pi-provider",
+				name: "First start",
+				providerType: "anthropic",
+				credential: { type: "api_key", key: "test-carried" },
+			},
+		];
+		await asServer(async (ctx) => (await carryOver()).apply(other, ctx));
+		assert.equal((await store.rows.one.page({ provider }, 1, context)).items[0]?.keyFrom, "config-value");
+	});
+
+	// A reviewer's reproduction: a proxy's credential came back on the default route.
+	it("keeps a login signed in for a proxy off the default route", async () => {
+		const provider = await made(Anthropic, "Configured", "test-key");
+		const store = await s.host.get(ModelProviderStore, {}, context);
+		const config = await store.setConnection(
+			{ provider, owner: true, patch: { baseUrl: "https://proxy.example/" } },
+			context,
+		);
+		const person = await asServer(async (ctx) => (await ctx.get(Things, {})).owner({}, ctx));
+		const signIn = await holdProviderSignIn(
+			s.host,
+			{
+				person,
+				provider,
+				providerType: "anthropic" as ProviderTypeId,
+				flow: flowOf(Anthropic),
+				credential: { type: "api_key", key: "test-proxy" },
+			},
+			context,
+		);
+		await store.signInAt({ signIn, revision: config.revision }, context);
+		const carried = await asServer(async (ctx) => (await carryOver()).exported(ctx));
+		assert.ok(carried !== null);
+		await s.things.remove({ workspace: s.pi, thing: provider }, context);
+		await asServer(async (ctx) => (await carryOver()).apply(carried, ctx));
+		for (const row of (await providers()).keys()) {
+			const login = (await store.rows.one.page({ provider: row }, 1, context)).items[0];
+			assert.equal(login?.signedFor?.baseUrl, "https://proxy.example/", "never on the default route");
+		}
 	});
 });

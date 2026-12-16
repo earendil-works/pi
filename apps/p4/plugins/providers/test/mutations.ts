@@ -954,6 +954,21 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (false) {",
 		tests: [`${P}/test/store-configuration.test.ts`],
 	},
+	{
+		rule: "ERNDL-1422: a carried login never replaces an owner's key value",
+		file: `${P}/model-provider-store.ts`,
+		find: 'if (row.keyFrom === "config-value") continue;',
+		replace: "",
+		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a carried login of another route makes no default-route provider",
+		file: `${P}/restore-carry-over.ts`,
+		find: 'if (place.kind === "none" && !sameRoute(login.signedFor, undefined)) return undefined;',
+		replace: "",
+		tests: [`${P}/test/restore-carry-over.test.ts`],
+		fails: "never on the default route",
+	},
 ];
 
 await mutate(MUTATIONS);

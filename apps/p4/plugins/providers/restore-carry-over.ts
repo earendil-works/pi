@@ -4,9 +4,11 @@
 // to sign in again. So each login whose credential can be read is carried with its thing's name. Only Pi's own model
 // providers (things in Pi itself) are carried and matched: one in a project or another workspace is that workspace's,
 // and must not reach Pi's agents. On the restored Pi a login goes to the model provider of its provider type that holds
-// it already (nothing to do), else to one of that type whose credential can't be used, so the session defaults and
-// sessions naming that provider by id work again with their model; else a new model provider in Pi is made with it (a
-// working one with another credential is never replaced). Both go through the owner's held sign-in, as a sign-in again
+// it already (nothing to do), else to one of that type whose stored credential can't be used and whose route is the
+// login's (it was signed in for that address: never carried to another), signed in at its configuration's revision, so
+// the session defaults and sessions naming that provider by id work again with their model; else, for a login of the
+// default route, a new model provider in Pi is made with it. A working one with another key (a credential, an owner's
+// key value) and a kept one are never replaced. Both go through the owner's held sign-in, as a sign-in again
 // and a make do. Each model provider takes at most one carried login, whatever the logins' order: the logins already
 // held claim theirs first, then each other login takes one that can't be used, so a second run finds each held and
 // changes nothing.
@@ -19,6 +21,7 @@ import {
 	type FacetHost,
 	idOf,
 	obj,
+	opt,
 	type P4Principal,
 	type Reference,
 	type Static,
@@ -31,8 +34,9 @@ import { Gives, makeThing, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProviderV1, ProviderId, ProviderTypeId } from "./contract.ts";
-import { type LoginPlace, ModelProviderStore } from "./own.server.ts";
+import { type LoginPlace, ModelProviderStore, Route } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
+import { sameRoute } from "./provider-config.ts";
 
 /** One carried login: its model provider on the new Pi, its name there, its provider type and credential. */
 const Carried = obj({
@@ -40,6 +44,8 @@ const Carried = obj({
 	name: str({ min: 1, max: 200 }),
 	providerType: ProviderTypeId,
 	credential: unknown(),
+	/** The route it was signed in for (absent: the default route; a record from before it carried none). */
+	signedFor: opt(Route),
 });
 
 /** The record: every carried login. */
@@ -82,7 +88,8 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 						else if (place !== undefined) pending.push(login);
 					}
 					for (const login of pending) {
-						claimed.add(await applyLogin(login, (await placeOf(login, free(), ctx))!, ctx));
+						const took = await applyLogin(login, (await placeOf(login, free(), ctx))!, ctx);
+						if (took !== undefined) claimed.add(took);
 					}
 				},
 			}),
@@ -97,26 +104,34 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 async function placeOf(login: Carried, among: readonly ProviderId[], ctx: Ctx<P4Principal>) {
 	if (builtInKindOf(login.providerType) === undefined) return undefined;
 	const store = await ctx.get(ModelProviderStore, {});
-	const { providerType, credential } = login;
-	return store.placeOf({ providerType, credential, among: [...among] }, ctx);
+	const { providerType, credential, signedFor } = login;
+	return store.placeOf(
+		{ providerType, credential, among: [...among], ...(signedFor === undefined ? {} : { signedFor }) },
+		ctx,
+	);
 }
 
 /**
  * Puts carried login `login` on this Pi at `place` (among the model providers no other carried login took; see the
- * file's head). Answers the model provider that holds it.
+ * file's head). Answers the model provider that holds it; none for a login of another route with nowhere configured
+ * for it.
  */
-async function applyLogin(login: Carried, place: LoginPlace, ctx: Ctx<P4Principal>): Promise<ProviderId> {
+async function applyLogin(login: Carried, place: LoginPlace, ctx: Ctx<P4Principal>): Promise<ProviderId | undefined> {
 	// Only logins of a provider type a kind serves are pending.
 	const Kind = builtInKindOf(login.providerType)!;
 	const store = await ctx.get(ModelProviderStore, {});
 	const things = await ctx.get(Things, {});
 	if (place.kind === "holds") return place.provider;
+	// A login signed in for another route than the default one goes only where that route is configured: a new model
+	// provider has the default route, so it is not carried there.
+	if (place.kind === "none" && !sameRoute(login.signedFor, undefined)) return undefined;
 	const person = await things.owner({}, ctx);
 	const flow = flowOf(Kind);
 	const signIns = await ctx.get(CredentialSignIns, { person });
 	const attempt = await signIns.hold({ flow, credential: login.credential }, ctx);
 	if (place.kind === "signInAgain") {
-		await store.replace({ provider: place.provider, providerType: login.providerType, person, attempt, flow }, ctx);
+		const signIn = { provider: place.provider, providerType: login.providerType, person, attempt, flow };
+		await store.signInAt({ signIn, revision: place.revision }, ctx);
 		return place.provider;
 	}
 	// Keyed by the new Pi's model provider: made again after a crash, the one made first is answered.

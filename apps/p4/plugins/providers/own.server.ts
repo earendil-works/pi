@@ -152,19 +152,26 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
  * A model provider's login as a restore carries it (`ModelProviderStore.logins`): its thing, its pi-ai provider and its
  * credential, plaintext (pi-ai's, JSON).
  */
-export const CarriedLogin = obj({ provider: ProviderId, providerType: ProviderTypeId, credential: unknown() });
+export const CarriedLogin = obj({
+	provider: ProviderId,
+	providerType: ProviderTypeId,
+	credential: unknown(),
+	/** The route it was signed in for (absent: the default route). */
+	signedFor: opt(Route),
+});
 
 /** A model provider's login as a restore carries it (see `CarriedLogin`). */
 export type CarriedLogin = Static<typeof CarriedLogin>;
 
 /**
  * Where a carried login goes on a restored Pi (`ModelProviderStore.placeOf`): a model provider of its provider type that
- * holds it already (`holds`), one of that type whose credential can't be used (`signInAgain`: the carried login goes
- * there), or none (`none`: a new model provider gets it).
+ * holds it already (`holds`), one of that type whose stored credential can't be used and whose route is the login's
+ * (`signInAgain`: the carried login goes there, signed in at its configuration's `revision`), or none (`none`: a new
+ * model provider gets it, only for a login of the default route).
  */
 export const LoginPlace = union([
 	obj({ kind: lit("holds"), provider: ProviderId }),
-	obj({ kind: lit("signInAgain"), provider: ProviderId }),
+	obj({ kind: lit("signInAgain"), provider: ProviderId, revision: ConfigRevision }),
 	obj({ kind: lit("none") }),
 ]);
 
@@ -178,8 +185,9 @@ export type LoginPlace = Static<typeof LoginPlace>;
 export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 14: no logins following a variable: no `notFollowed`, `following`, `keyChanged` or `setNotFollowed`, no row
 	// `source`. 15: kept providers, `createKept` and `settleKept`. 16: `authorize` only without a configuration,
-	// `catalogAuth` with its key source, `saveCatalog` bound to it.
-	version: 16,
+	// `catalogAuth` with its key source, `saveCatalog` bound to it. 17: a carried login's route (`logins`, `placeOf`,
+	// `LoginPlace.signInAgain`'s revision).
+	version: 17,
 	params: {},
 	members: {
 		/**
@@ -335,10 +343,14 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		logins: method(obj({ among: arr(ProviderId) }), arr(CarriedLogin)),
 		/**
 		 * Where a carried login of `providerType` goes among model providers `among` on this Pi, a restored one (see
-		 * `LoginPlace`): one already holding it first, then the first whose credential can't be used. A working model
-		 * provider with another credential is never chosen: a new one is made.
+		 * `LoginPlace`): one already holding it first, then the first whose stored credential can't be used and whose route
+		 * is the login's. A working model provider with another key (a credential, an owner's key value), a kept one
+		 * and one of another route are never chosen.
 		 */
-		placeOf: method(obj({ providerType: ProviderTypeId, credential: unknown(), among: arr(ProviderId) }), LoginPlace),
+		placeOf: method(
+			obj({ providerType: ProviderTypeId, credential: unknown(), signedFor: opt(Route), among: arr(ProviderId) }),
+			LoginPlace,
+		),
 	},
 });
 

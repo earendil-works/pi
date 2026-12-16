@@ -558,3 +558,17 @@ describe("a request that names no model (a version 4 holder's)", () => {
 		);
 	});
 });
+
+describe("a carried login's place", () => {
+	// A reviewer's reproduction: an owner's key value has no secret token, and read as an unusable login.
+	it("is never a provider whose key is an owner's value", async () => {
+		const provider = await login();
+		await setKeyValue(provider, "!echo test-owner");
+		const credential = { type: "api_key", key: "test-carried" };
+		const place = await store.placeOf(
+			{ providerType: own.providerType("test-key"), credential, among: [provider] },
+			context,
+		);
+		assert.equal(place.kind, "none");
+	});
+});

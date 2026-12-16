@@ -314,6 +314,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					const row = await tx.get(rows, { provider });
 					return { row, config: configIn(await tx.get(configs, { provider }), provider) };
 				}, context);
+			/** Model provider `provider`'s stored configuration row (none: no configuration). */
+			const snapshotConfig = (provider: ProviderId, context: Context) =>
+				self.tx((tx: Tx) => tx.get(configs, { provider }), context);
 			/** Model provider `provider`'s setup now (`ProviderSetup`: a back-reference, taken per call). */
 			const setupOf = async (provider: ProviderId, ctx: Ctx<P4Principal>) =>
 				(await ctx.get(ProviderSetup, { provider })).setup.value;
@@ -982,23 +985,40 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						if (row === undefined || row.token === "") continue;
 						const credential = await readable(provider, row.token, ctx);
 						if (credential === undefined) continue;
-						found.push({ provider, providerType: row.providerType, credential });
+						found.push({
+							provider,
+							providerType: row.providerType,
+							credential,
+							...(row.signedFor === undefined ? {} : { signedFor: row.signedFor }),
+						});
 					}
 					return found;
 				},
-				placeOf: async ({ providerType, credential, among }, ctx) => {
+				placeOf: async ({ providerType, credential, signedFor, among }, ctx) => {
 					// `logins` of the old Pi answered it: a credential its vault held, so pi-ai's (the carry-over sealed it
 					// on the way, the schema only says JSON).
 					const carried = credential as Credential;
+					const wanted = new Set(among);
 					let place: LoginPlace = { kind: "none" };
 					// The whole table, in key order: a Pi's model providers are few, and none is indexed by provider type.
 					for await (const row of rows.rows(query(Rows), ctx)) {
-						if (row.providerType !== providerType || !among.includes(row.provider)) continue;
+						if (row.providerType !== providerType || !wanted.has(row.provider)) continue;
+						// A key of another source (an owner's value) works whatever a stored credential could: never replaced.
+						if (row.keyFrom === "config-value") continue;
 						const stored = row.token === "" ? undefined : await readable(row.provider, row.token, ctx);
-						if (stored === undefined) {
-							// The first that can't be used, unless a later one holds it already.
-							if (place.kind === "none") place = { kind: "signInAgain", provider: row.provider };
-						} else if (sameCredential(stored, carried)) return { kind: "holds", provider: row.provider };
+						if (stored !== undefined) {
+							if (sameCredential(stored, carried) && sameRoute(row.signedFor, signedFor)) {
+								return { kind: "holds", provider: row.provider };
+							}
+							continue;
+						}
+						// The first that can't be used, of the login's route and not kept (a file's entry owns its key),
+						// unless a later one holds it already.
+						if (place.kind !== "none" || keptSetup(await setupOf(row.provider, ctx)) !== undefined) continue;
+						const config = configIn(await snapshotConfig(row.provider, ctx), row.provider);
+						if (sameRoute(configRoute(config), signedFor)) {
+							place = { kind: "signInAgain", provider: row.provider, revision: config.revision };
+						}
 					}
 					return place;
 				},
