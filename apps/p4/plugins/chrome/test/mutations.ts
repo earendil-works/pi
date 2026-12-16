@@ -1730,9 +1730,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the Plugins page translates only a plugin holding its name: a refused copy reads its own English",
-		file: "plugins/chrome/plugins-page.tsx",
-		find: "holdsName ? words(manifest).title : manifest.title",
-		replace: "words(manifest).title",
+		file: "plugins/chrome/plugin-view.tsx",
+		find: "return holdsName(row) ? words(manifest) : manifest;",
+		replace: "return words(manifest);",
 		tests: ["plugins/chrome/test/plugins-page.test.tsx"],
 		fails: "polls titled Polls copy",
 	},

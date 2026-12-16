@@ -37,6 +37,7 @@ import { PersonInitialPart } from "./person-initial.tsx";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { PluginsCommandsHold, pluginsCommands } from "./plugins-commands.tsx";
 import { PluginsAppView, PluginsSettingRow } from "./plugins-page.tsx";
+import { pluginsRoute } from "./plugins-route.ts";
 import { Theme } from "./preferences.ts";
 import { TextBigger, TextReset, TextSizeHold, TextSmaller } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
@@ -59,6 +60,7 @@ export default defineFacet((host, self) => {
 		title: messages.message("plugins"),
 		icon: ShapesIcon,
 		component: PluginsAppView,
+		route: pluginsRoute,
 		listed: false,
 	});
 	pageHold(self, MeHold);

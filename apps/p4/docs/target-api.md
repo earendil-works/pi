@@ -7620,6 +7620,7 @@ without that app or view (not installed, not let in) falls back by the order.
 |---|---|
 | home, its app (the coding app), nothing focused | `/?app=pi.coding.app` |
 | home, the owner's Plugins app (the chrome's, unlisted) | `/?app=pi.chrome.plugins` |
+| the Plugins app, the view of plugin `acme.polls`, then its topic `getting-started` | `/-/plugin/acme.polls?app=pi.chrome.plugins`, `/-/plugin/acme.polls/topic/getting-started?app=pi.chrome.plugins` |
 | the coding app on Deploy fix, its checklist focused in its area | `/w/<pi>/<webshop>/<deploy-fix>/-/~thing/<checklist>?app=pi.coding.app` |
 | the coding app on Deploy fix, Files focused in its area at `src/app.ts` | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/pi.files.pane/<machine>/home/anna/webshop/src/app.ts?app=pi.coding.app` |
 | the same on a Windows machine, at `C:\Users\anna\webshop\src\app.ts` (its drive a segment of its own) | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/pi.files.pane/<machine>/C:/Users/anna/webshop/src/app.ts?app=pi.coding.app` |
@@ -8035,9 +8036,24 @@ or Opens with offers it; `/?app=pi.chrome.plugins`; opened by the Plugins chip, 
 ⌘K's Plugins, and, for an owner, Plugins in the corner button's menu and the phone's apps sheet, and "Open Plugins" on
 home with nothing to show): one row per plugin by its manifest's title (in the reader's language through `PluginTexts`,
 `usePluginWords`; a folder without a manifest its name in words), its state at the end only when it isn't simply running
-(needs install, failed, changed: the first that applies, so a failed build Chord keeps dirty reads "failed"), each
-opening its sheet: its state, its facets, its folder (its root's path and its own, a `PluginPath`), and each failure's
-lines on each host that runs it as Chord gives them (`file:line:column: text` where the build located it). Above the
+(needs install, failed, changed: the first that applies, so a failed build Chord keeps dirty reads "failed"), each a
+link to **the plugin's view** at its own address (`plugins/chrome/plugins-route.ts`; one push, Back to the list): `-/plugin/<name>`
+for a plugin holding its name, `-/folder/<path>` for a folder holding none (refused, or shadowed by a copy of its name in
+a folder of another name; its Chord name one segment, `acme-suite%2Fpolls`), `-/shadowed/<path>` for the copy Chord
+shadowed under the same Chord name, each followed by `topic/<topic>` for one of its topics
+(`/-/plugin/acme.polls/topic/getting-started?app=pi.chrome.plugins`). The view, the same page at both widths: "‹
+Plugins" (a topic's "‹ <plugin>") up a step; its icon, title and description; its state, version and origin; why it
+is refused, or what shadows it (a link to that copy's view where it is a row); its warnings, what it needs that is off,
+what it requires and what requires it (`details`); each failure's lines on each host that runs it as Chord gives them
+(`file:line:column: text` where the build located it); its folder (its root's path and its own); then its README
+rendered, its Changelog and its topics, each a link to its own address (paged with `topics`' `more`). Texts render with
+Elanor's `Markdown` (raw HTML as text, only web and mail addresses as links); one not shown says why ("Too large to
+show here (1.4 MB)", "Not text", "Not a file", "Outside the plugin's folder", "Can't be read"). They are read
+(`details`, `file`, `topics`) when the view shows and again whenever its row changes, never for the list; an answer
+counts only for the row (root and Chord name) and topic shown and when it is the latest asked; a failed read shows its
+words with Retry. A view's plugin not among the rows loaded loads the next ones until it is; one no longer there says
+"This plugin isn't here any more" with a link to the list; a folder whose row holds a name now moves to the name's
+address in place (no history step). Above the
 list, Apply while there is something to apply, and "Restart needed" with the files while base code changed (section 2;
 the marks show what the last apply compared, so a code edit after a comment-only edit of a file shows there once
 applied; while a file of the page's base is among them, an apply publishes no page scripts: its page step fails "base
