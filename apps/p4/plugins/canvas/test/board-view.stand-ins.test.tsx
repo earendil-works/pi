@@ -183,8 +183,8 @@ describe("the board view", () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		page.render(<View calls={[]} drawing={false} rows={[]} />);
 		await shown("[data-canvas-bar]");
-		assert.equal(document.querySelector("[data-tool]"), null);
-		assert.equal(document.querySelector("[data-canvas-undo]"), null);
+		assert.ok(document.querySelector("[data-tool]") === null, "no tools");
+		assert.ok(document.querySelector("[data-canvas-undo]") === null, "no undo");
 		assert.deepEqual(page.errors, []);
 	});
 
