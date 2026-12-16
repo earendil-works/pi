@@ -197,7 +197,8 @@ describe("the rows", () => {
 // row without `rank`. The store's version 18: `syncPluginPeople` and `syncPluginGroups`. Kept things (target §4, "Kept
 // things"): a row's `kept` (`ThingsList` and `ManagedThingsList` 3, `Locate` 5, their sources 3 and 5), the store's
 // version 19 (`make`'s and `remove`'s `kept`, `kept`, `keptOf`, `restoring`; the things table's version 2 stores the
-// columns).
+// columns). Version 20 adds the runs and policy methods. Version 21 adds `revokeDirectAccess` for synced people:
+// it removes grants from the existing roles table; no stored definition changed.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -217,7 +218,7 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 2, "6415a0605eaad009"],
 			["pi.things.locate", 6, "10a232f0cf86535b"],
 			["pi.things.workspace", 5, "ddefd3eb7bc7908c"],
-			["pi.things.store", 20, "b4171dd6f116e931"],
+			["pi.things.store", 21, "dbc18ea9f721b6a8"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 			["pi.things.picker-list", 4, "66f1f23e33d2bdeb"],
 			["pi.things.agents-picker", 3, "74e22928398e7f57"],
