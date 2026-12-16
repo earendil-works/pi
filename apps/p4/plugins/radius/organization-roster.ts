@@ -1,6 +1,6 @@
 // Reads Radius's organization roster, validating people and group membership independently at the API boundary.
 
-import { arr, type Context, lit, obj, oneOf, opt, type Static, str } from "@earendil-works/p4/v1";
+import { arr, type Context, lit, obj, oneOf, opt, type Schema, type Static, str } from "@earendil-works/p4/v1";
 import type { RadiusAccessValue } from "./contract.server.ts";
 import { checked, open, radiusRequest } from "./radius-api.ts";
 
@@ -24,14 +24,14 @@ const Memberships = open(obj({ members: arr(Membership) }));
 /** A complete people roster; `memberships: null` means the people were verified but their group data was not. */
 export async function readRoster(access: RadiusAccessValue, bearer: string, ctx: Context) {
 	const answer = await readOrganizationList(access, bearer, "members", ctx);
-	const { members } = checked(Roster, answer);
+	const { members } = checkedRoster(Roster, answer, "members");
 	const people = members.map(({ user_id, email, display_name }) => ({
 		subject: user_id,
 		name: (display_name?.trim() || email.trim()).slice(0, 200),
 	}));
 	// An ambiguous people roster is not evidence that someone left.
 	if (people.some(({ name }) => name === "") || new Set(people.map(({ subject }) => subject)).size !== people.length)
-		throw new Error("Invalid Radius roster");
+		throw new RosterReadError("Radius members response contained empty names or repeated user IDs");
 	const memberships = readMemberships(answer);
 	return { people, memberships };
 }
@@ -55,9 +55,9 @@ export async function readGroups(
 	memberships: readonly Static<typeof Membership>[],
 	ctx: Context,
 ) {
-	const { groups } = checked(Groups, await readOrganizationList(access, bearer, "groups", ctx));
+	const { groups } = checkedRoster(Groups, await readOrganizationList(access, bearer, "groups", ctx), "groups");
 	const found = new Map(groups.map(({ id, name }) => [id, { subject: id, name, members: [] as string[] }]));
-	if (found.size !== groups.length) throw new Error("Duplicate Radius group ID");
+	if (found.size !== groups.length) throw new RosterReadError("Radius groups response contained repeated group IDs");
 	for (const member of memberships) {
 		// A connecting account can still have an enrollment from an earlier connection by someone else.
 		if (member.user_id === access.principal) continue;
@@ -71,8 +71,17 @@ export async function readGroups(
 	return [...found.values()];
 }
 
-/** A refusal safe to report: only the endpoint's name and status, never the body. */
-export class RosterHttpError extends Error {}
+/** A roster failure safe to log: fixed words and HTTP status, never the organization, body or thrown error. */
+export class RosterReadError extends Error {}
+
+function checkedRoster<T>(schema: Schema<T>, answer: unknown, list: "members" | "groups"): T {
+	try {
+		return checked(schema, answer);
+	} catch {
+		// The schema diagnostic can contain data from the roster.
+		throw new RosterReadError(`Radius ${list} response did not contain a valid roster`);
+	}
+}
 
 async function readOrganizationList(
 	{ gateway, organization }: RadiusAccessValue,
@@ -81,8 +90,19 @@ async function readOrganizationList(
 	ctx: Context,
 ): Promise<unknown> {
 	const path = `/v1/organizations/${encodeURIComponent(organization)}/${list}`;
-	const response = await radiusRequest(gateway, bearer, "GET", path, ctx);
-	if (response.status === 200) return response.json();
-	await response.body?.cancel();
-	throw new RosterHttpError(`Radius ${list} request returned HTTP ${response.status}`);
+	const response = await radiusRequest(gateway, bearer, "GET", path, ctx).catch(() => {
+		throw new RosterReadError(`Radius ${list} request failed or timed out`);
+	});
+	if (response.status !== 200) {
+		// A failed cancellation should not hide the status we already received.
+		await response.body?.cancel().catch(() => {});
+		throw new RosterReadError(`Radius ${list} request returned HTTP ${response.status}`);
+	}
+	return response.json().catch((error: unknown) => {
+		throw new RosterReadError(
+			error instanceof SyntaxError
+				? `Radius ${list} response was not JSON`
+				: `Could not read the Radius ${list} body`,
+		);
+	});
 }

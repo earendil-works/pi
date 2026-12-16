@@ -1,7 +1,7 @@
 // Enrollment uses the real Radius sign-in and roster endpoint, then Pi's ordinary people, grants and sign-in flow.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
+import { afterEach, beforeEach, it, type TestContext } from "node:test";
 import {
 	AllPeople,
 	BACKGROUND_CONTEXT as context,
@@ -138,23 +138,50 @@ it("keeps a synced person's group access and identity when an owner revokes thei
 	assert.ok((await accessOf(bob.person))?.ticks.includes("present"), "the group still grants access");
 });
 
-it("keeps an enrolled person when the roster request is refused or its reply is malformed", async (t) => {
+it("keeps an enrolled person, skips one failed refresh and reports each run of repeated failures once", async (t) => {
+	const advance = rosterClock(t);
+	const errors = t.mock.method(console, "error");
+	const reports = () =>
+		errors.mock.calls
+			.map(({ arguments: [line] }) => String(line))
+			.filter((line) => line.includes("radius: people sync"));
 	roster(ORGANIZATION, [member("bob", "Bob")]);
 	await w.signIn();
 	const bob = await partyNamed("Bob");
-	const errors = t.mock.method(console, "error");
 
-	w.radius.oauth.rosters.set(ORGANIZATION, { status: 503, body: { ok: true, members: [] } });
-	await connectTo(ORGANIZATION);
-	await eventually(() => errors.mock.calls.some((call) => String(call.arguments[0]).includes("HTTP 503")), Boolean);
+	const refused = { status: 503, body: { ok: true, members: [] } };
+	w.radius.oauth.rosters.set(ORGANIZATION, refused);
+	assert.deepEqual(await advance(), [60_000, 60_000], "a failed roster pass retries in one minute");
+	assert.equal(reports().length, 0, "one failure is quiet");
 	assert.ok(await named(bob.person));
 
-	w.radius.oauth.rosters.set(ORGANIZATION, { status: 200, body: { ok: true, members: [{}] } });
-	await connectTo(ORGANIZATION);
-	await eventually(
-		() => errors.mock.calls.some((call) => String(call.arguments[0]).includes("Could not sync Radius people")),
-		Boolean,
-	);
+	roster(ORGANIZATION, [member("bob", "Robert")]);
+	assert.deepEqual(await advance(), [60_000, 300_000], "a successful roster pass goes back to five-minute polling");
+	assert.deepEqual(await partyNamed("Robert"), bob, "the next refresh catches up");
+	assert.equal(reports().length, 0);
+
+	w.radius.oauth.rosters.set(ORGANIZATION, refused);
+	await advance();
+	assert.equal(reports().length, 0, "a successful refresh resets the failure count");
+	assert.deepEqual(await advance(), [60_000, 60_000], "repeated roster failures still retry in one minute");
+	assert.equal(reports().length, 1);
+	assert.match(reports()[0]!, /Radius members request returned HTTP 503/);
+	await advance();
+	assert.equal(reports().length, 1, "further failures do not repeat the log");
+
+	roster(ORGANIZATION, [member("bob", "Bob again")]);
+	await advance();
+	assert.deepEqual(await partyNamed("Bob again"), bob);
+	w.radius.oauth.rosters.set(ORGANIZATION, {
+		status: 200,
+		body: { ok: true, members: [{ email: "private@example.test" }] },
+	});
+	await advance();
+	assert.equal(reports().length, 1);
+	await advance();
+	assert.equal(reports().length, 2, "a new persistent failure is reported after recovery");
+	assert.match(reports()[1]!, /Radius members response did not contain a valid roster/);
+	assert.doesNotMatch(reports()[1]!, /private@example\.test/);
 	assert.ok(await named(bob.person));
 });
 
@@ -257,6 +284,7 @@ it("excludes the connecting account from group membership even if it was enrolle
 });
 
 it("retains group grants through a failed sync and drops them when Radius confirms group deletion", async (t) => {
+	const advance = rosterClock(t);
 	groups(ORGANIZATION, [["eng", "Engineering"]]);
 	roster(ORGANIZATION, [member("bob", "Bob", ["eng"])]);
 	await w.signIn();
@@ -267,12 +295,8 @@ it("retains group grants through a failed sync and drops them when Radius confir
 	);
 	assert.ok((await accessOf(bob.person))?.ticks.includes("present"));
 
-	const errors = t.mock.method(console, "error");
-	const groupFailures = () =>
-		errors.mock.calls.filter((call) => String(call.arguments[0]).includes("Could not sync Radius groups")).length;
 	w.radius.oauth.groups.set(ORGANIZATION, { status: 200, body: { ok: true, groups: [null] } });
-	await connectTo(ORGANIZATION);
-	await eventually(groupFailures, (count) => count === 1);
+	await advance();
 	const store = await thingsStore(w.t.host, context);
 	assert.equal((await store.group(team.group, context))?.name, "Engineering");
 	assert.equal(await accessOf(bob.person), null);
@@ -282,9 +306,8 @@ it("retains group grants through a failed sync and drops them when Radius confir
 		status: 200,
 		body: { ok: true, members: [member("bob", "Bob", ["eng"]), { ...member("ada", "Ada"), groups: null }] },
 	});
-	await connectTo(ORGANIZATION);
+	await advance();
 	await partyNamed("Ada");
-	await eventually(groupFailures, (count) => count === 2);
 	assert.equal((await store.group(team.group, context))?.name, "Engineering");
 	assert.equal(await accessOf(bob.person), null, "valid people still enroll, but malformed membership grants nothing");
 
@@ -306,21 +329,8 @@ it("retains group grants through a failed sync and drops them when Radius confir
 	assert.equal(await accessOf(bob.person), null, "a deleted group's grant does not come back");
 });
 
-it("a malformed periodic roster suspends group access even when Radius reports no groups", async (t) => {
-	// Advance the one-minute clock without pausing the server's I/O and shorter test waits.
-	const schedule = setTimeout;
-	const cancel = clearTimeout;
-	const minute = new Map<Parameters<typeof clearTimeout>[0], () => void>();
-	t.mock.method(globalThis, "setTimeout", (...args: Parameters<typeof setTimeout>) => {
-		const timer = schedule(...args);
-		const [run, delay, ...params] = args;
-		if (delay === 60_000) minute.set(timer, () => run(...params));
-		return timer;
-	});
-	t.mock.method(globalThis, "clearTimeout", (timer: Parameters<typeof clearTimeout>[0]) => {
-		minute.delete(timer);
-		cancel(timer);
-	});
+it("a malformed periodic roster quietly suspends group access even when Radius reports no groups", async (t) => {
+	const advance = rosterClock(t);
 	groups(ORGANIZATION, [["eng", "Engineering"]]);
 	roster(ORGANIZATION, [member("bob", "Bob", ["eng"]), member("kim", "Kim")]);
 	const access = await w.signIn();
@@ -335,8 +345,6 @@ it("a malformed periodic roster suspends group access even when Radius reports n
 	assert.equal(grants.length, 1);
 
 	const errors = t.mock.method(console, "error");
-	const reported = () =>
-		errors.mock.calls.some((call) => String(call.arguments[0]).includes("Could not sync Radius groups"));
 	groups(ORGANIZATION, []);
 	w.radius.oauth.rosters.set(ORGANIZATION, {
 		status: 200,
@@ -345,17 +353,12 @@ it("a malformed periodic roster suspends group access even when Radius reports n
 			members: [member("bob", "Bob", ["eng"]), member("kim", "Kim"), { ...member("ada", "Ada"), groups: null }],
 		},
 	});
-	await eventually(
-		() => minute.size,
-		(size) => size > 0,
-	);
-	for (const [timer, run] of [...minute]) {
-		clearTimeout(timer);
-		run();
-	}
+	await advance();
 	await partyNamed("Ada");
-	// Either the refresh reports why it could not reconcile, or the broken path commits a deletion.
-	await eventually(async () => reported() || (await store.group(team.group, context)) === undefined, Boolean);
+	assert.equal(
+		errors.mock.calls.some((call) => String(call.arguments[0]).includes("radius: groups sync")),
+		false,
+	);
 	assert.deepEqual(await store.rolesOf(team, context), grants, "the group grant itself stays");
 	await eventually(
 		() => accessOf(bob.person),
@@ -365,6 +368,36 @@ it("a malformed periodic roster suspends group access even when Radius reports n
 	assert.ok((await accessOf(kim.person))?.ticks.includes("present"), "an unrelated direct grant survives");
 	assert.equal((await store.group(team.group, context))?.name, "Engineering");
 });
+
+// Advance the Radius polls but leave the server's I/O and shorter waits on the real clock.
+function rosterClock(t: TestContext): () => Promise<number[]> {
+	const schedule = setTimeout;
+	const cancel = clearTimeout;
+	const timers = new Map<Parameters<typeof clearTimeout>[0], { delay: number; run: () => void }>();
+	t.mock.method(globalThis, "setTimeout", (...args: Parameters<typeof setTimeout>) => {
+		const timer = schedule(...args);
+		const [run, delay, ...params] = args;
+		if (delay === 60_000 || delay === 300_000) timers.set(timer, { delay, run: () => run(...params) });
+		return timer;
+	});
+	t.mock.method(globalThis, "clearTimeout", (timer: Parameters<typeof clearTimeout>[0]) => {
+		timers.delete(timer);
+		cancel(timer);
+	});
+	const waiting = () =>
+		eventually(
+			() => [...timers],
+			(pending) => pending.length === 2,
+		);
+	return async () => {
+		// Both roster and machine refreshes must have finished, so we never advance a pass still in flight.
+		for (const [timer, { run }] of await waiting()) {
+			clearTimeout(timer);
+			run();
+		}
+		return (await waiting()).map(([, { delay }]) => delay).sort((a, b) => a - b);
+	};
+}
 
 function member(user_id: string, name?: string, groups: string[] = [], role = "member") {
 	return {

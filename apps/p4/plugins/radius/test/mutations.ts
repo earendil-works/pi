@@ -56,9 +56,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an empty group list cannot revoke grants when membership validation fails",
 		file: `${R}/roster-sync.ts`,
-		find: '\t\tif (roster.memberships === null) throw new Error("Invalid Radius group memberships");\n\t\tconst groups = await readGroups(access, bearer, roster.memberships, connected);',
+		find: '\t\tif (roster.memberships === null)\n\t\t\treturn { stage, reason: "Radius members response contained invalid group memberships" };\n\t\treason = "Could not read the Radius groups response";\n\t\tconst groups = await readGroups(access, bearer, roster.memberships, connected);',
 		replace:
-			'\t\tconst groups = await readGroups(access, bearer, roster.memberships ?? [], connected);\n\t\tif (roster.memberships === null && groups.length !== 0) throw new Error("Invalid Radius group memberships");',
+			'\t\treason = "Could not read the Radius groups response";\n\t\tconst groups = await readGroups(access, bearer, roster.memberships ?? [], connected);\n\t\tif (roster.memberships === null && groups.length !== 0)\n\t\t\treturn { stage, reason: "Radius members response contained invalid group memberships" };',
 		tests: [`${R}/test/roster-sync.test.ts`],
 		fails: "the group grant itself stays",
 	},

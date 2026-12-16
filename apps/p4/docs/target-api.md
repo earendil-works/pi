@@ -4239,13 +4239,15 @@ roles. The things layer records scope membership with the enrolled person in one
 verified subject with that person. Removing a local person clears every enrollment naming them in the same commit.
 The existing people picker and `Workspace.setRole` work with those local people.
 
-Radius syncs the connected organization's complete roster when the connection starts and about once a minute
-thereafter (`plugins/radius/roster-sync.ts`). The connecting account is excluded. Members are keyed by Radius user
-ID, not email; another deployment of Radius has its own identity namespace. A member can be enrolled by more than
-one organization. A successfully verified roster can remove an enrollment; only people made by the enrolling
-plugin, and no longer enrolled anywhere, are then removed by the usual person cleanup. Owners can revoke their roles
-but cannot remove them directly or make them owners. A failed fetch, disconnect or switch to another org is not a
-removal; the old people and their direct roles stay while their org is not being checked.
+Radius syncs the connected organization's complete roster when the connection starts (`plugins/radius/roster-sync.ts`).
+It waits five minutes after a successful refresh and one minute after a failure before trying again. The connecting
+account is excluded. Members are keyed by Radius user ID, not email; another deployment of Radius has its own identity
+namespace. A member can be enrolled by more than one organization. A successfully verified roster can remove an
+enrollment; only people made by the enrolling plugin, and no longer enrolled anywhere, are then removed by the usual
+person cleanup. Owners can revoke their roles but cannot remove them directly or make them owners. A failed fetch,
+disconnect or switch to another org is not a removal; the old people and their direct roles stay while their org is not
+being checked. An isolated failed refresh is quiet. If the next refresh also fails, Pi logs a reason for that failure
+without logging the roster or credentials. Later failures on the same connection stay quiet until a refresh succeeds.
 
 The same refresh syncs Radius's groups, including empty groups and the built-in role groups, as ordinary Pi groups.
 The group's key includes its deployment, organization and Radius group ID, so a rename keeps Pi's grants and the

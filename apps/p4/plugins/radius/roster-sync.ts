@@ -21,7 +21,7 @@ import {
 import { SignInFlow } from "@earendil-works/p4/v1/server/sign-in";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { DEFAULT_GATEWAY } from "./gateway.ts";
-import { RosterHttpError, readGroups, readRoster } from "./organization-roster.ts";
+import { RosterReadError, readGroups, readRoster } from "./organization-roster.ts";
 import { RADIUS_SIGN_IN_PROVIDER, radiusPlugin } from "./plugin.ts";
 
 type RosterSync = {
@@ -30,7 +30,8 @@ type RosterSync = {
 	readonly groupSource: Writable<PluginGroupSource | null>;
 };
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 5 * 60_000;
+const RETRY_MS = 60_000;
 
 /** Starts a refresh on connect and repeats it until that connection changes. */
 export function serveRosterSync(host: FacetHost<P4Principal>): void {
@@ -68,10 +69,15 @@ async function syncWhileConnected(access: RadiusAccessValue, sync: RosterSync, s
 		scope: access.organization,
 	};
 	const connected = withAbortSignal(signal, ctx);
+	let failures = 0;
 	while (!connected.abortSignal?.aborted) {
-		await refresh(access, source, sync, connected, ctx);
+		const failure = await refresh(access, source, sync, connected, ctx);
+		if (connected.abortSignal?.aborted) return;
+		if (failure === undefined) failures = 0;
+		// A brief outage can clear by the next pass. Report a sustained failure once, until a pass succeeds.
+		else if (++failures === 2) reportError(`radius: ${failure.stage} sync still failing`, failure.reason, ctx);
 		try {
-			await sleep(REFRESH_MS, connected);
+			await sleep(failure === undefined ? REFRESH_MS : RETRY_MS, connected);
 		} catch {
 			return;
 		}
@@ -84,12 +90,15 @@ async function refresh(
 	{ flow, people, groupSource }: RosterSync,
 	connected: Context,
 	ctx: Context,
-): Promise<void> {
+): Promise<{ stage: "people" | "groups"; reason: string } | undefined> {
 	let stage: "people" | "groups" = "people";
+	let reason = "Could not get a Radius access token";
 	try {
 		const bearer = await access.token(connected);
+		reason = "Could not read the Radius members response";
 		const roster = await readRoster(access, bearer, connected);
 		connected.abortSignal?.throwIfAborted();
+		reason = "Pi could not apply the Radius people roster";
 		// The people list can be valid even when it can't vouch for group access. Suspend at once, before
 		// enrolling people or reading the group list: an empty group list must not remove grants on this pass.
 		if (roster.memberships === null) groupSource.set(null);
@@ -97,9 +106,12 @@ async function refresh(
 		await flow.syncPeople({ source, exclude: access.principal, members: roster.people }, ctx);
 
 		stage = "groups";
-		if (roster.memberships === null) throw new Error("Invalid Radius group memberships");
+		if (roster.memberships === null)
+			return { stage, reason: "Radius members response contained invalid group memberships" };
+		reason = "Could not read the Radius groups response";
 		const groups = await readGroups(access, bearer, roster.memberships, connected);
 		connected.abortSignal?.throwIfAborted();
+		reason = "Pi could not apply the Radius group roster";
 		// A first commit may write the group snapshot, but Share only offers the groups after it commits.
 		if (groupSource.value === null) groupSource.set({ kind: "connected", source });
 		await people.syncPluginGroups({ source, groups }, connected);
@@ -108,11 +120,7 @@ async function refresh(
 	} catch (error) {
 		if (connected.abortSignal?.aborted) return;
 		groupSource.set(null);
-		// Only HTTP status is safe to report; validation diagnostics may contain personal data.
-		reportError(
-			`radius: ${stage} sync`,
-			error instanceof RosterHttpError ? error : new Error(`Could not sync Radius ${stage}`),
-			ctx,
-		);
+		// A thrown value can contain data from the roster or a token response. Use only a fixed reason.
+		return { stage, reason: error instanceof RosterReadError ? error.message : reason };
 	}
 }
