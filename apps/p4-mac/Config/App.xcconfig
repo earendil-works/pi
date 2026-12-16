@@ -14,9 +14,25 @@ PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev
 INFOPLIST_KEY_CFBundleDisplayName = Pi
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
 INFOPLIST_KEY_NSHumanReadableCopyright = Earendil
-// The page asks for the camera and the microphone through WebKit, which asks the system first.
-INFOPLIST_KEY_NSCameraUsageDescription = Pages of your Pi use the camera when you ask them to.
-INFOPLIST_KEY_NSMicrophoneUsageDescription = Pages of your Pi use the microphone when you ask them to.
+// Two kinds of request reach the system through this app. The page asks for the camera and the microphone through
+// WebKit, which asks the system first. A program an agent runs in the Pi's shell is a child of the app, so the system
+// attributes its requests to the app: each of the others below needs its entitlement (App/Pi.entitlements) under the
+// hardened runtime, else the request is refused without a prompt, and a string to show in the prompt. Bluetooth, system
+// audio and the local network take a string only. Xcode generates no key for system audio's: App/Info.plist has it.
+INFOPLIST_KEY_NSCameraUsageDescription = Pages of your Pi, and programs its agents run, use the camera when you ask them to.
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Pages of your Pi, and programs its agents run, use the microphone when you ask them to.
+INFOPLIST_KEY_NSAppleEventsUsageDescription = A program run by your Pi's agents wants to control other apps with AppleScript. Pi does not send these commands itself.
+INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = A program run by your Pi's agents wants to use Bluetooth. Pi does not use Bluetooth itself.
+INFOPLIST_KEY_NSCalendarsUsageDescription = A program run by your Pi's agents wants to read your calendars. Pi does not read them itself.
+INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your calendars. Pi does not read them itself.
+INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = A program run by your Pi's agents wants to add events to your calendars. Pi does not add events itself.
+INFOPLIST_KEY_NSRemindersUsageDescription = A program run by your Pi's agents wants to read your reminders. Pi does not read them itself.
+INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = A program run by your Pi's agents wants to read and change your reminders. Pi does not read them itself.
+INFOPLIST_KEY_NSContactsUsageDescription = A program run by your Pi's agents wants to read your contacts. Pi does not read them itself.
+INFOPLIST_KEY_NSLocationUsageDescription = A program run by your Pi's agents wants to know your location. Pi does not track location itself.
+INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = A program run by your Pi's agents wants to know your location. Pi does not track location itself.
+INFOPLIST_KEY_NSPhotoLibraryUsageDescription = A program run by your Pi's agents wants to access your photo library. Pi does not read your photos itself.
+INFOPLIST_KEY_NSLocalNetworkUsageDescription = Your Pi and the programs its agents run use this to find and connect to devices on your local network.
 // Keys the build cannot generate (Sparkle's), merged with the generated ones.
 INFOPLIST_FILE = App/Info.plist
 // The update channel's appcast and EdDSA public key (ERNDL-1383): empty here, so a build has no updater unless it is

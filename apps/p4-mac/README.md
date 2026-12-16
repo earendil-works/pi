@@ -166,7 +166,9 @@ with the hardened runtime and a secure timestamp. With `DEVELOPMENT_TEAM` set, t
 Developer ID Application certificate and a clean checkout of the app's commit: another kind (an "Apple Development"
 identity, for a local trial of the hardened runtime) signs, but fails the smoke test. Only these scripts sign a
 release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
-(`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them; Node's
+(`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them, and Apple
+events, contacts, calendars (and reminders), photos and location, for the programs the agents run in the Pi's shell, which
+the system attributes to the app (their usage strings are in `Config/App.xcconfig`); Node's
 (`scripts/pins/node.entitlements`) are V8's JIT. Notarizing and stapling are CI's (ERNDL-1089). A release also needs the
 update channel in the environment, `PI_FEED_URL` and `PI_SPARKLE_PUBLIC_KEY`, for the build, which puts them into the
 app, and for the signature, which checks them ("Updates").
