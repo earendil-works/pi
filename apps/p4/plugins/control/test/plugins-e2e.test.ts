@@ -7,7 +7,8 @@
 // until it exits; what fails now coming only from the running hosts (a fresh server and a session's next worker report
 // their own starts, a facet still broken stays failing across an unrelated apply, the last apply's record is history);
 // an apply that reloads the control plugin itself recorded and followed again by the owner's page; each host's reports
-// complete; a wrap's late reports of a session's older worker dropped, and a clean apply publishing no failures.
+// complete; a wrap's late reports of a session's older worker dropped, and a clean apply (the checkout's own plugins,
+// real sessions) finding nothing changed and publishing no failures.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -814,14 +815,17 @@ export default defineFacet(() => {
 	);
 
 	it("publishes nothing for a clean apply with nothing edited", BUILDS, async () => {
-		const { t } = await serverWith({});
+		// The checkout's own plugins and real sessions: it edits nothing, so no copy (whose builds would find folders they
+		// import outside the roots and count them changed) and no plugin left out.
+		const t = await testServer({ plugins: [PROBE] }, context);
+		running = t;
 		const view = await ownersView(t);
-		const owner = await machineOwner(t, context);
-		const client = await t.client(owner, context);
-		for (const session of [ids.session("s1"), ids.session("s2")]) {
-			await letIn(t.host, session, owner, context);
-			await client.get(Probe, { session }, context);
-		}
+		const start = (await t.host.registry(ServerCommands, context)).value.get("probe.start");
+		assert.ok(start !== undefined, "the probe's command");
+		// Two real sessions, each with its worker started and held.
+		await start.run(context);
+		await start.run(context);
+		assert.deepEqual(t.plugins.value.dirty, [], "nothing marked changed before the apply");
 		await t.apply(context);
 		await failuresWhen(
 			view,
