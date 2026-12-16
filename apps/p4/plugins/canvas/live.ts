@@ -42,6 +42,9 @@ export type Present = { readonly key: string; readonly name: string; readonly co
 type Read = Access<typeof BoardKind.contract, "read">;
 type Draw = Access<typeof BoardKind.contract, "draw">;
 
+/** What the viewer's hold reads: nothing (its calls alone). */
+const NOTHING_READ = [] as const;
+
 /** How often the view tells where it looks (`look`) at most, in ms. */
 const LOOK_MS = 250;
 
@@ -89,7 +92,8 @@ export function useLive(props: {
 	const { workspace, board, here } = props;
 	// This view's own tab: one per mount, so two tabs of one person are two views.
 	const tab = useMemo(() => uuidv7() as TabId, []);
-	const viewer = useHeld(BoardViewer, { workspace, board, tab }, []);
+	const params = useMemo(() => ({ workspace, board, tab }), [workspace, board, tab]);
+	const viewer = useHeld(BoardViewer, params, NOTHING_READ);
 	const plain = viewer.kind === "ready" ? viewer.held.plain : undefined;
 	const action = useAction(plain);
 	const motion = useAction(props.read);
@@ -127,6 +131,11 @@ export function useLive(props: {
 		// A lost look is no error: the next one replaces it.
 		void action.overlap((ctx) => plain.look(said, ctx));
 	});
+	const leave = useEffectEvent(() => {
+		if (plain !== undefined) void action.overlap((ctx) => plain.leave(ctx));
+	});
+	// Keyed by the viewer's link alone: a call's outcome renders the view again (a new `action`), and leaving then
+	// would take the view off the list and put it back, a chip that blinks.
 	useEffect(() => {
 		if (plain === undefined) return;
 		lastLook.current = "";
@@ -134,9 +143,9 @@ export function useLive(props: {
 		const timer = setInterval(tellLook, LOOK_MS);
 		return () => {
 			clearInterval(timer);
-			void action.overlap((ctx) => plain.leave(ctx));
+			leave();
 		};
-	}, [plain, action]);
+	}, [plain]);
 	// The cursor and the stroke's new points, sent at most every `MOTION_MS`.
 	const pending = useRef<{ cursor?: BoardPoint; stroke?: { item: ItemId; style: ItemStyle; points: number[] } }>({});
 	const flushing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
