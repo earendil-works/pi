@@ -58,6 +58,7 @@ import {
 	epochOf,
 	type FailedPlugin,
 	type FolderPath,
+	type PluginOrigin,
 	type PluginPath,
 	reportError,
 	Server,
@@ -115,10 +116,22 @@ import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { PluginChanges } from "./plugin-changes.ts";
 import { PluginFailures } from "./plugin-failures.ts";
+import { type OwnerLayer, PluginSelection } from "./plugin-selection.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { servePluginStateStore } from "./selection-store.ts";
 import { startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
+
+/** A plugin root of the server: see `ServerOptions.roots`. */
+export type ServerRoot = {
+	readonly path: string;
+	readonly required: boolean;
+	readonly installed?: true;
+	/** Discover just these plugin folders by name (Chord's `PluginRoot.only`): a test's built-ins left out. */
+	readonly only?: readonly string[];
+	readonly origin: PluginOrigin;
+	readonly layer?: OwnerLayer;
+};
 
 /** What the server's start takes. */
 export type ServerOptions = {
@@ -128,9 +141,11 @@ export type ServerOptions = {
 	readonly home?: string;
 	/**
 	 * The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
-	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing).
+	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing), each with
+	 * where its plugins come from (`origin`: the shipped ones `"earendil"`) and, for the two owner roots, its layer (the
+	 * Pi's own copy of a plugin's name shadows the shared one's).
 	 */
-	readonly roots: readonly { readonly path: string; readonly required: boolean; readonly installed?: true }[];
+	readonly roots: readonly ServerRoot[];
 	/**
 	 * What an apply compares of the bases (`base-code.ts`): a checkout's records, with `bootstrap` the server's start
 	 * script (`bin.ts` for `p4 server`, `SERVER_MODULE` for a server in a test's process); none in a release.
@@ -206,7 +221,9 @@ export type ServerError =
 	/** The last apply's record could not be read at the start (taken as none) or written after an apply. */
 	| { readonly kind: "apply_record"; readonly error: unknown }
 	/** An apply still in flight after another minute: what it waits on, since when. */
-	| { readonly kind: "apply_waiting"; readonly error: string };
+	| { readonly kind: "apply_waiting"; readonly error: string }
+	/** The plugins' manifests could not be read after a discovery (out of descriptors): the last rows stay. */
+	| { readonly kind: "plugin_manifests"; readonly error: unknown };
 
 /** A running server. */
 export type RunningServer = {
@@ -339,6 +356,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
 		closers.push(() => records.written());
 		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every discovery.
+		const selection = new PluginSelection(
+			options.roots.map(({ path, required, origin, layer }) => ({ path, required, origin, layer })),
+			options.version,
+		);
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
@@ -353,6 +374,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				context,
 			),
 			failures,
+			selection,
+			(error) => options.onError({ kind: "plugin_manifests", error }),
 		);
 		closers.push(() => plugins.close());
 		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
@@ -441,6 +464,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					await reader.reconcile(ctx);
 					await checkPluginRoots(dirs.plugins);
 				},
+				delivered: (delivery, built) =>
+					plugins.applied.delivered(delivery, built, Object.keys(KINDS), plugins.nameOf()),
 				onWaiting: ({ on, since }) =>
 					options.onError({
 						kind: "apply_waiting",
@@ -473,6 +498,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			plugins: {
 				marks: plugins.marks,
 				discovery: plugins.discoveryRows.attach,
+				rows: () => plugins.rows(),
+				applied: plugins.applied.followed.attach,
 				failures: failures.followed.attach,
 				lastApply: records.followed.attach,
 				owed: changes.owed.attach,
@@ -503,6 +530,17 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
 		];
+		// The server's set is built and its discovery judged before anything loads: every host-lifetime object reads the
+		// judged rows from its activation on.
+		await plugins.scripts("server", context);
+		await plugins.judged(context).catch((error: unknown) => {
+			throw new Error(
+				`p4: the plugins could not be read: ${error instanceof Error ? error.message : String(error)}`,
+				{
+					cause: error,
+				},
+			);
+		});
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
 		changes.bind(applying);
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });

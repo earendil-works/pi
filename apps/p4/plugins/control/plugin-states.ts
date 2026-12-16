@@ -37,9 +37,12 @@ export function listedPlugins(
 	failures: readonly HostFailures[],
 ): ListedPlugin[] {
 	const failing = failingPlugins(failures);
-	return rows
-		.map((row) => ({ ...row, state: pluginState(row.plugin, marks, failing) }))
-		.sort((a, b) => compare(a.plugin, b.plugin));
+	return (
+		rows
+			// The list's own fields of each row: its Chord name, root and facet kinds.
+			.map(({ plugin, root, facets }) => ({ plugin, root, facets, state: pluginState(plugin, marks, failing) }))
+			.sort((a, b) => compare(a.plugin, b.plugin))
+	);
 }
 
 /** Each plugin failing now on each running host, with its lines there, by plugin then host. */

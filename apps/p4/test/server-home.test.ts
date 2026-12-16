@@ -1,7 +1,8 @@
 // This device's home, the server option `home` (`src/server.ts`): the option's folder as a real path, handed to plugins
 // through `ServerRuntime` (version 2: `home` replaced `workRoot`; version 3 added `stateDir` and `cacheDir`, version 4
-// `modelCatalogOrigin`, version 5 `startCheck`, `failedStarts` and `log`, version 6 `config`, so a reader of an older
-// version waits, never bound); a home that is no folder refuses the start.
+// `modelCatalogOrigin`, version 5 `startCheck`, `failedStarts` and `log`, version 6 `config`, version 7 the plugins'
+// changes and debts, version 8 the plugins' rows and applied identity, so a reader of an older version waits, never
+// bound); a home that is no folder refuses the start.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -38,7 +39,7 @@ describe("This device's home (the server option `home`)", () => {
 				dirs: inOneDirectory(join(own, "data")),
 				config,
 				home,
-				roots: [{ path: PLUGINS, required: true }],
+				roots: [{ path: PLUGINS, required: true, origin: "earendil" }],
 				bases: { kind: "recorded", bootstrap: SERVER_MODULE },
 				port: 0,
 				version: "test",
@@ -55,24 +56,27 @@ describe("This device's home (the server option `home`)", () => {
 	});
 
 	// Astra, round 1: a plugin built against version 1 (`workRoot`) bound and read `undefined`.
-	it("is in `ServerRuntime` version 7: a reader of version 1 (`workRoot`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 8: a reader of version 1 (`workRoot`) waits, never bound", (t) =>
 		oldReaderWaits(1, t));
 
 	// Astra, review of the platform paths: a runner applied before the base's restart read no `cacheDir`.
-	it("is in `ServerRuntime` version 7: a reader of version 2 (no `stateDir`, `cacheDir`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 8: a reader of version 2 (no `stateDir`, `cacheDir`) waits, never bound", (t) =>
 		oldReaderWaits(2, t));
 
-	it("is in `ServerRuntime` version 7: a reader of version 3 (no `modelCatalogOrigin`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 8: a reader of version 3 (no `modelCatalogOrigin`) waits, never bound", (t) =>
 		oldReaderWaits(3, t));
 
-	it("is in `ServerRuntime` version 7: a reader of version 4 (no `startCheck`, `failedStarts`, `log`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 8: a reader of version 4 (no `startCheck`, `failedStarts`, `log`) waits, never bound", (t) =>
 		oldReaderWaits(4, t));
 
-	it("is in `ServerRuntime` version 7: a reader of version 5 (no `config`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 8: a reader of version 5 (no `config`) waits, never bound", (t) =>
 		oldReaderWaits(5, t));
 
-	it("is in `ServerRuntime` version 7: a reader of version 6 (no `plugins.change`, `plugins.owed`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 8: a reader of version 6 (no `plugins.change`, `plugins.owed`) waits, never bound", (t) =>
 		oldReaderWaits(6, t));
+
+	it("is in `ServerRuntime` version 8: a reader of version 7 (no `plugins.rows`, `plugins.applied`) waits, never bound", (t) =>
+		oldReaderWaits(7, t));
 });
 
 /** Asserts that a plugin reading `ServerRuntime` at the old `version` waits for it, never bound to this one. */

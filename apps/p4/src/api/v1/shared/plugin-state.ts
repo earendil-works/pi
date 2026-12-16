@@ -4,6 +4,7 @@
 import { arr, type Brand, bool, int, lit, nul, obj, oneOf, opt, type Static, str, union } from "@earendil-works/chord";
 import { ConfigSource } from "./config-layer.ts";
 import { EpochMs, PluginName, PluginPath, SessionId } from "./ids.ts";
+import { PluginManifest, PluginOrigin } from "./plugin-manifest.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
@@ -132,8 +133,50 @@ export const PluginSwitch = union([
 /** A plugin's switch (see `PluginSwitch`). */
 export type PluginSwitch = Static<typeof PluginSwitch>;
 
-/** A plugin the last discovery found: its name, the real path of its root, its facet kinds (sorted). */
-export const PluginRow = obj({ plugin: PluginPath, root: str(), facets: arr(str()) });
+/**
+ * What a shadowed folder is shadowed by: the Pi's own copy of its name as a row (its Chord name and root), or the more
+ * specific copy's discovery problem (its path: a broken repository, nothing to link).
+ */
+export const ShadowedBy = union([
+	obj({ kind: lit("row"), plugin: PluginPath, root: str() }),
+	obj({ kind: lit("problem"), path: str() }),
+]);
+
+/** What a shadowed folder is shadowed by (see `ShadowedBy`). */
+export type ShadowedBy = Static<typeof ShadowedBy>;
+
+/**
+ * The selection's verdict on a folder's files: chosen; shadowed by the Pi's own copy of its name (a copy in the shared
+ * plugin folder: no problem); or refused (why). On and off are the switch's.
+ */
+export const PluginVerdict = union([
+	obj({ kind: lit("chosen") }),
+	obj({ kind: lit("shadowed"), by: ShadowedBy }),
+	obj({ kind: lit("refused"), reason: str() }),
+]);
+
+/** The selection's verdict on a folder (see `PluginVerdict`). */
+export type PluginVerdict = Static<typeof PluginVerdict>;
+
+/**
+ * A plugin folder of the last discovery: its Chord name, its root's and folder's real paths, whether its root is
+ * required (the shipped root, a test's tested root), its facet kinds (sorted), where it comes from, its manifest
+ * (`null`: none could be read whole), the manifest's warnings, which of README and CHANGELOG it has, the selection's
+ * verdict and its switch (`null`: refused or shadowed, nothing to switch).
+ */
+export const PluginRow = obj({
+	plugin: PluginPath,
+	root: str(),
+	rootRequired: bool(),
+	dir: str(),
+	facets: arr(str()),
+	origin: PluginOrigin,
+	manifest: union([nul(), PluginManifest]),
+	warnings: arr(str()),
+	docs: obj({ readme: bool(), changelog: bool() }),
+	verdict: PluginVerdict,
+	switch: union([nul(), PluginSwitch]),
+});
 
 /** A plugin the last discovery found (see `PluginRow`). */
 export type PluginRow = Static<typeof PluginRow>;

@@ -443,7 +443,10 @@ export async function starting(
 			dirs: inOneDirectory(dataDir),
 			config,
 			home,
-			roots: [await builtInRoot(builtIn, options.leaveOut, context), { path: root, required: false }],
+			roots: [
+				{ ...(await builtInRoot(builtIn, options.leaveOut, context)), origin: "earendil" },
+				{ path: root, required: false, origin: "yours" },
+			],
 			bases: options.bases === "installed" ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },
 			memo: MEMO,
 			...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),

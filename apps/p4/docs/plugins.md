@@ -70,8 +70,15 @@ bound is refused, never cut; an unknown field warns. `MANIFEST_BOUNDS` (`/v1`) h
 p4's reader and the scaffold's check. The manifest sits at the plugin's folder (beside `package.json` in layouts A
 and B below, in each plugin's folder in C to E), with `README.md`, `CHANGELOG.md` and `docs/`; the maker `plugin.ts`
 sits beside the facet files (`src/` in layout B). A built-in's is `pi.<folder>`, with no version. Pi's shipped plugins
-are the only ones that may take a name under `pi` or `earendil`; p4 judges every folder's manifest and its maker's name
-at each discovery (ERNDL-1838, planned: the rules and what a refusal does are in "Names" when built).
+are the only ones that may take a name under `pi` or `earendil`. p4 judges every folder at each discovery, before
+anything reads its rows, by the first rule that applies: a single file, no `plugin.json`, a manifest it can't read or
+whose name is bad, a name under `pi` or `earendil` outside the shipped plugins, a copy in the shared folder
+(`~/.config/pi/plugins`) of a name the Pi's own plugin folder also has (shadowed: listed, no problem), a name another
+folder also claims (all of them refused: nobody takes a name silently, and a folder whose manifest is half saved keeps
+its last name while the Pi runs), a maker naming another plugin, any other field breaking its rule. Each folder is a row
+with its manifest, warnings and verdict (`ServerRuntime.plugins.rows()`); every signed-in person reads a chosen plugin's
+title and description by name (`PluginInfo`). Until Chord's selection hook excludes them ([ERNDL-1839 Chord: load a
+selection](https://linear.app/earendil/issue/ERNDL-1839), planned), refused and shadowed folders still load.
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:

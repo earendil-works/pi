@@ -18,8 +18,10 @@ import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
 import type { P4Principal } from "../../app.ts";
+import type { AppliedFolder, AppliedIdentity } from "../../applied-plugins.ts";
 import type { ServerConfig } from "../../config/config-file.ts";
 import type { FailedStart } from "../../files.ts";
+import type { NameScope, PluginRows } from "../../plugin-rows.ts";
 import type { StartCheck } from "../../start-check.ts";
 import type { Session } from "./index.ts";
 import type { FolderPath, SessionId, SignInId } from "./shared/ids.ts";
@@ -189,6 +191,8 @@ export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 export { completeStaged, type FailedStart, stagedDir, unmarkStaged } from "../../files.ts";
 // The one minting point of a placed folder (`FolderPath`): a typed path as its machine spells it, through its env.
 export { placedFolder } from "../../placed-folder.ts";
+// The plugins' rows as server code looks them up (`ServerRuntime.plugins.rows()`), and which folder each kind runs.
+export type { AppliedFolder, AppliedIdentity, NameScope, PluginRows };
 // The one reader of a plugin's own files (its README, CHANGELOG and `docs/` topics), at a location `rows()` gives.
 export {
 	type FileStat,
@@ -402,8 +406,15 @@ export type ServerRuntime = {
 export type PluginsView = {
 	/** The plugins' marks (Chord's `Plugins.state`), followed through a watch: following them reads nothing. */
 	readonly marks: FollowAttach<PluginMarks>;
-	/** The last discovery's plugins and problems, as rows: a new value only when a row changed. */
+	/**
+	 * The last judged discovery's plugin folders (chosen, refused and shadowed, with their manifests and verdicts) and
+	 * Chord's problems, as rows: a new value only when a row changed.
+	 */
 	readonly discovery: FollowAttach<DiscoveryRows>;
+	/** The last judged discovery's rows and lookups, with the applied identity (synchronous: never a followed value). */
+	rows(): PluginRows;
+	/** Which folder each host kind runs under each Chord name, as each kind's baseline and deliveries left it. */
+	readonly applied: FollowAttach<AppliedIdentity>;
 	/** Each host that runs, with its plugins failing there now. */
 	readonly failures: FollowAttach<HostFailures[]>;
 	/** The last settled apply (`null` until the first), the record `apply` answers. */
@@ -483,7 +494,8 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 7 });
+// Version 8: `plugins.rows`, `plugins.applied` and the judged `plugins.discovery`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 8 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

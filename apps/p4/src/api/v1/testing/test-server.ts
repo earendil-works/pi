@@ -502,9 +502,12 @@ async function startTestServer(
 				home,
 				roots: [
 					// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
-					options.builtIn === undefined && INSTALLED ? { ...plugins, installed: true } : plugins,
-					{ path: tested, required: true },
-					{ path: userRoot, required: false },
+					options.builtIn === undefined && INSTALLED
+						? { ...plugins, installed: true, origin: "earendil" }
+						: { ...plugins, origin: "earendil" },
+					{ path: tested, required: true, origin: "yours" },
+					// The Pi's own plugin root, as `inOneDirectory` makes it.
+					{ path: userRoot, required: false, origin: "yours", layer: "own" },
 				],
 				// This process loaded the server's code: its module is the start script whose graph is recorded.
 				bases:

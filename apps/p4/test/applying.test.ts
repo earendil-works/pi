@@ -47,6 +47,7 @@ import { Applying, PAGE_BASE_CHANGED } from "../src/applying.ts";
 import { BASE_RECORD_MS, BaseRecords, type BaseRecordsOptions, type Bases, INSTALLED_BASES } from "../src/base-code.ts";
 import { ObservedPlugins } from "../src/observed-plugins.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
+import { PluginSelection } from "../src/plugin-selection.ts";
 import { recording } from "./observer.ts";
 import { deadlines, eventually } from "./until.ts";
 
@@ -71,6 +72,9 @@ function step(name: string, host: string, reloaded: ReturnType<typeof report>, g
 
 /** Chord's list of base files that differ: its comparison (`changedBaseNow`) keeps `app.ts`, whose code changed. */
 const CHORD_NAMED = ["/p4/src/app.ts", "/p4/src/comment-only.ts"];
+
+/** What the fake rollout ships: nothing built, nothing removed. */
+const NOTHING_BUILT: Built = { facets: [], plugins: {}, removed: [] };
 
 /**
  * Chord's apply as far as the path relies on it: one rollout at a time in call order, its turn, then each step in
@@ -105,7 +109,7 @@ function chordApply(
 				for (const each of steps) {
 					ctx.abortSignal?.throwIfAborted();
 					ran.push(each.name);
-					done.push({ name: each.name, hosts: (await each.reload({} as Built, ctx)).hosts });
+					done.push({ name: each.name, hosts: (await each.reload(NOTHING_BUILT, ctx)).hosts });
 					if (more.stops?.(call) === true) {
 						const stopped = { step: each.name, error: new Error("the rollout stopped") };
 						return { steps: done, stopped, restartNeeded: CHORD_NAMED };
@@ -157,6 +161,7 @@ function applying(
 			records,
 			failures,
 			prepare: async () => {},
+			delivered: () => {},
 			onWaiting: (waiting) => told.push(waiting.on),
 		},
 		own.context,
@@ -198,6 +203,15 @@ function baseRecords(dir: string, page: BaseRecordsOptions["page"]) {
 }
 
 /** Chord's plugins component over `dir`'s `plugins` root, building the page's web scripts. */
+/** The observed component over `webPlugins(dir)`, its folders judged as someone's own (a failed judgement fails its first use). */
+function observedWeb(dir: string): ObservedPlugins {
+	const selection = new PluginSelection(
+		[{ path: join(dir, "plugins"), origin: "yours", required: false, layer: undefined }],
+		"9.9.9",
+	);
+	return new ObservedPlugins(webPlugins(dir), failures, selection, () => {});
+}
+
 function webPlugins(dir: string) {
 	return createPlugins(
 		{
@@ -335,6 +349,7 @@ describe("the one apply path", () => {
 				records,
 				failures,
 				prepare: async () => {},
+				delivered: () => {},
 				onWaiting: () => {},
 			},
 			own.context,
@@ -360,6 +375,7 @@ describe("the one apply path", () => {
 				records,
 				failures,
 				prepare: async () => {},
+				delivered: () => {},
 				onWaiting: () => {},
 			},
 			own.context,
@@ -390,6 +406,7 @@ describe("the one apply path", () => {
 				records,
 				failures,
 				prepare: async () => {},
+				delivered: () => {},
 				onWaiting: () => {},
 			},
 			own.context,
@@ -509,6 +526,7 @@ describe("the one apply path", () => {
 				records,
 				failures,
 				prepare: async () => {},
+				delivered: () => {},
 				onWaiting: () => {},
 			},
 			own.context,
@@ -622,7 +640,7 @@ describe("the one apply path", () => {
 		await mkdir(join(dir, "plugins", "p"), { recursive: true });
 		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
-		const plugins = new ObservedPlugins(webPlugins(dir), failures);
+		const plugins = observedWeb(dir);
 		const web = webSurface({ plugins, entry: join(dir, "main.ts"), routes: false }, own.context);
 		try {
 			const { bases } = baseRecords(dir, { entry: join(dir, "main.ts"), build: () => web.build() });
@@ -635,6 +653,7 @@ describe("the one apply path", () => {
 					records,
 					failures,
 					prepare: async () => {},
+					delivered: () => {},
 					onWaiting: () => {},
 				},
 				own.context,
@@ -681,7 +700,7 @@ describe("the one apply path", () => {
 		await mkdir(join(dir, "plugins", "p"), { recursive: true });
 		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
-		const plugins = new ObservedPlugins(webPlugins(dir), failures);
+		const plugins = observedWeb(dir);
 		const web = webSurface<P4Principal>({ plugins, entry: main, routes: false }, own.context);
 		const served = await servedBy(web);
 		try {
@@ -705,6 +724,7 @@ describe("the one apply path", () => {
 					records,
 					failures,
 					prepare: async () => {},
+					delivered: () => {},
 					onWaiting: () => {},
 				},
 				own.context,

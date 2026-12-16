@@ -630,6 +630,8 @@ export { Me, type MeValue } from "../../things/me.ts";
 export { messages as thingsMessages } from "../../things/messages.ts";
 export { MovePreview, MoveReport } from "../../things/moves.ts";
 export { Person, PersonGroup } from "../../things/person.ts";
+// What every signed-in person sees of the plugins: one plugin's manifest by name, the names of those off.
+export { OffPlugins, PluginInfo, PluginInfoRow, PluginManifestFields } from "../../things/plugin-info.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,
@@ -778,14 +780,19 @@ export {
 	PluginOnOff,
 	PluginRow,
 	PluginSourceKey,
+	PluginSwitch,
+	PluginVerdict,
 	ProblemRow,
+	RequiredWhy,
 	Rollout,
 	RunningHost,
 	ServerBase,
+	ShadowedBy,
 	SOURCE_TEXT_MAX,
 	SourceLayer,
 	SourceOutcome,
 	SourceOutcomeEntry,
+	SwitchLock,
 	shownVersion,
 	UpdateCheck,
 } from "./shared/plugin-state.ts";

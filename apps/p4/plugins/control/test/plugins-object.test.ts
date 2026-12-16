@@ -45,7 +45,21 @@ function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 	const values = {
 		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }),
 		discovery: new FollowedValue<DiscoveryRows>({
-			plugins: [{ plugin: ids.pluginPath("a"), root: "/r", facets: ["web"] }],
+			plugins: [
+				{
+					plugin: ids.pluginPath("a"),
+					root: "/r",
+					rootRequired: false,
+					dir: "/r/a",
+					facets: ["web"],
+					origin: "yours",
+					manifest: null,
+					warnings: [],
+					docs: { readme: false, changelog: false },
+					verdict: { kind: "chosen" },
+					switch: { kind: "free", on: true, from: "default" },
+				},
+			],
 			problems: [],
 		}),
 		failures: new FollowedValue<HostFailures[]>([{ host: { kind: "server" }, failed: [] }]),

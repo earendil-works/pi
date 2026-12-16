@@ -1,6 +1,14 @@
 // The one plugins component every caller in the base uses: Chord's `Plugins`, called through and seen after each call.
-// Chord replaces its `discovery` with a new object at every discovery; a new one becomes `ControlPlugins`' rows,
-// published only when a row changed. No polling: a discovery happens only inside a call, and every call passes here.
+// Chord replaces its `discovery` with a new object at every discovery; each new one is judged by the selection (its
+// folders' manifests read), and a judged one becomes `ControlPlugins`' rows, published only when a row changed. No
+// polling: a discovery happens only inside a call, and every call passes here.
+//
+// Judgements run one after another in the order discoveries were seen: a later one's outcome wins, so a slow earlier
+// read never overwrites it, and a failed read keeps the last judged rows (reported). The rows are judged before
+// anything reads them: the server's start awaits its first judgement before it loads, and an apply's steps each await
+// the judgement of the apply's discovery before they reload; after the close a judgement takes nothing. Beside the rows
+// it keeps which folder each kind runs (`AppliedPlugins`): each kind's first set as its baseline, the server load's
+// failures dropped.
 //
 // Base files count as changed only when their code changed: each base record is hashed as code beside Chord's record
 // and never waited for (a file still being hashed counts as changed). The marks are one value fed by one watch of
@@ -9,7 +17,7 @@
 // the apply path compares afresh once per apply (`changedBaseNow`, its record's `restartNeeded`), and the marks take
 // that comparison. Marks that equal those shown are not published again.
 
-import type { Context } from "@earendil-works/chord/context";
+import { awaitWithContext, type Context, withCancel } from "@earendil-works/chord/context";
 import type {
 	AppliedChanges,
 	BaseInputs,
@@ -26,32 +34,57 @@ import type {
 import type { WatchHandle } from "@earendil-works/chord/watch";
 import {
 	BACKGROUND_CONTEXT,
+	type ConfigSource,
 	type FailedPlugin,
 	type FollowAttach,
 	type Host,
 	type LoadReport,
 	type PluginFacet,
+	type PluginManifest,
 	type PluginMarks,
+	type PluginName,
 	type PluginPath,
 	type PluginRow,
+	type PluginSwitch,
+	type PluginVerdict,
 	type Principal,
 	type ProblemRow,
 	type ReloadReport,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import type { DiscoveryRows } from "@earendil-works/p4/v1/server";
+import { AppliedPlugins, type NameOf } from "./applied-plugins.ts";
 import { BaseCodeChanges } from "./base-code-changes.ts";
 import { FollowedValue } from "./followed-value.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
+import { type PluginRows, pluginRows } from "./plugin-rows.ts";
+import type { PluginSelection, SelectionSnapshot } from "./plugin-selection.ts";
 
-/** Chord's plugins component, seen after each call: its discovery as rows, and the page's first web scripts. */
+/** Chord's plugins component, seen after each call: its discovery judged as rows, and the page's first web scripts. */
 export class ObservedPlugins implements Plugins {
 	readonly #inner: Plugins;
 	readonly #failures: PluginFailures;
-	/** The discovery the rows were last made from. */
+	readonly #selection: PluginSelection;
+	/** Told when a judgement failed (the last judged rows stay). */
+	readonly #onJudgeFailed: (error: unknown) => void;
+	/** The discovery last seen: its judgement is the last one started. */
 	#seen: Discovery;
-	/** What `ControlPlugins` follows of the last discovery. */
+	/** The judgement of the last discovery seen; its outcome stands once it is the last one started. */
+	#judging: Promise<void>;
+	/** The last judgement that succeeded: what the rows are. */
+	#snapshot: SelectionSnapshot;
+	/** The last judgement's failure, if it failed: before any judgement succeeded, an initial read failure fails the start. */
+	#failed: { readonly error: unknown } | undefined;
+	/** Whether a judgement succeeded yet. */
+	#judgedOnce = false;
+	/** The judgements' own context, ended at the close: a judgement still reading then takes nothing. */
+	readonly #judgements = withCancel(BACKGROUND_CONTEXT);
+	/** The rows' lookups, made again when the snapshot or the applied record changed. */
+	#rows: { readonly snapshot: SelectionSnapshot; readonly applied: unknown; readonly rows: PluginRows } | undefined;
+	/** What `ControlPlugins` follows of the last judged discovery. */
 	readonly discoveryRows: FollowedValue<DiscoveryRows>;
+	/** Which folder each host kind runs. */
+	readonly applied = new AppliedPlugins();
 	/** Which of the base files Chord names changed their code. */
 	readonly #code: BaseCodeChanges;
 	/** The marks, once the first follower started their watch. */
@@ -69,13 +102,26 @@ export class ObservedPlugins implements Plugins {
 	/** The base files' last comparison started: only its outcome is kept as the marks'. */
 	#compareSeq = 0;
 
-	/** Over `inner`; `code` compares the base files' code (a test's own while it holds a record open). */
-	constructor(inner: Plugins, failures: PluginFailures, code = new BaseCodeChanges()) {
+	/**
+	 * Over `inner`, judging each discovery with `selection` (`onJudgeFailed` told of a failed one); `code` compares the
+	 * base files' code (a test's own while it holds a record open).
+	 */
+	constructor(
+		inner: Plugins,
+		failures: PluginFailures,
+		selection: PluginSelection,
+		onJudgeFailed: (error: unknown) => void,
+		code = new BaseCodeChanges(),
+	) {
 		this.#inner = inner;
 		this.#failures = failures;
+		this.#selection = selection;
+		this.#onJudgeFailed = onJudgeFailed;
 		this.#code = code;
 		this.#seen = inner.discovery;
-		this.discoveryRows = new FollowedValue(rowsOf(inner.discovery));
+		this.#snapshot = { discovery: inner.discovery, verdicts: [], rows: [], locations: new Map() };
+		this.#judging = Promise.resolve();
+		this.discoveryRows = new FollowedValue(rowsOf(this.#snapshot));
 	}
 
 	get state(): Watchable<PluginsState> {
@@ -86,6 +132,24 @@ export class ObservedPlugins implements Plugins {
 		return this.#inner.discovery;
 	}
 
+	/**
+	 * Waits for the judgement of the last discovery seen; rejects with its error while no judgement ever succeeded (the
+	 * start's first read failed), else answers once it settled (a later failure keeps the rows, reported).
+	 */
+	async judged(context: Context): Promise<void> {
+		await awaitWithContext(this.#judging, context);
+		if (this.#failed !== undefined && !this.#judgedOnce) throw this.#failed.error;
+	}
+
+	/** The last judged discovery's rows and lookups, with the applied identity. */
+	rows(): PluginRows {
+		const applied = this.applied.value;
+		const known = this.#rows;
+		if (known !== undefined && known.snapshot === this.#snapshot && known.applied === applied) return known.rows;
+		const rows = pluginRows(this.#snapshot, applied);
+		this.#rows = { snapshot: this.#snapshot, applied, rows };
+		return rows;
+	}
 	/** The marks as `ControlPlugins` follows them: Chord's, their `base` the files whose code changed. */
 	readonly marks: FollowAttach<PluginMarks> = async (observer, context) => {
 		this.#marks ??= this.#followMarks();
@@ -141,8 +205,14 @@ export class ObservedPlugins implements Plugins {
 		return this.#seenAfter(this.#inner.build(names, context));
 	}
 
+	/**
+	 * The current set of `kind`, its discovery judged first (rejecting while no judgement ever succeeded): the set's
+	 * first use is `kind`'s baseline of what runs (the server's at the start, before anything loads).
+	 */
 	async scripts(kind: string, context: Context): Promise<readonly PluginScript[]> {
 		const scripts = await this.#seenAfter(this.#inner.scripts(kind, context));
+		await this.judged(context);
+		this.applied.baseline(kind, scripts, this.nameOf());
 		// The page's first set: later web sets are a rollout's web step, whose report the apply's record has.
 		if (kind === WEB_KIND) this.#failures.webStarted(servedPlugins(scripts), failedBuilds(scripts));
 		return scripts;
@@ -152,12 +222,20 @@ export class ObservedPlugins implements Plugins {
 		return this.#inner.current(kind);
 	}
 
-	load<P extends Principal>(
+	/** Loads `host`'s set of `options.kind`: the plugins whose evaluation failed there don't run, by the applied record. */
+	async load<P extends Principal>(
 		host: Host<P>,
 		options: { readonly kind: string; readonly core: readonly PluginFacet<P>[]; readonly modules: HostPackages },
 		context: Context,
 	): Promise<LoadReport> {
-		return this.#seenAfter(this.#inner.load(host, options, context));
+		const report = await this.#seenAfter(this.#inner.load(host, options, context));
+		const current = this.#inner.current(options.kind);
+		if (current !== undefined) this.applied.baseline(options.kind, current, this.nameOf());
+		this.applied.failedToLoad(
+			options.kind,
+			report.failed.map(({ plugin }) => plugin),
+		);
+		return report;
 	}
 
 	reload<P extends Principal>(host: Host<P>, built: Built, context: Context): Promise<ReloadReport> {
@@ -169,7 +247,13 @@ export class ObservedPlugins implements Plugins {
 	}
 
 	rollout(steps: readonly RolloutStep[], built: Built, context: Context): Promise<RolloutResult> {
-		return this.#seenAfter(this.#inner.rollout(steps, built, context));
+		return this.#seenAfter(
+			this.#inner.rollout(
+				steps.map((step) => this.#judgedStep(step)),
+				built,
+				context,
+			),
+		);
 	}
 
 	/**
@@ -177,7 +261,46 @@ export class ObservedPlugins implements Plugins {
 	 * their code once per apply (`changedBaseNow`).
 	 */
 	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
-		return this.#seenAfter(this.#inner.apply(steps, context));
+		return this.#seenAfter(
+			this.#inner.apply(
+				steps.map((step) => this.#judgedStep(step)),
+				context,
+			),
+		);
+	}
+
+	/** `step` judging its discovery first, and taking a kind's first set made in it as that kind's baseline. */
+	#judgedStep(step: RolloutStep): RolloutStep {
+		return {
+			...step,
+			reload: async (built, context) => {
+				// The apply's discovery is installed before its rollout: its rows are judged before any host reloads.
+				this.#see();
+				await this.#settled(context);
+				const reloaded = await step.reload(built, context);
+				for (const kind of step.kinds) {
+					const current = this.#inner.current(kind);
+					if (current !== undefined) this.applied.baseline(kind, current, this.nameOf());
+				}
+				return reloaded;
+			},
+		};
+	}
+
+	/** Waits for the judgement of the last discovery seen; a failed one was reported and keeps the rows. */
+	async #settled(context: Context): Promise<void> {
+		await awaitWithContext(this.#judging, context);
+	}
+
+	/**
+	 * The name each folder of the last judged discovery claims, for the applied record: by its root and real path (a
+	 * folder of another discovery, gone since, claims none).
+	 */
+	nameOf(): NameOf {
+		const names = new Map<string, PluginName>();
+		for (const { candidate, claim } of this.#snapshot.verdicts)
+			if (claim !== undefined) names.set(`${candidate.plugin.root}\0${candidate.plugin.dir}`, claim);
+		return (plugin) => names.get(`${plugin.root}\0${plugin.dir}`) ?? null;
 	}
 
 	installDependencies(name: string, context: Context): Promise<void> {
@@ -215,6 +338,7 @@ export class ObservedPlugins implements Plugins {
 	}
 
 	close(): void {
+		this.#judgements.cancel(new Error("p4: the plugins component closed"));
 		void this.#marks?.then(({ watch }) => watch.stop());
 		this.#inner.close();
 	}
@@ -228,12 +352,41 @@ export class ObservedPlugins implements Plugins {
 		}
 	}
 
-	/** Publishes the last discovery's rows when Chord made a new discovery whose rows differ from the last ones. */
+	/**
+	 * Judges the last discovery when Chord made a new one, after the judgements before it: its rows published when they
+	 * differ from the last ones.
+	 */
 	#see(): void {
 		const discovery = this.#inner.discovery;
 		if (discovery === this.#seen) return;
 		this.#seen = discovery;
-		const rows = rowsOf(discovery);
+		// One judgement at a time, in order (the folders' claims carry from one to the next); one whose discovery was
+		// replaced meanwhile is skipped: the later one is judged instead.
+		this.#judging = this.#judging.then(async () => {
+			if (discovery !== this.#seen || this.#closed()) return;
+			try {
+				const snapshot = await this.#selection.judge(discovery, this.#judgements.context);
+				// After the close nothing is taken.
+				if (!this.#closed()) this.#take(snapshot);
+			} catch (error) {
+				if (this.#closed()) return;
+				this.#failed = { error };
+				this.#onJudgeFailed(error);
+			}
+		});
+	}
+
+	/** Whether the component closed: its judgements' context ended. */
+	#closed(): boolean {
+		return this.#judgements.context.abortSignal?.aborted === true;
+	}
+
+	/** Takes `snapshot` as the rows, published when they differ from the last ones, field by field. */
+	#take(snapshot: SelectionSnapshot): void {
+		this.#snapshot = snapshot;
+		this.#judgedOnce = true;
+		this.#failed = undefined;
+		const rows = rowsOf(snapshot);
 		const last = this.discoveryRows.value;
 		if (sameRows(rows.plugins, last.plugins, samePlugin) && sameRows(rows.problems, last.problems, sameProblem))
 			return;
@@ -244,17 +397,17 @@ export class ObservedPlugins implements Plugins {
 /** The facet kind the page's scripts are. */
 const WEB_KIND = "web";
 
-/** `discovery` as rows: each plugin (its root and facet kinds, sorted) and each problem. */
-function rowsOf(discovery: Discovery): DiscoveryRows {
+/** A judged discovery as rows: each plugin folder (by Chord name, then root) and each of Chord's problems. */
+function rowsOf(snapshot: SelectionSnapshot): DiscoveryRows {
 	return {
-		plugins: discovery.plugins.map(({ name, root, facets }) => ({
-			// The discovery names the plugins it found: a plugin's name enters p4 here.
-			plugin: name as PluginPath,
-			root,
-			facets: Object.keys(facets).sort(),
-		})),
-		problems: discovery.problems.map(({ path, root, error }) => ({ path, root, error })),
+		plugins: [...snapshot.rows].sort((a, b) => compare(a.plugin, b.plugin) || compare(a.root, b.root)),
+		problems: snapshot.discovery.problems.map(({ path, root, error }) => ({ path, root, error })),
 	};
+}
+
+/** `a` against `b` by UTF-16 code unit, as Chord orders keys. */
+function compare(a: string, b: string): number {
+	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Whether `a` and `b` hold the same rows in the same order, compared by `same`. */
@@ -267,8 +420,35 @@ function samePlugin(a: PluginRow, b: PluginRow): boolean {
 	return (
 		a.plugin === b.plugin &&
 		a.root === b.root &&
-		a.facets.length === b.facets.length &&
-		a.facets.every((facet, i) => facet === b.facets[i])
+		a.rootRequired === b.rootRequired &&
+		a.dir === b.dir &&
+		a.origin === b.origin &&
+		sameStrings(a.facets, b.facets) &&
+		sameStrings(a.warnings, b.warnings) &&
+		a.docs.readme === b.docs.readme &&
+		a.docs.changelog === b.docs.changelog &&
+		sameManifest(a.manifest, b.manifest) &&
+		sameVerdict(a.verdict, b.verdict) &&
+		sameSwitch(a.switch, b.switch)
+	);
+}
+
+/** Whether two lists of texts are the same, in order. */
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((text, at) => text === b[at]);
+}
+
+/** Whether two manifests are the same, field by field. */
+function sameManifest(a: PluginManifest | null, b: PluginManifest | null): boolean {
+	if (a === null || b === null) return a === b;
+	return (
+		a.name === b.name &&
+		a.version === b.version &&
+		a.title === b.title &&
+		a.description === b.description &&
+		a.icon === b.icon &&
+		a.default === b.default &&
+		sameStrings(a.requires, b.requires)
 	);
 }
 
@@ -282,6 +462,80 @@ function sameMarks(a: PluginMarks, b: PluginMarks): boolean {
 /** Whether two lists of names are the same, in the same order. */
 function sameNames(a: readonly string[], b: readonly string[]): boolean {
 	return a.length === b.length && a.every((name, i) => name === b[i]);
+}
+
+/** Whether two verdicts are the same, field by field. */
+function sameVerdict(a: PluginVerdict, b: PluginVerdict): boolean {
+	switch (a.kind) {
+		case "chosen":
+			return b.kind === "chosen";
+		case "refused":
+			return b.kind === "refused" && a.reason === b.reason;
+		case "shadowed":
+			return (
+				b.kind === "shadowed" &&
+				(a.by.kind === "row"
+					? b.by.kind === "row" && a.by.plugin === b.by.plugin && a.by.root === b.by.root
+					: b.by.kind === "problem" && a.by.path === b.by.path)
+			);
+	}
+}
+
+/** Whether two switches are the same, field by field. */
+function sameSwitch(a: PluginSwitch | null, b: PluginSwitch | null): boolean {
+	if (a === null || b === null) return a === b;
+	switch (a.kind) {
+		case "required":
+			return b.kind === "required" && sameRequiredWhy(a.why, b.why);
+		case "free":
+			return b.kind === "free" && a.on === b.on && a.from === b.from;
+		case "locked":
+			return b.kind === "locked" && a.on === b.on && sameLock(a.by, b.by);
+	}
+}
+
+/** Whether two reasons a plugin is required are the same, field by field. */
+function sameRequiredWhy(
+	a: Extract<PluginSwitch, { kind: "required" }>["why"],
+	b: Extract<PluginSwitch, { kind: "required" }>["why"],
+): boolean {
+	switch (a.kind) {
+		case "base":
+			return b.kind === "base";
+		case "admin":
+			return b.kind === "admin" && sameSource(a.origin, b.origin);
+		case "admin_source":
+			return b.kind === "admin_source" && a.source === b.source && sameSource(a.origin, b.origin);
+		case "required_by":
+			return b.kind === "required_by" && a.parent === b.parent && a.seed === b.seed;
+	}
+}
+
+/** Whether two switch locks are the same, field by field. */
+function sameLock(
+	a: Extract<PluginSwitch, { kind: "locked" }>["by"],
+	b: Extract<PluginSwitch, { kind: "locked" }>["by"],
+): boolean {
+	switch (a.kind) {
+		case "file":
+			return b.kind === "file" && sameSource(a.origin, b.origin);
+		case "denied":
+			return b.kind === "denied" && sameSource(a.origin, b.origin);
+		case "base":
+			return b.kind === "base" && a.reason === b.reason;
+	}
+}
+
+/** Whether two config sources are the same, field by field. */
+function sameSource(a: ConfigSource, b: ConfigSource): boolean {
+	switch (a.kind) {
+		case "file":
+			return b.kind === "file" && a.path === b.path;
+		case "managed-preferences":
+			return b.kind === "managed-preferences" && a.domain === b.domain && a.plist === b.plist;
+		case "registry":
+			return b.kind === "registry" && a.key === b.key;
+	}
 }
 
 /** Whether two problem rows are the same, field by field. */

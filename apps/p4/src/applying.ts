@@ -43,6 +43,7 @@ import {
 import type { ApplyResult } from "@earendil-works/p4/v1/server";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
+import { type Delivery, deliveryOf } from "./delivery.ts";
 import { failedPlugins, failureLines } from "./failure-lines.ts";
 import type { ObservedPlugins } from "./observed-plugins.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
@@ -63,6 +64,11 @@ export type ApplyingOptions = {
 	 * see, a `chmod`, shows here) and the owner's plugin roots judged again; a rejection stops the apply with its reason.
 	 */
 	prepare(context: Context): Promise<void>;
+	/**
+	 * Told once per rollout what it delivered of what it shipped (`built`), the one reading of its outcome: the applied
+	 * record takes it.
+	 */
+	readonly delivered: (delivery: Delivery, built: Built) => void;
 	/** Told every minute an apply goes on, with what it waits on. */
 	readonly onWaiting: (waiting: ApplyWaiting) => void;
 };
@@ -135,9 +141,12 @@ export class Applying {
 		});
 		const steps = this.#options.steps();
 		const run = rolloutContext(requester, this.#own);
+		// What the rollout ships, as its first step receives it (Chord's answer leaves it out).
+		let shipped: Built | undefined;
 		const server: RolloutStep = {
 			...steps.server,
 			reload: (built, context) => {
+				shipped = built;
 				run.started();
 				waits("rollout: server");
 				return this.#serverStep(steps.server, built, context);
@@ -187,6 +196,10 @@ export class Applying {
 			try {
 				waits("building");
 				const rolled = await plugins.apply([server, workers, web], run.context);
+				if (shipped !== undefined) {
+					const kinds = new Map([server, workers, web].map(({ name, kinds }) => [name, kinds] as const));
+					this.#options.delivered(deliveryOf(rolled, shipped, kinds), shipped);
+				}
 				const restartNeeded = compared ?? (await plugins.changedBaseNow());
 				const applied = { ...rolled, restartNeeded };
 				await before;
