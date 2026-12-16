@@ -182,6 +182,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		worker: { entry: "", execArgv: [] },
 		workerIdleMs: idleMs,
 		workerScripts: async () => [],
+		excluded: () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("topology: no apply")),
 		// No apply and no runner here: its workers are hosts, which report nothing.

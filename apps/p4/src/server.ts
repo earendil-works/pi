@@ -617,6 +617,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			workerScripts: async (ctx) =>
 				(plugins.applied.has("worker") ? plugins.current("worker") : undefined) ??
 				(await plugins.scripts("worker", ctx)),
+			excluded: () => excludedNames(plugins.rows().all),
 			listening: () => listening,
 			apply: (ctx) => changes.apply(ctx),
 			plugins: {

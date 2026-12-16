@@ -319,8 +319,10 @@ exclude refusals ([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue
 What other plugins contribute to an excluded plugin's registries, and wait for of its types, is expected: the server's
 host reporter drops `registry_undeclared` and `unbound_long` about a name of a plugin excluded on purpose
 (`aboutExcluded`, `src/excluded-names.ts`), the names read at each report from the installed discovery's rows
-(`excludedNames`, the rule `OffPlugins` tells the pages too). A name a plugin serves outside its own prefix stays
-reported.
+(`excludedNames`, the rule `OffPlugins` tells the pages too); each worker's reporter does the same with the names its
+runner sends (`ServerRuntime.excluded()`, with its start and, when a rollout finds them changed, as a message of their
+own: an exclusion of a plugin with no worker facet changes no worker script, so no reload carries it). A name a plugin
+serves outside its own prefix stays reported.
 
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
 request, keys, labels, symlink names; `placeSource`: a folder source placed at its real path, the one its key,

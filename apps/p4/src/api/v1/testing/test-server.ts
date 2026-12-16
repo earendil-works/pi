@@ -249,6 +249,7 @@ function serverStubs(
 		worker: { entry: "", execArgv: [] },
 		workerIdleMs: IDLE_MS,
 		workerScripts: async () => [],
+		excluded: () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("testPlugin: the plugin tier applies nothing")),
 		plugins: idlePluginsView(failures),

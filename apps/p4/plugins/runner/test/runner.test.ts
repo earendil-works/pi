@@ -17,7 +17,8 @@
 // builds them, which tell the test over the same socket where they are: no test reads a process's state from `/proc`.
 // What it reports of its workers' plugins (their `ready`, each reload's answer, their exit) reaches the base in that
 // order, each report naming its worker's number, higher for each next worker of a session (also one a new runner
-// starts). Workers start with Node's compile cache in the Pi's cache directory.
+// starts). Workers start with Node's compile cache in the Pi's cache directory, and with the plugins excluded on
+// purpose, told again (no reload) whenever a rollout finds them changed.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -35,6 +36,7 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	type Link,
+	type PluginName,
 	Session,
 	type SessionId,
 	withCancel,
@@ -94,6 +96,8 @@ type Rig = {
 	readonly runtime: RunnerRuntime;
 	/** The worker scripts a start or a rollout reads; replace it to change them. */
 	scripts: () => Promise<readonly PluginScript[]>;
+	/** The plugins excluded on purpose a start or a rollout reads; replace it to change them. */
+	excluded: readonly PluginName[];
 	/** When the commits queued in the server's store settled (none are queued): replace it to hold an exit. */
 	settled: () => Promise<void>;
 	/** The route's `suspend`, `retry` and `recover` calls, in order. */
@@ -136,6 +140,7 @@ async function rig(worker?: RunnerRuntime["worker"], idleMs = 60_000): Promise<R
 		worker: worker ?? { entry: STAND_IN, execArgv: ["--conditions=source", "--disable-warning=ExperimentalWarning"] },
 		workerIdleMs: idleMs,
 		workerScripts: () => t.scripts(),
+		excluded: () => t.excluded,
 		workerReported: (session, report) => {
 			const failed =
 				report.kind === "exited" || report.kind === "runs" ? [] : report.report.failed.map(({ plugin }) => plugin);
@@ -155,6 +160,7 @@ async function rig(worker?: RunnerRuntime["worker"], idleMs = 60_000): Promise<R
 		runner: new LocalRunner(() => runtime),
 		runtime,
 		scripts: async () => scriptsOf("1"),
+		excluded: [],
 		settled: async () => {},
 		route,
 		reported,
@@ -336,6 +342,16 @@ describe("the local runner's rollouts", () => {
 		t = await rig();
 	});
 	afterEach(() => t.close());
+
+	it("tells a worker the plugins excluded on purpose at its start and when a rollout finds them changed, no reload", async () => {
+		t.excluded = [ids.plugin("acme.board")];
+		const { worker } = await ready(t);
+		worker.say("excluded");
+		assert.deepEqual(await worker.next(), { event: "started-excluded", scripts: "acme.board" });
+		t.excluded = [ids.plugin("acme.board"), ids.plugin("acme.pins")];
+		assert.deepEqual(await rollout(t), [], "the scripts it runs: nothing reloads");
+		assert.deepEqual(await worker.next(), { event: "excluded", scripts: "acme.board,acme.pins" });
+	});
 
 	it("an apply during a worker's start reaches it once it is ready, with the new scripts", async () => {
 		await t.runner.start(Session({ session: A }), context);

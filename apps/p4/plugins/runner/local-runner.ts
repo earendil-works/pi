@@ -22,6 +22,7 @@ import {
 	ChordError,
 	type Context,
 	invalid,
+	type PluginName,
 	reportError,
 	Session,
 	type SessionId,
@@ -183,7 +184,10 @@ export class LocalRunner implements WorkerRunner {
 			this.#runtime().sessions.recover(Session({ session }));
 		}
 		const scripts = await this.#runtime().workerScripts(context);
-		const entries = await Promise.all([...this.#queues.values()].map((queue) => this.#reloadOf(queue, scripts)));
+		const excluded = this.#runtime().excluded();
+		const entries = await Promise.all(
+			[...this.#queues.values()].map((queue) => this.#reloadOf(queue, scripts, excluded)),
+		);
 		return { hosts: entries.filter((entry) => entry !== undefined) };
 	}
 
@@ -224,7 +228,8 @@ export class LocalRunner implements WorkerRunner {
 		const scripts = await runtime.workerScripts(context);
 		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
 		if (this.#closing) throw closed();
-		const start = { kind: "start", session, dir, lock, idleMs: runtime.workerIdleMs, scripts } as const;
+		const excluded = runtime.excluded();
+		const start = { kind: "start", session, dir, lock, idleMs: runtime.workerIdleMs, scripts, excluded } as const;
 		const worker = new WorkerProcess(runtime, start, START_MS, context);
 		queue.worker = worker;
 		void worker.gone.then((exit) => {
@@ -285,12 +290,17 @@ export class LocalRunner implements WorkerRunner {
 
 	/**
 	 * Ships `scripts` to `queue`'s worker unless it stops: once a start under way forked (it may have read the scripts
-	 * before this rollout), and after the worker's earlier reloads. No result when it runs them already.
+	 * before this rollout), and after the worker's earlier reloads; the plugins `excluded` first, when they changed. No
+	 * result when it runs them already.
 	 */
-	async #reloadOf(queue: WorkerQueue, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
+	async #reloadOf(
+		queue: WorkerQueue,
+		scripts: readonly PluginScript[],
+		excluded: readonly PluginName[],
+	): Promise<RolloutHost | undefined> {
 		const worker = queue.worker ?? (await queue.forking);
 		if (worker === undefined || worker.status === "stopping") return undefined;
-		return worker.reload(scripts);
+		return worker.reload(scripts, excluded);
 	}
 
 	/** Where the sessions' workers keep what they keep, one directory per session. */

@@ -18,6 +18,7 @@ import {
 	type Context,
 	type IpcPort,
 	ipcLink,
+	type PluginName,
 	type RouteHandle,
 	reportError,
 	type Session,
@@ -48,7 +49,7 @@ import {
  */
 export type RunnerRuntime = Pick<
 	ServerRuntime,
-	"dataDir" | "cacheDir" | "worker" | "workerIdleMs" | "workerScripts" | "workerReported"
+	"dataDir" | "cacheDir" | "worker" | "workerIdleMs" | "workerScripts" | "excluded" | "workerReported"
 > & {
 	readonly store: Pick<ChordStore, "settled">;
 	readonly sessions: Pick<RouteHandle<typeof Session>, "suspend" | "retry" | "recover">;
@@ -103,6 +104,8 @@ export class WorkerProcess {
 	readonly #context: Context;
 	/** What it runs, as a rollout decides from it. */
 	#runs: WorkerRuns;
+	/** The plugins excluded on purpose it was last told (with its start, then by `excluded`): its reporter's filter. */
+	#excluded: readonly PluginName[];
 	/** Settles once it is ready or exited: the worker takes reloads only after its start. */
 	readonly #started = Promise.withResolvers<void>();
 	/** Its reloads, one after another, the first after its start: only that each ended, never a reload's result. */
@@ -141,6 +144,7 @@ export class WorkerProcess {
 		this.#reported = runtime.workerReported;
 		this.#context = context;
 		this.#runs = { kind: "starting", start: startSetOf(start.scripts) };
+		this.#excluded = start.excluded;
 		// `fork` hands its options to `spawn`, which takes `windowsHide`; Node's types leave it out of `ForkOptions`.
 		const options: ForkOptions & Pick<SpawnOptions, "windowsHide"> = {
 			execArgv: [...runtime.worker.execArgv],
@@ -224,9 +228,11 @@ export class WorkerProcess {
 	 * exited (a send to a child that is gone settles too); no result when it runs them already. Decided at once when
 	 * nothing is queued: while it starts by the set it was started with (it waits for no `ready`), once ready by what it
 	 * says it runs; else at its turn, by what it runs then. A reload back to what it runs, behind one not answered yet,
-	 * still ships.
+	 * still ships. The plugins `excluded` go first, at once, when they changed since it was last told: its reporter's
+	 * filter needs no reload, and an exclusion of a plugin with no worker facet changes no script.
 	 */
-	reload(scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
+	reload(scripts: readonly PluginScript[], excluded: readonly PluginName[]): Promise<RolloutHost | undefined> {
+		this.#tell(excluded);
 		if (this.#queued === 0 && this.#exit === undefined && this.#runsNow(scripts)) {
 			this.#skipped();
 			return Promise.resolve(undefined);
@@ -236,6 +242,15 @@ export class WorkerProcess {
 		// The queue keeps that the reload ended: its result is its caller's alone.
 		this.#reloading = reload.then(() => {});
 		return reload;
+	}
+
+	/** Tells it the plugins `excluded` when they differ from what it was last told, unless it exited. */
+	#tell(excluded: readonly PluginName[]): void {
+		const told = this.#excluded;
+		if (excluded.length === told.length && excluded.every((name, i) => name === told[i])) return;
+		this.#excluded = excluded;
+		if (this.#exit === undefined && this.#process.connected)
+			this.#process.send(workerMessage({ kind: "excluded", names: excluded }), () => {});
 	}
 
 	/** How its process's exit with `code` or `signal` counts. */

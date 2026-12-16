@@ -369,6 +369,12 @@ export type ServerRuntime = {
 	readonly workerIdleMs: number;
 	/** The worker plugins' current scripts: what a worker starts with, and what a reload ships. */
 	workerScripts(context: Context): Promise<readonly PluginScript[]>;
+	/**
+	 * The plugins excluded on purpose (off, denied), from the discovery Chord installed, sorted: what other plugins
+	 * contribute to their registries or wait for of their types is expected, and each host's reporter drops it
+	 * (a worker gets them from its runner with its start and whenever they change).
+	 */
+	excluded(): readonly PluginName[];
 	/** Where the server listens, once it does. */
 	listening(): ListenAddress | undefined;
 	/**
@@ -566,8 +572,8 @@ export type WorkerPluginsReport =
 /** The server's process values (`ServerRuntime`), served by the base. */
 // Version 6: `config`; version 7: `plugins.change` and `plugins.owed`; version 8: `plugins.rows`, `plugins.applied` and the
 // judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
-// config file through `configFile`); version 11: `plugins.policy`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 11 });
+// config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 12 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

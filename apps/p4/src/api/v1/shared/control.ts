@@ -4,7 +4,7 @@
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
 import type { CrossedError, CrossedReport, Runs } from "@earendil-works/chord/workers/child";
-import type { SessionId } from "./ids.ts";
+import type { PluginName, SessionId } from "./ids.ts";
 
 export {
 	type CrossedError,
@@ -32,8 +32,12 @@ export type ToWorker =
 			/** How long it idles before it stops itself. */
 			readonly idleMs: number;
 			readonly scripts: readonly PluginScript[];
+			/** The plugins excluded on purpose (`ServerRuntime.excluded`): what its reporter drops reports about. */
+			readonly excluded: readonly PluginName[];
 	  }
 	| { readonly kind: "reload"; readonly scripts: readonly PluginScript[] }
+	/** The plugins excluded on purpose, changed since the worker was last told: its reporter's filter, no reload. */
+	| { readonly kind: "excluded"; readonly names: readonly PluginName[] }
 	| { readonly kind: "shutdown" };
 
 /**
