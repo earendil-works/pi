@@ -21,7 +21,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { within } from "@earendil-works/p4/v1/testing";
 import type { PluginPath } from "../../src/api/v1/shared/ids.ts";
-import { type ConfigCandidates, type ConfigState, declaredFile } from "../../src/config/config-file.ts";
+import {
+	ATTACH_DECLARED,
+	type ConfigCandidates,
+	type ConfigState,
+	declaredFile,
+} from "../../src/config/config-file.ts";
 import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "../../src/config/config-reader.ts";
 import {
 	type AdminPiConfig,
@@ -405,9 +410,9 @@ describe("declarations", () => {
 		const z = declared("acme.json");
 		const a = declared("acme.json");
 		const zObserver = recording<unknown>();
-		await reader.attach(z, candidates([z, "z"]))(zObserver, context);
+		await reader[ATTACH_DECLARED](z, candidates([z, "z"]))(zObserver, context);
 		const generation = reader.state(z)!.generation;
-		assert.throws(() => reader.attach(a, candidates([a, "a"], [z, "z"])), /acme.json is declared by z/);
+		assert.throws(() => reader[ATTACH_DECLARED](a, candidates([a, "a"], [z, "z"])), /acme.json is declared by z/);
 		assert.equal(reader.current("acme.json", generation), true, "the incumbent's generation still current");
 		assert.equal(zObserver.ended, undefined);
 	});
@@ -418,10 +423,10 @@ describe("declarations", () => {
 		const z = declared("acme.json");
 		const a = declared("acme.json");
 		const zObserver = recording<unknown>();
-		await reader.attach(z, candidates([z, "z"], [a, "a"]))(zObserver, context);
+		await reader[ATTACH_DECLARED](z, candidates([z, "z"], [a, "a"]))(zObserver, context);
 		const before = reader.state(z)!.generation;
 		const aObserver = recording<unknown>();
-		await reader.attach(a, candidates([a, "a"]))(aObserver, context);
+		await reader[ATTACH_DECLARED](a, candidates([a, "a"]))(aObserver, context);
 		assert.deepEqual(zObserver.ended, { kind: "ended" }, "the old holder's source ended");
 		assert.equal(reader.current("acme.json", before), false);
 		assert.ok(reader.state(a)!.generation > before, "a fresh generation");
@@ -446,9 +451,9 @@ describe("declarations", () => {
 		});
 		const acme = declared("acme.json");
 		const updates = t.mock.method(WatchPlan.prototype, "update");
-		const held = reader.attach(acme, candidates([acme, "acme"]))(recording(), context);
+		const held = reader[ATTACH_DECLARED](acme, candidates([acme, "acme"]))(recording(), context);
 		await reading.promise;
-		reader.attach(PiConfigFile, new Map());
+		reader[ATTACH_DECLARED](PiConfigFile, new Map());
 		await assert.rejects(held, /no longer read here/);
 		const withdrawn = updates.mock.callCount();
 		gate.resolve();
@@ -485,6 +490,6 @@ describe("declarations", () => {
 		const { places: at } = await places(t);
 		const { reader } = await opened(t, at);
 		const mine = declared("pi.json");
-		assert.throws(() => reader.attach(mine, candidates([mine, "acme"])), /pi.json is declared by base/);
+		assert.throws(() => reader[ATTACH_DECLARED](mine, candidates([mine, "acme"])), /pi.json is declared by base/);
 	});
 });

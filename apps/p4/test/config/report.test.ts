@@ -16,7 +16,7 @@ import { BACKGROUND_CONTEXT as context, map, unknown } from "@earendil-works/p4/
 import { defineConfigFile } from "@earendil-works/p4/v1/server";
 import { within } from "@earendil-works/p4/v1/testing";
 import type { PluginPath } from "../../src/api/v1/shared/ids.ts";
-import { CONFIG_FILE, type ConfigCheck } from "../../src/config/config-file.ts";
+import { ATTACH_DECLARED, CONFIG_FILE, type ConfigCheck } from "../../src/config/config-file.ts";
 import { type ConfigReader, openConfig } from "../../src/config/config-reader.ts";
 import { PI_CONFIG_REPORTER, PiConfigFile } from "../../src/config/pi-config.ts";
 import { type ConfigPlaces, UNCHECKED } from "../../src/config/places.ts";
@@ -156,13 +156,13 @@ describe("check", () => {
 	it("wakes when a declaration it waits for is withdrawn", async (t) => {
 		const { reader } = await opened(t);
 		serverReports(reader);
-		await reader.attach(SLOW, new Map([[SLOW.name, [{ token: SLOW, plugin: "acme" as PluginPath }]]]))(
+		await reader[ATTACH_DECLARED](SLOW, new Map([[SLOW.name, [{ token: SLOW, plugin: "acme" as PluginPath }]]]))(
 			recording(),
 			context,
 		);
 		const result = reader.check(within("the check after the withdrawal", context));
 		await turn();
-		reader.attach(PiConfigFile, new Map());
+		reader[ATTACH_DECLARED](PiConfigFile, new Map());
 		const done = await result;
 		assert.equal(done.checked, true, "nothing left to wait for");
 		assert.equal(

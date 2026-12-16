@@ -4,16 +4,19 @@
 // `thingsHost` and `testServer` open with their `admin` option.
 
 import type { ConfigState, ServerConfig } from "@earendil-works/p4/v1/server";
+import { ATTACH_DECLARED } from "../../../config/config-file.ts";
 import { type AdminPiConfig, type PiConfig, PiConfigFile } from "../../../config/pi-config.ts";
 import { type AdminPlaces, NO_ADMIN } from "../../../config/places.ts";
 
 /** A config reader with no file set anywhere (see the file's head). */
 export function standInConfig(): ServerConfig {
 	const piConfig = absent<PiConfig, AdminPiConfig>(PiConfigFile.name);
+	const attach: ServerConfig["attach"] = (file) => async () => ({ value: absent(file.name), detach: () => {} });
 	return {
 		piConfig,
 		state: (file) => absent(file.name),
-		attach: (file) => async () => ({ value: absent(file.name), detach: () => {} }),
+		attach,
+		[ATTACH_DECLARED]: attach,
 		current: (_name, generation) => generation === GENERATION,
 		report: (_name, report) => report.generation === GENERATION,
 		reconcile: async () => {},

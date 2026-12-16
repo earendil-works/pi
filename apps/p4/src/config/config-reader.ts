@@ -18,6 +18,7 @@ import type { ConfigFileReport } from "../api/v1/shared/config-report.ts";
 import type { PluginPath } from "../api/v1/shared/ids.ts";
 import { offlinePolicyReport } from "../plugin-policy.ts";
 import {
+	ATTACH_DECLARED,
 	CONFIG_FILE,
 	type ConfigCandidates,
 	type ConfigCheck,
@@ -325,8 +326,7 @@ export class ConfigReader implements ServerConfig {
 		return winner?.token === file ? typed(winner.publisher.state) : undefined;
 	}
 
-	attach<T, A>(file: ConfigFileDef<T, A>, candidates?: ConfigCandidates): FollowAttach<ConfigState<T, A>> {
-		if (candidates !== undefined) this.#sync(candidates);
+	attach<T, A>(file: ConfigFileDef<T, A>): FollowAttach<ConfigState<T, A>> {
 		const winner = this.#winners.get(file.name);
 		if (winner?.token !== file) throw notDeclarer(file.name, winner?.plugin ?? "no plugin");
 		const { publisher } = winner;
@@ -334,6 +334,11 @@ export class ConfigReader implements ServerConfig {
 			const attachment = await publisher.attach(observer);
 			return { value: typed<T, A>(attachment.value), detach: attachment.detach };
 		};
+	}
+
+	[ATTACH_DECLARED]<T, A>(file: ConfigFileDef<T, A>, candidates: ConfigCandidates): FollowAttach<ConfigState<T, A>> {
+		this.#sync(candidates);
+		return this.attach(file);
 	}
 
 	current(name: string, generation: ConfigGeneration): boolean {

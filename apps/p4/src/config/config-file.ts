@@ -88,6 +88,9 @@ export type ErasedConfigFile = {
 	readonly hints?: Readonly<Record<string, string>>;
 };
 
+/** `ServerConfig`'s attach with the attaching object's read of the declarations (`configFile`'s; not in `/v1`). */
+export const ATTACH_DECLARED: unique symbol = Symbol("pi.config-attach-declared");
+
 /** Where a token keeps its declaration. */
 export const CONFIG_FILE: unique symbol = Symbol("pi.config-file");
 
@@ -196,9 +199,15 @@ export type ServerConfig = {
 	state<T, A>(file: ConfigFileDef<T, A>): ConfigState<T, A> | undefined;
 	/**
 	 * Follows a file (`self.follow(config.attach(file))`): its state now and every later one. Rejects (`invalid`) for a
-	 * declaration that does not hold its name; `candidates` are the attaching object's read of `ConfigFiles`.
+	 * declaration that does not hold its name.
 	 */
-	attach<T, A>(file: ConfigFileDef<T, A>, candidates?: ConfigCandidates): FollowAttach<ConfigState<T, A>>;
+	attach<T, A>(file: ConfigFileDef<T, A>): FollowAttach<ConfigState<T, A>>;
+	/**
+	 * `configFile`'s attach: the declarations the attaching object read (`ConfigFiles`) taken first, then `attach`.
+	 * The reader gets the registry only after the plugins load, while a keeper attaches during it; the key is not in
+	 * `/v1`, so only the base's `configFile` hands its read over.
+	 */
+	[ATTACH_DECLARED]<T, A>(file: ConfigFileDef<T, A>, candidates: ConfigCandidates): FollowAttach<ConfigState<T, A>>;
 	/** Whether `generation` is file `name`'s newest: synchronous, for a committing transaction's `tx.check`. */
 	current(name: string, generation: ConfigGeneration): boolean;
 	/** Keeps `report` beside file `name`'s state; `false` (dropped) when its generation isn't current. */
@@ -229,7 +238,8 @@ export function configFile<T, A>(
 	const runtime = self.registry(ServerRuntime);
 	const candidates: RegistryValue<ConfigCandidates> = self.registry(ConfigFiles);
 	return {
-		attach: async (observer, context) => runtime.value.config.attach(file, candidates.value)(observer, context),
+		attach: async (observer, context) =>
+			runtime.value.config[ATTACH_DECLARED](file, candidates.value)(observer, context),
 		current: (generation) => runtime.value.config.current(file.name, generation),
 		report: (report) => runtime.value.config.report(file.name, report),
 	};

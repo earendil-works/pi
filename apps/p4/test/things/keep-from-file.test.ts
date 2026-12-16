@@ -49,6 +49,7 @@ import {
 	thingServer,
 } from "@earendil-works/p4/v1/server";
 import { within } from "@earendil-works/p4/v1/testing";
+import { ATTACH_DECLARED } from "../../src/config/config-file.ts";
 import { FollowedValue, type ReadonlyJson } from "../../src/followed-value.ts";
 import { KEYED_WAITS } from "../../src/things/keyed-make.ts";
 import { RestoreGate } from "../../src/things/restores.ts";
@@ -280,6 +281,7 @@ const RUNTIME: PluginFacet<P4Principal> = {
 					machine: { user: "ann", hostname: "test" },
 					config: {
 						attach: () => CONFIG.state.attach,
+						[ATTACH_DECLARED]: () => CONFIG.state.attach,
 						current: (name: string, generation: number) =>
 							name === ItemsFile.name && generation === stateNow().generation,
 						report: (name: string, report: ConfigReport) => {
