@@ -584,7 +584,7 @@ describe("a folder source's identity", () => {
 		const result = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
 		assert.match(
 			result.changes[0]?.outcome.kind === "refused" ? result.changes[0].outcome.why : "",
-			/folder changed/,
+			/source changed since you looked/,
 			"a changed folder is refused",
 		);
 		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
@@ -698,5 +698,34 @@ describe("a folder path that can't be looked at", () => {
 			list.sources.map((row) => [row.source, row.case]),
 			[[`dir:${notDir}`, "changed"]],
 		);
+	});
+});
+
+describe("one staging given twice", () => {
+	it("the second change is refused and the first keeps its copy: published whole", async () => {
+		const repository = await gitRepository("twice", plugin("ana.twice"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin("ana.twice", "2.0.0"));
+		const next = staged(await sources.stage(repository.source, undefined, context));
+		const update = { kind: "update", staged: next } as const;
+		const result = await sources.submit([update, update], context);
+		assert.deepEqual(
+			result.changes.map(({ outcome }) => outcome.kind),
+			["refused", "updated"],
+		);
+		const link = join(server.dataDir, "plugin-sources", first.link);
+		assert.ok((await stat(link).catch(() => undefined))?.isDirectory() === true, "the published copy is whole");
+	});
+
+	it("a copy gone before the turn is refused, never linked", async () => {
+		const repository = await gitRepository("gone", plugin("ana.gone"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await rm(join(server.dataDir, "plugin-copies", first.copy ?? "", "package"), { recursive: true });
+		const result = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		assert.match(result.changes[0]?.outcome.kind === "refused" ? result.changes[0].outcome.why : "", /copy is gone/);
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
 	});
 });

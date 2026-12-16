@@ -46,6 +46,7 @@ import { judgeCandidates } from "./candidates.ts";
 import { CommandFailed, shown } from "./commands.ts";
 import {
 	convergeLinks,
+	copyHolds,
 	copyPackage,
 	copyState,
 	linkTarget,
@@ -426,17 +427,21 @@ export class SourcesBase implements PluginSources {
 		const prepared: Prepared[] = [];
 		const early: Submitted["changes"][number][] = [];
 		const seen = new Set<PluginSourceKey>();
+		const kept = new Set<string>();
 		for (const change of changes) {
 			const source = changeSource(change);
 			if (seen.has(source)) {
-				// One change per source: two would be judged against one list, and both could pass.
+				// One change per source: two would be judged against one list, and both could pass. Its copy goes unless a
+				// change kept holds it (the same staging given twice).
 				const staged = changeStaged(change);
-				if (staged !== undefined) await this.discard(staged, context);
+				if (staged?.copy !== undefined && !kept.has(staged.copy)) await this.discard(staged, context);
 				const why = `${this.#labelOf(source, staged)} is in this change twice`;
 				early.push({ source, label: this.#labelOf(source, staged), outcome: { kind: "refused", why } });
 				continue;
 			}
 			seen.add(source);
+			const copy = changeStaged(change)?.copy;
+			if (copy !== undefined) kept.add(copy);
 			let installed: Installed;
 			try {
 				installed = await this.#installed(change, context);
@@ -1073,10 +1078,12 @@ export class SourcesBase implements PluginSources {
 		own: Context,
 	): Promise<Planned | Refused> {
 		const { change, source, label } = each;
-		// A folder source is read again in place: what the preview promised must still hold.
+		// What is published is what was previewed: a folder source read again in place, a copy still whole.
 		const staged = changeStaged(change);
-		if (staged?.copy === undefined && staged !== undefined && !(await this.#asPreviewed(staged, own)))
-			return refused(`${label}: the folder changed since it was looked at: look it up again`);
+		if (staged !== undefined && staged.copy === undefined && !(await this.#asPreviewed(staged, own)))
+			return refused(`${label}: the source changed since you looked: look it up again`);
+		if (staged?.copy !== undefined && !(await copyHolds(this.#options.copies, staged.copy, source, staged.artifact)))
+			return refused(`${label}: its copy is gone: look it up again`);
 		const view = list.sources.find((entry) => entry.source === source);
 		const before = stored.records.find((entry) => entry.source === source);
 		const now = epochNow();

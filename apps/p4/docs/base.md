@@ -362,11 +362,12 @@ followed: each generation makes the list again, republished and reported (`pi.pl
 applied, value-free; one the device policy's entry shadows not applied; a failure of what the entry asks now reported
 again under the generation then, an older one ignored). Chord's marks are followed too: a folder source whose
 dependencies Chord marks for install is listed `deps_changed` without a change of the source. Every change of a record goes through
-`submit` (one change per source in a batch): a staged copy's dependencies installed first (never a folder source's),
+`submit` (one change per source in a batch: a second is refused before anything installs, and never takes a copy
+the first keeps): a staged copy's dependencies installed first (never a folder source's),
 then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
 list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's
 `against` as the staging began; a folder source read again in place, refused when it no longer reads as its preview
-showed: its plugins, their manifests, its peers) and judges the batch's plugins with the plugins
+showed: its plugins, their manifests, its peers; a copy refused unless still whole, `copyHolds`) and judges the batch's plugins with the plugins
 found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones in
 under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
 more drops), commits the passing ones in one transaction (`publishSources`, fenced by the snapshot's generation in the

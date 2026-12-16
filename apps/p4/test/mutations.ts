@@ -2854,7 +2854,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1737: a folder source is read again in the turn and refused when it changed since its preview",
 		file: "src/plugin-sources/plugin-sources.ts",
-		find: "if (staged?.copy === undefined && staged !== undefined && !(await this.#asPreviewed(staged, own)))",
+		find: "if (staged !== undefined && staged.copy === undefined && !(await this.#asPreviewed(staged, own)))",
 		replace: "if (false)",
 		tests: ["test/plugin-sources/publish.test.ts"],
 		fails: "a changed folder is refused",
