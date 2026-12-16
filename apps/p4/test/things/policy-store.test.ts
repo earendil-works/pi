@@ -2,7 +2,8 @@
 // when newer than the installed one; each install says what changed (the kinds whose registration or merged policy
 // changed, a kind that went, the things whose declaration changed, whether a make refusal of the catalog changed); the
 // keepers' declarations resolve per id to the strongest layer with what its value runs (a value its kind's schema
-// refuses lists nothing); the report counts each kind's restriction and says what came of each entry.
+// refuses lists nothing); the report counts each kind's restriction and says what came of each entry (by its escaped
+// pointer), and an allow or deny on a kind whose things run nothing is a problem told its owners.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -206,6 +207,24 @@ describe("the report", () => {
 		const outcome = (at: string) => policy.entries().find((entry) => entry.at === at)?.status;
 		assert.equal(outcome("/kinds/pi.test.server/make"), "applied");
 		assert.equal(outcome("/kinds/acme.unknown/make"), "waiting", "an entry for no registered kind waits");
+	});
+
+	it("tells a kind's owners why an allow makes it unavailable where its things run nothing", () => {
+		policy.config(state(2, { kinds: { [PROVIDER.kind]: { allow: [{ url: "https://a/" }] } } }));
+		const row = policy.report!.kinds.find(({ name }) => name === PROVIDER.kind);
+		assert.deepEqual(row?.restriction, { make: "kind", allow: 0, deny: 0, by: "admin" });
+		assert.deepEqual(
+			row?.problems.map(({ layer, at, why }) => [layer, at, why.key]),
+			[["admin", `/kinds/${PROVIDER.kind}/allow`, "policyNeedsRuns"]],
+		);
+	});
+
+	it("names each entry by its pointer, a kind name's slash and tilde escaped", () => {
+		policy.config(state(3, { kinds: { "acme/odd~kind": { make: "none" } } }));
+		assert.deepEqual(
+			policy.entries().map(({ at }) => at),
+			["/kinds/acme~1odd~0kind/make"],
+		);
 	});
 
 	it("reports an unreadable layer held, with nothing applied from it", () => {

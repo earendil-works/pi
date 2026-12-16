@@ -6,6 +6,7 @@
 import type { JsonValue, MessageData, Static } from "@earendil-works/p4/v1";
 import { CONFIG_LAYERS, type ConfigGeneration, type ConfigLayer } from "../api/v1/shared/config-layer.ts";
 import { pathBelow } from "../api/v1/shared/full-paths.ts";
+import { pointerOf } from "../config/display.ts";
 import type { KindFacts } from "./kind-facts.ts";
 import { messages } from "./messages.ts";
 import { type KindValues, kindValuesOf, type ValueEntry, valueEntriesOf } from "./policy-values.ts";
@@ -248,7 +249,11 @@ function compileEntry(
 		for (let index = 0; index < matchers.length; index++) {
 			const matcher = compileMatcher(matchers[index]!, home);
 			if (matcher === undefined) {
-				problems.push({ layer, at: `/kinds/${key}/${field}/${index}`, why: messages.message("policyBadMatcher") });
+				problems.push({
+					layer,
+					at: kindPointer(key, field, String(index)),
+					why: messages.message("policyBadMatcher"),
+				});
 				return { kind: "bad", reason: `${field} ${index}: not a URL with an origin` };
 			}
 			compiled.push(matcher);
@@ -309,7 +314,7 @@ function kindPolicyOf(
 	const problems: PolicyProblem[] = [];
 	if (facts.level === "workspace" || facts.seeded) {
 		const why = messages.message(facts.level === "workspace" ? "policyWorkspaceKind" : "policyNotRestrictable");
-		for (const entry of own) problems.push({ layer: entry.layer, at: `/kinds/${entry.key}`, why });
+		for (const entry of own) problems.push({ layer: entry.layer, at: kindPointer(entry.key), why });
 		return problems.length === 0 ? undefined : { ...UNRESTRICTED, problems };
 	}
 	// A kind's own entry needs its `restrict`; its interface's binds it either way (a third party's kind can't escape
@@ -317,7 +322,7 @@ function kindPolicyOf(
 	const ownApplies = facts.restrict !== "none";
 	if (!ownApplies) {
 		const why = messages.message("policyNotRestrictable");
-		for (const entry of own) problems.push({ layer: entry.layer, at: `/kinds/${entry.key}`, why });
+		for (const entry of own) problems.push({ layer: entry.layer, at: kindPointer(entry.key), why });
 	}
 	let make: KindPolicy["make"] = UNRESTRICTED.make;
 	const allow: { by: RestrictingLayer; matchers: readonly CompiledMatcher[] }[] = [];
@@ -341,6 +346,9 @@ function kindPolicyOf(
 		] as const) {
 			if (list === undefined) continue;
 			if (facts.restrict !== "runs") {
+				// Told its owner too: a kind that can only be kept from being made has nothing to allow or deny.
+				const key = (mine?.[field] === undefined ? theirs : mine)!.key;
+				problems.push({ layer, at: kindPointer(key, field), why: messages.message("policyNeedsRuns", field) });
 				fail(layer, `${field} needs what the kind's things run`);
 				continue;
 			}
@@ -355,6 +363,11 @@ function kindPolicyOf(
 	if (make.by === undefined && allow.length === 0 && deny.length === 0 && invalid === undefined)
 		return problems.length === 0 ? undefined : { ...UNRESTRICTED, problems };
 	return { make, allow, deny, invalid, values: UNRESTRICTED.values, lock: undefined, problems };
+}
+
+/** The JSON pointer of kind entry `key` in a file's `kinds` (its `segments` below it), escaped. */
+export function kindPointer(key: string, ...segments: readonly string[]): string {
+	return pointerOf(["kinds", key, ...segments]);
 }
 
 /** The restricting layers, strongest first. */

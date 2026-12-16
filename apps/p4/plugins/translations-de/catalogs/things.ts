@@ -125,6 +125,8 @@ export const catalog = {
 		policyNoSuchField: "Diese Art hat kein solches Feld.",
 		policyFieldInvalid: "Kein gültiger Wert für dieses Feld.",
 		policyNoLock: "Diese Art nimmt Werte, aber keine Sperre.",
+		policyNeedsRuns: (field: string): string =>
+			`Bei dieser Art lässt sich nur das Anlegen verbieten: nichts zu ${field === "deny" ? "verbieten" : "erlauben"}, daher ist sie nicht verfügbar.`,
 		policyKept: (by: string) =>
 			by === "pi"
 				? "Von pi.json gehalten."

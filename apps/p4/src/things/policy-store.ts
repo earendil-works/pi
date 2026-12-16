@@ -17,7 +17,15 @@ import { derivedId } from "./keyed-make.ts";
 import { type KindFacts, workspaceFactsOf } from "./kind-facts.ts";
 import { policyRefusalOf } from "./makes.ts";
 import type { Declaration, LockedKeep, PolicyNow } from "./policy.ts";
-import { atLeast, type CompiledPolicy, compilePolicy, type KindPolicy, sameRuns, strongest } from "./policy-compile.ts";
+import {
+	atLeast,
+	type CompiledPolicy,
+	compilePolicy,
+	type KindPolicy,
+	kindPointer,
+	sameRuns,
+	strongest,
+} from "./policy-compile.ts";
 import { adminInputOf, type LayerTaken, piInputOf } from "./policy-inputs.ts";
 import type { PolicyReport } from "./policy-report.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
@@ -82,8 +90,7 @@ export class InstalledPolicy {
 				const fields = (["make", "allow", "deny"] as const).filter((field) => entry[field] !== undefined);
 				if (fields.length === 0) continue;
 				const { status, text } = entryOutcome(key, input.layer, now, kinds, workspaceKinds);
-				for (const field of fields)
-					entries.push({ at: `/kinds/${key}/${field}`, layer: input.layer, status, text });
+				for (const field of fields) entries.push({ at: kindPointer(key, field), layer: input.layer, status, text });
 			}
 		}
 		return entries;
@@ -225,7 +232,7 @@ function entryOutcome(
 		const p = now.compiled.of(value.policy);
 		if (p?.invalid !== undefined && p.invalid.by === layer)
 			return { status: "applied", text: `${value.name} is unavailable: ${p.invalid.reason}` };
-		if (p?.problems.some((problem) => problem.layer === layer && problem.at === `/kinds/${key}`))
+		if (p?.problems.some((problem) => problem.layer === layer && problem.at === kindPointer(key)))
 			return { status: "not-applied", text: `${value.name} can't be restricted` };
 	}
 	return { status: "applied", text: "applied" };
