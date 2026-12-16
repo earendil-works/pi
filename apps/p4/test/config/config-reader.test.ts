@@ -6,7 +6,7 @@
 // attach is refused, a winner change is a fresh publication.
 
 import assert from "node:assert/strict";
-import { chmod, chown, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, chown, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -23,6 +23,7 @@ import { within } from "@earendil-works/p4/v1/testing";
 import type { PluginPath } from "../../src/api/v1/shared/ids.ts";
 import {
 	ATTACH_DECLARED,
+	CONFIG_FILE,
 	type ConfigCandidates,
 	type ConfigState,
 	declaredFile,
@@ -30,13 +31,14 @@ import {
 import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "../../src/config/config-reader.ts";
 import {
 	type AdminPiConfig,
+	PI_CONFIG_REPORTER,
 	type PiConfig,
 	PiConfigFile,
 	PLUGIN_POLICY_REPORTER,
 	POLICY_REPORTER,
 	SOURCES_REPORTER,
 } from "../../src/config/pi-config.ts";
-import type { AdminPlaces, ConfigPlaces } from "../../src/config/places.ts";
+import { type AdminPlaces, type ConfigPlaces, piOwners } from "../../src/config/places.ts";
 import type { Publisher } from "../../src/config/publisher.ts";
 import { type ConfigIo, NODE_IO } from "../../src/config/walk.ts";
 import { WatchPlan } from "../../src/config/watch-plan.ts";
@@ -167,7 +169,12 @@ describe("the start's read of pi.json", () => {
 
 	it(
 		"refuses a Pi config folder a shared group may write to",
-		{ skip: process.getgroups?.().every((group) => group === process.getgid?.()) && "the user is in no other group" },
+		{
+			skip:
+				process.platform === "win32"
+					? "no groups on Windows"
+					: process.getgroups!().every((group) => group === process.getgid!()) && "the user is in no other group",
+		},
 		async (t) => {
 			const { places: at, config } = await places(t);
 			const shared = process.getgroups!().find((group) => group !== process.getgid!())!;
@@ -273,6 +280,55 @@ describe("a running reader", () => {
 		assert.equal(reader.piConfig.layers.pi.kind, "unreadable", "the file judged by the owners read again");
 	});
 
+	// Astra, code review round 2: `check` read every file again with the owners the reader started with.
+	it("judges who may own the Pi's config again at a check, as at an apply", async (t) => {
+		const { places: at, config } = await places(t);
+		await writeFile(join(config, "pi.json"), '{ "port": 9000 }');
+		await chmod(join(config, "pi.json"), 0o660);
+		const uid = process.getuid!();
+		const gid = process.getgid!();
+		// The user's private group at the start; shared by the check (`piAgain` reads it again).
+		const { reader } = await opened(t, {
+			...at,
+			pi: piOwners(uid, gid),
+			piAgain: async () => piOwners(uid, undefined),
+		});
+		assert.equal(reader.piConfig.layers.pi.kind, "read");
+		// A running server's reporters, answering each generation: the check needs no deadline.
+		const answer = () => {
+			for (const { id } of PiConfigFile[CONFIG_FILE].reporters) {
+				if (id === PI_CONFIG_REPORTER) continue;
+				reader.report("pi.json", { generation: reader.piConfig.generation, reporter: id, entries: [] });
+			}
+		};
+		await reader.attach(PiConfigFile)({ advance: answer, end: () => {} }, context);
+		answer();
+		const result = await reader.check(within("the check", context));
+		assert.equal(
+			result.files.find(({ name }) => name === "pi.json")?.problems[0]?.kind,
+			"ownership",
+			"the check judged the group as it is now",
+		);
+	});
+
+	// Astra, code review round 2: a link re-pointed to the same bytes kept naming the old file as where it ends.
+	it("shows a link re-pointed to the same bytes at its new end, with no new generation", async (t) => {
+		const { places: at, config } = await places(t);
+		const pi = join(config, "pi.json");
+		const [one, two] = [join(config, "1.json"), join(config, "2.json")];
+		await writeFile(one, "{}");
+		await writeFile(two, "{}");
+		await symlink(one, pi);
+		const { reader, boot } = await opened(t, at);
+		await symlink(two, `${pi}.next`);
+		await rename(`${pi}.next`, pi);
+		await reader.reconcile(context);
+		assert.equal(reader.piConfig.generation, boot.generation, "the same bytes: no new generation");
+		const [report] = await reader.reports(context);
+		const layer = report?.layers.find(({ layer }) => layer === "pi");
+		assert.equal(layer?.sources[0]?.endsAt, two, "where the chain ends now");
+	});
+
 	it("finds a chmod watching can't see at a reconciliation", async (t) => {
 		const { places: at, config } = await places(t);
 		await writeFile(join(config, "pi.json"), "{}");
@@ -373,6 +429,65 @@ describe("the reads", () => {
 	});
 
 	// Astra, code review: a file name no plugin could declare threw out of the offline check.
+	// Astra, code review round 2: the managed preferences' folder wasn't armed first, so its plutil ran twice.
+	it("read the managed preferences once at the start", async (t) => {
+		const { places: at, config } = await places(t);
+		const prefs = join(config, "..", "prefs");
+		await mkdir(prefs);
+		const plist = join(prefs, "com.earendil.pi.plist");
+		await writeFile(plist, "plist");
+		const store = { kind: "managed-preferences", plist, domain: "com.earendil.pi" } as const;
+		let runs = 0;
+		await opened(
+			t,
+			{ ...at, admin: { ...(at.admin as Extract<AdminPlaces, { kind: "system" }>), store } },
+			{
+				...NODE_IO,
+				run: async () => {
+					runs++;
+					return {
+						code: 0,
+						stdout: Buffer.from("<plist><dict><key>Policy</key><string>{}</string></dict></plist>"),
+					};
+				},
+			},
+		);
+		assert.equal(runs, 1);
+	});
+
+	// Astra, code review round 2: offline, the start's read and the reconciliation each read pi.json's sources.
+	it("read the registry once for an offline check", async (t) => {
+		const { places: at } = await places(t);
+		let runs = 0;
+		const registry = {
+			kind: "system",
+			folder: undefined,
+			store: { kind: "registry", key: "HKLM\\SOFTWARE\\Policies\\Pi" },
+			rules: ME,
+		} as const;
+		await offlineReports({ ...at, admin: registry }, new Set(), context, {
+			...NODE_IO,
+			run: async () => {
+				runs++;
+				return { code: 0, stdout: Buffer.from('{ "key": false }') };
+			},
+		});
+		assert.equal(runs, 1);
+	});
+
+	// Astra, code review round 2: a start read cancelled before it began left a read whose rejection nobody heard.
+	it("start no read for a context cancelled already, nothing left to escape", async (t) => {
+		const { places: at } = await places(t);
+		const escaped: unknown[] = [];
+		const onUnhandled = (error: unknown) => escaped.push(error);
+		process.on("unhandledRejection", onUnhandled);
+		t.after(() => process.off("unhandledRejection", onUnhandled));
+		const cancelled = withAbortSignal(AbortSignal.abort(new Error("cancelled")), context);
+		await assert.rejects(openConfig(at, cancelled), /cancelled/);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		assert.deepEqual(escaped, []);
+	});
+
 	it("read offline a config file of any name", async (t) => {
 		const { places: at, config } = await places(t);
 		await writeFile(join(config, "old keys.json"), "{}");

@@ -9,7 +9,13 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type FollowAttach, type RegistryValue, unknown } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT, type Context, withAbortSignal, withCancel } from "@earendil-works/chord/context";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Context,
+	withAbortSignal,
+	withCancel,
+} from "@earendil-works/chord/context";
 import { type ContentReads, FileWatcher } from "@earendil-works/chord/files";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { reportError } from "@earendil-works/p4/v1";
@@ -123,7 +129,7 @@ export async function offlineReports(
 ): Promise<readonly ConfigFileReport[]> {
 	const reader = new ConfigReader(places, io, env, { kind: "once" });
 	try {
-		await reader.boot(context);
+		// The names first, then every file read and settled once (pi.json among them): one read of each source.
 		const { names, unlisted } = await configNames(places, skip, io);
 		const unchecked = new Map<string, string>();
 		for (const name of names) {
@@ -303,18 +309,9 @@ export class ConfigReader implements ServerConfig {
 
 	/** `pi.json`'s first state. */
 	async boot(context: Context): Promise<ConfigState<PiConfig, AdminPiConfig>> {
-		const first = this.#base.first();
-		const signal = context.abortSignal;
-		if (signal === undefined) return typed(await first);
-		if (signal.aborted) throw signal.reason;
-		const aborted = Promise.withResolvers<never>();
-		const abort = () => aborted.reject(signal.reason);
-		signal.addEventListener("abort", abort, { once: true });
-		try {
-			return typed(await Promise.race([first, aborted.promise]));
-		} finally {
-			signal.removeEventListener("abort", abort);
-		}
+		// Cancelled already: no read started, so nothing is left to reject unheard when the caller closes the reader.
+		context.abortSignal?.throwIfAborted();
+		return typed(await awaitWithContext(this.#base.first(), context));
 	}
 
 	get piConfig(): ConfigState<PiConfig, AdminPiConfig> {
@@ -398,9 +395,14 @@ export class ConfigReader implements ServerConfig {
 	}
 
 	async reconcile(context: Context): Promise<void> {
-		const again = this.#places.piAgain;
-		if (again !== undefined) this.#places = { ...this.#places, pi: await again() };
+		await this.#ownersAgain(context);
 		await Promise.all([...this.#winners.values()].map(({ publisher }) => publisher.settled(context)));
+	}
+
+	/** Who may own the Pi's config, judged again (`piAgain`) before a full reconciliation reads every file. */
+	async #ownersAgain(context: Context): Promise<void> {
+		const again = this.#places.piAgain;
+		if (again !== undefined) this.#places = { ...this.#places, pi: await awaitWithContext(again(), context) };
 	}
 
 	/**
@@ -413,7 +415,11 @@ export class ConfigReader implements ServerConfig {
 		const deadline = withAbortSignal(AbortSignal.timeout(CHECK_MS), context);
 		const joined = new Set<Publisher>();
 		try {
+			// A full reconciliation, as an apply's: the owners judged again first, within the one deadline.
+			await this.#ownersAgain(deadline);
 			for (;;) {
+				// Closed meanwhile: nothing more is read, and nothing it answers is checked.
+				if (this.#closed) return { files: this.#reportsNow(), checked: false };
 				const winners = [...this.#winners.values()];
 				// Each file observed again once, whatever the watcher said (a declaration that came meanwhile too).
 				const fresh = winners.filter(({ publisher }) => !joined.has(publisher));

@@ -152,6 +152,21 @@ describe("check", () => {
 		assert.deepEqual(short.files.find(({ name }) => name === "slow.json")?.pending, ["slow"], "still there, pending");
 	});
 
+	// Astra, code review round 2: the reader's close emptied the declarations, and the check took none left as checked.
+	it("ends unchecked when the reader closes while it waits", async (t) => {
+		const { reader } = await opened(t);
+		const waiting = Promise.withResolvers<void>();
+		const onChange = Publisher.prototype.onChange;
+		t.mock.method(Publisher.prototype, "onChange", function (this: Publisher, ...args: Parameters<typeof onChange>) {
+			waiting.resolve();
+			return onChange.apply(this, args);
+		});
+		const check = reader.check(context);
+		await waiting.promise;
+		reader.close();
+		assert.equal((await check).checked, false, "a closed reader checked nothing");
+	});
+
 	// Astra, code review: a declaration withdrawn while the check waited for its report was waited for until the deadline.
 	it("wakes when a declaration it waits for is withdrawn", async (t) => {
 		const { reader } = await opened(t);

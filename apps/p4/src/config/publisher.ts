@@ -57,8 +57,6 @@ export class Publisher {
 	#followed: FollowedValue<AnyState> | undefined;
 	/** The last published observation, and the watching problems it was published with. */
 	#published: { readonly seen: Stable; readonly problems: readonly ConfigProblem[] } | undefined;
-	/** The latest stable observation (published or not): where chains end now. */
-	#latest: Stable | undefined;
 	/** Per source (by layer and key), its last good value, under this publisher since its last confirmed absence. */
 	readonly #lastGood = new Map<string, JsonValue>();
 	/** Per layer, its last read value since its last confirmed absence. */
@@ -92,11 +90,6 @@ export class Publisher {
 	/** The state now; `undefined` before the first publication. */
 	get state(): AnyState | undefined {
 		return this.#followed?.value;
-	}
-
-	/** The latest stable observation's layers: where each source's chain ends now. */
-	get latest(): Stable | undefined {
-		return this.#latest;
 	}
 
 	/** The observation the state now was published from (its sources as seen then). */
@@ -203,7 +196,6 @@ export class Publisher {
 		try {
 			result = await this.#parts.observe(this.file);
 		} catch (error) {
-			this.#observing = false;
 			// A close cancels the observation under way: nothing to say. Another failure (a bug, the watcher gone) goes
 			// to whoever waits for this observation, never out of this detached run.
 			if (!this.#closed) this.#failed(error);
@@ -226,7 +218,6 @@ export class Publisher {
 			return;
 		}
 		this.#unstable = 0;
-		this.#latest = observation;
 		const problems = this.#parts.extraProblems();
 		const published = this.#published;
 		if (
@@ -235,6 +226,9 @@ export class Publisher {
 			sameObservation(published.seen, observation) &&
 			published.problems === problems
 		) {
+			// Nothing to publish (no new generation, its reports kept), but where each chain ends now is this one's: a
+			// link re-pointed to the same bytes is shown at its new end.
+			this.#published = { seen: rechained(published.seen, observation), problems };
 			this.#pending = undefined;
 			this.#settle();
 			return;
@@ -419,6 +413,22 @@ export class Publisher {
 	#changed(): void {
 		for (const listener of this.#changes) listener();
 	}
+}
+
+/**
+ * `now` (the same as `published`, `sameObservation`) with `published`'s source objects, which the state's reads are:
+ * each source's chain end and what was looked at are `now`'s.
+ */
+function rechained(published: Stable, now: Stable): Stable {
+	const layer = (was: LayerSeen, seen: LayerSeen): LayerSeen => ({
+		looked: seen.looked,
+		// The same sources in the same order (`sameObservation`): a source keeps the object the state names.
+		sources: seen.sources.map((source, i) => ({ ...source, source: was.sources[i]!.source })),
+	});
+	return {
+		...now,
+		layers: { admin: layer(published.layers.admin, now.layers.admin), pi: layer(published.layers.pi, now.layers.pi) },
+	};
 }
 
 /** `later` over `earlier`: objects merge key by key, recursively; arrays, scalars and `null` replace. */

@@ -1,18 +1,26 @@
 // What the reader watches (`src/config/watch-plan.ts`): a drop-in folder behind a link is watched where it really is,
-// with no entry yet, so its first entry is a change (real folders); and, on walks a case writes (root's elements a test
+// with no entry yet, so its first entry is a change (real folders); on walks a case writes (root's elements a test
 // can't make), an immutable store entry's folder (`/nix/store`) is never watched, a sticky folder holding a writable
-// entry is, a re-point moves the watches to the new chain, and a change in a folder no plan holds asks nobody.
+// entry is, a re-point moves the watches to the new chain, and a change in a folder no plan holds asks nobody; and,
+// live through a reader, a first entry in a linked empty drop-in folder reaches a follower, a drop-in made before or
+// right after the first listing is read, an edit behind a link outside the declared folders (`~/dotfiles/pi.json`)
+// is seen, and so is one of a link's new target after a re-point to the same bytes. Elsewhere: arm then read (one
+// read at the start), `config-reader.test.ts` "the reads"; the listed spelling (`PI.json`), `walk.test.ts` (it runs
+// only on macOS and Windows); the watcher's `unread` and `failed` callbacks only ask for an observation or add the
+// watching problem, and are not driven here (Chord's watcher can't be made to fail from a test).
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { awaitWithContext, type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { FileWatcher } from "@earendil-works/chord/files";
-import { CONFIG_FILE } from "../../src/config/config-file.ts";
+import { within } from "@earendil-works/p4/v1/testing";
+import { CONFIG_FILE, type ConfigState } from "../../src/config/config-file.ts";
+import { openConfig } from "../../src/config/config-reader.ts";
 import { observe } from "../../src/config/observation.ts";
-import { PiConfigFile } from "../../src/config/pi-config.ts";
+import { type AdminPiConfig, type PiConfig, PiConfigFile } from "../../src/config/pi-config.ts";
 import { type ConfigPlaces, UNCHECKED } from "../../src/config/places.ts";
 import type { Element, Walked } from "../../src/config/walk.ts";
 import { NODE_IO } from "../../src/config/walk.ts";
@@ -113,3 +121,121 @@ function found(elements: readonly Element[]): Walked {
 function looked(...walks: readonly Walked[]) {
 	return { folders: [], walks };
 }
+
+describe("a live reader's watches", () => {
+	/** A reader on a case's folders (a config folder, a device policy folder, one outside both), closed after it. */
+	async function live(t: TestContext) {
+		const root = await realpath(await mkdtemp(join(tmpdir(), "p4-watch-live-")));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		const [config, admin, outside] = [join(root, "config"), join(root, "etc"), join(root, "elsewhere")];
+		for (const folder of [config, admin, outside]) await mkdir(folder);
+		const at: ConfigPlaces = {
+			configDir: config,
+			pi: UNCHECKED,
+			admin: { kind: "system", folder: admin, store: { kind: "none" }, rules: UNCHECKED },
+		};
+		return { root, config, admin, outside, at };
+	}
+
+	/** Opens a reader at `at`, closed after the case, through `io`. */
+	async function reader(t: TestContext, at: ConfigPlaces, io = NODE_IO) {
+		const opened = await openConfig(at, context, io);
+		t.after(() => opened.reader.close());
+		return opened;
+	}
+
+	/** Resolves once a state of `pi.json` the reader publishes holds `until`. */
+	async function seen(opened: Awaited<ReturnType<typeof reader>>, until: (state: PiState) => boolean): Promise<void> {
+		const reached = Promise.withResolvers<void>();
+		const observer = {
+			advance: () => {
+				if (until(opened.reader.piConfig)) reached.resolve();
+			},
+			end: () => {},
+		};
+		await opened.reader.attach(PiConfigFile)(observer, context);
+		if (until(opened.reader.piConfig)) reached.resolve();
+		await awaitWithContext(reached.promise, within("the state the edit makes", context));
+	}
+
+	const POLICY = '{ "kinds": { "sample": { "lock": true } } }';
+	const locked = (state: PiState) =>
+		state.layers.admin.kind === "read" && state.layers.admin.value.kinds?.sample?.lock === true;
+
+	// Astra, code review round 2: a first entry in a linked empty drop-in folder reaches a follower.
+	it("gives a follower the first entry of a linked, empty drop-in folder", async (t) => {
+		const { admin, outside, at } = await live(t);
+		await symlink(outside, join(admin, "pi.d"));
+		const opened = await reader(t, at);
+		const reached = seen(opened, locked);
+		await writeFile(join(outside, "one.json"), POLICY);
+		await reached;
+	});
+
+	// Astra and Opus, code review round 2: a drop-in made just before, or just after, the first listing is read.
+	it("reads a drop-in made just before or right after the first listing", async (t) => {
+		const { admin, at } = await live(t);
+		const folder = join(admin, "pi.d");
+		await mkdir(folder);
+		const listed = FileWatcher.prototype.listed;
+		let before = false;
+		t.mock.method(FileWatcher.prototype, "listed", async function (this: FileWatcher, path: string, ctx: Context) {
+			if (path === folder && !before) {
+				before = true;
+				await writeFile(join(folder, "one.json"), POLICY);
+			}
+			return listed.call(this, path, ctx);
+		});
+		assert.equal(locked((await reader(t, at)).boot), true, "made before the first listing");
+		const { admin: second, at: other } = await live(t);
+		const late = join(second, "pi.d");
+		await mkdir(late);
+		let after = false;
+		const opened = await reader(t, other, {
+			...NODE_IO,
+			readdir: async (path) => {
+				const names = await NODE_IO.readdir(path);
+				if (path === late && !after) {
+					after = true;
+					await writeFile(join(late, "one.json"), POLICY);
+				}
+				return names;
+			},
+		});
+		await seen(opened, locked);
+	});
+
+	// Opus, code review round 2: a leaf outside the declared folders (`~/dotfiles/pi.json` behind the Pi's link).
+	it("sees an edit of a leaf outside the declared folders, behind the Pi's link", async (t) => {
+		const { config, outside, at } = await live(t);
+		await writeFile(join(outside, "pi.json"), "{}");
+		await symlink(join(outside, "pi.json"), join(config, "pi.json"));
+		const opened = await reader(t, at);
+		const reached = seen(opened, (state) => state.layers.pi.kind === "read" && state.layers.pi.value.port === 9002);
+		await writeFile(join(outside, "pi.json"), '{ "port": 9002 }');
+		await reached;
+	});
+
+	// Astra, code review round 2: after a re-point to the same bytes, the new target's edit reaches a follower.
+	it("sees an edit of a link's new target after a re-point to the same bytes", async (t) => {
+		const { root, config, outside, at } = await live(t);
+		const second = join(root, "second");
+		await mkdir(second);
+		const [one, two] = [join(outside, "1.json"), join(second, "2.json")];
+		await writeFile(one, "{}");
+		await writeFile(two, "{}");
+		const pi = join(config, "pi.json");
+		await symlink(one, pi);
+		const opened = await reader(t, at);
+		await symlink(two, `${pi}.next`);
+		await rename(`${pi}.next`, pi);
+		await opened.reader.reconcile(context);
+		assert.equal(opened.reader.piConfig.generation, opened.boot.generation, "the same bytes: no new generation");
+		const reached = seen(opened, (state) => state.layers.pi.kind === "read" && state.layers.pi.value.port === 9899);
+		await writeFile(two, '{ "port": 9899 }');
+		await reached;
+	});
+});
+
+/** `pi.json`'s state as the reader gives it. */
+type PiState = ConfigState<PiConfig, AdminPiConfig>;

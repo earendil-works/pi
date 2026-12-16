@@ -5,7 +5,7 @@
 // carries what the publisher compares (`sameObservation`) and what the watch plan needs.
 
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { equal } from "@earendil-works/pi-schema";
 import type { ConfigLayer, ConfigProblem, ConfigSource } from "../api/v1/shared/config-layer.ts";
@@ -151,13 +151,16 @@ export async function observe(
 	};
 }
 
-/** The folders every observation of the file `name` looks in: the Pi's config folder, the admin's and its drop-ins'. */
+/**
+ * The folders every observation of the file `name` looks in: the Pi's config folder, the admin's and its drop-ins', and
+ * for `pi.json` the managed preferences' folder (its plist read on macOS).
+ */
 export function lookedFolders(name: string, places: ConfigPlaces): string[] {
 	const folders = [places.configDir];
 	const admin = places.admin;
-	if (admin.kind === "system" && admin.folder !== undefined) {
-		folders.push(admin.folder, join(admin.folder, `${stemOf(name)}.d`));
-	}
+	if (admin.kind !== "system") return folders;
+	if (admin.folder !== undefined) folders.push(admin.folder, join(admin.folder, `${stemOf(name)}.d`));
+	if (name === "pi.json" && admin.store.kind === "managed-preferences") folders.push(dirname(admin.store.plist));
 	return folders;
 }
 
