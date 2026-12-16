@@ -14,6 +14,9 @@ import {
 	isChordError,
 	type JsonValue,
 	type P4Principal,
+	pathParts,
+	type Static,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
@@ -26,20 +29,22 @@ import {
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { McpServerKind, type McpTransport } from "./contract.ts";
-import { entryPointer } from "./file-entries.ts";
-import { McpFile, placedTransport } from "./own.server.ts";
+import { McpFile, type McpFileSchema, placedTransport } from "./own.server.ts";
 import { layerEntriesOf, type PiFileEntry } from "./pi-file-config.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { McpSignIns } from "./sign-ins.ts";
 
 /** This Pi's mcp.json as its schema reads it: the raw entries by name. */
-type McpFileValue = { readonly mcpServers?: Readonly<Record<string, unknown>> };
+type McpFileValue = Static<typeof McpFileSchema>;
 
 /** Who places a file's stdio folder: the server (a file's servers are the Pi's). */
 const SERVER = { kind: "server" } as const;
 
 /** What a server kept from the file is made by: this plugin. */
 const BY = { kind: "plugin", plugin: mcpPlugin.name } as const;
+
+/** This machine's path system: a stdio folder must be a full path in it (This device is this machine). */
+const SYSTEM = process.platform === "win32" ? "windows" : "posix";
 
 /** Keeps this Pi's and its administrator's mcp.json servers in step, for the host's life (the file's head). */
 export function serveMcpPiFile(host: FacetHost<P4Principal>): void {
@@ -48,20 +53,25 @@ export function serveMcpPiFile(host: FacetHost<P4Principal>): void {
 		const things = self.get(Things, {});
 		// This Device's seeded id (`""` on a fresh Pi until it is made): a stdio folder needs it placed.
 		const device = self.get(OneThing, { kind: ThisDevice.name }).thing;
-		/** Entry `entry` of layer `layer` prepared: placed, its update the store's fenced write. */
-		const prepared = async (
+		/** Entry `entry` of layer `layer` prepared in Pi (`pi`): placed, its update the store's fenced write. */
+		const preparedEntry = async (
 			name: string,
 			entry: Extract<PiFileEntry, { kind: "server" }>,
 			layer: LayerValue<McpFileValue, McpFileValue>["layer"],
+			pi: WorkspaceId,
 			ctx: Ctx<P4Principal>,
 			context: Context,
 		): Promise<LayerEntry> => {
 			const { transport } = entry.input;
-			if (transport.kind === "stdio" && transport.folder !== undefined && device.value === "")
-				return { kind: "waiting", reason: "This device isn't set up yet" };
+			if (transport.kind === "stdio" && transport.folder !== undefined) {
+				// A full path in the other system is relative here (`C:/../tmp` on Linux): refused before it is resolved.
+				if (pathParts(transport.folder)?.rules.system !== SYSTEM)
+					return { kind: "refused", reason: "cwd must be a full path on This device" };
+				if (device.value === "") return { kind: "waiting", reason: "This device isn't set up yet" };
+			}
 			let placed: McpTransport;
 			try {
-				placed = await placedTransport(transport, await things.pi({}, context), SERVER, ctx, context);
+				placed = await placedTransport(transport, pi, SERVER, ctx, context);
 			} catch (error) {
 				// Cancelled by a newer state: the pass ends quietly.
 				if (context.abortSignal?.aborted === true) throw error;
@@ -80,13 +90,12 @@ export function serveMcpPiFile(host: FacetHost<P4Principal>): void {
 					if (result === "gone") throw new Error("its stored data is missing");
 				},
 			});
-			return entry.notApplied.length === 0
-				? { kind: "entry", entry: kept }
-				: {
-						kind: "entry",
-						entry: kept,
-						note: `${entry.notApplied.join(" and ")} aren't applied to this Pi's servers`,
-					};
+			const { notApplied } = entry;
+			const note =
+				notApplied.length === 0
+					? undefined
+					: `${notApplied.join(" and ")} ${notApplied.length === 1 ? "isn't" : "aren't"} applied to this Pi's servers`;
+			return { kind: "entry", entry: kept, ...(note === undefined ? {} : { note }) };
 		};
 		keepThingsFrom(self, McpFile, {
 			keeper: mcpPlugin.name,
@@ -94,14 +103,16 @@ export function serveMcpPiFile(host: FacetHost<P4Principal>): void {
 			kinds: [McpServerKind.name],
 			dependencies: [device],
 			by: async () => BY,
-			pointer: entryPointer,
+			// Where a server's entry is: its name escaped as a JSON pointer's part (RFC 6901).
+			pointer: (name) => `/mcpServers/${name.replaceAll("~", "~0").replaceAll("/", "~1")}`,
 			rawEntries: ({ value }) => rawOf(value),
 			entries: async (read, ctx, context) => {
 				const entries = new Map<string, LayerEntry>();
+				const pi = await things.pi({}, context);
 				for (const [name, entry] of layerEntriesOf(rawOf(read.value)))
 					entries.set(
 						name,
-						entry.kind === "server" ? await prepared(name, entry, read.layer, ctx, context) : entry,
+						entry.kind === "server" ? await preparedEntry(name, entry, read.layer, pi, ctx, context) : entry,
 					);
 				return entries;
 			},
@@ -115,7 +126,10 @@ function rawOf(value: McpFileValue): Readonly<Record<string, JsonValue>> {
 	return (value.mcpServers ?? {}) as Readonly<Record<string, JsonValue>>;
 }
 
-/** Why a folder couldn't be placed, value-free: the refusal's message key, never its text (it may quote the path). */
+/**
+ * Why a folder couldn't be placed, value-free: the refusal's message key, never its text (it may quote the path). The
+ * keeper loop reads a refusal's key the same way for its records; this one says what failed (the folder).
+ */
 function placementReason(error: unknown): string {
 	const key = isChordError(error)
 		? (error.details as { readonly message?: { readonly key?: unknown } } | undefined)?.message?.key

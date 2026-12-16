@@ -884,6 +884,7 @@ describe("the entry points", () => {
 			"pluginFacet",
 			"refused",
 			"runTool",
+			"serveConfigFiles",
 			"standInConfig",
 			"targetPath",
 			"testHarness",

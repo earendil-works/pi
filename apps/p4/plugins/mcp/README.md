@@ -13,7 +13,7 @@ Model Context Protocol servers Pi connects to, their sign-ins and tools, and the
   `"enabled": false` turns it off. `headers`, `oauth` and `env` aren't supported in this file yet, and Pi expands no
   `${NAME}`. `p4 config` shows each server's name only; `p4 config check` says, without values, why an entry wasn't
   applied.
-- **The agents' `mcp.json`** (`~/.pi/p4/mcp.json` today, and a project's `.pi/mcp.json` behind its switch): read by a
+- **The agents' `mcp.json`** (`~/.config/pi/mcp.json`, and a project's `.pi/mcp.json` behind its switch): read by a
   session's worker on each machine it works on. Its servers are programs or addresses for that session, not things
   (Settings, "mcp.json").
 

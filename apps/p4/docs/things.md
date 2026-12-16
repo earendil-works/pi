@@ -95,8 +95,9 @@ preparation only while its generation is current, then writes in order and repor
 wake cancels a running pass whose wake differs. The prepared set loses an entry the moment a state (the follow's
 observer sees every one, in order) no longer lets it win as prepared (`stillWinning` over each layer's raw entries,
 projected once per state); only a pass's new preparation brings it back. The declarations are the prepared set's;
-`settled` is the prepared entries whose `applied` record (the last successful keep per thing: its key, layer, raw entry
-and prepared value, pruned with each preparation) is that very preparation.
+`settled` is the prepared entries with an `applied` record (the last successful keep per thing, its key): a record is
+carried with a preparation only for an entry reused unchanged (the same object) whose thing still stands, and a failed
+or waiting keep loses it, so a record is always that very preparation's.
 
 **Things named by key** (`thing-by-key.ts`): `namedThing` reads a config file's `{ "thing": "<kind>:<key>" }` (or
 `"<kind>"`, a seeded thing); `keyedThingId` (`things-object.ts`) is the id a keyed make of it takes.

@@ -33,6 +33,7 @@ import {
 	type KindServer,
 	kindServer,
 	pluginFacet,
+	serveConfigFiles,
 	standInConfig,
 	within,
 } from "@earendil-works/p4/v1/testing";
@@ -43,7 +44,6 @@ import { type McpServerId, McpServerKind, type McpStatus } from "../contract.ts"
 import { KeyedLine } from "../keyed-line.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
-import { serveConfigFiles } from "./config-stand-in.ts";
 import { type HttpMcp, httpMcp } from "./http-server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -111,7 +111,7 @@ beforeEach(async () => {
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
 		facet: defineFacet((host) => {
-			// This Pi's mcp.json, absent (`config-stand-in.ts`).
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
 			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				compose: () =>

@@ -310,7 +310,7 @@ describe("an MCP server kept from this Pi's mcp.json", () => {
 		page.render(<EditPart kept={KEPT} />);
 		const kept = await shown('[data-mcp-kept="pi"]');
 		assert.match(kept.textContent ?? "", /a\.example/);
-		assert.match(kept.textContent ?? "", /Its address is set in mcp\.json: edit the file to change it\./);
+		assert.doesNotMatch(kept.textContent ?? "", /edit the file/, "the face's kept line says it, once");
 		assert.ok(document.querySelector("input[data-mcp-url]") === null, "no address field");
 		await shown("input[data-mcp-alias]");
 		await shown('[data-mcp-sign-in="ask"] [data-fake-done]');

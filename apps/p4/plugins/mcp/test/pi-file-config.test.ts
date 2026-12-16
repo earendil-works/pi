@@ -1,8 +1,8 @@
 // This Pi's `mcp.json` entries checked (`pi-file-config.ts`): each row of what an entry may hold (an HTTP server, a
 // stdio one with a full folder, `enabled: false` whatever else the entry holds, `timeout` and `protocol` kept but not
 // applied, `description` ignored) and every refusal (headers, OAuth settings, environment variables, an address with
-// credentials, a variable, a relative folder, a bad `enabled`, what pi-mcp or the kind's input refuses), one bad entry
-// keeping the rest; no reason quotes a value.
+// credentials, a variable, a relative folder, a bad `enabled`, a name longer than a key, what pi-mcp or the kind's
+// input refuses), one bad entry keeping the rest; no reason quotes a value.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -21,10 +21,9 @@ function reason(entry: PiFileEntry | undefined): string {
 }
 
 describe("this Pi's mcp.json entries", () => {
-	it("keeps an HTTP server and a stdio one with a full folder; refuses a name pi-mcp doesn't take", () => {
+	it("keeps an HTTP server, a stdio one without a folder and one with a full folder", () => {
 		const got = entries({
 			linear: { url: "https://mcp.linear.app/mcp", description: "ignored" },
-			"files/a~b": { command: "npx", args: ["-y", "server"], cwd: "/srv/files" },
 			bare: { command: "tool" },
 		});
 		assert.deepEqual(got.linear, {
@@ -32,7 +31,6 @@ describe("this Pi's mcp.json entries", () => {
 			input: { transport: { kind: "http", url: "https://mcp.linear.app/mcp" } },
 			notApplied: [],
 		});
-		assert.equal(got["files/a~b"]?.kind, "refused");
 		assert.deepEqual(got.bare?.kind === "server" ? got.bare.input : undefined, {
 			transport: { kind: "stdio", command: "tool", args: [] },
 		});
@@ -58,7 +56,7 @@ describe("this Pi's mcp.json entries", () => {
 		assert.equal(reason(got.odd), "enabled must be true or false");
 	});
 
-	it("refuses what the kind can't hold, credentials, variables and a relative folder; the rest is kept", () => {
+	it("refuses what the kind can't hold, credentials, variables, a relative folder and a name it can't key; the rest is kept", () => {
 		const got = entries({
 			headers: { url: "https://example.com/mcp", headers: { Authorization: "x" } },
 			oauth: { url: "https://example.com/mcp", oauth: { clientId: "c" } },
@@ -71,6 +69,8 @@ describe("this Pi's mcp.json entries", () => {
 			notAnObject: "https://example.com",
 			neither: { description: "x" },
 			sse: { url: "https://example.com/mcp", type: "sse" },
+			"files/a~b": { command: "npx" },
+			["x".repeat(201)]: { command: "npx" },
 			kept: { url: "https://example.com/mcp" },
 		});
 		for (const name of ["headers", "oauth", "env"])
@@ -78,8 +78,14 @@ describe("this Pi's mcp.json entries", () => {
 		assert.match(reason(got.userinfo), /carries credentials/);
 		for (const name of ["variable", "argument"]) assert.match(reason(got[name]), /expands no variables/);
 		for (const name of ["relative", "home"]) assert.match(reason(got[name]), /full path/);
-		for (const name of ["notAnObject", "neither", "sse"]) assert.equal(got[name]?.kind, "refused", name);
+		for (const name of ["notAnObject", "neither", "sse", "files/a~b"]) assert.equal(got[name]?.kind, "refused", name);
+		assert.equal(got["x".repeat(201)]?.kind, "refused", "a name longer than a key refused");
+		assert.match(reason(got["x".repeat(201)]), /at most 200 characters/);
 		assert.equal(got.kept?.kind, "server");
+	});
+
+	it("has no entries for an empty `mcpServers`", () => {
+		assert.equal(layerEntriesOf({}).size, 0);
 	});
 
 	it("quotes no value in a reason: an address, a program, its arguments, its folder, a header or an environment value", () => {
@@ -94,7 +100,6 @@ describe("this Pi's mcp.json entries", () => {
 			h: { url: "https://example.com/mcp", enabled: "m4rk9" },
 			i: { url: `https://example.com/${"m4rk0".repeat(500)}` },
 		});
-		for (const [name, entry] of layerEntriesOf({})) assert.fail(`${name} ${entry.kind}`);
 		for (const [name, entry] of got) {
 			assert.equal(entry.kind, "refused", name);
 			assert.doesNotMatch(entry.kind === "refused" ? entry.reason : "", /m4rk/, name);

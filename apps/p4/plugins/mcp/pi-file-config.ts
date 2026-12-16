@@ -36,6 +36,9 @@ const REFUSED_FIELDS: readonly (readonly [string, string])[] = [
 	["shared", "a server of this Pi's mcp.json is the Pi's: every session uses it"],
 ];
 
+/** The longest name a kept server's key takes (`Things.make`'s bound). */
+const KEY_MAX = 200;
+
 /** Each server of a layer's `mcpServers` (`servers`, raw by name) checked (see the file's head), by name. */
 export function layerEntriesOf(servers: Readonly<Record<string, JsonValue>>): ReadonlyMap<string, PiFileEntry> {
 	const entries = new Map<string, PiFileEntry>();
@@ -50,6 +53,8 @@ function entryOf(name: string, raw: JsonValue): PiFileEntry {
 	// A valid off never leaves a connection running because of a field the kind can't hold.
 	if (raw.enabled === false) return { kind: "disabled" };
 	if (raw.enabled !== undefined && raw.enabled !== true) return refused("enabled must be true or false");
+	// The name is the kept server's key: bounded as every thing's key is.
+	if (name.length > KEY_MAX) return refused(`a server's name is at most ${KEY_MAX} characters`);
 	for (const [field, why] of REFUSED_FIELDS)
 		if (raw[field] !== undefined) return refused(`"${field}" is refused: ${why}`);
 	const result = validateMcpServerConfig(name, raw);

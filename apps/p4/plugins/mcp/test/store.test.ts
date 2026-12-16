@@ -34,11 +34,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { THINGS } from "../../../test/things/world.ts";
+import { RUNTIME, THINGS } from "../../../test/things/world.ts";
 import { McpServerId, McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { LEGACY_LIFE, McpStore, serveStore } from "../store.ts";
-import { CONFIG_RUNTIME } from "./config-stand-in.ts";
 
 /** A transport as versions 1 to 3 stored it: a stdio server's folder POSIX only. */
 const TransportV3 = union([
@@ -385,7 +384,7 @@ async function on(facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => 
 	try {
 		// The runtime's config files: `McpStore` fences its keeper's writes by this Pi's mcp.json.
 		// The things layer: the store holds the things whose facts it settles.
-		await host.load([CONFIG_RUNTIME, THINGS, { name: mcpPlugin.name, facet }], context);
+		await host.load([RUNTIME, THINGS, { name: mcpPlugin.name, facet }], context);
 		await work(host);
 	} finally {
 		await host.close(context);

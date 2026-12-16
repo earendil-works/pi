@@ -66,8 +66,8 @@ export const catalog = {
 		sourceFixed:
 			"Die Adresse dieses Servers und wie Pi sich dort anmeldet, kommen aus einem anderen Teil von Pi und können hier nicht geändert werden.",
 		sourceGoneLabel: "ein Konto, das es nicht mehr gibt",
-		keptField: (file: string) => `Seine Adresse ist in ${file} festgelegt: Bearbeite die Datei, um sie zu ändern.`,
 		sourceGoneProblem: "Das Konto, mit dem sich Pi bei diesem Server anmeldet, ist nicht mehr in Pi.",
+		keptField: (file: string) => `Seine Adresse ist in ${file} festgelegt und kann hier nicht geändert werden.`,
 		signedInThrough: (label: string) => `Angemeldet über ${label}`,
 		filesTitle: "mcp.json",
 		filesTickRead: "Sehen, welche Dateien ihre Server starten",

@@ -1,7 +1,8 @@
 // The MCP server's Settings face: its status line (`McpServerStatus`) and its Settings part (`McpServerSettings`).
 // The sign-in's rows are the server's own while it has an HTTP address, its steps in place under them. A server signed in through a sign-in
 // source (Radius's) offers Reconnect alone: its address and sign-in are the source's. A server kept from an mcp.json file
-// (`kept`) shows how it is reached read only, with a line saying the file sets it; its alias, sign-in and Reconnect stay.
+// (`kept`) shows how it is reached read only (the face's kept line says where it is set); its alias, sign-in and
+// Reconnect stay.
 // Its alias is edited beside how it is reached, saved by the same Save. One column, desktop and phone.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
@@ -186,9 +187,9 @@ function Editing({
 					{checked.kind === "missing" ? <RowNote>{t(checked.key)}</RowNote> : null}
 				</>
 			) : (
+				// Read only: the Settings face's kept line says where it is set (`KeptLine`, worded by its layer).
 				<div data-mcp-kept={kept.layer}>
 					<TransportRows transport={transport} />
-					<RowNote>{t("keptField", kept.file)}</RowNote>
 				</div>
 			)}
 			<RowList>

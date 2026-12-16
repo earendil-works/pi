@@ -680,7 +680,7 @@ describe("the kept make's sequencing", () => {
 	});
 });
 
-describe("an ordinary removal (review of step 2)", () => {
+describe("an ordinary removal", () => {
 	it("refuses a thing whose place is archived once, never trying the same place forever", async (t) => {
 		const workspace = await store.makeWorkspace(
 			{ kind: TestArea.name, workspace: pi, name: "A", input: {}, by: BY },
@@ -700,5 +700,38 @@ describe("an ordinary removal (review of step 2)", () => {
 		);
 		assert.equal(await refusal(things.remove({ thing }, context)), "invalid notHere");
 		assert.equal(attempts, 1, "one try");
+	});
+
+	it("removes a thing that moved between its read and its write where it lives now", async (t) => {
+		const from = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "A", input: {}, by: BY },
+			context,
+		);
+		const to = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "B", input: {}, by: BY },
+			context,
+		);
+		const thing = await store.make({ kind: Kept.name, workspace: from, name: "K", input: { n: 1 }, by: BY }, context);
+		const query = store.places.one;
+		const page = query.page;
+		let moved = false;
+		t.mock.method(
+			Object.getPrototypeOf(query),
+			"page",
+			async function (this: typeof query, ...args: Parameters<typeof page>) {
+				const answer = await page.call(this, ...args);
+				// The first read: the thing moves before the removal's write.
+				if (!moved && args[0].thing === thing) {
+					moved = true;
+					await store.move({ workspace: to, from, thing }, context);
+				}
+				return answer;
+			},
+		);
+		// Refused where it was read: the case's failure, said as such.
+		const removed = await things.remove({ thing }, context).catch(() => "refused where it was read");
+		assert.equal(removed, null, "removed where it lives now");
+		assert.equal(moved, true);
+		assert.equal(columns(thing), undefined, "gone from where it lives now");
 	});
 });

@@ -36,6 +36,7 @@ import {
 	type KindServer,
 	kindServer,
 	pluginFacet,
+	serveConfigFiles,
 	standInConfig,
 	within,
 } from "@earendil-works/p4/v1/testing";
@@ -49,7 +50,6 @@ import { McpFilesStore } from "../files-store.ts";
 import { serverKey } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
-import { serveConfigFiles } from "./config-stand-in.ts";
 import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
 
 /** The secrets plugin's records' owner on the things store: its name. */
@@ -69,7 +69,7 @@ beforeEach(async () => {
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
 		facet: defineFacet((host) => {
-			// This Pi's mcp.json, absent (`config-stand-in.ts`).
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
 			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				compose: () =>

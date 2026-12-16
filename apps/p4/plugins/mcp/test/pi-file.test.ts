@@ -1,9 +1,10 @@
 // This Pi's and its administrator's mcp.json kept as MCP server things (`pi-file.ts`), on a test server reading real
 // files (its data directory is the Pi's config folder; a device policy folder of the test's own): an HTTP entry is a
 // kept server in Pi, its document written at the make; a changed address keeps the id and signs out, the same address
-// keeps the sign-in; removed it goes, added again it comes back under the same id; an admin entry wins over the Pi's of
-// the same name and, removed, hands the id to the Pi's; the wire can't change a kept server's address (`keptField`); a
-// relative folder is refused; what `p4 config` shows of a refused entry quotes none of its values.
+// keeps the sign-in (across an unrelated edit, a rename and a layer change); removed it goes, added again it comes back
+// under the same id; an admin entry wins over the Pi's of the same name and, removed, hands the id to the Pi's; the wire
+// can't change a kept server's address (`keptField`); a folder relative on This device and a name longer than a key are
+// refused; what `p4 config` shows of a refused entry quotes none of its values.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	configReportLines,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type JsonValue,
@@ -102,6 +104,52 @@ describe("this Pi's mcp.json", () => {
 		assert.notEqual(await keptOf(thing), null, "the same id");
 	});
 
+	it("keeps the sign-in at the same address across a rename and a layer change; the name stays as renamed", async () => {
+		const url = "https://same.example/mcp";
+		await write({ same: { url } });
+		await checked();
+		const thing = idOf("same");
+		const store = await server.host.get(McpStore, {}, context);
+		assert.equal(await store.setToken({ server: thing as never, token: "t1", url }, context), true);
+		const things = await server.host.get(Things, {}, context);
+		await things.rename({ thing, name: "Same, renamed" }, context);
+		await write({ same: { url } }, "admin");
+		await checked();
+		assert.equal((await keptOf(thing))?.layer, "admin");
+		assert.equal((await stored(thing))?.token, "t1", "the same address keeps the sign-in");
+		assert.equal(await things.nameOf({ thing }, context), "Same, renamed", "the name stays as people renamed it");
+	});
+
+	it("refuses a cwd that is relative on This device, keeping the previous address and sign-in", async () => {
+		// A Windows full path is relative on this test's system (and a POSIX one on Windows).
+		const relative = process.platform === "win32" ? "/../tmp" : "C:/../tmp";
+		const url = "https://a.example/mcp";
+		await write({ tool: { url } });
+		await checked();
+		const thing = idOf("tool");
+		const store = await server.host.get(McpStore, {}, context);
+		assert.equal(await store.setToken({ server: thing as never, token: "t1", url }, context), true);
+		await write({ tool: { command: "tool", cwd: relative } });
+		const report = await checked();
+		const after = await stored(thing);
+		assert.deepEqual(
+			[recordOf(report, "tool")?.status, after?.transport, after?.token],
+			["not-applied", { kind: "http", url }, "t1"],
+			"refused, its address and sign-in kept",
+		);
+		assert.match(recordOf(report, "tool")!.text, /cwd must be a full path on This device/);
+	});
+
+	it("refuses a name longer than a thing's key, other entries kept", async () => {
+		const name = "x".repeat(201);
+		await write({ [name]: { command: "tool" }, short: { url: "https://s.example/mcp" } });
+		const report = await checked();
+		const record = recordOf(report, name);
+		assert.equal(record?.status, "not-applied");
+		assert.match(record!.text, /at most 200 characters/);
+		assert.equal(recordOf(report, "short")?.status, "applied");
+	});
+
 	it("removes a server whose entry left the file; added again, it comes back under the same id", async () => {
 		await write({ linear: { url: "https://a.example/mcp" } });
 		await checked();
@@ -148,6 +196,35 @@ describe("this Pi's mcp.json", () => {
 		assert.equal(await keptOf(idOf("relative")), null);
 		const { config } = (await server.host.registry(ServerRuntime, context)).value;
 		assert.doesNotMatch(JSON.stringify(await config.reports(context)), /m4rk/, "no value in what p4 config shows");
+	});
+
+	it("shows no value through `p4 config`'s text and --json: each name present, the keeper's records value-free", async () => {
+		const folder = join(server.home, "m4rk-folder");
+		await mkdir(folder, { recursive: true });
+		await write({
+			web: { url: "https://mcp.example/mcp?key=m4rk-query" },
+			tool: { command: process.execPath, args: ["--m4rk-arg"], cwd: folder },
+			headers: { url: "https://h.example/mcp", headers: { Authorization: "Bearer m4rk-header" } },
+			env: { command: "a", env: { TOKEN: "m4rk-env" } },
+			flag: { url: "https://f.example/mcp", enabled: "m4rk-enabled" },
+		});
+		const report = await checked();
+		assert.equal(recordOf(report, "web")?.status, "applied");
+		assert.equal(recordOf(report, "tool")?.status, "applied");
+		for (const name of ["headers", "env", "flag"]) assert.equal(recordOf(report, name)?.status, "not-applied");
+		const pi = report.layers.find(({ layer }) => layer === "pi");
+		assert.deepEqual(
+			pi?.leaves.map(({ at, present }) => [at, present]),
+			["web", "tool", "headers", "env", "flag"].map((name) => [`/mcpServers/${name}`, true]),
+			"each name present, nothing below it",
+		);
+		const { config } = (await server.host.registry(ServerRuntime, context)).value;
+		const check = await config.check(within("the check", context));
+		// What `p4 config` prints: its text, and its --json (`{ v: 1, files, checked, pending }`).
+		const text = configReportLines(check.files).join("\n");
+		const json = JSON.stringify({ v: 1, files: check.files, checked: check.checked, pending: [] });
+		for (const shown of [text, json]) assert.doesNotMatch(shown, /m4rk/);
+		assert.match(text, /mcp\.json/);
 	});
 
 	it("refuses a change of a kept server's address over the wire (`keptField`)", async () => {

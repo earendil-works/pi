@@ -20,7 +20,6 @@ import {
 	opt,
 	type P4Principal,
 	type PluginFacet,
-	type PluginPath,
 	plugin,
 	type Reference,
 	str,
@@ -48,7 +47,7 @@ import {
 	thingIdFor,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
-import { within } from "@earendil-works/p4/v1/testing";
+import { serveConfigFiles, within } from "@earendil-works/p4/v1/testing";
 import { ATTACH_DECLARED } from "../../src/config/config-file.ts";
 import { FollowedValue, type ReadonlyJson } from "../../src/followed-value.ts";
 import { KEYED_WAITS } from "../../src/things/keyed-make.ts";
@@ -112,6 +111,7 @@ const itemsOf = (read: LayerValue<FileValue, FileValue>) => (read.value.items ??
 
 /** What the keeper's hooks did, and how a case steers them. */
 const KEEPER = {
+	settlementReads: 0,
 	/** Each `entries` call's layer, in order. */
 	entries: [] as ConfigLayer[],
 	/** Each `rawEntries` call's layer. */
@@ -127,8 +127,14 @@ const KEEPER = {
 	deleteGate: undefined as Promise<void> | undefined,
 	/** Whether `update` throws. */
 	failUpdate: false,
+	/** What the next `update` waits for (once), and its arrival. */
+	updateGate: undefined as Promise<void> | undefined,
+	updating: Promise.withResolvers<void>(),
 	/** How many of the next makes of the kept kind fail in `making`. */
 	failMakings: 0,
+	/** What the next `making` of the kept kind waits for (once), and its arrival. */
+	makeGate: undefined as Promise<void> | undefined,
+	makingEntered: Promise.withResolvers<void>(),
 	/** The address every entry is prepared with in place of its own (a placement a dependency changed). */
 	placed: undefined as string | undefined,
 	/** What the maker's lookup (`by`) waits for, given its context's signal (`undefined`: nothing). */
@@ -192,6 +198,12 @@ async function entriesOf(
 								: keptEntry(Item, {
 										...prepared,
 										update: async (thing, generation) => {
+											const gate = KEEPER.updateGate;
+											if (gate !== undefined) {
+												KEEPER.updateGate = undefined;
+												KEEPER.updating.resolve();
+												await gate;
+											}
 											if (KEEPER.failUpdate) throw new Error("the update failed");
 											KEEPER.updates.push({ thing, url, generation });
 											KEEPER.urls.set(thing, url);
@@ -218,6 +230,12 @@ const KEEPER_FACET: PluginFacet<P4Principal> = {
 		thingServer(host, Item, {
 			implement: () => ({}),
 			making: async ({ thing, input }) => {
+				const gate = KEEPER.makeGate;
+				if (gate !== undefined) {
+					KEEPER.makeGate = undefined;
+					KEEPER.makingEntered.resolve();
+					await gate;
+				}
 				if (KEEPER.failMakings > 0) {
 					KEEPER.failMakings--;
 					throw new Error("the making failed");
@@ -248,7 +266,13 @@ const KEEPER_FACET: PluginFacet<P4Principal> = {
 				},
 				entries: (read, _ctx, context) => entriesOf(read, context),
 			});
-			return { declarations: kept.declarations, settled: kept.settled };
+			return {
+				declarations: kept.declarations,
+				settled: self.derive([kept.settled], ([ids]) => {
+					KEEPER.settlementReads++;
+					return ids;
+				}),
+			};
 		});
 	}),
 };
@@ -266,15 +290,7 @@ const stateNow = () => CONFIG.state.value as unknown as ConfigState<Items, Items
 const RUNTIME: PluginFacet<P4Principal> = {
 	name: "pi.server",
 	facet: defineFacet((host) => {
-		// The declared files, as the base composes them: each name's declarers with their plugins.
-		host.serve(ConfigFiles, {
-			compose: (table) =>
-				new Map(
-					[...table].flatMap(({ plugin, value }) =>
-						value.map((token) => [token.name, [{ token, plugin: plugin as PluginPath }]] as const),
-					),
-				),
-		});
+		serveConfigFiles(host);
 		host.serve(ServerRuntime, {
 			compose: () =>
 				({
@@ -334,7 +350,11 @@ beforeEach(async () => {
 	KEEPER.gate = undefined;
 	KEEPER.entered = Promise.withResolvers<void>();
 	KEEPER.failUpdate = false;
+	KEEPER.updateGate = undefined;
+	KEEPER.updating = Promise.withResolvers<void>();
 	KEEPER.failMakings = 0;
+	KEEPER.makeGate = undefined;
+	KEEPER.makingEntered = Promise.withResolvers<void>();
 	KEEPER.placed = undefined;
 	KEEPER.byWait = undefined;
 	KEEPER.deleteGate = undefined;
@@ -814,7 +834,7 @@ async function recording<T>(source: Watchable<T>) {
 	return { values, stop: () => handle.stop() };
 }
 
-describe("the keeper's failures, holds and returns (review of step 2)", () => {
+describe("failures, holds and cancellation", () => {
 	it("reports a failed removal of a key gone from the file, not a clean empty pass, and logs why", async (t) => {
 		await reported(publish({ pi: read({ old: entry("a") }) }));
 		t.mock.method(TreeWrites.prototype, "remove", async () => {
@@ -1065,7 +1085,7 @@ describe("the keeper's failures, holds and returns (review of step 2)", () => {
 	});
 });
 
-describe("the §6 rows the review found unproven", () => {
+describe("cancellation, stale preparations and own keys", () => {
 	it("a newer edit cancels a pass waiting in its preparation: the edit applies, the old pass ends quietly", async () => {
 		const gate = Promise.withResolvers<void>();
 		KEEPER.gate = gate.promise;
@@ -1168,5 +1188,150 @@ describe("the §6 rows the review found unproven", () => {
 		} finally {
 			await seen.stop();
 		}
+	});
+});
+
+describe("settlement carried over from a previous pass", () => {
+	it("a failed update of an unchanged entry is not settled", async () => {
+		await reported(publish({ pi: read({ item: entry("a") }) }));
+		await until(keeper.settled, (ids) => ids.includes(idOf("item")), context);
+		const before = CONFIG.reports.length;
+		KEEPER.failUpdate = true;
+		KEEPER.dependency?.(1);
+		await eventually(
+			() => CONFIG.reports.length,
+			(count) => count > before,
+		);
+		assert.equal(recordOf(CONFIG.reports.at(-1)!, "item")?.status, "not-applied");
+		assert.deepEqual(await until(keeper.settled, () => true, context), [], "failed update remained settled");
+	});
+
+	it("an unrelated edit doesn't recompute a reader of settlement", async () => {
+		await reported(publish({ pi: read({ item: entry("a") }) }));
+		const id = idOf("item");
+		await until(keeper.settled, (ids) => ids.includes(id), context);
+		const seen = await recording(keeper.settled);
+		try {
+			const before = KEEPER.settlementReads;
+			await reported(publish({ pi: read({ item: entry("a") }) }));
+			assert.equal(KEEPER.settlementReads, before, "no new applied publication on an unrelated edit");
+		} finally {
+			await seen.stop();
+		}
+	});
+
+	it("a folded A B A followed by a failed live update stays unsettled", async () => {
+		const A = { pi: read({ item: entry("a") }) };
+		await reported(publish(A));
+		await until(keeper.settled, (ids) => ids.includes(idOf("item")), context);
+		KEEPER.failUpdate = true;
+		publish({ pi: read({ item: entry("b") }) });
+		const final = publish(A);
+		const report = await reported(final);
+		assert.equal(recordOf(report, "item")?.status, "not-applied");
+		assert.equal(keeper.declarations.value![0]!.generation, final);
+		assert.deepEqual(
+			await until(keeper.settled, () => true, context),
+			[],
+			"withdrawn id settled again despite failure",
+		);
+	});
+
+	it("a changed entry is not settled by the earlier value's record while its update runs", async () => {
+		await reported(publish({ pi: read({ item: entry("a") }) }));
+		const thing = idOf("item");
+		await until(keeper.settled, (ids) => ids.includes(thing), within("settled", context));
+		const gate = Promise.withResolvers<void>();
+		KEEPER.updateGate = gate.promise;
+		const changed = publish({ pi: read({ item: entry("b") }) });
+		await KEEPER.updating.promise;
+		assert.deepEqual(await until(keeper.settled, () => true, context), [], "a changed entry waits for its update");
+		gate.resolve();
+		await reported(changed);
+		await until(keeper.settled, (ids) => ids.includes(thing), within("settled once updated", context));
+	});
+
+	it("a thing removed meanwhile is not settled by its record while it is made again", async () => {
+		const A = { pi: read({ item: entry("a") }) };
+		await reported(publish(A));
+		const thing = idOf("item");
+		await until(keeper.settled, (ids) => ids.includes(thing), within("settled", context));
+		await things.remove({ thing }, context);
+		const gate = Promise.withResolvers<void>();
+		KEEPER.makeGate = gate.promise;
+		const again = publish(A);
+		await KEEPER.makingEntered.promise;
+		assert.deepEqual(await until(keeper.settled, () => true, context), [], "a removed thing waits for its make");
+		gate.resolve();
+		await reported(again);
+		await until(keeper.settled, (ids) => ids.includes(thing), within("settled once made", context));
+	});
+
+	it("missing row and failed make cannot be settled by an old record", async () => {
+		const A = { pi: read({ item: entry("a") }) };
+		await reported(publish(A));
+		const thing = idOf("item");
+		await until(keeper.settled, (ids) => ids.includes(thing), context);
+		await things.remove({ thing }, context);
+		KEEPER.failMakings = 1;
+		const report = await reported(publish(A));
+		assert.equal(recordOf(report, "item")?.status, "not-applied");
+		assert.equal(await keptOf(thing), null);
+		assert.deepEqual(await until(keeper.settled, () => true, context), [], "gone and not made is not settled");
+	});
+
+	it("no settlement for an entry while waiting for the kind to come back", async () => {
+		const g = publish({ pi: read({ gauge: entry("g", { other: true }) }) });
+		await reported(g);
+		const thing = thingIdFor(pi, Other, "gauge");
+		await until(keeper.settled, (ids) => ids.includes(thing), context);
+		await w.reload(OTHER_FACET.name, context, UNLOADED);
+		await eventually(
+			() => CONFIG.reports.findLast((r) => r.generation === g),
+			(r) => r !== undefined && recordOf(r, "gauge")?.status === "waiting",
+		);
+		assert.deepEqual(await until(keeper.settled, () => true, context), [], "waiting id stayed settled");
+	});
+
+	it("an entry that changed and failed loses its record: back to its earlier value, it waits for its own update", async () => {
+		await reported(publish({ pi: read({ item: entry("a") }) }));
+		const thing = idOf("item");
+		await until(keeper.settled, (ids) => ids.includes(thing), within("settled", context));
+		KEEPER.failUpdate = true;
+		assert.equal(
+			recordOf(await reported(publish({ pi: read({ item: entry("b") }) })), "item")?.status,
+			"not-applied",
+		);
+		KEEPER.failUpdate = false;
+		const gate = Promise.withResolvers<void>();
+		KEEPER.updateGate = gate.promise;
+		KEEPER.updating = Promise.withResolvers<void>();
+		const back = publish({ pi: read({ item: entry("a") }) });
+		await KEEPER.updating.promise;
+		assert.deepEqual(await until(keeper.settled, () => true, context), [], "not settled before its update");
+		gate.resolve();
+		await reported(back);
+		await until(keeper.settled, (ids) => ids.includes(thing), within("settled once updated", context));
+	});
+
+	it("a new keep whose old-kind cleanup failed stays applied and settled; the key's record says not applied", async (t) => {
+		const key = "p4-test-keeper.item";
+		await reported(publish({ pi: read({ [key]: entry("a", { board: true }) }) }));
+		t.mock.method(TreeWrites.prototype, "remove", async () => {
+			throw new Error("unable to remove");
+		});
+		const report = await reported(publish({ pi: read({ [key]: entry("b") }) }));
+		assert.equal(recordOf(report, key)?.status, "not-applied");
+		await until(keeper.settled, (ids) => ids.includes(idOf(key)), within("the new thing settled", context));
+	});
+
+	it("says the key's thing of another kind is kept as it was while a layer can't be read", async () => {
+		const key = "p4-test-keeper.item";
+		await reported(publish({ pi: read({ [key]: entry("a", { board: true }) }) }));
+		const report = await reported(publish({ admin: read({ [key]: entry("b") }), pi: UNREADABLE }));
+		assert.equal(
+			recordOf(report, key)?.text,
+			"kept; its thing of another kind kept as it was (this Pi's file can't be read)",
+		);
 	});
 });

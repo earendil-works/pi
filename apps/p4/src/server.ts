@@ -11,7 +11,6 @@ import {
 	type Address,
 	type AdmitSelf,
 	allow,
-	type ComposeContext,
 	constant,
 	createHost,
 	defineFacet,
@@ -96,7 +95,7 @@ import {
 import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
-import { type ConfigCandidates, ConfigFiles, type ConfigFileToken } from "./config/config-file.ts";
+import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import { aboutExcluded, excludedNames } from "./excluded-names.ts";
@@ -974,37 +973,6 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 			},
 		});
 	});
-}
-
-/**
- * The config files' declarations by name, each name's declarers in table order (the reader keeps the incumbent, a
- * newcomer is refused at its attach): a name with two declarers is reported.
- */
-function configCandidates(
-	table: RegistryTable<readonly ConfigFileToken[]>,
-	{ report }: ComposeContext,
-): ConfigCandidates {
-	const candidates = new Map<string, { readonly token: ConfigFileToken; readonly plugin: PluginPath }[]>();
-	for (const { plugin, value } of table) {
-		for (const token of value) {
-			let declarers = candidates.get(token.name);
-			if (declarers === undefined) {
-				declarers = [];
-				candidates.set(token.name, declarers);
-			}
-			// Chord's registry rows name their plugin as text: its folder's path in its root.
-			declarers.push({ token, plugin: plugin as PluginPath });
-		}
-	}
-	for (const [name, declarers] of candidates) {
-		if (declarers.length > 1) {
-			report({
-				message: `config: ${name} is declared by more than one plugin: the one holding it keeps it`,
-				plugins: declarers.map(({ plugin }) => plugin),
-			});
-		}
-	}
-	return candidates;
 }
 
 /** The real paths of those of `paths` that are there. */

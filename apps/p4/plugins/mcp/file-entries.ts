@@ -24,11 +24,6 @@ export function carriesCredentials(url: string): boolean {
 /** The refusal of an address carrying credentials, value-free (each file says where to sign in instead). */
 export const ADDRESS_CREDENTIALS = "the address carries credentials (user@ or user:password@)";
 
-/** Where `name`'s entry is in a file's value: a JSON pointer, its name escaped (RFC 6901). */
-export function entryPointer(name: string): string {
-	return `/mcpServers/${name.replaceAll("~", "~0").replaceAll("/", "~1")}`;
-}
-
 /** Whether `value`, parsed JSON, is an object (trust boundary: a file's text). */
 export function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

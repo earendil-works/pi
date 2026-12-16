@@ -4057,6 +4057,7 @@ const KEPT: readonly Mutation[] = [
 		find: "sameValue(own[entry.key], entry.raw)",
 		replace: "true",
 		tests: [KEEP_FROM_FILE],
+		fails: "the withdrawal",
 	},
 	{
 		rule: "a state that no longer lets an entry win takes it out of the prepared set at once",
@@ -4064,6 +4065,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (winning.length < now.length) prepared.set(winning.length === 0 ? NONE : { entries: winning });",
 		replace: "",
 		tests: [KEEP_FROM_FILE],
+		fails: "the downgrade's withdrawal",
 	},
 	{
 		rule: "a newer wake cancels a running pass",
@@ -4096,7 +4098,7 @@ const KEPT: readonly Mutation[] = [
 	{
 		rule: "`applied` is pruned with each preparation",
 		file: "src/things/keep-from-file.ts",
-		find: "if (pruned !== applied.value) applied.set(pruned);",
+		find: "if (carried !== applied.value) applied.set(carried);",
 		replace: "",
 		tests: [KEEP_FROM_FILE],
 	},
@@ -4134,6 +4136,7 @@ const KEPT: readonly Mutation[] = [
 		find: '\t\tif (s.layers[layer].kind === "unreadable") {',
 		replace: "\t\tif (false) {",
 		tests: [KEEP_FROM_FILE],
+		fails: "held under the unreadable admin layer",
 	},
 	{
 		rule: "no removal while a layer is unreadable",
@@ -4141,12 +4144,13 @@ const KEPT: readonly Mutation[] = [
 		find: "\t\tif (unreadable === undefined) verdicts.push",
 		replace: "\t\tif (true) verdicts.push",
 		tests: [KEEP_FROM_FILE],
+		fails: "not removed",
 	},
 	{
 		rule: "a key's thing of another kind goes only when nothing is uncertain",
 		file: "src/things/keep-from-file.ts",
-		find: "unreadable === undefined ? ofKey.filter((other) => other !== thing) : []",
-		replace: "ofKey.filter((other) => other !== thing)",
+		find: "const others = unreadable === undefined ? othersOfKey : [];",
+		replace: "const others = othersOfKey;",
 		tests: [KEEP_FROM_FILE],
 	},
 	{
@@ -4155,6 +4159,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (verdict.live && entry.update !== undefined) await entry.update(verdict.thing, generation, context);",
 		replace: "",
 		tests: [KEEP_FROM_FILE],
+		fails: "https://b.example/mcp",
 	},
 	{
 		rule: "an unchanged preparation keeps its declaration object",
@@ -4162,13 +4167,55 @@ const KEPT: readonly Mutation[] = [
 		find: "if (earlier !== undefined && samePreparation(earlier, entry, raw)) {",
 		replace: "if (earlier !== undefined && false) {",
 		tests: [KEEP_FROM_FILE],
+		fails: "the same object",
 	},
 	{
-		rule: "settled only for the very preparation applied",
+		rule: "a withdrawn or changed entry's applied record isn't carried over",
 		file: "src/things/keep-from-file.ts",
-		find: "sameValue(done.prepared, entry.declaration.prepared)",
-		replace: "true",
+		find: "if (entry !== undefined && inForce.has(entry) && live.has(thing)) kept.push([thing, done]);",
+		replace: "if (entry !== undefined && live.has(thing)) kept.push([thing, done]);",
 		tests: [KEEP_FROM_FILE],
+		fails: "a changed entry waits for its update",
+	},
+	{
+		rule: "a thing removed meanwhile isn't settled by its earlier record",
+		file: "src/things/keep-from-file.ts",
+		find: "if (entry !== undefined && inForce.has(entry) && live.has(thing)) kept.push([thing, done]);",
+		replace: "if (entry !== undefined && inForce.has(entry)) kept.push([thing, done]);",
+		tests: [KEEP_FROM_FILE],
+		fails: "a removed thing waits for its make",
+	},
+	{
+		rule: "a failed or waiting keep loses its applied record",
+		file: "src/things/keep-from-file.ts",
+		find: "\t\tif (done === null) delete next[thing];\n\t\telse next[thing] = done;",
+		replace: "\t\tif (done !== null) next[thing] = done;",
+		tests: [KEEP_FROM_FILE],
+		fails: "failed update remained settled",
+	},
+	{
+		rule: "an unchanged pass sets no applied record",
+		file: "src/things/keep-from-file.ts",
+		find: "if ((done === null) === (applied[thing] === undefined)) continue;",
+		replace: "if (done === null && applied[thing] === undefined) continue;",
+		tests: [KEEP_FROM_FILE],
+		fails: "no new applied publication on an unrelated edit",
+	},
+	{
+		rule: "a held thing of another kind is named in the key's record",
+		file: "src/things/keep-from-file.ts",
+		find: "heldOthers: unreadable !== undefined && othersOfKey.length > 0 ? unreadable : undefined,",
+		replace: "heldOthers: undefined,",
+		tests: [KEEP_FROM_FILE],
+		fails: "kept; its thing of another kind kept as it was",
+	},
+	{
+		rule: "a thing that moved is removed where it lives now",
+		file: "src/things/things-object.ts",
+		find: "\t\t\t\t\t\tplace = now;\n",
+		replace: "\t\t\t\t\t\tthrow error;\n",
+		tests: [KEPT_TEST],
+		fails: "removed where it lives now",
 	},
 	{
 		rule: "a failure that isn't a refusal is reported",
@@ -4176,6 +4223,7 @@ const KEPT: readonly Mutation[] = [
 		find: "if (reason === undefined) reportError(",
 		replace: "if (reason === null) reportError(",
 		tests: [KEEP_FROM_FILE],
+		fails: "the failure is in the server's log",
 	},
 ];
 

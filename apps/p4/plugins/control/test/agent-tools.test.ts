@@ -275,6 +275,40 @@ describe("the agents' apply, restart and config", () => {
 		);
 	});
 
+	it("reads this Pi's mcp.json through its display: each server's name present, the keeper's records value-free", async () => {
+		const marker = "SECRET-MARKER-mcp";
+		await writeFile(
+			join(t.dataDir, "mcp.json"),
+			JSON.stringify({
+				mcpServers: {
+					web: { url: `https://mcp.example/mcp?key=${marker}` },
+					headers: { url: "https://h.example/mcp", headers: { Authorization: `Bearer ${marker}` } },
+				},
+			}),
+		);
+		const read = (await script("return await tools.pi__control__plugins__config({ check: true });")) as {
+			files: {
+				name: string;
+				layers: { layer: string; leaves: { at: string; value?: unknown; present?: true }[] }[];
+				entries: { at: string; status: string; text: string }[];
+			}[];
+		};
+		const mcp = read.files.find(({ name }) => name === "mcp.json");
+		assert.deepEqual(mcp?.layers.find(({ layer }) => layer === "pi")?.leaves, [
+			{ at: "/mcpServers/web", present: true },
+			{ at: "/mcpServers/headers", present: true },
+		]);
+		assert.deepEqual(mcp?.entries.map(({ at, status }) => [at, status]).sort(), [
+			["/mcpServers/headers", "not-applied"],
+			["/mcpServers/web", "applied"],
+		]);
+		const text = h
+			.results()
+			.filter(({ tool }) => tool === "codemode")
+			.at(-1)!.text;
+		assert.doesNotMatch(`${text}${JSON.stringify(read)}`, new RegExp(marker), "no value in the answer or its text");
+	});
+
 	it("refuses a restart where no supervisor runs the server, saying why", async () => {
 		const said = (await script(`
 			return { restart: await tools.pi__control__plugins__restart({}).then(() => "restarted", (e) => e.message) };
