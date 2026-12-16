@@ -577,7 +577,7 @@ Rules:
   above that of a tick that gives it (Moderate at Editor giving Export at Admin is refused): a rung's ticks are closed.
 - **An editing tick gives the reading one.** Problem: a party given Write but not Read could change a document it
   can't see. Rule: a kind's editing tick lists its reading tick in `gives` (a document's `write: { gives: ["read",
-  "writeVersion", ...] }`),
+  "writeText", ...] }`),
   never Read's members again (one list, no drift). Writing without reading (a drop box) is a tick of its own
   (`drop: { label, gives: ["add"] }`) at its own rung.
 - **Names are unique.** A name is one member or one tick, never both, over the kind's whole history (a tick is never

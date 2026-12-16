@@ -10,10 +10,11 @@
 // the address naming its view, whose hold leaves with `Locate`. The numbers, desktop and phone, as Anna (in Team and
 // Team 2 with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its Settings face's
 // lists), its documents' fold and a document's row sheet from its ⋯ 0 (what the face holds already), the sheet's Open 2
-// (the view's hold, then its newest version read: a call, once the hold names the newest), a reload of the document's
-// address 2, a typed link to a document naming no view 3 (`Locate`, the view's hold, the version), the document's
+// (the view's hold, then its text opened: a call, once the hold is there), a reload of the document's
+// address 2, a typed link to a document naming no view 3 (`Locate`, the view's hold, the text), the document's
 // Settings face (its address's `/settings`, moved to in the document) 1, Back to the document within the linger 1 (its
-// hold kept, its version read again: a call is not held), Back to the workspace 0, "+ New here" 1 (the place's things
+// hold kept, its text opened again: a call is not held), Back to the workspace 1 (the document's text session leaves
+// as the view goes: its last word, a call the page doesn't wait on to draw), "+ New here" 1 (the place's things
 // list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
 // plugin is in, the coding plugin too: the chrome reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`),
 // so it adds no wave to a reload or a typed link (ERNDL-1510). A place's
@@ -277,7 +278,7 @@ const moveTo = (path: string) => `history.pushState({ p4entry: crypto.randomUUID
 const pathTo = (ids: readonly string[], rest = "") => `/w/${ids.join("/")}${rest}`;
 
 describe("request waves per open", { skip: BROWSER_SKIP }, () => {
-	it("desktop: a workspace 2, a document from its row's sheet 2 (its reload too), its Settings 1, Back 1 then 0", async () => {
+	it("desktop: a workspace 2, a document from its row's sheet 2 (its reload too), its Settings 1, Back 1 then 1", async () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
 			await viewOrderAtPi(page, tree);
@@ -287,8 +288,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 					present('[data-things-settings="workspace"] [data-things-list]'),
 					present(`[data-things-share="${w}"] [data-things-share-row]`),
 				].join(" && ");
-			// The view drawn: its newest version's text read.
-			const drawn = present('[data-markdown-documents-text="1"]');
+			// The view drawn: its text opened.
+			const drawn = present("[data-markdown-documents-text]");
 			const face = [
 				present('[data-things-settings="thing"]'),
 				present("[data-things-share] [data-things-share-row]"),
@@ -319,7 +320,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			await page.open(pathTo([tree.pi, tree.team], `/t/${tree.documents[1]}?view=pi.markdown-documents.document`));
 			await page.browser.wait(drawn);
 			seen.reload = await loaded(page, drawn);
-			// An address naming no view (a typed link): `Locate` decides the view, whose hold names the newest version: 3.
+			// An address naming no view (a typed link): `Locate` decides the view, whose hold opens the text: 3.
 			seen.typed = await loaded(page, drawn, pathTo([tree.pi, tree.team], `/t/${tree.documents[2]}`));
 			// "+ New here": the add sheet over what the face holds already (the place's things, its `makes`).
 			await page.open(team);
@@ -332,7 +333,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				document: 2,
 				face: 1,
 				backToDocument: 1,
-				backToTeam: 0,
+				// The document's text session leaves as the view goes (its last word).
+				backToTeam: 1,
 				reload: 2,
 				typed: 3,
 				// What makes offers here and the things list an override kind's offer reads, held once it opens.
@@ -344,7 +346,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("phone: a workspace 2, a document from its row's sheet 2, Back 0", async () => {
+	it("phone: a workspace 2, a document from its row's sheet 2, Back 1", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
 			await viewOrderAtPi(page, tree);
@@ -354,8 +356,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 					present('[data-things-settings="workspace"] [data-things-list]'),
 					present(`[data-things-share="${w}"] [data-things-share-row]`),
 				].join(" && ");
-			// The view drawn: its newest version's text read.
-			const drawn = present('[data-markdown-documents-text="1"]');
+			// The view drawn: its text opened.
+			const drawn = present("[data-markdown-documents-text]");
 			await page.open("/");
 			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
@@ -372,7 +374,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			);
 			seen.document = await waves(page, click("[data-things-thing-sheet] [data-things-row-view]"), drawn);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
-			assert.deepEqual(seen, { link: 2, list: 0, sheet: 0, document: 2, backToTeam: 0 });
+			assert.deepEqual(seen, { link: 2, list: 0, sheet: 0, document: 2, backToTeam: 1 });
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);

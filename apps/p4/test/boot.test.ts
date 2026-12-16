@@ -103,7 +103,8 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	const write = withTicks(doc, "write");
 	const read = withTicks(doc, "read");
 	assert.ok(write !== undefined && read !== undefined, JSON.stringify([...doc.granted]));
-	// A make with no Markdown starts at an empty version 1: the owner's write goes on from it.
-	assert.equal(await write.writeVersion({ markdown: "booted", base: 1 }, context), 2);
-	assert.equal((await read.readVersion({}, context)).markdown, "booted");
+	// A make with no Markdown starts with an empty text: the owner's whole write makes it theirs.
+	assert.equal((await read.readText({}, context)).markdown, "");
+	await write.writeText({ markdown: "booted" }, context);
+	assert.equal((await read.readText({}, context)).markdown, "booted");
 });

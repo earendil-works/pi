@@ -756,14 +756,15 @@ await browser.click("[data-pane-close]");
 ## Reference code
 
 - A kind: `plugins/markdown-documents/test/server.test.ts`: its setup, a live regrant ("denies Leo once his None row
-  on the document lands: live on the same hold"), holders across a reload ("follow the newest for a holder across a
-  reload of the plugin"), counted work ("is one run of the newest's query however many hold the document"), GC ("is
-  collected"); a shaping part `plugins/environments/test/worker.test.ts` (`giving`); a kind's agent tools
+  on the document lands: live on the same hold"), holders across a reload ("is followed live by a holder across a
+  reload of the plugin"), GC ("is collected"); counted work `plugins/html-widgets/test/server.test.ts` ("is one run of
+  the newest's query however many hold the widget"); a shaping part `plugins/environments/test/worker.test.ts` (`giving`); a kind's agent tools
   `plugins/markdown-documents/test/worker.test.ts` (scripts through `testHarness`); end to end with an edit and an apply
   `plugins/backup/test/e2e.test.ts` ("is kept through a reload of the plugin while the owner holds it").
 - A facet alone: `plugins/runner/test/worker.test.ts` (`testPlugin`, mocked timers).
 - Page stand-ins: `plugins/coding/test/rail-foot.stand-ins.test.tsx` (a built-in's real facets, history moves, a sheet),
-  `plugins/markdown-documents/test/document-view.stand-ins.test.tsx` (a kind's stand-in, its versions, a stored draft),
+  `plugins/markdown-documents/test/document-view.stand-ins.test.tsx` (a kind's stand-in over a shared text's owner, a
+  stored edit mode),
   `plugins/sessions/test/session-mark.stand-ins.test.tsx` (a Selection and a level, a mark set live),
   `docs/recipes/rc-counter/test/counter-view.test.tsx` (the page host drawing a kind's view at its address),
   `test/page-stand-ins.test.tsx` (every seed and setter).

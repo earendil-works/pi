@@ -3490,8 +3490,8 @@ describe("counting", () => {
 - `kindServer`, `refused` and `within` are `/v1/testing`'s, as are `testPlugin`, `testServer` and `testHarness`; a
   workspace kind or several plugins beside the kind's: `kindServer`'s `beside` (another plugin as it ships:
   `pluginFacet`).
-- The recipe plugins have no plan test and no browser test: copy Markdown documents' plans
-  (`plugins/markdown-documents/test/plans.test.ts`) and its view's browser test
+- The recipe plugins have no plan test and no browser test: copy HTML widgets' plans
+  (`plugins/html-widgets/test/plans.test.ts`) and Markdown documents' view's browser test
   (`plugins/markdown-documents/test/document-view.test.ts`).
 
 See: [`testing.md`](testing.md).

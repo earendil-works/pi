@@ -7,7 +7,7 @@ import { teamPlugin } from "./plugin.ts";
 /** Who the plugin's own makes are by: the plugin (an automated source, cleaned up with it). */
 const BY: Source = { kind: "plugin", plugin: teamPlugin.name };
 
-/** Files a document named `name` with first version `markdown` in `workspace`; answers its id. */
+/** Files a document named `name` with first text `markdown` in `workspace`; answers its id. */
 export async function fileDocument(
 	things: Reference<typeof Things>,
 	{ workspace, name, markdown }: { readonly workspace: WorkspaceId; readonly name: string; readonly markdown: string },

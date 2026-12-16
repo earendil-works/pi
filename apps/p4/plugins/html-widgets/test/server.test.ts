@@ -2,7 +2,8 @@
 // Editor by people and agents, a make's first version written before the commit, its input checked; its versions and
 // errors dropped when it goes, also when its `deleted` runs again), who gets what (a Viewer of a widget reads and reports
 // and writes nothing; a Participant writes), versions (each write the next number, older ones read whole, the newest
-// followed live), edits (in order, each old text exactly once, else nothing written), and errors (kept for the newest
+// followed live, one run of the newest's query however many hold it), edits (in order, each old text exactly once,
+// else nothing written), and errors (kept for the newest
 // version only, each text once, the first 20; a new version clears them; a report for an older version is dropped; each
 // with who reported it and whether they could write the widget), size (2 MiB of UTF-8, counted in bytes), who has a
 // widget open (each frame a person who may read it holds, with what it said of itself, gone with its hold), code run in
@@ -213,6 +214,27 @@ describe("versions", () => {
 			await refused(ref.edit!({ edits: [{ old: HTML, new: "" }] }, ctx), "invalid", "editEmpty");
 		});
 		assert.deepEqual(await stored(widget), [1]);
+	});
+});
+
+describe("the cost of a new version", () => {
+	it("is one run of the newest's query however many hold the widget", async () => {
+		const persons = [await n.person("Ann"), await n.person("Ben"), await n.person("Cy")];
+		const widget = await widgetIn();
+		const holders = await n.holders(persons, n.pi, widget);
+		try {
+			const [ann] = holders.held;
+			const before = n.count("chord.query.runs");
+			await ann!.ref.writeVersion!({ html: "<p>two</p>" }, ann!.ctx);
+			await Promise.all(
+				holders.held.map(({ ref, ctx }) =>
+					until(ref.newest!, ({ version }) => version === 2, within("version 2", ctx)),
+				),
+			);
+			assert.equal(n.count("chord.query.runs") - before, 1, "one shared live query, run once");
+		} finally {
+			await holders.release();
+		}
 	});
 });
 

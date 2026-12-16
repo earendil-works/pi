@@ -52,7 +52,7 @@ with p4's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `make
 
 ```ts
 // markdown-documents/worker.ts (shortened)
-import { agentTool, defineFacet, obj, opt, Workspace } from "@earendil-works/p4/v1";
+import { agentTool, defineFacet, obj, str, Workspace } from "@earendil-works/p4/v1";
 import { chord } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
@@ -61,7 +61,7 @@ import {
 	type SessionObjects,
 	thingTools,
 } from "@earendil-works/p4/v1/worker/harness";
-import { DocumentEdits, DocumentId, DocumentKind, DocumentVersion, VersionRead } from "./contract.ts";
+import { DocumentEdits, DocumentId, DocumentKind } from "./contract.ts";
 
 /** Where a document's id comes from, as the tools' descriptions say it. */
 const DOCUMENT_FROM = `\`document\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
@@ -74,19 +74,20 @@ export default defineFacet((_host, self) => {
 	});
 });
 
+/** A change's answer: nothing. */
+const DONE = {};
+
 function read() {
 	return defineTool({
 		name: "read",
-		description:
-			`Reads a version of a document (${DOCUMENT_FROM}) whole: \`version\`, or its newest when left out. Answers ` +
-			"`{ version, writtenAt, markdown }`; pass its `version` to write as `base`.",
-		parameters: obj({ document: DocumentId, version: opt(DocumentVersion) }),
-		structuredOutputSchema: VersionRead,
+		description: `Reads the text of a document (${DOCUMENT_FROM}) as it is now, whole. Answers \`{ markdown }\`.`,
+		parameters: obj({ document: DocumentId }),
+		structuredOutputSchema: obj({ markdown: str() }),
 		replay: "safe", // a read: a restart runs it again
-		execute: async ({ document, ...which }, _api, context) =>
+		execute: async ({ document }, _api, context) =>
 			answered(
 				await chord(
-					async (ctx) => (await getThingWith(DocumentKind, document, "read", ctx)).readVersion(which, ctx),
+					async (ctx) => (await getThingWith(DocumentKind, document, "read", ctx)).readText({}, ctx),
 					context,
 				),
 			),
@@ -97,19 +98,15 @@ function edit() {
 	return defineTool({
 		name: "edit", // its verb: installed as `pi__markdown_documents__document__edit`
 		description:
-			`Writes the next version of a document you may write (${DOCUMENT_FROM}) with \`edits\` applied to its newest, ` +
-			"in order: each `old` must occur exactly once in the text it applies to, or nothing is written. Answers " +
-			"`{ version }`.",
+			`Applies \`edits\` to the text of a document you may write (${DOCUMENT_FROM}) as it is now, in order: each ` +
+			"`old` must occur exactly once in the text it applies to, or nothing is changed.",
 		parameters: obj({ document: DocumentId, edits: DocumentEdits }),
-		structuredOutputSchema: obj({ version: DocumentVersion }),
-		execute: async ({ document, edits }, _api, context) =>
-			answered({
-				// as the agents, for this call, with Write (else the refusal with what they may do)
-				version: await chord(
-					async (ctx) => (await getThingWith(DocumentKind, document, "write", ctx)).edit({ edits }, ctx),
-					context,
-				),
-			}),
+		structuredOutputSchema: obj({}),
+		execute: async ({ document, edits }, _api, context) => {
+			// as the agents, for this call, with Write (else the refusal with what they may do)
+			await chord(async (ctx) => (await getThingWith(DocumentKind, document, "write", ctx)).edit({ edits }, ctx), context);
+			return answered(DONE);
+		},
 	});
 }
 ```
@@ -168,7 +165,6 @@ function edit() {
   |---|---|
   | `workspace` (a make's place, `things`' place) | `pi__things__workspace__workspaces` (a row's `workspace`) |
   | a thing's id (`document`, `defaults`, `codingTools`, `tally`) | `pi__things__workspace__things` (a row's `thing`) or a make's answer |
-  | a version's `base` | the kind's `__read` or a make's answer |
   | `machine` (a project's) | a row's `thing` from `pi__things__workspace__things({ kind: "pi__environments__machine" })` |
   | `under` (`workspaces`) | a row's `workspace` |
 

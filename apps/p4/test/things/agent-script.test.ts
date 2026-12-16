@@ -63,13 +63,13 @@ describe("a script with the agents' tools", () => {
 	it("looks, makes, writes and reads; the document the agents', none held; read again after a restart", async () => {
 		const text = await script(`
 			const before = await tools.pi__things__workspace__things({ kind: "pi__markdown_documents__document" });
-			const { document, version } = await tools.pi__markdown_documents__document__make({ name: "Plan" });
-			await tools.pi__markdown_documents__document__write({ document, markdown: "1. rate-limit", base: version });
+			const { document } = await tools.pi__markdown_documents__document__make({ name: "Plan" });
+			await tools.pi__markdown_documents__document__write({ document, markdown: "1. rate-limit" });
 			const read = await tools.pi__markdown_documents__document__read({ document });
-			return { before: before.length, document, read: [read.version, read.markdown] };
+			return { before: before.length, document, read: read.markdown };
 		`);
 		const result = JSON.parse(text.slice(text.indexOf("{")));
-		assert.deepEqual([result.before, result.read], [0, [2, "1. rate-limit"]]);
+		assert.deepEqual([result.before, result.read], [0, "1. rate-limit"]);
 		const place = (await store.places.one.page({ thing: result.document }, 1, context)).items[0];
 		const rows = await store.roles.at.page({ at: result.document }, 10, context);
 		assert.deepEqual(

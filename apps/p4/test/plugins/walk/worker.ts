@@ -9,13 +9,13 @@ import { defineTool, HarnessPlugins, SessionHarness, thingHarness } from "@earen
 import { Walk, WalkGate, WalkProvider } from "./contract.ts";
 
 /**
- * The document tools' script for document `document`, waiting at the gate between its two writes: each whole, from
- * the version before it (a make with no Markdown is an empty version 1).
+ * The document tools' script for document `document`, waiting at the gate between its two writes: each the whole text
+ * (a make with no Markdown starts empty).
  */
 const script = (document: DocumentId) => {
-	const write = (markdown: string, base: number) =>
-		`await tools.pi__markdown_documents__document__write(${JSON.stringify({ document, markdown, base })});`;
-	return [write("Eggs", 1), "await tools.walk__wait({});", write("Eggs\nCoffee", 2)].join("\n");
+	const write = (markdown: string) =>
+		`await tools.pi__markdown_documents__document__write(${JSON.stringify({ document, markdown })});`;
+	return [write("Eggs"), "await tools.walk__wait({});", write("Eggs\nCoffee")].join("\n");
 };
 
 /** The document the next send names (the script is the provider's next answer, asked only after a send). */

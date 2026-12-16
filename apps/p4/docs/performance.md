@@ -200,7 +200,7 @@ fixture: pin it at two sizes when the rule is "constant".
 - **Pin work, not time.** Counts, plans, holds sent and renders per frame are the same on a loaded machine; elapsed
   time is not. A test never asserts an upper bound on time; time and memory go to a bench.
 - **Wait for the effect on every holder, then read the counters** (`until` per holder, as
-  `plugins/markdown-documents/test/server.test.ts`'s counted-work case does). A delta read before the last holder saw the change
+  `plugins/html-widgets/test/server.test.ts`'s counted-work case does). A delta read before the last holder saw the change
   misses its work.
 - **Relative bounds.** A per-frame bound (`renders <= drawn + 2`) survives a slow page; an absolute render count does
   not.
@@ -216,11 +216,11 @@ luck.
 ```ts
 // wrong
 const before = n.count("chord.query.runs");
-await ann.ref.writeVersion!({ markdown: "two", base: 1 }, ann.ctx);
+await ann.ref.writeVersion!({ html: "<p>two</p>" }, ann.ctx);
 assert.equal(n.count("chord.query.runs") - before, 1);
-// right: plugins/markdown-documents/test/server.test.ts, "is one run of the newest's query however many hold the document"
+// right: plugins/html-widgets/test/server.test.ts, "is one run of the newest's query however many hold the widget"
 const before = n.count("chord.query.runs");
-await ann.ref.writeVersion!({ markdown: "two", base: 1 }, ann.ctx);
+await ann.ref.writeVersion!({ html: "<p>two</p>" }, ann.ctx);
 await Promise.all(
 	holders.held.map(({ ref, ctx }) =>
 		until(ref.newest!, ({ version }) => version === 2, within("version 2", ctx)),
@@ -255,7 +255,7 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 - Benches: `bench/skeleton.ts` (phases in a Pi's order, both layouts, settled memory), `bench/support/result.ts`,
   `bench/support/memory.ts`, `bench/compare/`; a bench's quick test `bench/test/skeleton.test.ts`.
 - Counted work: `test/things/admission.test.ts` ("40 things held in one workspace by one caller"),
-  `plugins/markdown-documents/test/server.test.ts` ("is one run of the newest's query however many hold the document").
+  `plugins/html-widgets/test/server.test.ts` ("is one run of the newest's query however many hold the widget").
 - Plans: `plugins/sessions/test/plans.test.ts`, `test/things/plans.ts`.
 - The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts` (its renders per frame)
   with `page-tools.ts`.

@@ -71,34 +71,29 @@ thingPage(self, DocumentKind, {
 	title: messages.message("kindTitle"),
 	icon: DraftIcon,
 	views: [
-		{
-			id: DocumentView,
-			title: messages.message("view"),
-			area: "main",
-			component: DocumentScreen,
-			read: DOCUMENT_READ,
-			route: DocumentRoute,
-		},
+		{ id: DocumentView, title: messages.message("view"), area: "main", component: DocumentScreen, read: DOCUMENT_READ },
 	],
 });
 
 // plugins/markdown-documents/document-view.tsx (shortened)
-export const DOCUMENT_READ = ["newest"] as const;
+// Nothing in the hold's first answer: the text opens as a session of its own. A view drawing a member names it here
+// (`read: ["list"]`), and `held.data.list` is there on its first render.
+export const DOCUMENT_READ = [] as const;
 
-export function DocumentScreen({
-	thing,
-	held,
-	route,
-}: ThingViewProps<typeof DocumentKind, typeof DOCUMENT_READ, ShownVersion>) {
-	const { newest } = held.data; // there: the first answer carries it
+export function DocumentScreen({ thing, held }: ThingViewProps<typeof DocumentKind, typeof DOCUMENT_READ>) {
+	const text = useCollabText(DocumentText, held.can.read, held.can.write); // the live text, while mounted
 	const write = held.can.write; // undefined without Write: no Edit
 	// …
 }
 
-function Editor({ draft, write }: { readonly draft: Draft; readonly write: Write }) {
+function Editing({ text, write }: { readonly text: OpenText; readonly write: Write }) {
 	const action = useAction(write);
+	// Done: back to reading once every edit made is the owner's.
+	const done = async () => {
+		if ((await action.run(() => text.session.flush())).kind === "done") onDone();
+	};
 	// …
-	<Button onClick={() => void action.run((ctx) => savedVersion(write, draft, ctx))}>{t("save")}</Button>;
+	<Button disabled={action.pending} onClick={() => void done()}>{t("done")}</Button>;
 }
 ```
 
@@ -155,11 +150,11 @@ only what is surely read: a conditional read (`flag ? ["list"] : ["list", "order
 alternative read it, a widened read (`string[]`) gives its members as optional.
 
 ```tsx
-const hold = useThing(DocumentKind, workspace, document, ["newest"]); // document undefined: nothing held, loading
+const hold = useThing(DocumentKind, workspace, document, ["text"]); // document undefined: nothing held, loading
 if (hold.kind !== "ready") return <Status hold={hold} />;
 const { held } = hold;
-held.data.newest; // the members `read` names, all there
-held.can.write?.writeVersion; // a tick's snapshot: its members and methods, undefined without the tick
+held.data.text; // the members `read` names, all there (here the text's log window)
+held.can.write?.writeText; // a tick's snapshot: its members and methods, undefined without the tick
 held.plain; // what no tick gives (a document's ticks give every member), for anyone let in (state, method and event
 // members: a local contract's keyed, queries, ordered and cached members are never on a snapshot)
 ```
@@ -401,13 +396,13 @@ data only (`SlotValue`: no functions, so what acts on it is a plain module funct
 per part (a session, a thing) kept by the base for the page's life.
 
 ```ts
-// plugins/markdown-documents/draft.ts, document-view.tsx
-export const DocumentDraft = markdownDocumentsWeb.pageSlot<Draft | null>("draft", {
-	initial: null,
-	stored: { version: 1, schema: nullable(DraftValue), evict: "last" },
+// plugins/markdown-documents/editing.ts, document-view.tsx
+export const DocumentEditing = markdownDocumentsWeb.pageSlot<boolean>("editing", {
+	initial: false,
+	stored: { version: 1, schema: bool() },
 });
-const [draft, setDraft] = usePageSlot(DocumentDraft, document); // useState's pair
-slotOf(host, DocumentDraft, document).set(null); // the same outside React: read, set, subscribe, remove
+const [editing, setEditing] = usePageSlot(DocumentEditing, document); // useState's pair
+slotOf(host, DocumentEditing, document).set(false); // the same outside React: read, set, subscribe, remove
 ```
 
 - A primitive slot without `stored` names its type: `pageSlot<boolean | undefined>("fold", { initial: undefined })`.
@@ -481,7 +476,7 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
   id (`IdOf<typeof Kind>`), or `undefined`: narrow the row by its kind and hold it in the row's component.
 
   ```tsx
-  const hold = useThing(DocumentKind, ws, idOf(DocumentKind, row), ["newest"]); // another kind's row: nothing held
+  const hold = useThing(DocumentKind, ws, idOf(DocumentKind, row), ["text"]); // another kind's row: nothing held
   ```
 
 ## Memo and keys
@@ -1061,17 +1056,18 @@ useEffect(() => {
 ```
 
 **A method's answer shown.** An answer fetched in an effect is stale at once: another's change never reaches it, and
-two answers race. Show the member the hold follows; a method that reads now (a document's `readVersion`) is for a
-reader that follows nothing, an agent's tool, or for what never changes (a version once written).
+two answers race. Show what the hold follows; a method that reads now (a document's `readText`) is for a reader that
+follows nothing, an agent's tool, or for what never changes (a widget's version once written).
 
 ```tsx
-// wrong: the newest read now, kept in state
-const [newest, setNewest] = useState<VersionRow | undefined>();
+// wrong: the text read now, kept in state
+const [markdown, setMarkdown] = useState<string | undefined>();
 useEffect(() => {
-	void action.run(async (ctx) => setNewest(await read.readVersion({}, ctx)));
+	void action.run(async (ctx) => setMarkdown((await read.readText({}, ctx)).markdown));
 }, [read]);
-// right: the followed member, named in the view's `read`: its first answer carries it, each change renders it
-const { newest } = held.data;
+// right: the text followed (a shared text opens as a session, `useCollabText`; a followed member is named in the view's
+// `read`, its first answer carrying it): each change renders it
+const text = useCollabText(DocumentText, held.can.read, held.can.write);
 ```
 
 **A sheet closed or a move made after its opening ended.** An answer that lands after the person closed the sheet

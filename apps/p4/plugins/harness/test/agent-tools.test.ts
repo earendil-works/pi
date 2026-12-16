@@ -1023,7 +1023,7 @@ describe("the extension in a session", () => {
 			assert.deepEqual([away.may.includes("write"), own.may.includes("write")], [false, true]);
 			// The write opens the document through the session, where the agents may write it.
 			const written = await script(
-				`return await tools.pi__markdown_documents__document__write({ document: "${shared}", markdown: "from the session", base: 1 });`,
+				`return await tools.pi__markdown_documents__document__write({ document: "${shared}", markdown: "from the session" });`,
 			);
 			assert.equal(written.isError, false, written.text);
 			const { text } = await script('return await api("pi__things__workspace__things");');

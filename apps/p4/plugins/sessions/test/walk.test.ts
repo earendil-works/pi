@@ -2,7 +2,7 @@
 // and the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the document tools'
 // turn); a session made in a workspace with a document and the provider there; a send to its agent starts its worker
 // (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code
-// mode on the document kind's real tools, as the session's agent: Groceries gets its version 2, Eggs. The session's
+// mode on the document kind's real tools, as the session's agent: Groceries' text becomes Eggs. The session's
 // agents are made Viewers of their session while the script waits between its two writes: the document kind's tools
 // stay offered (they act through `getThing`: their list doesn't follow grants), and the second write's call is refused
 // with its fix (the first write kept, the script failing there). The run still answers: demoting a session's own agents
@@ -113,12 +113,12 @@ describe("the end-to-end walk", () => {
 				tool,
 				/pi__markdown_documents__document__write \(ok\), walk__wait \(ok\), pi__markdown_documents__document__write \(error\)/,
 			);
-			// The document as its owner reads it: the first write's version, the second refused.
-			const newest = await t.host.root(
+			// The document as its owner reads it: the first write's text, the second refused.
+			const now = await t.host.root(
 				async (octx) => {
 					const ref = await octx.get(DocumentKind.contract, { workspace: home, thing: groceries });
 					try {
-						return await withTicks(ref, "read")!.readVersion({}, octx);
+						return await withTicks(ref, "read")!.readText({}, octx);
 					} finally {
 						ref.release();
 					}
@@ -126,7 +126,7 @@ describe("the end-to-end walk", () => {
 				ctx,
 				{ principal: await owner(t, ctx) },
 			);
-			assert.deepEqual([newest.version, newest.markdown], [2, "Eggs"]);
+			assert.equal(now.markdown, "Eggs");
 		}, context);
 	});
 });

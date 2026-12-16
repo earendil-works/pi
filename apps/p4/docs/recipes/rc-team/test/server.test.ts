@@ -82,18 +82,18 @@ describe("the message of the day", () => {
 });
 
 describe("filing from server code", () => {
-	it("makes a document as the plugin, with its first version", async () => {
+	it("makes a document as the plugin, with its first text", async () => {
 		const things = await w.host.get(Things, {}, context);
 		const thing = await fileDocument(things, { workspace: pi, name: "Inbox", markdown: "hello" }, context);
 		const first = await w.host.root(
 			async (ctx) => {
 				const read = withTicks(await ctx.get(DocumentKind.contract, { workspace: pi, thing }), "read");
-				return await read!.readVersion({}, ctx);
+				return await read!.readText({}, ctx);
 			},
 			context,
 			{ principal: await owner(w, context) },
 		);
-		assert.deepEqual([first.version, first.markdown], [1, "hello"]);
+		assert.equal(first.markdown, "hello");
 	});
 });
 
