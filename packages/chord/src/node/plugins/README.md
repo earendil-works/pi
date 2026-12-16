@@ -29,8 +29,9 @@ const restartNeeded = await plugins.changedBase(ctx); // after a verify: the bas
 //   select: async (found, ctx) => new Map([["ssh", { kind: "exclude", reason: "Turned off" }]])
 plugins.discovery                                     // { plugins (chosen), excluded, shadowed, problems, choices }
 const built = await plugins.build(plugins.state.value.dirty, ctx);
-await plugins.applyOnly((name) => name === "ssh", steps, ctx);   // only ssh built or removed; other edits stay pending
 await plugins.rollout([plugins.step("server", server), workers.step("workers")], built, ctx);   // the app's order
+// or both at once, one at a time: apply(steps, ctx); for some plugins: only ssh built or removed, other edits pending
+await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server), workers.step("workers")], ctx);
 ```
 
 - **A plugin** is a folder of a repository in one of the app's roots, named by its folder's path inside the root
@@ -196,27 +197,27 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   loads as its root says. `discovery` is a `PluginsDiscovery`: `plugins` the chosen ones (a plugin loaded with other
   requiredness is a new record carrying it, which ships to every host, so the server and every worker reject `load` on
   the same answer), `excluded` (`{ plugin, reason }`), `choices` (the map answered, by identity). An excluded plugin is
-  one discovery did not find, on every host: never built, in no set, removed by the next apply when it runs, no failure
-  or problem; it still owns its paths (an edit inside it asks for nothing, a copy of its file stays its root's and
-  evaluates in the importer, its linked repository stays watched) and holds its name for installs (its `package.json`
-  tracked, credited by an install at its top; it asks for an install once chosen). That sets it apart from a folder
-  `PluginRoot.only` leaves out, which is not discovered at all: no row, no path owner, no name holder. A plugin answered
-  required is required on every host; a required root's own discovery problems stay fatal whatever the hook answers. The
-  hook reads `found` only: a call of the component's discovering methods (`scripts`, `load`, `build`, `apply`,
-  `installDependencies`) from it waits for itself until the close. It rejects only without an answer or for what must
-  stop the app: that discovery fails (`load` rejects with it, an apply ships nothing), the next use asks again.
-  Discoveries run one at a time in the order they start, so its answers are installed in that order: the next starts
-  once the one before installed, failed, or was cancelled (its caller's abort ends an active discovery and drops its
-  late answer; a first use's discovery runs in the component's own context, so a first-use caller's abort ends only its
-  own wait) or the component closed. A kind's first set made while a newer discovery is published is made again from
+  one discovery did not find, on every host: never built, in no set, removed by the next apply that takes it when it
+  runs, no failure or problem; it still owns its paths (an edit inside it asks for nothing, a copy of its file stays its
+  root's and evaluates in the importer, its linked repository stays watched) and holds its name for installs (its
+  `package.json` tracked, credited by an install at its top; it asks for an install once chosen). That sets it apart
+  from a folder `PluginRoot.only` leaves out, which is not discovered at all: no row, no path owner, no name holder. A
+  plugin answered required is required on every host; a required root's own discovery problems stay fatal whatever the
+  hook answers. The hook reads `found` only: a call of the component's discovering methods (`scripts`, `load`, `build`,
+  `apply`, `installDependencies`) from it waits for itself until the close. It rejects only without an answer or for
+  what must stop the app: that discovery fails (`load` rejects with it, an apply ships nothing), the next use asks
+  again. Discoveries run one at a time in the order they start, so its answers are installed in that order: the next
+  starts once the one before installed, failed, or was cancelled (its caller's abort ends an active discovery and drops
+  its late answer; a first use's discovery runs in the component's own context, so a first-use caller's abort ends only
+  its own wait) or the component closed. A kind's first set made while a newer discovery is published is made again from
   that one. A `Built` reflects its discovery: an app serializes direct `build`, `rollout` and `reload` calls with its
-  applies and never ships a `Built` after a later discovery excluded one of its plugins.
-  **`applyOnly(which, steps, ctx)`**: `apply` for the plugins whose Chord names `which` takes (a switch, a source's
-  link name and the names below it), on `apply`'s queue with its verify and discovery: it builds the taken plugins that
-  are dirty, new or build otherwise now and removes the taken names that still run and are no longer chosen or found
-  (a stray included); every other plugin keeps its marks for the next apply. The one limit: a kind's first set, made
-  at its first use (the first worker, or this apply's step of a kind not used yet), takes every chosen plugin of it from
-  the latest discovery, edits included.
+  applies and never ships a `Built` after a later discovery excluded one of its plugins. **`applyOnly(which, steps,
+  ctx)`**: `apply` for the plugins whose Chord names `which` takes (a switch, a source's link name and the names below
+  it), on `apply`'s queue with its verify and discovery: it builds the taken plugins that are dirty, new or build
+  otherwise now and removes the taken names that still run and are no longer chosen or found (a stray included); every
+  other plugin keeps its marks for the next apply. The one limit: a kind's first set, made at its first use (the first
+  worker, or this apply's step of a kind not used yet), takes every chosen plugin of it from the latest discovery (a
+  facet built earlier is reused, its edit since still pending).
   - `scripts(kind, ctx)`: the kind's complete current set, every chosen plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.

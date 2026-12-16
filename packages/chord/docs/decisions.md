@@ -5814,7 +5814,8 @@ Refines "References share one wire hold".
     takes, on `apply`'s queue with its verify and discovery: a switch rolls out the switched plugin alone, an update
     one source's plugins, and every other edit stays pending. `which` is a predicate over names, not a list of
     plugins: a pending removal (a stray) has only a name, and a source is a prefix. Its one limit is the lazy first
-    set: a kind used for the first time takes every chosen plugin of it, edits included (no earlier build to keep).
+    set: a kind used for the first time takes every chosen plugin of it (no earlier build to keep; a facet built earlier
+    is reused, its edit since pending).
   - **Membership of made kinds:** a chosen plugin with a facet of a made kind whose current set lacks it is dirty. The
     case: `a` off, its removal shipped into the worker set and the worker step failed, so its records stayed; `a` on
     again and any discovery before the next apply (an install's): its record matched disk, so it was not dirty, no

@@ -183,17 +183,21 @@ describe("the observed plugins component", () => {
 		await pluginFolder("gamma", "server.ts");
 		await pluginFolder("delta", "server.ts");
 		const shipped: string[][] = [];
+		// What the rows said as the step ran: a scoped apply's discovery is judged before any host reloads.
+		const rowsAtReload: string[][] = [];
 		const step: RolloutStep = {
 			name: "server",
 			kinds: ["server"],
 			reload: async (built) => {
 				shipped.push(built.facets.map(({ plugin }) => plugin));
+				rowsAtReload.push(plugins.discoveryRows.value.plugins.map(({ plugin }) => plugin));
 				return { hosts: [] };
 			},
 		};
 		await plugins.applyOnly((name) => name === "gamma", [step], context);
 		await plugins.judged(context);
 		assert.deepEqual(shipped, [["gamma"]]);
+		assert.deepEqual(rowsAtReload, [["alpha", "beta", "delta", "gamma"]]);
 		assert.deepEqual(
 			observer.values.at(-1)?.plugins.map(({ plugin }) => plugin),
 			["alpha", "beta", "delta", "gamma"],

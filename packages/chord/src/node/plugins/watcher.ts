@@ -398,6 +398,20 @@ export class PluginWatcher extends Source {
 		this.#changed();
 	}
 
+	/**
+	 * `facets`, outside a rollout's or reload's build, reached a host anyway (its reload took its kind's complete set):
+	 * one with no record (no host had taken it before) may run now, so its plugin counts as running (a removal of it is
+	 * named and delivered) until a rollout ships it everywhere; a recorded one keeps its record, a failed build is none.
+	 */
+	reached(facets: readonly BuiltFacet[]): void {
+		if (this.#closed || facets.length === 0) return;
+		for (const built of facets) {
+			const key = facetKey(built.plugin, built.facet);
+			if (built.kind === "script" && this.#records.get(key) === undefined) this.#records.unsettle(key, built.plugin);
+		}
+		this.#changed();
+	}
+
 	/** Unsettles facet `key`'s record (of `plugin`), if it has one: without one, nothing of it runs. */
 	#unsettleRecorded(key: string, plugin: string): void {
 		if (this.#records.get(key) !== undefined) this.#records.unsettle(key, plugin);
@@ -670,8 +684,10 @@ export class PluginWatcher extends Source {
 			const key = facetKey(plugin.name, kind);
 			const record = this.#records.get(key);
 			if (plugin.facets[kind] === undefined) {
-				// A facet rebuilt away that still runs (a record, or a facet shipped somewhere without one).
+				// A facet rebuilt away that still runs (a record, or a facet shipped somewhere without one), or that the
+				// kind's current set still holds (a failed build, an addition no host took: what new hosts would load).
 				if (record !== undefined || this.#records.differs(key)) return true;
+				if (this.#members.get(kind)?.has(plugin.name) === true) return true;
 				continue;
 			}
 			if (record === undefined || !samePlugin(record.plugin, plugin) || this.#records.differs(key)) return true;

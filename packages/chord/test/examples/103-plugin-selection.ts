@@ -34,10 +34,11 @@ let switches = new Map<string, PluginChoice>([
 	["ssh", { kind: "exclude", reason: "Turned off" }],
 	["clock", { kind: "load", required: true }],
 ]);
+const kinds = { server: { platform: "node", hostPackages: ["@earendil-works/chord"] } } as const;
 const plugins = createPlugins(
 	{
 		roots: [root],
-		kinds: { server: { platform: "node", hostPackages: ["@earendil-works/chord"] } },
+		kinds,
 		// Asked after every discovery with everything found (its plugins, shadowed copies and problems).
 		select: async (found) => {
 			console.log(`   select asked about: ${found.plugins.map(({ name }) => name).join(", ")}`);
@@ -59,7 +60,6 @@ console.log(
 
 // 2. A required plugin that fails rejects a host's load; an optional one would only be reported.
 await write({ "clock/server.ts": 'throw new Error("clock is broken");\nexport default {};\n' });
-const kinds = { server: { platform: "node", hostPackages: ["@earendil-works/chord"] } } as const;
 const broken = createPlugins({ roots: [root], kinds, select: async () => switches, onError: () => {} }, context);
 try {
 	await broken.load(createHost({ onError: () => {} }), { kind: "server", core: [], modules }, context);
@@ -84,7 +84,6 @@ for (const name of ["ssh", "notes"]) {
 		`3. applied ${name}: added ${changes?.added.join(", ") || "-"}, removed ${changes?.removed.join(", ") || "-"}`,
 	);
 }
-await plugins.changedBase(context);
 console.log(`   running: ${running().join(", ")}; still dirty: ${plugins.state.value.dirty.join(", ")}`);
 
 await host.close(context);

@@ -621,16 +621,20 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		const first = plugins.apply([heldStep(began.resolve, held.promise)], context);
 		await began.promise;
 		// Its turn starts with its verify, then its build.
+		// This file runs in its own module graph without `restoreMocks`: the spy on the prototype is undone here.
 		const verify = vi.spyOn(PluginWatcher.prototype, "verify");
-		const second = plugins.apply([], context);
-		await new Promise((resolve) => setImmediate(resolve));
-		expect(verify).not.toHaveBeenCalled();
-		held.resolve();
-		expect((await first).stopped).toBeUndefined();
-		expect((await second).stopped).toBeUndefined();
-		expect(verify).toHaveBeenCalledTimes(1);
-		verify.mockRestore();
-		plugins.close();
+		try {
+			const second = plugins.apply([], context);
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(verify).not.toHaveBeenCalled();
+			held.resolve();
+			expect((await first).stopped).toBeUndefined();
+			expect((await second).stopped).toBeUndefined();
+			expect(verify).toHaveBeenCalledTimes(1);
+		} finally {
+			verify.mockRestore();
+			plugins.close();
+		}
 	});
 
 	it("lets a queued caller stop waiting (Astra): its apply builds nothing, the next one waits for the first", async () => {
@@ -643,19 +647,22 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		await began.promise;
 		// Its turn starts with its verify, then its build.
 		const verify = vi.spyOn(PluginWatcher.prototype, "verify");
-		const controller = new AbortController();
-		const second = plugins.apply([], withAbortSignal(controller.signal, context));
-		controller.abort(new Error("the caller left"));
-		expect(await rejection(second)).toMatchObject({ message: "the caller left" });
-		const third = plugins.apply([], context);
-		await new Promise((resolve) => setImmediate(resolve));
-		expect(verify).not.toHaveBeenCalled();
-		held.resolve();
-		await first;
-		expect((await third).stopped).toBeUndefined();
-		expect(verify).toHaveBeenCalledTimes(1);
-		verify.mockRestore();
-		plugins.close();
+		try {
+			const controller = new AbortController();
+			const second = plugins.apply([], withAbortSignal(controller.signal, context));
+			controller.abort(new Error("the caller left"));
+			expect(await rejection(second)).toMatchObject({ message: "the caller left" });
+			const third = plugins.apply([], context);
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(verify).not.toHaveBeenCalled();
+			held.resolve();
+			await first;
+			expect((await third).stopped).toBeUndefined();
+			expect(verify).toHaveBeenCalledTimes(1);
+		} finally {
+			verify.mockRestore();
+			plugins.close();
+		}
 	});
 });
 
@@ -5390,6 +5397,7 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 				const marked = vi.spyOn(plugins, "state", "get");
 				const applied = plugins.apply([quietStep("server"), noHosts, quietStep("web")], context);
 				await waitFor(() => expect(marked).toHaveBeenCalled());
+				marked.mockRestore();
 				pause.resolve();
 				await waitFor(() => expect(calls).toBe(3));
 				await installing;
@@ -5445,6 +5453,7 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 			const marked = vi.spyOn(plugins, "state", "get");
 			const applied = plugins.apply([quietStep("server"), noHosts, quietStep("web")], context);
 			await waitFor(() => expect(marked).toHaveBeenCalled());
+			marked.mockRestore();
 			pause.resolve();
 			await waitFor(() => expect(calls).toBe(3));
 			await installing;
@@ -5658,13 +5667,114 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		}
 	});
 
+	it("keeps dirty a plugin whose facet of a made kind it no longer has while that kind's set still holds it (Astra)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "a/worker.ts": "not valid", "b/worker.ts": "export default {};" });
+		const { plugins } = await selecting([root]);
+		try {
+			// `a`'s worker build fails: the set holds it, no record of it runs.
+			await plugins.scripts("worker", context);
+			rmSync(join(root, "a", "worker.ts"));
+			await writeFiles(root, { "a/web.ts": "export default 1;" });
+			const steps = [recorded(["worker"]), recorded(["web"])];
+			// An unrelated scoped apply makes the web kind's first set, with `a`'s new facet.
+			await plugins.applyOnly((name) => name === "b", steps, context);
+			const dirty = (await marks(plugins)).dirty;
+			await plugins.apply(steps, context);
+			expect([dirty, namesOf(plugins.current("worker"))]).toEqual([["a"], ["b"]]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	/** A worker host on a real runtime over `plugins`' worker set, and its step: each reload takes the complete set. */
+	const liveWorker = async (plugins: Plugins) => {
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		const scripts = await plugins.scripts("worker", context);
+		await runtime.load(host, { kind: "worker", scripts, modules: HOST_PACKAGES, core: [] }, context);
+		const removed: string[][] = [];
+		const step: RolloutStep = {
+			name: "worker",
+			kinds: ["worker"],
+			reload: async (built) => {
+				removed.push([...built.removed]);
+				const report = await runtime.reload(host, plugins.current("worker")!, context);
+				return { hosts: [{ kind: "reloaded", host: "w1", report }] };
+			},
+		};
+		return { runtime, host, step, removed };
+	};
+	const workerFacet = 'import { defineFacet } from "@earendil-works/chord";\nexport default defineFacet(() => {});';
+
+	it("names a plugin a host took beyond a scoped apply's build: its failed removal stays dirty and is delivered again (Astra)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "b/worker.ts": workerFacet });
+		const { plugins, state } = await selecting([root]);
+		const { runtime, host, step, removed } = await liveWorker(plugins);
+		try {
+			const [onlyA, onlyB] = [(name: string) => name === "a", (name: string) => name === "b"];
+			await writeFiles(root, { "a/worker.ts": workerFacet });
+			// `a` joins the worker set, but no host takes it.
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			await writeFiles(root, { "b/worker.ts": `${workerFacet}\n` });
+			// Only `b` is built; the host reloads the complete set, `a` with it.
+			await plugins.applyOnly(onlyB, [step], context);
+			expect(runtime.runs(host).has("a")).toBe(true);
+			state.choices = off("a");
+			// The removal of `a` reaches no host: it still runs on w1.
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			const dirty = (await marks(plugins)).dirty;
+			await plugins.applyOnly(onlyA, [step], context);
+			expect([dirty, removed.at(-1)]).toEqual([["a"], ["a"]]);
+			expect(runtime.runs(host).has("a")).toBe(false);
+		} finally {
+			await host.close(context);
+			plugins.close();
+		}
+	});
+
+	it("drops a facet moved to another kind from a live host's set though only a scoped apply of another ran between (Astra)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "b/worker.ts": workerFacet });
+		const { plugins } = await selecting([root]);
+		const { runtime, host, step } = await liveWorker(plugins);
+		try {
+			const onlyB = (name: string) => name === "b";
+			await writeFiles(root, { "a/worker.ts": workerFacet });
+			await plugins.applyOnly((name) => name === "a", [crashing(["worker"])], context);
+			await writeFiles(root, { "b/worker.ts": `${workerFacet}\n` });
+			await plugins.applyOnly(onlyB, [step], context);
+			expect(runtime.runs(host).has("a")).toBe(true);
+			// `a` moves from worker to web; a scoped apply of `b` makes the web kind's first set.
+			rmSync(join(root, "a", "worker.ts"));
+			await writeFiles(root, { "a/web.ts": "export default 1;" });
+			const steps = [step, recorded(["web"])];
+			await plugins.applyOnly(onlyB, steps, context);
+			const dirty = (await marks(plugins)).dirty;
+			await plugins.apply(steps, context);
+			expect([dirty, runtime.runs(host).has("a"), namesOf(plugins.current("worker"))]).toEqual([
+				["a"],
+				false,
+				["b"],
+			]);
+		} finally {
+			await host.close(context);
+			plugins.close();
+		}
+	});
+
 	it("replaces a name another root wins now only at a scoped apply taking it; until then the old code runs, dirty", async () => {
 		const first = await realpath(await tempRoot());
 		const second = await realpath(await tempRoot());
 		await itemPlugin(first, "x", "first");
 		await itemPlugin(second, "x", "second");
 		await itemPlugin(first, "y", "y1");
-		const { plugins } = await selecting([first, second]);
+		// A Pi's own root over the shared one, as p4 stacks them: the own `x` goes, the shared one wins.
+		const { plugins } = await selecting([
+			{ path: first, stack: "owner" },
+			{ path: second, stack: "owner" },
+		]);
 		await plugins.scripts("worker", context);
 		rmSync(join(first, "x"), { recursive: true });
 		const dirOfX = () => plugins.current("worker")!.find(({ plugin }) => plugin.name === "x")!.plugin.dir;

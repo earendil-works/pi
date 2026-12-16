@@ -238,7 +238,7 @@ export interface Plugins {
 	 * taken plugin that is dirty, new or builds otherwise now, and removes each taken name that still runs and is no
 	 * longer chosen or found. Other plugins are neither built nor removed: their marks stay for the next apply. The one
 	 * limit: a kind's first set, made at its first use (the first worker, or this apply's step of a kind not used yet),
-	 * takes every chosen plugin of it from the latest discovery, edits included.
+	 * takes every chosen plugin of it from the latest discovery (a facet built earlier reused, its edit since pending).
 	 */
 	applyOnly(
 		which: (name: string) => boolean,
@@ -444,7 +444,9 @@ class PluginsComponent implements Plugins {
 		this.#watcher.sets(this.#members());
 		// One host reloaded alone: what runs elsewhere of the facets it took is not known.
 		this.#watcher.notRunning(built.facets.filter(({ facet }) => facet === kind));
-		return this.#runtime.reload(host, [...set.values()], context);
+		const report = await this.#runtime.reload(host, [...set.values()], context);
+		this.#watcher.reached(beyond([{ kind, set }], built, [report]));
+		return report;
 	}
 
 	step<P extends Principal>(name: string, host: Host<P>): RolloutStep {
@@ -492,6 +494,8 @@ class PluginsComponent implements Plugins {
 				for (const { kind, set } of sets) ship(set, kind, shipping);
 				this.#watcher.sets(this.#members());
 				hosts = (await step.reload(shipping, context)).hosts;
+				// A host reloads its kind's complete set: what it took beyond this build reached it too.
+				this.#watcher.reached(beyond(sets, shipping, reportsOf(hosts)));
 			} catch (error) {
 				// Stopped: what this step shipped may run on its hosts or not.
 				const uncertain = shipping?.facets.filter(({ facet }) => step.kinds.includes(facet)) ?? [];
@@ -575,7 +579,7 @@ class PluginsComponent implements Plugins {
 	}
 
 	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
-		return this.#apply(steps, EVERY_PLUGIN, context);
+		return this.#apply(EVERY_PLUGIN, steps, context);
 	}
 
 	applyOnly(
@@ -583,11 +587,11 @@ class PluginsComponent implements Plugins {
 		steps: readonly RolloutStep[],
 		context: Context,
 	): Promise<AppliedChanges> {
-		return this.#apply(steps, which, context);
+		return this.#apply(which, steps, context);
 	}
 
 	/** `apply` for the plugins whose names `which` takes (`applyOnly`), on the one queue. */
-	#apply(steps: readonly RolloutStep[], which: (name: string) => boolean, context: Context): Promise<AppliedChanges> {
+	#apply(which: (name: string) => boolean, steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
 		const previous = this.#applying;
 		const applied = awaitWithContext(previous, context)
 			// Aborted as its turn came (the wait resolved first): rejected as a wait is, nothing built.
@@ -906,6 +910,34 @@ function heldOtherwise(set: ReadonlyMap<string, PluginScript>, kind: string, plu
 	if (plugin.facets[kind] === undefined) return set.has(plugin.name);
 	const script = set.get(plugin.name);
 	return script === undefined || !samePlugin(script.plugin, plugin);
+}
+
+/**
+ * The facets of `sets` (each kind's current set) that hosts' reloads (`reports`) added or changed beyond `built`: a
+ * host takes its kind's complete set, so a script shipped earlier that no host took may reach one now.
+ */
+function beyond(
+	sets: readonly { readonly kind: string; readonly set: ReadonlyMap<string, PluginScript> }[],
+	built: Built,
+	reports: readonly ReloadReport[],
+): BuiltFacet[] {
+	const facets: BuiltFacet[] = [];
+	for (const report of reports) {
+		for (const name of [...report.plugins.added, ...report.plugins.changed]) {
+			// Own properties only: a plugin may be named like one of `Object.prototype`'s.
+			if (Object.hasOwn(built.plugins, name)) continue;
+			for (const { set } of sets) {
+				const script = set.get(name);
+				if (script !== undefined) facets.push(script.built);
+			}
+		}
+	}
+	return facets;
+}
+
+/** The reports of the hosts that reloaded. */
+function reportsOf(hosts: readonly RolloutHost[]): ReloadReport[] {
+	return hosts.flatMap((entry) => (entry.kind === "reloaded" ? [entry.report] : []));
 }
 
 /**

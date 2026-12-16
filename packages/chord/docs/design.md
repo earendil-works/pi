@@ -4183,42 +4183,47 @@ Order: the server, then every running worker by the same rules, then the clients
     `found.problems` with `root`, `entry` and `claim`), and answers per Chord name `load { required }` or `exclude {
     reason }` (display text); a plugin it does not name loads as its root says. An excluded plugin is one discovery did
     not find, on every host: never built, no facet of it loaded as that plugin, in no set, removed by the next apply
-    when it runs (the existing removal path: `Built.removed`, every host reloaded without it, its records retired), and
-    no failure or problem; it is listed in `discovery.excluded` with its reason, and `discovery.choices` is the map the
-    hook answered (by identity), so the app pairs its own judgement with the discovery installed. It still owns its
-    paths (its folder is on disk): an edit inside it asks for nothing, a copy of one of its files stays its root's (and
-    evaluates in the importer's script, as any copy), its linked repository stays watched, its `package.json` stays
-    tracked by name (an edit made while it is off asks for an install once it is chosen), and an install of a plugin
-    sharing its install top credits it too. That sets it apart from a folder `PluginRoot.only` leaves out, which is not
-    discovered at all (no row, no path owner, no name holder). Requiredness is per plugin: the answer's `required` is
-    written onto the `Plugin` record (a new record only when it differs), which ships to every host with the script, so
-    the server and every worker reject `load` on the same answer (the runtime checks each shipped `Plugin.required`); a
-    root's `required` flag still makes its own discovery problems (missing, an invalid package) fatal. A requiredness
-    change rebuilds the plugin once (the record differs). The hook rejects only when it has no answer or for what must
-    stop the app (a required plugin missing): that discovery fails (the first use's `load` rejects with it, an apply
-    ships nothing) and the next use asks again. The hook reads `found` only: a call of the component's discovering
-    methods from it waits for itself. Discoveries run one at a time in the order they start, so the hook's answers are
-    installed in the order they were asked: a stalled install's discovery never publishes over a later switch's. The
-    next starts once the one before installed, failed or was cancelled (its caller's abort ends an active discovery,
-    whose late answer is dropped; a first use's discovery runs in the component's own context, so a first-use caller's
-    abort ends only its wait), or at the close. A kind's first set whose builds ran while a newer discovery was
-    published is made again from that one (the builds still valid reused), so an apply that read the newer discovery
-    finds the set as it chose. A chosen plugin with a facet of a made kind whose current set lacks it is dirty: its
-    removal shipped into the set, a host failed the step so its records stayed, and it was chosen again; the next apply
-    ships it, so new hosts get it. A build compares with the discovery as of its call (what an apply's marks were
-    computed from), so a discovery published meanwhile hides no change from it, and with a kind's first set made while
-    it waited for its discovery (made from a discovery in between): a plugin that set holds otherwise builds too. A
-    `Built` reflects the discovery it was made from: an app serializes its direct `build`, `rollout` and `reload` calls
-    with its applies and never ships a `Built` after a later discovery excluded one of its plugins (it would bring it
-    back until the next apply). Cost: the hook once per discovery, the split one pass.
+    that takes it when it runs (the existing removal path: `Built.removed`, every host reloaded without it, its records
+    retired), and no failure or problem; it is listed in `discovery.excluded` with its reason, and `discovery.choices`
+    is the map the hook answered (by identity), so the app pairs its own judgement with the discovery installed. It
+    still owns its paths (its folder is on disk): an edit inside it asks for nothing, a copy of one of its files stays
+    its root's (and evaluates in the importer's script, as any copy), its linked repository stays watched, its
+    `package.json` stays tracked by name (an edit made while it is off asks for an install once it is chosen), and an
+    install of a plugin sharing its install top credits it too. That sets it apart from a folder `PluginRoot.only`
+    leaves out, which is not discovered at all (no row, no path owner, no name holder). Requiredness is per plugin: the
+    answer's `required` is written onto the `Plugin` record (a new record only when it differs), which ships to every
+    host with the script, so the server and every worker reject `load` on the same answer (the runtime checks each
+    shipped `Plugin.required`); a root's `required` flag still makes its own discovery problems (missing, an invalid
+    package) fatal. A requiredness change rebuilds the plugin once (the record differs). The hook rejects only when it
+    has no answer or for what must stop the app (a required plugin missing): that discovery fails (the first use's
+    `load` rejects with it, an apply ships nothing) and the next use asks again. The hook reads `found` only: a call of
+    the component's discovering methods from it waits for itself. Discoveries run one at a time in the order they start,
+    so the hook's answers are installed in the order they were asked: a stalled install's discovery never publishes over
+    a later switch's. The next starts once the one before installed, failed or was cancelled (its caller's abort ends an
+    active discovery, whose late answer is dropped; a first use's discovery runs in the component's own context, so a
+    first-use caller's abort ends only its wait), or at the close. A kind's first set whose builds ran while a newer
+    discovery was published is made again from that one (the builds still valid reused), so an apply that read the newer
+    discovery finds the set as it chose. A chosen plugin with a facet of a made kind whose current set lacks it is
+    dirty: its removal shipped into the set, a host failed the step so its records stayed, and it was chosen again; the
+    next apply taking it ships it, so new hosts get it. So is one the set holds a facet of that it no longer has (a
+    failed build, an addition no host took): the next apply taking it drops that facet. A host reloads its kind's
+    complete set, so a script it takes beyond an apply's build (one shipped earlier that no host took) counts as running
+    from then on: a later removal of it is named and delivered. A build compares with the discovery as of its call (what
+    an apply's marks were computed from), so a discovery published meanwhile hides no change from it, and with a kind's
+    first set made while it waited for its discovery (made from a discovery in between): a plugin that set holds
+    otherwise builds too. A `Built` reflects the discovery it was made from: an app serializes its direct `build`,
+    `rollout` and `reload` calls with its applies and never ships a `Built` after a later discovery excluded one of its
+    plugins (it would bring it back until the next apply that takes it). Cost: the hook once per discovery, the split
+    one pass.
   - **A scoped apply** (ERNDL-1839): `applyOnly(which, steps, ctx)` is `apply` restricted to the Chord names `which`
     takes (a switch's one name, a source's link name and the names below it): on `apply`'s queue, with its verify and
-    discovery (the hook asked again), it builds the taken plugins that are dirty, new or build otherwise now and
-    removes the taken names that still run and are no longer chosen or found (a stray, named only by what runs,
-    included); every other plugin keeps its marks for the next apply. Another root winning a taken name replaces it on
-    every host; not taken, the old code runs and the name stays dirty. The one limit: a kind's first set is made at its
-    first use (the first worker, or a scoped apply's step of a kind not used yet) from the latest discovery, every
-    chosen plugin of it, edits included: a kind with no set has no earlier build to keep.
+    discovery (the hook asked again), it builds the taken plugins that are dirty, new or build otherwise now and removes
+    the taken names that still run and are no longer chosen or found (a stray, named only by what runs, included); every
+    other plugin keeps its marks for the next apply. Another root winning a taken name replaces it on every host; not
+    taken, the old code runs and the name stays dirty. The one limit: a kind's first set is made at its first use (the
+    first worker, or a scoped apply's step of a kind not used yet) with every chosen plugin of it from the latest
+    discovery: a kind with no set has no earlier build to keep. A facet built earlier (an apply that stopped before the
+    kind's set) is reused, its edit since still pending; one never built is built from disk now.
   - A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in order (server, workers,
     clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent tool) is the app's. One
     base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in slice
