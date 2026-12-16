@@ -18,6 +18,7 @@ import {
 	type FollowAttach,
 	type FollowObserver,
 	type PluginManifest,
+	type PluginMarks,
 	type PluginName,
 	type PluginOrigin,
 	type PluginSourceKey,
@@ -29,7 +30,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { PluginChange, SourcePublished } from "@earendil-works/p4/v1/server";
 import type { ConfigEntryReport, ConfigState, ServerConfig, SourceRead } from "../config/config-file.ts";
-import { type PiConfig, PiConfigFile } from "../config/pi-config.ts";
+import { type PiConfig, PiConfigFile, SOURCES_REPORTER } from "../config/pi-config.ts";
 import { FollowedValue, type ReadonlyJson } from "../followed-value.ts";
 import { readPluginFile } from "../plugin-files.ts";
 import { readManifest } from "../plugin-manifest.ts";
@@ -219,8 +220,8 @@ export type SourcesBinding = {
 	change(change: PluginChange, context: Context): Promise<ChangeAnswer>;
 	/** Every plugin discovered now: its Chord name and real folder. */
 	plugins(): readonly { readonly name: string; readonly dir: string }[];
-	/** The Chord names whose dependencies are marked for install now. */
-	installMarks(): readonly string[];
+	/** Chord's marks, followed: the Chord names whose dependencies are marked for install among them. */
+	readonly marks: FollowAttach<PluginMarks>;
 	/** The last judged discovery's candidates: what a publication's candidate check starts from. */
 	candidates(): readonly CandidateRead[];
 	/** The declared names of the plugins running now (what a staged plugin's `requires` finds on). */
@@ -245,9 +246,6 @@ export type SourcesStore = {
 	): Promise<{ readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] }>;
 };
 
-/** The reporter of `pi.json`'s `/plugins/sources` and `/plugins/updateChecks`. */
-export const SOURCES_REPORTER = "pi.plugin-sources";
-
 /** The base's plugin sources, one per server. */
 export class SourcesBase implements PluginSources {
 	readonly #options: SourcesOptions;
@@ -270,6 +268,8 @@ export class SourcesBase implements PluginSources {
 	readonly #needsP4 = new Map<PluginSourceKey, string>();
 	/** Copies staged and not yet submitted or discarded: the start's sweep keeps them. */
 	readonly #staging = new Set<string>();
+	/** The Chord names marked for install now (a folder source among them: its dependencies changed). */
+	#installMarks: readonly string[] = [];
 	readonly #listing = new FollowedValue<SourcesListing & ReadonlyJson>({ kind: "starting" });
 	readonly listed: FollowAttach<SourcesListing> = this.#listing.attach;
 
@@ -349,6 +349,27 @@ export class SourcesBase implements PluginSources {
 		const attached = await this.#options.config.attach(PiConfigFile)(observer, context);
 		// `pi.json`'s state now: a generation may have come since the boot state the start read.
 		if (attached !== undefined) this.#configChanged(attached.value);
+		const marks = await binding.marks(
+			{
+				advance: (call) => {
+					// Chord's marks, as `marks` follows them.
+					if (call.kind === "value") this.#marksChanged(call.value as PluginMarks);
+				},
+				end: () => {},
+			},
+			context,
+		);
+		if (marks !== undefined) this.#marksChanged(marks.value);
+	}
+
+	/** Chord's marks now: the list republished when what is marked for install changed (a folder's dependencies). */
+	#marksChanged(marks: PluginMarks): void {
+		const { install } = marks;
+		const same =
+			install.length === this.#installMarks.length && install.every((name, at) => name === this.#installMarks[at]);
+		if (same) return;
+		this.#installMarks = install;
+		if (this.#listing.value.kind === "ready") this.#publishListing();
 	}
 
 	request(text: string, base: string | undefined): RequestRead {
@@ -544,13 +565,14 @@ export class SourcesBase implements PluginSources {
 					text: `${problem.label}: ${problem.why}`,
 				});
 			}
-			read.entries.forEach((entry, index) => {
-				if (this.#list.fileProblems.some((problem) => problem.index === index) || typeof entry !== "string") return;
-				const view = this.#list.sources.find(
-					(each) => each.layer === "file" && each.request === requestOfEntry(entry, read.file),
-				);
-				if (view !== undefined) entries.push(entryReport(index, view, this.#failed.get(view.source)));
-			});
+			for (const { index, source } of this.#list.fileEntries) {
+				const view = this.#list.sources.find((each) => each.source === source);
+				if (view === undefined) continue;
+				const failed = this.#failed.get(source);
+				// Only a failure of what the entry asks now counts.
+				const current = failed !== undefined && sameInputs(failed.inputs, viewInputs(view)) ? failed : undefined;
+				entries.push(entryReport(index, view, current));
+			}
 		}
 		if (this.#updateChecks !== null)
 			entries.push({ at: "/plugins/updateChecks", layer: "pi", status: "applied", text: "" });
@@ -563,7 +585,7 @@ export class SourcesBase implements PluginSources {
 
 	/** Publishes the list as listed sources. */
 	#publishListing(): void {
-		const installMarks = this.#binding?.installMarks() ?? [];
+		const installMarks = this.#installMarks;
 		const sources = [
 			...this.#list.sources.map((view) => this.#listed(view, installMarks)),
 			...this.#list.dropped.map((record) => this.#droppedListed(record)),
@@ -672,6 +694,8 @@ export class SourcesBase implements PluginSources {
 		if (!this.#known(source)) return;
 		this.#failed.set(source, { kind: "failed", why, at: epochNow(), inputs });
 		if (this.#listing.value.kind === "ready") this.#publishListing();
+		// A file entry's outcome changed: reported again under the generation now.
+		this.#report();
 	}
 
 	/**
@@ -1602,6 +1626,13 @@ function entryReport(
 	failed: Extract<ListedState, { kind: "failed" }> | undefined,
 ): ConfigEntryReport {
 	const at = `/plugins/sources/${index}`;
+	if (view.layer === "admin")
+		return {
+			at,
+			layer: "pi",
+			status: "not-applied",
+			text: `${view.label}: device policy lists it, and its entry applies`,
+		};
 	if (!view.admitted)
 		return { at, layer: "pi", status: "not-applied", text: `${view.label}: not allowed by device policy` };
 	if (view.case === "current") return { at, layer: "pi", status: "applied", text: view.label };
@@ -1613,12 +1644,6 @@ function entryReport(
 		status: failed === undefined ? "waiting" : "not-applied",
 		text: failed === undefined ? `${view.label}: installing` : failed.why,
 	};
-}
-
-/** The request a `pi.json` entry makes, its relative folder from `file`'s folder. */
-function requestOfEntry(entry: string, file: string): string | undefined {
-	const spec = parseSource(entry, join(file, ".."));
-	return spec.kind === "refused" ? undefined : requestOf(spec);
 }
 
 /** The real path of each folder entry of `entries` (a trust boundary: `pi.json`'s), by its written path from `file`. */

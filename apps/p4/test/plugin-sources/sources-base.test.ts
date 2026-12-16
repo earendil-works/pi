@@ -73,7 +73,7 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 			runningNames: made.runningNames ?? (async () => new Set()),
 			plugins: () => [],
 			candidates: () => [],
-			installMarks: () => [],
+			marks: async () => undefined,
 		},
 		context,
 	);

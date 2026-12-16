@@ -584,3 +584,51 @@ describe("a folder source's identity", () => {
 		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
 	});
 });
+
+describe("reports and marks", () => {
+	/** `server`'s report of pi.json now (every declared reporter heard, or the wait's bound). */
+	async function piReport(server: TestServer) {
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const report = (await config.reports(context)).find((each) => each.name === "pi.json");
+		assert.ok(report !== undefined, "pi.json is reported");
+		return report;
+	}
+
+	it("a followed pi.json entry is reported applied by the plugin sources, a reporter pi.json declares", async () => {
+		const { server } = await listedInFile();
+		const report = await piReport(server);
+		assert.deepEqual(report.pending, []);
+		// The report shows the entry where pi.json's display shows its part (`/plugins/sources`).
+		const entry = report.entries.find((each) => each.reporter === "pi.plugin-sources");
+		assert.deepEqual([entry?.at, entry?.status], ["/plugins/sources", "applied"]);
+	});
+
+	it("an entry whose staging failed is reported not applied, under the generation then", async () => {
+		const empty = await temp();
+		const { server, sources } = await serve();
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { sources: [empty] } }));
+		await (await server.host.registry(ServerRuntime, context)).value.config.reconcile(context);
+		assert.equal((await sources.stage(empty, undefined, context)).kind, "refused");
+		const entry = (await piReport(server)).entries.find((each) => each.reporter === "pi.plugin-sources");
+		assert.deepEqual(
+			[entry?.status, entry?.text],
+			["not-applied", `${empty}: holds no plugin (no package.json or facet file at its top or in src/)`],
+		);
+	});
+
+	it("a folder source whose dependencies changed is listed so once Chord marks it, with no change of the source", async () => {
+		const folder = await temp();
+		await write(folder, { ...plugin("ana.deps"), "package.json": "{}" });
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		// Restarted: Chord counts the folder's package as installed as found.
+		t = await server.restart(context);
+		const restarted = await sourcesOf(t);
+		await listing(restarted);
+		await writeFile(join(folder, "package.json"), JSON.stringify({ dependencies: { "left-pad": "1.3.0" } }));
+		await t.apply(context);
+		const [row] = (await listing(restarted, (list) => list.sources[0]?.state.kind === "deps_changed")).sources;
+		assert.equal(row?.state.kind, "deps_changed");
+	});
+});

@@ -70,7 +70,8 @@ describe("the start's read of pi.json", () => {
 				["/port", "applied", "the port"],
 			],
 		);
-		assert.deepEqual(report?.pending, []);
+		// A reader with no plugin sources beside it: their report of pi.json, a running server's, is pending.
+		assert.deepEqual(report?.pending, ["pi.plugin-sources"]);
 	});
 
 	it("refuses a device policy that doesn't parse, with its path and place, after a settle", async (t) => {

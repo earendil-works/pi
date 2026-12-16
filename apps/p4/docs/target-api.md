@@ -8957,7 +8957,8 @@ state, dropped for an old generation and at a new one. A file's reporters split 
 `ServerRuntime.config.check(ctx)` reads everything again, waits for each file to settle and for every reporter of the
 settled generation, within 30 s, and says who is pending.
 
-**`pi.json`** is the base's own file (`pi.config` reports the port and the keys it drops):
+**`pi.json`** is the base's own file (`pi.config` reports the port and the keys it drops; `pi.plugin-sources` its
+plugin sources and `updateChecks`, from a running server only: offline they are said not checked):
 
 ```jsonc
 // ~/.config/pi/server/default/pi.json: open where the base owns a section; an unknown key is dropped and reported,

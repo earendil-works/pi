@@ -91,6 +91,9 @@ const PI_DISPLAY: ConfigDisplay = {
 /** The base's reporter of `pi.json`: the port, and keys the Pi's file may not set. */
 export const PI_CONFIG_REPORTER = "pi.config";
 
+/** The base's plugin sources' reporter of `pi.json`: `/plugins/sources/<i>` and `/plugins/updateChecks`. */
+export const SOURCES_REPORTER = "pi.plugin-sources";
+
 /** Hints the device policy's unknown keys get, by pointer. */
 const ADMIN_HINTS: Readonly<Record<string, string>> = {
 	"/port": "the port is per Pi: set it in the Pi's pi.json",
@@ -104,7 +107,7 @@ export const PiConfigFile: ConfigFileDef<PiConfig, AdminPiConfig> = declaredFile
 	schema: PiConfig,
 	adminSchema: AdminPiConfig,
 	display: PI_DISPLAY,
-	reporters: [PI_CONFIG_REPORTER],
+	reporters: [PI_CONFIG_REPORTER, SOURCES_REPORTER],
 	refine: (layer, value, source, realpath) =>
 		layer === "admin" ? adminProblems(value, source, realpath) : Promise.resolve(piKeys(value)),
 	hints: ADMIN_HINTS,

@@ -344,8 +344,11 @@ in one transaction fenced by the `pi.json` generation the plan was judged on (a 
 from the list then, its changed links owed to the queue's rollout), then the sweep, and only then is the list `ready`
 (`starting` before); the server's close cancels it quietly (no error, the list left `starting`); a failed one is
 logged, sweeps nothing and leaves the list `starting` until the next start. After the start, `pi.json` is
-followed: each generation makes the list again, republished and reported (`pi.plugin-sources`: each
-`/plugins/sources/<i>` applied, held, waiting or not applied, value-free). Every change of a record goes through
+followed: each generation makes the list again, republished and reported (`pi.plugin-sources`, a reporter
+`PiConfigFile` declares, so `p4 config check` waits for it: each `/plugins/sources/<i>` applied, held, waiting or not
+applied, value-free; one the device policy's entry shadows not applied; a failure of what the entry asks now reported
+again under the generation then, an older one ignored). Chord's marks are followed too: a folder source whose
+dependencies Chord marks for install is listed `deps_changed` without a change of the source. Every change of a record goes through
 `submit` (one change per source in a batch): a staged copy's dependencies installed first (never a folder source's),
 then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
 list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's

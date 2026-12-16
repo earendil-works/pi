@@ -631,7 +631,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				change: (change, ctx) => changes.change(change, ctx),
 				plugins: () => plugins.discovery.plugins,
 				candidates: () => plugins.snapshot.verdicts.map(({ candidate }) => candidate),
-				installMarks: () => plugins.state.value.install,
+				marks: plugins.marks,
 				runningNames: async (ctx) =>
 					new Set(
 						(

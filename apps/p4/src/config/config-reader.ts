@@ -40,6 +40,7 @@ import {
 	PiConfigFile,
 	piConfigReport,
 	reporterOwns,
+	SOURCES_REPORTER,
 } from "./pi-config.ts";
 import type { ConfigPlaces } from "./places.ts";
 import { type AnyState, Publisher } from "./publisher.ts";
@@ -134,6 +135,14 @@ export async function offlineReports(
 			);
 		}
 		await reader.reconcile(context);
+		// The plugin sources report pi.json's sources from a running server only: offline nothing of them is checked, so
+		// their report is empty, and said unchecked where the file lists any.
+		const pi = reader.piConfig;
+		reader.report(PiConfigFile.name, { generation: pi.generation, reporter: SOURCES_REPORTER, entries: [] });
+		const layer = pi.layers.pi;
+		const plugins = layer.kind === "read" ? layer.value.plugins : undefined;
+		if (plugins?.sources !== undefined || plugins?.updateChecks !== undefined)
+			unchecked.set(PiConfigFile.name, "not checked offline: pi.json's plugin sources (the base's): start the Pi");
 		const reports = await reader.reports(context);
 		return reports.map((report) => {
 			const text = unchecked.get(report.name);
