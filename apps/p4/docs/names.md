@@ -39,6 +39,14 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | the World | the things layer's in-memory picture of workspaces, role rows, where each thing lives and the switches: answers, lists, `Locate` | index, cache |
 | row fact | what a list shows of a row besides its name: `touchedAt`, `attention`, a summary | metadata |
 | mark | a per-person value a plugin declares on rows (`<plugin>Plugin.mark`) | tag |
+| shared text | a text several people and agents edit at once, one per thing, kept by the base (`<plugin>Plugin.text`, `textServer`, `useCollabText`, `TextEditor`; target-api §4, "A text per thing") | collaborative document, CRDT, doc |
+| live text | a thing's shared text where it replaced saved versions: edited and kept as it changes (a Markdown document's; target-api "Markdown documents") | current version, draft |
+| the text now | a shared text as its owner has it when a server read or edit runs (`Text.at(…).read`, `replace`, `setText`, `quote`): what a replacement's `old` must match, never an older read | latest version, current text |
+| lineage | the history a shared text's character ids belong to (`TextLog.lineage`, `TextAnchor.lineage`, a cursor's): ids name characters within one lineage only, and a fold starts a new one | version, generation, epoch |
+| fold | a shared text's ids made anew as one run, without tombstones, as a new lineage, once they outgrow the text (`text-fold.ts`; a row of the log, never a stored-data change) | compaction (a session's context's word), GC, rebase |
+| anchor | a stretch of a shared text named by the ids of its first and last characters (`TextAnchor`, `session.anchor`, `rangeOf`, `committedRangeOf`, `quote`): what a document's comment holds, so it moves with the edits | range, position, selection |
+| member (of a text) | a client a shared text's owner knows by its number and its caller's mark, each of its batches taken once (its join row; at most `KEEP_MEMBERS`). Always "a text's member": a bare member is Chord's (a contract's state, method or event) | participant (a rung), party, user |
+| mark (a member's) | the digest of a text member's caller key on the log every reader follows (`markOf`, join rows), so the key itself never goes out with the text. Always "a member's mark": a bare mark is a person's value on rows (above) | hash, caller key, fingerprint |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
 | agent thing | the thing in a session holding its agents (`AgentKind`, `pi.sessions.agent`) | |
 | device policy | the admin's `pi.json` (the strongest config layer); what restricts kinds, with the organization's later | admin config |
