@@ -123,7 +123,7 @@ export type MachineHost = {
 	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
 	readonly platform: MachinePlatform;
 	/**
-	 * The machine's uploads folder, a full path (one folder per session below it, made when needed): Pi's Uploads folder
+	 * The machine's uploads folder, a full path (one folder per session below it, made when needed): Pi's uploads folder
 	 * where the machine's system puts it (pi-env's `envPathsOn` for This device, `remoteUploadsDir` from its daemon's
 	 * `hello` elsewhere).
 	 */

@@ -64,7 +64,7 @@ import Testing
 		let home = URL(filePath: "/Users/x", directoryHint: .isDirectory)
 		#expect(
 			Pi.ID.local(name: "dev").presumedRoute(home: home)
-				== .socket(dataDirectory: URL(filePath: "/Users/x/Library/Application Support/Pi/Pis/dev/")))
+				== .socket(dataDirectory: URL(filePath: "/Users/x/Library/Application Support/Pi/pis/dev/")))
 	}
 
 	@Test func theCommandThatStartsItIsP4ByName() {
@@ -127,6 +127,6 @@ private func folder(_ path: String) -> URL { URL(filePath: path, directoryHint: 
 		#expect(
 			Pi.ID.defaultPi.presumedRoute()
 				== .socket(
-					dataDirectory: URL.homeDirectory.appending(path: "Library/Application Support/Pi/Pis/default/")))
+					dataDirectory: URL.homeDirectory.appending(path: "Library/Application Support/Pi/pis/default/")))
 	}
 }

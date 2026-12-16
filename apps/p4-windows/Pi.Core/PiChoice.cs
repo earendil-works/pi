@@ -1,6 +1,6 @@
 // The Pi the app shows, named on its command line as p4 names it (`apps/p4/src/bin.ts`): `--pi <name>` (the Pi of that
-// name, `%LOCALAPPDATA%\Pi\Pis\<name>`; p4's `isPiName`), `--dir <path>` (the Pi kept in that one directory), or
-// neither: the default Pi (`%LOCALAPPDATA%\Pi\Pis\default`). The macOS app chooses a Pi by its data directory too
+// name, `%LOCALAPPDATA%\Pi\pis\<name>`; p4's `isPiName`), `--dir <path>` (the Pi kept in that one directory), or
+// neither: the default Pi (`%LOCALAPPDATA%\Pi\pis\default`). The macOS app chooses a Pi by its data directory too
 // (PiChoice.swift: the default Pi, or a directory); there it is the launch argument `-PiDataDirectory`, a user default.
 //
 // The last one given wins, as in p4. Where p4 refuses a command line, so does the app, saying why in a sentence of its
@@ -8,7 +8,7 @@
 // Other arguments are left alone, unlike p4: Windows starts the app with its own (`--updated`, Updater.cs).
 // System.CommandLine parses (`--pi dev`, `--pi=dev`); no `@file` is read as a response file.
 //
-// A path's environment variables are expanded (`%LOCALAPPDATA%\Pi\Pis\dev` from PowerShell, which leaves them as
+// A path's environment variables are expanded (`%LOCALAPPDATA%\Pi\pis\dev` from PowerShell, which leaves them as
 // written), as the macOS app expands a `~`; a relative one is taken from the working directory, as p4 takes it.
 //
 // The packaged app (MSIX) gets no command line from Start or the taskbar; its app execution alias `pi-app`
@@ -91,7 +91,7 @@ public abstract partial record PiChoice
 	private static partial Regex PiName();
 
 	/// <summary>
-	/// The data directory of the chosen Pi, the Pis' folder <paramref name="pis"/> (<c>%LOCALAPPDATA%\Pi\Pis</c>)
+	/// The data directory of the chosen Pi, the Pis' folder <paramref name="pis"/> (<c>%LOCALAPPDATA%\Pi\pis</c>)
 	/// holding the named ones; none for the default Pi or a refused command line.
 	/// </summary>
 	public string? DataDirectory(string pis) => this switch

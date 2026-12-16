@@ -211,14 +211,14 @@ public sealed partial class PiWindow : Window
 	/// <summary>
 	/// The channel to the Pi: the Pi <paramref name="choice"/> names (<c>--pi</c> or <c>--dir</c>, PiChoice in
 	/// Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
-	/// <c>%LOCALAPPDATA%\Pi\Pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
+	/// <c>%LOCALAPPDATA%\Pi\pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
 	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
 	/// never the stand-in: the window waits for one that isn't running. The channel to a remote Pi comes beside them
 	/// (ERNDL-1227).
 	/// </summary>
 	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf(PiChoice choice)
 	{
-		string pis = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "Pis");
+		string pis = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "pis");
 		string? chosen = choice.DataDirectory(pis);
 		string data = chosen ?? Path.Combine(pis, "default");
 		if (chosen is not null || Directory.Exists(data))

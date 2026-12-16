@@ -120,8 +120,7 @@ export function piDirsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home
 /**
  * The folders the Pis on `platform` keep their files in, by kind, for the user whose home is `home`, in pi-env's family
  * folders (`piFoldersOn`, its `docs/paths.md`): the config in the servers' folder, which holds the Pis' folders alone,
- * `server` (the config family folder follows the XDG spelling on every system); the rest in `Pis` on macOS and Windows, `pis`
- * elsewhere.
+ * `server`; the rest in `pis` (the names below the family folders are lower case on every system).
  */
 export function pisDirsOn(
 	platform: NodeJS.Platform,
@@ -130,12 +129,11 @@ export function pisDirsOn(
 ): Readonly<Record<FileKind, string>> {
 	const folders = piFoldersOn(platform, env, home);
 	const path = platform === "win32" ? win32 : posix;
-	const titled = platform === "darwin" || platform === "win32" ? "Pis" : "pis";
 	return {
 		config: path.join(folders.config, "server"),
-		data: path.join(folders.data, titled),
-		state: path.join(folders.state, titled),
-		cache: path.join(folders.cache, titled),
+		data: path.join(folders.data, "pis"),
+		state: path.join(folders.state, "pis"),
+		cache: path.join(folders.cache, "pis"),
 	};
 }
 

@@ -9,8 +9,8 @@ import XCTest
 /// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes. The app is launched
 /// with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every p4 the
 /// app runs gets its home folder as `HOME`, so its `p4 start` starts the default Pi of the root, never the person's,
-/// its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/Pis/default`,
-/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/Pis/default`, `<root>/Library/Caches/Pi/Pis/default`). Its
+/// its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/pis/default`,
+/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/pis/default`, `<root>/Library/Caches/Pi/pis/default`). Its
 /// config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise, which
 /// the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a process's
 /// executable by its real path, which `server()` compares. The app names the root without `/private` (Foundation drops
@@ -241,7 +241,7 @@ final class PackagedApp {
 	/// - Throws: `Failure` when there is no copy, `p4 status` fails or names no supervisor, or one of them runs
 	///   another executable; `Process.run()`'s error when the copy's Node does not start.
 	func server() throws -> pid_t {
-		let runtime = root.appending(path: "Library/Application Support/Pi/Runtime", directoryHint: .isDirectory)
+		let runtime = root.appending(path: "Library/Application Support/Pi/runtime", directoryHint: .isDirectory)
 		let keys = (try? FileManager.default.contentsOfDirectory(atPath: runtime.path)) ?? []
 		guard let key = keys.first(where: { !$0.hasPrefix(".") }) else {
 			throw Failure("no runtime copy in \(root.path)")
@@ -278,7 +278,7 @@ final class PackagedApp {
 
 	/// The Pi's server log, if it wrote one.
 	var serverLog: String? {
-		try? String(contentsOf: root.appending(path: "Library/Logs/Pi/Pis/default/logs/server.log"), encoding: .utf8)
+		try? String(contentsOf: root.appending(path: "Library/Logs/Pi/pis/default/logs/server.log"), encoding: .utf8)
 	}
 
 	/// Ends every process of the root and returns once the wrapper removed it; what is left, if anything.

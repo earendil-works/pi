@@ -450,7 +450,7 @@ describe("a data directory", () => {
 	// checked, and signalled the pids its answers named.
 	it("is inside the Windows profile only below it, whatever the letters' case", () => {
 		const profile = "C:\\Users\\ann";
-		assert.equal(insideFolder("C:\\Users\\ann\\AppData\\Local\\Pi\\Pis\\default", profile), true);
+		assert.equal(insideFolder("C:\\Users\\ann\\AppData\\Local\\Pi\\pis\\default", profile), true);
 		assert.equal(insideFolder("c:\\users\\ANN\\pi", profile), true, "Windows names files whatever their case");
 		assert.equal(insideFolder(profile, profile), false, "the profile itself");
 		assert.equal(insideFolder("C:\\Users\\anna\\pi", profile), false, "a sibling sharing its prefix");

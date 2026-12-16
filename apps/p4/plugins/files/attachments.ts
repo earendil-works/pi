@@ -1,5 +1,5 @@
 // Where a file attached to a message lands (`Files.attach`): the workspace's folder in the machine's uploads folder
-// (`MachineHost.uploads`, Pi's Uploads folder where the machine's system puts it), outside any project.
+// (`MachineHost.uploads`, Pi's uploads folder where the machine's system puts it), outside any project.
 // Each file gets a random prefix before the person's name (`3fa9c21b-image.png`): two pastes of `image.png` at once
 // never meet, with no check that could race (the upload route's rename replaces what is there).
 

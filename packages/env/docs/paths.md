@@ -17,8 +17,10 @@ pi-env's client alone (`src/paths.ts`, for p4's machine kinds); the daemon only 
 ## The layout
 
 A Pi is one person's p4 server; `<name>` is its name, `default` unless chosen. A folder named after a Pi uses the
-name exactly (Pi names are lower case). The folders the tools name themselves are Title Case on macOS and Windows,
-lower case on Linux and in the config family folder everywhere (it follows the XDG spelling).
+name exactly (Pi names are lower case). Only the family folders follow the platform's spelling (`Pi` in Apple's
+folders and in `%LOCALAPPDATA%`, `pi` in the XDG ones and in `~/.config`); every folder the tools name below them is
+lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows' `logs` and `cache`, the Mac app's
+`runtime`), so a name never depends on the platform and code that builds or recognises a path needs no system's case.
 
 | What | macOS | Linux and Android | Windows |
 | --- | --- | --- | --- |
@@ -26,15 +28,15 @@ lower case on Linux and in the config family folder everywhere (it follows the X
 | The agents' files (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`), on every machine the agents work on | `~/.config/pi` | `~/.config/pi` | `%USERPROFILE%\.config\pi` |
 | A Pi's own config (`pi.json`, `mcp.json`, `plugins/`) | `~/.config/pi/server/<name>` | `$XDG_CONFIG_HOME/pi/server/<name>` | `%USERPROFILE%\.config\pi\server\<name>` |
 | The machine's device policy (read only by Pi's tools; each file also from `<stem>.d/*.json`) | `/Library/Application Support/Pi/<file>`; for `pi.json` then the managed preferences `com.earendil.pi`, key `Policy` | `/etc/pi/<file>` | for `pi.json` only the registry value `HKLM\SOFTWARE\Policies\Pi\Policy` (a REG_SZ) |
-| A Pi's data (stores, sign-ins, sockets) | `~/Library/Application Support/Pi/Pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Pis\<name>` |
-| A Pi's state (its log, `logs/server.log`) | `~/Library/Logs/Pi/Pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Logs\Pis\<name>` |
-| A Pi's cache (Node's compile cache) | `~/Library/Caches/Pi/Pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Cache\Pis\<name>` |
-| pi-env's data (enrollment, credentials, installed binary) | `~/Library/Application Support/Pi/Env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
-| pi-env's state (`agent.log`, `status.json`) | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
-| The pi-env binary deployed over SSH | `~/Library/Application Support/Pi/Tools` | `~/.local/share/pi/tools` | `%LOCALAPPDATA%\Pi\Tools` |
-| The uploads (files the composer attaches, images the agents make), one folder per session, on every machine the agents work on | `~/Library/Application Support/Pi/Uploads/<session>` | `~/.local/share/pi/uploads/<session>` | `%LOCALAPPDATA%\Pi\Uploads\<session>` |
-| The Mac app's own files | `~/Library/Application Support/Pi/Runtime`, `…/Backups` | no app | no app yet |
-| The command-line install (Node, pi-env, p4's builds) | `~/Library/Application Support/Pi/Install` | `$XDG_DATA_HOME/pi/install` (none on Android) | none yet |
+| A Pi's data (stores, sign-ins, sockets) | `~/Library/Application Support/Pi/pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\pis\<name>` |
+| A Pi's state (its log, `logs/server.log`) | `~/Library/Logs/Pi/pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\logs\pis\<name>` |
+| A Pi's cache (Node's compile cache) | `~/Library/Caches/Pi/pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\cache\pis\<name>` |
+| pi-env's data (enrollment, credentials, installed binary) | `~/Library/Application Support/Pi/env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\env` |
+| pi-env's state (`agent.log`, `status.json`) | `~/Library/Logs/Pi/env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\logs\env` |
+| The pi-env binary deployed over SSH | `~/Library/Application Support/Pi/tools` | `~/.local/share/pi/tools` | `%LOCALAPPDATA%\Pi\tools` |
+| The uploads (files the composer attaches, images the agents make), one folder per session, on every machine the agents work on | `~/Library/Application Support/Pi/uploads/<session>` | `~/.local/share/pi/uploads/<session>` | `%LOCALAPPDATA%\Pi\uploads\<session>` |
+| The Mac app's own files | `~/Library/Application Support/Pi/runtime`, `…/backups` | no app | no app yet |
+| The command-line install (Node, pi-env, p4's builds) | `~/Library/Application Support/Pi/install` | `$XDG_DATA_HOME/pi/install` (none on Android) | none yet |
 
 - **The variables.** On Linux and Android each `XDG_*_HOME` that is an absolute path moves its kind; unset, empty or
   relative, its default is used (`~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache`). On Windows the same
@@ -72,16 +74,16 @@ lower case on Linux and in the config family folder everywhere (it follows the X
   what every login shell, `ssh` command and service manager agrees on, as for pi-env's own folders. Where
   `XDG_CONFIG_HOME` names another folder than `~/.config`, a Linux machine's Pi reads its own config and its plugins
   there and its agents' files in `~/.config/pi`.
-- **The Pis of a machine** are the folders with a Pi's name in the Pis' data folder (`…/Pi/Pis`, `…/pi/pis`). The
+- **The Pis of a machine** are the folders with a Pi's name in the Pis' data folder (`…/Pi/pis`, `…/pi/pis`). The
   vault's key folders (`.<name>.secrets-key-*`) lie beside a Pi's data folder there.
-- **The `Pis`, `server` and `Env` levels** keep each tool's folders apart under the family folder: a Pi may be named
+- **The `pis`, `server` and `env` levels** keep each tool's folders apart under the family folder: a Pi may be named
   `env` or `tools`.
 - **pi-env deployed over SSH** to another machine goes where that machine's system puts it: pi-env's probe reports
   the remote system, its home and (Windows) `LOCALAPPDATA`, and the column of that system applies. The binary is `pi-env-<content hash>` (`.exe` on Windows) in the Tools folder.
 - **The uploads** are written by p4 through the environment of the machine the agents work on, so they follow
   pi-env's rule: no `XDG_*` variable moves them, and on Windows `LOCALAPPDATA` comes from that machine (its daemon's
   `hello`, [protocol.md](protocol.md)). They belong to no one Pi: a session's id names its folder (a start screen's
-  files, its workspace's id), and every Pi working on the machine shares the Uploads folder.
+  files, its workspace's id), and every Pi working on the machine shares the uploads folder.
 - **Not in the layout yet:** the coding agent's `~/.pi/agent`.
 - On macOS everything but the settings, logs and caches is one tree, `~/Library/Application Support/Pi/`. Time
   Machine skips `~/Library/Logs` and `~/Library/Caches`.
@@ -109,4 +111,10 @@ the old layout is moved by hand (p4's README). A machine enrolled with pi-env in
 ([agent.md](agent.md)). The pi-env binaries under `~/.pi/mobile/tools` on remote machines are left; a deploy puts the
 next one in the Tools folder. The agents' files in `~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) move by
 hand to `~/.config/pi` on each machine, and a Pi's config on Windows from `%APPDATA%\Pi` to `%USERPROFILE%\.config\pi`,
+every Pi stopped.
+
+The names below the family folders were Title Case on macOS and Windows before (`Pis`, `Env`, `Tools`, `Runtime`, and on
+Windows `Pi\Logs` and `Pi\Cache`); they are lower case now on every system. macOS's and Windows' file systems ignore
+case by default, so the existing folders are found under their new names and nothing moves; their names on disk keep the
+old case until removed. Only a case-sensitive volume (APFS or a Windows folder made so) needs them renamed by hand,
 every Pi stopped.

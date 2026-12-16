@@ -69,15 +69,6 @@ export function FileChip({ subject, label, where, place, outcome, WithTooltip }:
 }
 
 /**
- * The last two names of a machine's uploads folder (pi-env's `EnvPaths.uploads`): `Pi/Uploads` on macOS and Windows,
- * `pi/uploads` elsewhere.
- */
-const UPLOADS: readonly (readonly [string, string])[] = [
-	["Pi", "Uploads"],
-	["pi", "uploads"],
-];
-
-/**
  * Whether `path` (said `label`) is a file landed in an uploads folder (`Files.attach`): a file (no folder's slash at its
  * label's end) right in `<uploads>/<place>`, a session's or, attached on a start screen, its place's, which the session
  * made from there mentions; that folder itself, and what lies deeper in it, is no upload. Taken apart by the path's own
@@ -89,8 +80,10 @@ function landedIn(path: string, label: string): boolean {
 	if (label.endsWith("/")) return false;
 	// A subject's path is full (its schema, checked before a chip is drawn): it always comes apart.
 	const names = pathParts(path)!.names;
+	// The uploads folder's last names (pi-env's `EnvPaths.uploads`): `Pi/uploads` on macOS and Windows, `pi/uploads`
+	// elsewhere.
 	const at = names.length - 4;
-	return at >= 0 && UPLOADS.some(([family, uploads]) => names[at] === family && names[at + 1] === uploads);
+	return at >= 0 && (names[at] === "Pi" || names[at] === "pi") && names[at + 1] === "uploads";
 }
 
 /**

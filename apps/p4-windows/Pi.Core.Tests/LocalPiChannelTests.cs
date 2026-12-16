@@ -33,7 +33,7 @@ public sealed class LocalPiChannelTests
 	public void ThePipesNameAndTheProofAreP4sWhateverThePathsCase()
 	{
 		Assert.AreEqual(
-			"p4-8fdd03cec1a75aba3896a42cbe2085e2", LocalPiChannel.PipeName(@"C:\Users\Ann\AppData\Local\Pi\Pis\default"));
+			"p4-8fdd03cec1a75aba3896a42cbe2085e2", LocalPiChannel.PipeName(@"C:\Users\Ann\AppData\Local\Pi\pis\default"));
 		Assert.AreEqual(
 			"p4-8fdd03cec1a75aba3896a42cbe2085e2", LocalPiChannel.PipeName(@"c:\users\ann\appdata\local\pi\pis\DEFAULT"));
 		Assert.AreEqual(

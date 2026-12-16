@@ -21,7 +21,7 @@ open build/dd/Build/Products/Debug/Pi.app
 Or `make run`: it builds the app, starts the default Pi from this checkout unless it runs and runs the app in the
 foreground; `make run PI=<name>` starts the Pi of that name instead, which the window's switcher lists; `make stop`
 stops the Pi. Or `open Pi.xcodeproj` and run. A new window shows the default Pi (its data directory
-`~/Library/Application Support/Pi/Pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no variable
+`~/Library/Application Support/Pi/pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no variable
 moves it); the window's switcher, File › New Window for Pi and the Dock's menu list this Mac's other Pis, as
 `p4 list --json` gives them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis", below). To
 show the Pis of another home, launch the app with `CFFIXED_USER_HOME=<home>`: every p4 the app runs gets its home folder
@@ -229,7 +229,7 @@ the Windows app, and a start is the Pi's, which all its windows share.
 - **When.** At launch, and when the person asks (the cover's Start Pi or Try Again); never by itself later (owner,
   2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop). One at a time.
 - **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
-  `~/Library/Application Support/Pi/Runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning
+  `~/Library/Application Support/Pi/runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning
   are the copies' lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
   and runs the copy's `p4 start` for the default Pi, as a person's `p4` starts it. It runs in the login shell's
   environment (`LoginEnvironment.swift`: the agent's tools find what the person's Terminal finds), read while the
@@ -594,7 +594,7 @@ the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl
 - The app reaches a Pi whose socket path (`<data directory>/server.sock`) is at most 252 bytes, the longest a socket
   address on macOS holds (`LocalSocket.swift`); p4 binds a longer one through a short link, which the app does not
   use (`packages/env/docs/paths.md`, "Short links for long socket paths"), and waits for that Pi as for none. A Pi in
-  `/Users/<user>/Library/Application Support/Pi/Pis/<name>` stays within it while `<user>` and `<name>` take 197
+  `/Users/<user>/Library/Application Support/Pi/pis/<name>` stays within it while `<user>` and `<name>` take 197
   bytes or fewer together.
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
   spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the

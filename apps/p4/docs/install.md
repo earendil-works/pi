@@ -192,8 +192,8 @@ checks.
 ## On disk
 
 The pieces are kept apart, each once, and a build is a folder that points at the pieces it runs with. The folder is
-in the layout of `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/Install` on
-macOS, `$XDG_DATA_HOME/pi/install` on Linux (default `~/.local/share/pi/install`). The Mac app's `Runtime` folder is
+in the layout of `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/install` on
+macOS, `$XDG_DATA_HOME/pi/install` on Linux (default `~/.local/share/pi/install`). The Mac app's `runtime` folder is
 not used: a server started from there is the app's.
 
 ```

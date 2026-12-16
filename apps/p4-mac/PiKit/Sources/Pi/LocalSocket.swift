@@ -128,7 +128,7 @@ enum LocalSocket {
 	private static let longestSocketPath = Int(SOCK_MAXADDRLEN) - pathOffset - 1
 
 	/// The Unix socket address of `path`, as long as its path needs: `sockaddr_un`'s `sun_path` holds 103 bytes, and a
-	/// Pi's data directory in `~/Library/Application Support/Pi/Pis` can be longer (`packages/env/docs/paths.md`,
+	/// Pi's data directory in `~/Library/Application Support/Pi/pis` can be longer (`packages/env/docs/paths.md`,
 	/// "Short links for long socket paths").
 	///
 	/// Darwin takes a larger address up to `SOCK_MAXADDRLEN` bytes, its length in `sun_len` and the call's length

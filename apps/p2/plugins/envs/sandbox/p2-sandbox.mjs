@@ -215,7 +215,7 @@ function hostPath(path, readonly) {
 function protectedFolders(home) {
 	if (process.platform === "darwin") {
 		const library = join(home, "Library");
-		return [join(home, ".pi"), join(library, "Application Support", "Pi"), join(library, "Logs", "Pi", "Env")];
+		return [join(home, ".pi"), join(library, "Application Support", "Pi"), join(library, "Logs", "Pi", "env")];
 	}
 	// pi-env follows no XDG variable: its folders are the defaults below the home.
 	const data = join(home, ".local", "share", "pi");

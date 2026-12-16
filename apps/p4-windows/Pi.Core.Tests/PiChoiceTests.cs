@@ -66,7 +66,7 @@ public sealed class PiChoiceTests
 	[TestMethod]
 	public void EachChoiceHasItsDataDirectory()
 	{
-		const string pis = @"C:\Users\anna\AppData\Local\Pi\Pis";
+		const string pis = @"C:\Users\anna\AppData\Local\Pi\pis";
 		Assert.AreEqual(@$"{pis}\dev", Of("--pi", "dev").DataDirectory(pis));
 		Assert.AreEqual(@"C:\Pis\dev", Of("--dir", @"C:\Pis\dev").DataDirectory(pis));
 		Assert.IsNull(Of().DataDirectory(pis), "the default Pi");

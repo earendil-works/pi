@@ -2347,7 +2347,7 @@ contract, checked in the types and again at runtime, in the declaration and in e
   `home`; `hidden`, Pi's own data folder, which the backup's folder target refuses (Files goes anywhere the
   machine rule lets the person reach, that folder too);
   `platform`, `MachinePlatform`: `posix` or `windows`, as its connector
-  knows it; `uploads`, the machine's uploads folder, a full path: Pi's Uploads folder where the machine's system puts
+  knows it; `uploads`, the machine's uploads folder, a full path: Pi's uploads folder where the machine's system puts
   it (pi-env's `packages/env/docs/paths.md`; This device's from the server's own environment, elsewhere from its
   daemon's `hello`); `fetch`, `MachineFetch`: a standard fetch whose requests leave from the machine, This device's
   the plain
@@ -2536,7 +2536,7 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   followed read that fails answers why as its value (`ReadFailure`: `home`, `entry`, a listing's `status`), so a holder
   shows the failure and its Retry (`refresh`), never an empty folder or a load that doesn't end. A file attached to a
   message from the browser lands in the workspace's folder in the machine's uploads folder (`MachineHost.uploads`,
-  `~/Library/Application Support/Pi/Uploads/<workspace>/` on macOS),
+  `~/Library/Application Support/Pi/uploads/<workspace>/` on macOS),
   outside any project (`Files.attach({ name })`, version 5: the folder made when missing, the file named
   `<8 hex>-<name>` so two of one name never meet, its path and a single-use upload address answered; section 18, "The
   composer's parts").

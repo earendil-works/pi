@@ -90,13 +90,13 @@ describe("a file mention's chip", () => {
 				<Case
 					label="crash.log"
 					name="windows"
-					path={`C:\\Users\\anna\\AppData\\Local\\Pi\\Uploads\\${SESSION}\\3fa9c21b-crash.log`}
+					path={`C:\\Users\\anna\\AppData\\Local\\Pi\\uploads\\${SESSION}\\3fa9c21b-crash.log`}
 					where={session}
 				/>
 				<Case
 					label="crash.log"
 					name="macos"
-					path={`/Users/anna/Library/Application Support/Pi/Uploads/${SESSION}/3fa9c21b-crash.log`}
+					path={`/Users/anna/Library/Application Support/Pi/uploads/${SESSION}/3fa9c21b-crash.log`}
 					where={session}
 				/>
 				<Case label={`~/.local/share/pi/uploads/${SESSION}/`} name="folder" path={UPLOADS} where={session} />

@@ -88,7 +88,7 @@ import Testing
 		}
 	}
 
-	/// The home folder the tests give the source: its default Pi is in `/home/Library/Application Support/Pi/Pis`.
+	/// The home folder the tests give the source: its default Pi is in `/home/Library/Application Support/Pi/pis`.
 	private static let home = URL(filePath: "/home", directoryHint: .isDirectory)
 
 	/// The p4 of the payload of `fixture`.
@@ -108,7 +108,7 @@ import Testing
 			routes: [
 				.socket(
 					dataDirectory: URL(
-						filePath: "/home/Library/Application Support/Pi/Pis/default", directoryHint: .isDirectory))
+						filePath: "/home/Library/Application Support/Pi/pis/default", directoryHint: .isDirectory))
 			])
 	}
 
