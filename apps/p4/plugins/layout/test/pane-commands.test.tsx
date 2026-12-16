@@ -6,7 +6,7 @@
 // right, `w` closes it (and does nothing for one that can't close), `z` zooms its group (the other drawn out of sight) until
 // the focus moves to another group (the DOM's focus landing there once it shows), `]` and a digit show a tab of its group (by tab), shift and an arrow move it to the
 // neighbouring group. Select all (Ctrl+A) selects the focused pane's region alone, and leaves the key to the browser in
-// a pane without one and in a text field (its own text). The prefix is taken inside a view that keeps its control keys too
+// a pane without one and in a text field (its own text), also one the pane's content focused as it mounted. The prefix is taken inside a view that keeps its control keys too
 // (Ctrl+; types none). The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
@@ -27,7 +27,7 @@ import {
 	zoomedGroup,
 } from "@earendil-works/p4/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { piKeysStandIn } from "../../../test/command-menu-rows.ts";
 
 const [P1, P2, P3] = ["p1", "p2", "p3"] as PaneId[];
@@ -46,7 +46,7 @@ const TREE: PaneNode = parsePaneTree({
 /** What a case reads of its host: its tree, its focus, and each focus change and close it was asked for. */
 type Seen = { tree: PaneNode; focused: PaneId; readonly focuses: [PaneId, PaneFocus["by"]][]; closed: PaneId[] };
 
-/** The host: p1 and p2 closable, p3 not; p3 holds a selectable region and a field. */
+/** The host: p1 and p2 closable, p3 not; p3 holds a selectable region and a field, p2 one it focuses as it mounts. */
 function Host({ seen }: { readonly seen: Seen }) {
 	const [tree, setTree] = useState<PaneNode>(TREE);
 	const [focused, setFocused] = useState<PaneId>(P1);
@@ -72,7 +72,7 @@ function Host({ seen }: { readonly seen: Seen }) {
 					<Terminal />
 				</div>
 			) : (
-				<p data-text={pane}>text of {pane}</p>
+				<FocusedOnMount pane={pane} />
 			),
 	}));
 	return (
@@ -106,6 +106,20 @@ function Terminal() {
 		<CommandScope keeps="control-keys">
 			<textarea data-terminal="" />
 		</CommandScope>
+	);
+}
+
+/** A view holding a region and a field it focuses as it mounts, in an effect (as the transcript's composer does). */
+function FocusedOnMount({ pane }: { readonly pane: PaneId }) {
+	const field = useRef<HTMLTextAreaElement>(null);
+	useEffect(() => field.current?.focus(), []);
+	return (
+		<div>
+			<p data-selectable="" data-text={pane}>
+				text of {pane}
+			</p>
+			<textarea data-mount-field="" ref={field} />
+		</div>
 	);
 }
 
@@ -245,6 +259,13 @@ describe("the pane commands", () => {
 			await at.user.keyboard("{Control>}a{/Control}");
 			assert.equal(reached, true, "Ctrl+A in p3's field is the field's: defaultPrevented false");
 			assert.equal(getSelection()?.toString().trim() === "region of p3", false, "the region isn't selected");
+			// p2's field focuses itself as p2 mounts, before Select all's focus listeners are there: still the field's.
+			await at.user.click(await drawn("[data-text='p1']"));
+			await prefixed(at, "]");
+			await waitFor(() => assert.equal(document.activeElement?.hasAttribute("data-mount-field"), true));
+			reached = false;
+			await at.user.keyboard("{Control>}a{/Control}");
+			assert.equal(reached, true, "Ctrl+A in the field p2 focused as it mounted is the field's");
 		} finally {
 			window.removeEventListener("keydown", listener);
 		}

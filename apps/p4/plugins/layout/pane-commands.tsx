@@ -193,6 +193,9 @@ function useFocusInTextField(): boolean {
 		const moved = () => setInField(isTextField(document.activeElement));
 		document.addEventListener("focusin", moved);
 		document.addEventListener("focusout", moved);
+		// Read again now that the listeners are there: the pane's content mounts first, and a field it focused in its own
+		// effect (the composer) did so after the first read and before these listeners.
+		moved();
 		return () => {
 			document.removeEventListener("focusin", moved);
 			document.removeEventListener("focusout", moved);
