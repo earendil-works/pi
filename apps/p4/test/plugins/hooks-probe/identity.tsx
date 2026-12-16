@@ -21,6 +21,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	type Command,
 	type Hold,
@@ -35,6 +36,7 @@ import {
 	useCommandTakes,
 	useComponent,
 	useErrorText,
+	useFilePolicy,
 	useHeld,
 	useHeldEach,
 	useHost,
@@ -58,6 +60,7 @@ import {
 	usePeople,
 	usePerson,
 	usePopup,
+	usePublicHref,
 	useRegistry,
 	useRolePlaces,
 	useScreenId,
@@ -267,6 +270,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useErrorText: () => useErrorText(),
 	// Outside `FileLinks`: no link, the same answer.
 	useFileLink: () => useFileLink("a.txt"),
+	useFilePolicy: () => useFilePolicy(RadiusAccount.name),
 	useHeld: ({ w }) => useHeld(Workspace, { workspace: w }, INFO),
 	useHeldEach: ({ held }) => useHeldEach(Workspace, held, INFO),
 	useHost: () => useHost(),
@@ -329,6 +333,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	usePopup: () => usePopup(),
 	usePreference: () => usePreference(Flag),
 	usePrivatePreview: ({ w }) => usePrivatePreview(w),
+	usePublicHref: () => usePublicHref(),
 	useRegistry: () => useRegistry(PageConnection),
 	useReportedList: () => useReportedList(ASKED, GROUPS, LIMITS),
 	useRolePlaces: ({ w }) => useRolePlaces(w, {}),
