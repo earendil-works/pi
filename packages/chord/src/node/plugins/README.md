@@ -141,7 +141,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   arguments after `--`), an invalid npm name or one naming no plugin folder, an existing directory (no updating in
   place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has (kept or shadowed:
   its own claim of the directory may shadow it). On failure only what it created is removed; staging directories older
-  than an hour (a crashed install's) are removed at the next one.
+  than an hour (a crashed install's) are removed at the next one. A caller serializes an install into a root with that
+  root's applies: an apply during it sees the claimed, still empty directory as a broken folder, which in a stacked
+  root claims the name.
 - `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache? }, ctx)` (`testing.ts`): the
   plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
   listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the

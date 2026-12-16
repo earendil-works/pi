@@ -79,7 +79,9 @@ export async function installDependencies(
  * updating in place: install another ref, or delete and install), a repository discovery reports a problem in or finds
  * no plugin in, a plugin name another plugin of `options.roots` has (kept or shadowed). `kinds` are the app's facet
  * kinds: the facet files discovery finds, so a repository's plugins are found as the app's discovery finds them. Only
- * what this install created is removed on failure.
+ * what this install created is removed on failure. A caller serializes an install into a root with that root's
+ * applies: an apply during it sees the claimed, still empty directory as a broken folder (in a stacked root, a claim of
+ * the name).
  */
 export async function installPlugin(
 	source: PluginSource,

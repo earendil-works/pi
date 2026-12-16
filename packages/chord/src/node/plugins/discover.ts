@@ -109,7 +109,7 @@ export type DiscoveryProblem = {
 /** What a broken folder claims in its stack: exactly its name, or a repository's name and every name below it. */
 export type NameClaim = { readonly kind: "exact" | "repository"; readonly name: string };
 
-/** A plugin a more specific root of its stack shadows: not loaded, no problem; `by`: the path of what holds the name. */
+/** A plugin a more specific root of its stack shadows: not loaded, no problem; `by`: the path holding the name. */
 export type ShadowedPlugin = { readonly plugin: Plugin; readonly by: string };
 
 /** What discovery found: the plugins by name, those shadowed by specificity, and the paths it reported. */
@@ -178,7 +178,7 @@ export async function discoverPlugins(
 	for (const root of roots) {
 		const listed = await listPluginRoot(root, options, NODE_IO, context);
 		if (listed.kind === "unknown") throw listed.error;
-		listings.push({ ...listed.root, stack: stackOf(root) });
+		listings.push({ ...listed.listing, stack: stackOf(root) });
 	}
 	return mergeRootListings(listings);
 }
@@ -226,7 +226,7 @@ export type ListedRoot = { readonly discovery: Discovery; readonly oneRepository
  * Node's; nothing the listing saw counts).
  */
 export type RootListing =
-	| { readonly kind: "listed"; readonly root: ListedRoot }
+	| { readonly kind: "listed"; readonly listing: ListedRoot }
 	| { readonly kind: "unknown"; readonly path: string; readonly error: unknown };
 
 /**
@@ -241,7 +241,7 @@ export async function listPluginRoot(
 ): Promise<RootListing> {
 	const { path, required = false, only } = typeof root === "string" ? { path: root } : root;
 	try {
-		return { kind: "listed", root: await listRoot(path, required, only, options.kinds, io, context) };
+		return { kind: "listed", listing: await listRoot(path, required, only, options.kinds, io, context) };
 	} catch (error) {
 		if (!(error instanceof UnknownRead)) throw error;
 		return { kind: "unknown", path: error.path, error: error.cause };
@@ -332,8 +332,9 @@ class StackClaims {
 	add(claim: NameClaim, path: string): void {
 		if (claim.kind === "repository") {
 			if (!this.#repositories.has(claim.name)) this.#repositories.set(claim.name, path);
-		} else if (!this.#exact.has(claim.name) && this.#repository(claim.name) === undefined)
+		} else if (!this.#exact.has(claim.name) && this.#repository(claim.name) === undefined) {
 			this.#exact.set(claim.name, path);
+		}
 	}
 
 	/** The path of the earliest problem claiming `name`, if one does. */
@@ -466,7 +467,8 @@ async function listRoot(
 	}
 	// Each selected folder the listing accounts for (a plugin or its problem) leaves this set.
 	const missing = only === undefined ? undefined : new Set(only);
-	const listed = own?.kind === "listed" ? await manifestPlugins(root, "", own.listed, at, manifests, missing) : undefined;
+	const listed =
+		own?.kind === "listed" ? await manifestPlugins(root, "", own.listed, at, manifests, missing) : undefined;
 	const { plugins, problems } =
 		listed === undefined
 			? await repositoryPlugins(entries?.dirs ?? [], at, manifests, context, missing)

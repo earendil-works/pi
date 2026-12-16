@@ -5776,8 +5776,14 @@ Refines "References share one wire hold".
 - **Cost:** in the merge, one map lookup per plugin and, for a stacked plugin, one walk of its name's prefixes over the
   repository claims; nothing at builds or scans. `discoverPlugins`, `discoverRepository` (unstacked) and the component
   merge the same way; a root whose listing found no descriptor keeps its last listing with its stack.
-  `installPlugin` counts a shadowed plugin's name as taken: its own empty claim of the directory it installs into would
-  otherwise shadow a later root's plugin of that name and displace it.
+- **Refinements (review):** `installPlugin` counts a shadowed plugin's name as taken (its own empty claim of the
+  directory it installs into would otherwise shadow a later root's plugin of that name and displace it); of the claims
+  covering a name, the earliest root's names what shadows it (an exact claim an earlier repository claim covers adds
+  nothing); a single file reached through a root and a link to it has one owner (the later is an overlap problem, never
+  a shadow); an install that ends latches only the chosen plugins installing at its top then and the running readers
+  that bundled from it, not a copy that won the name meanwhile, and takes its own count, so a build started after it is
+  never stale on arrival. A caller serializes `installPlugin` into a root with that root's applies (an apply would see
+  the claimed empty directory as a broken folder).
 
 ## The app chooses which discovered plugins load; required per plugin (ERNDL-1839, 2026-12-15; the owner approved it)
 

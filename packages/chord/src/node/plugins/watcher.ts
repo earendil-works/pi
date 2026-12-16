@@ -144,7 +144,7 @@ export class PluginWatcher extends Source {
 	 * The last discovery's chosen plugins by name; of the plugins owning paths (excluded and shadowed ones too), directory
 	 * ones by directory, files by file.
 	 */
-	#plugins = new Map<string, Plugin>();
+	#plugins: ReadonlyMap<string, Plugin> = new Map();
 	#owners: readonly Plugin[] = [];
 	#byDirectory = new Map<string, Plugin>();
 	#byFile = new Map<string, Plugin>();
@@ -263,6 +263,11 @@ export class PluginWatcher extends Source {
 	 */
 	get owners(): readonly Plugin[] {
 		return this.#owners;
+	}
+
+	/** The chosen plugins of the last discovery by name, one map per discovery (never changed: a discovery replaces it). */
+	get plugins(): ReadonlyMap<string, Plugin> {
+		return this.#plugins;
 	}
 
 	/**
@@ -462,7 +467,8 @@ export class PluginWatcher extends Source {
 	 */
 	installed(top: string, plugins: readonly Plugin[]): void {
 		if (this.#closed) return;
-		this.#installs.set(top, this.#count);
+		// Its own count, latched names or not: a build started after it never counts as started before it.
+		this.#installs.set(top, this.#count++);
 		this.#packages.installed(plugins);
 		const names = new Set<string>();
 		for (const plugin of this.#plugins.values()) if (plugin.package?.top === top) names.add(plugin.name);

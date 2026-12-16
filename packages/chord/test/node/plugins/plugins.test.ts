@@ -213,6 +213,59 @@ vi.mock("../../../src/node/plugins/build.ts", async (importOriginal) => {
 	};
 });
 
+/**
+ * An npm that installs nothing and is held until `release()` (`started()` waits until it runs; `rearm()` before another
+ * install). The child polls for its release and gives up after 60 s (exit 1), so a failed test never leaves it
+ * running; a test also aborts its install's context in `finally` (`held`).
+ */
+async function heldNpm() {
+	const tools = await tempRoot();
+	const [started, go] = [join(tools, "started"), join(tools, "go")];
+	await writeFiles(tools, {
+		"npm.mjs": [
+			'import { existsSync, writeFileSync } from "node:fs";',
+			`writeFileSync(${JSON.stringify(started)}, "");`,
+			"const until = Date.now() + 60_000;",
+			`const released = () => existsSync(${JSON.stringify(go)});`,
+			"const wait = () => (released() ? process.exit(0) : Date.now() > until ? process.exit(1) : setTimeout(wait, 5));",
+			"wait();",
+		].join("\n"),
+	});
+	return {
+		install: { npmCommand: [process.execPath, join(tools, "npm.mjs")] },
+		started: () => waitFor(() => expect(readFileSync(started, "utf8")).toBe("")),
+		release: () => writeFileSync(go, ""),
+		rearm: () => {
+			rmSync(go, { force: true });
+			rmSync(started, { force: true });
+		},
+	};
+}
+
+/**
+ * Runs `plugins.installDependencies(name)` with npm held (`npm`) while `during` runs, then releases it; the install's
+ * context is aborted and its end awaited whatever happens, so no npm child outlives the test.
+ */
+async function held(
+	plugins: Plugins,
+	name: string,
+	npm: Awaited<ReturnType<typeof heldNpm>>,
+	during: () => Promise<void>,
+): Promise<void> {
+	npm.rearm();
+	const controller = new AbortController();
+	const installing = plugins.installDependencies(name, withAbortSignal(controller.signal, context));
+	try {
+		await npm.started();
+		await during();
+		npm.release();
+		await installing;
+	} finally {
+		controller.abort(new Error("the test ended"));
+		await installing.catch(() => {});
+	}
+}
+
 /** The fixtures' contracts, as the `contracts` fixture declares them. */
 const Worker = hostKind("test.worker");
 const Notes = remote("test.notes", {
@@ -4717,30 +4770,33 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		}
 	});
 
-	it("latches no copy that won a name while an install of the other copy ran (Astra)", async () => {
-		const tools = await tempRoot();
-		const [started, go] = [join(tools, "started"), join(tools, "go")];
-		// npm, held until `go` exists (polled by the child: the test itself never sleeps).
-		await writeFiles(tools, {
-			"npm.mjs": [
-				'import { existsSync, writeFileSync } from "node:fs";',
-				`writeFileSync(${JSON.stringify(started)}, "");`,
-				`const wait = () => (existsSync(${JSON.stringify(go)}) ? process.exit(0) : setTimeout(wait, 5));`,
-				"wait();",
-			].join("\n"),
-		});
-		const { own, shared, plugins } = await stacked({ npmCommand: [process.execPath, join(tools, "npm.mjs")] });
+	it("latches no copy that won a name while an install of the other copy ran, nor a build started after it (Astra)", async () => {
+		const npm = await heldNpm();
+		const { own, shared, plugins } = await stacked(npm.install);
 		try {
-			await writePlugin(shared, "x", { "server.ts": facet("shared") }, { dependencies: {} });
+			await writePlugin(
+				shared,
+				"x",
+				{ "server.ts": facet("shared"), "contract.ts": 'export { msg } from "dep";' },
+				{ dependencies: { dep: "1.0.0" } },
+			);
+			await writePackage(join(shared, "x"), "dep", { "index.js": 'exports.msg = "hi";' });
+			// `y` has a worker facet only, which bundles `dep` through `x`'s contract: no worker set exists yet.
+			await writeFiles(join(shared, "y"), {
+				"worker.ts": 'import { msg } from "../x/contract.ts";\nexport default { setup() { return msg; } };',
+			});
 			await plugins.scripts("server", context);
-			const installing = plugins.installDependencies("x", context);
-			await waitFor(() => expect(readFileSync(started, "utf8")).toBe(""));
-			// Own `x` wins and is applied while the shared copy's install runs.
-			await writePlugin(own, "x", { "server.ts": facet("own") }, { dependencies: {} });
-			await plugins.apply([quiet(["server"])], context);
+			await held(plugins, "x", npm, async () => {
+				// Own `x` wins and is applied while the shared copy's install runs.
+				await writePlugin(own, "x", { "server.ts": facet("own") }, { dependencies: {} });
+				await plugins.apply([quiet(["server"])], context);
+				expect(plugins.state.value).toMatchObject({ dirty: [], install: [] });
+			});
 			expect(plugins.state.value).toMatchObject({ dirty: [], install: [] });
-			writeFileSync(go, "");
-			await installing;
+			// The worker kind's first set builds `y` after the install: nothing in it is stale.
+			const [script] = await plugins.scripts("worker", context);
+			expect(script!.built.kind === "script" ? script!.built.tops : []).toEqual([join(shared, "x")]);
+			await plugins.changedBase(context);
 			expect(plugins.state.value).toMatchObject({ dirty: [], install: [] });
 		} finally {
 			plugins.close();
@@ -5165,34 +5221,14 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 	});
 
 	it("credits the bytes the install's own discovery read, not a later discovery's; a late install of a directory replaced credits nothing there", async () => {
-		const tools = await tempRoot();
-		const go = join(tools, "go");
-		const started = join(tools, "started");
-		// npm, held until `go` exists (polled by the child: the test itself never sleeps).
-		await writeFiles(tools, {
-			"npm.mjs": [
-				'import { existsSync, writeFileSync } from "node:fs";',
-				`writeFileSync(${JSON.stringify(started)}, "");`,
-				`const wait = () => (existsSync(${JSON.stringify(go)}) ? process.exit(0) : setTimeout(wait, 5));`,
-				"wait();",
-			].join("\n"),
-		});
-		const install = { npmCommand: [process.execPath, join(tools, "npm.mjs")] };
-		const held = async (plugins: Plugins, during: () => Promise<void>) => {
-			rmSync(go, { force: true });
-			rmSync(started, { force: true });
-			const installing = plugins.installDependencies("a", context);
-			await waitFor(() => expect(readFileSync(started, "utf8")).toBe(""));
-			await during();
-			writeFileSync(go, "");
-			await installing;
-		};
+		const npm = await heldNpm();
+		const install = npm.install;
 		// The package.json edited A to B while npm runs, and a discovery reads B: A's bytes are credited.
 		const root = await tempRoot();
 		await writePlugin(root, "a", { "worker.ts": "export default {};" }, { dependencies: {} });
 		const edited = await selecting([root], { install });
 		await edited.plugins.scripts("worker", context);
-		await held(edited.plugins, async () => {
+		await held(edited.plugins, "a", npm, async () => {
 			await writeFile(join(root, "a", "package.json"), JSON.stringify({ type: "module", dependencies: { x: "1" } }));
 			await edited.plugins.build([], context);
 		});
@@ -5207,7 +5243,7 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		symlinkSync(one, join(linked, "a"));
 		const flipped = await selecting([linked], { install });
 		await flipped.plugins.scripts("worker", context);
-		await held(flipped.plugins, async () => {
+		await held(flipped.plugins, "a", npm, async () => {
 			symlinkSync(two, join(linked, "staged"));
 			replaceLink(join(linked, "staged"), join(linked, "a"));
 			await flipped.plugins.build([], context);

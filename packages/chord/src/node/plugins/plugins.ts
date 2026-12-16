@@ -270,8 +270,6 @@ class PluginsComponent implements Plugins {
 	readonly #watcher: PluginWatcher;
 	readonly #runtime: PluginRuntime;
 	#discovery: PluginsDiscovery = { plugins: [], shadowed: [], problems: [], excluded: [], choices: undefined };
-	/** The chosen plugins of the last discovery by name, made once per discovery (never changed: a discovery replaces it). */
-	#byName: ReadonlyMap<string, Plugin> = new Map();
 	#discovered = false;
 	/** The first discovery while under way: every first use meanwhile waits for it, none lists again (D207). */
 	#first: Promise<void> | undefined;
@@ -339,7 +337,7 @@ class PluginsComponent implements Plugins {
 		// `before`: the chosen plugins as of the call (an apply's dirty marks were computed from them), taken before any
 		// discovery, a concurrent one's too, can replace them: a plugin another discovery found otherwise meanwhile still
 		// builds otherwise now.
-		const before = this.#byName;
+		const before = this.#watcher.plugins;
 		// Discovery runs again in full (an installed root's kept): whatever discovery would find, a build finds, whatever
 		// events came (D191).
 		const now = (await this.#discover(context)).plugins;
@@ -637,11 +635,10 @@ class PluginsComponent implements Plugins {
 		// Aborted or closed as the listings or the choices came in: nothing is published.
 		live.abortSignal?.throwIfAborted();
 		this.#listings = listings;
-		const previous = this.#byName;
+		const previous = this.#watcher.plugins;
 		const previousOwners = this.#watcher.owners;
 		this.#discovery =
 			choices === undefined ? { ...merged, excluded: [], choices: undefined } : chooseAmong(merged, choices);
-		this.#byName = new Map(this.#discovery.plugins.map((plugin) => [plugin.name, plugin]));
 		this.#discovered = true;
 		this.#dropBuilds(previous);
 		// A root without an answer may hold the change the set mark stands for: it stays (D207).
@@ -689,7 +686,7 @@ class PluginsComponent implements Plugins {
 				? await this.#installedListing(index, root, options, context)
 				: await listPluginRoot(root, options, io, context);
 			if (listed.kind === "listed") {
-				listings.push(listed.root);
+				listings.push(listed.listing);
 				continue;
 			}
 			const last = this.#listings[index];

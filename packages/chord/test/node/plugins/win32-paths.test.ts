@@ -79,7 +79,7 @@ describe("the plugins' path checks under Windows' path rules (ERNDL-1588, Astra 
 		};
 		expect(await listPluginRoot(ROOT, { kinds: ["worker"] }, io, context)).toMatchObject({
 			kind: "listed",
-			root: { discovery: { plugins: [{ name: "Notes", dir: NOTES }], problems: [] }, oneRepository: false },
+			listing: { discovery: { plugins: [{ name: "Notes", dir: NOTES }], problems: [] }, oneRepository: false },
 		});
 	});
 });

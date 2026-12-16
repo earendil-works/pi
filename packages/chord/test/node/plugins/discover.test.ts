@@ -185,10 +185,16 @@ describe("discovery: roots", () => {
 		expect(all.problems).toHaveLength(2);
 		const select = (only: string[]) =>
 			discoverPlugins([{ path: root, required: true, only }], { kinds: KINDS }, context);
-		expect(await select(["notes"])).toEqual({ plugins: all.plugins, problems: [] });
-		expect(await select([])).toEqual({ plugins: [], problems: [] });
+		expect(await select(["notes"])).toEqual({ plugins: all.plugins, shadowed: [], problems: [] });
+		expect(await select([])).toEqual({ plugins: [], shadowed: [], problems: [] });
 		expect((await select(["empty"])).problems).toEqual([
-			{ path: join(root, "empty"), root, required: true, error: "listed in chord.plugins, has no facet file" },
+			{
+				path: join(root, "empty"),
+				root,
+				required: true,
+				error: "listed in chord.plugins, has no facet file",
+				claim: { kind: "exact", name: "empty" },
+			},
 		]);
 	});
 
@@ -224,6 +230,7 @@ describe("discovery: roots", () => {
 				root: other,
 				required: false,
 				error: `plugin "same" is in ${join(root, "same")} already`,
+				entry: "same",
 			},
 		]);
 	});
@@ -627,6 +634,33 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		]);
 	});
 
+	it("composes with only: a folder the specific root doesn't select neither shadows nor claims; a selected one does", async () => {
+		const { own, shared } = await stacked();
+		await writePlugin(own, "a", { "server.ts": "" });
+		await writeFiles(join(own, "b"), { "package.json": "{", "server.ts": "" });
+		await writePlugin(shared, "a", { "server.ts": "" });
+		await writePlugin(shared, "b", { "server.ts": "" });
+		await writePlugin(shared, "c", { "server.ts": "" });
+		const found = await discoverPlugins(
+			[
+				{ path: own, stack: "owner", only: ["a", "c"] },
+				{ path: shared, stack: "owner" },
+			],
+			{ kinds: KINDS },
+			context,
+		);
+		const [real, sharedReal] = [await realpath(own), await realpath(shared)];
+		expect(found.plugins.map(({ name, root }) => [name, root])).toEqual([
+			["a", real],
+			["b", sharedReal],
+			["c", sharedReal],
+		]);
+		expect(shadowsOf(found)).toEqual([["a", "a", join(real, "a")]]);
+		expect(found.problems.map(({ error, claim }) => [error, claim])).toEqual([
+			['only: "c" is not a plugin folder of this root', undefined],
+		]);
+	});
+
 	it("is as today without stacks: the first root's plugin wins, the other is a problem", async () => {
 		const first = await tempRoot();
 		const second = await tempRoot();
@@ -881,7 +915,7 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 			},
 		};
 		const listed = await listPluginRoot(root, { kinds: ["web"] }, counting, context);
-		expect(listed.kind === "listed" ? listed.root.discovery.plugins.map(({ name }) => name) : listed).toEqual([
+		expect(listed.kind === "listed" ? listed.listing.discovery.plugins.map(({ name }) => name) : listed).toEqual([
 			"reader",
 		]);
 		expect(read).toEqual(["/"]);
