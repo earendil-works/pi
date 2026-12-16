@@ -19,7 +19,7 @@ public struct ReloadCommands: Commands {
 		CommandGroup(after: .toolbar) {
 			// The action finds the page as it runs: a menu item kept past a switch holds no page before.
 			Button(LocalizedStringResource("Reload", bundle: #bundle)) { windowPage?.model?.pageModel.reload() }
-				.keyboardShortcut("r")
+				.keyboardShortcut(.reload)
 				.disabled(reload == nil)
 		}
 	}

@@ -80,13 +80,13 @@ public struct HistoryCommands: Commands {
 		CommandMenu(LocalizedStringResource("History", bundle: #bundle)) {
 			// The actions find the page as they run: a menu item kept past a switch holds no page before.
 			Button(LocalizedStringResource("Home", bundle: #bundle)) { windowPage?.model?.goHome() }
-				.keyboardShortcut("h", modifiers: [.command, .shift])
+				.keyboardShortcut(.home)
 				.disabled(moves?.home != true)
 			Button(LocalizedStringResource("Back", bundle: #bundle)) { windowPage?.model?.go(.back) }
-				.keyboardShortcut("[")
+				.keyboardShortcut(.back)
 				.disabled(moves?.back != true)
 			Button(LocalizedStringResource("Forward", bundle: #bundle)) { windowPage?.model?.go(.forward) }
-				.keyboardShortcut("]")
+				.keyboardShortcut(.forward)
 				.disabled(moves?.forward != true)
 		}
 	}
