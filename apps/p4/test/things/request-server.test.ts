@@ -1,3 +1,5 @@
+// The server registry finds contributed request types by qualified name, not declarations alone.
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHost } from "@earendil-works/chord";

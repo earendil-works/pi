@@ -1,3 +1,5 @@
+// Request rules distinguish answers from declines and keep the original majority threshold.
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PersonId } from "../../src/api/v1/shared/ids.ts";

@@ -1,3 +1,5 @@
+// Request declarations qualify names, validate and fingerprint schemas, and read older values through migrations.
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bool, int, obj, plugin, str } from "@earendil-works/p4/v1";
