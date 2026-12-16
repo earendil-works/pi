@@ -6,27 +6,23 @@
 // a switch turned off leaves the message as typed; of a name both the project and the user have, the project's, or the
 // user's once the project switch is off; a template changed on disk is read again at the next send; the first
 // message of a new session can use a template.
+// Each case has its own working folder, session and worker. They can share a server (hiding a thing is local
+// to the session), except the two that change Pi's seeded switches and can write the user's templates.
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: `${…}` here is a template's placeholder, not JavaScript's.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	BACKGROUND_CONTEXT as context,
-	type FolderPath,
-	until,
-	uuidv7,
-	Workspace,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, uuidv7, Workspace, withTicks } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { INPUT_ENTRY, inputMentions, type PlacedMention } from "@earendil-works/p4/v1/harness";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import {
+	ids,
 	owner,
 	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
@@ -38,6 +34,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
+import { harnessBuiltIns } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { type TemplatesId, TemplatesKind } from "../contract.ts";
 import { SkillMention } from "../skill-mention.ts";
@@ -61,17 +58,27 @@ let h: TestHarness | undefined;
 /** The session's working folder, in This device's home. */
 let work: string;
 
-beforeEach(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	work = join(t.home, "work");
-	await mkdir(work);
+const leaveOut = harnessBuiltIns("prompt", "mentions");
+
+const server = () => testServer({ plugins: [TEST_MODEL_PROVIDER], leaveOut, bases: "installed" }, context);
+let shared: TestServer;
+
+before(async () => {
+	shared = await server();
 });
+
+after(() => shared?.close(context));
+
+async function newFolder(on: TestServer): Promise<void> {
+	t = on;
+	work = await mkdtemp(join(on.home, "work-"));
+}
 
 afterEach(async () => {
 	try {
 		await h?.close(context);
 	} finally {
-		await t?.close(context);
+		if (t !== shared) await t?.close(context);
 		h = undefined;
 		t = undefined;
 	}
@@ -82,9 +89,10 @@ async function startSession(): Promise<void> {
 	const one = await t!.host.get(OneThing, { kind: ThisDevice.name }, context);
 	// This device's one thing is a machine.
 	const machine = (await until(one.thing, (thing) => thing !== "", within("This device", context))) as MachineId;
+	one.release();
 	h = await testHarness(
 		t!,
-		{ plugins: [PROMPT, ENVIRONMENTS, MENTIONS], location: { machine, folder: work as FolderPath } },
+		{ plugins: [PROMPT, ENVIRONMENTS, MENTIONS], location: { machine, folder: ids.folder(work) } },
 		context,
 	);
 }
@@ -154,6 +162,7 @@ async function pis(): Promise<TemplatesId> {
 }
 
 describe("a message starting with a template's name", () => {
+	beforeEach(() => newFolder(shared));
 	beforeEach(startSession);
 
 	it("is replaced by the template's text with every argument filled in", async () => {
@@ -210,6 +219,7 @@ describe("a message starting with a template's name", () => {
 });
 
 describe("which templates a send may use", () => {
+	beforeEach(() => newFolder(shared));
 	beforeEach(startSession);
 
 	it("none while no templates thing is in effect: the message is sent as typed", async () => {
@@ -230,6 +240,11 @@ describe("which templates a send may use", () => {
 			(text) => text === "/review auth.ts",
 		);
 	});
+});
+
+describe("which templates a send may use with Pi's switches changed", () => {
+	beforeEach(async () => newFolder(await server()));
+	beforeEach(startSession);
 
 	it("not a project template once the project switch is off", async () => {
 		await putTemplate("review", REVIEW);
@@ -256,6 +271,8 @@ describe("which templates a send may use", () => {
 });
 
 describe("a new session", () => {
+	beforeEach(() => newFolder(shared));
+
 	it("the first message of a new session can use a template", async () => {
 		await putTemplate("review", REVIEW);
 		await startSession();
