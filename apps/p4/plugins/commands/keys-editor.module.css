@@ -115,6 +115,19 @@
 	display: contents;
 }
 
+/*
+ * Each line starts in the first column: a line without + (every key's but the first) leaves the last column empty, and
+ * the next key's caps would flow into it. Without weight of its own (`:where`): "No key" and a removed key's line span
+ * more columns, below.
+ */
+.key > :where(:first-child) {
+	grid-column: 1;
+}
+
+.source {
+	grid-column: 2;
+}
+
 .source,
 .removed,
 .noKey {
