@@ -251,7 +251,9 @@ plugin's contract.
      calls it holds, so no close drains them for its bound (`plugins/tools/test/agent-tools.test.ts`, "say not yet for
      a make a quiet session hides"). A bound the object is built with needs no slow case: the server hands in its real
      value, a constant, and the case a short one (the Radius sync's minute between passes, `passMs`:
-     `plugins/radius/test/sync.test.ts`, "passes again once its interval passed, unwoken, not sooner").
+     `plugins/radius/test/sync.test.ts`, "passes again once its interval passed, unwoken, not sooner"). For a process
+     use a test entry, not an environment switch: `test/quick-supervisor.ts` passes `supervise` a 5 ms first delay to
+     count all five retries, while `test/command.test.ts` checks the real entry's 1 s and 2 s waits separately.
 4. **Access.** Every object refuses whom it does not serve (`refused(p, "forbidden")`): each tick alone, the owner,
    the agent, an outsider, and a grant changed while held.
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.

@@ -38,9 +38,14 @@ const TRIES = 5;
 
 /**
  * Runs the server `command` on `dataDir` until it is stopped, starting it again after each crash; its log is in
- * `stateDir`.
+ * `stateDir`. Both the wait after a crash and the retries of a failed start begin at `firstDelayMs`.
  */
-async function supervise(dataDir: string, stateDir: string, command: readonly string[]): Promise<void> {
+export async function supervise(
+	dataDir: string,
+	stateDir: string,
+	command: readonly string[],
+	firstDelayMs: number,
+): Promise<void> {
 	let stopping = false;
 	let child: ChildProcess | undefined;
 	let wake: (() => void) | undefined;
@@ -72,7 +77,7 @@ async function supervise(dataDir: string, stateDir: string, command: readonly st
 	if (taken.kind === "held") process.exit(1);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
 	const { out, say } = await logOf(stateDir);
-	const starts = new Starts();
+	const starts = new Starts(firstDelayMs);
 	let code = 0;
 	while (!stopping) {
 		const started = Date.now();
@@ -113,9 +118,15 @@ type Next =
  * and the starts that died before serving since the last one that did.
  */
 class Starts {
-	#delay = FIRST_DELAY_MS;
+	readonly #firstDelayMs: number;
+	#delay: number;
 	#served = false;
 	#failed: FailedStart[] = [];
+
+	constructor(firstDelayMs: number) {
+		this.#firstDelayMs = firstDelayMs;
+		this.#delay = firstDelayMs;
+	}
 
 	/** The next start's environment: the failed starts since the last that served (`FAILED_STARTS`), when any. */
 	env(): NodeJS.ProcessEnv {
@@ -132,12 +143,12 @@ class Starts {
 		}
 		// Asked for (`ServerRuntime.restart`): started again at once, as no crash.
 		if (ended.code === RESTART_EXIT) {
-			this.#delay = FIRST_DELAY_MS;
+			this.#delay = this.#firstDelayMs;
 			return { kind: "restart", why: "the server restarts" };
 		}
 		if (ended.code === 0 || (!ended.listened && !this.#served)) return { kind: "end" };
 		if (ended.listened) {
-			if (ran >= SETTLED_MS) this.#delay = FIRST_DELAY_MS;
+			if (ran >= SETTLED_MS) this.#delay = this.#firstDelayMs;
 			const wait = this.#delay;
 			this.#delay = Math.min(wait * 2, LONGEST_DELAY_MS);
 			return { kind: "again", wait, why: `the server exited with ${ended.code}; starting it again in ${wait} ms` };
@@ -147,7 +158,7 @@ class Starts {
 		const tries = this.#failed.length;
 		if (tries > TRIES)
 			return { kind: "end", why: `the server died before it served ${tries} times in a row; giving up` };
-		const wait = FIRST_DELAY_MS * 2 ** (tries - 1);
+		const wait = this.#firstDelayMs * 2 ** (tries - 1);
 		return {
 			kind: "again",
 			wait,
@@ -188,5 +199,8 @@ async function runOnce(child: ChildProcess, say: (text: string) => void): Promis
 }
 
 // Last: `Starts` (a class, never hoisted) exists by now.
-const [dataDir, stateDir, ...command] = process.argv.slice(2);
-if (dataDir !== undefined && stateDir !== undefined && command.length > 0) await supervise(dataDir, stateDir, command);
+if (import.meta.main) {
+	const [dataDir, stateDir, ...command] = process.argv.slice(2);
+	if (dataDir !== undefined && stateDir !== undefined && command.length > 0)
+		await supervise(dataDir, stateDir, command, FIRST_DELAY_MS);
+}
