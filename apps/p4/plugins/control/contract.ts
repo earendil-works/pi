@@ -402,7 +402,8 @@ export const SOURCE_METHODS = {
  * (`ServerRuntime.supervised`). `apply()` runs the base's one apply path and answers its record's number, the record
  * itself arriving as `lastApply`; `restart()` restarts a supervised server once it answered (refused `unavailable` on a
  * server no supervisor would start again). `details`, `file` and `topics` read one listed plugin's own files now
- * (an unknown row, or a topic it doesn't list, refused `invalid`).
+ * (an unknown row, or a topic it doesn't list, refused `invalid`). Version 4: the plugin folders with their manifests,
+ * verdicts and switches, a new base (the base's landing restarts the server: no page of version 3 survives it).
  */
 const ControlPluginsV4 = controlPlugin.remote("plugins", {
 	version: 4,
