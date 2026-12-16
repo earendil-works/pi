@@ -1,6 +1,6 @@
 // What the tests of the whole share besides `/v1/testing`'s `testServer`: the probe's directory (a plugin under test
 // that drives a session's worker), the agents probe's (the route's `SessionAccess` as a test sets it, in the sessions
-// plugin's place), the built-ins a page with no built-in app leaves out (`WITHOUT_APPS`), a test person and letting a
+// plugin's place), which built-ins to leave out (`onlyBuiltIns`, `WITHOUT_APPS`), a test person and letting a
 // principal in on a session (`letIn`), a single-file worker plugin serving one value (`constantPlugin`), a single-file
 // server plugin contributing a script of a page with no sign-in (`scriptPlugin`) and the page's HTML (`pageHtml`), a
 // server starting in the test's process with the server's own facets (`starting`) and a facet holding its start
@@ -12,6 +12,7 @@
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
+import { globSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -142,6 +143,14 @@ export const WITHOUT_APPS = [
 	"terminals",
 	"mcp",
 ] as const;
+
+/** `testServer`'s `leaveOut` to keep only the built-in folders named, none for `onlyBuiltIns()`. */
+export function onlyBuiltIns(...keep: string[]): string[] {
+	// Each built-in has a manifest at its folder's top. Don't count unrelated directories in a checkout.
+	const names = globSync("*/plugin.json", { cwd: PLUGINS }).map(dirname);
+	for (const name of keep) assert.ok(names.includes(name), `onlyBuiltIns: no built-in plugin ${name}`);
+	return names.filter((name) => !keep.includes(name));
+}
 
 /** A person the tests sign in as. */
 export const ANN: P4Principal = { kind: "person", person: ids.person("ann"), name: "Ann" };

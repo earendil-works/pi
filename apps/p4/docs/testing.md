@@ -143,6 +143,10 @@ behind: they have no dependencies), and relative imports between them resolve as
 the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:
 every page holds it from its start, and on a Pi only the chrome serves it.
 
+In built-in tests that need just a few plugins, `leaveOut: onlyBuiltIns("runner")` (`test/support.ts`) keeps just
+those named, `leaveOut: onlyBuiltIns()` none. Include everything the case uses at runtime (the providers of the
+registries it waits for, for one). A contract import doesn't need its plugin running.
+
 **A `builtIn` copy** (a copy of `apps/p4/plugins/` a test edits) is the server's built-in root and also where its
 contracts come from: `testServer` writes p4's contract patterns (`@earendil-works/p4/v1/<plugin>`,
 `/v1/<facet>/<plugin>`) into the copy's `package.json`, rebased onto it, and builds against that. So the copy's plugins
