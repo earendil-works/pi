@@ -990,6 +990,16 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (false) {",
 		tests: [`${P}/test/compatible.test.ts`],
 	},
+	{
+		rule: "ERNDL-1422: the Bearer header wins over any case of Authorization",
+		// biome-ignore-start lint/suspicious/noTemplateCurlyInString: the source's own template, as text.
+		file: `${P}/provider-request.ts`,
+		find: "merged = mergeHeaders(merged, { Authorization: `Bearer ${key}` });",
+		replace: "merged = { ...merged, Authorization: `Bearer ${key}` };",
+		// biome-ignore-end lint/suspicious/noTemplateCurlyInString: the source's own template, as text.
+		tests: [`${P}/test/store-configuration.test.ts`],
+		fails: "one Authorization, the Bearer one",
+	},
 ];
 
 await mutate(MUTATIONS);

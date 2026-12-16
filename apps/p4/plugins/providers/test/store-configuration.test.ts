@@ -27,7 +27,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { fauxProvider } from "@earendil-works/p4/v1/worker";
+import { fauxProvider, mergeHeaders } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import type { ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
@@ -609,5 +609,41 @@ describe("a request's budget", () => {
 			finish.resolve();
 			await pending;
 		}
+	});
+});
+
+describe("a request's configured headers", () => {
+	// A reviewer's reproduction: a lower-case name of an earlier layer kept its place over the Bearer header.
+	it("are merged case-insensitively at each layer: the Bearer header wins over any case of Authorization", async () => {
+		const provider = await login();
+		await store.setHeader({ provider, owner: true, name: "Authorization", value: "provider" }, context);
+		await store.setOverride(
+			{ provider, owner: true, model: own.model("small"), patch: { headers: { authorization: "model" } } },
+			context,
+		);
+		const config = await store.setConnection({ provider, owner: true, patch: { authHeader: true } }, context);
+		const auth = await store.request({ provider, model: own.model("small"), revision: config.revision }, context);
+		assert.deepEqual(Object.values(mergeHeaders(undefined, auth.auth.headers) ?? {}), ["Bearer sk-a"]);
+		assert.deepEqual(auth.auth.headers, { Authorization: "Bearer sk-a" }, "one Authorization, the Bearer one");
+	});
+
+	it("take a model's override's over its definition's, as pi does, names in any case", async () => {
+		const provider = await login();
+		await store.setHeader({ provider, owner: true, name: "X-Ordinary", value: "p" }, context);
+		await store.setOverride(
+			{ provider, owner: true, model: own.model("small"), patch: { headers: { "x-ordinary": "o" } } },
+			context,
+		);
+		const config = await store.setModel(
+			{
+				provider,
+				owner: true,
+				model: own.model("small"),
+				definition: { id: "small", headers: { "X-Ordinary": "d" } },
+			},
+			context,
+		);
+		const answer = await store.request({ provider, model: own.model("small"), revision: config.revision }, context);
+		assert.deepEqual(answer.auth.headers, { "x-ordinary": "o" });
 	});
 });

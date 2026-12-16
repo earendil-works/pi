@@ -13,11 +13,12 @@ import {
 	type Reference,
 	type ThingId,
 } from "@earendil-works/p4/v1";
+import { mergeHeaders } from "@earendil-works/p4/v1/server";
 import { parseConfigValue, resolveTemplate, variablesOf } from "./config-value.ts";
 import { type KeyProblem, problemMessage, type RequestAuth } from "./contract.ts";
 import { runKeyCommand } from "./key-commands.ts";
 import { messages } from "./messages.ts";
-import type { ProviderVariables, StoredHeader } from "./own.server.ts";
+import type { ProviderVariables, StoredConfig, StoredHeader } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 import { NO_AMBIENT, nameOf, requestAuth } from "./stored-credential.ts";
 
@@ -121,17 +122,38 @@ export async function keyAuth(thing: ThingId, pi: Provider, key: string, signal:
 export function withConfiguredAuth(
 	thing: ThingId,
 	auth: RequestAuth,
-	headers: Readonly<Record<string, string>> | undefined,
+	headers: Readonly<Record<string, string | null>> | undefined,
 	authHeader: boolean,
 ): RequestAuth {
-	let merged: Record<string, string | null> | undefined =
-		auth.auth.headers !== undefined || headers !== undefined ? { ...auth.auth.headers, ...headers } : undefined;
+	// Names compared case-insensitively at each step, so the last layer's wins whatever the case (pi-ai's merge).
+	let merged = mergeHeaders(auth.auth.headers, headers);
 	if (authHeader) {
 		const key = auth.auth.apiKey;
 		if (key === undefined || key === "") throw refusal("auth-header", thing, messages.message("authHeaderNoKey"));
-		merged = { ...merged, Authorization: `Bearer ${key}` };
+		merged = mergeHeaders(merged, { Authorization: `Bearer ${key}` });
 	}
 	return merged === undefined ? auth : { ...auth, auth: { ...auth.auth, headers: merged } };
+}
+
+/**
+ * The headers configured for a request of `model` (none: the provider's alone): the provider's (`provider`, resolved),
+ * then the model's definition's, then its override's (pi's `rawModelHeaders`: the override wins), names compared
+ * case-insensitively at each step; `undefined` for none. A model's are plain values by rule (`checkConfig`).
+ */
+export function configuredHeaders(
+	provider: Readonly<Record<string, string>>,
+	config: StoredConfig,
+	model: string | undefined,
+): Record<string, string | null> | undefined {
+	const definition = model === undefined ? undefined : config.models.find((one) => one.id === model)?.headers;
+	const override =
+		model !== undefined && Object.hasOwn(config.overrides, model) ? config.overrides[model]?.headers : undefined;
+	// Checked against pi's entry (`FileModel`, `FileOverride`: `map(str())`) before they were stored.
+	const merged = mergeHeaders(
+		mergeHeaders(provider, definition as Record<string, string> | undefined),
+		override as Record<string, string> | undefined,
+	);
+	return merged === undefined || Object.keys(merged).length === 0 ? undefined : merged;
 }
 
 /** The refusal of a request whose key or header met `problem`: value-free. */

@@ -101,7 +101,6 @@ import {
 	fileConfig,
 	fileKeyOf,
 	keySourceOf,
-	modelHeaders,
 	patchedConnection,
 	piecesOf,
 	sameRoute,
@@ -110,6 +109,7 @@ import {
 	withOverride,
 } from "./provider-config.ts";
 import {
+	configuredHeaders,
 	keyAuth,
 	problemRefusal,
 	refusal,
@@ -673,16 +673,10 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						? ({ kind: "headers", headers: {} } as const)
 						: await resolveHeaders(config.headers, await variablesNow(), signal, budget);
 				if (headers.kind === "problem") return headers;
-				const configured = { ...headers.headers, ...(model === undefined ? {} : modelHeaders(config, model)) };
 				const authHeader = config.connection.authHeader === true;
 				return {
 					kind: "auth",
-					auth: withConfiguredAuth(
-						provider,
-						auth,
-						Object.keys(configured).length === 0 ? undefined : configured,
-						authHeader,
-					),
+					auth: withConfiguredAuth(provider, auth, configuredHeaders(headers.headers, config, model), authHeader),
 				};
 			};
 			/**

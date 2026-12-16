@@ -194,21 +194,6 @@ export function sameRoute(a: Route | undefined, b: Route | undefined): boolean {
 	});
 }
 
-/**
- * Model `model`'s configured headers in `config` (pi's `rawModelHeaders`): its override's, then its custom definition's
- * over them; `undefined` for none. Plain values by rule (`checkConfig`).
- */
-export function modelHeaders(config: StoredConfig, model: string): Record<string, string> | undefined {
-	const override = Object.hasOwn(config.overrides, model) ? config.overrides[model]?.headers : undefined;
-	const definition = config.models.find((one) => one.id === model)?.headers;
-	if (override === undefined && definition === undefined) return undefined;
-	// Checked against pi's entry (`FileOverride`, `FileModel`: `map(str())`) before they were stored.
-	return {
-		...(override as Record<string, string> | undefined),
-		...(definition as Record<string, string> | undefined),
-	};
-}
-
 /** Each loaded provider's APIs (`apisOf`). */
 const APIS = new WeakMap<Provider, ReadonlySet<Api>>();
 
