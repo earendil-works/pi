@@ -579,7 +579,10 @@ export class SourcesBase implements PluginSources {
 		if (this.#listing.value.kind === "ready") this.#publishListing();
 	}
 
-	/** The startup commit: the plan's record changes in one transaction, then the sweep; the list ready after. */
+	/**
+	 * The startup commit: the plan's record changes in one transaction, then the sweep; the list ready after. Cancelled by
+	 * the server's close, it ends quietly with the list `starting`.
+	 */
 	async #startupCommit(own: Context): Promise<SourcePublished> {
 		const plan = this.#plan;
 		this.#plan = undefined;
@@ -610,6 +613,8 @@ export class SourcesBase implements PluginSources {
 			for (const { copy, why } of swept.deferred)
 				this.#options.log(`plugin sources: copy ${copy} left for the next start: ${why}`);
 		} catch (error) {
+			// The server's close cancelled it: no failure, and nothing to list as ready on a server that is going.
+			if (own.abortSignal?.aborted === true) return { published: [], outcomes: [] };
 			this.#options.log(
 				`plugin sources: the startup commit failed: ${error instanceof Error ? error.message : String(error)}`,
 			);

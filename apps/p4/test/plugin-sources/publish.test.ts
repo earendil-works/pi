@@ -3,7 +3,8 @@
 // and linked; its plugins are discovered and rolled out. Removal unlinks (a folder source's folder untouched); a
 // stale or doubled change is refused with nothing written; an update keeps the old copy until the next start, whose
 // sweep removes it; the start links from the records (a link lost meanwhile comes back, a folder gone is missing); a
-// `pi.json` entry is listed from the file. Git through `file://` bare repositories (git's `insteadOf`); no network.
+// `pi.json` entry is listed from the file; a startup commit the server's close cancels ends quietly. Git through
+// `file://` bare repositories (git's `insteadOf`); no network.
 // Each case its own server: every case changes the sources, which the others would see.
 
 import assert from "node:assert/strict";
@@ -310,5 +311,14 @@ describe("a pi.json source", () => {
 		await listing(sources, (list) =>
 			list.sources.some((source) => source.source === key && source.case === "current"),
 		);
+	});
+});
+
+describe("the startup commit", () => {
+	it("cancelled by the server's close, ends quietly: no error", async () => {
+		const { server } = await serve();
+		// Closed at once: the commit (the queue's first turn, once the plugins loaded) is still under way.
+		await server.close(context);
+		assert.deepEqual(server.errors, []);
 	});
 });

@@ -538,6 +538,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const changes = new PluginChanges(own.context);
 		// The sources' startup commit is the queue's first turn: it runs once the plugins loaded, before anything else.
 		changes.change(sources.startupChange(), own.context).catch((error: unknown) => {
+			// The server closed during the commit (or as its answer came): it is cancelled, not failed.
+			if (own.context.abortSignal?.aborted === true) return;
 			options.onError({
 				kind: "sources",
 				error: `the startup commit failed: ${error instanceof Error ? error.message : String(error)}`,

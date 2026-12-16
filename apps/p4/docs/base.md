@@ -314,7 +314,8 @@ to make, the missing folders and the startup commit's record changes. The base's
 are read below Chord (`readSelectionStore`), the list made from them and `pi.json`'s boot state, and the sources root
 made to match what may run; the sources root is a plugin root between the shipped and required roots and the owner's
 folders. The startup commit is the change queue's first turn (queued before the plugins load): the plan's record changes
-in one transaction, then the sweep, and only then is the list `ready` (`starting` before). After the start, `pi.json` is
+in one transaction, then the sweep, and only then is the list `ready` (`starting` before); the server's close cancels
+it quietly (no error, the list left `starting`). After the start, `pi.json` is
 followed: each generation makes the list again, republished and reported (`pi.plugin-sources`: each
 `/plugins/sources/<i>` applied, held, waiting or not applied, value-free). Every change of a record goes through
 `submit`: a staged copy's dependencies installed first (never a folder source's), then at its turn of
