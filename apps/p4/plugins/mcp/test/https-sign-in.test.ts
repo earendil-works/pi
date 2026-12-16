@@ -3,17 +3,21 @@
 // navigation without credentials; a page on this machine's HTTP address signs in through a loopback listener. Bad
 // returns don't spend the attempt, and neither replay nor a callback after cancellation or reload is accepted. Agents
 // can call a tool after adoption and refresh; if the provider refuses HTTPS redirect registration, the explicit
-// loopback-and-paste option still works.
+// loopback-and-paste option still works. Each case makes its own session, MCP thing, provider and people. They share
+// one Pi except for the reload case, which edits its own copies of MCP and Auth. No Radius: the MCP server uses
+// its own sign-in, without another plugin contributing a sign-in source.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { type IncomingMessage, request } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { describe, it, type TestContext } from "node:test";
+import { join } from "node:path";
+import { after, before, describe, it, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type Host,
 	type P4Principal,
 	type Reference,
 	sessionOf,
@@ -25,11 +29,13 @@ import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { OAUTH_CALLBACK_PATH as CALLBACK, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { owner, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { onlyBuiltIns } from "../../../test/support.ts";
+import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { McpServerKind } from "../contract.ts";
 import { OAUTH, OAUTH_LOOPBACK } from "../own.ts";
-import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
+import { browse, oauthMcp } from "./oauth-server.ts";
 
 const ORIGIN = "https://pi.example.test";
 const OTHER_ORIGIN = "https://another.example.test";
@@ -42,40 +48,45 @@ export default defineFacet((_host, self) => self.contribute(Http, {
 }));
 `;
 
-/** Creates a session holding a managed MCP server and an Editor, with private plugin copies for Apply when requested. */
-async function setup(
-	test: TestContext,
-	{ editable, ...provider }: Parameters<typeof oauthMcp>[0] & { readonly editable?: true } = {},
-) {
-	const root = await mkdtemp(join(tmpdir(), "p4-mcp-https-sign-in-"));
-	let pi: TestServer | undefined;
-	let fake: OAuthMcp | undefined;
-	test.after(async () => {
-		try {
-			await pi?.close(context);
-		} finally {
-			try {
-				await fake?.close();
-			} finally {
-				await rm(root, { recursive: true, force: true });
-			}
-		}
-	});
+// MCP uses the machine registry; Secrets contributes to Backup. Only plugins change, never the base.
+const leaveOut = onlyBuiltIns("sessions", "mcp", "auth", "environments", "secrets", "backup");
+// Backup still holds RadiusAccess. Serve it signed out so that hold doesn't stay unbound on a slow run.
+const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access/", import.meta.url));
+let root: string;
+let plugins: string[];
+let shared: TestServer;
+
+before(async () => {
+	root = await mkdtemp(join(tmpdir(), "p4-mcp-https-sign-in-"));
 	const hosts = join(root, "hosts");
 	await mkdir(hosts);
 	await writeFile(join(hosts, "server.ts"), HOSTS_PLUGIN);
-	const builtIn = editable === true ? join(root, "built-in") : undefined;
-	if (builtIn !== undefined) {
-		await cp(new URL("../../", import.meta.url), builtIn, {
-			recursive: true,
-			filter: (path) => basename(path) !== "test",
-		});
+	plugins = [hosts, RADIUS_ACCESS];
+	shared = await testServer({ plugins, leaveOut, bases: "installed" }, context);
+});
+
+after(async () => {
+	try {
+		if (shared) {
+			await shared.close(context);
+			assert.deepEqual(shared.errors, []);
+		}
+	} finally {
+		await rm(root, { recursive: true, force: true });
 	}
-	fake = await oauthMcp(provider);
-	pi = await testServer(
-		{ plugins: [hosts], leaveOut: ["radius"], ...(builtIn === undefined ? {} : { builtIn }) },
-		context,
-	);
+});
+
+/** Creates a session holding a managed MCP server and an Editor. Its pages close with the case. */
+async function setup(test: TestContext, provider: Parameters<typeof oauthMcp>[0] = {}, pi = shared) {
+	const pages: Host<P4Principal>[] = [];
+	const fake = await oauthMcp(provider);
+	test.after(async () => {
+		try {
+			await Promise.all(pages.map((page) => page.close(context)));
+		} finally {
+			await fake.close();
+		}
+	});
 	const machineOwner = await owner(pi, context);
 	const params = await pi.host.root(async (ctx) => {
 		const vault = await ctx.get(OneThing, { kind: FileVaultKind.name });
@@ -107,20 +118,10 @@ async function setup(
 		return { workspace, thing };
 	}, context);
 	const editor = await person(pi, { name: "Editor", in: [params.workspace], role: "editor" }, context);
-	return { pi, fake, params, editor, builtIn };
+	return { pi, fake, params, editor, pages };
 }
 
 type World = Awaited<ReturnType<typeof setup>>;
-
-/** Changes the copied server facet's built script and uses the same Apply path as a running Pi. */
-async function apply(w: World, plugin: "auth" | "mcp", ctx: Ctx<P4Principal>): Promise<void> {
-	assert.ok(w.builtIn);
-	const file = join(w.builtIn, plugin, "server.ts");
-	await writeFile(file, `${await readFile(file, "utf8")}\nexport const RELOADED = true;\n`);
-	await until(w.pi.plugins, ({ dirty }) => dirty.includes(ids.pluginPath(plugin)), within(`${plugin} dirty`, ctx));
-	const result = await w.pi.apply(ctx);
-	assert.equal(result.stopped, undefined);
-}
 
 /** An actual HTTP request to the listener, preserving the browser's Fetch Metadata headers. No cookies. */
 async function send(port: number, url: URL, method: "GET", headers: Record<string, string>) {
@@ -178,6 +179,7 @@ async function editing(w: World, ctx: Ctx<P4Principal>) {
 /** `who`'s page at `host` (the listener's own address by default): its hold of the MCP server's Edit, if granted. */
 async function pageEdit(w: World, who: Extract<P4Principal, { kind: "person" }>, host?: string) {
 	const page = await w.pi.client(who, context, host === undefined ? {} : { host });
+	w.pages.push(page);
 	return withTicks(await page.get(McpServerKind.contract, w.params, context), "edit");
 }
 
@@ -246,8 +248,9 @@ describe("managed MCP HTTPS sign-in", () => {
 				const local = new URL(redirect);
 				assert.equal(local.hostname, "127.0.0.1");
 				assert.notEqual(local.port, String(w.pi.port), "the flow's own listener, not Pi's callback");
-				const { redirect: https } = await authorize(w, sign, await startHttps(w), ctx);
+				const { redirect: https, attempt } = await authorize(w, sign, await startHttps(w), ctx);
 				assert.equal(https, `${ORIGIN}${CALLBACK}`);
+				await sign.cancel({ attempt }, ctx);
 			},
 			context,
 			{ principal: w.editor },
@@ -387,12 +390,17 @@ describe("managed MCP HTTPS sign-in", () => {
 		"drops pending returns across MCP and Auth reloads and accepts a fresh sign-in",
 		{ timeout: 120_000 },
 		async (test) => {
-			const w = await setup(test, { editable: true });
+			const edited = await kindE2E(["mcp", "auth"], context, plugins, { leaveOut, bases: "installed" });
+			test.after(async () => {
+				await edited.close();
+				assert.deepEqual(edited.t.errors, []);
+			});
+			const w = await setup(test, {}, edited.t);
 			await w.pi.host.root(
 				async (ctx) => {
 					const { edit, sign } = await editing(w, ctx);
 					const pending = await authorize(w, sign, await startHttps(w), ctx);
-					await apply(w, "mcp", ctx);
+					assert.equal((await edited.reload("mcp")).stopped, undefined);
 					const interrupted = await until(
 						sign.attempt,
 						(each) => each?.attempt === pending.attempt && each.status === "ended",
@@ -406,7 +414,7 @@ describe("managed MCP HTTPS sign-in", () => {
 					assert.equal(w.fake.exchanges(), 0);
 
 					const next = await authorize(w, sign, await startHttps(w), ctx);
-					await apply(w, "auth", ctx);
+					assert.equal((await edited.reload("auth")).stopped, undefined);
 					await until(sign.attempt, (each) => each === null, within("Auth's new empty attempt", ctx));
 					assert.equal((await callback(w, next.back)).status, 400);
 					assert.equal(w.fake.exchanges(), 0);
