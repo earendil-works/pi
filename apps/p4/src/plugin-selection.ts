@@ -31,17 +31,25 @@ import {
 } from "./plugin-manifest.ts";
 
 /**
- * A plugin root as p4 configured it: its real path, where its plugins come from, whether it is required as a whole
- * (the shipped root, a test's tested root), its layer when it is one of the two owner roots (the Pi's own, the shared
- * one every Pi of the machine loads: the Pi's own copy of a name shadows the shared one), and whether it is installed
- * (a release's own plugins: changed only by an upgrade, which restarts, so its files are read once).
+ * A plugin root as p4 configured it: its real path, where its plugins come from (`per_plugin`: the plugin sources'
+ * root, each plugin's by its link), whether it is required as a whole (the shipped root, a test's tested root), its
+ * layer when it is one of the two owner roots (the Pi's own, the shared one every Pi of the machine loads: the Pi's own
+ * copy of a name shadows the shared one), and whether it is installed (a release's own plugins: changed only by an
+ * upgrade, which restarts, so its files are read once).
  */
 export type SelectionRoot = {
 	readonly path: string;
-	readonly origin: PluginOrigin;
+	readonly origin: PluginOrigin | "per_plugin";
 	readonly required: boolean;
 	readonly layer: OwnerLayer | undefined;
 	readonly installed?: true;
+};
+
+/** A plugin's root as its judgement reads it: where the plugin comes from, whether its root is required, its layer. */
+export type CandidateRoot = {
+	readonly origin: PluginOrigin;
+	readonly required: boolean;
+	readonly layer: OwnerLayer | undefined;
 };
 
 /** Which of the two owner roots: the Pi's own, or the shared one. */
@@ -50,7 +58,7 @@ export type OwnerLayer = "own" | "shared";
 /** A plugin as read, before any judgement: Chord's record, its root's facts, its files as the reader found them. */
 export type CandidateRead = {
 	readonly plugin: Plugin;
-	readonly root: Pick<SelectionRoot, "origin" | "required" | "layer">;
+	readonly root: CandidateRoot;
 	readonly manifest:
 		| ManifestRead
 		| { readonly kind: "missing" }
@@ -85,6 +93,7 @@ export type SelectionSnapshot = {
 /** Reads and judges each discovery's plugins, keeping the folders' last claims. */
 export class PluginSelection {
 	readonly #roots: readonly SelectionRoot[];
+	readonly #originOf: (plugin: Plugin) => PluginOrigin;
 	readonly #p4Version: string;
 	/** Each folder's last readable name, by its root and real path: only the folders of the last judgement. */
 	#claims: ReadonlyMap<string, PluginName> = new Map();
@@ -94,9 +103,13 @@ export class PluginSelection {
 	 */
 	readonly #installedReads = new WeakMap<Plugin, InstalledRead>();
 
-	/** Over p4's configured `roots` (any order), with `p4Version` the shipped plugins' version. */
-	constructor(roots: readonly SelectionRoot[], p4Version: string) {
+	/**
+	 * Over p4's configured `roots` (any order), `originOf` the origin of a plugin of the sources' root (by its link), with
+	 * `p4Version` the shipped plugins' version.
+	 */
+	constructor(roots: readonly SelectionRoot[], originOf: (plugin: Plugin) => PluginOrigin, p4Version: string) {
 		this.#roots = roots;
+		this.#originOf = originOf;
 		this.#p4Version = p4Version;
 	}
 
@@ -113,7 +126,14 @@ export class PluginSelection {
 		const locations = new Map<Plugin, PluginLocation>();
 		const candidates = await inTurns(discovery.plugins, async (plugin) => {
 			// A plugin under no configured root is someone's own, never taken for shipped.
-			const root = roots.find(({ path }) => path === plugin.root) ?? UNKNOWN_ROOT;
+			const configured = roots.find(({ path }) => path === plugin.root);
+			const root: CandidateRoot & Pick<SelectionRoot, "installed"> =
+				configured === undefined
+					? UNKNOWN_ROOT
+					: {
+							...configured,
+							origin: configured.origin === "per_plugin" ? this.#originOf(plugin) : configured.origin,
+						};
 			let read = root.installed === true ? this.#installedReads.get(plugin) : undefined;
 			if (read === undefined) {
 				const location = await pluginLocation(plugin);
@@ -132,7 +152,7 @@ export class PluginSelection {
 	}
 
 	/** The files read at `location` from `root`: its manifest, its maker's name, its README's and CHANGELOG's presence. */
-	async #read(location: PluginLocation, root: Pick<SelectionRoot, "origin">, context: Context): Promise<FilesRead> {
+	async #read(location: PluginLocation, root: Pick<CandidateRoot, "origin">, context: Context): Promise<FilesRead> {
 		// One file at a time: a folder's reads hold one descriptor (`inTurns` bounds the folders).
 		const manifest = await readPluginFile(location, { kind: "manifest" }, context);
 		const maker = await readPluginFile(location, { kind: "maker" }, context);
@@ -198,7 +218,7 @@ const MISSING = { kind: "missing" } as const;
 const MAKER_TOO_LARGE = { kind: "too_large" } as const;
 
 /** A root p4 didn't configure: someone's own, not required, no layer. */
-const UNKNOWN_ROOT: Omit<SelectionRoot, "path"> = {
+const UNKNOWN_ROOT: CandidateRoot = {
 	origin: "yours",
 	required: false,
 	layer: undefined,

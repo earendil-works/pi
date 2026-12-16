@@ -97,6 +97,9 @@ export const SOURCES_REPORTER = "pi.plugin-sources";
 /** The things store's reporter of `pi.json`: device policy's restrictions, `/kinds/<kind>/make`, `allow` and `deny`. */
 export const POLICY_REPORTER = "pi.things.policy";
 
+/** The reporter of the device policy's `/plugins/*` fields (`plugin-policy.ts`). */
+export const PLUGIN_POLICY_REPORTER = "pi.plugin-policy";
+
 /** Hints the device policy's unknown keys get, by pointer. */
 const ADMIN_HINTS: Readonly<Record<string, string>> = {
 	"/port": "the port is per Pi: set it in the Pi's pi.json",
@@ -116,6 +119,8 @@ export const PiConfigFile: ConfigFileDef<PiConfig, AdminPiConfig> = declaredFile
 		// `policy-store.ts`): a running server's.
 		{ id: SOURCES_REPORTER, by: "server" },
 		{ id: POLICY_REPORTER, by: "server" },
+		// The device policy's plugins section (`plugin-policy.ts`): a running server's, and the offline check's.
+		{ id: PLUGIN_POLICY_REPORTER, by: "base" },
 	],
 	refine: (layer, value, source, realpath) =>
 		layer === "admin" ? adminProblems(value, source, realpath) : Promise.resolve(piKeys(value)),

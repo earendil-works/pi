@@ -283,6 +283,11 @@ export class SourcesBase implements PluginSources {
 		return this.#options.root;
 	}
 
+	/** The effective list now: right after the start's steps, every publication's flip and every `pi.json` generation. */
+	get list(): EffectiveSources {
+		return this.#list;
+	}
+
 	/**
 	 * The start's steps before discovery, on the closed store's `read` and `pi.json`'s boot state: each record's pending
 	 * intent judged, the sources root made to match what may run. Nothing reaches the network.

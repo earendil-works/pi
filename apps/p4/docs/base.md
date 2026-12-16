@@ -58,9 +58,15 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   `ServerRuntime.dataDir`), state (the log: `stateDir`), cache (`cacheDir`), each where the platform puts that kind
   (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
   in `pi/pis/<name>`), or one directory with `--dir`, and its plugin roots, resolved once (`PiDirs.plugins`): its
-  config's, then the family folder's (`pi/plugins`); `--dir` its own alone. The server's roots are them in order after
-  the built-ins, in one stack ("owner"), so a plugin of one name loads from the Pi's own and the other is shadowed:
-  listed apart, no problem (Chord's roots in a stack; a broken own copy keeps the name, its problem shown).
+  config's, then the family folder's (`pi/plugins`); `--dir` its own alone. The server's roots are its root set
+  (`root-set.ts`, `rootSetOf`, made from the device policy compiled before the start, `ServerOptions.policy`): the
+  shipped roots (required), the device policy's folders of repositories (required), the plugin sources' root (each
+  plugin's source and origin by its link, as the sources' list names it now), a test's own roots (required), then the
+  owner's roots in order, in one stack ("owner"), so a plugin of one name loads from the Pi's own and the other is
+  shadowed: listed apart, no problem (Chord's roots in a stack; a broken own copy keeps the name, its problem shown).
+  Under the device policy's `ownFolder: false` neither owner root is made or discovered. `rootSet.sourceOf` and
+  `problemSource` say where a plugin or a discovery problem comes from (shipped, the admin's, an owner's source, an
+  owner's folder, a test's), by its listing root and link, never by its path.
   The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
   `docs/platform-paths.json` pins `piDirsOn` (`test/files.test.ts`). On macOS no variable is read: the Mac app,
   started from Finder, would not see them. The supervisor's server opens the real paths the command resolved
@@ -338,8 +344,8 @@ its link's name. The start's plan (`start.ts`): pending intents judged against t
 to make, the missing folders and the startup commit's record changes. The base's object (`plugin-sources.ts`,
 `ServerRuntime.plugins.sources`): at the start, after a staged restore is taken and before the store opens, the records
 are read below Chord (`readSelectionStore`), the list made from them and `pi.json`'s boot state, and the sources root
-made to match what may run; the sources root is a plugin root between the shipped and required roots and the owner's
-folders. The startup commit is the change queue's first turn (queued before the plugins load): the plan's record changes
+made to match what may run; the sources root is a plugin root of the root set, after the shipped roots and the
+device policy's folders, before a test's and the owner's. The startup commit is the change queue's first turn (queued before the plugins load): the plan's record changes
 in one transaction fenced by the `pi.json` generation the plan was judged on (a plan `pi.json` overtook is made again
 from the list then, its changed links owed to the queue's rollout), then the sweep, and only then is the list `ready`
 (`starting` before); the server's close cancels it quietly (no error, the list left `starting`); a failed one is

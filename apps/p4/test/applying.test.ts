@@ -51,6 +51,9 @@ import { PluginSelection } from "../src/plugin-selection.ts";
 import { recording } from "./observer.ts";
 import { deadlines, eventually } from "./until.ts";
 
+/** The origin of a plugin of the sources' root: none is configured here. */
+const NO_SOURCES_ROOT = (): never => assert.fail("no root here gives its plugins' origins one by one");
+
 /** A reload report with `changed` reloaded and `failed` failing. */
 const report = (changed: readonly string[], failed: readonly string[] = []) => ({
 	plugins: { added: [], changed: [...changed], removed: [] },
@@ -207,6 +210,7 @@ function baseRecords(dir: string, page: BaseRecordsOptions["page"]) {
 function observedWeb(dir: string): ObservedPlugins {
 	const selection = new PluginSelection(
 		[{ path: join(dir, "plugins"), origin: "yours", required: false, layer: undefined }],
+		NO_SOURCES_ROOT,
 		"9.9.9",
 	);
 	return new ObservedPlugins(webPlugins(dir), failures, selection, () => {});

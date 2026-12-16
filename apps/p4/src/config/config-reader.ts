@@ -6,6 +6,7 @@
 // file at each apply and `check`, keeps the owners' reports beside the states, and reports the base's own entries of
 // `pi.json` (`pi.config`). Nothing of a value leaves it but through a file's display or an owner's validated value.
 
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { type FollowAttach, type RegistryValue, unknown } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal, withCancel } from "@earendil-works/chord/context";
@@ -15,6 +16,7 @@ import { reportError } from "@earendil-works/p4/v1";
 import { type ConfigLayer, type ConfigProblem, configSourceText } from "../api/v1/shared/config-layer.ts";
 import type { ConfigFileReport } from "../api/v1/shared/config-report.ts";
 import type { PluginPath } from "../api/v1/shared/ids.ts";
+import { offlinePolicyReport } from "../plugin-policy.ts";
 import {
 	CONFIG_FILE,
 	type ConfigCandidates,
@@ -42,7 +44,7 @@ import {
 	piConfigReport,
 	reporterOwns,
 } from "./pi-config.ts";
-import type { ConfigPlaces } from "./places.ts";
+import type { AdminPlaces, ConfigPlaces } from "./places.ts";
 import { type AnyState, Publisher } from "./publisher.ts";
 import { type ConfigIo, NODE_IO } from "./walk.ts";
 import { WatchPlan } from "./watch-plan.ts";
@@ -137,6 +139,8 @@ export async function offlineReports(
 		await reader.reconcile(context);
 		const serverOnly = serverReported(reader.piConfig, reader);
 		if (serverOnly !== undefined) unchecked.set(PiConfigFile.name, serverOnly);
+		// The device policy's plugins section, as the next start would compile it: a base reporter, answered offline too.
+		reader.report(PiConfigFile.name, await offlinePolicyReport(reader.piConfig, places.admin, homedir(), context));
 		const reports = await reader.reports(context);
 		return reports.map((report) => {
 			const text = unchecked.get(report.name);
@@ -307,6 +311,11 @@ export class ConfigReader implements ServerConfig {
 			return owns;
 		});
 		return winner.publisher.report({ ...report, entries: owned });
+	}
+
+	/** Where the device policy is read on this machine, and who may own its elements. */
+	get adminPlaces(): AdminPlaces {
+		return this.#places.admin;
 	}
 
 	/** The port the server listens on: `pi.config` reports `/port` against it from now on. */

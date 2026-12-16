@@ -165,6 +165,7 @@ describe("the entry points", () => {
 			"PluginSwitch",
 			"PluginText",
 			"PluginVerdict",
+			"PluginsPolicy",
 			"PolicyReport",
 			"PolicyReportView",
 			"PreviewedThing",

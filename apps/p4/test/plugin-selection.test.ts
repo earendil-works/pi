@@ -23,6 +23,9 @@ import {
 } from "../src/plugin-selection.ts";
 import { collected } from "./until.ts";
 
+/** The origin of a plugin of the sources' root: none is configured here. */
+const NO_SOURCES_ROOT = (): never => assert.fail("no root here gives its plugins' origins one by one");
+
 /** Chord's record of plugin `name` in `root` (a folder of its own unless `layout` says a file). */
 function chordPlugin(name: string, root: string, layout: "directory" | "file" = "directory"): Plugin {
 	const dir = layout === "file" ? root : `${root}/${name}`;
@@ -287,7 +290,7 @@ describe("PluginSelection", () => {
 	it("keeps an unreadable folder's claim across bad saves while it is found, not for another folder or root", async () => {
 		const root = join(scratch, "claims");
 		const roots: SelectionRoot[] = [{ path: root, origin: "yours", required: false, layer: undefined }];
-		const selection = new PluginSelection(roots, "9.9.9");
+		const selection = new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9");
 		const z = await folder(root, "z", polls);
 		assert.equal((await selection.judge(discovery(z), context)).verdicts[0]?.verdict.kind, "chosen");
 		for (const save of ["{", "", '{"name":']) {
@@ -329,7 +332,10 @@ describe("PluginSelection", () => {
 		};
 		syncBuiltinESMExports();
 		try {
-			const judged = await new PluginSelection(roots, "9.9.9").judge(discovery(...plugins), context);
+			const judged = await new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9").judge(
+				discovery(...plugins),
+				context,
+			);
 			assert.deepEqual(
 				judged.rows.map(({ plugin }) => plugin),
 				plugins.map(({ name }) => name),
@@ -347,7 +353,7 @@ describe("PluginSelection", () => {
 		const roots: SelectionRoot[] = [
 			{ path: root, origin: "earendil", required: true, layer: undefined, installed: true },
 		];
-		const selection = new PluginSelection(roots, "9.9.9");
+		const selection = new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9");
 		const shipped = JSON.stringify({ name: "pi.notes", title: "Notes", description: "x" });
 		const held = await (async () => {
 			const notes = await folder(root, "notes", shipped);
@@ -382,6 +388,7 @@ describe("PluginSelection", () => {
 				{ path: linked, origin: "earendil", required: true, layer: undefined },
 				{ path: later, origin: "yours", required: false, layer: "own" },
 			],
+			NO_SOURCES_ROOT,
 			"9.9.9",
 		);
 		const shipped = await folder(real, "notes", notes);
@@ -396,5 +403,32 @@ describe("PluginSelection", () => {
 		const [unknown] = (await selection.judge(discovery(stray), context)).rows;
 		assert.equal(unknown?.origin, "yours");
 		assert.equal(unknown?.verdict.kind, "refused", "a copy under no configured root is never taken for shipped");
+	});
+
+	it("takes the origin of a plugin of the sources' root from its link, one plugin at a time", async () => {
+		const sources = join(scratch, "plugin-sources");
+		const origins = new Map([
+			["npm-polls-aaaaaaaaaaaaa", "installed" as const],
+			["dir-mine-bbbbbbbbbbbbb", "yours" as const],
+		]);
+		const selection = new PluginSelection(
+			[{ path: sources, origin: "per_plugin", required: false, layer: undefined }],
+			(plugin) => origins.get(plugin.name) ?? assert.fail(`no link ${plugin.name}`),
+			"9.9.9",
+		);
+		const installed = await folder(sources, "npm-polls-aaaaaaaaaaaaa", polls);
+		const mine = await folder(
+			sources,
+			"dir-mine-bbbbbbbbbbbbb",
+			JSON.stringify({ name: "acme.mine", title: "Mine", description: "x" }),
+		);
+		const rows = (await selection.judge(discovery(installed, mine), context)).rows;
+		assert.deepEqual(
+			rows.map((row) => [row.plugin, row.origin]),
+			[
+				["npm-polls-aaaaaaaaaaaaa", "installed"],
+				["dir-mine-bbbbbbbbbbbbb", "yours"],
+			],
+		);
 	});
 });

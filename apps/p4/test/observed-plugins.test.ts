@@ -27,6 +27,9 @@ import { PluginSelection, type SelectionSnapshot } from "../src/plugin-selection
 import { recording } from "./observer.ts";
 import { eventually } from "./until.ts";
 
+/** The origin of a plugin of the sources' root: none is configured here. */
+const NO_SOURCES_ROOT = (): never => assert.fail("no root here gives its plugins' origins one by one");
+
 let root: string;
 let failures: PluginFailures;
 let plugins: ObservedPlugins;
@@ -73,7 +76,11 @@ function observed(selection: PluginSelection, codeChanges = new BaseCodeChanges(
 
 /** The root's selection: its plugins someone's own. */
 function selectionOf(): PluginSelection {
-	return new PluginSelection([{ path: root, origin: "yours", required: false, layer: undefined }], "9.9.9");
+	return new PluginSelection(
+		[{ path: root, origin: "yours", required: false, layer: undefined }],
+		NO_SOURCES_ROOT,
+		"9.9.9",
+	);
 }
 
 beforeEach(async () => {
@@ -230,6 +237,7 @@ describe("judgements", () => {
 	it("fails `judged` when the first judgement failed, and keeps the last rows when a later one fails", async () => {
 		const selection = new HeldSelection(
 			[{ path: root, origin: "yours", required: false, layer: undefined }],
+			NO_SOURCES_ROOT,
 			"9.9.9",
 		);
 		const held = observed(selection);
@@ -280,6 +288,7 @@ describe("judgements", () => {
 	it("takes nothing after the close: a judgement still held then publishes no rows and reports nothing", async () => {
 		const selection = new HeldSelection(
 			[{ path: root, origin: "yours", required: false, layer: undefined }],
+			NO_SOURCES_ROOT,
 			"9.9.9",
 		);
 		const held = observed(selection);
@@ -510,7 +519,11 @@ it("takes a kind's first set made in a step as its baseline, also when the step'
 });
 
 it("publishes no judgement whose discovery was replaced while it read, also when the later one fails", async () => {
-	const selection = new HeldSelection([{ path: root, origin: "yours", required: false, layer: undefined }], "9.9.9");
+	const selection = new HeldSelection(
+		[{ path: root, origin: "yours", required: false, layer: undefined }],
+		NO_SOURCES_ROOT,
+		"9.9.9",
+	);
 	const held = observed(selection);
 	try {
 		await held.build([], context);
@@ -551,7 +564,11 @@ it("publishes no judgement whose discovery was replaced while it read, also when
 });
 
 it("records no baseline after the close, also once a held first judgement settles", async () => {
-	const selection = new HeldSelection([{ path: root, origin: "yours", required: false, layer: undefined }], "9.9.9");
+	const selection = new HeldSelection(
+		[{ path: root, origin: "yours", required: false, layer: undefined }],
+		NO_SOURCES_ROOT,
+		"9.9.9",
+	);
 	const held = observed(selection);
 	const starting = held.scripts("server", context);
 	await eventually(

@@ -6,7 +6,7 @@
 import { chmod, lstat, mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, hostname, userInfo } from "node:os";
-import { dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import {
 	type Address,
 	type AdmitSelf,
@@ -58,7 +58,7 @@ import {
 	epochOf,
 	type FailedPlugin,
 	type FolderPath,
-	type PluginOrigin,
+	type PluginName,
 	type PluginPath,
 	reportError,
 	Server,
@@ -116,30 +116,19 @@ import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { PluginChanges } from "./plugin-changes.ts";
 import { PluginFailures } from "./plugin-failures.ts";
-import { NO_PLUGIN_POLICY } from "./plugin-policy.ts";
-import { type OwnerLayer, PluginSelection } from "./plugin-selection.ts";
+import type { PluginPolicy } from "./plugin-policy.ts";
+import { PluginsPolicyView } from "./plugin-policy-view.ts";
+import { PluginSelection } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { manifestsOf, SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { fileSwitchesOf } from "./plugin-switches.ts";
+import { rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { SelectionHook } from "./selection-hook.ts";
 import { PluginStateStore, readSelectionStore, servePluginStateStore } from "./selection-store.ts";
 import { startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
-
-/** A plugin root of the server: see `ServerOptions.roots`. */
-export type ServerRoot = {
-	readonly path: string;
-	readonly required: boolean;
-	readonly installed?: true;
-	/** Discover just these plugin folders by name (Chord's `PluginRoot.only`): a test's built-ins left out. */
-	readonly only?: readonly string[];
-	readonly origin: PluginOrigin;
-	readonly layer?: OwnerLayer;
-	/** Chord's `PluginRoot.stack`: the two owner roots' "owner" (the Pi's own copy of a Chord name shadows the shared). */
-	readonly stack?: string;
-};
 
 /** What the server's start takes. */
 export type ServerOptions = {
@@ -148,13 +137,22 @@ export type ServerOptions = {
 	/** This device's home folder, where a new session works unless it names another: `os.homedir()` unless given. */
 	readonly home?: string;
 	/**
-	 * The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
-	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing), each with
-	 * where its plugins come from (`origin`: the shipped ones `"earendil"`) and, for the two owner roots, its layer (the
-	 * Pi's own copy of a plugin's name shadows the shared one's) and Chord's `stack` "owner" (of two copies of a Chord
-	 * name, the Pi's own loads, the other shadowed).
+	 * The device policy over plugins, compiled once before the start (`pluginPolicyOf`): which plugin roots load, the
+	 * admin's sources and the gate on the owner's. It holds for the server's life; an edit of the device policy shows
+	 * what a restart would change (`ServerRuntime.plugins.policy`).
 	 */
-	readonly roots: readonly ServerRoot[];
+	readonly policy: PluginPolicy;
+	/**
+	 * p4's shipped plugin roots (its own, or a test's copy, kept links or `shipped` root): first, required (a plugin of
+	 * them failing fails the start), Pi's own (`"earendil"`). The rest of the root set (`root-set.ts`) is the device
+	 * policy's folders of repositories, the plugin sources' links, a test's own roots, then the owner's two roots
+	 * (`dirs.plugins`, the Pi's own then the family's, one stack: the Pi's own copy of a name shadows the shared one's).
+	 */
+	readonly shipped: readonly ShippedRoot[];
+	/** Whether the shipped roots are an installed release's: listed once, never watched (Chord infers nothing). */
+	readonly installed?: true;
+	/** A test server's own roots (`testServer({ plugins })`): required, the owner's. */
+	readonly tested?: readonly string[];
 	/**
 	 * What an apply compares of the bases (`base-code.ts`): a checkout's records, with `bootstrap` the server's start
 	 * script (`bin.ts` for `p4 server`, `SERVER_MODULE` for a server in a test's process); none in a release.
@@ -321,7 +319,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		startStep("taking staged data");
 		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
-		for (const { path } of options.roots) await madeRoot(path);
+		const { policy } = options;
+		// The owner's plugin roots, unless the device policy leaves them out: then not made, not discovered.
+		const ownRoots = policy.ownFolder.on ? dirs.plugins : [];
+		for (const path of ownRoots) await madeRoot(path);
+		const shipped = await Promise.all(
+			options.shipped.map(async (root) => ({ ...root, path: await realpath(root.path) })),
+		);
+		const tested = await Promise.all((options.tested ?? []).map((path) => realpath(path)));
+		const owner = await Promise.all(ownRoots.map(rootPath));
 		const storeFile = join(dataDir, "server", "store.sqlite");
 		// The plugin sources' links made to match the records before discovery (read below Chord: the store is closed).
 		const sources = new SourcesBase({
@@ -332,28 +338,37 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			kinds: Object.keys(KINDS),
 			hostPackages: HOST_PACKAGES,
 			npm: nodeNpm(),
-			// The device policy's sources and its gate: none, every source admitted, until device policy's compiled plugins
-			// section is passed in (planned).
-			policy: sourcesInput(NO_PLUGIN_POLICY),
+			// The device policy's sources and its gate on the owner's.
+			policy: sourcesInput(policy),
 			config: reader,
-			// A root that isn't there (an owner's folder never made) holds nothing a folder source could overlap.
-			roots: (await Promise.all(options.roots.map(({ path }) => realpath(path).catch(() => undefined)))).filter(
-				(path) => path !== undefined,
-			),
+			// The other plugin roots, which no folder source may lie in or around; a root that isn't there (an owner's
+			// folder never made) holds nothing a folder source could overlap.
+			roots: await existingPaths([
+				...shipped.map(({ path }) => path),
+				...policy.sources.specs.flatMap(({ spec, folder }) =>
+					spec.kind === "dir" && folder === "repositories" ? [spec.path] : [],
+				),
+				...tested,
+				...owner,
+			]),
 			piFile: join(dirs.config, "pi.json"),
 			log: (line) => options.onError({ kind: "sources", error: line }),
 		});
 		startStep("preparing the plugin sources");
 		const stored = readSelectionStore(storeFile);
 		await sources.prepare(stored, options.config.boot, context);
-		// Shipped and required roots first, then the sources' links, then the owner's folders (target §21).
-		const roots = [
-			...options.roots.filter(({ required }) => required),
-			// Its plugins are installed ones; an owner's folder source's become theirs once the selection takes the origin
-			// per link (`EffectiveSources.byLink`, planned).
-			{ path: sources.root, required: false, origin: "installed" as const },
-			...options.roots.filter(({ required }) => !required),
-		];
+		// Shipped, the device policy's folders, the sources' links, a test's own, the owner's (target §21); each plugin's
+		// source and origin by its root, in the sources root by its link as the list names it now.
+		const rootSet = rootSetOf({
+			policy,
+			shipped,
+			installed: options.installed === true,
+			tested,
+			ownRoots: owner,
+			sourcesRoot: sources.root,
+			links: () => sources.list,
+		});
+		const roots = rootSet.roots;
 		startStep("opening the store");
 		const store = await openPrivateStore(storeFile, context);
 		closers.push((ctx) => store.close(ctx));
@@ -429,12 +444,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				layer,
 				...(installed === undefined ? {} : { installed }),
 			})),
+			(plugin) => rootSet.originOf(plugin),
 			options.version,
 		);
 		// Which plugins load: judged at each discovery before Chord installs it. The switches as the start read them: the
 		// app's (the selection store), the Pi's pi.json, the device policy's deny.
 		const hook = new SelectionHook(selection, {
-			denied: NO_PLUGIN_POLICY.deny,
+			denied: policy.deny,
 			file: fileSwitchesOf(options.config.boot),
 			switches: stored.switches,
 		});
@@ -541,7 +557,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				failures,
 				prepare: async (ctx) => {
 					await reader.reconcile(ctx);
-					await checkPluginRoots(dirs.plugins);
+					await checkPluginRoots(ownRoots);
 				},
 				delivered: (delivery) => plugins.applied.delivered(delivery, Object.keys(KINDS), plugins.rolledNames()),
 				onWaiting: ({ on, since }) =>
@@ -555,6 +571,16 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		answering.applying = applying;
 		// The changes of what runs, Apply among them, one at a time; their turns start once the plugins loaded.
 		const changes = new PluginChanges(own.context);
+		// What the device policy's files now would change at the next start, and their report for every generation.
+		const policyView = new PluginsPolicyView({
+			policy,
+			places: reader.adminPlaces,
+			// The home its start compiled the policy with: the labels of its folders the same.
+			home: options.home ?? homedir(),
+			config: reader,
+			listed: { has: (name: PluginName) => plugins.rows().byName(name) !== undefined },
+		});
+		closers.push(() => policyView.close());
 		// The sources' startup commit is the queue's first turn: it runs once the plugins loaded, before anything else.
 		changes.change(sources.startupChange(), own.context).catch((error: unknown) => {
 			// The server closed during the commit (or as its answer came): it is cancelled, not failed.
@@ -589,6 +615,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				failures: failures.followed.attach,
 				lastApply: records.followed.attach,
 				owed: changes.owed.attach,
+				policy: policyView.attach,
 				recordBases: () => bases.record(),
 				change: (change, ctx) => changes.change(change, ctx),
 				sources,
@@ -636,7 +663,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 						(
 							await manifestsOf(
 								plugins.discovery.plugins,
-								(plugin) => (plugin.required ? "earendil" : "installed"),
+								(plugin) => rootSet.originOf(plugin),
 								options.version,
 								ctx,
 							)
@@ -649,6 +676,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
 		reader.declarations(await host.registry(ConfigFiles, context), own.context);
+		await policyView.start(own.context);
+		// Each installed discovery reports the device policy again: a denied name may match a plugin now, or no more.
+		const discovered = plugins.discoveryRows.attachNow({ advance: () => policyView.discovered(), end: () => {} });
+		closers.push(() => discovered.detach());
 		linkOpened = await host.registry(LinkOpened, context);
 		const signedOut = await host.registry(SignedOutPageScripts, context);
 		// Its registries read now: a status while the host closes (which refuses reads) still names the workers.
@@ -949,6 +980,29 @@ function configCandidates(
 		}
 	}
 	return candidates;
+}
+
+/**
+ * The real path of the plugin root `path`; one that isn't there, its folder's real path and its name: Chord's discovery
+ * gives its plugins' roots as real paths once it is made.
+ */
+async function rootPath(path: string): Promise<string> {
+	const real = await realpath(path).catch(() => undefined);
+	if (real !== undefined) return real;
+	return join(await realpath(dirname(path)).catch(() => dirname(path)), basename(path));
+}
+
+/** Those of `paths` that are there. */
+async function existingPaths(paths: readonly string[]): Promise<string[]> {
+	const there = await Promise.all(
+		paths.map((path) =>
+			lstat(path).then(
+				() => path,
+				() => undefined,
+			),
+		),
+	);
+	return there.filter((path) => path !== undefined);
 }
 
 /**

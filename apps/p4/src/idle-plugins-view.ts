@@ -3,7 +3,7 @@
 // as on a real server.
 
 import { homedir } from "node:os";
-import type { ApplyRecord, PluginMarks } from "@earendil-works/p4/v1";
+import type { ApplyRecord, PluginMarks, PluginsPolicy } from "@earendil-works/p4/v1";
 import type { DiscoveryRows, OwedState, ServerRuntime, SourcesListing } from "@earendil-works/p4/v1/server";
 import type { AppliedIdentity } from "./applied-plugins.ts";
 import { FollowedValue } from "./followed-value.ts";
@@ -26,6 +26,10 @@ export function idlePluginsView(failures: PluginFailures): ServerRuntime["plugin
 		failures: failures.followed.attach,
 		lastApply: new FollowedValue<ApplyRecord | null>(null).attach,
 		owed: new FollowedValue<OwedState>({ plugins: {}, repositories: [] }).attach,
+		policy: new FollowedValue<PluginsPolicy>({
+			ownFolder: { on: true, origin: null },
+			change: { kind: "same" },
+		}).attach,
 		recordBases: () => {},
 		change: () => Promise.reject(new Error(CHANGES_NOTHING)),
 		sources: {
