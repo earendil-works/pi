@@ -7952,7 +7952,7 @@ outcome per host (the server, each worker, the page build). Anyone but an owner 
 error on the page and in the title bar's chip ("Apply failed"). The state is the base's (`ServerRuntime.plugins`, read
 only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ... in `/v1`); the control plugin only
 shows it to the owner. The data is the owner's remote object `pi.control.plugins`
-(the control plugin's contract, version 4, admitted for the owner only with `admitOwner`, section 10): `plugins` (each
+(the control plugin's contract, version 5, admitted for the owner only with `admitOwner`, section 10): `plugins` (each
 plugin folder the selection judged as a `PluginEntry`: its Chord name and root, origin, its manifest's display fields,
 how many warnings, how many of its requirements are off, its state by `entryState`, the one rule
 (`/v1/server/control`: refused, refused but still running, shadowed, off, off or on while a switch still owes it, else
@@ -7989,7 +7989,11 @@ agent's shell share, in the data directory, so it outlives its requester and a r
 rollout's first step leaves the rollout to run to its end, recorded), `apply()` (answering the record's `seq`) and, from
 the contract's version 2, `supervised` and `restart()` (refused `unavailable` where no supervisor runs the server, and
 where the server would not start on the checkout as it is now, below; else it answers and restarts the server once the
-answer is out). The chip and the rows read a plugin's state with one rule, `entryState` (above): what fails now is
+answer is out), and from version 5 `policy` (`PluginsPolicy`, `ServerRuntime.plugins.policy`: whether the owner's
+plugin roots load, and what the device policy's files would change at the next start, section 28). The Plugins page
+says the owner's folders aren't loaded and the file that says so; lists a change of the device policy apart from base
+files in its "Restart needed" row (Restart offered where a supervisor runs the server); and, for a problem the next start
+would refuse, says so with each problem and offers no Restart. The chip and the rows read a plugin's state with one rule, `entryState` (above): what fails now is
 every running host's current failures (the record is never read); a chosen plugin's state is needs install, failed with
 `changedSince`, changed or loaded. The page counts Apply's changes over the whole marks and what fails over the whole
 `failing`, never over the rows loaded so far.
@@ -8203,8 +8207,7 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   map.
 - **The Plugins chip** shows the owner, as a status, the first that applies: "Apply failed" (plugins failing now, how
   many, by the control plugin's rule), "Device policy has a problem" (the next start would refuse the device policy's
-  file: [ERNDL-1843 The admin's plugins section](https://linear.app/earendil/issue/ERNDL-1843), planned), "Restart
-  needed" (base files changed), "n plugins changed" (changed or needing install), "n plugin updates" (plugin sources
+  file), "Restart needed" (base files changed, or the device policy over plugins), "n plugins changed" (changed or needing install), "n plugin updates" (plugin sources
   with an update: [ERNDL-1737 Install plugins from npm, git or a local
   folder](https://linear.app/earendil/issue/ERNDL-1737), planned), else nothing. It sits in a link to the Plugins page
   in the coding app (`/-/~plugins?app=pi.coding.app`, built from the app's id as data, `homePath(["~plugins"],

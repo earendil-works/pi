@@ -23,6 +23,7 @@ import {
 	type P4Principal,
 	type PluginMarks,
 	type PluginRow,
+	type PluginsPolicy,
 	until,
 } from "@earendil-works/p4/v1";
 import {
@@ -105,6 +106,7 @@ function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 		owed: new FollowedValue<OwedState>({ plugins: {}, repositories: [] }),
 		failures: new FollowedValue<HostFailures[]>([{ host: { kind: "server" }, failed: [] }]),
 		lastApply: new FollowedValue<ApplyRecord | null>(null),
+		policy: new FollowedValue<PluginsPolicy>({ ownFolder: { on: true, origin: null }, change: { kind: "same" } }),
 	};
 	const asked = { recordBases: 0, applies: 0, restarts: 0, checks: 0 };
 	const runtime = {
@@ -123,6 +125,7 @@ function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 			applied: values.applied.attach,
 			owed: values.owed.attach,
 			lastApply: values.lastApply.attach,
+			policy: values.policy.attach,
 			recordBases: () => void asked.recordBases++,
 			// The lookups `pi.control.plugins` reads, over the discovery the test drives.
 			rows: () =>
@@ -212,7 +215,15 @@ describe("pi.control.plugins", () => {
 			async (ctx) => {
 				const ref = await ctx.get(ControlPlugins, {});
 				// The lists' values only while a list is watched.
-				assert.deepEqual(observers(), { marks: 1, discovery: 0, failures: 1, applied: 0, owed: 0, lastApply: 1 });
+				assert.deepEqual(observers(), {
+					marks: 1,
+					discovery: 0,
+					failures: 1,
+					applied: 0,
+					owed: 0,
+					lastApply: 1,
+					policy: 1,
+				});
 				assert.equal(b.asked.recordBases, 1);
 				(await ref.plugins.watch(ctx)).start(async () => {});
 				(await ref.failing.watch(ctx)).start(async () => {});
@@ -249,6 +260,19 @@ describe("pi.control.plugins", () => {
 				assert.deepEqual(ref.plugins.value.rows[0]?.state, { kind: "failed", changedSince: true });
 				await until(ref.status, (status) => status.kind === "failed", within("the chip's failure", ctx));
 				assert.deepEqual(ref.status.value, { kind: "failed", count: 1 });
+				// The device policy over plugins, followed: a problem in its file is the chip's, below a failure.
+				const invalid: PluginsPolicy = {
+					ownFolder: { on: false, origin: "/etc/pi/pi.json" },
+					change: {
+						kind: "invalid",
+						problems: ["/etc/pi/pi.json /plugins/deny/0: pi.ssh is both required and denied"],
+					},
+				};
+				b.values.policy.set(invalid);
+				await until(ref.policy, (policy) => policy.change.kind === "invalid", within("the device policy", ctx));
+				assert.deepEqual(ref.policy.value, invalid);
+				b.values.failures.set([{ host: { kind: "server" }, failed: [] }]);
+				await until(ref.status, (status) => status.kind === "policy", within("the chip's device policy", ctx));
 				ref.release();
 			},
 			context,

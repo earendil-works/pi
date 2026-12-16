@@ -93,17 +93,21 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 			const lists = self.get(PluginLists, {});
 			const marks = self.follow((observer, ctx) => view().marks(observer, ctx));
 			const failures = self.follow((observer, ctx) => view().failures(observer, ctx));
+			const policy = self.follow((observer, ctx) => view().policy(observer, ctx));
 			self.onLive(async () => view().recordBases());
 			const plugins = self.list("plugins", lists.plugins, { first: PLUGIN_ROWS_WINDOW });
 			return {
 				// A derive's equal value sends nothing: a worker starting or stopping changes the chip only when it says so.
-				status: self.derive([marks, failures], ([given, failed]) => pluginsStatus(given, failed)),
+				status: self.derive([marks, failures, policy], ([given, failed, device]) =>
+					pluginsStatus(given, failed, device),
+				),
 				plugins: plugins.value,
 				problems: self.list("problems", lists.problems).value,
 				failing: self.list("failing", lists.failing).value,
 				marks,
 				lastApply: self.follow((observer, ctx) => view().lastApply(observer, ctx)),
 				supervised: constant(runtime.value.supervised),
+				policy,
 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
 				restart: async (_args, ctx) => restartSupervised(runtime.value, NO_SUPERVISOR, ctx),
 				more: (ctx) => plugins.more(ctx),

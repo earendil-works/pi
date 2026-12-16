@@ -3,12 +3,19 @@
 // (changed since when also dirty), changed, loaded; a folder's row: refused, or refused but still running while some
 // kind runs its folder, shadowed (never its winner's marks or failures), off, off or on while owed, else the plugin's
 // state, with how many of its requirements are off; the chip's status,
-// the first that applies: plugins failing now (how many), base files changed, plugins changed or needing install (each
-// once), else none.
+// the first that applies: plugins failing now (how many), the device policy's file with a problem, base files or the
+// device policy over plugins changed, plugins changed or needing install (each once), else none.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { HostFailures, PluginMarks, PluginName, PluginRow, PluginVerdict } from "@earendil-works/p4/v1";
+import type {
+	HostFailures,
+	PluginMarks,
+	PluginName,
+	PluginRow,
+	PluginsPolicy,
+	PluginVerdict,
+} from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { entryRows, entryState, failingPlugins, pluginState, pluginsStatus } from "../plugin-states.ts";
 
@@ -89,9 +96,24 @@ const FAILING: readonly HostFailures[] = [
 	},
 ];
 
+/** No device policy over plugins: the owner's roots load, nothing waits for a restart. */
+const POLICY: PluginsPolicy = { ownFolder: { on: true, origin: null }, change: { kind: "same" } };
+
+/** The device policy's file changed what a restart would load. */
+const POLICY_CHANGED: PluginsPolicy = {
+	...POLICY,
+	change: { kind: "changed", fields: ["deny"], origins: ["/etc/pi/pi.json"] },
+};
+
+/** The device policy's file has a problem the next start would refuse. */
+const POLICY_INVALID: PluginsPolicy = {
+	...POLICY,
+	change: { kind: "invalid", problems: ["/etc/pi/pi.json /plugins/deny/0: pi.ssh is both required and denied"] },
+};
+
 describe("the chip's status", () => {
 	it("is none when nothing changed, failed or needs a restart", () => {
-		assert.deepEqual(pluginsStatus(MARKS, CLEAN), { kind: "none" });
+		assert.deepEqual(pluginsStatus(MARKS, CLEAN, POLICY), { kind: "none" });
 	});
 
 	it("counts changed plugins and those needing install, each once", () => {
@@ -103,6 +125,7 @@ describe("the chip's status", () => {
 					install: [ids.pluginPath("b"), ids.pluginPath("c")],
 				},
 				CLEAN,
+				POLICY,
 			),
 			{
 				kind: "changed",
@@ -112,25 +135,40 @@ describe("the chip's status", () => {
 	});
 
 	it("says a restart is needed over changed plugins", () => {
-		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("a")], base: ["src/server.ts"] }, CLEAN), {
-			kind: "restart",
-		});
+		assert.deepEqual(
+			pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("a")], base: ["src/server.ts"] }, CLEAN, POLICY),
+			{
+				kind: "restart",
+			},
+		);
 	});
 
 	it("says the apply failed while a running host has a failing plugin, over a restart needed and changes", () => {
 		assert.deepEqual(
-			pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")], base: ["src/server.ts"] }, FAILING),
+			pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")], base: ["src/server.ts"] }, FAILING, POLICY),
 			{
 				kind: "failed",
 				count: 1,
 			},
 			"the failure first",
 		);
-		assert.deepEqual(pluginsStatus(MARKS, RUNNING), { kind: "failed", count: 3 });
-		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")] }, CLEAN), {
+		assert.deepEqual(pluginsStatus(MARKS, RUNNING, POLICY), { kind: "failed", count: 3 });
+		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")] }, CLEAN, POLICY), {
 			kind: "changed",
 			count: 1,
 		});
+	});
+
+	it("says a restart is needed when the device policy over plugins changed, over changed plugins", () => {
+		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("a")] }, CLEAN, POLICY_CHANGED), {
+			kind: "restart",
+		});
+	});
+
+	it("says the device policy has a problem over a restart needed, below a failure", () => {
+		const restart = { ...MARKS, base: ["src/server.ts"] };
+		assert.deepEqual(pluginsStatus(restart, CLEAN, POLICY_INVALID), { kind: "policy" });
+		assert.deepEqual(pluginsStatus(restart, FAILING, POLICY_INVALID), { kind: "failed", count: 1 });
 	});
 });
 

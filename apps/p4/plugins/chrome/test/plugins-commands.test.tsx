@@ -53,6 +53,7 @@ function served(status: PluginsStatus, supervised: boolean): StandIn {
 					marks: constant({ dirty: [], install: [], set: true, base: [] }),
 					lastApply: constant(null),
 					supervised: constant(supervised),
+					policy: constant({ ownFolder: { on: true, origin: null }, change: { kind: "same" } }),
 					apply: async (args) => {
 						calls.record({ contract: ControlPlugins.name, params, method: "apply", args });
 						return { seq: 1 };

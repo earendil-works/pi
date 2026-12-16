@@ -51,7 +51,7 @@ export function PluginsPage({ titled }: { readonly titled?: "host" }) {
 }
 
 /** What the page reads of the owner's plugins. */
-const PLUGINS = ["plugins", "problems", "marks", "failing", "lastApply", "supervised"] as const;
+const PLUGINS = ["plugins", "problems", "marks", "failing", "lastApply", "supervised", "policy"] as const;
 
 /**
  * Pi's "This Pi → Plugins" row (`PiSettings`, the owners' group of Pi's Settings face): its state in a few words when
@@ -92,7 +92,7 @@ function Plugins({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const titles = useRegistry(PluginTitles);
-	const { plugins, problems, marks, failing, lastApply, supervised } = held.data;
+	const { plugins, problems, marks, failing, lastApply, supervised, policy } = held.data;
 	const action = useAction(held);
 	const more = useAction(held);
 	// Whether the restart's confirm is open.
@@ -124,14 +124,22 @@ function Plugins({
 	// take (the plugins changed or needing install, a failed build Chord keeps changed among them), and what fails now.
 	const changes = new Set([...marks.dirty, ...marks.install]).size;
 	const failed = new Set(failing.rows.map(({ plugin }) => plugin)).size;
+	// The device policy over plugins: a change applies at the next start; a problem makes the next start refuse, so no
+	// restart is offered while it stands.
+	const { change } = policy;
+	const restartNeeded = marks.base.length > 0 || change.kind === "changed";
 	const status =
 		failed > 0
 			? t("pluginsFailed", failed)
-			: marks.base.length > 0
-				? t("restartWhy", restartWhy(marks.base))
-				: changes > 0
-					? t("changesToApply", changes)
-					: t("allRunning");
+			: change.kind === "invalid"
+				? t("policyProblem")
+				: marks.base.length > 0
+					? t("restartWhy", restartWhy(marks.base))
+					: change.kind === "changed"
+						? t("restartPolicyWhy")
+						: changes > 0
+							? t("changesToApply", changes)
+							: t("allRunning");
 	const open = listed.find(({ row }) => row.plugin === shown?.plugin && row.root === shown.root);
 	return (
 		<div className={styles.page} data-chrome-plugins="">
@@ -166,17 +174,27 @@ function Plugins({
 					<ErrorLine text={action.error} />
 				</div>
 			)}
-			{marks.base.length === 0 ? null : (
+			{change.kind === "invalid" ? (
+				<RowNote data={{ "data-chrome-plugins-policy-problem": "" }}>
+					<Stack gap="xSmall">
+						<Text>{t("policyInvalid")}</Text>
+						<Lines lines={change.problems} />
+						<Text>{t("policyCheck")}</Text>
+					</Stack>
+				</RowNote>
+			) : null}
+			{!restartNeeded ? null : (
 				<RowList data={{ "data-chrome-plugins-restart": "" }}>
 					<ValueRow
+						data={{ "data-chrome-plugins-restart-row": "" }}
 						Icon={WarningIcon}
 						label={t("restartNeeded")}
 						onChoose={() => sheet.open(RESTART)}
-						value={t("restartFileCount", marks.base.length)}
+						value={marks.base.length > 0 ? t("restartFileCount", marks.base.length) : t("restartPolicy")}
 					/>
 				</RowList>
 			)}
-			{marks.base.length === 0 || supervised !== true ? null : (
+			{!restartNeeded || supervised !== true || change.kind === "invalid" ? null : (
 				<div className={styles.apply}>
 					<Button
 						data-chrome-plugins-restart-go=""
@@ -201,6 +219,11 @@ function Plugins({
 					title={t("restartAsk")}
 				/>
 			) : null}
+			{policy.ownFolder.on ? null : (
+				<RowNote data={{ "data-chrome-plugins-own-folder": "" }}>
+					{t("ownFolderOff", policy.ownFolder.origin ?? "")}
+				</RowNote>
+			)}
 			<RowList data={{ "data-chrome-plugins-list": "" }}>
 				{listed.map(({ row, state, title, Icon }) => (
 					<ValueRow
@@ -256,9 +279,18 @@ function Plugins({
 			)}
 			{sheet.isOpen(RESTART) ? (
 				<SheetFrame onClose={sheet.close} title={t("restartNeeded")}>
-					<Stack gap="small">
-						<Text>{t("restartFiles")}</Text>
-						<Lines lines={marks.base} />
+					<Stack data-chrome-plugins-restart-sheet="" gap="small">
+						{marks.base.length === 0 ? null : (
+							<>
+								<Text>{t("restartFiles")}</Text>
+								<Lines lines={marks.base} />
+							</>
+						)}
+						{change.kind === "changed" ? (
+							<Text data-chrome-plugins-policy-changed="">
+								{t("policyChanged", change.fields.join(", "), change.origins.join(", "))}
+							</Text>
+						) : null}
 					</Stack>
 				</SheetFrame>
 			) : null}
