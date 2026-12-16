@@ -1,7 +1,7 @@
 // The board kind (`pi.canvas.board`, `@earendil-works/p4/v1/canvas`): a shared board people and agents sketch on
 // together. Its items (pencil strokes, shapes, lines and arrows, text) are rows, each with a box, a rotation and a
 // style; who has the board open is Chord's presence (one `BoardViewer` per open tab); what moves (cursors, items being
-// drawn, items being dragged) travels as events, never stored. A person's selection goes to the main agent of the
+// drawn) travels as events, never stored. What a person's view shows goes with their note to the main agent of the
 // session the board lives in, as their input (`send`). Data only: every facet imports it.
 
 import {
@@ -342,14 +342,14 @@ export const BoardView = canvasPlugin.view("board");
 export const CanvasSend = canvasPlugin.entry<CanvasSendData>("send");
 
 /**
- * A board (version 1; `BoardKind` below is the current version). Read looks: the items (`items`, the whole board), who has it open (`here`), what moves (`motion`), one's
- * own cursor shown to the others (`point`), and a selection sent to the agent of the session the board lives in
- * (`send`, by the calling person). Draw includes Read and changes the board: `add`, then `transform`, `restyle`,
- * `retext`, `reorder` and `erase` (anyone's items: a shared sketch), each changing only what it names on the rows as
- * stored and answering what it applied; and `sketch`, showing the others what one draws or drags as it happens. Wipe,
- * people's and Admin's, clears the board (`clear`). Snapshots are kept copies of the board at a moment people want to
- * remember, read only: Read lists them and reads one whole; Snapshot, Admin's, takes and removes them. Nothing restores
- * one onto the board.
+ * A board (version 1; `BoardKind` below is the current version). Read looks: the items (`items`, the whole board), who
+ * has it open (`here`), what moves (`motion`), one's own cursor shown to the others (`point`), and a selection sent to
+ * the agent of the session the board lives in (`send`, by the calling person). Draw includes Read and changes the
+ * board: `add`, then `transform`, `restyle`, `retext`, `reorder` and `erase` (anyone's items: a shared sketch), each
+ * changing only what it names on the rows as stored and answering what it applied; and `sketch`, showing the others
+ * what one draws or drags as it happens. Wipe, people's and Admin's, clears the board (`clear`). Snapshots are kept
+ * copies of the board at a moment people want to remember, read only: Read lists them and reads one whole; Snapshot,
+ * Admin's, takes and removes them. Nothing restores one onto the board.
  */
 const BoardKindV1 = canvasPlugin.thing("board", {
 	version: 1,
@@ -419,9 +419,10 @@ const BoardKindV1 = canvasPlugin.thing("board", {
 /**
  * Version 2 of the board kind: Read reads the board now (`readItems`: the items in `region`, past stacking position
  * `after`, the first `first` of them and how many more follow, filtered on the server so a page sends only itself) and
- * lists its snapshots now (`listSnapshots`), what an agent's tool reads without following the lists; Draw changes items by what each change names (`change`:
- * any of a box's fields, a look's, a text's words, all in one transaction, so a field left out is never written back
- * over someone's change). Version 1's holders are refused (`server.ts` accepts none): no released Pi had it.
+ * lists its snapshots now (`listSnapshots`), what an agent's tool reads without following the lists; Draw changes items
+ * by what each change names (`change`: any of a box's fields, a look's, a text's words, all in one transaction, so a
+ * field left out is never written back over someone's change). Version 1's holders are refused (`server.ts` accepts
+ * none): no released Pi had it.
  */
 export const BoardKind = BoardKindV1.evolve((e) =>
 	e

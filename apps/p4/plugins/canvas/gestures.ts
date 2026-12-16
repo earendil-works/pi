@@ -4,7 +4,7 @@
 // (`onWheel` is the view's own listener, not a passive one). A stroke shows as it is drawn and is added on release, the
 // eraser fades what it passes over and erases it on release, each one undo entry (`onDone`); a gesture the browser
 // cancels (a touch taken over by the system) commits nothing. The cursor and the stroke being drawn go to the others as
-// they move (`onPoint`, `onStroke`, `onStrokeDone`: `live.ts`).
+// they move (`onPoint`, `onStroke`, `onStrokeCancel`: `live.ts`).
 
 import { type PointerEvent, useRef, useState } from "react";
 import { boardPoint, type Camera, panned, zoomedAt } from "./camera.ts";
@@ -27,6 +27,8 @@ export type GestureInputs = {
 	readonly panning: boolean;
 	/** A finished gesture: the entry that takes it back, already applied by its call. */
 	readonly onDone: (entry: UndoEntry) => void;
+	/** Whether a text's field is open: a press then only closes it (its blur commits it), opening nothing new. */
+	readonly writing: boolean;
 	/** A press with the text tool: edit text `item`, or write a new one at `at`. */
 	readonly onText: (at: BoardPoint, item: Item | undefined) => void;
 	/** The cursor is at `at` on the board, no stroke going on. */
@@ -39,7 +41,8 @@ export type GestureInputs = {
 
 /** What shows while a gesture goes on: the stroke being drawn, what the eraser passes over, whether the board pans. */
 export type GestureState = {
-	readonly draft: NewItem | undefined;
+	/** The pen's stroke being drawn: past `STROKE_POINTS_MAX` points, its parts so far, each one item. */
+	readonly drafts: readonly NewItem[];
 	readonly erasing: ReadonlySet<ItemId>;
 	readonly grabbing: boolean;
 };
@@ -66,7 +69,7 @@ type Doing =
 	| { readonly kind: "pinch"; readonly distance: number; readonly middle: BoardPoint; readonly camera: Camera };
 
 /** Nothing going on. */
-const IDLE: GestureState = { draft: undefined, erasing: new Set(), grabbing: false };
+const IDLE: GestureState = { drafts: [], erasing: new Set(), grabbing: false };
 
 /** The pointer gestures over a board, as `inputs` says (see the file's head). */
 export function useGestures(inputs: GestureInputs): {
@@ -93,7 +96,7 @@ export function useGestures(inputs: GestureInputs): {
 		switch (tool) {
 			case "pen": {
 				const draft = strokes([at], inputs.style)[0]!;
-				setState({ ...IDLE, draft });
+				setState({ ...IDLE, drafts: [draft] });
 				inputs.onStroke(draft.id, inputs.style, [at]);
 				return { kind: "stroke", id: draft.id, points: [at] };
 			}
@@ -103,6 +106,9 @@ export function useGestures(inputs: GestureInputs): {
 				return { kind: "erase", touched };
 			}
 			case "text": {
+				// A field open: this press's default (focus moving off it) commits it; a new one waits for the next press,
+				// so one text's words never land in another.
+				if (inputs.writing) return undefined;
 				// The press's own default (the browser moving focus to where it was) would take focus straight back off
 				// the field it opens, and a field left empty closes.
 				event.preventDefault();
@@ -119,7 +125,7 @@ export function useGestures(inputs: GestureInputs): {
 				const last = now.points.at(-1)!;
 				if (Math.hypot(at[0] - last[0], at[1] - last[1]) * inputs.camera.zoom < STEP_PIXELS) return;
 				now.points.push(at);
-				setState({ ...IDLE, draft: strokes(now.points, inputs.style, now.id).at(-1) });
+				setState({ ...IDLE, drafts: strokes(now.points, inputs.style, now.id) });
 				inputs.onStroke(now.id, inputs.style, [at]);
 				return;
 			}

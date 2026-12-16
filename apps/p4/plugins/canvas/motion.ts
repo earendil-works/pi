@@ -1,5 +1,5 @@
 // What moves on a board, on the server (`BoardMotion`): the relay of what everyone holding a board in one workspace
-// does on it (cursors, items being drawn, items being dragged), as events. Each holder's object (`server.ts`) sends its
+// does on it (cursors, items being drawn), as events. Each holder's object (`server.ts`) sends its
 // caller's motion here, stamped with who they are, and hands out `motion`; nothing is stored, and a lost event is
 // replaced by the next.
 

@@ -145,13 +145,13 @@ function view() {
 		structuredOutputSchema: obj({ image: Picture, region: Rect, left: int(), ...ItemsPage }),
 		replay: "safe",
 		execute: async ({ board, region, snapshot, after }, _api, context) => {
-			// The picture draws every item in its region: all of them, read on the server within `region` when given.
+			// The picture draws every item in its region: all of them, read on the server within `region` when given
+			// (itemsOf filters a snapshot's alike), the part they cover when not.
 			const { items } = await chord((ctx) => itemsOf(board, snapshot, { region }, ctx), context);
 			const shown = region ?? regionOf(items);
-			const inside = region === undefined ? items : items.filter((item) => meets(item, shown));
-			const picture = pictureOf(inside, shown);
+			const picture = pictureOf(items, shown);
 			const image = { type: "image" as const, data: picture.data, mimeType: "image/png" };
-			const json = { region: shown, left: picture.left, ...pageOf(inside, after, 0) };
+			const json = { region: shown, left: picture.left, ...pageOf(items, after, 0) };
 			return {
 				output: [image, { type: "text" as const, text: JSON.stringify(json) }],
 				structuredOutput: { image, ...json },

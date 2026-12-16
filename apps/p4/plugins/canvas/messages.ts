@@ -1,11 +1,11 @@
-// The canvas plugin's texts people see: its ticks' labels and the refusals a person can cause.
+// The canvas plugin's texts people see: its ticks' labels, the refusals a person can cause, the board view's words
+// and its tools' cards.
 
 import { canvasPlugin } from "./plugin.ts";
 
 /** The canvas plugin's texts, by key. */
 export const messages = canvasPlugin.messages({
 	en: {
-		plugin: "Canvas",
 		kindTitle: "Board",
 		tickRead: "Look",
 		tickDraw: "Draw",

@@ -147,6 +147,34 @@ describe("the board view", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("undoes every one of the person's strokes in turn, the last one drawn first", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const calls: Call[] = [];
+		page.render(<View calls={calls} rows={[]} />);
+		for (const y of [10, 40, 70]) {
+			await drag([
+				[10, y],
+				[60, y],
+			]);
+		}
+		await waitFor(() => assert.deepEqual(methods(calls), ["add", "add", "add"]));
+		const added = calls
+			.filter(({ method }) => method === "add")
+			.map(({ args }) => (args as { items: Item[] }).items[0]!.id);
+		for (let undone = 1; undone <= 3; undone++) {
+			const undo = await shown("[data-canvas-undo]");
+			await waitFor(() => assert.equal(undo.hasAttribute("disabled"), false));
+			await page.user.click(undo);
+			await waitFor(() => assert.equal(methods(calls).filter((method) => method === "erase").length, undone));
+		}
+		const erased = calls
+			.filter(({ method }) => method === "erase")
+			.map(({ args }) => (args as { items: string[] }).items[0]);
+		assert.deepEqual(erased, [...added].reverse());
+		assert.equal((await shown("[data-canvas-undo]")).hasAttribute("disabled"), true, "nothing left to undo");
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("erases what the eraser passes over", async () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		const calls: Call[] = [];

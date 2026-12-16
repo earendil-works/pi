@@ -1,6 +1,6 @@
 // Where an item is on the board, its rotation applied: its box's corners and bounds, a point of its box on the board
-// and back, whether it meets a region, and whether a point touches it (`raster.ts`, the server's
-// region reads, the page's eraser and text tool). Plain functions: every facet that places items imports them.
+// and back, whether it meets a region, and whether a point touches it (the server's region reads, the page's eraser
+// and text tool; `raster.ts` corners). Plain functions: every facet that places items imports them.
 
 import type { Item, Rect } from "./contract.ts";
 
@@ -99,6 +99,9 @@ export function touches(item: Item, point: BoardPoint, tolerance: number): boole
 		}
 		case "ellipse": {
 			const [x, y] = unrotated(item, point);
+			// Outside the box grown by `tolerance`, never: the radial slack below is the smaller radius's, which reaches
+			// far past a long thin ellipse's ends.
+			if (x < -tolerance || x > item.w + tolerance || y < -tolerance || y > item.h + tolerance) return false;
 			const [rx, ry] = [Math.max(item.w / 2, 1e-9), Math.max(item.h / 2, 1e-9)];
 			// How far out along its own radius the point is: 1 on the outline.
 			const radial = Math.hypot((x - rx) / rx, (y - ry) / ry);

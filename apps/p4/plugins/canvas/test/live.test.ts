@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { callerKeyOf } from "@earendil-works/p4/v1";
 import type { ItemId, Motion, NewItem } from "../contract.ts";
 import { heardWith } from "../live.ts";
 
@@ -40,10 +41,10 @@ describe("another's events", () => {
 	});
 
 	it("keep a shape an agent shows before adding it, until it ends or is cancelled", () => {
-		let heard = heardWith(new Map(), "agent:s1", { kind: "shape", item: box, who: AGENT });
-		assert.deepEqual([...(heard.get("agent:s1")?.shapes.values() ?? [])], [box]);
-		assert.deepEqual(heard.get("agent:s1")?.cursor, [10, 20]);
-		heard = heardWith(heard, "agent:s1", { kind: "cancel", item: box.id, who: AGENT });
-		assert.equal(heard.get("agent:s1")?.shapes.size, 0);
+		let heard = heardWith(new Map(), callerKeyOf(AGENT), { kind: "shape", item: box, who: AGENT });
+		assert.deepEqual([...(heard.get(callerKeyOf(AGENT))?.shapes.values() ?? [])], [box]);
+		assert.deepEqual(heard.get(callerKeyOf(AGENT))?.cursor, [10, 20]);
+		heard = heardWith(heard, callerKeyOf(AGENT), { kind: "cancel", item: box.id, who: AGENT });
+		assert.equal(heard.get(callerKeyOf(AGENT))?.shapes.size, 0);
 	});
 });
