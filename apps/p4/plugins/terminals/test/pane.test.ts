@@ -408,15 +408,17 @@ describe("a machine's terminals in its Settings", { skip: BROWSER_SKIP }, () => 
 			await screenShows(w, "kept-42");
 			await w.open(pathTo([w.path[0]!], `/t/${w.device}/settings?app=pi.coding.app`));
 			const row = `[data-terminals-kept-group="session"] [data-terminals-kept]`;
-			await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
+			// The row arrives before useTargetNames can name its session and draw the link.
+			const session = `${row} [data-terminals-kept-session="${w.session}"]`;
+			await page.browser.wait(`document.querySelector(${JSON.stringify(session)}) !== null`);
 			assert.equal(
-				await page.browser.evaluate(`document.querySelector("[data-terminals-kept-session]")?.textContent`),
+				await page.browser.evaluate(`document.querySelector(${JSON.stringify(session)}).textContent`),
 				"Deploy fix",
 			);
 			await pageShots(w, "terminals-machine-settings-phone", row);
 			// The session's name opens it in the app drawing the page, its path looked up at the click.
 			const settings = await page.browser.evaluate<string>("location.pathname + location.search");
-			await page.browser.click("[data-terminals-kept-session]");
+			await page.browser.click(session);
 			await at(page, pathTo(w.path, "?app=pi.coding.app"));
 			await page.browser.back();
 			await at(page, settings);
