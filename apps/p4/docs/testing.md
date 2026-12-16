@@ -18,7 +18,7 @@ server's start itself.
 | --- | --- |
 | `npm run check` | Biome and TypeScript, `bench/**` included; the root `npm run check` runs it too, beside the packages' checks |
 | `npm run check:doc-imports` | every name the docs' code imports from `@earendil-works/p4/v1…` type-checked against the entry points and contracts, each miss with its doc and line (`scripts/check-doc-imports.sh`; prose mentions such as "`X` (`/v1/web`)" are grepped by hand) |
-| `npm test -- <files>` | some test files, through the runner ("Running the suite"): the only way to run them, never `node --test <file>` |
+| `npm test -- <files>` | some test files, through the runner ("Running the suite"): the only way to run them, never `node --test <file>`. `--name <pattern>` runs only the cases it matches (Node's `--test-name-pattern`; repeat it for several); `--node-arg <arg>` gives every test process a Node argument (`--node-arg=--import=<hook>`, `--node-arg=--cpu-prof`) |
 | `npm test` | the whole suite through the runner (`scripts/test.ts`, "Running the suite" below), the stand-ins included; with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too: in the background after a change to the base, `/v1*`, the things layer, the harness, Chord or Durable; not a condition for the push ([process.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md) "Check"). `npm test -- <files>` runs some files the same way |
 | `npm run test:timings` | the whole suite, then its timings written into `test/timings.json` (this checkout's own, gitignored) |
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> npm test -- <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |

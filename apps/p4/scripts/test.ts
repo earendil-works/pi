@@ -9,8 +9,14 @@
 //   node scripts/test.ts [files...] [--page | --no-page] [--ungrouped] [--serial] [--concurrency <n>]
 //     [--browser-concurrency <n>] [--heavy-concurrency <n>] [--groups <n>]
 //     [--file-timeout <seconds>] [--logs <dir>] [--timings <file>] [--record] [--changed [--range <a..b>]]
+//     [--name <pattern>]... [--node-arg <arg>]...
 //
 // - files: only these (paths relative to apps/p4; a `.tsx` one is a stand-in file); default every test file.
+// - --name: only the cases whose name matches one of the patterns (Node's `--test-name-pattern`, a regular expression),
+//   each file whole in one process: Node runs a case matching any name pattern, so a slow lane's pattern would widen
+//   the selection. Not with --record: the files' times would be the chosen cases'.
+// - --node-arg: an argument for Node in every test process, before the test's own (`--node-arg=--import=<hook>`,
+//   `--node-arg=--cpu-prof`); repeat it for several.
 // - --page: the stand-ins only (`npm run test:page`); --no-page: the `.test.ts` files only.
 // - --ungrouped: each stand-in file in a process of its own (it catches a file that leaves state behind for the next
 //   one in its group); --serial: one process at a time, each file whole, nothing grouped or moved to the slow lane.
@@ -88,8 +94,18 @@ const { values, positionals } = parseArgs({
 		record: { type: "boolean", default: false },
 		changed: { type: "boolean", default: false },
 		range: { type: "string" },
+		name: { type: "string", multiple: true, default: [] },
+		"node-arg": { type: "string", multiple: true, default: [] },
 	},
 });
+
+if (values.record && values.name.length > 0) {
+	console.error("p4 tests: --record times whole files, not the cases --name chooses");
+	process.exit(2);
+}
+
+/** What every test process gets before its job's own arguments: the caller's Node arguments and name patterns. */
+const CALLER_ARGS = [...values["node-arg"], ...values.name.map((name) => `--test-name-pattern=${name}`)];
 
 /** The Node arguments of every test process, before a job's own and its files. */
 const NODE_TEST = [
@@ -113,8 +129,8 @@ mkdirSync(logs, { recursive: true });
 const { files, browserFiles, pageFiles, slowFiles, heavyFiles } = selectFiles();
 const heavyTests = new Set(heavyFiles);
 const browserTests = process.env.P4_BROWSER_TESTS === "1" && process.env.CHROMIUM_BIN !== undefined;
-// The serial run runs each file whole, its slow cases with the rest.
-const slow = new Set(values.serial ? [] : slowFiles);
+// The serial run and a run of cases by name run each file whole, its slow cases with the rest.
+const slow = new Set(values.serial || values.name.length > 0 ? [] : slowFiles);
 const browserRun = browserTests ? selectBrowserFiles() : [];
 const leftOut = browserFiles.filter((file) => !browserRun.includes(file));
 const filePool = [
@@ -326,7 +342,7 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 	return new Promise((resolve) => {
 		const start = performance.now();
 		const { P4_BROWSER_TESTS: _, ...withoutBrowser } = process.env;
-		const child = spawn(process.execPath, [...NODE_TEST, ...extra, ...job.args, ...job.files], {
+		const child = spawn(process.execPath, [...NODE_TEST, ...CALLER_ARGS, ...extra, ...job.args, ...job.files], {
 			cwd: P4,
 			env: job.withoutBrowser === true ? withoutBrowser : process.env,
 			stdio: ["ignore", "pipe", "pipe"],
