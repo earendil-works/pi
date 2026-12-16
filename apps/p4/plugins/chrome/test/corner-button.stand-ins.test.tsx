@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, PublicOrigin } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -94,10 +94,17 @@ describe("the corner button on stand-ins", () => {
 			context,
 		);
 		await drawn("[data-whole]", "the whole-page view");
+		// The view's Copy link can send its hold after the view is drawn, before the menu opens.
+		await waitFor(() =>
+			assert.ok(
+				page!.frames.holds().some(({ contract }) => contract === PublicOrigin.name),
+				"Copy link holds the public origin",
+			),
+		);
 		const held = page.frames.holds().length;
 		await press(page, "[data-corner-button]");
 		await waitFor(() => assert.equal(entries().length, 4, "the menu open"));
-		assert.equal(page.frames.holds().length, held, "opening the menu holds nothing");
+		assert.deepEqual(page.frames.holds().slice(held), [], "opening the menu holds nothing");
 		// The nested app at C, which A opens with the test app: the pick shows C in it.
 		await press(page, '[data-corner-popup] [data-switcher-app="p4-test-app.nested"]');
 		await at(page, `/w/${PI}/${A}/${C}?app=p4-test-app.nested`);
