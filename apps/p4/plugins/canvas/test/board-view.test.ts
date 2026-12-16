@@ -1,0 +1,110 @@
+// The board view in a browser (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): at both widths and in both
+// themes, a board with the agent's boxes, an arrow and a text drawn, the tools at the bottom on a phone and at the
+// right on a desktop; a pen stroke drawn adds one item and leaves the camera where it was; the wheel with Ctrl (a
+// trackpad's pinch) zooms the board and not the page. Shots in `SHOTS` (`canvas-board-<look>`, `canvas-drawn-<look>`).
+
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { closeChecked, type HooksWorld, hooksWorld } from "../../../test/hooks-world.ts";
+import type { Look } from "../../../test/page-tools.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { type BoardId, BoardKind, BoardView } from "../contract.ts";
+import { newItemOf } from "../drawn.ts";
+
+describe("the board view, in a browser", { skip: BROWSER_SKIP }, () => {
+	for (const look of [
+		{ viewport: DESKTOP, colorScheme: "light" },
+		{ viewport: DESKTOP, colorScheme: "dark" },
+		{ viewport: PHONE, colorScheme: "light" },
+	] satisfies Look[]) {
+		const at = `${look.viewport.phone ? "phone" : "desktop"}-${look.colorScheme}`;
+		it(`draws the board, adds a pen stroke in place, zooms the board alone (${at})`, async () => {
+			const w = await hooksWorld(look);
+			try {
+				await drawn(w, at, look.viewport.phone === true);
+			} finally {
+				await closeChecked(w);
+			}
+		});
+	}
+});
+
+/** A board in Team with two boxes, an arrow between them and a text, as the agent draws them. */
+async function boardIn(w: HooksWorld): Promise<BoardId> {
+	return w.page.server.host.root(async (ctx) => {
+		const { thing } = await makeThing(
+			await ctx.get(Things, {}),
+			BoardKind,
+			{ name: "Plan", workspace: w.team, input: {}, by: BY },
+			ctx,
+		);
+		const board = await ctx.get(BoardKind.contract, { workspace: w.team, thing });
+		const items = [
+			newItemOf({ kind: "rect", x: 0, y: 0, w: 160, h: 80, color: "blue", fill: "tint" }),
+			newItemOf({ kind: "text", x: 40, y: 26, text: "Client" }),
+			newItemOf({ kind: "ellipse", x: 320, y: 140, w: 160, h: 90, color: "green", fill: "tint" }),
+			newItemOf({ kind: "text", x: 372, y: 170, text: "API" }),
+			newItemOf({ kind: "line", x1: 164, y1: 40, x2: 316, y2: 185, arrow: "end" }),
+			newItemOf({ kind: "text", x: 0, y: 260, text: "Ship by Friday", color: "violet" }),
+		];
+		await board.add!({ items }, ctx);
+		return thing;
+	}, context);
+}
+
+/** A press at `from`, a drag in steps to `to` and a release, as the person's mouse. */
+async function mouse(w: HooksWorld, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+	const send = (params: object) => w.page.browser.call("Input.dispatchMouseEvent", params);
+	await send({ type: "mouseMoved", ...from });
+	await send({ type: "mousePressed", ...from, button: "left", buttons: 1, clickCount: 1 });
+	for (let step = 1; step <= 8; step++) {
+		const at = { x: from.x + ((to.x - from.x) * step) / 8, y: from.y + ((to.y - from.y) * step) / 8 };
+		await send({ type: "mouseMoved", ...at, button: "left", buttons: 1 });
+	}
+	await send({ type: "mouseReleased", ...to, button: "left", buttons: 0, clickCount: 1 });
+}
+
+/** The case, on world `w`, its shots named `at`. */
+async function drawn(w: HooksWorld, at: string, phone: boolean): Promise<void> {
+	const board = await boardIn(w);
+	await w.probe("view", { w: w.team, t: board, part: BoardView });
+	// The probe draws the view with no pane around it: its host is made one, as tall as the window.
+	await w.page.browser.evaluate(`(() => {
+		const host = document.querySelector("[data-host]");
+		host.style.height = "100vh";
+		host.style.display = "flex";
+		host.style.flexDirection = "column";
+	})()`);
+	await w.shows("[data-item]:nth-child(6)");
+	await w.page.browser.screenshot(join(SHOTS, `canvas-board-${at}.png`));
+	const dock = await w.page.browser.box("[data-canvas-dock]");
+	const surface = await w.page.browser.box("[data-canvas-surface]");
+	if (phone) assert.ok(dock.y > surface.y + surface.height / 2, "the tools at the bottom on a phone");
+	else assert.ok(dock.x > surface.x + surface.width / 2, "the tools at the right on a desktop");
+	if (phone) return;
+	// A pen stroke: added, and the board doesn't move under it.
+	const camera = `document.querySelector("[data-canvas-surface] > g").getAttribute("transform")`;
+	const before = await w.value<string>(camera);
+	const from = { x: surface.x + surface.width * 0.3, y: surface.y + surface.height * 0.75 };
+	await mouse(w, from, { x: from.x + 160, y: from.y - 40 });
+	await w.shows("[data-item]:nth-child(7)");
+	assert.equal(await w.value<string>(camera), before, "the camera stays where it was");
+	await w.page.browser.screenshot(join(SHOTS, `canvas-drawn-${at}.png`));
+	// The wheel with Ctrl zooms the board; the page keeps its scale.
+	await w.page.browser.call("Input.dispatchMouseEvent", {
+		type: "mouseWheel",
+		x: from.x,
+		y: from.y,
+		deltaX: 0,
+		deltaY: -100,
+		modifiers: 2,
+	});
+	await w.page.browser.wait(
+		`document.querySelector("[data-canvas-surface] > g").getAttribute("transform") !== ${JSON.stringify(before)}`,
+	);
+	assert.equal(await w.value<number>("window.visualViewport.scale"), 1, "the page doesn't zoom");
+}

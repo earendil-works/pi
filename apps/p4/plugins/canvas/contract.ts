@@ -335,6 +335,9 @@ export type CanvasSendData = {
 	readonly note: string | null;
 };
 
+/** The board kind's one view (`pi.canvas.board`): the token other plugins name it by ("Opens with", `Recommended`). */
+export const BoardView = canvasPlugin.view("board");
+
 /** A person's selection in a session's transcript (see `CanvasSendData`). */
 export const CanvasSend = canvasPlugin.entry<CanvasSendData>("send");
 
