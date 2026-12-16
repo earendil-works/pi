@@ -238,6 +238,8 @@ plugin's contract.
    before the teardown leaves or closes it. A case names and ends only the waits its own body began, never those of a
    case running beside it (`concurrency: true`).
    A timed rule (a debounce, an idle stop) paces its steps by what the code did; elapsed time is only a lower bound.
+   For example, `test/skeleton.test.ts` checks that `WorkerBusy` keeps an unheld worker alive: the probe in the worker
+   marks two quiet idle intervals from when its host saw the last release, not when the client sent it.
    - A client's `get` waits the host's default 60 s: across slow work (an apply, a runner reload, a worker's start
      under load) use `client.hold(…)` plus `until(ref.state, (s) => s.kind === "live", within(…))`
      (`plugins/runner/test/runner-e2e.test.ts`, "a reload of the runner plugin").
