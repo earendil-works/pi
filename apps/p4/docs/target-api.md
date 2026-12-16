@@ -7471,19 +7471,13 @@ Radius ("Open in Radius", or its status meanwhile); to sign in again, it says wh
 Settings → Radius. Without the Radius plugin a static About Radius card shows under the tiles instead. Before it, first,
 while no model provider reaches a new session in Pi (`SessionModels` of a new session's agents at Pi complete and
 listing none: the card reads that list, never a provider's models, which the picker's hooks follow), the sessions
-plugin's `FirstLogin` at Pi (section 20): a reader whose `makes` in Pi offers a model provider kind gets "Models", one
-line ("Sign in with ChatGPT, Claude, Copilot or an API key to start a session."; where an import is passed in, "Sign in
-with ChatGPT, Claude, Copilot or an API key, or import API keys your other tools already use on this machine.") and its
-ways in as one row of buttons, right-aligned: first what the drawer passes in (Home and the coding app's start), the
-login import's tertiary "Use existing API keys", which opens the import in a sheet (it finds the API keys other tools
-use on this machine, in the login shell's environment and the terminal pi's `auth.json`, never subscriptions, so those
-tools keep working), then a muted "or", then Sign in, the primary, last, which opens `AddThing` over `ModelProviderV4`
-in Pi (none passed in: Sign in alone); once a provider reaches the owner where the ask showed, "Models" and the import
-stay until the page leaves, so an import under way keeps its sheet. Home keeps the box (`FirstLogin`'s `keep`): once a
-provider reaches the owner it lists them, each a row with its name and Disconnect (a tertiary button: "Disconnect
-<name>?", "Pi stops using this provider's models. You can sign in again any time.", then the provider thing is deleted,
-as Settings' Delete does), then the same row of ways in, to add more; only there a thin line sits over the row of ways
-in, a card's footer (the coding app's start shows the ask bare, no line); Home keeps every card to a short heading, at
+plugin's `FirstLogin` at Pi (section 20): a reader whose `makes` in Pi offers a model provider kind gets a notice,
+"Sign in with ChatGPT, Claude, Copilot or an API key to start a session.", with Sign in, which opens `AddThing` over
+`ModelProviderV4` in Pi (the coding app's start shows it bare, above its composer). Home keeps the box (`FirstLogin`'s
+`keep`) as a card, "Models", the same line and Sign in under a thin line, a card's footer; once a provider reaches the
+owner it lists them, each a row with its name and Disconnect (a tertiary button: "Disconnect <name>?", "Pi stops using
+this provider's models. You can sign in again any time.", then the provider thing is deleted, as Settings' Delete
+does), then Sign in, to add more; Home keeps every card to a short heading, at
 most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below, gets no card) a
 line that the owner signs in; it goes once a provider reaches the reader (such as Radius's models). The owner's restore
 of a new Pi (the backup plugin's `RestoreBackup`) has its own box (it needs no Radius: a backup in a folder restores

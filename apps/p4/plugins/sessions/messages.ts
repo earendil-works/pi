@@ -35,12 +35,8 @@ export const messages = sessionsPlugin.messages({
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
 		noModelYet: "Sign in with ChatGPT, Claude, Copilot or an API key to start a session.",
-		noModelYetImport:
-			"Sign in with ChatGPT, Claude, Copilot or an API key, or import API keys your other tools already use on this machine.",
 		noModelMember: "No model yet. An owner of this Pi signs in to a provider.",
 		signIn: "Sign in",
-		/** Between the first-login ask's secondary way in and Sign in. */
-		orSeparator: "or",
 		loginTitle: "Models",
 		disconnect: "Disconnect",
 		disconnectTitle: (name: string) => `Disconnect ${name}?`,
