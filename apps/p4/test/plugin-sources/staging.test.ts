@@ -112,7 +112,7 @@ async function context(overrides: Partial<StagingContext> = {}): Promise<Staging
 		pluginDirs: [],
 		home: "/home/nobody",
 		admits: () => true,
-		against: () => ({ generation: 3, revision: 0 }),
+		against: { generation: 3, revision: 0 },
 		stateOf: (name: PluginName) => (name === "pi.files" ? "off" : "missing"),
 		log: (line: string) => lines.push(line),
 		copyMade: () => {},

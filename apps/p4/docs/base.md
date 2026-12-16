@@ -320,17 +320,22 @@ to make, the missing folders and the startup commit's record changes. The base's
 are read below Chord (`readSelectionStore`), the list made from them and `pi.json`'s boot state, and the sources root
 made to match what may run; the sources root is a plugin root between the shipped and required roots and the owner's
 folders. The startup commit is the change queue's first turn (queued before the plugins load): the plan's record changes
-in one transaction, then the sweep, and only then is the list `ready` (`starting` before); the server's close cancels
-it quietly (no error, the list left `starting`). After the start, `pi.json` is
+in one transaction fenced by the `pi.json` generation the plan was judged on (a plan `pi.json` overtook is made again
+from the list then, its changed links owed to the queue's rollout), then the sweep, and only then is the list `ready`
+(`starting` before); the server's close cancels it quietly (no error, the list left `starting`); a failed one is
+logged, sweeps nothing and leaves the list `starting` until the next start. After the start, `pi.json` is
 followed: each generation makes the list again, republished and reported (`pi.plugin-sources`: each
 `/plugins/sources/<i>` applied, held, waiting or not applied, value-free). Every change of a record goes through
-`submit`: a staged copy's dependencies installed first (never a folder source's), then at its turn of
-`ServerRuntime.plugins.change` its `publish` checks each change again against the list then (still listed or not, the
-record's revision, the request, admission, the `pi.json` generation) and judges the batch's plugins with the plugins
+`submit` (one change per source in a batch): a staged copy's dependencies installed first (never a folder source's),
+then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
+list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's
+`against` as the staging began) and judges the batch's plugins with the plugins
 found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones in
 under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
-more drops), commits the passing ones in one transaction (`publishSources`, fenced by the generation in the
-transaction's check), and flips their links; a failed flip keeps the commit and marks the record pending, and on Windows
+more drops), commits the passing ones in one transaction (`publishSources`, fenced by the snapshot's generation in the
+transaction's check, an app's own change too), and flips their links. From its turn's start the publication owns the
+staged copies (it discards each it doesn't commit; a caller that stops waiting undoes nothing). A failed flip keeps the
+commit and marks the record pending (a failure to write that mark is logged, the publication kept), and on Windows
 a replaced or removed link waits for the next start. Only repositories whose link changed are owed; the queue's rollout
 delivers them. The rest (the required plugins' part of the candidate check, the selection's part, the start's
 device-policy installs, the update checks' schedule and the surfaces): [ERNDL-1737 Install plugins from npm, git or a

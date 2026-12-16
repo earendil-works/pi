@@ -91,6 +91,9 @@ export type ListedState =
 	| { readonly kind: "needs_p4"; readonly range: string }
 	| { readonly kind: "deps_changed" };
 
+/** What a failed attempt was tried with: a later one with other inputs tries again. */
+type FailedInputs = Extract<ListedState, { kind: "failed" }>["inputs"];
+
 /** One source as the base lists it (one per key), with what the live path needs; no secret in it. */
 export type ListedSource = {
 	readonly source: PluginSourceKey;
@@ -251,7 +254,7 @@ export class SourcesBase implements PluginSources {
 	/** Whether each record's running copy (a folder) is whole: read at the start, kept by every flip. */
 	#complete = new Set<PluginSourceKey>();
 	/** The start's plan, until the startup commit took it. */
-	#plan: StartPlan | undefined;
+	#plan: StartupPlan | undefined;
 	/** The failed state of a listed source, by key, with the inputs it was tried with: in memory, empty at a start. */
 	readonly #failed = new Map<PluginSourceKey, Extract<ListedState, { kind: "failed" }>>();
 	/** Sources whose running copy's p4 peer range this p4 doesn't meet, with the range: read when a copy is linked. */
@@ -283,16 +286,26 @@ export class SourcesBase implements PluginSources {
 		this.#records = read.records;
 		this.#readConfig(boot);
 		this.#complete = new Set(await completeRecords(read.records, copies, folderExists));
+		this.#plan = (await this.#startPlan(context)).plan;
+	}
+
+	/**
+	 * The start's plan for the list now (judged on the `pi.json` generation it read), the sources root made to match it:
+	 * answers the plan and the links it changed.
+	 */
+	async #startPlan(context: Context): Promise<{ readonly plan: StartupPlan; readonly changed: readonly string[] }> {
+		const { root, copies } = this.#options;
 		this.#list = this.#effective();
+		const generation = this.#file.generation;
 		const plan = await planStart(this.#list, copies);
 		const converged = await convergeLinks(root, plan.links, context);
 		for (const name of converged.occupied)
 			this.#options.log(`plugin sources: ${join(root, name)} is no link of p4's: its source isn't linked`);
-		this.#plan = plan;
 		for (const [link, target] of plan.links) {
 			const view = this.#list.byLink(link);
 			if (view !== undefined) await this.#readPeer(view.source, target);
 		}
+		return { plan: { ...plan, generation }, changed: converged.changed };
 	}
 
 	/** Reads the p4 peer range of the package linked for `source` at `target`: `needs_p4` when this p4 isn't in it. */
@@ -342,10 +355,14 @@ export class SourcesBase implements PluginSources {
 
 	async stage(request: string, target: Artifact | undefined, context: Context): Promise<StageResult> {
 		const spec = parseSource(request, undefined);
-		const link = spec.kind === "refused" ? undefined : symlinkName(sourceKey(spec));
-		const result = await stage(request, target, await this.#stagingContext(link, context), context);
-		if (result.kind === "staged") return result;
-		if (spec.kind !== "refused") this.#fail(sourceKey(spec), requestOf(spec), result.why);
+		if (spec.kind === "refused") return spec;
+		const source = sourceKey(spec);
+		// Judged against the list as the staging begins, never as its fetch ends: a change meanwhile makes it stale.
+		const inputs = this.#inputsOf(source, requestOf(spec));
+		const against = { generation: inputs.generation ?? undefined, revision: inputs.revision };
+		const pi = await this.#stagingContext(symlinkName(source), against, context);
+		const result = await stage(request, target, pi, context);
+		if (result.kind !== "staged") this.#fail(source, inputs, result.why);
 		return result;
 	}
 
@@ -357,25 +374,44 @@ export class SourcesBase implements PluginSources {
 	async submit(changes: readonly SourceChange[], context: Context): Promise<Submitted> {
 		const prepared: Prepared[] = [];
 		const early: Submitted["changes"][number][] = [];
+		const seen = new Set<PluginSourceKey>();
 		for (const change of changes) {
+			const source = changeSource(change);
+			if (seen.has(source)) {
+				// One change per source: two would be judged against one list, and both could pass.
+				const staged = changeStaged(change);
+				if (staged !== undefined) await this.discard(staged, context);
+				const why = `${this.#labelOf(source, staged)} is in this change twice`;
+				early.push({ source, label: this.#labelOf(source, staged), outcome: { kind: "refused", why } });
+				continue;
+			}
+			seen.add(source);
 			const installed = await this.#installed(change, context);
 			if (installed.kind === "failed") early.push(installed.entry);
 			else prepared.push(installed.prepared);
 		}
 		if (prepared.length === 0) return { changes: early, rollout: { kind: "none" }, restartNeeded: false };
+		// Once its turn began, the turn owns the staged copies (it discards those it doesn't commit): a caller that stops
+		// waiting then undoes nothing.
+		let taken = false;
+		let restartNeeded = false;
 		let answer: ChangeAnswer;
-		const restart = { needed: false };
 		try {
 			answer = await this.#bound().change(
 				{
 					kind: "source",
 					sources: prepared.map(({ source, link }) => ({ source, repository: link })),
-					publish: (own) => this.#publish(prepared, restart, own),
+					publish: async (own) => {
+						taken = true;
+						const published = await this.#publish(prepared, own);
+						restartNeeded = published.restartNeeded;
+						return published.publication;
+					},
 				},
 				context,
 			);
 		} catch (error) {
-			await this.#discardAll(prepared);
+			if (!taken) await this.#discardAll(prepared);
 			if (error instanceof AllRefused) {
 				return { changes: [...early, ...error.outcomes], rollout: { kind: "none" }, restartNeeded: false };
 			}
@@ -399,7 +435,7 @@ export class SourcesBase implements PluginSources {
 			answer.kind === "delivered"
 				? { kind: "applied", record: answer.record }
 				: { kind: "owed", record: answer.record, why: answer.why };
-		return { changes: [...early, ...outcomes], rollout, restartNeeded: restart.needed };
+		return { changes: [...early, ...outcomes], rollout, restartNeeded };
 	}
 
 	async check(source: PluginSourceKey, context: Context): Promise<UpdateCheck> {
@@ -472,9 +508,13 @@ export class SourcesBase implements PluginSources {
 		this.#refresh();
 	}
 
-	/** The list again from what is known now: published (once ready) and its `pi.json` entries reported. */
+	/**
+	 * The list again from what is known now: published (once ready) and its `pi.json` entries reported. A failure of a
+	 * source the list no longer knows is forgotten.
+	 */
 	#refresh(): void {
 		this.#list = this.#effective();
+		for (const source of this.#failed.keys()) if (!this.#known(source)) this.#failed.delete(source);
 		if (this.#listing.value.kind === "ready") this.#publishListing();
 		this.#report();
 	}
@@ -560,64 +600,105 @@ export class SourcesBase implements PluginSources {
 		return { kind: "ready" };
 	}
 
-	/** Remembers that a staging or submission of listed `source` for `request` failed; nothing for a source not listed. */
-	#fail(source: PluginSourceKey, request: string, why: string): void {
+	/** Whether the list knows `source`: listed, or a record no layer lists any more. */
+	#known(source: PluginSourceKey): boolean {
+		return (
+			this.#list.sources.some((each) => each.source === source) ||
+			this.#list.dropped.some((record) => record.source === source)
+		);
+	}
+
+	/** The inputs `source` is tried with now for `request`: its layer, `pi.json` generation and record's revision. */
+	#inputsOf(source: PluginSourceKey, request: string): FailedInputs {
 		const view = this.#list.sources.find((each) => each.source === source);
-		if (view === undefined || view.request !== request) return;
-		const inputs = {
+		return {
 			request,
-			layer: view.layer,
-			generation: view.generation ?? null,
-			revision: view.record?.revision ?? 0,
+			layer: view?.layer ?? "app",
+			generation: view?.generation ?? null,
+			revision: view?.record?.revision ?? 0,
 		};
+	}
+
+	/**
+	 * Remembers that trying `source` with `inputs` failed: its state until it is tried with other inputs, Retry, or the
+	 * next start (a stale failure counts for nothing: `sameInputs`).
+	 */
+	#fail(source: PluginSourceKey, inputs: FailedInputs, why: string): void {
+		// A source the list doesn't know (an add's lookup) has no state to remember it in.
+		if (!this.#known(source)) return;
 		this.#failed.set(source, { kind: "failed", why, at: epochNow(), inputs });
 		if (this.#listing.value.kind === "ready") this.#publishListing();
 	}
 
 	/**
-	 * The startup commit: the plan's record changes in one transaction, then the sweep; the list ready after. Cancelled by
-	 * the server's close, it ends quietly with the list `starting`.
+	 * The startup commit: the plan's record changes in one transaction, fenced by the `pi.json` generation the plan was
+	 * judged on (a plan `pi.json` overtook is made again, its changed links owed), then the sweep; the list ready after.
+	 * Cancelled by the server's close, it ends quietly with the list `starting`; failed, it is logged, nothing is swept
+	 * and the list stays `starting` until the next start (the records may not say what the links are).
 	 */
 	async #startupCommit(own: Context): Promise<SourcePublished> {
-		const plan = this.#plan;
+		let plan = this.#plan;
 		this.#plan = undefined;
+		const published = new Set<string>();
 		try {
 			const store = this.#bound().store;
-			const stored = await store.readSources({}, own);
-			const byKey = new Map(stored.records.map((record) => [record.source, record]));
-			const records: Omit<SourceRecord, "revision">[] = [];
-			const recordsRemoved: PluginSourceKey[] = [];
-			for (const change of plan?.changes ?? []) {
-				const record = byKey.get(change.source);
-				if (record === undefined) continue;
-				if (change.kind === "delete") recordsRemoved.push(change.source);
-				else records.push(startupRecord(record, change));
+			for (;;) {
+				const stored = await store.readSources({}, own);
+				this.#app = stored.app;
+				this.#records = stored.records;
+				if (plan === undefined) break;
+				try {
+					this.#records = await this.#commitPlan(plan, stored.records, own);
+					break;
+				} catch (error) {
+					if (!(error instanceof PiConfigMoved)) throw error;
+					const again = await this.#startPlan(own);
+					plan = again.plan;
+					for (const link of again.changed) published.add(link);
+				}
 			}
-			const committed =
-				records.length + recordsRemoved.length === 0
-					? stored.records
-					: mergeRecords(
-							stored.records,
-							(await store.publishSources({ app: [], appRemoved: [], records, recordsRemoved }, own)).records,
-							recordsRemoved,
-						);
-			for (const change of plan?.changes ?? []) if (change.kind === "promote") this.#complete.add(change.source);
-			this.#app = stored.app;
-			this.#records = committed;
 			const swept = await sweepCopies(this.#options.root, this.#options.copies, this.#staging, own);
 			for (const { copy, why } of swept.deferred)
 				this.#options.log(`plugin sources: copy ${copy} left for the next start: ${why}`);
 		} catch (error) {
-			// The server's close cancelled it: no failure, and nothing to list as ready on a server that is going.
+			// The server's close cancelled it: no failure, and nothing to list on a server that is going.
 			if (own.abortSignal?.aborted === true) return { published: [], outcomes: [] };
 			this.#options.log(
 				`plugin sources: the startup commit failed: ${error instanceof Error ? error.message : String(error)}`,
 			);
+			return { published: [...published], outcomes: [] };
 		}
 		this.#list = this.#effective();
 		this.#publishListing();
 		this.#report();
-		return { published: [], outcomes: [] };
+		return { published: [...published], outcomes: [] };
+	}
+
+	/** Commits `plan`'s record changes over `records` (none: nothing written); answers the records after. */
+	async #commitPlan(
+		plan: StartupPlan,
+		records: readonly SourceRecord[],
+		own: Context,
+	): Promise<readonly SourceRecord[]> {
+		const byKey = new Map(records.map((record) => [record.source, record]));
+		const written: Omit<SourceRecord, "revision">[] = [];
+		const removed: PluginSourceKey[] = [];
+		for (const change of plan.changes) {
+			const record = byKey.get(change.source);
+			if (record === undefined) continue;
+			if (change.kind === "delete") removed.push(change.source);
+			else written.push(startupRecord(record, change));
+		}
+		if (written.length + removed.length > 0) {
+			const publication = { app: [], appRemoved: [], records: written, recordsRemoved: removed };
+			const committed = await this.#bound().store.publishSources(
+				{ ...publication, generation: plan.generation },
+				own,
+			);
+			records = mergeRecords(records, committed.records, removed);
+		}
+		for (const change of plan.changes) if (change.kind === "promote") this.#complete.add(change.source);
+		return records;
 	}
 
 	/** The binding; every caller runs after the plugins loaded. */
@@ -631,7 +712,7 @@ export class SourcesBase implements PluginSources {
 	 * The staging context of the running Pi now, for the source linked as `link` (its own plugins are no other plugin's
 	 * folder: a folder source is read again in place).
 	 */
-	async #stagingContext(link: string | undefined, context: Context): Promise<StagingContext> {
+	async #stagingContext(link: string, against: StagingContext["against"], context: Context): Promise<StagingContext> {
 		const { version, kinds, hostPackages, copies, npm, roots, home, policy, log } = this.#options;
 		const running = (await this.#binding?.runningNames(context)) ?? new Set<PluginName>();
 		return {
@@ -642,14 +723,11 @@ export class SourcesBase implements PluginSources {
 			npm,
 			roots,
 			pluginDirs: (this.#binding?.plugins() ?? [])
-				.filter(({ name }) => link === undefined || (name !== link && !name.startsWith(`${link}/`)))
+				.filter(({ name }) => name !== link && !name.startsWith(`${link}/`))
 				.map(({ dir }) => dir),
 			home,
 			admits: (source) => policy.admits(source),
-			against: (source) => {
-				const view = this.#list.sources.find((each) => each.source === source);
-				return { generation: view?.generation, revision: view?.record?.revision ?? 0 };
-			},
+			against,
 			// Every plugin found runs until the selection turns plugins off (target §21, "On and off", planned).
 			stateOf: (name) => (running.has(name) ? "on" : "missing"),
 			log,
@@ -670,17 +748,10 @@ export class SourcesBase implements PluginSources {
 		| { readonly kind: "prepared"; readonly prepared: Prepared }
 		| { readonly kind: "failed"; readonly entry: Submitted["changes"][number] }
 	> {
-		const staged = change.kind === "remove" ? undefined : change.staged;
-		const source =
-			staged?.source ?? (change.kind === "remove" || change.kind === "follow" ? change.source : undefined);
-		const view = this.#list.sources.find((each) => each.source === source);
-		const label = staged?.label ?? view?.label ?? String(source);
-		const prepared: Prepared = {
-			change,
-			source: source as PluginSourceKey,
-			label,
-			link: staged?.link ?? view?.link ?? "",
-		};
+		const staged = changeStaged(change);
+		const source = changeSource(change);
+		const label = this.#labelOf(source, staged);
+		const prepared: Prepared = { change, source, label, link: symlinkName(source) };
 		if (staged?.copy === undefined) return { kind: "prepared", prepared };
 		try {
 			await this.#installDependencies(staged, context);
@@ -689,9 +760,19 @@ export class SourcesBase implements PluginSources {
 			const why = `${label}: installing its dependencies failed`;
 			this.#options.log(`plugin sources: ${why}: ${error instanceof Error ? error.message : String(error)}`);
 			await this.discard(staged, context);
-			this.#fail(staged.source, staged.request, why);
-			return { kind: "failed", entry: { source: staged.source, label, outcome: { kind: "failed", why } } };
+			this.#fail(source, this.#inputsOf(source, staged.request), why);
+			return { kind: "failed", entry: { source, label, outcome: { kind: "failed", why } } };
 		}
+	}
+
+	/** How `source` is shown: its staged label, its listed one, its record's, or its key. */
+	#labelOf(source: PluginSourceKey, staged: Staged | undefined): string {
+		if (staged !== undefined) return staged.label;
+		const view = this.#list.sources.find((each) => each.source === source);
+		if (view !== undefined) return view.label;
+		const record = this.#list.dropped.find((each) => each.source === source);
+		const spec = record === undefined ? undefined : parseSource(record.request, undefined);
+		return spec === undefined || spec.kind === "refused" ? source : sourceLabel(spec, this.#options.home);
 	}
 
 	/** Installs the dependencies of `staged`'s copy, once per install top, and marks its record so. */
@@ -728,17 +809,51 @@ export class SourcesBase implements PluginSources {
 	}
 
 	/**
-	 * A submission at its turn, in the server's context: each change revalidated against the list now (refused ones
-	 * dropped, their copies discarded), the survivors committed in one transaction, then their links flipped.
+	 * A submission at its turn, in the server's context: revalidated against one snapshot of the list, the survivors
+	 * committed in one transaction fenced by that snapshot's `pi.json` generation, then their links flipped. Until the
+	 * commit it owns every staged copy and discards each it doesn't commit; nothing undoes a commit.
 	 */
-	async #publish(prepared: readonly Prepared[], restart: { needed: boolean }, own: Context): Promise<SourcePublished> {
-		const store = this.#bound().store;
-		const stored = await store.readSources({}, own);
+	async #publish(prepared: readonly Prepared[], own: Context): Promise<Published> {
+		let judged: Judged;
+		let committed: readonly SourceRecord[];
+		try {
+			judged = await this.#revalidated(prepared, own);
+			const { passing, generation } = judged;
+			if (passing.length === 0) throw new AllRefused(judged.outcomes);
+			const written = await this.#bound().store.publishSources(
+				{
+					app: passing.flatMap((planned) => (planned.app === undefined ? [] : [planned.app])),
+					appRemoved: passing.flatMap((planned) => (planned.appRemoved ? [planned.source] : [])),
+					records: passing.flatMap((planned) => (planned.record === undefined ? [] : [planned.record])),
+					recordsRemoved: passing.flatMap((planned) => (planned.recordRemoved ? [planned.source] : [])),
+					generation,
+				},
+				own,
+			);
+			committed = written.records;
+		} catch (error) {
+			await this.#discardAll(prepared);
+			throw error;
+		}
+		for (const planned of judged.passing) if (planned.copy !== undefined) this.#staging.delete(planned.copy);
+		return this.#flipped(judged, committed, own);
+	}
+
+	/**
+	 * Each change checked against the list as read now, its snapshot kept whole with the `pi.json` generation it was made
+	 * from: refused ones dropped (their copies discarded), then the rest judged with the plugins found now until nothing
+	 * more drops.
+	 */
+	async #revalidated(prepared: readonly Prepared[], own: Context): Promise<Judged> {
+		const stored = await this.#bound().store.readSources({}, own);
 		this.#app = stored.app;
 		this.#records = stored.records;
 		this.#list = this.#effective();
-		const outcomes: { source: PluginSourceKey; label: string; outcome: SourceOutcome }[] = [];
-		let passing: Planned[] = [];
+		// Read together, before any wait: what follows is judged on this list and fenced by this generation.
+		const list = this.#list;
+		const generation = this.#file.generation;
+		const outcomes: Judged["outcomes"][number][] = [];
+		const passing: Planned[] = [];
 		const boundaries = await this.#boundaries(prepared, stored.records, own);
 		// Windows replaces or removes a junction only at a start (nothing runs from it then): an existing link waits.
 		const deferring = new Set<string>();
@@ -746,16 +861,14 @@ export class SourcesBase implements PluginSources {
 			for (const { link } of prepared) if (await linkExists(this.#options.root, link)) deferring.add(link);
 		}
 		for (const each of prepared) {
-			const result = this.#planned(each, stored, boundaries.get(each.source), deferring.has(each.link));
-			const planned =
-				result.kind === "planned"
-					? { ...result, staged: each.change.kind === "remove" ? undefined : each.change.staged }
-					: result;
-			if (planned.kind === "refused") {
-				outcomes.push({ source: each.source, label: each.label, outcome: { kind: "refused", why: planned.why } });
-				const staged = each.change.kind === "remove" ? undefined : each.change.staged;
-				if (staged !== undefined) await this.discard(staged, own);
-			} else passing.push(planned);
+			const result = this.#planned(each, list, stored, boundaries.get(each.source), deferring.has(each.link));
+			const staged = changeStaged(each.change);
+			if (result.kind === "planned") {
+				passing.push({ ...result, staged });
+				continue;
+			}
+			outcomes.push({ source: each.source, label: each.label, outcome: { kind: "refused", why: result.why } });
+			if (staged !== undefined) await this.discard(staged, own);
 		}
 		const judged = judgeCandidates(
 			passing.map(({ link, staged }) => ({ link, origin: "installed", plugins: staged?.plugins ?? [] })),
@@ -770,21 +883,17 @@ export class SourcesBase implements PluginSources {
 			});
 			if (planned.staged !== undefined) await this.discard(planned.staged, own);
 		}
-		passing = passing.filter(({ link }) => !judged.has(link));
-		if (passing.length === 0) throw new AllRefused(outcomes);
-		const generation = this.#file.generation;
-		const fileJudged = passing.some((planned) => planned.layer === "file");
-		const committed = await store.publishSources(
-			{
-				app: passing.flatMap((planned) => (planned.app === undefined ? [] : [planned.app])),
-				appRemoved: passing.flatMap((planned) => (planned.appRemoved ? [planned.source] : [])),
-				records: passing.flatMap((planned) => (planned.record === undefined ? [] : [planned.record])),
-				recordsRemoved: passing.flatMap((planned) => (planned.recordRemoved ? [planned.source] : [])),
-				...(fileJudged ? { generation } : {}),
-			},
-			own,
-		);
-		for (const planned of passing) if (planned.copy !== undefined) this.#staging.delete(planned.copy);
+		return { stored, generation, outcomes, passing: passing.filter(({ link }) => !judged.has(link)) };
+	}
+
+	/**
+	 * The committed changes' links flipped. A failed flip keeps the commit and marks its record pending; a failure to
+	 * write that mark is logged, never undoing what was published (the next start converges the link).
+	 */
+	async #flipped(judged: Judged, committed: readonly SourceRecord[], own: Context): Promise<Published> {
+		const { stored, passing } = judged;
+		const outcomes = [...judged.outcomes];
+		let restartNeeded = false;
 		const published: string[] = [];
 		const flipFailed: Omit<SourceRecord, "revision">[] = [];
 		for (const planned of passing) {
@@ -793,7 +902,7 @@ export class SourcesBase implements PluginSources {
 				if (flipped.changed) published.push(planned.link);
 				outcomes.push({ source: planned.source, label: planned.label, outcome: planned.outcome });
 				this.#failed.delete(planned.source);
-				if (planned.restartNeeded) restart.needed = true;
+				if (planned.restartNeeded) restartNeeded = true;
 				continue;
 			}
 			outcomes.push({
@@ -802,37 +911,47 @@ export class SourcesBase implements PluginSources {
 				outcome: { kind: "pending", why: flipped.why },
 			});
 			if (planned.deferred) {
-				restart.needed = true;
+				restartNeeded = true;
 				continue;
 			}
 			// A failed flip keeps the commit and marks the record pending (a removal's record comes back for it).
 			const record =
-				committed.records.find((each) => each.source === planned.source) ??
+				committed.find((each) => each.source === planned.source) ??
 				stored.records.find((each) => each.source === planned.source);
 			if (record !== undefined)
 				flipFailed.push({ ...withoutRevision(record), pending: flipped.pending, pendingWhy: flipped.why });
 		}
-		const rewritten =
-			flipFailed.length === 0
-				? []
-				: (await store.publishSources({ app: [], appRemoved: [], records: flipFailed, recordsRemoved: [] }, own))
-						.records;
+		let rewritten: readonly SourceRecord[] = [];
+		if (flipFailed.length > 0) {
+			try {
+				const store = this.#bound().store;
+				rewritten = (
+					await store.publishSources({ app: [], appRemoved: [], records: flipFailed, recordsRemoved: [] }, own)
+				).records;
+			} catch (error) {
+				this.#options.log(
+					`plugin sources: a failed link change could not be recorded: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
+		}
 		const removed = passing.flatMap((planned) => (planned.recordRemoved ? [planned.source] : []));
-		this.#records = mergeRecords(mergeRecords(stored.records, committed.records, removed), rewritten, []);
+		this.#records = mergeRecords(mergeRecords(stored.records, committed, removed), rewritten, []);
 		this.#app = mergeApp(stored.app, passing);
 		this.#refresh();
-		return { published, outcomes: outcomes.map(({ source, outcome }) => ({ source, outcome })) };
+		const publication = { published, outcomes: outcomes.map(({ source, outcome }) => ({ source, outcome })) };
+		return { publication, restartNeeded };
 	}
 
 	/** What committing `each` writes, checked against the list now; or why it is refused. */
 	#planned(
 		each: Prepared,
+		list: EffectiveSources,
 		stored: { readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] },
 		boundary: SourceRecord["boundary"],
 		deferring: boolean,
 	): Planned | { readonly kind: "refused"; readonly why: string } {
 		const { change, source, label } = each;
-		const view = this.#list.sources.find((entry) => entry.source === source);
+		const view = list.sources.find((entry) => entry.source === source);
 		const record = stored.records.find((entry) => entry.source === source);
 		const now = epochNow();
 		switch (change.kind) {
@@ -869,9 +988,12 @@ export class SourcesBase implements PluginSources {
 						deferred: false,
 					});
 				}
-				const revision = change.kind === "update" ? staged?.against.revision : change.revision;
-				if ((record?.revision ?? 0) !== revision)
-					return refused(`${label} changed since it was looked at: look it up again`);
+				// The record as the change was made against: the staged copy's, and a follow's own revision.
+				const revision = record?.revision ?? 0;
+				const stale =
+					(change.kind === "follow" && change.revision !== revision) ||
+					(staged !== undefined && staged.against.revision !== revision);
+				if (stale) return refused(`${label} changed since it was looked at: look it up again`);
 				if (view.layer !== "admin" && !view.admitted) return refused(`${label}: not allowed by device policy`);
 				if (staged === undefined) return this.#followWithout(each, view, record);
 				if (staged.request !== view.request)
@@ -1100,6 +1222,41 @@ class AllRefused extends Error {
 		super("p4: every plugin source change was refused");
 		this.outcomes = outcomes;
 	}
+}
+
+/** The start's plan with the `pi.json` generation it was judged on (the startup commit is fenced by it). */
+type StartupPlan = StartPlan & { readonly generation: number };
+
+/** A publication's revalidation: the records it read, the generation it is fenced by, the refusals and the rest. */
+type Judged = {
+	readonly stored: { readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] };
+	readonly generation: number;
+	readonly outcomes: readonly {
+		readonly source: PluginSourceKey;
+		readonly label: string;
+		readonly outcome: SourceOutcome;
+	}[];
+	readonly passing: readonly Planned[];
+};
+
+/** What a publication answers the queue, and whether a restart is needed. */
+type Published = { readonly publication: SourcePublished; readonly restartNeeded: boolean };
+
+/** The source a change is of. */
+function changeSource(change: SourceChange): PluginSourceKey {
+	switch (change.kind) {
+		case "add":
+		case "update":
+			return change.staged.source;
+		case "remove":
+		case "follow":
+			return change.source;
+	}
+}
+
+/** The staged copy or folder a change publishes, if any. */
+function changeStaged(change: SourceChange): Staged | undefined {
+	return change.kind === "remove" ? undefined : change.staged;
 }
 
 /** A change ready for its turn: its source, label and link. */

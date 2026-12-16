@@ -102,8 +102,8 @@ export type StagingContext = {
 	readonly home: string;
 	/** Whether the device policy admits a source. */
 	admits(source: PluginSourceKey): boolean;
-	/** The `pi.json` generation and the record's revision a source is staged against now. */
-	against(source: PluginSourceKey): { readonly generation: number | undefined; readonly revision: number };
+	/** The `pi.json` generation and the record's revision the source is staged against: the list as the staging began. */
+	readonly against: { readonly generation: number | undefined; readonly revision: number };
 	/** Whether a plugin is on, off, or not there now. */
 	stateOf(name: PluginName): "on" | "off" | "missing";
 	/** Writes a line to the server's log (a command's output; never an answer). */
@@ -479,7 +479,7 @@ async function finish(at: Staging, dir: string, artifact: Artifact, origin: Plug
 		plugins,
 		peers,
 		offered,
-		against: pi.against(source),
+		against: pi.against,
 		warnings,
 		external,
 		pinned: pinnedSpec(at.spec, artifact),
