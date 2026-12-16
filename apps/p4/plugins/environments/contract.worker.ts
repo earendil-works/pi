@@ -1,6 +1,6 @@
 // The environments plugin's contract for worker facets (`@earendil-works/p4/v1/worker/environments`, target §7, §19).
-// The owner's harness part asks the entry of a held machine's kind for its environment, so the part never names a kind;
-// a kind with no entry on this worker gives no environment. Programs start and HTTP requests leave only where an
+// The owner's harness part asks the entry of a held machine's kind for its environment. A missing entry gives none,
+// except that This device's own entry is awaited through a reload. Programs start and HTTP requests leave only where an
 // environment the part gave runs (`MachineProcesses`, `MachineFetches`). Of a kind contributed twice, the first by
 // plugin name keeps it; the second is reported.
 

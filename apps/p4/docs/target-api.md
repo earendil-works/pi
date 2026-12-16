@@ -2398,8 +2398,10 @@ contract, checked in the types and again at runtime, in the declaration and in e
   input, init, ctx) }` (`workspace`: where the
   agent holds the machine, so a kind's own server objects can admit it there), contributed by its worker facet; the
   owner's interface-wide part asks the entry of a held machine's kind for `env` (offered while the published grant has
-  Work; the machine's reference, live with Work, decides at the call), so it never names a kind, and a kind without an
-  entry on the worker gives no environment. The first in plugin order keeps a kind; the second is reported. `process`
+  Work; the machine's reference, live with Work, decides at the call). While This device's own entry is absent during
+  a reload, its lookup waits for the entry or the call's cancellation, then checks the live grant again before use.
+  Another kind without an entry on the worker gives no environment at once: its plugin may be absent.
+  The first in plugin order keeps a kind; the second is reported. `process`
   starts a program with plain pipes in the location's folder on the machine (`MachineProcess`: pi-env's `openProcess` on
   the kind's own connection, killed with it; This device without a daemon on Node, in a process group of its own,
 which a watchdog kills when the worker dies without its close; on Windows only with the daemon), for a

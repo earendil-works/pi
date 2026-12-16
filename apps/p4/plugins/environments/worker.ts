@@ -16,7 +16,9 @@ import {
 	forbidden,
 	type KindName,
 	type RegistryTable,
+	type RegistryValue,
 	type ThingId,
+	until,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
@@ -145,14 +147,14 @@ type Given = {
 };
 
 /** The machine kinds' entries on this worker, by kind, live. */
-type Entries = { readonly value: ReadonlyMap<KindName, MachineEnvironment> };
+type Entries = RegistryValue<ReadonlyMap<KindName, MachineEnvironment>>;
 
 /**
  * The part over `things`: the prompt section always (with no machine it says commands cannot run; `locationOf` tells
  * a machine still loading from none), and with a machine held, `env`. A held machine works for a location when its
- * grant as published has Work and its kind has an entry in `envs` now (what the part offers); its reference decides
- * at the call (live, with Work now: a grant taken back since, or the reference withdrawn, gives none; a call already
- * running finishes).
+ * grant as published has Work and its kind has an entry in `envs` (This device waits through a reload). Its reference
+ * decides at the call (live, with Work now: a grant taken back since, or the reference withdrawn, gives none; a call
+ * already running finishes).
  */
 function machinePart(
 	things: readonly Machine[],
@@ -160,11 +162,11 @@ function machinePart(
 	given: WeakMap<ExecutionEnv, Given>,
 	locationOf: LocationOf,
 ): HarnessPart {
-	const working = (machine: ThingId) =>
-		things.find((held) => held.thing === machine && held.granted.has("work") && envs.value.has(held.kind));
+	const working = (machine: ThingId) => things.find((held) => held.thing === machine && held.granted.has("work"));
 	const loading = async (conversation: ConversationId, context: Context) => {
 		const location = await locationOf(conversation, context);
-		return location !== undefined && working(location.machine)?.ref.state.value.kind === "loading";
+		const held = location === undefined ? undefined : working(location.machine);
+		return held !== undefined && envs.value.has(held.kind) && held.ref.state.value.kind === "loading";
 	};
 	const prompt = [whereSection(given, loading)];
 	if (things.length === 0) return { prompt };
@@ -173,7 +175,17 @@ function machinePart(
 		env: async (location: HarnessLocation, context: Context) => {
 			const held = working(location.machine);
 			if (held === undefined || !worksNow(held)) return undefined;
-			const env = await envs.value.get(held.kind)!.env(held.thing, held.workspace, location, context);
+			let entry = envs.value.get(held.kind);
+			while (entry === undefined) {
+				// Only This device is ours: its successor opens once the old daemon exits. Another kind's
+				// plugin may not be installed. Read again at use: another reload or a lost grant can race the wait.
+				if (held.kind !== ThisDevice.name) return undefined;
+				await until(envs, (entries) => entries.has(held.kind), context);
+				context.abortSignal?.throwIfAborted();
+				if (!worksNow(held)) return undefined;
+				entry = envs.value.get(held.kind);
+			}
+			const env = await entry.env(held.thing, held.workspace, location, context);
 			given.set(env, {
 				machine: held.ref.name.value,
 				start: (options, context) => startOn(held, envs, location, options, context),

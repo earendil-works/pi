@@ -466,8 +466,13 @@ conversations.
 ### Models and environments
 
 `providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
-(`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). Every model
-request through the harness names Pi Roam: `runtime.ts` opens Durable with `identity: { client: "pi-roam" }` (pi-ai's
+(`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). A reload can
+answer before This device's old daemon has exited. A request or tool looking up its environment then waits for the
+new `MachineEnvs` entry with the call's context and checks that the machine is still live with Work before using it.
+A missing entry of another kind gives no environment without waiting: its plugin may not be installed.
+
+Every model request through the harness names Pi Roam: `runtime.ts` opens Durable with
+`identity: { client: "pi-roam" }` (pi-ai's
 `ClientIdentity`), so its `User-Agent` ends in `pi-roam`. The provider attribution is pi's on purpose (Durable's default,
 `PI_ATTRIBUTION`): OpenRouter groups apps by the origin of `HTTP-Referer` and takes the app's title from
 `X-OpenRouter-Title`, so Roam's requests count in pi's app and leave its name as it is. A secret's
