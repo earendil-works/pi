@@ -36,6 +36,7 @@ export const messages = sessionsPlugin.messages({
 		modelNotOffered: "This model is not offered to this session.",
 		modelNotOfferedHere: "This could not be made: its model is not offered here any more. Choose another.",
 		notFullPath: "The folder must be a full path.",
+		scratchNoMachine: "That machine isn't here, so no scratch folder can be made on it.",
 		workEnded: "This session's work ended: it was archived or removed.",
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
@@ -66,6 +67,12 @@ export const messages = sessionsPlugin.messages({
 		current: "Current",
 		noMachine: "No machine you may work on here is online.",
 		browse: "Browse…",
+		// A scratch folder (`location-words.tsx`, `location-page.tsx`): a new empty folder made for each session.
+		newScratchFolder: "New scratch folder",
+		scratchFolder: "Scratch folder",
+		/** A scratch folder in a sentence: "that works in a scratch folder on build-box". */
+		aScratchFolder: "a scratch folder",
+		scratchNote: "A new empty folder, made for each session",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
 		// The agents' edit of their session's card (`web.tsx`): a move, or the settings it changes.

@@ -190,7 +190,7 @@ describe("session defaults' tools", () => {
 		const workspace = await place("Placed", "admin");
 		const make = (location: object) =>
 			script(`return await tools.pi__sessions__defaults__make({
-				workspace: "${workspace}", shared: false, location: ${JSON.stringify(location)} });`);
+				workspace: "${workspace}", shared: false, location: ${JSON.stringify({ kind: "folder", location })} });`);
 		assert.match(JSON.stringify(await make({ machine: "no-such-machine", folder: "/x" })), /can't work on machine/);
 		assert.match(JSON.stringify(await make({ machine: device, folder: join(folder, "missing") })), /can't be placed/);
 		const real = join(folder, "real");
@@ -200,7 +200,7 @@ describe("session defaults' tools", () => {
 		const read = await script(`return await tools.pi__sessions__defaults__read({ defaults: "${made.defaults}" });`);
 		assert.deepEqual(read, {
 			model: null,
-			location: { machine: device, folder: real },
+			location: { kind: "folder", location: { machine: device, folder: real } },
 			shared: false,
 			opensWith: null,
 		});

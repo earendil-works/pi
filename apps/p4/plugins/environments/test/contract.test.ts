@@ -69,15 +69,15 @@ describe("another plugin's machine kind", () => {
 });
 
 // The keeper's version 3: a machine's id checked as `MachineId` (1 to 200 characters), where version 2 took any text;
-// its version 4: its `home` a placed folder of either system (`FolderPath`), and `place`. The list's version 4: a list
-// by folded name (a row's `sortName`), where version 3 was a plain array in id order.
+// its version 4: its `home` a placed folder of either system (`FolderPath`), and `place`; its version 5: `scratch`. The
+// list's version 4: a list by folded name (a row's `sortName`), where version 3 was a plain array in id order.
 describe("the machine picker's list and the keeper", () => {
 	it("change their declaration only with their version", () => {
 		assert.deepEqual(
 			[Machines, MachineKeeper].map(({ name, version, fingerprint }) => [name, version, fingerprint]),
 			[
 				["pi.environments.machines", 4, "8b5d2d81354f9170"],
-				["pi.environments.keeper", 4, "5c9d4f29f9d9ef78"],
+				["pi.environments.keeper", 5, "3b802087ea52faba"],
 			],
 		);
 	});

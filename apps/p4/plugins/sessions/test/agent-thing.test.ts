@@ -133,7 +133,8 @@ describe("the kind", () => {
 				context,
 				{ principal: ann },
 			);
-			assert.equal(location?.folder, s.home, `the version ${version} holder reads the location`);
+			const row = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0];
+			assert.equal(location?.folder, row?.location?.folder, `the version ${version} holder reads the location`);
 		}
 	});
 });
@@ -585,7 +586,9 @@ describe("one move, one placing", () => {
 			if (path === link) placings.push(path);
 			return original(path, ctx);
 		});
-		const session = await s.session("Robot", { location: { machine: device, folder: await s.folder("/first") } });
+		const session = await s.session("Robot", {
+			location: { kind: "folder", location: { machine: device, folder: await s.folder("/first") } },
+		});
 		const agentThing = await s.agentOf(session);
 		await s.n.role(session, agentThing, { kind: "person", person: ann.person }, "editor");
 		const moved = await s.n.holding(ann, session, agentThing, (agent, ctx) =>

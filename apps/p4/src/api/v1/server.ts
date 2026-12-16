@@ -357,7 +357,7 @@ export type ServerRuntime = {
 	readonly modelCatalogOrigin: string | null;
 	/**
 	 * This device's home folder (the server option `home`, `os.homedir()` unless given), a real path: the folder `~`
-	 * names on This device, where a new session works unless it names another.
+	 * names on This device.
 	 */
 	readonly home: FolderPath;
 	/**

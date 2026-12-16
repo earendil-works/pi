@@ -70,7 +70,8 @@ export function useHomeStart(workspace: WorkspaceId): FilesStart {
 
 /**
  * Where Files starts in workspace `workspace` before or without a session there: where a session made there would work,
- * the nearest session defaults' location (`null`, none, or none the reader may read: This device at its home).
+ * the nearest session defaults' folder (a scratch folder, made only with its session: its machine at its home; `null`,
+ * none, or none the reader may read: This device at its home).
  */
 export function usePlaceStart(workspace: WorkspaceId): FilesStart {
 	const nearest = useNearestDefaults(workspace);
@@ -83,9 +84,11 @@ export function usePlaceStart(workspace: WorkspaceId): FilesStart {
 			? LOADING
 			: nearest.kind === "failed"
 				? { kind: "failed", error: nearest.error }
-				: location !== null
-					? { kind: "at", machine: location.machine, folder: location.folder }
-					: homeStart(devices, errorText),
+				: location?.kind === "folder"
+					? { kind: "at", machine: location.location.machine, folder: location.location.folder }
+					: location?.kind === "scratch"
+						? { kind: "at", machine: location.machine, folder: undefined }
+						: homeStart(devices, errorText),
 	);
 }
 

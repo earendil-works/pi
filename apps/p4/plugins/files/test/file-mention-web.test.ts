@@ -143,7 +143,9 @@ async function mentionWorld(viewport: Viewport, opened: Opened = "session"): Pro
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: dir });
 					const location = { machine: made.device, folder: dir };
-					const session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
+					const session = sessionOf(
+						await make(SessionWorkspace.name, project, "Deploy fix", { location: { kind: "folder", location } }),
+					);
 					made.path = [pi, project, session];
 					const owner = (await machineOwner(server, ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;

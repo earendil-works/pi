@@ -362,7 +362,9 @@ describe("the backup thing's Settings part read only", () => {
 });
 
 /** A folder picker that picks `~/a`, then `~/b`, on its two buttons. */
-function TwoFolders({ onChange }: LocationPickerProps) {
+function TwoFolders(props: LocationPickerProps) {
+	// Where backups go is a folder: the picker takes no choice there.
+	const onChange = props.takes === "choice" ? undefined : props.onChange;
 	const machine = "this-device" as MachineId;
 	return (
 		<>

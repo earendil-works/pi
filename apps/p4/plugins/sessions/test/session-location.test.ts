@@ -60,7 +60,12 @@ function madeAt(server: OpenedPage["server"], folder: string) {
 		const { workspace } = await makeWorkspace(
 			things,
 			SessionWorkspace,
-			{ workspace: pi, name: "Fix deploy", input: { location }, by: { kind: "person", person: by } },
+			{
+				workspace: pi,
+				name: "Fix deploy",
+				input: { location: { kind: "folder", location } },
+				by: { kind: "person", person: by },
+			},
 			ctx,
 		);
 		return { pi, session: workspace, machine };

@@ -1,7 +1,7 @@
 // The sessions plugin's folder option in a move's dialog (`follow-folder.ts`, the page registry's `MoveOption`) on page
 // stand-ins, its offer asked as the move dialog asks it, on the page's host: a session already working in the folder
 // the destination's nearest session defaults name is offered nothing; one whose main conversation alone works
-// elsewhere is offered that folder. The dialog drawing the offer, its step after the move and the offer's checks of
+// elsewhere is offered that folder; a destination whose default is a scratch folder offers nothing. The dialog drawing the offer, its step after the move and the offer's checks of
 // Configure and the machine rule through the real World stay the browser's (`follow-folder.test.ts`, ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -34,8 +34,16 @@ const main = ids.conversation("1");
 /** A location on the machine at `folder`. */
 const at = (folder: string) => ({ machine, folder }) as Location;
 
-/** B's session defaults: their location is `/srv/b`. */
-const defaults = standInValue<SessionDefaults>({ model: null, location: at("/srv/b"), shared: true, opensWith: null });
+/** B's session defaults with location `location`. */
+const defaultsAt = (location: SessionDefaults["location"]): SessionDefaults => ({
+	model: null,
+	location,
+	shared: true,
+	opensWith: null,
+});
+
+/** B's session defaults: their location is `/srv/b` unless a case sets another. */
+const defaults = standInValue<SessionDefaults>(defaultsAt({ kind: "folder", location: at("/srv/b") }));
 
 /** The session's default location and its main conversation's own: sources a case sets. */
 const own = standInValue<Location | null>(null);
@@ -133,6 +141,7 @@ describe("the folder option", () => {
 	beforeEach(async () => {
 		own.set(at("/srv/b"));
 		settings.set([]);
+		defaults.set(defaultsAt({ kind: "folder", location: at("/srv/b") }));
 		page = await opened();
 	});
 
@@ -153,6 +162,15 @@ describe("the folder option", () => {
 		settings.set([{ conversation: main, name: "main", location: at("/old") }] as never);
 		const label = await offered(page, b);
 		assert.ok(label?.includes("/srv/b") === true, "the folder is offered when the main conversation works elsewhere");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("offers nothing where the destination's default is a scratch folder: one is made only for a new session", async () => {
+		settings.set([{ conversation: main, name: "main", location: at("/old") }] as never);
+		defaults.set(defaultsAt({ kind: "scratch", machine }));
+		assert.equal(await offered(page, b), undefined, "no offer for a scratch folder on a machine");
+		defaults.set(defaultsAt(null));
+		assert.equal(await offered(page, b), undefined, "no offer for the first choice, a scratch folder on This device");
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -90,7 +90,9 @@ export async function sessionOn(
 			things.makeWorkspace({ kind: kind as typeof Project.name, workspace, name, input, by: BY }, ctx);
 		const project = await make(Project.name, pi, "webshop", { folder: dir });
 		const location = { machine: device, folder: dir };
-		const session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
+		const session = sessionOf(
+			await make(SessionWorkspace.name, project, "Deploy fix", { location: { kind: "folder", location } }),
+		);
 		return { pi, project, session, device };
 	}, context);
 	return { server, copy, ...made, dir, owner: await owner(server, context) };

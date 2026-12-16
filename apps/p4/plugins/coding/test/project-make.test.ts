@@ -62,7 +62,7 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 						kind: SessionWorkspace.name,
 						workspace: w.pi,
 						name: "Build",
-						input: { location },
+						input: { location: { kind: "folder", location } },
 						by: { kind: "person", person: w.page.as.person },
 					},
 					ctx,

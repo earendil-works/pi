@@ -18,6 +18,7 @@
 // change, so `machineStatus` follows it through the registry.
 
 import {
+	appendedPath,
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type ComposeContext,
@@ -58,6 +59,7 @@ import {
 	MachineHosts,
 	type MachineKeep,
 	reachMachine,
+	scratchRootOf,
 } from "./contract.server.ts";
 import type { MachineId, MachineStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -91,6 +93,20 @@ export function serveKeeper(host: FacetHost<P4Principal>): void {
 			home: async ({ workspace, machine }, ctx) =>
 				(await reachMachine(await ctx.get(Things, {}), keeper.published.value, workspace, machine, ctx))?.home ??
 				null,
+			scratch: async ({ workspace, machine, name }, ctx) => {
+				const at = await reachMachine(await ctx.get(Things, {}), keeper.published.value, workspace, machine, ctx);
+				if (at === undefined) return null;
+				// A session's id is one name: no separator or `..` in it.
+				const path = appendedPath(scratchRootOf(at), name)!;
+				const made = await at.env.createDir(path, { recursive: true }, ctx);
+				if (!made.ok)
+					throw invalid("args", `environments: the scratch folder ${path} can't be made: ${made.error.message}`, {
+						message: messages.message("scratchUnmade", path, made.error.message),
+					});
+				const placed = await placedFolder(at.env, path, ctx);
+				if (!placed.ok) throw unplaced(path, placed.error.message, messageOf(placed.error, path));
+				return placed.value;
+			},
 			place: async ({ workspace, machine, path }, ctx) => {
 				let at: MachineHost | undefined;
 				try {

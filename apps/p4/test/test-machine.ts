@@ -77,6 +77,7 @@ function boxHost(machine: MachineId, fetch: MachineFetch = plainFetch): MachineH
 		box: machine,
 		canonicalPath: async (path: string) => ({ ok: true, value: path }),
 		fileInfo: async () => ({ ok: true, value: { kind: "directory" } }),
+		createDir: async () => ({ ok: true, value: undefined }),
 	};
 	return {
 		env: env as unknown as ExecutionEnv,
@@ -128,7 +129,7 @@ export const BOX_ENVS = boxEnvs();
 export const BOX_HOME = ids.folder("/home/box");
 
 /** Every box's uploads folder (`MachineHost.uploads`). */
-const BOX_UPLOADS = "/home/box/uploads";
+export const BOX_UPLOADS = "/home/box/uploads";
 
 /** One connection a box's connector made: its machine, its host, and how often the keeper closed it. */
 export type BoxConnection = { readonly machine: string; readonly host: MachineHost; closes: number };

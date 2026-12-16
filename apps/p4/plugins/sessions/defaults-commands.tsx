@@ -273,9 +273,9 @@ function Editing({
 			return (
 				<LocationPage
 					holder={{
+						takes: "choice",
 						workspace: place,
 						value: nearest.defaults?.location ?? null,
-						nullIsHome: true,
 						onChange: (location) => write({ location }),
 					}}
 				/>

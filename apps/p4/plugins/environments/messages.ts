@@ -19,5 +19,6 @@ export const messages = environmentsPlugin.messages({
 		folderMissing: (path: string) => `There is no folder ${path} on this machine.`,
 		notAFolder: (path: string) => `${path} is a file, not a folder.`,
 		folderUnreadable: (path: string, why: string) => `The folder ${path} can't be read: ${why}`,
+		scratchUnmade: (path: string, why: string) => `The scratch folder ${path} can't be made: ${why}`,
 	},
 });

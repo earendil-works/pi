@@ -32,7 +32,8 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
 (`serveSessionWorkspace` in `sessions/session.ts`).
 
 - **A field the form leaves out** comes from the nearest session defaults (`pi.sessions.defaults`),
-  read as the server. An explicit `null` stays `null`: `location: null` means This device's home, never "inherit".
+  read as the server. An explicit `null` stays `null`: `location: null` means a scratch folder on This device, never
+  "inherit". A location is a `LocationChoice`: a folder on a machine, or a scratch folder on a machine.
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
 - **Private** (`shared: false`): `making` answers `private`, so the session is Private from its make's one commit: rows
@@ -41,9 +42,13 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
   no name; the coding app's start) keeps the make's name as a stand-in on A's row; the worker finds the main
   conversation's first input in Durable and hands its name to `OwnAgent.name`, which renames the session, as the
   server, while its name is still the stand-in, then clears it. A name someone chose stays.
-- **Where it starts** (`start-location.ts`): an asked location if the maker may use its machine (else refused); else a
-  usable preset; else This device's home (`machineHome`, resolved at the make through the keeper: the server option
-  `home`, `os.homedir()` unless given; a connect that fails refuses the make); else nowhere. Nothing is made on disk.
+- **Where it starts** (`start-location.ts`): an asked choice if the maker may use its machine (else refused); else a
+  usable preset; else a scratch folder on This device; else nowhere. A **scratch folder** is a new empty folder made at
+  the make, before its commit, through the keeper (`machineScratch`): `<scratch root>/<session id>`, the root Pi's data
+  family folder's `scratch` on the machine, beside its uploads folder (`scratchRootOf`). A connect or a make of the
+  folder that fails refuses the make. Nothing else is made on disk, and nothing removes a scratch folder (a refused
+  make, the session's removal, a fork: a forked or duplicated session works in the same one). A's input says
+  `scratch` (`StartLocation`), so its `made` keeps the folder out of the maker's recent folders.
 
 ### The agent thing
 
@@ -475,7 +480,11 @@ carried page by page to the conversation's start.
 folder are chosen, the start screen (`look="phrase"`: "webshop on 🖥 build-box", the folder by its name, "Home" for a
 home, its full path in a tooltip and the words' description; picked for one session's make only: a pick never changes
 the Defaults it starts from), a project's make step, the session defaults' rows
-and where backups go (settings rows). A press opens the command menu (the commands plugin's `useOpenCommandMenu`) on
+and where backups go (settings rows). The start screen and the session defaults pick a `LocationChoice`
+(`takes: "choice"`): the location page offers "New scratch folder" first on the machine shown, and the words say
+"Scratch folder" ("a scratch folder" in a phrase; `null` one on This device); a project's folder, where backups go and
+a session's move pick folders only. A move's dialog offers no folder where the destination's default is a scratch
+folder (`follow-folder.ts`). A press opens the command menu (the commands plugin's `useOpenCommandMenu`) on
 the location page, the one Change location… and Change default location… answer: the machine a chip in the menu's
 field (`useCommandMenuChip`; Backspace in the empty field takes it away and the page lists the machines), its home,
 Recent, Browse… and the other machines below an empty query; words search the machine's folders below its home

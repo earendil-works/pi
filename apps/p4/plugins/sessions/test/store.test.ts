@@ -10,7 +10,9 @@
 // follow every write of either and go with their rows, read by the thing and by the session; a store written before
 // home was the default (frozen version 1 definitions of the defaults' and A's tables) opens with today's code, its rows
 // read as written; and one written before Windows folders (the location columns' version 1) reads its POSIX folders as
-// written and stores a Windows folder beside them; one written before the subagents list (conversations at version 3)
+// written and stores a Windows folder beside them; one written before scratch folders (the defaults' cells at version
+// 2) reads a folder as a folder choice, its `null` as it was, and stores a scratch choice naming its machine; one
+// written before the subagents list (conversations at version 3)
 // lists its subagents by each row's own name, also when restored from a backup taken before.
 
 import assert from "node:assert/strict";
@@ -32,6 +34,7 @@ import {
 	nul,
 	obj,
 	openStore,
+	opt,
 	type P4Principal,
 	type PluginFacet,
 	Server,
@@ -63,7 +66,7 @@ import {
 	RunState as RunStateSchema,
 	SessionDefaultsKind,
 } from "../contract.ts";
-import { RowsV1 as DefaultsRowsV1, DefaultsStore } from "../defaults.ts";
+import { RowsV1 as DefaultsRowsV1, RowsV2 as DefaultsRowsV2, DefaultsStore } from "../defaults.ts";
 import type { Report } from "../own.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";
@@ -1184,7 +1187,11 @@ describe("a store written before Windows folders (location columns at version 1,
 			const sessionDefaults = ids.thing("d-old", SessionDefaultsKind);
 			const defaults = await host.get(DefaultsStore, {}, context);
 			const read = await defaults.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, context);
-			assert.deepEqual(read.items[0]?.location, location, "the defaults' old folder reads as written");
+			assert.deepEqual(
+				read.items[0]?.location,
+				{ kind: "folder", location },
+				"the defaults' old folder reads as written, a folder choice",
+			);
 			const agentThing = ids.thing("a-old", AgentKind);
 			const agents = await host.get(AgentStore, {}, context);
 			const row = (await agents.agents.one.page({ agentThing }, 1, context)).items[0];
@@ -1197,8 +1204,11 @@ describe("a store written before Windows folders (location columns at version 1,
 			const windows = { machine: ids.thing("m1", MachineV1), folder: ids.folder("C:\\Users\\ann\\webshop") };
 			await agents.moveLocation({ agentThing, location: windows }, context);
 			await agents.moveLocation({ agentThing, conversation: ids.conversation("7"), location: windows }, context);
-			const changed = await defaults.setFields({ sessionDefaults, fields: { location: windows } }, context);
-			assert.deepEqual(changed.location, windows);
+			const changed = await defaults.setFields(
+				{ sessionDefaults, fields: { location: { kind: "folder", location: windows } } },
+				context,
+			);
+			assert.deepEqual(changed.location, { kind: "folder", location: windows });
 			const moved = (await agents.agents.one.page({ agentThing }, 1, context)).items[0];
 			assert.deepEqual(moved?.location, windows, "A's Windows folder is stored and read back");
 			const chosen = (await agents.settings.ofAgentThing.page({ agentThing }, 10, context)).items;
@@ -1208,6 +1218,70 @@ describe("a store written before Windows folders (location columns at version 1,
 });
 
 // Conversations version 4 (the subagents list): `subagent` from each row's own name, `forked` 0 for every older row.
+describe("a store written before scratch folders (the defaults' cells at version 2)", () => {
+	/** The old writer, at the store's own object name, so the table is the same one. */
+	const OldDefaults = sessionsPlugin.local("defaults-store", {
+		version: 2,
+		params: {},
+		members: { put: method(obj({ sessionDefaults: str(), folder: opt(str()) })) },
+	});
+	const old = defineFacet((host) => {
+		host.serve(OldDefaults, (_params, self) => {
+			const rows = self.table(DefaultsRowsV2);
+			return {
+				put: ({ sessionDefaults, folder }, ctx) =>
+					self.tx(async (tx) => {
+						const location =
+							folder === undefined ? null : { machine: ids.thing("m1", MachineV1), folder: ids.folder(folder) };
+						tx.put(rows, {
+							sessionDefaults: ids.thing(sessionDefaults, SessionDefaultsKind),
+							defaults: { model: null, location, shared: true, opensWith: null },
+							machine: location?.machine ?? ids.thing("", MachineV1),
+							provider: ids.thing("", ModelProviderV2),
+						});
+						return null;
+					}, ctx),
+			};
+		});
+	});
+
+	it("opens with today's code: a folder reads as a folder choice, `null` stays (now a scratch folder on This device)", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-scratch-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		const folder = "/home/ann/webshop";
+		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+			const writer = await host.get(OldDefaults, {}, context);
+			await writer.put({ sessionDefaults: "d-folder", folder }, context);
+			await writer.put({ sessionDefaults: "d-null" }, context);
+		});
+		await on(path, [THINGS, RUNTIME_BASE, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+			const defaults = await host.get(DefaultsStore, {}, context);
+			const read = async (id: string) =>
+				(
+					await defaults.defaults.ofSessionDefaults.page(
+						{ sessionDefaults: ids.thing(id, SessionDefaultsKind) },
+						1,
+						context,
+					)
+				).items[0]?.location;
+			const location = { machine: ids.thing("m1", MachineV1), folder: ids.folder(folder) };
+			assert.deepEqual(await read("d-folder"), { kind: "folder", location }, "a folder choice");
+			assert.equal(await read("d-null"), null, "null stays null");
+			const machine = ids.thing("m2", MachineV1);
+			const sessionDefaults = ids.thing("d-null", SessionDefaultsKind);
+			await defaults.setFields({ sessionDefaults, fields: { location: { kind: "scratch", machine } } }, context);
+			assert.deepEqual(await read("d-null"), { kind: "scratch", machine }, "a scratch choice stored beside them");
+			const named = await defaults.names.byMachine.page({ things: [machine] }, 10, context);
+			assert.deepEqual(
+				named.items.map((row) => row.sessionDefaults),
+				[sessionDefaults],
+				"a scratch choice names its machine",
+			);
+		});
+	});
+});
+
 describe("a store written before the subagents list (conversations at version 3)", () => {
 	const OldAgents = sessionsPlugin.local("store", {
 		version: 6,

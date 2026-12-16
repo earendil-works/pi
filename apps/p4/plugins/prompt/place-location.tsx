@@ -49,15 +49,19 @@ export function useConversationHere(session: SessionId, conversation: Conversati
 }
 
 /**
- * Where a new session at `workspace` starts: the nearest Session defaults' location, else This device's home; not
- * known while the defaults failed (never This device's home for a place whose defaults name another).
+ * Where a new session at `workspace` starts: the nearest Session defaults' folder (a scratch folder, empty when made:
+ * its machine's home, whose files apply in every folder there), else This device's home; not known while the defaults
+ * failed (never This device's home for a place whose defaults name another).
  */
 export function useNewSessionHere(workspace: WorkspaceId): PlaceLocation {
 	const nearest = useNearestDefaults(workspace);
 	// Held beside the defaults, not after them: one wave either way.
 	const home = useHomeHere(workspace);
 	const at = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
-	const placed = usePlaced(at?.machine, at?.folder);
+	const placed = usePlaced(
+		at?.kind === "folder" ? at.location.machine : at?.machine,
+		at?.kind === "folder" ? at.location.folder : at === undefined || at === null ? undefined : HOME_FOLDER,
+	);
 	switch (nearest.kind) {
 		case "loading":
 			return READING;

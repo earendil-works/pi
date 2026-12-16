@@ -10,15 +10,15 @@
 // (new ones holding the model alone would take every other value from the first ones).
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { type Result, useAction, useMakeIn, useMessages, useThing, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { FIRST_DEFAULTS, SessionDefaultsKind } from "./contract.ts";
+import { FIRST_DEFAULTS, type LocationChoice, SessionDefaultsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type NearestDefaults, useNearestDefaultsAt } from "./nearest-defaults.ts";
 
-/** What a menu command changes of the defaults: the model, the location. */
-export type DefaultsChange = { readonly model?: ModelChoice; readonly location?: Location };
+/** What a menu command changes of the defaults: the model, the location (a folder or a scratch folder). */
+export type DefaultsChange = { readonly model?: ModelChoice; readonly location?: LocationChoice };
 
 /** The nearest defaults at a place, and their write while the reader may make it. */
 export type Defaults = {

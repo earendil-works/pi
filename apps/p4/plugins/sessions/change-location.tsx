@@ -2,7 +2,7 @@
 // change, which renders `LocationCommand` (`LocationCommandView`) in its command scope: a session's composer for its
 // conversation, with Configure on the session's agent thing (a pick moves the conversation through `moveLocation`, the
 // main one's taking the session's default with it, as the header's folder picker), and the start screen for the session
-// about to start (a pick sets its location there, as its pill does). It answers the location page
+// about to start (a pick sets its location choice there, a new scratch folder among them, as its pill does). It answers the location page
 // (`location-page.tsx`), as the pill opens it; Change default location… (`defaults-commands.tsx`) answers it over the
 // session defaults' location. A page draws inside the menu, from the node its handler answered: it gets the holder as
 // it was then.
@@ -32,7 +32,9 @@ export function locationCommand(self: FacetSelf): void {
 /** `LocationCommand`'s implementation: the handler of a conversation's location or the start screen's. */
 export function LocationCommandView(props: LocationCommandProps) {
 	return props.kind === "start" ? (
-		<StartLocation holder={{ ...props, nullIsHome: true }} />
+		<StartLocation
+			holder={{ takes: "choice", workspace: props.workspace, value: props.value, onChange: props.onChange }}
+		/>
 	) : (
 		<ConversationLocation conversation={props.conversation} session={props.session} />
 	);
@@ -66,6 +68,7 @@ function ConversationLocation({
 			? undefined
 			: () =>
 					locationPage({
+						takes: "folder",
 						workspace: session,
 						value,
 						nullIsHome: true,

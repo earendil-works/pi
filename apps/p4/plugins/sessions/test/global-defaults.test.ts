@@ -44,12 +44,15 @@ it("Global's Change default location… writes the folder its page offered", { s
 				const defaults = await ctx.get(SessionDefaultsKind.contract, { workspace: pi, thing });
 				// The write's end shows either in the defaults or in the page's failure notice: whichever comes first.
 				const result = await eventually(
-					async () => ({
-						folder: defaults.defaults?.value.location?.folder,
-						failure: await browser.evaluate<string | null>(
-							'document.querySelector("[data-command-failure]")?.textContent ?? null',
-						),
-					}),
+					async () => {
+						const location = defaults.defaults?.value.location;
+						return {
+							folder: location?.kind === "folder" ? location.location.folder : undefined,
+							failure: await browser.evaluate<string | null>(
+								'document.querySelector("[data-command-failure]")?.textContent ?? null',
+							),
+						};
+					},
 					(seen) => seen.failure !== null || seen.folder === folder,
 				);
 				assert.equal(result.failure, null, "the write wasn't refused");

@@ -33,7 +33,7 @@ import {
 	viewer,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	ConversationKey,
 	Location,
@@ -68,6 +68,40 @@ export const LocationInputOrNull = union([LocationInput, nul()]);
 
 /** A location as a request names it, or none (see `LocationInputOrNull`). */
 export type LocationInputOrNull = Static<typeof LocationInputOrNull>;
+
+/**
+ * Where new sessions work, as chosen (a session's make, its Defaults): a folder on a machine (`folder`), or a scratch
+ * folder on a machine (`scratch`): a new empty folder made for each session at its make, in the machine's scratch
+ * root (`machineScratch`), named by the session's id.
+ */
+export const LocationChoice = union([
+	obj({ kind: lit("folder"), location: Location }),
+	obj({ kind: lit("scratch"), machine: MachineId }),
+]);
+
+/** Where new sessions work, as chosen (see `LocationChoice`). */
+export type LocationChoice = Static<typeof LocationChoice>;
+
+/** A location choice, or the first one (`null`: a scratch folder on This device, found at the make). */
+export const LocationChoiceOrNull = union([LocationChoice, nul()]);
+
+/** A location choice, or the first one (see `LocationChoiceOrNull`). */
+export type LocationChoiceOrNull = Static<typeof LocationChoiceOrNull>;
+
+/** A location choice as a request names it (`LocationChoice`, a folder as typed: the server places it at the write). */
+export const LocationChoiceInput = union([
+	obj({ kind: lit("folder"), location: LocationInput }),
+	obj({ kind: lit("scratch"), machine: MachineId }),
+]);
+
+/** A location choice as a request names it (see `LocationChoiceInput`). */
+export type LocationChoiceInput = Static<typeof LocationChoiceInput>;
+
+/** A location choice as a request names it, or the first one (`null`: a scratch folder on This device). */
+export const LocationChoiceInputOrNull = union([LocationChoiceInput, nul()]);
+
+/** A location choice as a request names it, or the first one (see `LocationChoiceInputOrNull`). */
+export type LocationChoiceInputOrNull = Static<typeof LocationChoiceInputOrNull>;
 
 /**
  * Durable's compaction policy, each field optional (a conversation's own replaces the run settings' field): the token
@@ -171,9 +205,20 @@ export type ConversationSetting = Static<typeof ConversationSetting>;
 
 /**
  * Where a new session starts: a checked location (an asked one, the Defaults' preset, or This device's home resolved
- * at the make), or nowhere (no machine the maker may use).
+ * at the make), or nowhere (no machine the maker may use). Version 2 to 5 of the agent kind's input.
  */
-export const StartLocation = union([obj({ kind: lit("at"), location: Location }), obj({ kind: lit("nowhere") })]);
+const StartLocationV2 = union([obj({ kind: lit("at"), location: Location }), obj({ kind: lit("nowhere") })]);
+
+/**
+ * Where a new session starts: a checked folder (`at`: an asked one or the Defaults' preset), a scratch folder made for
+ * it at the make (`scratch`: asked, the preset, or the first choice, on This device), or nowhere (no machine the maker
+ * may use).
+ */
+export const StartLocation = union([
+	obj({ kind: lit("at"), location: Location }),
+	obj({ kind: lit("scratch"), location: Location }),
+	obj({ kind: lit("nowhere") }),
+]);
 
 /** Where a new session starts (see `StartLocation`). */
 export type StartLocation = Static<typeof StartLocation>;
@@ -244,7 +289,7 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
  * must accept stored ones.
  */
 export const AgentKindV2 = AgentKindV1.evolve((e) => e, {
-	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
+	input: obj({ model: ModelChoiceOrNull, location: StartLocationV2 }),
 });
 
 /**
@@ -253,7 +298,7 @@ export const AgentKindV2 = AgentKindV1.evolve((e) => e, {
  * stored still pass. The members are version 1's.
  */
 export const AgentKindV3 = AgentKindV2.evolve((e) => e, {
-	input: obj({ model: ModelChoiceOrNull, location: StartLocation, standIn: opt(str({ max: 200 })) }),
+	input: obj({ model: ModelChoiceOrNull, location: StartLocationV2, standIn: opt(str({ max: 200 })) }),
 });
 
 /**
@@ -315,7 +360,7 @@ export const AgentKindV4 = AgentKindV3.evolve(
  * version 4 read it from there). The tick Spawn, the agents' only (Editor, as Configure), gives `addAgent` and
  * `setTools`: a person's Configure offers neither.
  */
-export const AgentKind = AgentKindV4.evolve(
+export const AgentKindV5 = AgentKindV4.evolve(
 	(e) =>
 		e
 			.addState("subagents", listOf(SubagentRow))
@@ -325,6 +370,15 @@ export const AgentKind = AgentKindV4.evolve(
 			.addTick("spawn", { label: messages.message("tickSpawn"), gives: ["read", "addAgent", "setTools"] }),
 	{ for: { spawn: "agents" }, atLeast: { spawn: editor } },
 );
+
+/**
+ * Version 6: the input's start location may be a scratch folder made for the session (`StartLocation`'s `scratch`),
+ * which A's `made` keeps out of its maker's recent folders. A superset of version 5's, so the inputs its pending makes
+ * stored still pass. The members are version 5's.
+ */
+export const AgentKind = AgentKindV5.evolve((e) => e, {
+	input: obj({ model: ModelChoiceOrNull, location: StartLocation, standIn: opt(str({ max: 200 })) }),
+});
 
 /** A session's agent thing's id (see `AgentKind`). */
 export type AgentThingId = IdOf<typeof AgentKind>;
@@ -369,8 +423,8 @@ export const ViewOrNull = union([ViewId, nul()]);
 
 /**
  * A session (target §9): a leaf workspace with its own agents, made by people and by agents with Make; its make input
- * what the form may set (a field left out comes from the nearest session defaults; `location: null`: This device's
- * home; `nameFromFirstMessage`: the make's name is a stand-in, which the session's first message replaces while the
+ * what the form may set (a field left out comes from the nearest session defaults; `location: null`: a scratch folder
+ * on This device; `nameFromFirstMessage`: the make's name is a stand-in, which the session's first message replaces while the
  * session still has it), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its
  * data is its agent thing's (`AgentKind`), its fixed thing.
  */
@@ -381,7 +435,7 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	input: obj({
 		shared: opt(bool()),
 		model: opt(ModelChoiceOrNull),
-		location: opt(LocationInputOrNull),
+		location: opt(LocationChoiceInputOrNull),
 		opensWith: opt(ViewOrNull),
 		nameFromFirstMessage: opt(bool()),
 	}),
@@ -401,12 +455,13 @@ export type SessionSubject = Static<typeof SessionSubject>;
 export const SessionMention = defineMentionType(sessionsPlugin.id("session"), SessionSubject);
 
 /**
- * What a new session starts with where nothing else is chosen: its model, its location (`null`: This device's home),
- * whether it is shared (people from above see it), the view it opens with (`null`: its kind's first).
+ * What a new session starts with where nothing else is chosen: its model, its location (`LocationChoice`; `null`: a
+ * scratch folder on This device), whether it is shared (people from above see it), the view it opens with (`null`: its
+ * kind's first).
  */
 export const SessionDefaults = obj({
 	model: ModelChoiceOrNull,
-	location: LocationOrNull,
+	location: LocationChoiceOrNull,
 	shared: bool(),
 	opensWith: ViewOrNull,
 });
@@ -426,10 +481,18 @@ export const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, sh
  */
 export const DefaultsFields = {
 	model: opt(ModelChoiceOrNull),
-	location: opt(LocationInputOrNull),
+	location: opt(LocationChoiceInputOrNull),
 	shared: opt(bool()),
 	opensWith: opt(ViewOrNull),
 };
+
+/** The session defaults as version 1 of their kind has them: a location (`null`: This device's home), no scratch. */
+const SessionDefaultsV1 = obj({
+	model: ModelChoiceOrNull,
+	location: LocationOrNull,
+	shared: bool(),
+	opensWith: ViewOrNull,
+});
 
 /**
  * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
@@ -439,16 +502,16 @@ export const DefaultsFields = {
  * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
  * (Override here), by the same rungs, never in a session: nothing is made below one (`appliesOnlyBelow`).
  */
-export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
+export const SessionDefaultsKindV1 = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	// Read only when a session is made below the place one lives in: none is made in a session.
 	appliesOnlyBelow: true,
-	state: { defaults: SessionDefaults },
+	state: { defaults: SessionDefaultsV1 },
 	methods: {
 		// The fields given replace theirs in the store's commit, the others kept: two changes at once both hold.
-		setFields: method(obj(DefaultsFields), SessionDefaults),
+		setFields: method(obj({ ...DefaultsFields, location: opt(LocationInputOrNull) }), SessionDefaultsV1),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["defaults"], atLeast: viewer },
@@ -461,9 +524,27 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	},
 	// Placed by whoever builds them (a project's making places its folder in its parent; the page's form takes the
 	// picker's folders): a fixed thing made with its workspace can't reach a machine from it before its commit.
-	input: obj({ defaults: SessionDefaults }),
-	seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
+	input: obj({ defaults: SessionDefaultsV1 }),
+	seed: {
+		name: "Session defaults",
+		input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
+	},
 });
+
+/**
+ * Version 2: the location is a `LocationChoice` (a folder, or a scratch folder made for each session; `null`: a
+ * scratch folder on This device, no longer its home), in the values, `setFields` and the input. Version 1's holders
+ * are refused (`defaults.ts` accepts none): a page and a worker load the newest kind with the server. The kind has no
+ * `made`, so no pending make stored an input.
+ */
+export const SessionDefaultsKind = SessionDefaultsKindV1.evolve(
+	(e) =>
+		e.state("defaults", SessionDefaults).args("setFields", obj(DefaultsFields)).result("setFields", SessionDefaults),
+	{
+		input: obj({ defaults: SessionDefaults }),
+		seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
+	},
+);
 
 /** A session defaults thing's id (see `SessionDefaultsKind`). */
 export type SessionDefaultsId = IdOf<typeof SessionDefaultsKind>;

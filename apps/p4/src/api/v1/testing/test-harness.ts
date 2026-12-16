@@ -283,8 +283,8 @@ async function abandon(worker: Worker | undefined, dir: string, error: unknown, 
 
 /**
  * Makes the agent's place on `server`: a session right below Pi, made by `by` (the machine's owner) with no model of
- * its own (the fixture's settings choose the faux model) and `location` as its start location; its workspace and its
- * id.
+ * its own (the fixture's settings choose the faux model) and `location` as its start folder (`null`: a scratch folder on
+ * This device, as a session's make takes it); its workspace and its id.
  */
 function agentPlace(
 	server: Pick<TestServer, "host">,
@@ -299,7 +299,12 @@ function agentPlace(
 		const { workspace } = await makeWorkspace(
 			things,
 			SessionWorkspace,
-			{ workspace: pi, name: "Agent", input: { model: null, location }, by: author },
+			{
+				workspace: pi,
+				name: "Agent",
+				input: { model: null, location: location === null ? null : { kind: "folder", location } },
+				by: author,
+			},
 			ctx,
 		);
 		const session = sessionOf(workspace);

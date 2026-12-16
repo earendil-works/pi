@@ -86,7 +86,15 @@ async function pathWorld(viewport: Viewport): Promise<PathWorld> {
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: work });
 					const location = { machine: device, folder: work };
-					path = [pi, project, sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }))];
+					path = [
+						pi,
+						project,
+						sessionOf(
+							await make(SessionWorkspace.name, project, "Deploy fix", {
+								location: { kind: "folder", location },
+							}),
+						),
+					];
 					const owner = (await machineOwner(server, ctx)).person;
 					return { kind: "person", person: owner, name: "Anna" } as const;
 				}, ctx),

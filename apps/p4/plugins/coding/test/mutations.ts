@@ -924,8 +924,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a session made in the kept one's stead works where the screen showed",
 		file: `${C}/start-composer.tsx`,
-		find: 'const at = kept.kind === "ready" ? { kept: kept.session, location: kept.location } : { kept: undefined };',
-		replace: 'const at = { kept: kept.kind === "ready" ? kept.session : undefined };',
+		find: 'location: kept.location === null ? null : ({ kind: "folder", location: kept.location } as const),',
+		replace: "location: chosen.location,",
 		tests: [`${C}/test/start-retry.test.ts`],
 		fails: "made at Home, as the screen showed",
 	},

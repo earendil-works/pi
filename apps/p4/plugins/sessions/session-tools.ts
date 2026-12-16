@@ -44,10 +44,9 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import {
 	DefaultsFields,
-	LocationInputOrNull,
+	LocationChoiceInputOrNull,
 	LocationOrNull,
 	ModelChoiceOrNull,
-	type SessionDefaults,
 	SessionWorkspace,
 	ViewOrNull,
 } from "./contract.ts";
@@ -83,13 +82,15 @@ function makeSession(here: SessionObjects["here"]) {
 		description:
 			`Makes a session in a workspace (${WORKSPACE_FROM}): a place with an agent of its own. \`shared: false\` ` +
 			"makes it Private (only people given a role in it, and Admins from above, see it); left out, `shared`, " +
-			"`model` and `location` follow the nearest session defaults. Its own agents wait for a person's message. " +
+			'`model` and `location` follow the nearest session defaults. `location`: `{ kind: "folder", location: ' +
+			'{ machine, folder } }`, or `{ kind: "scratch", machine }` (a new empty folder made for it on that ' +
+			"machine); `null` is a scratch folder on This device. Its own agents wait for a person's message. " +
 			`Answers \`{ session }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: WorkspaceId,
 			name: str({ min: 1, max: 200 }),
 			model: opt(ModelChoiceOrNull),
-			location: opt(LocationInputOrNull),
+			location: opt(LocationChoiceInputOrNull),
 			shared: opt(bool()),
 		}),
 		structuredOutputSchema: obj({ session: SessionId }),
@@ -103,7 +104,7 @@ function makeSession(here: SessionObjects["here"]) {
 	});
 }
 
-/** A session's settings' fields: its name and the fields of Session defaults. */
+/** A session's settings' fields: its name and the fields of Session defaults, its location the one it works in. */
 const SETTINGS = {
 	name: str(),
 	model: ModelChoiceOrNull,
@@ -116,7 +117,7 @@ const SETTINGS = {
 const SessionSettings = obj(SETTINGS);
 
 /** A session's settings (see `SessionSettings`). */
-type SessionSettings = SessionDefaults & { readonly name: string };
+type SessionSettings = Static<typeof SessionSettings>;
 
 /** What `read` and `edit` say a session's `model` and `location` are, once for both. */
 const MODEL_AND_LOCATION =

@@ -311,7 +311,10 @@ function Refusal({ text }: { readonly text?: string }) {
 }
 
 /** The folder picker's stand-in: one button picking `/elsewhere`, its value's folder as its text. */
-function PickElsewhere({ value, onChange }: LocationPickerProps) {
+function PickElsewhere(props: LocationPickerProps) {
+	// A session's location is a folder: its picker takes no choice.
+	if (props.takes === "choice") return null;
+	const { value, onChange } = props;
 	return (
 		<button data-pick="" onClick={() => onChange?.({ machine, folder: "/elsewhere" } as never)} type="button">
 			{value?.folder}

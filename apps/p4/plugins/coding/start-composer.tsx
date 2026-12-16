@@ -33,7 +33,14 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
-import { AgentConversation, type SendPart, SessionWorkspace, type WhenBusy } from "@earendil-works/p4/v1/sessions";
+import {
+	AgentConversation,
+	type LocationChoice,
+	type LocationChoiceOrNull,
+	type SendPart,
+	SessionWorkspace,
+	type WhenBusy,
+} from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
 	type Held,
@@ -153,7 +160,7 @@ type StartState =
 			readonly where: WorkspaceId;
 			readonly make: MakeTick;
 			readonly model: ModelChoice | null;
-			readonly location: Location | null | undefined;
+			readonly location: LocationChoiceOrNull | undefined;
 			/** The Defaults the person reads keep sessions Private. */
 			readonly private: boolean;
 			/**
@@ -226,7 +233,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const shownModel = model === undefined ? (defaults?.model ?? firstOffered(models)) : model;
 	// Where it works: the location in effect at the chosen place (its Defaults') until the person picks one for this
 	// session there; another place starts again from its own.
-	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: Location | null }>();
+	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: LocationChoice }>();
 	const location = picked?.at === where ? picked.location : undefined;
 	// The first messages on their way, each into the session its send made or tried again (several sends may overlap).
 	const [firsts, setFirsts] = useState<readonly FirstMessage[]>([]);
@@ -349,8 +356,11 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		if (outcome.kind === "failed") throw outcome.error;
 		return outcome.kind === "sent";
 	};
-	// The location shown: the person's pick here, else the Defaults' (`null`: This device's home).
+	// The location shown: the person's pick here, else the Defaults' (`null`: a scratch folder on This device).
 	const shownLocation = location === undefined ? defaults?.location : location;
+	// The folder the completions read there: a scratch folder has none yet (`null`: This device's home).
+	const shownFolder =
+		shownLocation?.kind === "folder" ? shownLocation.location : shownLocation === undefined ? undefined : null;
 	// Where it works, the sentence's second half: the kept session's location read only; else, once known, a pick.
 	const locationPicker =
 		kept.kind === "ready" ? (
@@ -359,6 +369,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 			<LocationPicker
 				look="phrase"
 				onChange={(next) => setPicked({ at: where, location: next })}
+				takes="choice"
 				value={shownLocation}
 				workspace={where}
 			/>
@@ -429,7 +440,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 							draft={`start/${place}`}
 							footer={footer}
 							header={header}
-							location={kept.kind === "ready" ? kept.location : shownLocation}
+							location={kept.kind === "ready" ? kept.location : shownFolder}
 							ref={composer}
 							send={send}
 							where={writes}
@@ -522,7 +533,7 @@ function startState(
 	chosen: {
 		readonly where: WorkspaceId;
 		readonly model: ModelChoice | null;
-		readonly location: Location | null | undefined;
+		readonly location: LocationChoiceOrNull | undefined;
 	},
 ): StartState {
 	switch (held.kind) {
@@ -543,7 +554,14 @@ function startState(
 	if (kept.kind === "failed") return { kind: "refused", error: kept.error };
 	if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading" || kept.kind === "loading")
 		return WAITING;
-	const at = kept.kind === "ready" ? { kept: kept.session, location: kept.location } : { kept: undefined };
+	// A session made in the kept one's stead works in its folder (none: the first choice).
+	const at =
+		kept.kind === "ready"
+			? {
+					kept: kept.session,
+					location: kept.location === null ? null : ({ kind: "folder", location: kept.location } as const),
+				}
+			: { kept: undefined };
 	return { kind: "ready", ...chosen, ...at, make, private: nearest.defaults?.shared === false };
 }
 

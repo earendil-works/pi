@@ -4,8 +4,9 @@
 // first defaults: none from above applies there, things-decisions 235), an explicit `null` stays; a model the
 // new session's agents aren't offered refuses the make, and the agent thing's `making` is undone (its `deleted` ran);
 // an unshared session is Private from its make's one commit, its maker (Admin) and its own agents (Editor) in it from
-// then, people from above never shown it; where it starts follows R41's five rows (the machine rule judged in the
-// parent, under the rule for a thing from above: a project's Editor uses Pi's This device); a session's own agents
+// then, people from above never shown it; where it starts follows R41's rows (the machine rule judged in the parent,
+// under the rule for a thing from above: a project's Editor uses Pi's This device), a scratch folder asked, preset or
+// the fallback on This device made at the make, empty and named by the session; a session's own agents
 // have every Editor tick in it but neither hide nor configure what comes down (Defaults: agents at Admin), which a
 // setup agent (Admin above, its own session made Private) does (ERNDL-1503), its Override here of Defaults in a place
 // that holds workspaces, never in a session (they shape only sessions made below their place, `appliesOnlyBelow`); the
@@ -13,8 +14,10 @@
 // row as the session's stand-in when the form asks its first message to name it (ERNDL-1593).
 
 import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	appendedPath,
 	type ChildRow,
 	BACKGROUND_CONTEXT as context,
 	contribute,
@@ -37,7 +40,7 @@ import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/env
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey, OneThing, Things } from "@earendil-works/p4/v1/server";
-import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
+import { MachineConnections, MachineHosts, scratchRootOf } from "@earendil-works/p4/v1/server/environments";
 import {
 	builtInPlugin,
 	ids,
@@ -47,7 +50,7 @@ import {
 	testModelProvider,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { TestBox } from "../../../test/test-machine.ts";
+import { BOX_UPLOADS, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -128,6 +131,20 @@ const ticksOn = async (workspace: WorkspaceId, thing: ThingId, caller: P4Princip
 async function rowOf(session: SessionId) {
 	return (await s.store.agents.ofSession.page({ session }, 1, context)).items[0];
 }
+
+/** Session `session`'s scratch folder on This device (its host's scratch root), placed as the machine spells it. */
+async function deviceScratch(session: SessionId): Promise<string> {
+	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
+	const device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
+	one.release();
+	const keep = (await s.n.host.registry(MachineConnections, context)).value;
+	const host = await keep.reach(device, ThisDevice.name, context);
+	assert.ok(host !== undefined, "This device reached");
+	return ids.folder(appendedPath(scratchRootOf(host), session) ?? "");
+}
+
+/** Session `session`'s scratch folder on a box: beside its uploads folder, as the box places every folder. */
+const boxScratch = (session: SessionId) => appendedPath(scratchRootOf({ uploads: BOX_UPLOADS }), session);
 
 describe("making a session", () => {
 	it("makes its agent thing, fixed and living in it, in the session's own commit", async () => {
@@ -347,72 +364,96 @@ describe("where a session starts (R41)", () => {
 		return { box, device, byAnn, use };
 	}
 
-	it("an asked location: there when the maker may use its machine; else the make is refused", async () => {
+	it("an asked folder: there when the maker may use its machine; else the make is refused", async () => {
 		const { box, byAnn, use } = await machines();
 		const at = { machine: box, folder: ids.folder("/x") };
-		assert.deepEqual((await rowOf(await byAnn("Asked", { location: at })))?.location, at);
+		assert.deepEqual(
+			(await rowOf(await byAnn("Asked", { location: { kind: "folder", location: at } })))?.location,
+			at,
+		);
 		await use(box, false);
-		await refused(byAnn("Refused", { location: at }), "forbidden", "notHere");
+		await refused(byAnn("Refused", { location: { kind: "folder", location: at } }), "forbidden", "notHere");
 	});
 
-	it("null: This device's home when the maker may use it, else nowhere", async () => {
+	it("an asked scratch folder: made on its machine, named by the session, when the maker may use it; else refused", async () => {
+		const { box, byAnn, use } = await machines();
+		const session = await byAnn("Scratch", { location: { kind: "scratch", machine: box } });
+		assert.deepEqual((await rowOf(session))?.location, { machine: box, folder: boxScratch(session) });
+		await use(box, false);
+		await refused(byAnn("Refused", { location: { kind: "scratch", machine: box } }), "forbidden", "notHere");
+	});
+
+	it("null: a new empty scratch folder on This device when the maker may use it, else nowhere", async () => {
 		const { device, byAnn, use } = await machines();
-		const own = await byAnn("Home", { location: null });
+		const own = await byAnn("Scratch", { location: null });
 		assert.deepEqual(
 			(await rowOf(own))?.location,
-			{ machine: device, folder: s.home },
-			"a null location starts at home",
+			{ machine: device, folder: await deviceScratch(own) },
+			"a null location starts in a scratch folder",
 		);
+		assert.deepEqual(await readdir(await deviceScratch(own)), [], "made, empty");
 		await use(device, false);
 		assert.equal((await rowOf(await byAnn("Nowhere", { location: null })))?.location, null);
 	});
 
-	it("left out: the defaults' preset with a folder on a machine the maker may use", async () => {
+	it("left out: the defaults' preset, a folder or a scratch folder on a machine the maker may use", async () => {
 		const { box, byAnn } = await machines();
 		const preset = { machine: box, folder: ids.folder("/preset") };
-		await piDefaults({ model: null, location: preset, shared: true, opensWith: null });
+		await piDefaults({ model: null, location: { kind: "folder", location: preset }, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await byAnn("Preset", {})))?.location, preset);
+		await piDefaults({ model: null, location: { kind: "scratch", machine: box }, shared: true, opensWith: null });
+		const scratch = await byAnn("Scratch", {});
+		assert.deepEqual((await rowOf(scratch))?.location, { machine: box, folder: boxScratch(scratch) });
 	});
 
-	it("left out otherwise (no preset, or one on a machine the maker may not use): This device's home", async () => {
+	it("left out otherwise (no preset, or one on a machine the maker may not use): a scratch folder on This device", async () => {
 		const { box, device, byAnn, use } = await machines();
 		const none = await byAnn("None", {});
-		assert.deepEqual((await rowOf(none))?.location, { machine: device, folder: s.home });
+		assert.deepEqual((await rowOf(none))?.location, { machine: device, folder: await deviceScratch(none) });
 		await piDefaults({
 			model: null,
-			location: { machine: box, folder: ids.folder("/preset") },
+			location: { kind: "folder", location: { machine: box, folder: ids.folder("/preset") } },
 			shared: true,
 			opensWith: null,
 		});
 		await use(box, false);
 		const unusable = await byAnn("Unusable", {});
-		assert.deepEqual((await rowOf(unusable))?.location, { machine: device, folder: s.home });
+		assert.deepEqual((await rowOf(unusable))?.location, { machine: device, folder: await deviceScratch(unusable) });
 	});
 
-	it("server code: the given location placed; else the preset if its machine still exists; else This device's home", async () => {
+	it("server code: the given location placed; else the preset if its machine still exists; else a scratch folder on This device", async () => {
 		const { box, device } = await machines();
 		const folder = await s.folder("/given");
 		// As server code may type it: the machine places it (its spelling, `.` and the trailing `/` gone).
-		const given = { machine: device, folder: `${folder}/./` };
+		const given = { kind: "folder", location: { machine: device, folder: `${folder}/./` } } as const;
 		assert.deepEqual((await rowOf(await s.session("Given", { location: given })))?.location, {
 			machine: device,
 			folder,
 		});
-		const elsewhere = { machine: ids.thing("elsewhere", MachineV1), folder };
+		const elsewhere = { kind: "folder", location: { machine: ids.thing("elsewhere", MachineV1), folder } } as const;
 		await refused(s.session("Elsewhere", { location: elsewhere }), "invalid", "notHere");
+		await refused(
+			s.session("Elsewhere", { location: { kind: "scratch", machine: ids.thing("elsewhere", MachineV1) } }),
+			"invalid",
+			"scratchNoMachine",
+		);
 		const preset = { machine: box, folder: ids.folder("/preset") };
-		await piDefaults({ model: null, location: preset, shared: true, opensWith: null });
+		await piDefaults({ model: null, location: { kind: "folder", location: preset }, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("Preset")))?.location, preset);
 		await piDefaults({
 			model: null,
-			location: { machine: ids.thing("gone", MachineV1), folder: ids.folder("/preset") },
+			location: {
+				kind: "folder",
+				location: { machine: ids.thing("gone", MachineV1), folder: ids.folder("/preset") },
+			},
 			shared: true,
 			opensWith: null,
 		});
-		const own = await s.session("Home");
-		assert.deepEqual((await rowOf(own))?.location, { machine: device, folder: s.home });
+		const own = await s.session("Scratch");
+		assert.deepEqual((await rowOf(own))?.location, { machine: device, folder: await deviceScratch(own) });
 	});
-	it("This device's home not reached (its connect failed): the make is refused, never a session nowhere", async () => {
+
+	it("This device not reached (its connect failed): the make is refused, never a session nowhere", async () => {
 		await s.close();
 		s = await sessionsServer(context, [
 			UNREACHABLE_DEVICE,
@@ -420,9 +461,9 @@ describe("where a session starts (R41)", () => {
 			...(await withModels(context)),
 		]);
 		const { byAnn } = await machines();
-		await assert.rejects(byAnn("Home", {}), /This device can't be reached/, "the make refused");
+		await assert.rejects(byAnn("Scratch", {}), /This device can't be reached/, "the make refused");
 		assert.deepEqual(
-			s.n.world.rows("workspaces").filter((row) => row.name === "Home"),
+			s.n.world.rows("workspaces").filter((row) => row.name === "Scratch"),
 			[],
 			"no session made",
 		);
@@ -446,7 +487,7 @@ describe("where a session starts (R41)", () => {
 				context,
 			),
 		);
-		assert.deepEqual((await rowOf(session))?.location, { machine: device, folder: s.home });
+		assert.deepEqual((await rowOf(session))?.location, { machine: device, folder: await deviceScratch(session) });
 		// The session's own agents work there (Editor of S: Work, at Viewer).
 		assert.deepEqual(await ticksOn(session, device, { kind: "worker", session }), ["work"], "its agents work there");
 	});

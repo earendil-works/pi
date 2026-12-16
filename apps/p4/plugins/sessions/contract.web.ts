@@ -6,6 +6,7 @@ import type { KindName, MessageData, SessionId, WorkspaceId } from "@earendil-wo
 import type { ConversationKey, Location, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { plugin } from "@earendil-works/p4/v1/web";
+import type { LocationChoice, LocationChoiceOrNull } from "./contract.ts";
 import type { SessionStatus } from "./status.ts";
 
 /** Where a session's conversation works, on the page (`conversation-location.ts`). */
@@ -52,15 +53,29 @@ export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceI
 	"first-login",
 );
 
-/** What `LocationPicker` takes. */
-export type LocationPickerProps = {
+/**
+ * What a `LocationPicker` chooses, and its pick (none: read-only, the words only): a folder (`takes` left out: a
+ * project's folder, where backups go, a session's move; `value` `null`: This device's home, or `empty`'s words), or
+ * where new sessions work (`takes: "choice"`: the start screen, the session defaults; a `LocationChoice`, a new scratch
+ * folder offered first on each machine; `value` `null`: a scratch folder on This device, as the Defaults' `null`).
+ */
+export type LocationPickerValue =
+	| {
+			readonly takes?: "folder";
+			readonly value: Location | null;
+			readonly onChange?: ((location: Location) => void) | undefined;
+	  }
+	| {
+			readonly takes: "choice";
+			readonly value: LocationChoiceOrNull;
+			readonly onChange?: ((choice: LocationChoice) => void) | undefined;
+	  };
+
+/** What `LocationPicker` takes: what it chooses (`LocationPickerValue`), where, and how it looks. */
+export type LocationPickerProps = LocationPickerValue & {
 	/** Where it is used: the machines the person may use there, their recent folders on each. */
 	readonly workspace: WorkspaceId;
-	/** The location shown (`null`: This device's home, as the Defaults' `null` means). */
-	readonly value: Location | null;
-	/** A pick (none: read-only, the words only). */
-	readonly onChange?: (location: Location) => void;
-	/** The words where `value` `null` is no location yet (a project's "Choose a folder"); none: This device's home. */
+	/** The words where a folder `null` is no location yet (a project's "Choose a folder"); none: This device's home. */
 	readonly empty?: MessageData;
 	/**
 	 * A ghost pill ("🖥 This device · ~ ▾": a restore's target); a ghost pill in a sentence at the sentence's type,
@@ -82,7 +97,8 @@ export type LocationPickerProps = {
  * subfolders) and the other machines; typing searches the machine's folders, a path typed (`~/code/`) lists that
  * folder's subfolders with "Use ~/code" first, Tab on a folder goes into it; a pick of a folder applies it and closes
  * the menu. Read-only while the commands plugin is off. Used by the start screen, a project's make step, the session
- * defaults and where backups go.
+ * defaults and where backups go; the start screen and the session defaults (`takes: "choice"`) also offer a new scratch
+ * folder on the machine first.
  */
 export const LocationPicker = sessionsWeb.component<LocationPickerProps>("location-picker");
 
@@ -142,16 +158,16 @@ export const MakeDefaultCommand = sessionsWeb.component<MakeDefaultCommandProps>
 /**
  * What `LocationCommand` takes: a conversation of a session, whose location it reads and moves itself (the main one's
  * moves the session's default with it, as the header's picker; Configure on the session's agent thing), or the start
- * screen's location of the session about to start (`value`, `null` for This device's home; how a pick changes it:
- * `onChange`).
+ * screen's location choice for the session about to start (`value`, `null` for a scratch folder on This device; how a
+ * pick changes it: `onChange`).
  */
 export type LocationCommandProps =
 	| { readonly kind: "conversation"; readonly session: SessionId; readonly conversation: ConversationKey }
 	| {
 			readonly kind: "start";
 			readonly workspace: WorkspaceId;
-			readonly value: Location | null;
-			readonly onChange: (location: Location) => void;
+			readonly value: LocationChoiceOrNull;
+			readonly onChange: (choice: LocationChoice) => void;
 	  };
 
 /**

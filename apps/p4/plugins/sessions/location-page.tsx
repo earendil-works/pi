@@ -3,9 +3,9 @@
 // answer it. One field: the machine is a chip in it (the location's own when it is usable and online, else This
 // device, else the first online), Backspace in the empty field takes it away and the page lists the machines to pick
 // another (one offline shown, not picked). With a machine:
-// - nothing typed: the location's own folder there first (marked current; the home row when it is the home), its
-//   home, the person's recent folders there, Browse… (the current folder's subfolders, as a path typed), then the
-//   other machines;
+// - nothing typed: for a holder of a location choice (`takes: "choice"`) a new scratch folder there first; the location's
+//   own folder there (marked current; the home row when it is the home), its home, the person's recent folders there,
+//   Browse… (the current folder's subfolders, as a path typed), then the other machines;
 // - words: the recent folders, Home and the machine's folders below its home matching them (`Files.search`, folders
 //   alone), then the machines matching them;
 // - a path (`~/…`, a full one, one holding a separator: `location-query.ts`): "Use <path>", then the subfolders of the
@@ -22,6 +22,7 @@ import { Files } from "@earendil-works/p4/v1/files";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import {
+	AddIcon,
 	CheckIcon,
 	type CommandResult,
 	ComputerIcon,
@@ -44,22 +45,69 @@ import {
 } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useLayoutEffect, useMemo, useState } from "react";
+import type { LocationChoice, LocationChoiceOrNull } from "./contract.ts";
 import { continuedQuery, type LocationAsk, locationAsk } from "./location-query.ts";
 import { shortened, useHome, useThisDevice } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { RecentFolders } from "./own.ts";
 
 /**
- * A location as the page reads it: where it is used, the location, whether `null` is This device's home (else nothing
- * chosen yet: a picker's `empty`), and how a pick changes it (the holder's own call: its promise, which the pick
- * answers, so a refusal reaches the menu's failure notice; nothing, for a holder taking the change in place).
+ * A location as the page reads it: where it is used, and a folder (`takes: "folder"`: whether `null` is This device's
+ * home, else nothing chosen yet, a picker's `empty`) or a location choice (`takes: "choice"`: a folder or a new scratch
+ * folder, `null` a scratch folder on This device), and how a pick changes it (the holder's own call: its promise, which
+ * the pick answers, so a refusal reaches the menu's failure notice; nothing, for a holder taking the change in place).
  */
-export type Holder = {
+export type Holder =
+	| {
+			readonly takes: "folder";
+			readonly workspace: WorkspaceId;
+			readonly value: Location | null;
+			readonly nullIsHome: boolean;
+			readonly onChange: (location: Location) => CommandResult;
+	  }
+	| {
+			readonly takes: "choice";
+			readonly workspace: WorkspaceId;
+			readonly value: LocationChoiceOrNull;
+			readonly onChange: (choice: LocationChoice) => CommandResult;
+	  };
+
+/**
+ * A holder as the page's rows read it: its folder (`null`: none, This device's home where `nullIsHome`) and its pick;
+ * for a holder of a choice, the machine whose new scratch folder is chosen (none: a folder is) and its pick.
+ */
+type Picking = {
 	readonly workspace: WorkspaceId;
 	readonly value: Location | null;
 	readonly nullIsHome: boolean;
-	readonly onChange: (location: Location) => CommandResult;
+	readonly pick: (location: Location) => CommandResult;
+	readonly scratch: Scratch | undefined;
 };
+
+/** A holder of a choice's scratch folder: the machine it is chosen on (none: a folder is), and its pick. */
+type Scratch = { readonly on: MachineId | undefined; readonly pick: (machine: MachineId) => CommandResult };
+
+/** `holder` as the rows read it (`Picking`), `device` This device's machine (a choice's `null`). */
+function pickingOf(holder: Holder, device: MachineId | undefined): Picking {
+	const { workspace } = holder;
+	if (holder.takes === "folder")
+		return {
+			workspace,
+			value: holder.value,
+			nullIsHome: holder.nullIsHome,
+			pick: holder.onChange,
+			scratch: undefined,
+		};
+	const choice = holder.value;
+	const on = choice === null ? device : choice.kind === "scratch" ? choice.machine : undefined;
+	return {
+		workspace,
+		value: choice?.kind === "folder" ? choice.location : null,
+		nullIsHome: false,
+		pick: (location) => holder.onChange({ kind: "folder", location }),
+		scratch: { on, pick: (machine) => holder.onChange({ kind: "scratch", machine }) },
+	};
+}
 
 /** The location page over `holder`: Change location…'s answer, and Change default location…'s. */
 export function locationPage(holder: Holder): CommandResult {
@@ -77,8 +125,11 @@ type Shown =
 
 /** The page (see the file's head). */
 export function LocationPage({ holder }: { readonly holder: Holder }) {
-	const { workspace, value } = holder;
-	const device = useThisDevice(workspace);
+	const device = useThisDevice(holder.workspace);
+	const picking = pickingOf(holder, device);
+	const { workspace, value } = picking;
+	// The machine the location is on: its folder's, else its scratch folder's.
+	const on = value?.machine ?? picking.scratch?.on;
 	const machinesHold = useMachines(workspace);
 	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
 	const [shown, setShown] = useState<Shown>({ kind: "opened" });
@@ -96,7 +147,7 @@ export function LocationPage({ holder }: { readonly holder: Holder }) {
 			? undefined
 			: shown.kind === "picked"
 				? pickable(shown.machine)
-				: (pickable(value?.machine) ?? pickable(device) ?? rows.find((row) => row.status !== "unavailable"));
+				: (pickable(on) ?? pickable(device) ?? rows.find((row) => row.status !== "unavailable"));
 	useCommandMenuChip(
 		machine === undefined ? undefined : { label: machine.name, onRemove: () => setShown({ kind: "choosing" }) },
 	);
@@ -105,11 +156,10 @@ export function LocationPage({ holder }: { readonly holder: Holder }) {
 		setShown({ kind: "picked", machine: row.machine });
 		input.setQuery("");
 	};
-	if (machine === undefined)
-		return <Machines choose={choose} current={value?.machine ?? device} kind="choosing" rows={rows} />;
+	if (machine === undefined) return <Machines choose={choose} current={on ?? device} kind="choosing" rows={rows} />;
 	return (
 		<>
-			<Folders device={device} holder={holder} machine={machine} />
+			<Folders device={device} holder={picking} machine={machine} />
 			<Machines choose={choose} current={undefined} kind="others" rows={rows.filter((row) => row !== machine)} />
 		</>
 	);
@@ -182,7 +232,7 @@ function Folders({
 	machine,
 	device,
 }: {
-	readonly holder: Holder;
+	readonly holder: Picking;
 	readonly machine: MachineRow;
 	readonly device: MachineId | undefined;
 }) {
@@ -207,12 +257,12 @@ function Folders({
 		value === null
 			? holder.nullIsHome && at === device && folder === homeFolder
 			: value.machine === at && value.folder === folder;
-	const pick = (folder: FolderPath) => () => holder.onChange({ machine: at, folder });
+	const pick = (folder: FolderPath) => () => holder.pick({ machine: at, folder });
 	// A path typed or found is placed first (its refusal this page's), then the holder's change (its refusal the holder's).
 	const use = (path: string) => async () => {
 		if (files === undefined) return;
 		const placed = await action.overlap((ctx) => files.folder({ path }, ctx));
-		return placed.kind === "done" ? holder.onChange({ machine: at, folder: placed.value }) : placed;
+		return placed.kind === "done" ? holder.pick({ machine: at, folder: placed.value }) : placed;
 	};
 	const goInto = (folder: string) => () => input.setQuery(continuedQuery(folder, homeFolder));
 	const title = messages.message("folderOnMachine", machine.name);
@@ -258,8 +308,17 @@ function Folders({
 	const searched = (found?.folders ?? NO_PATHS).filter((folder) => !recentShown.some((each) => each === folder));
 	// Browse… lists the subfolders of the folder the location is in on this machine, else of its home.
 	const browsed = value !== null && value.machine === at ? value.folder : homeFolder;
+	const { scratch } = holder;
 	return (
 		<CommandGroup title={title}>
+			{scratch === undefined || rankLabel(words, t("newScratchFolder")) === 0 ? null : (
+				<CommandItem
+					hint={scratch.on === at ? t("current") : t("scratchNote")}
+					icon={scratch.on === at ? CheckIcon : AddIcon}
+					onPick={() => scratch.pick(at)}
+					title={t("newScratchFolder")}
+				/>
+			)}
 			{here === undefined ? null : (
 				<CommandItem
 					hint={t("current")}

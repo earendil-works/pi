@@ -73,7 +73,7 @@ describe("a kept terminal's session the reader can't see", { skip: BROWSER_SKIP 
 									kind: SessionWorkspace.name,
 									workspace: project,
 									name: "Deploy fix",
-									input: { location: { machine: device, folder: dir } },
+									input: { location: { kind: "folder", location: { machine: device, folder: dir } } },
 									by: BY,
 								},
 								ctx,

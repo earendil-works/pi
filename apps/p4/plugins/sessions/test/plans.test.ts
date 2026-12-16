@@ -125,7 +125,10 @@ describe("the plans of the agent thing's store's reads", () => {
 			const defaults = await host.get(DefaultsStore, {}, context);
 			for (const sessionDefaults of [D1, D2]) {
 				await defaults.set(
-					{ sessionDefaults, defaults: { model: MODEL, location: AT, shared: true, opensWith: null } },
+					{
+						sessionDefaults,
+						defaults: { model: MODEL, location: { kind: "folder", location: AT }, shared: true, opensWith: null },
+					},
 					context,
 				);
 			}

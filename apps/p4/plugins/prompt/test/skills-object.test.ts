@@ -68,7 +68,12 @@ beforeEach(async () => {
 			await makeWorkspace(
 				things,
 				SessionWorkspace,
-				{ workspace: project, name: "Fix", input: { location: { machine, folder: ids.folder(work) } }, by: BY },
+				{
+					workspace: project,
+					name: "Fix",
+					input: { location: { kind: "folder", location: { machine, folder: ids.folder(work) } } },
+					by: BY,
+				},
 				ctx,
 			)
 		).workspace;

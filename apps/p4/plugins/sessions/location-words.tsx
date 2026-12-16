@@ -1,7 +1,8 @@
 // A location in plain words: the machine and the folder, as `~/…` below the machine's home once that home is known
 // (in a sentence the folder's name alone, the home as "Home", its full path where the phrase shows it). The home is
 // `Files`' followed `home` (it reaches the machine as the person holds it; one reference per page); a home that can't be
-// had leaves full paths, and says so where a choice depends on it.
+// had leaves full paths, and says so where a choice depends on it. A scratch folder, made only when its session is,
+// has no path yet: it reads "Scratch folder".
 
 import { type FolderPath, fromHome, lastName, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -10,46 +11,69 @@ import type { Location } from "@earendil-works/p4/v1/harness";
 import { ComputerIcon, useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useMemo } from "react";
-import type { LocationPickerProps } from "./contract.web.ts";
+import type { LocationPickerProps, LocationPickerValue } from "./contract.web.ts";
 import styles from "./location-picker.module.css";
 import { messages } from "./messages.ts";
+
+/**
+ * What a picker's words say: a folder (`value` `null`: This device's home, or `empty`'s words), or a new scratch folder
+ * on a machine (`machine` `null`: This device), as `saidOf` reads a picker's value.
+ */
+export type Said =
+	| { readonly kind: "folder"; readonly value: Location | null }
+	| { readonly kind: "scratch"; readonly machine: MachineId | null };
+
+/** What a picker's value says (`Said`): a choice's folder or scratch folder (`null`: on This device), or its folder. */
+export function saidOf(value: LocationPickerValue): Said {
+	if (value.takes !== "choice") return { kind: "folder", value: value.value };
+	const choice = value.value;
+	if (choice === null) return { kind: "scratch", machine: null };
+	return choice.kind === "folder"
+		? { kind: "folder", value: choice.location }
+		: { kind: "scratch", machine: choice.machine };
+}
 
 /**
  * A location in plain words: the machine and the folder (a pill and an icon's tooltip: machine first; a phrase:
  * "webshop on 🖥 build-box", the folder's name alone, the home "Home", "on" marked `data-sessions-location-joiner` for
  * the sentence's quiet words, on This device while it is the only machine the folder alone; a row: folder first; a
- * header's line: machine first, on This device the folder alone, as the session's read-only line), the folder as `~/…` below the machine's home once known (`useLocationFolder`); `null`
- * This device's home (`~`, "Home" in a phrase), or `empty`'s words.
+ * header's line: machine first, on This device the folder alone, as the session's read-only line), the folder as `~/…`
+ * below the machine's home once known (`useLocationFolder`); a folder `null` This device's home (`~`, "Home" in a
+ * phrase), or `empty`'s words; a scratch folder as "Scratch folder" ("a scratch folder" in a phrase).
  */
 export function LocationWords({
 	workspace,
-	value,
+	said,
 	empty,
 	look,
-}: Pick<LocationPickerProps, "workspace" | "value" | "empty" | "look">) {
+}: Pick<LocationPickerProps, "workspace" | "empty" | "look"> & { readonly said: Said }) {
 	const text = useMessageText();
 	// `empty`'s words need nothing held.
-	if (value === null && empty !== undefined) return <>{text(empty)}</>;
-	return <Words look={look} value={value} workspace={workspace} />;
+	if (said.kind === "folder" && said.value === null && empty !== undefined) return <>{text(empty)}</>;
+	return <Words look={look} said={said} workspace={workspace} />;
 }
 
 /** The machine and the folder (see `LocationWords`), read from the machines, This device and the machine's home. */
-function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace" | "value" | "look">) {
+function Words({ workspace, said, look }: Pick<LocationPickerProps, "workspace" | "look"> & { readonly said: Said }) {
 	const { t } = useMessages(messages);
 	const machinesHold = useMachines(workspace);
 	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
 	const device = useThisDevice(workspace);
-	const folder = useLocationFolder(workspace, value);
+	const located = useLocationFolder(workspace, said.kind === "folder" ? said.value : null);
+	const folder =
+		said.kind === "folder"
+			? located
+			: { short: t("scratchFolder"), name: t("aScratchFolder"), path: t("scratchNote") };
+	const at = said.kind === "folder" ? (said.value?.machine ?? null) : said.machine;
 	// A machine no row names any more (deleted, out of reach): said so, once the machines are known.
 	const machine =
-		value === null
+		at === null
 			? t("thisDevice")
-			: (machines?.find((row) => row.machine === value.machine)?.name ??
-				(machines === undefined ? "" : t("machineGone")));
+			: (machines?.find((row) => row.machine === at)?.name ?? (machines === undefined ? "" : t("machineGone")));
 	if (look === "row") return <>{t("machineFolder", folder.short, machine)}</>;
 	// This device is where p4 runs: on a header's line, and in a phrase while no other machine is there to pick, its
 	// folder alone says where (a phrase names no machine before the machines are known: most Pis have one).
-	const here = value === null || value.machine === device;
+	const here = at === null || at === device;
 	if (look === "phrase" && here && (machines === undefined || machines.length <= 1)) return <>{folder.name}</>;
 	// The folder by its name, the computer icon marking the machine: "webshop on 🖥 build-box".
 	if (look === "phrase")

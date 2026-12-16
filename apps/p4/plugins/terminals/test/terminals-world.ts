@@ -107,7 +107,9 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: dir });
 					const location = { machine: device, folder: dir };
-					made.session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
+					made.session = sessionOf(
+						await make(SessionWorkspace.name, project, "Deploy fix", { location: { kind: "folder", location } }),
+					);
 					made.path = [pi, project, made.session];
 					made.device = device;
 					const owner = (await machineOwner(server, ctx)).person;

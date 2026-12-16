@@ -74,12 +74,12 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await formDrawn(browser);
 			assert.equal(
 				await browser.evaluate(`document.querySelector(${JSON.stringify(FOLDER)}).textContent`),
-				"~ · This device",
+				"Scratch folder · This device",
 			);
 			await browseTo(browser, FOLDER, "~/code");
 			await eventually(
 				() => piDefaults(w, defaults),
-				(value) => value?.location?.folder === join(home, "code"),
+				(value) => value?.location?.kind === "folder" && value.location.location.folder === join(home, "code"),
 			);
 			await browser.wait(
 				`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "~/code · This device"`,
@@ -92,7 +92,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await browser.screenshot(join(SHOTS, "sessions-defaults-phone-light.png"));
 			assert.deepEqual(saved, {
 				model: null,
-				location: { machine: device, folder: ids.folder(join(home, "code")) },
+				location: { kind: "folder", location: { machine: device, folder: ids.folder(join(home, "code")) } },
 				shared: false,
 				opensWith: null,
 			});
@@ -123,7 +123,10 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 				() => piDefaults(w, defaults),
 				(value) => value?.location !== null,
 			);
-			assert.deepEqual(saved?.location, { machine: device, folder: ids.folder(w.page.server.home) });
+			assert.deepEqual(saved?.location, {
+				kind: "folder",
+				location: { machine: device, folder: ids.folder(w.page.server.home) },
+			});
 			assert.deepEqual([saved?.shared, saved?.opensWith], [false, "test.updated"]);
 		} finally {
 			await w.close();
@@ -172,7 +175,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 					saved,
 					{
 						model: null,
-						location: { machine: device, folder: ids.folder(w.page.server.home) },
+						location: { kind: "folder", location: { machine: device, folder: ids.folder(w.page.server.home) } },
 						shared: false,
 						opensWith: null,
 					},

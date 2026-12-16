@@ -138,7 +138,7 @@ import thingsServerFacet from "./things/server.ts";
 export type ServerOptions = {
 	/** The Pi's directories (`files.ts`): each opened private at the start; the server's own files in `data`. */
 	readonly dirs: PiDirs;
-	/** This device's home folder, where a new session works unless it names another: `os.homedir()` unless given. */
+	/** This device's home folder (`~` there): `os.homedir()` unless given. */
 	readonly home?: string;
 	/**
 	 * The device policy over plugins, compiled once before the start (`pluginPolicyOf`): which plugin roots load, the

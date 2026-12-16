@@ -130,7 +130,10 @@ describe("the project kind", () => {
 		assert.deepEqual([row?.kind, row?.name, row?.fixed], ["pi.sessions.defaults", "Session defaults", 1]);
 		assert.deepEqual(values, {
 			model,
-			location: { machine: await device(), folder: await s.folder("/home/anna/p3-things") },
+			location: {
+				kind: "folder",
+				location: { machine: await device(), folder: await s.folder("/home/anna/p3-things") },
+			},
 			shared: true,
 			opensWith: null,
 		});
@@ -156,7 +159,7 @@ describe("the project kind", () => {
 		const bare = await defaultsOf(await make(Project.name, s.n.pi, "bare", { folder: await s.folder("/bare") }));
 		assert.deepEqual(bare.values, {
 			...above,
-			location: { machine: await device(), folder: await s.folder("/bare") },
+			location: { kind: "folder", location: { machine: await device(), folder: await s.folder("/bare") } },
 		});
 	});
 
@@ -176,7 +179,10 @@ describe("the project kind", () => {
 				const edit = withTicks(ref, "edit");
 				assert.ok(edit);
 				// Typed with a `..`: `setFields` places it.
-				await edit.setFields({ location: { machine, folder: `${await s.folder("/p3/next")}/../next` } }, ctx);
+				await edit.setFields(
+					{ location: { kind: "folder", location: { machine, folder: `${await s.folder("/p3/next")}/../next` } } },
+					ctx,
+				);
 			},
 			context,
 			{ principal: anna },

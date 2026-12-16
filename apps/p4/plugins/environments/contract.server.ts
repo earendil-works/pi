@@ -8,6 +8,7 @@
 // a remote reference carries data, not handles.
 
 import {
+	appendedPath,
 	BACKGROUND_CONTEXT,
 	type Caller,
 	type Context,
@@ -112,7 +113,7 @@ export type MachineHost = {
 	readonly env: ExecutionEnv;
 	/**
 	 * The folder `~` names on the machine, a full path: the home of the account its connection runs as, as its kind's
-	 * connector knows it (This device's: the server option `home`). A new session works there unless it names another.
+	 * connector knows it (This device's: the server option `home`).
 	 */
 	readonly home: FolderPath;
 	/**
@@ -162,6 +163,15 @@ export type KeptTerminals = {
 
 /** A machine's operating system family: POSIX (macOS, Linux, Android: `/bin/sh`, `/` paths) or Windows. */
 export type MachinePlatform = "posix" | "windows";
+
+/**
+ * The folder a machine's scratch folders go in (`machineScratch`), a full path in its spelling: `scratch` beside its
+ * uploads folder (`MachineHost.uploads`), in Pi's data family folder where the machine's system puts it.
+ */
+export function scratchRootOf(host: Pick<MachineHost, "uploads">): string {
+	// The uploads folder is a full path in its machine's spelling, so it has rules to join by.
+	return appendedPath(host.uploads, "../scratch")!;
+}
 
 /** A machine's open connection as its kind's connector made it: the host callers use, and its end. */
 export type MachineConnection = {
@@ -269,6 +279,22 @@ export async function machineHome(
 	ctx: Ctx<P4Principal>,
 ): Promise<FolderPath | null> {
 	return (await ctx.get(MachineKeeper, {})).home({ workspace, machine }, ctx);
+}
+
+/**
+ * A new scratch folder named `name` on machine `machine` as the server reaches it in `workspace`: made empty in the
+ * machine's scratch root (`scratchRootOf`), its parents with it, and answered placed; one already there is
+ * taken as it is (a retried make). `null` when the machine isn't there, is no machine, or its kind has no connector;
+ * a failed connect or a folder that can't be made rejects. For server code that has only a `ctx` (a workspace kind's
+ * `making`).
+ */
+export async function machineScratch(
+	workspace: WorkspaceId,
+	machine: MachineId,
+	name: string,
+	ctx: Ctx<P4Principal>,
+): Promise<FolderPath | null> {
+	return (await ctx.get(MachineKeeper, {})).scratch({ workspace, machine, name }, ctx);
 }
 
 /**

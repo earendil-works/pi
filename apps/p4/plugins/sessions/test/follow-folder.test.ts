@@ -38,7 +38,8 @@ async function device(w: PageWorld): Promise<MachineId> {
 
 /** Makes session defaults in `workspace` whose location is `folder` on `machine`. */
 function defaultsIn(w: PageWorld, workspace: WorkspaceId, machine: MachineId, folder: string) {
-	const defaults = { model: null, location: { machine, folder: ids.folder(folder) }, shared: true, opensWith: null };
+	const location = { kind: "folder", location: { machine, folder: ids.folder(folder) } };
+	const defaults = { model: null, location, shared: true, opensWith: null };
 	return w.store((store, ctx) =>
 		store.make({ kind: SessionDefaultsKind.name, workspace, name: "Defaults", input: { defaults }, by: BY }, ctx),
 	);

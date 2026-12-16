@@ -64,11 +64,14 @@ export const LocationOrNullV1 = union([
 	nul(),
 ]);
 
+/** A location as a column stores it: its folder without pattern or bounds (see `StoredLocationOrNull`). */
+export const StoredLocation = obj({ machine: str<MachineId>(), folder: FolderColumn });
+
 /**
  * A location or none as the location columns store it from version 2: no pattern or bounds (a column takes none: the
  * wire's `Location` checks them), so a folder in either system's spelling, and a later rule needs no migration.
  */
-export const StoredLocationOrNull = union([obj({ machine: str<MachineId>(), folder: FolderColumn }), nul()]);
+export const StoredLocationOrNull = union([StoredLocation, nul()]);
 
 /** The location columns' version 2 over `schema` (one holding `StoredLocationOrNull`); a version 1 cell is one already. */
 function locationColumn<T>(schema: Schema<T>) {

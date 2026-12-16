@@ -2,31 +2,34 @@
 // command menu on the location page (`location-page.tsx`, titled Change location…), a pick there its change. Read-only
 // without `onChange`, and while the commands plugin is off (no menu to open): the words alone. The icon look is a
 // computer icon whose tooltip has the words (a pointer resting on it); the phrase look names the folder alone, its full
-// path in a tooltip and in the words' description (a screen reader's, where no pointer rests).
+// path in a tooltip and in the words' description (a screen reader's, where no pointer rests). A picker of a location
+// choice (`takes: "choice"`) also offers a new scratch folder on each machine (`location-page.tsx`).
 
 import { Button, type ButtonProps, IconButton, type IconButtonProps, Tooltip } from "@earendil-works/elanor-react";
-import type { Location } from "@earendil-works/p4/v1/harness";
 import { ChevronRightIcon, ComputerIcon, KeyboardArrowDownIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
 import { type ReactElement, type ReactNode, useId } from "react";
 import type { LocationPickerProps } from "./contract.web.ts";
-import { LocationPage } from "./location-page.tsx";
+import { type Holder, LocationPage } from "./location-page.tsx";
 import styles from "./location-picker.module.css";
-import { LocationWords, useLocationFolder } from "./location-words.tsx";
+import { LocationWords, type Said, saidOf, useLocationFolder } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 
 /** The picker (see the file's head). */
-export function LocationPickerView({ workspace, value, onChange, empty, look }: LocationPickerProps) {
+export function LocationPickerView(props: LocationPickerProps) {
+	const { workspace, empty, look } = props;
 	const { t } = useMessages(messages);
 	const open = useOpenCommandMenu();
-	const words = <LocationWords empty={empty} look={look} value={value} workspace={workspace} />;
-	if (onChange === undefined || open === undefined)
+	const said = saidOf(props);
+	const words = <LocationWords empty={empty} look={look} said={said} workspace={workspace} />;
+	const holder = holderOf(props);
+	if (holder === undefined || open === undefined)
 		return look === "phrase" ? (
 			<WithPath
+				said={said}
 				trigger={(described) => (
 					<span aria-describedby={described} className={styles.read} data-sessions-location-words="" />
 				)}
-				value={value}
 				workspace={workspace}
 			>
 				{words}
@@ -36,20 +39,7 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 				{words}
 			</span>
 		);
-	const press = () =>
-		open({
-			title: t("changeLocation"),
-			page: (
-				<LocationPage
-					holder={{
-						workspace,
-						value,
-						nullIsHome: empty === undefined,
-						onChange: (location) => onChange(location),
-					}}
-				/>
-			),
-		});
+	const press = () => open({ title: t("changeLocation"), page: <LocationPage holder={holder} /> });
 	if (look === "line")
 		return (
 			<button className={styles.line} data-sessions-location="" onClick={press} type="button">
@@ -60,7 +50,7 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 		return <LocationIcon data-sessions-location="" label={t("whereItWorks")} onClick={press} tip={words} />;
 	if (look === "phrase")
 		return (
-			<PhraseTrigger data-sessions-location="" location={value} onClick={press} workspace={workspace}>
+			<PhraseTrigger data-sessions-location="" onClick={press} said={said} workspace={workspace}>
 				<span className={styles.words}>{words}</span>
 			</PhraseTrigger>
 		);
@@ -76,6 +66,23 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 			<ChevronRightIcon className={styles.chevron} />
 		</button>
 	);
+}
+
+/**
+ * The location page's holder of a picker's value and pick (`null` a folder's This device's home unless the picker says
+ * `empty`; a pick taken in place); none for a read-only picker.
+ */
+function holderOf(props: LocationPickerProps): Holder | undefined {
+	const { workspace } = props;
+	if (props.takes === "choice") {
+		const { onChange } = props;
+		if (onChange === undefined) return undefined;
+		return { takes: "choice", workspace, value: props.value, onChange: (choice) => onChange(choice) };
+	}
+	const { onChange } = props;
+	if (onChange === undefined) return undefined;
+	const nullIsHome = props.empty === undefined;
+	return { takes: "folder", workspace, value: props.value, nullIsHome, onChange: (location) => onChange(location) };
 }
 
 /**
@@ -113,18 +120,18 @@ function Pill({ className, ...rest }: ButtonProps) {
 /** The phrase look's trigger: the pill at the sentence's type, the folder's full path its tooltip and description. */
 function PhraseTrigger({
 	workspace,
-	location,
+	said,
 	children,
 	...rest
 }: {
 	readonly workspace: LocationPickerProps["workspace"];
-	readonly location: Location | null;
+	readonly said: Said;
 	readonly children: ReactNode;
 } & Omit<ButtonProps, "children">) {
 	return (
 		<WithPath
+			said={said}
 			trigger={(described) => <Pill {...rest} aria-describedby={described} className={styles.phrase} />}
-			value={location}
 			workspace={workspace}
 		>
 			{children}
@@ -133,22 +140,25 @@ function PhraseTrigger({
 }
 
 /**
- * `trigger` (made with the id of the description it names) holding `children`, location `value`'s full path in a
- * tooltip while a pointer rests on it and in a hidden description beside it: a tooltip is the pointer's alone (Elanor's
- * Tooltip sets no description, and a touch screen shows none). The path reads left to right in a right-to-left page.
+ * `trigger` (made with the id of the description it names) holding `children`, the full path of the folder `said`
+ * names (a scratch folder: what it is, having no path yet) in a tooltip while a pointer rests on it and in a hidden
+ * description beside it: a tooltip is the pointer's alone (Elanor's Tooltip sets no description, and a touch screen
+ * shows none). The path reads left to right in a right-to-left page.
  */
 function WithPath({
 	workspace,
-	value,
+	said,
 	trigger,
 	children,
 }: {
 	readonly workspace: LocationPickerProps["workspace"];
-	readonly value: Location | null;
+	readonly said: Said;
 	readonly trigger: (described: string) => ReactElement;
 	readonly children: ReactNode;
 }) {
-	const { path } = useLocationFolder(workspace, value);
+	const { t } = useMessages(messages);
+	const located = useLocationFolder(workspace, said.kind === "folder" ? said.value : null);
+	const path = said.kind === "folder" ? located.path : t("scratchNote");
 	const described = useId();
 	return (
 		<>

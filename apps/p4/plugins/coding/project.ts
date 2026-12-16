@@ -8,7 +8,7 @@ import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { callerOf, OneThing, type Requirement, Things, workspaceServer } from "@earendil-works/p4/v1/server";
 import { checkMachine, machineAnswer, machineTick, placedLocation } from "@earendil-works/p4/v1/server/environments";
 import { modelOfferedCheck, nearestDefaults } from "@earendil-works/p4/v1/server/sessions";
-import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
+import { type SessionDefaults, SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -30,10 +30,13 @@ export function serveProject(host: FacetHost<P4Principal>): void {
 					: [{ kind: "answer", workspace: parent, thing: machine, caller, tick } satisfies Requirement]),
 				...(model === null ? [] : [modelOfferedCheck(parent, model)]),
 			];
-			const defaults = {
+			const defaults: SessionDefaults = {
 				model,
 				// Placed in the parent: the fixed Defaults, made in this commit, can't reach the machine from the project.
-				location: await placedLocation(parent, { machine, folder: input.folder }, ctx),
+				location: {
+					kind: "folder",
+					location: await placedLocation(parent, { machine, folder: input.folder }, ctx),
+				},
 				shared: above.shared,
 				opensWith: above.opensWith,
 			};

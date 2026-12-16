@@ -177,7 +177,7 @@ async function templateWorld(
 							await makeWorkspace(
 								things,
 								SessionWorkspace,
-								{ workspace: project, name: "Fix", input: { location }, by: BY },
+								{ workspace: project, name: "Fix", input: { location: { kind: "folder", location } }, by: BY },
 								ctx,
 							)
 						).workspace,
