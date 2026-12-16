@@ -34,7 +34,7 @@ import {
 import { ids, owner as machineOwner, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { RecordWrites } from "../../../test/things/faults.ts";
 import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
-import { type World, world } from "../../../test/things/world.ts";
+import { type World, type WorldOptions, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { MAX_SECRET_VALUE_BYTES, Secrets } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
@@ -124,12 +124,16 @@ function custodian(t: TestContext) {
 	};
 }
 
-async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = []) {
+async function setup(
+	t: TestContext,
+	more: readonly PluginFacet<P4Principal>[] = [],
+	options: Pick<WorldOptions, "reloadDrainTimeout"> = {},
+) {
 	const root = await mkdtemp(join(tmpdir(), "p4-secrets-operations-"));
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const plugins = [runtime(dataDir), SECRETS, ...more];
-	const running = await world(context, plugins);
+	const running = await world(context, plugins, options);
 	const opened = [running];
 	t.after(async () => {
 		for (const instance of [...opened].reverse()) await instance.close(context);
@@ -585,9 +589,10 @@ describe("Secrets operations", () => {
 		}
 	});
 
+	// Hand Chord a short reload drain bound: the gate keeps the call stuck until the reload cuts it off.
 	for (const stage of ["reserve", "commit"] as const) {
 		it(`recovers a put paused in ${stage} when Secrets reloads`, async (t) => {
-			const { running, secrets, thing } = await setup(t);
+			const { running, secrets, thing } = await setup(t, [], { reloadDrainTimeout: 5 });
 			const saved = await secrets.put({ thing, value: FIRST }, context);
 			const entered = Promise.withResolvers<void>();
 			const release = Promise.withResolvers<void>();
@@ -628,7 +633,8 @@ describe("Secrets operations", () => {
 		});
 	}
 
-	it("recovers on reload while the previous Secrets attempt still awaits a key", async (t) => {
+	// Keep Chord's real 5 s reload drain bound for a put still waiting on its key.
+	it("recovers on reload while the previous Secrets attempt still awaits a key (slow)", async (t) => {
 		const { running, probe, secrets, thing } = await setup(t);
 		const saved = await secrets.put({ thing, value: FIRST }, context);
 		const pause = probe.pauseNextKey();
@@ -1225,7 +1231,8 @@ describe("Secrets operations", () => {
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
-	it("retries the owner's retirement when secret retirement fails", async (t) => {
+	// The things store's job retries after its real 1 s first delay.
+	it("retries the owner's retirement when secret retirement fails (slow)", async (t) => {
 		t.mock.method(console, "error", () => {});
 		const { running, things, secrets, thingSecrets, workspace, thing } = await setup(t);
 		HOOKS.length = 0;

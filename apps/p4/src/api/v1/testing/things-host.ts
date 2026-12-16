@@ -99,6 +99,8 @@ export type ThingsHostOptions = {
 	readonly at?: string;
 	readonly recording?: Recording;
 	readonly without?: readonly string[];
+	/** Chord's drain bound for a reload that must cut off a call the test holds open. */
+	readonly reloadDrainTimeout?: number;
 };
 
 /**
@@ -108,7 +110,7 @@ export type ThingsHostOptions = {
 export async function thingsHost(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
-	{ at, recording = "recorded", without = [] }: ThingsHostOptions = {},
+	{ at, recording = "recorded", without = [], reloadDrainTimeout }: ThingsHostOptions = {},
 ): Promise<ThingsHost> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
 	const path = at ?? join(dir, "store.sqlite");
@@ -129,6 +131,7 @@ export async function thingsHost(
 		store,
 		telemetry: recorder ?? NOOP_TELEMETRY_CONTEXT,
 		readyTimeout: 5000,
+		reloadDrainTimeout,
 		onError: (error) => errors.push(error),
 	});
 	const base = more.some(({ name }) => name === RUNTIME.name) ? [] : [RUNTIME];
