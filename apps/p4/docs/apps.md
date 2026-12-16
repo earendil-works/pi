@@ -140,16 +140,16 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   without hover, a session none, starting with its name; its name; its end: a time, an origin or a count, ⋯ shown in the
   words' place while the row is hovered or focused, then last a session's status mark in a box of its own, kept while
   idle, so the marks and the times before them stand in columns), a level nesting one icon and its gap (28 px), so a
-  place's sessions, folders and things start under its name, its lead and its end 12 px from the rail's edges alike,
-  with no lines inside the rail (`coding/rail.module.css`); an open place with nothing to show (no sessions, no places,
-  with things on no things) says "Nothing here yet" there, as the empty Archive says so; a session's things are its
-  header's, not the rail's; inherited and disabled things are muted a step, and an inherited one names where it comes
-  from only below Global. When expanded, the border is a splitter: drag it or use the arrow keys to resize. Reopening
-  restores that width, kept per person on the device (`coding/rail-width.ts`, a stored page slot set as a drag ends; a
-  width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact rail has no splitter. The collapse
-  choice is kept per person on the device (a stored page slot of its own beside the things switch: a window's width is
-  the device's). A phone has no collapse: the drawer is already out of the way, behind ☰, the coding app's one title bar
-  item (a `TitleBarItem`, starting the bar's row).
+  place's sessions, folders and things start under its name, its lead and its end 16 px from the rail's edges alike
+  (Elanor's sidebar inset and a row's padding), with no lines inside the rail (`coding/rail.module.css`); an open place
+  with nothing to show (no sessions, no places, with things on no things) says "Nothing here yet" there, as the empty
+  Archive says so; a session's things are its header's, not the rail's; inherited and disabled things are muted a step,
+  and an inherited one names where it comes from only below Global. When expanded, the border is a splitter: drag it or
+  use the arrow keys to resize. Reopening restores that width, kept per person on the device (`coding/rail-width.ts`, a
+  stored page slot set as a drag ends; a width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact
+  rail has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
+  things switch: a window's width is the device's). A phone has no collapse: the drawer is already out of the way,
+  behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row).
 - **The rail's foot** (`coding/rail-foot.tsx`; on a phone the drawer's): on a desktop the sidebar's control, then the
   things switch, then ⚙. The person is the chrome's account in the title bar, as in every app.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and

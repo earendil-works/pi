@@ -7025,39 +7025,38 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   "Machines", "MCP server"; a group of one thing is its row, one of more a fold line, its kind's or heading's icon, its
   title, its count and a caret at its end, opening its rows below it, each with its ⋯; a thing whose name another of the
   level's things has (any case) its kind's own title at its end (`kindTitle`, not its group's heading), before where it
-  comes from ("Anthropic · p3"); those from above that apply there behind one fold
-  line (of an `override` kind only the one in effect, `inEffectOf` as on a place's Settings face: a nearer one overrides
-  those above), ↳ "Inherited" with their count (counting things, not groups), its rows nested below it, each with the
-  place it comes from at its end where that isn't Pi (most come from Global: the fold says they are inherited), grouped
-  the same inside it; the disabled ones behind another for a Hide holder, "Disabled" with their count, by name,
-  ungrouped; a fixed one's menu starting with "Fixed: it comes with this place"); after the root's places, before its
-  things, the root's Archive, a fold line like a group of things' (its icon, "Archive", a caret) opening in place every
-  archived place and session below the root that a restore brings back (`useArchived(root)`, section 14), the newest
-  archived first, a page at a time with More: each its name and, where it isn't right below the root, its place ("Deploy
-  fix · in p3", the place's own hold, one per distinct place among the loaded rows), drawn as a live row (its kind's
-  icon, a session's none, its name, how long ago it was archived where a session's last activity shows), with a menu for
-  a Move holder at that place: Restore and Delete (its one question, `ConfirmSheet`), on ⋯ or a right click on a
-  desktop, on ⋯ as the row's sheet on a phone; on a desktop the line's own Delete too, beside ⋯ in the time's place
-  while the line is hovered or holds the focus. An inert level is text, expanded by itself. Every row opens something:
-  its link is its target by id from the app drawing
-  the rail (`useLinks().href`, an arrival address the page resolves by the target's `Locate` and replaces with its full
-  path: one step), a thing let in its view in the app, a thing only managed its Settings face in the app (`~settings`).
-  A row's link dragged carries the row's mention (`RailModel.mentionOf`: a place's workspace, a session's session, a
-  mentionable kind's thing; section 18, "Mentions on a drag"), so dropped on a conversation's view it goes in as a chip.
-  A row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press, as the row's `RowSheet`), one flat list
-  by slot on `RailAction.order`'s scale: Archive (5, a place or session: the most common act, first), "Open in Coding"
-  where it applies (10, below), New in W… (20, a place), Rename (30; in place: the sheet's head on a phone, a
-  rename-only `RowSheet` on a desktop), Move… (40; never for a thing the reader isn't let in on), Copy link (50, a
-  place), Share… (60, a place), Disable here or Enable here (65, a thing from above; on an `override` kind Disable here
-  disables every one of that kind from above, section 14), Settings (90); the row kind's `CodingRailRows` actions and
-  every `CodingRailActions` item that applies sit among them by their `order` (a tie after the base item, then the
-  kind's own first, then plugin order; 70-89 is the usual place, after Share and before Settings); Delete… last, apart,
-  in the danger colour (`ConfirmSheet`). Each by the roles rules (the row's own Rename and Share, the parent's Move, the
-  level's Hide), read when the menu opens; the root offers only New, Copy link and Settings; an inert row nothing.
-  Archive or Delete… of the session the main area shows (or a thing in it) first opens the present session below it at
-  its level (the last one: the one above) in its place, no history step, so the page never shows the place above in
-  between; with no other session, or the level not read yet, the page goes up as for any target gone (section 21). At
-  its foot: on a desktop the sidebar's collapse control (below), then the things switch, an icon toggle (layers,
+  comes from ("Anthropic · p3"); those from above that apply there behind one fold line (of an `override` kind only the
+  one in effect, `inEffectOf` as on a place's Settings face: a nearer one overrides those above), ↳ "Inherited" with
+  their count (counting things, not groups), its rows nested below it, each with the place it comes from at its end
+  where that isn't Pi (most come from Global: the fold says they are inherited), grouped the same inside it; the
+  disabled ones behind another for a Hide holder, "Disabled" with their count, by name, ungrouped; a fixed one's menu
+  starting with "Fixed: it comes with this place"); after the root's places, before its things, the root's Archive, a
+  fold line like a group of things' (its icon, "Archive", a caret) opening in place every archived place and session
+  below the root that a restore brings back (`useArchived(root)`, section 14), the newest archived first, a page at a
+  time with More: each its name and, where it isn't right below the root, its place ("Deploy fix · in p3", the place's
+  own hold, one per distinct place among the loaded rows), drawn as a live row (its kind's icon, a session's none, its
+  name, how long ago it was archived where a session's last activity shows), with a menu for a Move holder at that
+  place: Restore and Delete (its one question, `ConfirmSheet`), on ⋯ or a right click on a desktop, on ⋯ as the row's
+  sheet on a phone; on a desktop the line's own Delete too, beside ⋯ in the time's place while the line is hovered or
+  holds the focus. An inert level is text, expanded by itself. Every row opens something: its link is its target by id
+  from the app drawing the rail (`useLinks().href`, an arrival address the page resolves by the target's `Locate` and
+  replaces with its full path: one step), a thing let in its view in the app, a thing only managed its Settings face in
+  the app (`~settings`). A row's link dragged carries the row's mention (`RailModel.mentionOf`: a place's workspace, a
+  session's session, a mentionable kind's thing; section 18, "Mentions on a drag"), so dropped on a conversation's view
+  it goes in as a chip. A row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press, as the row's
+  `RowSheet`), one flat list by slot on `RailAction.order`'s scale: Archive (5, a place or session: the most common act,
+  first), "Open in Coding" where it applies (10, below), New in W… (20, a place), Rename (30; in place: the sheet's head
+  on a phone, a rename-only `RowSheet` on a desktop), Move… (40; never for a thing the reader isn't let in on), Copy
+  link (50, a place), Share… (60, a place), Disable here or Enable here (65, a thing from above; on an `override` kind
+  Disable here disables every one of that kind from above, section 14), Settings (90); the row kind's `CodingRailRows`
+  actions and every `CodingRailActions` item that applies sit among them by their `order` (a tie after the base item,
+  then the kind's own first, then plugin order; 70-89 is the usual place, after Share and before Settings); Delete…
+  last, apart, in the danger colour (`ConfirmSheet`). Each by the roles rules (the row's own Rename and Share, the
+  parent's Move, the level's Hide), read when the menu opens; the root offers only New, Copy link and Settings; an inert
+  row nothing. Archive or Delete… of the session the main area shows (or a thing in it) first opens the present session
+  below it at its level (the last one: the one above) in its place, no history step, so the page never shows the place
+  above in between; with no other session, or the level not read yet, the page goes up as for any target gone (section
+  21). At its foot: on a desktop the sidebar's collapse control (below), then the things switch, an icon toggle (layers,
   `LayersIcon`) pressed while the tree shows things, named and tipped by what a press does ("Show things" / "Hide
   things"), per person on this device (the coding plugin's stored page slot `pi.coding.sidebar`; it becomes the person's
   `pi.coding.sidebar` preference with [ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)), and, where Pi is
@@ -7072,28 +7071,29 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   its menu is open; then, last, a session's status mark in a box of its own, kept on an idle session's row too, so the
   marks of a column of rows stand in one column at its edge and their times end in one before them, whatever their
   widths, the mark staying while ⋯ shows; on a phone ⋯ after it, 48 px wide), a level nesting one icon and its gap (28
-  px), so a place's rows line up under its name, a row's lead and its end (the mark's box, the time, ⋯'s glyph) 12 px
-  from the rail's edges alike, the foot's controls in the same columns, no lines inside the rail; the "Inherited" and
-  "Disabled" folds and every row below them a step quieter than a row living here (a local mix of Elanor's secondary
-  text toward the canvas, still 4.5:1), their full colour back while hovered, focused or selected.
-  The person is the chrome's account in the title bar, as in every app; the title bar holds nothing of the app's on a
-  desktop. On a desktop (from 48rem of the viewport) it is a resizable sidebar from the main area's top, below the
-  window's title bar (18rem by default, Elanor's `Sidebar`); its collapse control (`Sidebar.Trigger`, "Collapse sidebar"
-  while expanded, "Expand sidebar" while collapsed) starts its foot, the same element in both states; ⌘K's Show sidebar
-  and Hide sidebar do the same. Collapsed, it is a narrow rail keeping the open sidebar's inset: ⚙ above the expand
-  control, which stays where it was at the foot's bottom start, each named in a tooltip at its inline end (no things
-  switch: no list to fill); the list hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds,
-  folds and scroll position), so the main area takes the width; it collapses and opens at once, never animated, no
-  history step, and the focus stays on the control. When expanded its border resizes by drag or arrow keys; reopening
-  restores the width kept per person on this device (the stored page slot `pi.coding.rail-width`, set as a drag ends).
-  Collapsed or not is kept per person on this device (the stored page slot `pi.coding.sidebar-collapsed`, staying per
-  device when the things switch becomes a preference). The rail's folds are kept per person on this device too, per rail
-  root (`coding/rail-folds.ts`): each level the person opened or folded (the stored page slot `pi.coding.rail-level`),
-  and the root's Archive, a level's "inherited" and "disabled" folds and each group of things (`pi.coding.rail-fold`); a
-  level only the address's path opened is not kept, so a page load opens the path it starts at and what the person
-  opened, never every place visited before. On a phone a left drawer behind ☰ (Elanor's `Drawer`, the command menu's
-  button at its head; ☰, the app's one `TitleBarItem`, starts the title bar's row) opened through `useSheet` or a swipe
-  from the left edge, so Back closes it first and a pick inside it takes its entry.
+  px), so a place's rows line up under its name, a row's lead and its end (the mark's box, the time, ⋯'s glyph) 16 px
+  from the rail's edges alike (Elanor's sidebar inset, 8 px, inside the rail's scroller, and a row's padding), the
+  foot's controls in the same columns, no lines inside the rail; the "Inherited" and "Disabled" folds and every row
+  below them a step quieter than a row living here (a local mix of Elanor's secondary text toward the canvas, still
+  4.5:1), their full colour back while hovered, focused or selected. The person is the chrome's account in the title
+  bar, as in every app; the title bar holds nothing of the app's on a desktop. On a desktop (from 48rem of the viewport)
+  it is a resizable sidebar from the main area's top, below the window's title bar (18rem by default, Elanor's
+  `Sidebar`); its collapse control (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while
+  collapsed) starts its foot, the same element in both states; ⌘K's Show sidebar and Hide sidebar do the same.
+  Collapsed, it is a narrow rail keeping the open sidebar's inset: ⚙ above the expand control, which stays where it was
+  at the foot's bottom start, each named in a tooltip at its inline end (no things switch: no list to fill); the list
+  hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds, folds and scroll position), so the
+  main area takes the width; it collapses and opens at once, never animated, no history step, and the focus stays on the
+  control. When expanded its border resizes by drag or arrow keys; reopening restores the width kept per person on this
+  device (the stored page slot `pi.coding.rail-width`, set as a drag ends). Collapsed or not is kept per person on this
+  device (the stored page slot `pi.coding.sidebar-collapsed`, staying per device when the things switch becomes a
+  preference). The rail's folds are kept per person on this device too, per rail root (`coding/rail-folds.ts`): each
+  level the person opened or folded (the stored page slot `pi.coding.rail-level`), and the root's Archive, a level's
+  "inherited" and "disabled" folds and each group of things (`pi.coding.rail-fold`); a level only the address's path
+  opened is not kept, so a page load opens the path it starts at and what the person opened, never every place visited
+  before. On a phone a left drawer behind ☰ (Elanor's `Drawer`, the command menu's button at its head; ☰, the app's one
+  `TitleBarItem`, starts the title bar's row) opened through `useSheet` or a swipe from the left edge, so Back closes it
+  first and a pick inside it takes its entry.
 - **The rail's links: only tapping the place that opens with another app leaves the coding app.** A place row whose own
   Opens with names a registered app links there; everything else in the rail (a place below it without its own, a
   session, a thing) stays in the coding app. Example: the game lab's row opens the lab in Game lab; the lab's robot
