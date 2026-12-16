@@ -5,19 +5,23 @@
 // refuses without Use; Pi's data folder taken like any other, also through a link; a name holding `/` or naming `..`
 // refused; a landing read again by the folder's listings and by the views of the file it replaced (page audit round
 // 2, M1/M2: the open file kept its old size and the listing its old rows until the page asked again).
+//
+// One server: each case makes its own people and folder. Only their grants change, and only the data-folder case
+// uses its upload target in Pi's data folder.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { type ExecutionEnv, FileError, NodeExecutionEnv, OneThing } from "@earendil-works/p4/v1/server";
 import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { signInBuiltIns } from "../../../test/support.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { FILES_UPLOAD_MAX, FileShown, Files, FolderListing } from "../contract.ts";
@@ -32,8 +36,8 @@ let device: MachineId;
 /** A folder of the case's own on This device, resolved. */
 let dir: string;
 
-beforeEach(async () => {
-	server = await testServer({}, context);
+before(async () => {
+	server = await testServer({ leaveOut: signInBuiltIns("files"), bases: "installed" }, context);
 	await server.host.root(async (ctx) => {
 		const things = await thingsStore(server.host, ctx);
 		pi = things.pi;
@@ -41,11 +45,18 @@ beforeEach(async () => {
 		// This device's one thing implements the machine interface.
 		device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
 	}, context);
+});
+
+after(async () => {
+	await server?.close(context);
+	assert.deepEqual(server.errors, []);
+});
+
+beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-up-")));
 });
 
 afterEach(async () => {
-	await server.close(context);
 	await rm(dir, { recursive: true, force: true });
 });
 
@@ -199,10 +210,11 @@ describe("an upload", () => {
 });
 
 describe("a landing's readers", () => {
-	it("are the folder's listings and the views of the file, which read it again", async () => {
+	it("are the folder's listings and the views of the file, which read it again", async (t) => {
 		await writeFile(join(dir, "a.txt"), "old");
 		const ann = await someone();
 		const client = await server.client(ann, context);
+		t.after(() => client.close(context));
 		const listing = await client.get(
 			FolderListing,
 			{ workspace: pi, machine: device, path: dir, folders: false, hidden: true, screen: "s1" },
@@ -302,9 +314,10 @@ describe("where an upload goes", () => {
 		assert.equal(await readFile(join(data, "files-upload.txt"), "utf8"), "landed");
 	});
 
-	it("is a name in the folder: no `/` or `\\`, never `..`", async () => {
+	it("is a name in the folder: no `/` or `\\`, never `..`", async (t) => {
 		const ann = await someone();
 		const client = await server.client(ann, context);
+		t.after(() => client.close(context));
 		const files = await client.get(Files, { workspace: pi, machine: device }, context);
 		await assert.rejects(files.upload({ folder: dir, name: ".." }, context), "a name naming `..` is refused");
 		await refused(files.upload({ folder: dir, name: "a/b" }, context), "invalid");
