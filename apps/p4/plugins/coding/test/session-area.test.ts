@@ -600,7 +600,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix, file } = await goneWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await page.browser.click(`[data-coding-side-toggle='${GONE}']`);
+			await addView(page, GONE);
 			await at(page, address(deployFix, ["~side", GONE]));
 			await settledArea(page);
 			const tab = `[data-pane-tab="${sidePane(GONE)}"] [role="tab"]`;
