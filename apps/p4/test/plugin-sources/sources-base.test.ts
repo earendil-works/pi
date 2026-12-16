@@ -5,10 +5,11 @@
 // generation it was judged on, and a startup plan `pi.json` overtook is made again. Each case its own server and folders.
 
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PluginName } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { KINDS } from "../../src/app.ts";
@@ -30,7 +31,8 @@ type StandInOptions = {
 	readonly options?: Partial<SourcesOptions>;
 	readonly records?: SelectionStoreRead["records"];
 	readonly store?: (store: SourcesStore) => SourcesStore;
-	readonly runningNames?: () => Promise<ReadonlySet<PluginName>>;
+	/** Runs each time the stand-in reads the plugins' rows (a staging begins). */
+	readonly onRows?: () => void;
 	/** Runs between the start's steps before discovery and the binding (the startup commit's wait). */
 	readonly beforeBind?: () => Promise<void>;
 };
@@ -42,7 +44,8 @@ type StandInOptions = {
 async function standIn(made: StandInOptions = {}, given?: TestServer) {
 	const server = given ?? (await serveSources()).server;
 	t = server;
-	const config = (await server.host.registry(ServerRuntime, context)).value.config;
+	const runtime = (await server.host.registry(ServerRuntime, context)).value;
+	const config = runtime.config;
 	const served = await server.host.get(PluginStateStore, {}, context);
 	const store = made.store?.(served) ?? served;
 	const base = await temp();
@@ -70,7 +73,10 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 				const { outcomes } = await change.publish(ctx);
 				return { kind: "delivered", sources: [...outcomes], switched: [], record: null };
 			},
-			runningNames: made.runningNames ?? (async () => new Set()),
+			rows: () => {
+				made.onRows?.();
+				return runtime.plugins.rows();
+			},
 			plugins: () => [],
 			candidates: () => [],
 			marks: async () => undefined,
@@ -128,17 +134,22 @@ describe("the pi.json fence", () => {
 		await listInFile(server, [folder]);
 		const config = (await server.host.registry(ServerRuntime, context)).value.config;
 		const original = config.piConfig.generation;
+		let reread: Promise<void> | undefined;
 		const { sources } = await standIn(
 			{
-				// pi.json changes while the staging reads the running Pi.
-				runningNames: async () => {
-					await listInFile(server, [folder], { updateChecks: false });
-					return new Set();
+				// pi.json changes as the staging reads the running Pi, once it began.
+				onRows: () => {
+					writeFileSync(
+						join(server.dataDir, "pi.json"),
+						JSON.stringify({ plugins: { sources: [folder], updateChecks: false } }),
+					);
+					reread = config.reconcile(context);
 				},
 			},
 			server,
 		);
 		const first = staged(await sources.stage(folder, undefined, context));
+		await reread;
 		assert.notEqual(config.piConfig.generation, original);
 		const result = await sources.submit(
 			[{ kind: "follow", source: first.source, revision: 0, staged: first }],

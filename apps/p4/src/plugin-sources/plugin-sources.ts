@@ -8,7 +8,7 @@
 import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
-import { installDependencies, type Plugin } from "@earendil-works/chord/plugins";
+import { installDependencies } from "@earendil-works/chord/plugins";
 import type { ChangeAnswer } from "@earendil-works/p4/v1";
 import {
 	type Artifact,
@@ -17,10 +17,8 @@ import {
 	epochNow,
 	type FollowAttach,
 	type FollowObserver,
-	type PluginManifest,
 	type PluginMarks,
 	type PluginName,
-	type PluginOrigin,
 	type PluginSourceKey,
 	type Rollout,
 	type SourceLayer,
@@ -32,8 +30,7 @@ import type { PluginChange, SourcePublished } from "@earendil-works/p4/v1/server
 import type { ConfigEntryReport, ConfigState, ServerConfig, SourceRead } from "../config/config-file.ts";
 import { type PiConfig, PiConfigFile, SOURCES_REPORTER } from "../config/pi-config.ts";
 import { FollowedValue, type ReadonlyJson } from "../followed-value.ts";
-import { readPluginFile } from "../plugin-files.ts";
-import { readManifest } from "../plugin-manifest.ts";
+import type { PluginRows } from "../plugin-rows.ts";
 import type { CandidateRead } from "../plugin-selection.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import {
@@ -224,8 +221,8 @@ export type SourcesBinding = {
 	readonly marks: FollowAttach<PluginMarks>;
 	/** The last judged discovery's candidates: what a publication's candidate check starts from. */
 	candidates(): readonly CandidateRead[];
-	/** The declared names of the plugins running now (what a staged plugin's `requires` finds on). */
-	runningNames(context: Context): Promise<ReadonlySet<PluginName>>;
+	/** The last judged discovery's rows: what a staged plugin's `requires` finds on, a replaced copy's versions. */
+	rows(): PluginRows;
 };
 
 /** The sources' part of the base's store (`PluginStateStore`). */
@@ -402,7 +399,7 @@ export class SourcesBase implements PluginSources {
 		// Judged against the list as the staging begins, never as its fetch ends: a change meanwhile makes it stale.
 		const inputs = this.#inputsOf(source, requestOf(spec));
 		const against = { generation: inputs.generation ?? undefined, revision: inputs.revision };
-		const pi = await this.#stagingContext(symlinkName(source), against, context);
+		const pi = this.#stagingContext(symlinkName(source), against);
 		let result: StageResult;
 		try {
 			result = await stage(requestOf(spec), target, pi, context);
@@ -823,9 +820,9 @@ export class SourcesBase implements PluginSources {
 	 * The staging context of the running Pi now, for the source linked as `link` (its own plugins are no other plugin's
 	 * folder: a folder source is read again in place).
 	 */
-	async #stagingContext(link: string, against: StagingContext["against"], context: Context): Promise<StagingContext> {
+	#stagingContext(link: string, against: StagingContext["against"]): StagingContext {
 		const { version, kinds, hostPackages, copies, npm, roots, home, policy } = this.#options;
-		const running = (await this.#binding?.runningNames(context)) ?? new Set<PluginName>();
+		const rows = this.#binding?.rows();
 		return {
 			version,
 			kinds,
@@ -840,7 +837,7 @@ export class SourcesBase implements PluginSources {
 			admits: (source) => policy.admits(source),
 			against,
 			// Every plugin found runs until the selection turns plugins off (target §21, "On and off", planned).
-			stateOf: (name) => (running.has(name) ? "on" : "missing"),
+			stateOf: (name) => (rows?.byName(name) === undefined ? "missing" : "on"),
 			log: this.#log,
 			tools: this.#tools,
 			// The sweep keeps a copy from the moment its folder is made until it is submitted or discarded.
@@ -966,7 +963,7 @@ export class SourcesBase implements PluginSources {
 		const generation = this.#file.generation;
 		const outcomes: Judged["outcomes"][number][] = [];
 		const passing: Planned[] = [];
-		const boundaries = await this.#boundaries(prepared, stored.records, own);
+		const boundaries = this.#boundaries(prepared, stored.records);
 		// Windows replaces or removes a junction only at a start (nothing runs from it then): an existing link waits.
 		const deferring = new Set<string>();
 		if (process.platform === "win32") {
@@ -1192,32 +1189,23 @@ export class SourcesBase implements PluginSources {
 	}
 
 	/**
-	 * What's new's boundary of each update or follow replacing a running copy: each plugin's manifest version in the copy
-	 * that ran until now (read before the commit, while it is still linked).
+	 * What's new's boundary of each update or follow replacing a running copy: each of its plugins' manifest version as
+	 * the last judged discovery read it from the copy that runs until now.
 	 */
-	async #boundaries(
+	#boundaries(
 		prepared: readonly Prepared[],
 		records: readonly SourceRecord[],
-		context: Context,
-	): Promise<ReadonlyMap<PluginSourceKey, SourceRecord["boundary"]>> {
+	): ReadonlyMap<PluginSourceKey, SourceRecord["boundary"]> {
 		const boundaries = new Map<PluginSourceKey, SourceRecord["boundary"]>();
+		const rows = this.#bound().rows();
 		for (const { change, source, link } of prepared) {
 			if (change.kind === "remove" || change.kind === "add" || change.staged === undefined) continue;
-			const record = records.find((each) => each.source === source);
-			if (record?.copy === undefined) continue;
-			const discovery = await discoverOneRepository(
-				copyPackage(this.#options.copies, record.copy),
-				this.#options.kinds,
-				context,
-				link,
-			).catch(() => undefined);
-			if (discovery === undefined) continue;
-			const versions = (await manifestsOf(discovery.plugins, () => "installed", this.#options.version, context)).map(
-				(manifest) => ({
-					plugin: manifest.name,
-					version: manifest.version,
-				}),
-			);
+			if (records.find((each) => each.source === source)?.copy === undefined) continue;
+			const versions: { plugin: PluginName; version: string }[] = [];
+			for (const { plugin, manifest } of rows.all) {
+				if (manifest === null || (plugin !== link && !plugin.startsWith(`${link}/`))) continue;
+				versions.push({ plugin: manifest.name, version: manifest.version });
+			}
 			boundaries.set(source, versions);
 		}
 		return boundaries;
@@ -1225,7 +1213,7 @@ export class SourcesBase implements PluginSources {
 
 	/** Whether folder source `staged` reads now as its preview showed it: its plugins, their manifests, its peers. */
 	async #asPreviewed(staged: Staged, own: Context): Promise<boolean> {
-		const pi = await this.#stagingContext(staged.link, staged.against, own);
+		const pi = this.#stagingContext(staged.link, staged.against);
 		const again = await stage(staged.request, undefined, pi, own);
 		return again.kind === "staged" && samePreview(staged, again);
 	}
@@ -1697,32 +1685,6 @@ function fileSetting(
 ): string | undefined {
 	const source = sources.findLast((each) => field(each.value) !== undefined)?.source;
 	return source?.kind === "file" ? source.path : undefined;
-}
-
-/**
- * The manifests of `plugins` (each `plugin.json`, read through the bounded plugin-file reader); one that can't be read
- * is left out. Read on a lookup or a publication, never on a hot path.
- */
-export async function manifestsOf(
-	plugins: readonly Plugin[],
-	origin: (plugin: Plugin) => PluginOrigin,
-	version: string,
-	context: Context,
-): Promise<PluginManifest[]> {
-	const manifests: PluginManifest[] = [];
-	for (const plugin of plugins) {
-		const [facet] = Object.values(plugin.facets);
-		const location = {
-			dir: plugin.dir,
-			makerDir: facet === undefined ? plugin.dir : dirname(facet),
-			layout: plugin.layout,
-		};
-		const text = await readPluginFile(location, { kind: "manifest" }, context);
-		if (text.kind !== "text") continue;
-		const read = readManifest(text.text, origin(plugin), version);
-		if (read.kind === "read") manifests.push(read.manifest);
-	}
-	return manifests;
 }
 
 /** Whether the source link `name` is in `root` now. */

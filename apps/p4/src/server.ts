@@ -121,7 +121,7 @@ import { PluginsPolicyView } from "./plugin-policy-view.ts";
 import { PluginSelection } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
-import { manifestsOf, SourcesBase } from "./plugin-sources/plugin-sources.ts";
+import { SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { fileSwitchesOf } from "./plugin-switches.ts";
 import { rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
@@ -662,17 +662,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				},
 				candidates: () => plugins.snapshot.verdicts.map(({ candidate }) => candidate),
 				marks: plugins.marks,
-				runningNames: async (ctx) =>
-					new Set(
-						(
-							await manifestsOf(
-								plugins.discovery.plugins,
-								(plugin) => rootSet.originOf(plugin),
-								options.version,
-								ctx,
-							)
-						).map(({ name }) => name),
-					),
+				rows: () => plugins.rows(),
 			},
 			context,
 		);
