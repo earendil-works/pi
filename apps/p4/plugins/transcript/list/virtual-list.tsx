@@ -230,7 +230,13 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 
 	const pin = useCallback(() => {
 		const element = scroller.current;
+		const s = state.current;
 		if (element === null) return;
+		// The end is a place of its own: a correction held as a transform (`keep`) would leave the rows off it.
+		if (s.pending !== 0) {
+			s.pending = 0;
+			if (content.current !== null) content.current.style.transform = "";
+		}
 		const end = element.scrollHeight - element.clientHeight;
 		if (element.scrollTop !== end) {
 			state.current.programmatic = end;
@@ -416,7 +422,10 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (content.current !== null) content.current.style.transform = "";
 		s.programmatic = element.scrollTop + delta;
 		element.scrollTop += delta;
-	}, []);
+		// The rows drawn were placed with the held correction: placed again now, as the write may scroll nothing (the
+		// position at its end already, where the write is cut), and then no scroll event places them.
+		place();
+	}, [place]);
 
 	// One observer per list: the drawn rows' heights, and the scroller's own size. A hidden scroller (no height: a phone
 	// pane not shown) measures nothing (its rows would read 0) and draws nothing anew until it shows again.
