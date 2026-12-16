@@ -8,10 +8,11 @@
 // sends (from its parent only) and posts the answer as JSON; `pi.send` posts a value and settles as its parent says;
 // `pi.presence` hands its watchers who has the widget open (once its parent posted it) and sends this frame's value at most every 100 ms, the latest
 // winning, refusing one past 4 KiB of JSON; `pi.state` queues what the widget asks until its module comes, then hands
-// it over.
+// it over. Only the route needs a server. Those cases share one: each makes its own widget and people and changes
+// only their grants.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import {
@@ -27,6 +28,7 @@ import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import { RELAY_HEADER, SECRET, SHELL } from "../../../test/plugins/relay-probe/server.ts";
+import { signInBuiltIns } from "../../../test/support.ts";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { PRESENCE_MAX, SEND_MAX, type WidgetId, WidgetKind } from "../contract.ts";
@@ -271,19 +273,6 @@ let widget: WidgetId;
 /** A widget's HTML. */
 const HTML = "<!doctype html><html><head></head><body><p>hi</p></body></html>";
 
-beforeEach(async () => {
-	server = await testServer({ plugins: [RELAY_PROBE] }, context);
-	await server.host.root(async (ctx) => {
-		pi = (await thingsStore(server.host, ctx)).pi;
-		const things = await ctx.get(Things, {});
-		widget = (
-			await makeThing(things, WidgetKind, { workspace: pi, name: "Chart", input: { html: HTML }, by: BY }, ctx)
-		).thing;
-	}, context);
-});
-
-afterEach(() => server.close(context));
-
 /** `who` with a real sign-in of the sign-in plugin's (a one-time address signs in as one). */
 async function signedIn(who: Person): Promise<Person & { readonly signIn: SignInId }> {
 	const { signIn } = await server.host.root(
@@ -323,6 +312,26 @@ const get = (path: string, headers: Record<string, string> = {}) =>
 	fetch(`http://127.0.0.1:${server.port}${path}`, { headers });
 
 describe("the widget route", () => {
+	before(async () => {
+		const leaveOut = signInBuiltIns("html-widgets");
+		server = await testServer({ plugins: [RELAY_PROBE], leaveOut, bases: "installed" }, context);
+		pi = (await thingsStore(server.host, context)).pi;
+	});
+
+	after(async () => {
+		await server?.close(context);
+		assert.deepEqual(server.errors, []);
+	});
+
+	beforeEach(async () => {
+		await server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			widget = (
+				await makeThing(things, WidgetKind, { workspace: pi, name: "Chart", input: { html: HTML }, by: BY }, ctx)
+			).thing;
+		}, context);
+	});
+
 	it("serves a version framed, sandboxed with scripts under its own CSP, once per address", async () => {
 		const ann = await signedIn(await person(server, { name: "Ann", in: [pi] }, context));
 		const { version, url } = await as(ann, (ref, ctx) => ref.frame!({}, ctx));
