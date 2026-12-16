@@ -12,9 +12,37 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip: a failing plugin comes first",
 		file: `plugins/control/plugin-states.ts`,
-		find: "if (failingPlugins(failures).size > 0) return STATUS_FAILED;",
+		find: 'if (failed > 0) return { kind: "failed", count: failed };',
 		replace: "",
 		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "a refused folder some kind still runs is refused but still running",
+		file: `${C}/plugin-states.ts`,
+		find: 'kind: recorded.has(folderKey(row.root, row.dir)) ? "refused_running" : "refused",',
+		replace: 'kind: "refused",',
+		tests: [`${C}/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "a shadowed folder never borrows the state of its winner of the same Chord name",
+		file: `${C}/plugin-states.ts`,
+		find: 'return { kind: "shadowed", by: row.verdict.by };',
+		replace: "return pluginState(row.plugin, marks, failing);",
+		tests: [`${C}/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "one plugin's details, texts and topics are read only for a listed row",
+		file: `${C}/plugins-object.ts`,
+		find: 'if (location === undefined) throw invalid("args", NO_ROW);',
+		replace: "",
+		tests: [`${C}/test/plugins-object.test.ts`],
+	},
+	{
+		rule: "a topic the plugin doesn't list is refused",
+		file: `${C}/plugins-object.ts`,
+		find: 'if (file.kind === "topic" && read.kind === "none") throw invalid("args", NO_TOPIC);',
+		replace: "",
+		tests: [`${C}/test/plugins-object.test.ts`],
 	},
 	{
 		rule: "the chip: changed base files need a restart",

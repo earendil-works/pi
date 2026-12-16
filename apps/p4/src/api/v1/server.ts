@@ -199,6 +199,7 @@ export {
 	listPluginTopics,
 	type PluginFile,
 	type PluginLocation,
+	pluginTopicNames,
 	readPluginFile,
 	statPluginFile,
 	type TopicEntry,

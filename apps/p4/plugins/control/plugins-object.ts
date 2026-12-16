@@ -1,8 +1,10 @@
 // `pi.control.plugins` on the server (target §21): the owner's live view of plugins and Apply, for the owner only.
 // Each member follows a value the base keeps, so nothing is copied per holder and nothing runs while nobody holds the
 // object. Plugin states and the chip's status are worked out once per change, not on every owner's page. The lists
-// are attached only while watched, and an unchanged row keeps its object. Its activation starts the bases' recording,
-// so "restart needed" names a base edit before any apply.
+// are attached only while watched, and an unchanged row keeps its object; the plugin folders a window at a time. Its
+// activation starts the bases' recording, so "restart needed" names a base edit before any apply. One plugin's details,
+// texts and topics are read on demand through the base's one reader of a plugin's files, at the location its row gives:
+// never from a path an argument names.
 
 import {
 	type Context,
@@ -11,16 +13,35 @@ import {
 	type FollowAttach,
 	type FollowAttachment,
 	type FollowObserver,
+	invalid,
 	type OrderedMember,
 	type P4Principal,
+	type PluginRow,
 	type Schema,
 	type Static,
 	sortedSplices,
 } from "@earendil-works/p4/v1";
-import { admitOwner, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ControlPlugins, FailingOrder, ListedPluginOrder, ProblemOrder } from "./contract.ts";
+import {
+	admitOwner,
+	type PluginLocation,
+	type PluginRows,
+	pluginTopicNames,
+	readPluginFile,
+	ServerRuntime,
+	statPluginFile,
+} from "@earendil-works/p4/v1/server";
+import {
+	ControlPlugins,
+	FailingOrder,
+	type PluginDetails,
+	PluginEntryOrder,
+	type PluginRowKey,
+	ProblemOrder,
+	TOPICS_PAGE,
+	type TopicRow,
+} from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
-import { failingRows, listedPlugins, pluginsStatus } from "./plugin-states.ts";
+import { entryRows, failingRows, pluginsStatus, switchedOff } from "./plugin-states.ts";
 import { restartSupervised } from "./restart.ts";
 
 /** What a restart on a server no supervisor runs says. */
@@ -31,10 +52,13 @@ const NO_SUPERVISOR = "control: no supervisor would start the server again";
  * values it is made of, and lets them go with its last window; see the file's head).
  */
 const PluginLists = controlPlugin.local("plugin-lists", {
-	version: 1,
+	version: 2,
 	params: {},
-	members: { plugins: ListedPluginOrder, problems: ProblemOrder, failing: FailingOrder },
+	members: { plugins: PluginEntryOrder, problems: ProblemOrder, failing: FailingOrder },
 });
+
+/** How many plugin folders a holder of `plugins` gets at first, and each `more` adds. */
+const PLUGIN_ROWS_WINDOW = 200;
 
 /** Serves `pi.control.plugins` and its lists' source on `host`. */
 export function servePluginsObject(host: FacetHost<P4Principal>): void {
@@ -44,9 +68,9 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 		return {
 			plugins: self.ordered(
 				spliced(
-					[view().discovery, view().marks, view().failures] as const,
-					([rows, marks, failures]) => listedPlugins(rows.plugins, marks, failures),
-					ListedPluginOrder,
+					[view().discovery, view().marks, view().failures, view().applied, view().owed] as const,
+					([rows, marks, failures, applied, owed]) => entryRows(rows.plugins, { marks, failures, applied, owed }),
+					PluginEntryOrder,
 				),
 			),
 			problems: self.ordered(
@@ -70,10 +94,11 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 			const marks = self.follow((observer, ctx) => view().marks(observer, ctx));
 			const failures = self.follow((observer, ctx) => view().failures(observer, ctx));
 			self.onLive(async () => view().recordBases());
+			const plugins = self.list("plugins", lists.plugins, { first: PLUGIN_ROWS_WINDOW });
 			return {
 				// A derive's equal value sends nothing: a worker starting or stopping changes the chip only when it says so.
 				status: self.derive([marks, failures], ([given, failed]) => pluginsStatus(given, failed)),
-				plugins: self.list("plugins", lists.plugins).value,
+				plugins: plugins.value,
 				problems: self.list("problems", lists.problems).value,
 				failing: self.list("failing", lists.failing).value,
 				marks,
@@ -81,10 +106,75 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				supervised: constant(runtime.value.supervised),
 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
 				restart: async (_args, ctx) => restartSupervised(runtime.value, NO_SUPERVISOR, ctx),
+				more: (ctx) => plugins.more(ctx),
+				details: async (key) => detailsOf(view().rows(), key),
+				file: async ({ file, ...key }, ctx) => {
+					const read = await readPluginFile(locationOf(view().rows(), key), file, ctx);
+					if (file.kind === "topic" && read.kind === "none") throw invalid("args", NO_TOPIC);
+					return read;
+				},
+				topics: async ({ after, ...key }, ctx) => topicsOf(locationOf(view().rows(), key), after, ctx),
 			};
 		},
 		{ admit: admitOwner },
 	);
+}
+
+/** What an argument naming no listed row, or a topic the plugin doesn't list, is refused with. */
+const NO_ROW = "control: no such plugin folder is listed";
+const NO_TOPIC = "control: the plugin lists no such topic";
+
+/** `key`'s row, looked up in the rows now; an unknown one refused. */
+function rowOf(rows: PluginRows, key: PluginRowKey): PluginRow {
+	const row = rows.byPath(key.plugin, key.root);
+	if (row === undefined) throw invalid("args", NO_ROW);
+	return row;
+}
+
+/** Where `key`'s files are; an unknown row refused. */
+function locationOf(rows: PluginRows, key: PluginRowKey): PluginLocation {
+	const location = rows.location(key.plugin, key.root);
+	if (location === undefined) throw invalid("args", NO_ROW);
+	return location;
+}
+
+/** One plugin's details (see `PluginDetails`): who requires it is the snapshot's index of dependents, never a walk. */
+function detailsOf(rows: PluginRows, key: PluginRowKey): PluginDetails {
+	const row = rowOf(rows, key);
+	// Only a chosen row holds its name: a refused or shadowed copy saying it is no one's requirement.
+	const name = row.verdict.kind === "chosen" ? row.manifest?.name : undefined;
+	return {
+		warnings: [...row.warnings],
+		requires: [...(row.manifest?.requires ?? [])],
+		needs: (row.manifest?.requires ?? []).filter((required) => {
+			const holder = rows.byName(required);
+			return holder !== undefined && switchedOff(holder);
+		}),
+		neededBy: name === undefined ? [] : [...rows.neededBy(name)],
+		docs: row.docs,
+		folder: row.dir,
+	};
+}
+
+/** The plugin's topics after `after` (`null`: from the first), `TOPICS_PAGE` of them, each statted now. */
+async function topicsOf(
+	location: PluginLocation,
+	after: string | null,
+	ctx: Context,
+): Promise<{ readonly topics: TopicRow[]; readonly more: boolean }> {
+	const names = await pluginTopicNames(location);
+	const from = after === null ? 0 : names.findIndex((topic) => topic > after);
+	const page = from === -1 ? [] : names.slice(from, from + TOPICS_PAGE);
+	const topics: TopicRow[] = [];
+	for (const topic of page) {
+		const stat = await statPluginFile(location, { kind: "topic", topic }, ctx);
+		topics.push({
+			topic,
+			bytes: stat.kind === "file" ? stat.size : stat.kind === "unshown" ? stat.bytes : null,
+			unshown: stat.kind === "unshown" ? stat.why : null,
+		});
+	}
+	return { topics, more: from !== -1 && from + TOPICS_PAGE < names.length };
 }
 
 /** The values of `FollowAttach`es, in order. */

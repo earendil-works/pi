@@ -1,7 +1,8 @@
 // The owner's Plugins page on page stand-ins (`plugins-page.tsx`), the owner's `pi.control.plugins` served by the test:
 // a plugin's sheet is its row's own, so a discovery without that plugin closes the sheet and leaves its history entry
 // (Back then goes where it should, and the plugin found again opens nothing by itself); a plugin is named by the title
-// it gives (`pluginTitle`), found by its folder.
+// it gives (`pluginTitle`), found by its folder, else by its manifest's title; a refused folder says it still runs and
+// why it is refused, a shadowed one what shadows it; two folders of one Chord name in two roots are two rows.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,8 +17,10 @@ import {
 import {
 	ControlPlugins,
 	FailingOrder,
-	type ListedPlugin,
-	ListedPluginOrder,
+	type PluginDetails,
+	type PluginEntry,
+	PluginEntryOrder,
+	type PluginEntryState,
 	ProblemOrder,
 } from "@earendil-works/p4/v1/control";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -28,17 +31,40 @@ import { PluginsPage } from "../plugins-page.tsx";
 
 const pi = ids.workspace("pi");
 
-/** Plugin `plugin`, a page plugin of the built-ins' root, running. */
-const row = (plugin: string): ListedPlugin => ({
+/** Plugin folder `plugin` of `root` (the built-ins' by default), running unless `state` says else, without a manifest. */
+const row = (
+	plugin: string,
+	state: PluginEntryState = { kind: "loaded" },
+	root = "/p4/plugins",
+	title?: string,
+): PluginEntry => ({
 	plugin: plugin as PluginPath,
-	root: "/p4/plugins",
-	facets: ["web"],
-	state: { kind: "loaded" },
+	root,
+	origin: "earendil",
+	rootRequired: root === "/p4/plugins",
+	manifest:
+		title === undefined
+			? null
+			: { name: ids.plugin(`acme.${plugin}`), version: "1.0.0", title, description: "x", icon: null },
+	warnings: 0,
+	needs: 0,
+	state,
+	switch: state.kind === "loaded" ? { kind: "free", on: true, from: "default" } : null,
 });
+
+/** A plugin's details where no case asks for them. */
+const NO_DETAILS: PluginDetails = {
+	warnings: [],
+	requires: [],
+	needs: [],
+	neededBy: [],
+	docs: { readme: false, changelog: false },
+	folder: "",
+};
 
 describe("the owner's Plugins page", () => {
 	let page: PageStandIns;
-	const plugins = standInRows("plugins", ListedPluginOrder, []);
+	const plugins = standInRows("plugins", PluginEntryOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
 
@@ -58,6 +84,10 @@ describe("the owner's Plugins page", () => {
 						supervised: constant(false),
 						apply: async () => ({ seq: 1 }),
 						restart: async () => ({}),
+						more: async () => null,
+						details: async () => NO_DETAILS,
+						file: async () => ({ kind: "none" }) as const,
+						topics: async () => ({ topics: [], more: false }),
 					}),
 					{ admit: () => constant(allow({})) },
 				),
@@ -98,6 +128,43 @@ describe("the owner's Plugins page", () => {
 				document.querySelector('[data-chrome-plugin="team/notes"]')?.textContent?.includes("Workspaces"),
 				"team/notes titled by its pluginTitle",
 			),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("names a folder without a page title by its manifest, says a refused one still runs and why, and what shadows one", async () => {
+		plugins.set([
+			row("polls", { kind: "refused_running", reason: 'plugin.json: "pi.polls" is reserved' }, "/own", "Polls"),
+			row(
+				"tally",
+				{ kind: "shadowed", by: { kind: "row", plugin: ids.pluginPath("tally"), root: "/own" } },
+				"/shared",
+				"Tally",
+			),
+			row("tally", { kind: "loaded" }, "/own", "Tally"),
+		]);
+		page.render(<PluginsPage />);
+		const refused = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>('[data-chrome-plugin="polls"]');
+			assert.ok(found !== null);
+			assert.ok(found.textContent?.includes("Polls"), "titled by its manifest");
+			return found;
+		});
+		assert.equal(refused.dataset.chromePluginState, "refused_running");
+		assert.ok(refused.textContent?.includes("refused · still running"));
+		const tallies = document.querySelectorAll<HTMLElement>('[data-chrome-plugin="tally"]');
+		assert.deepEqual(
+			[...tallies].map((each) => each.dataset.chromePluginState),
+			["loaded", "shadowed"],
+			"one row per folder, the shadowed copy last",
+		);
+		await page.user.click(refused);
+		await waitFor(() => assert.ok(sheetOf("polls")?.textContent?.includes('"pi.polls" is reserved')));
+		page.back();
+		await waitFor(() => assert.ok(sheetOf("polls") === null));
+		await page.user.click(tallies[1]!);
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-chrome-plugin-shadowed]")?.textContent?.includes("/own/tally")),
 		);
 		assert.deepEqual(page.errors, []);
 	});

@@ -1,6 +1,7 @@
 // `pi.control.plugins` end to end (p4's real server with control, runner, harness and the probes, the owner's
-// client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a
-// web-only one included, discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
+// client over `/chord`): what the owner sees from a cold boot (every plugin folder with its root and verdict, a
+// single-file one refused, a built-in titled by its manifest and its README read through the base's reader,
+// discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
 // changed, a failing build recorded with Chord's located lines and kept failing and changed until a good apply, the
 // command's answer being the same record, a plugin failing at the server's start shown until an apply repairs it with
 // no restart, the record read again after a restart with the next number after it, a running worker's failures shown
@@ -179,11 +180,29 @@ describe("pi.control.plugins end to end", () => {
 				(list) => list.rows.some(({ plugin }) => plugin === "webonly"),
 				within("the plugins", context),
 			);
+			// A single file is no plugin folder: listed refused with why, though it still loads until loading checks it.
 			assert.deepEqual(
 				view.plugins.value.rows.find(({ plugin }) => plugin === "webonly"),
-				{ plugin: "webonly", root: userRoot, facets: ["web"], state: { kind: "loaded" } },
+				{
+					plugin: "webonly",
+					root: userRoot,
+					origin: "yours",
+					rootRequired: false,
+					manifest: null,
+					warnings: 0,
+					needs: 0,
+					state: { kind: "refused", reason: "a plugin needs a folder with plugin.json" },
+					switch: null,
+				},
 			);
-			assert.ok(view.plugins.value.rows.some(({ plugin }) => plugin === "control"));
+			const control = view.plugins.value.rows.find(({ plugin }) => plugin === "control");
+			assert.equal(control?.manifest?.title, "Plugins", "a built-in titled by its manifest");
+			assert.deepEqual(control?.switch, { kind: "required", why: { kind: "base" } });
+			// Its own files through the base's reader, at the folder its row names.
+			const key = { plugin: ids.pluginPath("control"), root: control!.root };
+			assert.equal(basename((await view.details(key, context)).folder), "control");
+			const readme = await view.file({ ...key, file: { kind: "readme" } }, context);
+			assert.ok(readme.kind === "text" && readme.text.startsWith("# Plugins\n"), "its README");
 			assert.ok(view.problems.value.rows.some(({ path }) => path === join(userRoot, "junk")));
 			assert.deepEqual(view.status.value, { kind: "none" });
 			const before = view.lastApply.value;

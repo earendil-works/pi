@@ -10,7 +10,8 @@ import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/
 import {
 	ControlPlugins,
 	FailingOrder,
-	ListedPluginOrder,
+	type PluginDetails,
+	PluginEntryOrder,
 	type PluginsStatus,
 	ProblemOrder,
 } from "@earendil-works/p4/v1/control";
@@ -22,9 +23,19 @@ import { PLUGINS_PAGE } from "../plugins-chip.tsx";
 
 const pi = ids.workspace("pi");
 
+/** A plugin's details where no case asks for them. */
+const NO_DETAILS: PluginDetails = {
+	warnings: [],
+	requires: [],
+	needs: [],
+	neededBy: [],
+	docs: { readme: false, changelog: false },
+	folder: "",
+};
+
 /** The owner's plugins as the case sets them: the chip's status and whether a supervisor runs the server. */
 function served(status: PluginsStatus, supervised: boolean): StandIn {
-	const plugins = standInRows("plugins", ListedPluginOrder, []);
+	const plugins = standInRows("plugins", PluginEntryOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
 	return {
@@ -50,6 +61,10 @@ function served(status: PluginsStatus, supervised: boolean): StandIn {
 						calls.record({ contract: ControlPlugins.name, params, method: "restart", args });
 						return {};
 					},
+					more: async () => null,
+					details: async () => NO_DETAILS,
+					file: async () => ({ kind: "none" }) as const,
+					topics: async () => ({ topics: [], more: false }),
 				}),
 				{ admit: () => constant(allow({})) },
 			);

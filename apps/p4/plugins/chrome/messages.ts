@@ -1,6 +1,6 @@
 // The chrome's texts: everything that reaches the page is a message.
 
-import { formatTime } from "@earendil-works/p4/v1";
+import { formatTime, type MessagesOf, type Translator } from "@earendil-works/p4/v1";
 import { chromePlugin } from "./plugin.ts";
 
 /**
@@ -28,6 +28,10 @@ export const messages = chromePlugin.messages({
 		applyFailed: "Apply failed",
 		restartNeeded: "Restart needed",
 		restartShort: "Restart",
+		policyProblem: "Device policy has a problem",
+		policyShort: "Policy",
+		updatesAvailable: (count: number) => (count === 1 ? "1 plugin update" : `${count} plugin updates`),
+		updatesShort: (count: number) => (count === 1 ? "1 update" : `${count} updates`),
 		// The Plugins page (`plugins-page.tsx`).
 		plugins: "Plugins",
 		pluginsFailed: (count: number) => (count === 1 ? "1 plugin failed" : `${count} plugins failed`),
@@ -52,6 +56,15 @@ export const messages = chromePlugin.messages({
 		stateChanged: "changed",
 		stateInstall: "to install",
 		stateRunning: "running",
+		stateRefused: "refused",
+		stateRefusedRunning: "refused · still running",
+		stateShadowed: "shadowed",
+		stateOff: "off",
+		stateOffPending: "off · not removed everywhere yet",
+		stateOnPending: "on · not running everywhere yet",
+		refusedWhy: "Why it is refused",
+		shadowedBy: (folder: string) => `Shadowed by ${folder}: this Pi loads its own copy`,
+		morePlugins: "More plugins",
 		pluginState: "State",
 		pluginFolder: "Folder",
 		pluginRuns: "Runs on",
@@ -131,3 +144,6 @@ export const messages = chromePlugin.messages({
 		signOutHereWhat: "This browser has to sign in again.",
 	},
 });
+
+/** The chrome's messages in the reader's language (`useMessages(messages).t`). */
+export type ChromeWords = Translator<(typeof messages)["namespace"], MessagesOf<typeof messages>>;

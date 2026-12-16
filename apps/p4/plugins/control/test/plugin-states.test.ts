@@ -1,13 +1,16 @@
 // The one rule of how plugins stand (`plugin-states.ts`, target §21): failing now is a running host's current failure
 // (the last apply's record is history, never read); a plugin's state, the first that applies: needs install, failed
-// (changed since when also dirty), changed, loaded; the chip's status, the first that applies: a plugin failing now,
-// base files changed, plugins changed or needing install (each once), else none.
+// (changed since when also dirty), changed, loaded; a folder's row: refused, or refused but still running while some
+// kind runs its folder, shadowed (never its winner's marks or failures), off, off or on while owed, else the plugin's
+// state, with how many of its requirements are off; the chip's status,
+// the first that applies: plugins failing now (how many), base files changed, plugins changed or needing install (each
+// once), else none.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { HostFailures, PluginMarks } from "@earendil-works/p4/v1";
+import type { HostFailures, PluginMarks, PluginName, PluginRow, PluginVerdict } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { failingPlugins, pluginState, pluginsStatus } from "../plugin-states.ts";
+import { entryRows, entryState, failingPlugins, pluginState, pluginsStatus } from "../plugin-states.ts";
 
 /** One failure of `plugin`. */
 const failed = (name: string) => ({ plugin: ids.pluginPath(name), lines: [`${name}: broken`] });
@@ -119,11 +122,125 @@ describe("the chip's status", () => {
 			pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")], base: ["src/server.ts"] }, FAILING),
 			{
 				kind: "failed",
+				count: 1,
 			},
 		);
+		assert.deepEqual(pluginsStatus(MARKS, RUNNING), { kind: "failed", count: 3 });
 		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")] }, CLEAN), {
 			kind: "changed",
 			count: 1,
 		});
+	});
+});
+
+/** Folder `plugin` of root `root`, judged `verdict`, its manifest naming `acme.<plugin>` with `warnings`. */
+function folder(plugin: string, root: string, verdict: PluginVerdict, warnings: string[] = []): PluginRow {
+	return {
+		plugin: ids.pluginPath(plugin),
+		root,
+		rootRequired: false,
+		dir: `${root}/${plugin}`,
+		facets: ["server"],
+		origin: "yours",
+		manifest: {
+			name: `acme.${plugin}` as PluginName,
+			version: "1.0.0",
+			title: plugin,
+			description: "x",
+			icon: null,
+			requires: [],
+			default: "on",
+		},
+		warnings,
+		docs: { readme: false, changelog: false },
+		verdict,
+		switch: verdict.kind === "chosen" ? { kind: "free", on: true, from: "default" } : null,
+	};
+}
+
+describe("a folder's row", () => {
+	const refused: PluginVerdict = { kind: "refused", reason: "plugin.json: version: missing" };
+	const shadowed: PluginVerdict = { kind: "shadowed", by: { kind: "row", plugin: ids.pluginPath("a"), root: "/own" } };
+	const inputs = {
+		marks: marks({ dirty: [ids.pluginPath("a")] }),
+		failures: [{ host: { kind: "server" as const }, failed: [failed("a")] }],
+		applied: { kinds: { server: [{ plugin: ids.pluginPath("r"), root: "/own", dir: "/own/r", name: null }] } },
+		owed: { plugins: {}, repositories: [] },
+	};
+
+	it("is refused, or refused but still running while a kind runs its folder", () => {
+		assert.deepEqual(entryState(folder("q", "/own", refused), inputs), {
+			kind: "refused",
+			reason: "plugin.json: version: missing",
+		});
+		assert.deepEqual(entryState(folder("r", "/own", refused), inputs), {
+			kind: "refused_running",
+			reason: "plugin.json: version: missing",
+		});
+	});
+
+	it("is shadowed, never borrowing the failures and marks of its winner of the same Chord name", () => {
+		assert.deepEqual(entryState(folder("a", "/shared", shadowed), inputs), { kind: "shadowed", by: shadowed.by });
+		assert.deepEqual(entryState(folder("a", "/own", { kind: "chosen" }), inputs), {
+			kind: "failed",
+			changedSince: true,
+		});
+	});
+
+	it("is off while its switch is off, off not removed everywhere yet or on not running everywhere yet while owed", () => {
+		const off = {
+			...folder("o", "/own", { kind: "chosen" }),
+			switch: { kind: "free", on: false, from: "app" },
+		} as const;
+		assert.deepEqual(entryState(off, inputs), { kind: "off" });
+		const owing = (plugin: string, on: "on" | "off") => ({
+			...inputs,
+			owed: { plugins: { [`acme.${plugin}`]: on }, repositories: [] },
+		});
+		assert.deepEqual(entryState(off, owing("o", "off")), { kind: "off_pending" });
+		assert.deepEqual(entryState(folder("n", "/own", { kind: "chosen" }), owing("n", "on")), { kind: "on_pending" });
+	});
+
+	it("counts the requirements switched off", () => {
+		const needing = folder("n", "/own", { kind: "chosen" });
+		const rows = entryRows(
+			[
+				{
+					...needing,
+					manifest: { ...needing.manifest!, requires: ["acme.o" as PluginName, "acme.b" as PluginName] },
+				},
+				{ ...folder("o", "/own", { kind: "chosen" }), switch: { kind: "free", on: false, from: "app" } },
+				folder("b", "/own", { kind: "chosen" }),
+			],
+			inputs,
+		);
+		assert.equal(rows.find(({ plugin }) => plugin === "n")?.needs, 1);
+	});
+
+	it("lists each folder by Chord name then root, with its manifest's display fields and how many warnings", () => {
+		const rows = entryRows(
+			[
+				folder("b", "/own", { kind: "chosen" }, ['unknown field "x"']),
+				folder("a", "/shared", shadowed),
+				folder("a", "/own", { kind: "chosen" }),
+			],
+			inputs,
+		);
+		assert.deepEqual(
+			rows.map(({ plugin, root, state, warnings }) => [plugin, root, state.kind, warnings]),
+			[
+				["a", "/own", "failed", 0],
+				["a", "/shared", "shadowed", 0],
+				["b", "/own", "loaded", 1],
+			],
+		);
+		assert.deepEqual(rows[2]!.manifest, {
+			name: "acme.b",
+			version: "1.0.0",
+			title: "b",
+			description: "x",
+			icon: null,
+		});
+		assert.equal(rows[1]!.switch, null);
 	});
 });

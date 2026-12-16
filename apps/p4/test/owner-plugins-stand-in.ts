@@ -6,17 +6,28 @@ import { allow, constant } from "@earendil-works/p4/v1";
 import {
 	ControlPlugins,
 	FailingOrder,
-	ListedPluginOrder,
+	type PluginDetails,
+	PluginEntryOrder,
 	type PluginsStatus,
 	ProblemOrder,
 } from "@earendil-works/p4/v1/control";
 import { type StandIn, type StandInValue, standInRows, standInValue } from "@earendil-works/p4/v1/testing/page";
 
+/** A plugin's details where no case asks for them. */
+const NO_DETAILS: PluginDetails = {
+	warnings: [],
+	requires: [],
+	needs: [],
+	neededBy: [],
+	docs: { readme: false, changelog: false },
+	folder: "",
+};
+
 /** The owner's plugins served quiet, saying `status` (by default nothing changed). */
 export function ownerPluginsStandIn(
 	status: StandInValue<PluginsStatus> = standInValue<PluginsStatus>({ kind: "none" }),
 ): readonly StandIn[] {
-	const plugins = standInRows("plugins", ListedPluginOrder, []);
+	const plugins = standInRows("plugins", PluginEntryOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
 	return [
@@ -39,6 +50,10 @@ export function ownerPluginsStandIn(
 							calls.answer({ contract: ControlPlugins.name, params, method: "apply", args }, ctx),
 						restart: (args, ctx) =>
 							calls.answer({ contract: ControlPlugins.name, params, method: "restart", args }, ctx),
+						more: async () => null,
+						details: async () => NO_DETAILS,
+						file: async () => ({ kind: "none" }) as const,
+						topics: async () => ({ topics: [], more: false }),
 					}),
 					{ admit: () => constant(allow({})) },
 				);

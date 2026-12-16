@@ -424,6 +424,7 @@ describe("the entry points", () => {
 			"personalizeOpenRouterCatalog",
 			"piEnvDaemons",
 			"placedFolder",
+			"pluginTopicNames",
 			"processLock",
 			"pullSession",
 			"radiusGateway",
