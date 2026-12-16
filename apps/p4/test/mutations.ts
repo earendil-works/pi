@@ -3056,12 +3056,20 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "owed until a rollout delivers it",
 	},
 	{
-		rule: "ERNDL-1666: an off name never runs through a second copy",
+		rule: "ERNDL-1666: an off name never runs through a second copy: a copy shadowed by the Pi's own is excluded",
 		file: "src/selection-hook.ts",
-		find: "if (current === undefined || selected(current) || choices.has(row.plugin)) continue;",
-		replace: "continue;",
+		find: 'else choices.set(plugin, { kind: "exclude", reason: shadowedWhy(verdict) });',
+		replace: "",
 		tests: ["test/selection-hook.test.ts"],
 		fails: "no copy of an off name runs",
+	},
+	{
+		rule: "a refused folder is excluded with its refusal: an off name's refused duplicate never runs",
+		file: "src/selection-hook.ts",
+		find: 'if (verdict.kind === "refused") choices.set(plugin, { kind: "exclude", reason: verdict.reason });',
+		replace: 'if (verdict.kind === "refused") continue;',
+		tests: ["test/selection-hook.test.ts"],
+		fails: "no duplicate of an off name runs",
 	},
 	{
 		rule: "ERNDL-1666: an excluded plugin still owns its path for the sources' overlap check",

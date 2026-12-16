@@ -1,6 +1,7 @@
 // Discovery's choice of which plugins load (`src/selection-hook.ts`): each chosen row's switch from the rule and its
 // choice for Chord (a selected plugin loads, required when its switch is; any other is excluded with why); a refused
-// row gets no choice, nor a copy Chord shadowed; the required set, while no step gives one, is a required root's chosen plugins; the steps'
+// row is excluded with its refusal, a copy the Pi's own shadows with what shadows it, and a copy Chord shadowed gets
+// no choice; a refused folder of a root required as a whole refuses the discovery; the required set, while no step gives one, is a required root's chosen plugins; the steps'
 // places run in order; the judgement is found again by the choices Chord installed; a discovery that can't be judged
 // is refused before Chord installs it. Then on p4's real server: a plugin off by its manifest's default is listed off
 // and never loaded, and one on loads; a shared copy of a folder the Pi's own root has too is listed shadowed by it.
@@ -57,14 +58,44 @@ describe("which discovered plugins load", () => {
 		);
 	});
 
-	it("a plugin of a required root loads required, whatever pi.json says; a refused row gets no choice", async () => {
+	it("a plugin of a required root loads required, whatever pi.json says; a refused row is excluded with why", async () => {
 		const rows = [
 			row("chrome", "pi.chrome", { rootRequired: true }),
 			row("broken", "acme.broken", { refused: true }),
 		];
 		const file = { off: new Map([[ids.plugin("pi.chrome"), PI_JSON]]), on: new Map() };
 		const choices = await new SelectionHook(judging(rows), { ...NO_INPUTS, file }).select(FOUND, context);
-		assert.deepEqual(choices, new Map([["chrome", { kind: "load", required: true }]]));
+		assert.deepEqual(
+			choices,
+			new Map([
+				["chrome", { kind: "load", required: true }],
+				["broken", { kind: "exclude", reason: "plugin.json: refused" }],
+			]),
+		);
+	});
+
+	it("refuses a discovery with a refused folder of a root required as a whole: it runs every folder or none", async () => {
+		const rows = [
+			row("chrome", "pi.chrome", { rootRequired: true }),
+			row("copy", "acme.copy", { rootRequired: true, refused: true }),
+		];
+		await assert.rejects(
+			new SelectionHook(judging(rows), NO_INPUTS).select(FOUND, context),
+			/the plugin copy of a required root is refused: plugin\.json: refused/,
+		);
+	});
+
+	it("excludes a folder shadowed by the Pi's own copy of its name, saying by which", async () => {
+		const shared: PluginRow = {
+			...row("polls-shared", "acme.polls"),
+			verdict: { kind: "shadowed", by: { kind: "row", plugin: ids.pluginPath("polls"), root: "/own" } },
+			switch: null,
+		};
+		const choices = await new SelectionHook(judging([row("polls", "acme.polls"), shared]), NO_INPUTS).select(
+			FOUND,
+			context,
+		);
+		assert.deepEqual(choices.get("polls-shared"), { kind: "exclude", reason: "shadowed by /own/polls" });
 	});
 
 	it("names no copy Chord shadowed, even with its name off: it was never handed to the hook", async () => {

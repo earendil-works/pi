@@ -1,0 +1,6 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.test-places",
+	"title": "Test places",
+	"description": "Place, a workspace kind for a test that needs workspaces of its own."
+}

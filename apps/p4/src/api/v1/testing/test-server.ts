@@ -64,6 +64,8 @@ import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.
 import { FACET_CACHE } from "./facet-cache.ts";
 import { testSignIns } from "./identities.ts";
 import { testAdmin } from "./test-config.ts";
+import { TEST_MODEL_PROVIDER } from "./test-model-provider.ts";
+import { TEST_PLACES } from "./test-places.ts";
 
 /**
  * Chord's `LocaleChoice` with no pick, served for a test server whose chrome a test left out. Every page holds it from
@@ -327,6 +329,9 @@ export async function workerScripts(root: string, context: Context): Promise<rea
 	}
 }
 
+/** The base's own test plugins, named `pi.*`: loaded from the shipped test root wherever `plugins` names them. */
+const BASE_TEST_PLUGINS = [TEST_MODEL_PROVIDER, TEST_PLACES];
+
 /** What a test's server starts with. */
 export type TestServerOptions = {
 	/**
@@ -334,6 +339,12 @@ export type TestServerOptions = {
 	 * plugins from a root of their own; one that is missing or fails to load fails the start.
 	 */
 	readonly plugins?: readonly string[];
+	/**
+	 * Copies of built-in plugins (their directories) loaded as Pi's own (`"earendil"`, so a `pi.*` name is theirs to
+	 * take), from a root of their own, required as the built-in root is. `TEST_MODEL_PROVIDER` and `TEST_PLACES` among
+	 * `plugins` load so too: they are named `pi.test-model-provider` and `pi.test-places`.
+	 */
+	readonly shipped?: readonly string[];
 	/** A copy of the built-in plugins that the test edits and applies; p4's own by default. */
 	readonly builtIn?: string;
 	/**
@@ -479,6 +490,8 @@ async function startTestServer(
 	const dataDir = options.dataDir ?? join(root, "data");
 	const home = await homeIn(root);
 	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
+	// The copies of built-ins and the test model provider: Pi's own plugins, from a root of links of their own.
+	const shippedLinks = await mkdtemp(join(tmpdir(), "p4-shipped-"));
 	const builtIn = options.builtIn ?? PLUGINS;
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
@@ -486,9 +499,18 @@ async function startTestServer(
 	const waiting: string[] = [];
 	const signIns = testSignIns();
 	try {
+		const ours = new Set(await Promise.all(BASE_TEST_PLUGINS.map((dir) => realpath(dir))));
+		let shippedLinked = false;
 		for (const plugin of options.plugins ?? []) {
 			const dir = await pluginDirectory(plugin);
-			await symlink(dir, join(tested, basename(dir)), "dir");
+			const shipped = ours.has(await realpath(dir));
+			await symlink(dir, join(shipped ? shippedLinks : tested, basename(dir)), "dir");
+			shippedLinked ||= shipped;
+		}
+		for (const plugin of options.shipped ?? []) {
+			const dir = await pluginDirectory(plugin);
+			await symlink(dir, join(shippedLinks, basename(dir)), "dir");
+			shippedLinked = true;
 		}
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const omitted = await omittedNames(builtIn, options.leaveOut ?? []);
@@ -512,7 +534,7 @@ async function startTestServer(
 				home,
 				policy,
 				// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
-				shipped: [plugins],
+				shipped: shippedLinked ? [plugins, { path: shippedLinks }] : [plugins],
 				...(options.builtIn === undefined && INSTALLED ? { installed: true } : {}),
 				tested: [tested],
 				omitted,
@@ -562,6 +584,7 @@ async function startTestServer(
 			} finally {
 				signIns.close();
 				await rm(tested, { recursive: true, force: true });
+				await rm(shippedLinks, { recursive: true, force: true });
 			}
 			if (failed.length > 0) throw new AggregateError(failed, "testServer: a client's close failed");
 		};
@@ -612,6 +635,7 @@ async function startTestServer(
 		};
 	} catch (error) {
 		await rm(tested, { recursive: true, force: true });
+		await rm(shippedLinks, { recursive: true, force: true });
 		if (owned === undefined) await rm(root, { recursive: true, force: true });
 		throw error;
 	}

@@ -7,7 +7,7 @@
 // apply is `test/server.test.ts`'s.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +19,7 @@ import { Http, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, Browser, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { HEAD_SIGNED_OUT } from "../src/app.ts";
 import { PLUGINS } from "../src/install.ts";
-import { held, pageHtml, scriptPlugin, starting } from "./support.ts";
+import { held, manifestOf, pageHtml, scriptPlugin, starting, written } from "./support.ts";
 
 /**
  * A script that removes its own element, marks it ran (`window.__ran`), keeps a text with tags in it, says whether it
@@ -39,9 +39,13 @@ if (window.__plant !== undefined) localStorage.setItem(${JSON.stringify(SIGN_IN_
 /** A test server started with the plugins `a-script` (A) and `b-script` (B) in its user root; closed after `t`. */
 async function withScripts(t: TestContext): Promise<TestServer> {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-signed-out-scripts-"));
-	await mkdir(join(dataDir, "plugins"));
-	await writeFile(join(dataDir, "plugins", "a-script.server.ts"), scriptPlugin("a-script", A));
-	await writeFile(join(dataDir, "plugins", "b-script.server.ts"), scriptPlugin("b-script", B));
+	for (const [name, source] of [
+		["a-script", A],
+		["b-script", B],
+	] as const) {
+		await written(join(dataDir, "plugins", name, "plugin.json"), manifestOf(name));
+		await written(join(dataDir, "plugins", name, "server.ts"), scriptPlugin(name, source));
+	}
 	const running = await testServer({ dataDir }, context);
 	t.after(() => running.close(context));
 	return running;
@@ -216,7 +220,10 @@ describe("the scripts of a page with no sign-in while the server starts", () => 
 });
 
 /** The user's root with the plugin `a-script`, which contributes `window.__a = 1;` for a page with no sign-in. */
-const A_SCRIPT = { "a-script.server.ts": scriptPlugin("a-script", "window.__a = 1;") };
+const A_SCRIPT = {
+	"a-script/plugin.json": manifestOf("a-script"),
+	"a-script/server.ts": scriptPlugin("a-script", "window.__a = 1;"),
+};
 
 /** A core facet whose HTTP wrap resolves `arrived` once a request for the page (`GET /`) reached the routes. */
 function arrival(arrived: PromiseWithResolvers<void>) {

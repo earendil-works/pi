@@ -311,6 +311,10 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   afterEach(() => runner.stop(id));
   ```
 
+- **Every test plugin has its `plugin.json`** (plugins.md §1, "The manifest"): the tested root (`plugins`) is required
+  as a whole, so a folder there without one, or with a name it may not take (`pi.*`), fails the start naming it.
+  `TEST_MODEL_PROVIDER` and `TEST_PLACES` among `plugins` load as Pi's own (`pi.test-model-provider`,
+  `pi.test-places`).
 - **Name what runs.** `plugins: []` still loads every built-in. `leaveOut: onlyBuiltIns()` keeps none; name the
   folders to keep (`test/support.ts`), including whoever serves the registries you wait on. A contract import alone
   needs no running plugin. Keep the full set when that's the test ("publishes nothing for a clean apply with nothing
@@ -319,7 +323,8 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   context)` keeps the built-ins `testHarness` needs plus terminals (`test/support.ts`). Give each case its own
   `testHarness(t, { plugins: [TERMINALS], location }, context)` (`plugins/terminals/test/worker.test.ts`). Its worker
   runs in-process: no `warmWorkers`.
-- **Copy only the plugin you edit.** Pass the copy in `plugins` and `leaveOut` the original. Copying all of `plugins/`
+- **Copy only the plugin you edit.** Pass the copy in `shipped` (it loads as one of Pi's own, so its `pi.*` name is its
+  to take) and `leaveOut` the original. Copying all of `plugins/`
   rebuilds every facet of every plugin: the run's facet cache serves the checkout's, not copies. Keep `builtIn: copy`
   for a change to the root itself, such as a contract edit that must reach its importers ("A `builtIn` copy" above).
   `kindE2E` copies the folders in its first argument (`[]` for no edits); the third adds test plugins, the fourth
@@ -686,11 +691,12 @@ direction and the phone's real drawer), at the one width its browser-only step n
   (`at`). The real new-tab clicks are the corner menu's and the apps sheet's (`plugins/chrome/test/`,
   `clickElsewhere`): the platform's new-tab modifier, Cmd on macOS (where Ctrl and a click is a context menu, no click)
   and Ctrl elsewhere.
-- **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
-  `plugins/chrome/test/plugins-chip.test.ts`). A built-in: copy its folder (it imports other plugins only through their
-  contracts, `@earendil-works/p4/v1/<plugin>`, so it builds alone), `leaveOut` the original and pass the copy in
-  `plugins` (`plugins/host-bridge/test/test-pi.ts`; each copy passed is a repository of its own in
-  the tested root; `kindE2E(["backup"], ctx)` does it for the folders it names). Copy only what the case edits: the
+- **An apply while open:** a new plugin goes into `server.userRoot`, a folder with its `plugin.json` (`manifestOf(name)`,
+  `test/support.ts`; a single file or a folder without one is refused, listed and never run); the next `apply` loads it
+  (no dirty mark comes: `plugins/chrome/test/plugins-chip.test.ts`). A built-in: copy its folder (it imports other
+  plugins only through their contracts, `@earendil-works/p4/v1/<plugin>`, so it builds alone), `leaveOut` the original
+  and pass the copy in `shipped` (`plugins/host-bridge/test/test-pi.ts`; each copy passed is a repository of its own in
+  a root of Pi's own plugins; `kindE2E(["backup"], ctx)` does it for the folders it names). Copy only what the case edits: the
   other built-ins then load from the checkout, whose builds the run's facet cache serves (a copy builds every time,
   every part of every plugin in it). `testServer({ builtIn })` on a copy of the whole `plugins/` is for a case that
   needs the built-in root itself to change. Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each

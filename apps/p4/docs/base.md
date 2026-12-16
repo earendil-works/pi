@@ -329,9 +329,10 @@ plugin that isn't selected is excluded: listed, never built or loaded on any hos
 discovery that can't be judged is refused before Chord installs it. The judgement is kept with the choices it answered,
 so the rows (`ObservedPlugins`) are the judgement of the discovery Chord installed. Every other folder claiming a name
 turned off (a shadowed shared copy, a refused duplicate) is excluded too, so an off name never runs through a second
-copy (a copy Chord shadowed was never handed to the hook: no choice names it); any other refused or shadowed folder
-gets no choice and loads as its root says until the manifest's rules
-exclude refusals ([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2).
+copy: every refused folder is excluded with its refusal, every folder the Pi's own copy of its name shadows with what
+shadows it (a copy Chord shadowed was never handed to the hook: no choice names it). A refused folder of a root
+required as a whole (the shipped roots, a test's tested root) refuses the discovery: the start fails naming it, an
+apply ships nothing.
 What other plugins contribute to an excluded plugin's registries, and wait for of its types, is expected: the server's
 host reporter drops `registry_undeclared` and `unbound_long` about a name of a plugin excluded on purpose
 (`aboutExcluded`, `src/excluded-names.ts`), the names read at each report from the installed discovery's rows

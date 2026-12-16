@@ -53,7 +53,8 @@ export type KindE2E = {
 const PLUGINS = fileURLToPath(new URL("../../plugins/", import.meta.url));
 
 /**
- * Starts p4's real server on the built-in plugins, those in the folders `edited` copies (no tests) loaded in their place,
+ * Starts p4's real server on the built-in plugins, those in the folders `edited` copies (no tests) loaded in their place
+ * as Pi's own (`shipped`),
  * with the plugins `plugins` names beside them (the test model provider for a `testHarness`). `leaveOut` names more
  * built-ins to omit; `bases` has `testServer`'s meaning.
  */
@@ -72,7 +73,7 @@ export async function kindE2E(
 		});
 	const copies = edited.map((folder) => join(root, folder));
 	const t = await testServer(
-		{ ...options, plugins: [...copies, ...plugins], leaveOut: [...edited, ...leaveOut] },
+		{ ...options, plugins, shipped: copies, leaveOut: [...edited, ...leaveOut] },
 		context,
 	).catch(async (error: unknown) => {
 		await rm(dir, { recursive: true, force: true });

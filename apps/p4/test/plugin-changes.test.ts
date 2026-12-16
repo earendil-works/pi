@@ -42,7 +42,7 @@ import type { FileSwitches } from "../src/plugin-switches.ts";
 import type { SelectionInputs } from "../src/selection-hook.ts";
 import { PluginStateStore } from "../src/selection-store.ts";
 import { recording } from "./observer.ts";
-import { onlyBuiltIns } from "./support.ts";
+import { manifestOf, onlyBuiltIns, written } from "./support.ts";
 import { collected } from "./until.ts";
 
 /** A source and the repository it publishes. */
@@ -670,7 +670,8 @@ describe("source changes on p4's server", () => {
 		const runtime = (await server.host.registry(ServerRuntime, context)).value;
 		const publishing = (text: string) =>
 			source(async () => {
-				await writeFile(join(server.userRoot, `${POLLS.repository}.server.ts`), text);
+				await written(join(server.userRoot, POLLS.repository, "plugin.json"), manifestOf("acme.polls"));
+				await writeFile(join(server.userRoot, POLLS.repository, "server.ts"), text);
 				return PUBLISHED;
 			});
 		const delivered = await runtime.plugins.change(publishing(FACET), context);
@@ -680,7 +681,7 @@ describe("source changes on p4's server", () => {
 		assert.equal(broken.kind, "owed", JSON.stringify(broken));
 		assert.match(broken.kind === "owed" ? broken.why : "", /^npm-polls failed on server/);
 		assert.deepEqual(await owedOn(runtime), { plugins: {}, repositories: [POLLS] });
-		await writeFile(join(server.userRoot, `${POLLS.repository}.server.ts`), FACET);
+		await writeFile(join(server.userRoot, POLLS.repository, "server.ts"), FACET);
 		await server.apply(context);
 		assert.deepEqual(await owedOn(runtime), { plugins: {}, repositories: [] });
 	});
@@ -691,7 +692,8 @@ describe("source changes on p4's server", () => {
 		const runtime = (await server.host.registry(ServerRuntime, context)).value;
 		const answer = await runtime.plugins.change(
 			source(async () => {
-				await writeFile(join(server.userRoot, `${POLLS.repository}.worker.ts`), "export default {{{ syntax error");
+				await written(join(server.userRoot, POLLS.repository, "plugin.json"), manifestOf("acme.polls"));
+				await written(join(server.userRoot, POLLS.repository, "worker.ts"), "export default {{{ syntax error");
 				return PUBLISHED;
 			}),
 			context,

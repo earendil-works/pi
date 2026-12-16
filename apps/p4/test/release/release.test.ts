@@ -132,7 +132,7 @@ describe("the installed release", () => {
 			],
 			{ cwd: P4_RELEASE, env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
 		);
-		assert.equal(found.stdout.trim(), "contract.ts server.ts worker.ts");
+		assert.equal(found.stdout.trim(), "README.md contract.ts plugin.json server.ts worker.ts");
 	});
 
 	it("ships the base's docs agents read, each read through the installed reader, the API reference by section", async () => {

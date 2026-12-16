@@ -43,6 +43,12 @@ const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir
 /** The plugin's facets: each serves `Dir` with its runtime's directory (the server's data directory, a worker's). */
 const PLUGIN = {
 	"package.json": JSON.stringify({ name: "dir", private: true, type: "module" }),
+	"plugin.json": JSON.stringify({
+		name: "dir",
+		version: "1.0.0",
+		title: "Dir",
+		description: "Its worker's directory.",
+	}),
 	"server.ts": [
 		'import { constant, defineFacet, plugin, str } from "@earendil-works/p4/v1";',
 		'import { ServerRuntime } from "@earendil-works/p4/v1/server";',

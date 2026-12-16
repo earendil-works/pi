@@ -51,6 +51,10 @@ import { PluginFailures } from "../src/plugin-failures.ts";
 import { PluginSelection } from "../src/plugin-selection.ts";
 import { SelectionHook, type SelectionInputs } from "../src/selection-hook.ts";
 import { recording } from "./observer.ts";
+
+/** The manifest of the test's plugin `p`. */
+const P_MANIFEST = JSON.stringify({ name: "p", version: "1.0.0", title: "P", description: "The test's plugin." });
+
 import { deadlines, eventually } from "./until.ts";
 
 /** The origin of a plugin of the sources' root: none is configured here. */
@@ -657,6 +661,7 @@ describe("the one apply path", () => {
 		await promisify(execFile)("mkfifo", [join(dir, "held.ts")]);
 		await mkdir(join(dir, "plugins", "p"), { recursive: true });
 		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
+		await writeFile(join(dir, "plugins", "p", "plugin.json"), P_MANIFEST);
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
 		const plugins = observedWeb(dir);
 		const web = webSurface({ plugins, entry: join(dir, "main.ts"), routes: false }, own.context);
@@ -717,6 +722,7 @@ describe("the one apply path", () => {
 		await writeFile(api, "export const api = 1;\n");
 		await mkdir(join(dir, "plugins", "p"), { recursive: true });
 		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
+		await writeFile(join(dir, "plugins", "p", "plugin.json"), P_MANIFEST);
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
 		const plugins = observedWeb(dir);
 		const web = webSurface<P4Principal>({ plugins, entry: main, routes: false }, own.context);

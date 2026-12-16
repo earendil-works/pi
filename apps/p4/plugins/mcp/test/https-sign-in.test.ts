@@ -61,6 +61,10 @@ before(async () => {
 	const hosts = join(root, "hosts");
 	await mkdir(hosts);
 	await writeFile(join(hosts, "server.ts"), HOSTS_PLUGIN);
+	await writeFile(
+		join(hosts, "plugin.json"),
+		JSON.stringify({ name: "hosts", version: "1.0.0", title: "Hosts", description: "The test's fake hosts." }),
+	);
 	plugins = [hosts, RADIUS_ACCESS];
 	shared = await testServer({ plugins, leaveOut, bases: "installed" }, context);
 });

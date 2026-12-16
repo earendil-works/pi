@@ -2,7 +2,8 @@
 // is judged here, in one order, before Chord installs it; an excluded plugin is listed but never built or loaded, on
 // any host. The order, each step a named place:
 //
-//   1. the manifest's rules (`PluginSelection.judge`, the selection's owner): each folder's verdict;
+//   1. the manifest's rules (`PluginSelection.judge`, the selection's owner): each folder's verdict; a refused folder of
+//      a root required as a whole (the shipped plugins, a test's tested root) refuses the discovery;
 //   2. the plugin sources' verdict and reserved names (`sources`): ERNDL-1737's place;
 //   3. the required set (`required`, `required-plugins.ts`): for a targeted apply (`TARGETED_APPLY` in its context)
 //      with what it takes and the installed discovery's required set;
@@ -10,13 +11,22 @@
 //      refuses the discovery;
 //   5. the switches (`selectionOf`): which listed plugins are on.
 //
-// A place nobody filled does nothing, as its doc says. An off name never runs through a second copy: every folder
-// claiming it is excluded (`choicesOf`). The judgement is kept with the choices it answered (Chord pairs them with the
-// discovery it installs, `discovery.choices`), so the rows the base publishes are the ones Chord ran.
+// A place nobody filled does nothing, as its doc says. Every refused folder and every copy shadowed by the Pi's own is
+// excluded (`choicesOf`), so an off name never runs through a second copy either. The judgement is kept with the
+// choices it answered (Chord pairs them with the discovery it installs, `discovery.choices`), so the rows the base
+// publishes are the ones Chord ran.
 
 import { type Context, createContextKey } from "@earendil-works/chord/context";
 import type { Discovery, PluginChoice } from "@earendil-works/chord/plugins";
-import type { PluginName, PluginOnOff, PluginRow, PluginSwitch, RequiredWhy } from "@earendil-works/p4/v1";
+import {
+	appendedPath,
+	type PluginName,
+	type PluginOnOff,
+	type PluginRow,
+	type PluginSwitch,
+	type PluginVerdict,
+	type RequiredWhy,
+} from "@earendil-works/p4/v1";
 import type { AppliedIdentity } from "./applied-plugins.ts";
 import { capturedIn, changedIdentity } from "./captured-identity.ts";
 import { unread } from "./observed-plugins.ts";
@@ -112,6 +122,10 @@ export class SelectionHook {
 		const judged = await this.#selection.judge(found, context).catch((error: unknown) => {
 			throw unread(error);
 		});
+		// A root required as a whole (the shipped plugins, a test's tested root) runs every folder of it or none.
+		const refused = judged.rows.find((row) => row.rootRequired && row.verdict.kind === "refused");
+		if (refused?.verdict.kind === "refused")
+			throw new Error(`p4: the plugin ${refused.plugin} of a required root is refused: ${refused.verdict.reason}`);
 		const sourced = (await this.#steps.sources?.(judged, context)) ?? judged;
 		const taken = context.value(TARGETED_APPLY);
 		const scope: RequiredScope = taken === undefined ? ALL : { kind: "only", taken, installed: this.#installed };
@@ -126,7 +140,7 @@ export class SelectionHook {
 			);
 		const switches = selectionOf(claimedPlugins(sourced), { ...this.#inputs, required });
 		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };
-		const choices = choicesOf(snapshot.rows, switches);
+		const choices = choicesOf(snapshot.rows);
 		this.#judged.set(choices, snapshot);
 		return choices;
 	};
@@ -171,14 +185,12 @@ function withSwitch(row: PluginRow, switches: ReadonlyMap<PluginName, PluginSwit
 
 /**
  * Chord's choice for each row, by its Chord name: a chosen row's plugin loads when its switch selects it (required when
- * its switch is), else it is excluded with why; any other row claiming a name turned off (a shadowed copy, a refused
- * duplicate) is excluded too, so an off name never runs through a second copy. Any other refused or shadowed row gets
- * none: it loads as its root says. A chosen row's choice is never replaced by another row's of the same Chord name.
+ * its switch is), else it is excluded with why (an off name's other claimants are refused or shadowed: excluded too, so
+ * an off name never runs through a second copy); every refused row is excluded with its refusal, every row shadowed by
+ * the Pi's own copy of its name with what shadows it. A copy Chord shadowed gets none (never handed to the hook). A
+ * chosen row's choice is never replaced by another row's of the same Chord name.
  */
-function choicesOf(
-	rows: readonly PluginRow[],
-	switches: ReadonlyMap<PluginName, PluginSwitch>,
-): ReadonlyMap<string, PluginChoice> {
+function choicesOf(rows: readonly PluginRow[]): ReadonlyMap<string, PluginChoice> {
 	const choices = new Map<string, PluginChoice>();
 	for (const row of rows) {
 		if (row.verdict.kind !== "chosen" || row.switch === null) continue;
@@ -189,14 +201,20 @@ function choicesOf(
 				: { kind: "exclude", reason: offWhy(row.switch) },
 		);
 	}
-	for (const row of rows) {
+	for (const { plugin, verdict } of rows) {
+		if (verdict.kind === "chosen" || choices.has(plugin)) continue;
+		if (verdict.kind === "refused") choices.set(plugin, { kind: "exclude", reason: verdict.reason });
 		// A copy Chord shadowed was never handed to the hook: no choice names it.
-		if (shadowedByChord(row)) continue;
-		const current = row.manifest === null ? undefined : switches.get(row.manifest.name);
-		if (current === undefined || selected(current) || choices.has(row.plugin)) continue;
-		choices.set(row.plugin, { kind: "exclude", reason: offWhy(current) });
+		else if (shadowedByChord({ plugin, verdict })) continue;
+		else choices.set(plugin, { kind: "exclude", reason: shadowedWhy(verdict) });
 	}
 	return choices;
+}
+
+/** Why a folder shadowed by the Pi's own copy of its name is excluded, in words. */
+function shadowedWhy(verdict: Extract<PluginVerdict, { kind: "shadowed" }>): string {
+	const { by } = verdict;
+	return `shadowed by ${by.kind === "row" ? (appendedPath(by.root, by.plugin) ?? by.plugin) : by.path}`;
 }
 
 /** Why a plugin is off, in words (Chord's `excluded` reason, a log's line). */

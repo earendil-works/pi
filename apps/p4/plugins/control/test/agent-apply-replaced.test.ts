@@ -39,7 +39,10 @@ before(async () => {
 	// A copy of the control plugin, edited below, in the built-in one's place; the others load from the checkout.
 	control = join(dataDir, "control");
 	await cp(join(BUILT_IN, "control"), control, { recursive: true, filter: (path) => basename(path) !== "test" });
-	t = await testServer({ dataDir, plugins: [TEST_MODEL_PROVIDER, control], leaveOut: ["control"] }, context);
+	t = await testServer(
+		{ dataDir, plugins: [TEST_MODEL_PROVIDER], shipped: [control], leaveOut: ["control"] },
+		context,
+	);
 	h = await testHarness(t, { plugins: [control] }, context);
 });
 

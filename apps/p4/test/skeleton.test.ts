@@ -23,9 +23,11 @@ import {
 	constantContract,
 	constantPlugin,
 	letIn,
+	manifestOf,
 	onlyBuiltIns,
 	PROBE,
 	shut,
+	written,
 } from "./support.ts";
 import { eventually } from "./until.ts";
 import { warmWorkers } from "./worker-cache.ts";
@@ -192,8 +194,9 @@ describe("applying to a session worker", () => {
 
 	// One apply per change, once the watcher marked it, through the command `p4 apply` sends.
 	it("an apply ships a changed worker plugin to a running worker", async () => {
-		const file = join(t.userRoot, "versioned.worker.ts");
+		const file = join(t.userRoot, "versioned", "worker.ts");
 		const client = await t.client(ANN, context);
+		await written(join(t.userRoot, "versioned", "plugin.json"), manifestOf("versioned"));
 		await writeFile(file, constantPlugin("versioned", "1"));
 		await applied(t, (marks) => marks.set);
 		const held = client.hold(Versioned, { session: id }, context);

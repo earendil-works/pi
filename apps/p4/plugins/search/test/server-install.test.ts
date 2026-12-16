@@ -1,7 +1,8 @@
 // Applying an install cannot create the private search index before a server restart.
 
 import assert from "node:assert/strict";
-import { cp, stat } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
@@ -9,10 +10,14 @@ import { testServer, within } from "@earendil-works/p4/v1/testing";
 import { SearchIndex } from "../own.server.ts";
 
 it("leaves a missing index absent when search is first applied to a running server", async () => {
-	let t = await testServer({ leaveOut: ["search"] }, context);
+	// Installed later as one of Pi's own plugins: its folder in the shipped test root from the start, empty until then.
+	const scratch = await mkdtemp(join(tmpdir(), "p4-search-install-"));
+	const search = join(scratch, "search");
+	await mkdir(search);
+	let t = await testServer({ leaveOut: ["search"], shipped: [search] }, context);
 	try {
 		const path = join(t.dataDir, "server", "search.sqlite");
-		await cp(new URL("../", import.meta.url), join(t.userRoot, "search"), { recursive: true });
+		await cp(new URL("../", import.meta.url), search, { recursive: true });
 		const applied = await t.apply(context);
 		assert.equal(applied.stopped, undefined);
 		const index = t.host.hold(SearchIndex, {}, context);
@@ -32,5 +37,6 @@ it("leaves a missing index absent when search is first applied to a running serv
 		assert.ok((await stat(path)).isFile());
 	} finally {
 		await t.close(context);
+		await rm(scratch, { recursive: true, force: true });
 	}
 });

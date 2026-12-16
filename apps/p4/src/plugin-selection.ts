@@ -390,7 +390,7 @@ function shadowedVerdict(candidate: CandidateRead, by: string, candidates: reado
  * Whether `row` is a copy Chord shadowed in a stack (`discovery.shadowed`: never handed to the selection's hook, so no
  * choice of Chord's names it), not one rule 5a shadowed by its manifest's name.
  */
-export function shadowedByChord(row: PluginRow): boolean {
+export function shadowedByChord(row: Pick<PluginRow, "plugin" | "verdict">): boolean {
 	const { verdict } = row;
 	return verdict.kind === "shadowed" && (verdict.by.kind === "problem" || verdict.by.plugin === row.plugin);
 }

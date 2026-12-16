@@ -43,6 +43,7 @@ import {
 	alive,
 	envWithHome,
 	launchPi,
+	manifestOf,
 	PROBE,
 	piDirsIn,
 	pisDirsIn,
@@ -540,8 +541,9 @@ describe("the p4 command", { concurrency }, () => {
 		const own = join(piDirsIn(home).config, "plugins");
 		const family = join(home, ".config", "pi", "plugins");
 		// A plugin `<folder>` answering `where` to its command `<folder>.where`, in the plugin root `root`.
-		const plugin = (root: string, folder: string, where: string) =>
-			written(
+		const plugin = async (root: string, folder: string, where: string) => {
+			await written(join(root, folder, "plugin.json"), manifestOf(`p4-test-${folder}`));
+			await written(
 				join(root, folder, "server.ts"),
 				`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
@@ -553,6 +555,7 @@ export default defineFacet((host) => {
 });
 `,
 			);
+		};
 		await plugin(own, "both", "own");
 		await plugin(family, "both", "family");
 		await plugin(family, "family", "family");

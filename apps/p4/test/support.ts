@@ -360,6 +360,11 @@ export async function childrenOf(pid: number): Promise<{ readonly pid: number; r
 	return children;
 }
 
+/** A test plugin's `plugin.json` naming it `name` (version 1.0.0, its name its title). */
+export function manifestOf(name: string): string {
+	return JSON.stringify({ name, version: "1.0.0", title: name, description: `The test plugin ${name}.` });
+}
+
 /** The contract of a plugin `constantPlugin` writes: one value on a session's worker. */
 export function constantContract(name: string) {
 	return plugin(name).remote(name, {
@@ -371,7 +376,7 @@ export function constantContract(name: string) {
 }
 
 /**
- * The source of single-file worker plugin `name` (`<name>.worker.ts`, written into a root) serving
+ * The source of worker plugin `name`'s facet (`<name>/worker.ts` beside `manifestOf(name)`, written into a root) serving
  * `constantContract(name)` with `value`: a test writes it again with another value and applies it.
  */
 export function constantPlugin(name: string, value: string): string {
@@ -434,7 +439,7 @@ export async function starting(
 	const home = await realpath(await mkdtemp(join(tmpdir(), "p4-server-home-")));
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
-	for (const [file, source] of Object.entries(plugins)) await writeFile(join(root, file), source);
+	for (const [file, source] of Object.entries(plugins)) await written(join(root, file), source);
 	const ends: ServerEnd[] = [];
 	const errors: ServerError[] = [];
 	const config = await openConfig(await configPlaces(dataDir, NO_ADMIN), context);

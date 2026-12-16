@@ -221,6 +221,10 @@ describe("the observed plugins component", () => {
 
 	it("tells the page's first web set's failed builds once, with the build's errors", async () => {
 		await mkdir(join(root, "broken"));
+		await writeFile(
+			join(root, "broken", "plugin.json"),
+			JSON.stringify({ name: "broken", version: "1.0.0", title: "Broken", description: "Its build fails." }),
+		);
 		await writeFile(join(root, "broken", "web.tsx"), "export const broken = ;\n");
 		await plugins.scripts("web", context);
 		const shownFailures = failures.followed.value.map(({ host, failed }) => ({

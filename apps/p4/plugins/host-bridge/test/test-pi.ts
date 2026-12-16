@@ -57,7 +57,7 @@ export async function editedPi(context: Context): Promise<EditedPi> {
 	try {
 		const copy = join(builtIn, "host-bridge");
 		await cp(HOST_BRIDGE, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
-		const pi = await signedIn(await testServer({ plugins: [copy], leaveOut: ["host-bridge"] }, context), context);
+		const pi = await signedIn(await testServer({ shipped: [copy], leaveOut: ["host-bridge"] }, context), context);
 		return {
 			...pi,
 			builtIn,

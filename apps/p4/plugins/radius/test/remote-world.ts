@@ -118,6 +118,15 @@ export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut"> =
 	const echo = join(root, "relay-echo");
 	await mkdir(echo);
 	await writeFile(join(echo, "package.json"), JSON.stringify({ name: "relay-echo", private: true, type: "module" }));
+	await writeFile(
+		join(echo, "plugin.json"),
+		JSON.stringify({
+			name: "relay-echo",
+			version: "1.0.0",
+			title: "Relay echo",
+			description: "Echoes through the relay.",
+		}),
+	);
 	await writeFile(join(echo, "server.ts"), ECHO_PLUGIN);
 	const t = await testServer({ ...options, plugins: [PROBE, echo] }, context);
 	const world: RemoteWorld = {

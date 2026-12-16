@@ -93,9 +93,9 @@ folder name the Pi's own folder has too (Chord shadows it: shadowed by the Pi's 
 folder's path; its manifest read for its row, claiming no name); every signed-in person reads a
 chosen plugin's title and description by name (`PluginInfo`). When the files can't be read (out of descriptors), the
 start fails ("p4: the plugins could not be read: …") and an apply is refused before anything loads, its change kept for
-the next apply. Until the manifest's rules exclude them in the selection's hook ([ERNDL-1838 Plugin
-manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2), refused and shadowed folders still load, but for a
-folder claiming a name turned off, which never runs.
+the next apply. A refused or shadowed folder is excluded in the selection's hook: listed, never built or run on any
+host (one that ran before shows "refused · still running" until an Apply removes it). A refused folder of a root
+required as a whole (the shipped plugins, a test's tested root) fails the start, naming it.
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:

@@ -23,7 +23,7 @@ import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { PagePlugins } from "../src/page-plugins.ts";
 import { recording } from "./observer.ts";
-import { onlyBuiltIns } from "./support.ts";
+import { manifestOf, onlyBuiltIns, written } from "./support.ts";
 
 /** The plugin under test: one web facet in the user root. */
 const EXAMPLE = ids.pluginPath("example");
@@ -48,6 +48,7 @@ beforeEach(async () => {
 		const hosts = observer.values.at(-1) ?? (attached?.value as readonly HostFailures[]);
 		return hosts.find(({ host }) => host.kind === "web")?.failed ?? [];
 	};
+	await written(join(server.userRoot, "example", "plugin.json"), manifestOf("example"));
 	await writeFile(file(), THROWS);
 	await server.apply(context);
 });
@@ -56,7 +57,7 @@ afterEach(() => server.close(context));
 
 /** The plugin's facet file. */
 function file(): string {
-	return join(server.userRoot, "example.web.ts");
+	return join(server.userRoot, "example", "web.ts");
 }
 
 /** Writes `text` over the facet file, waits until the plugin is dirty, applies: the record's page step's failures. */

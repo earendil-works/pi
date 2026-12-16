@@ -80,7 +80,8 @@ async function serverWith(files: Readonly<Record<string, string>>, edited: reado
 	running = await testServer(
 		{
 			dataDir,
-			plugins: [PROBE, AGENTS_PROBE, ...edited.map((name) => join(copies, name))],
+			plugins: [PROBE, AGENTS_PROBE],
+			shipped: edited.map((name) => join(copies, name)),
 			leaveOut: [...onlyBuiltIns("control", "runner", "harness"), ...edited],
 			bases: "installed",
 		},
