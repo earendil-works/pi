@@ -137,9 +137,9 @@ Never pass a built-in's folder in `plugins` too: discovery refuses it as a dupli
 **Plugins under test** are repositories: each directory in `plugins` is linked into a root of their own, so one with
 `chord.plugins` loads every plugin it lists, one without loads as one plugin (its facets at its top or in `src/`), and
 the Plugins tab and `server.plugins` name each by its folder's path there (`polls`, `acme-suite/stats`;
-`ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["notes"]`); with it the built-in root is
-replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
-behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`. Leaving out
+`ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["notes"]`); a name that isn't one is refused.
+The server gives Chord the built-in root with `only` naming the folders to keep: the checkout's plugins keep their
+paths, so the run's facet cache serves them even when different servers keep different plugins. Leaving out
 the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:
 every page holds it from its start, and on a Pi only the chrome serves it.
 
@@ -151,8 +151,8 @@ contracts come from: `testServer` writes p4's contract patterns (`@earendil-work
 import the copy's contracts: an edit of a copied contract marks the plugins that import it, and every build finds them
 in a root watched from the start. Without that, they would import the checkout's, outside every root: an edit of the
 copy's would reach no importer, and the first apply would build every plugin again (a folder a build's start did not
-list counts as changed). A contract of a plugin `leaveOut` names lies outside the root of links still: the plugins
-importing it build once more at the first apply.
+list counts as changed). A plugin left out with `leaveOut` doesn't run or ask for discovery, but its contract is still
+a file of the root: editing it or changing its directory's listing marks its importers.
 
 **The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no

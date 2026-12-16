@@ -3,7 +3,7 @@
 
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
 	type ChordStore,
 	createHost,
@@ -453,8 +453,6 @@ async function startTestServer(
 	const home = await homeIn(root);
 	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
 	const builtIn = options.builtIn ?? PLUGINS;
-	// Without left-out plugins the built-in root is used as it is; with some, a root of links to the others.
-	const kept = options.leaveOut === undefined ? undefined : await mkdtemp(join(tmpdir(), "p4-built-in-"));
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
 	const errors: Exclude<ServerError, { readonly kind: "apply_waiting" }>[] = [];
@@ -465,7 +463,7 @@ async function startTestServer(
 			const dir = await pluginDirectory(plugin);
 			await symlink(dir, join(tested, basename(dir)), "dir");
 		}
-		if (kept !== undefined) await linkBuiltIn(builtIn, options.leaveOut ?? [], kept, context);
+		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
 		const server = await startServer(
 			{
@@ -473,9 +471,7 @@ async function startTestServer(
 				home,
 				roots: [
 					// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
-					options.builtIn === undefined && INSTALLED
-						? { path: kept ?? PLUGINS, required: true, installed: true }
-						: { path: kept ?? builtIn, required: true },
+					options.builtIn === undefined && INSTALLED ? { ...plugins, installed: true } : plugins,
 					{ path: tested, required: true },
 					{ path: userRoot, required: false },
 				],
@@ -524,7 +520,7 @@ async function startTestServer(
 				closed = true;
 			} finally {
 				signIns.close();
-				await removeRoots(tested, kept);
+				await rm(tested, { recursive: true, force: true });
 			}
 			if (failed.length > 0) throw new AggregateError(failed, "testServer: a client's close failed");
 		};
@@ -574,39 +570,38 @@ async function startTestServer(
 			},
 		};
 	} catch (error) {
-		await removeRoots(tested, kept);
+		await rm(tested, { recursive: true, force: true });
 		if (owned === undefined) await rm(root, { recursive: true, force: true });
 		throw error;
 	}
 }
 
 /**
- * Links every plugin folder of the built-in root `builtIn` (a relative one from the working directory; one repository)
- * into `kept` but the plugins named in `leaveOut`, each of which must be one of its plugin folders: a directory at its
- * top in which discovery finds a plugin, as the server's would. `kept` is a root of repositories, one per link, named
- * as in the built-in root; the repository's `package.json` stays behind (it lists folders, and a link leaving a
- * repository is refused; the built-ins have no dependencies to install). Each link names its folder by its absolute
- * path, so it resolves from `kept` as from the root.
+ * The built-in root, selecting the plugin folders to keep in place so the run's facet cache sees the same checkout
+ * paths on every server. A name in `leaveOut` must be a top-level directory where discovery found a plugin.
  */
-export async function linkBuiltIn(
+export async function builtInRoot(
 	builtIn: string,
-	leaveOut: readonly string[],
-	kept: string,
+	leaveOut: readonly string[] | undefined,
 	context: Context,
-): Promise<void> {
-	const root = resolve(builtIn);
-	const { plugins } = await discoverPlugins([root], { kinds: Object.keys(KINDS) }, context);
-	const entries = await readdir(root, { withFileTypes: true });
+): Promise<{ path: string; required: true; only?: readonly string[] }> {
+	const root = { path: builtIn, required: true } as const;
+	if (leaveOut === undefined) return root;
+	const { plugins } = await discoverPlugins([resolve(builtIn)], { kinds: Object.keys(KINDS) }, context);
+	const entries = await readdir(builtIn, { withFileTypes: true });
+	const dirs = new Set(entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name));
 	const named = new Set<string>();
-	for (const entry of entries) {
-		if (!entry.isDirectory()) continue;
-		const dir = await realpath(join(root, entry.name));
-		if (plugins.some((plugin) => plugin.dir === dir || plugin.dir.startsWith(`${dir}${sep}`))) named.add(entry.name);
+	const left = new Set(leaveOut);
+	const only: string[] = [];
+	for (const plugin of plugins) {
+		const top = plugin.name.split("/", 1)[0]!;
+		if (plugin.layout !== "directory" || !dirs.has(top)) continue;
+		named.add(top);
+		if (!left.has(top)) only.push(plugin.name);
 	}
 	const unknown = leaveOut.filter((name) => !named.has(name));
 	if (unknown.length > 0) throw new Error(`testServer: leaveOut names no built-in plugin: ${unknown.join(", ")}`);
-	const left = new Set(leaveOut);
-	for (const name of named) if (!left.has(name)) await symlink(join(root, name), join(kept, name));
+	return { ...root, only };
 }
 
 /**
@@ -631,12 +626,6 @@ async function copyApi(builtIn: string): Promise<AppApi | undefined> {
 	const own = JSON.parse(await readFile(manifest, "utf8").catch(() => "{}")) as Record<string, unknown>;
 	await writeFile(manifest, `${JSON.stringify({ ...own, exports }, null, "\t")}\n`);
 	return { ...PLUGIN_API, files: { ...PLUGIN_API_FILES, dir } };
-}
-
-/** Removes the tested plugins' root and the built-in root of links, if one was made. */
-async function removeRoots(tested: string, kept: string | undefined): Promise<void> {
-	await rm(tested, { recursive: true, force: true });
-	if (kept !== undefined) await rm(kept, { recursive: true, force: true });
 }
 
 /**

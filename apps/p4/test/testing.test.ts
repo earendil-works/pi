@@ -5,7 +5,7 @@
 // language with no pick; clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
+// `close` removes it; it loads kept built-ins in place and the tested plugins through a root of links of its own,
 // removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR` of its own: other test
 // files make such roots too); a `builtIn` copy is discovered again by each server, and its plugins build against its
 // own contracts (an edit of one marks the plugins that import it); a test process whose kept page base
@@ -158,7 +158,10 @@ describe("testServer", () => {
 			}
 		};
 		assert.ok((await kinds({})).includes(NotesKind.name));
-		assert.ok(!(await kinds({ leaveOut: onlyBuiltIns("runner") })).includes(NotesKind.name));
+		assert.ok(
+			!(await kinds({ leaveOut: onlyBuiltIns("runner") })).includes(NotesKind.name),
+			"the notes plugin was left out",
+		);
 		await assert.rejects(testServer({ leaveOut: ["chrom"] }, context), /leaveOut names no built-in plugin: chrom/);
 	});
 
@@ -189,18 +192,19 @@ describe("testServer", () => {
 			await assert.rejects(
 				testServer({ builtIn: copy, leaveOut: ["build-notes"] }, context),
 				/leaveOut names no built-in plugin: build-notes/,
+				"a directory with no plugin is refused",
 			);
 		} finally {
 			await rm(copy, { recursive: true, force: true });
 		}
 	});
 
-	it("leaves no root of links behind a closed server or a refused leaveOut", async () => {
+	it("selects built-ins without links and leaves no links after a close or a refused leaveOut", async () => {
 		const temp = await mkdtemp(join(tmpdir(), "p4-link-roots-"));
 		try {
 			const ended = await child("test/link-roots.ts", { TMPDIR: temp });
 			assert.equal(ended.code, 0, ended.stderr);
-			assert.deepEqual(JSON.parse(ended.stdout.trim().split("\n").at(-1)!), { left: [] });
+			assert.deepEqual(JSON.parse(ended.stdout.trim().split("\n").at(-1)!), { builtIn: [], left: [] });
 		} finally {
 			await rm(temp, { recursive: true, force: true });
 		}

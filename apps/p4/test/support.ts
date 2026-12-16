@@ -33,7 +33,7 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids, type ServerError, type TestServerOptions } from "@earendil-works/p4/v1/testing";
 import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
-import { linkBuiltIn, MEMO } from "../src/api/v1/testing/test-server.ts";
+import { builtInRoot, MEMO } from "../src/api/v1/testing/test-server.ts";
 import {
 	DEFAULT_PI,
 	type FileKind,
@@ -426,22 +426,13 @@ export async function starting(
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
 	for (const [file, source] of Object.entries(plugins)) await writeFile(join(root, file), source);
-	if (options.leaveOut !== undefined) {
-		const kept = join(dataDir, "built-in");
-		await mkdir(kept);
-		await linkBuiltIn(builtIn, options.leaveOut, kept, context);
-		builtIn = kept;
-	}
 	const ends: ServerEnd[] = [];
 	const errors: ServerError[] = [];
 	const started = startServer(
 		{
 			dirs: inOneDirectory(dataDir),
 			home,
-			roots: [
-				{ path: builtIn, required: true },
-				{ path: root, required: false },
-			],
+			roots: [await builtInRoot(builtIn, options.leaveOut, context), { path: root, required: false }],
 			bases: options.bases === "installed" ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },
 			memo: MEMO,
 			...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
