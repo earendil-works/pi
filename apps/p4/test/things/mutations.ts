@@ -5931,8 +5931,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §3: a kind's one thing is made once its kind registers",
 		file: "src/things/store.ts",
-		find: "\t\t\tawait seeding.all(live);\n\t\t\taskPass(EVERY_KIND);",
-		replace: "\t\t\taskPass(EVERY_KIND);",
+		find: "\t\t\tif (asked.kinds !== done.kinds) await seeding.all(ctx);\n",
+		replace: "",
 		tests: ["test/things/store.test.ts"],
 	},
 	{
@@ -8083,7 +8083,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: the seeded things a restore refused are made once it ends",
 		file: "src/things/store.ts",
-		find: "\t\t\t\t\tvoid seeding.afterRestore(live);\n",
+		find: "\t\t\tif (asked.restores !== done.restores) await seeding.afterRestore(ctx);\n",
 		replace: "",
 		tests: [RESTORES],
 		// The wait for the seeded thing on disk never passes: the case's waits name it.
@@ -8291,7 +8291,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "policy: a registration change is installed while another kind's seed is made",
 		file: "src/things/store.ts",
-		find: "\t\tself.on(kinds, (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tif (live !== undefined) seedAsked.set(seedAsked.value + 1);\n",
+		find: "\t\tself.on(kinds, (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tif (live !== undefined) seedAsked.set({ ...seedAsked.value, kinds: seedAsked.value.kinds + 1 });\n",
 		replace:
 			"\t\tself.on(kinds, async (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tif (live !== undefined) await seeding.all(live);\n",
 		tests: ["test/things/policy-answers.test.ts"],

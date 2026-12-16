@@ -749,13 +749,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			applyPolicy(policy.resolveAgain());
 			return true;
 		};
-		// The kinds' seeded things made (a kind loaded may bring one), then what things run settled: once per ask, folded;
-		// the store's going live seeds by itself (`onLive`), so the first call (nothing asked yet) does nothing.
-		const seedAsked = self.writable(0);
-		self.on(seedAsked, async ({ value: asked }) => {
-			if (asked === 0 || live === undefined) return;
-			await seeding.all(live);
-			askPass(EVERY_KIND);
+		// The kinds' seeded things made (a kind loaded may bring one; a restore's end: those it refused), then what things
+		// run settled: once per ask, folded, under the routine's own context (a seeded kind's `making` may `ctx.get`, so
+		// never the context of a routine that already returned, such as `onLive`'s). The store's going live seeds by
+		// itself (`onLive`), so the first call (nothing asked yet) does nothing.
+		const seedAsked = self.writable<SeedAsks>(NO_SEED_ASKS);
+		let seededFor = NO_SEED_ASKS;
+		self.on(seedAsked, async ({ value: asked }, ctx) => {
+			const done = seededFor;
+			seededFor = asked;
+			if (live === undefined) return;
+			if (asked.restores !== done.restores) await seeding.afterRestore(ctx);
+			if (asked.kinds !== done.kinds) await seeding.all(ctx);
+			if (asked !== done) askPass(EVERY_KIND);
 		});
 		// A plugin loaded, reloaded or removed: the summaries judged, the new kinds installed (ticks read anew, every
 		// view asked again, the World's views resolved again) and the policy with them, synchronously, so no other
@@ -764,7 +770,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(kinds, (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
 			if (!installKinds()) world?.views.redeclaredFor(summariesChanged);
-			if (live !== undefined) seedAsked.set(seedAsked.value + 1);
+			if (live !== undefined) seedAsked.set({ ...seedAsked.value, kinds: seedAsked.value.kinds + 1 });
 		});
 		// A kind's hooks changed (what its things run): the declarations resolved again.
 		self.on(hooks, () => applyPolicy(policy.resolveAgain()));
@@ -937,10 +943,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				stuck.set(null);
 				// The seeded things a restore refused are made now (a kind loaded meanwhile is usable at once), and what the
 				// restored things run is settled.
-				if (live !== undefined) {
-					void seeding.afterRestore(live);
-					askPass(EVERY_KIND);
-				}
+				if (live !== undefined) seedAsked.set({ ...seedAsked.value, restores: seedAsked.value.restores + 1 });
 				return null;
 			},
 			markRestoreStuck: async ({ restore, problem }) => {
@@ -1373,6 +1376,12 @@ function deleteOf(hooks: ReadonlyMap<KindName, TableItem<KindHook>>, { kind }: R
 
 /** A transaction of the store under a context: its own (`self.tx`), or one a restore refuses (`gated`). */
 type Transact = <T>(body: (tx: Tx) => Promise<T>, ctx: Context) => Promise<T>;
+
+/** The seeding the store's routine is asked for: after each kinds change, and after each restore's end. */
+type SeedAsks = { readonly kinds: number; readonly restores: number };
+
+/** Nothing asked yet. */
+const NO_SEED_ASKS: SeedAsks = { kinds: 0, restores: 0 };
 
 /** A kind without a hook, and one waiting for its kind (`DeleteOf`). */
 const NONE: DeleteOf = { kind: "none" };
