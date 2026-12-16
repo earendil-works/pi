@@ -2,7 +2,7 @@
 // compaction, started once the harness is ready (the summary is a request of the conversation's model), and answered
 // once it ended, as pi's `/compact` answers: made (its summary placed at once when idle, else at the run's next step),
 // refused when it made none (nothing to cut, or a plugin's hook declined it: "Nothing to compact yet"), refused with
-// Durable's error as it is when its summary failed (it says so itself: "Summarization failed: …").
+// the command's name and Durable's error when its summary failed.
 // Meanwhile the transcript shows it running from Durable's own list; without this answer a failure would only make
 // that marker go, saying nothing. One asked by hand at a time per conversation: of two asked at once (two people, a
 // pick twice) the later task (the higher task id) withdraws itself and is refused, whatever order the two read

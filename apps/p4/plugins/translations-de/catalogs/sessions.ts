@@ -29,8 +29,7 @@ export const catalog = {
 		noConversation: "Diese Unterhaltung gehört nicht zu dieser Sitzung.",
 		tooManyMentions: (max: number) => `Eine Nachricht kann höchstens ${max} Personen und Dinge erwähnen.`,
 		nothingToCompact: "Noch nichts zusammenzufassen.",
-		// Durable's error as it is, in English either way (see the English catalog).
-		compactionFailed: (error: string) => error,
+		compactionFailed: (error: string) => `Kontext zusammenfassen: ${error}`,
 		compactionRunning: "Es wird bereits zusammengefasst.",
 		modelNotOffered: "Dieses Modell wird für diese Sitzung nicht angeboten.",
 		modelNotOfferedHere:

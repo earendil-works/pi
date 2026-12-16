@@ -31,9 +31,8 @@ export const messages = sessionsPlugin.messages({
 		// A compaction asked by hand that made no summary: the conversation is short or compacted just now, or a plugin's
 		// hook declined it; no reason given, as it may be either.
 		nothingToCompact: "Nothing to compact yet.",
-		// A compaction asked by hand whose summary failed: Durable's error as it is, which says so itself ("Summarization
-		// failed: …"); a prefix of ours would repeat it.
-		compactionFailed: (error: string) => error,
+		// Name the command: Durable's error already says what failed ("Summarization failed: …").
+		compactionFailed: (error: string) => `Compact context: ${error}`,
 		compactionRunning: "A compaction is already running.",
 		modelNotOffered: "This model is not offered to this session.",
 		modelNotOfferedHere: "This could not be made: its model is not offered here any more. Choose another.",
