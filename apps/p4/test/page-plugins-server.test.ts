@@ -23,6 +23,7 @@ import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { PagePlugins } from "../src/page-plugins.ts";
 import { recording } from "./observer.ts";
+import { onlyBuiltIns } from "./support.ts";
 
 /** The plugin under test: one web facet in the user root. */
 const EXAMPLE = ids.pluginPath("example");
@@ -38,7 +39,8 @@ let server: TestServer;
 let webFailures: () => readonly FailedPlugin[];
 
 beforeEach(async () => {
-	server = await testServer({ plugins: [] }, context);
+	// The base serves PagePlugins and checks ownership. Each case applies just its own user plugin.
+	server = await testServer({ leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 	const runtime = (await server.host.registry(ServerRuntime, context)).value;
 	const observer = recording<readonly HostFailures[]>();
 	const attached = await runtime.plugins.failures(observer, context);
