@@ -407,6 +407,8 @@ describe("the entry points", () => {
 			"givesTo",
 			"hashToken",
 			"isJsonValue",
+			"keepThingsFrom",
+			"keptEntry",
 			"keyedThingId",
 			"listPluginTopics",
 			"listTerminals",

@@ -3927,6 +3927,9 @@ const RUNNING_CALLS: readonly Mutation[] = [
 /** Kept things (`kept.ts`, target §8 "Kept things"): their fences, the live step and who may remove or move them. */
 const KEPT_TEST = "test/things/kept.test.ts";
 
+/** The keeper loop over a config file (`keep-from-file.ts`). */
+const KEEP_FROM_FILE = "test/things/keep-from-file.test.ts";
+
 const KEPT: readonly Mutation[] = [
 	{
 		rule: "a kept make decided from a stale state prepares nothing",
@@ -4039,6 +4042,46 @@ const KEPT: readonly Mutation[] = [
 		replace: "",
 		tests: [KEPT_TEST],
 		fails: "restoring once begun",
+	},
+	{
+		rule: "a declaration is withdrawn when its own entry changes",
+		file: "src/things/keep-from-file.ts",
+		find: "sameValue(own[entry.key], entry.raw)",
+		replace: "true",
+		tests: [KEEP_FROM_FILE],
+		fails: "the withdrawal",
+	},
+	{
+		rule: "an unreadable stronger layer holds a key",
+		file: "src/things/keep-from-file.ts",
+		find: '\t\tif (read.kind === "unreadable") {',
+		replace: '\t\tif (read.kind === "unreadable" && false) {',
+		tests: [KEEP_FROM_FILE],
+		fails: "held under the unreadable admin layer",
+	},
+	{
+		rule: "no removal while a layer is unreadable",
+		file: "src/things/keep-from-file.ts",
+		find: "\tif (unreadable.length === 0)\n",
+		replace: "\tif (true)\n",
+		tests: [KEEP_FROM_FILE],
+		fails: "not removed",
+	},
+	{
+		rule: "a live thing's entry goes through its kind's update",
+		file: "src/things/keep-from-file.ts",
+		find: "if (verdict.live && entry.update !== undefined) await entry.update(verdict.thing, generation, context);",
+		replace: "",
+		tests: [KEEP_FROM_FILE],
+		fails: "https://b.example/mcp",
+	},
+	{
+		rule: "settled only once a keep's writes succeeded",
+		file: "src/things/keep-from-file.ts",
+		find: 'if (verdict.kind === "keep" && report?.status === "applied")',
+		replace: 'if (verdict.kind === "keep")',
+		tests: [KEEP_FROM_FILE],
+		fails: "an entry waiting is never settled",
 	},
 ];
 

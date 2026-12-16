@@ -261,6 +261,15 @@ export type {
 	WorkspaceMakingAnswer,
 	WorkspaceThing,
 } from "../../things/hooks.ts";
+export {
+	type KeepSpec,
+	type KeptEntry,
+	type KeptState,
+	keepThingsFrom,
+	keptEntry,
+	type LayerEntry,
+	type LayerValue,
+} from "../../things/keep-from-file.ts";
 export { staleConfig } from "../../things/kept.ts";
 export { KeptDeclaration } from "../../things/kept-declaration.ts";
 export { serveMarks } from "../../things/my-marks.ts";

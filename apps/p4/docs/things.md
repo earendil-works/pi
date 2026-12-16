@@ -86,6 +86,15 @@ commit. `removeRefusal` refuses a kept thing to people and agents (`keptStays`, 
 everyone; `list-rows.ts` `bareAt` offers no Move on one. A kept thing is no different from any other thing to the
 rules: rename, roles, switches and marks work as usual.
 
+**The keeper's loop** (`keep-from-file.ts`, `keepThingsFrom`): one routine on a JSON wake (the file's generation, the
+kinds' registration, `Things.restoring`, the keeper's dependencies). A pass reads the state once, prepares each read
+layer's entries (`spec.entries`), reads the keeper's rows (`readAll` over `kept.ofKeeper`), decides a verdict per key and
+row before any write (`decide`, `decideKey`), publishes its preparation only while its generation is current, then
+writes in order and reports once. A second routine on the same wake cancels a running pass whose wake differs. The
+declarations derive (`stillWinning` over each layer's raw entries, projected once per state) withdraws an id the moment
+its entry no longer wins as prepared; `settled` follows the declarations and `applied` (the last successful keep per
+thing, pruned with each preparation).
+
 **Things named by key** (`thing-by-key.ts`): `namedThing` reads a config file's `{ "thing": "<kind>:<key>" }` (or
 `"<kind>"`, a seeded thing); `keyedThingId` (`things-object.ts`) is the id a keyed make of it takes.
 
@@ -176,7 +185,7 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 | A make or a move is refused | `make.ts` (`prepareThings` for the things a workspace is made with), `requires.ts`, `makes.ts` (the offer: `make`, an `override` kind's one here, `appliesOnlyBelow`), `tree.ts` refusal functions (`oneHere`, `belowRefusal`) |
 | A `made` hook never ran or keeps failing | `pending-makes.ts`; `Things.madePending` |
 | A keyed make hangs, or a keyed thing's id changed | `keyed-make.ts` (the wait: `keyed-waits`, the id's runs in `running`); the thing made without `key` |
-| A kept thing can't be deleted, or comes back | `kept.ts` (`keptStays`: only server code removes it), `tree.ts` `removeRefusal`; its keeper's loop over the file (`keep-from-file.ts`, planned) and the keeper's report (`p4 config check`) |
+| A kept thing can't be deleted, or comes back | `kept.ts` (`keptStays`: only server code removes it), `tree.ts` `removeRefusal`; its keeper's loop over the file (`keep-from-file.ts`: the verdict per key, its record in the keeper's report, `p4 config check`) |
 | A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts`; a kind's thing values (their owners, `ThingValueWriters`, their retirement after `deleted`): `thing-value.ts` |
 | An archived workspace, the archive list | `archive.ts`, `archived-lists.ts`; what asks the list again: `list-watches.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
