@@ -1033,7 +1033,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\thome,\n\t\t\t\tpolicy,",
 		replace: "\t\t\t\tpolicy,",
 		tests: ["test/testing-home.test.ts"],
-		fails: "a session made with no folder starts in the server's home",
+		fails: "the server uses the test home",
 	},
 	{
 		rule: "ERNDL-1598: the server's runtime is version 2 (home replaced workRoot)",
