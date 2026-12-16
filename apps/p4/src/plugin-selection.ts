@@ -65,7 +65,10 @@ export type FolderVerdict = {
 	readonly manifest: PluginManifest | null;
 	readonly warnings: readonly string[];
 	readonly verdict: PluginVerdict;
-	/** The name it claims (its manifest's, or its last readable one's): what no other folder takes meanwhile. */
+	/**
+	 * The name it claims (its manifest's, or its last readable one's): what no other folder takes meanwhile; none for a
+	 * copy the reserved rule refuses.
+	 */
 	readonly claim: PluginName | undefined;
 };
 
@@ -224,7 +227,12 @@ export function judgeFolders(candidates: readonly CandidateRead[]): FolderVerdic
 	return candidates.map((candidate, at) => {
 		const claim = claims[at];
 		const judged = verdictOf(candidate, claim, at, shadowedBy, duplicates, candidates);
-		return { candidate, ...judged, claim };
+		// A copy the reserved rule refuses contends for nothing: it holds no name, here, in the rows' index or as run.
+		return {
+			candidate,
+			...judged,
+			claim: claim !== undefined && reservedRefused(candidate, claim) ? undefined : claim,
+		};
 	});
 }
 

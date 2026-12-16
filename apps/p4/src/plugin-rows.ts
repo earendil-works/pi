@@ -127,10 +127,11 @@ function at(index: Index, plugin: PluginPath, root: string | undefined): number 
 function scopeOf(index: Index, applied: AppliedIdentity, name: PluginName): NameScope {
 	const holders = index.claims.get(name) ?? [];
 	const contenders = holders.filter((position) => index.rows[position]!.verdict.kind !== "shadowed");
-	const winner = contenders.length === 1 ? folderAt(index, contenders[0]!) : undefined;
-	const claimants = holders
-		.filter((position) => position !== contenders[0])
-		.map((position) => folderAt(index, position));
+	// The chosen holder first; else the one folder holding it, refused.
+	const chosen = contenders.find((position) => index.rows[position]!.verdict.kind === "chosen");
+	const held = chosen ?? (contenders.length === 1 ? contenders[0] : undefined);
+	const winner = held === undefined ? undefined : folderAt(index, held);
+	const claimants = holders.filter((position) => position !== held).map((position) => folderAt(index, position));
 	// By name: no kind may run the name at a folder other than the winner, nor run it with no winner now.
 	const elsewhere = recordedOf(applied, (folder) => folder.name === name && !sameFolder(folder, winner));
 	if (elsewhere.length > 0) return refused("moved", [...holders.map((p) => index.rows[p]!.plugin), ...elsewhere]);
@@ -138,7 +139,7 @@ function scopeOf(index: Index, applied: AppliedIdentity, name: PluginName): Name
 	const taken = winner === undefined ? claimants : [winner, ...claimants];
 	const moved = taken.flatMap((folder) => movedAt(applied, folder, name));
 	if (moved.length > 0) return refused("moved", moved);
-	if (contenders.length > 1)
+	if (held === undefined && contenders.length > 1)
 		return refused(
 			"ambiguous",
 			contenders.map((position) => index.rows[position]!.plugin),
@@ -194,9 +195,11 @@ function movedAt(applied: AppliedIdentity, folder: AppliedFolder, name: PluginNa
 	);
 }
 
-/** Whether `a` and `b` are one folder: the same root and real path. */
+/** Whether `a` and `b` are one folder as Chord runs it: the same Chord name, root and real path. */
 function sameFolder(a: AppliedFolder, b: AppliedFolder | undefined): boolean {
-	return b !== undefined && a.root === b.root && a.dir === b.dir;
+	// The Chord name too: a folder found under another name (its root's link renamed) is another plugin to Chord, whose
+	// scoped build of the new name leaves the old one running.
+	return b !== undefined && a.plugin === b.plugin && a.root === b.root && a.dir === b.dir;
 }
 
 /** A refused scope. */
