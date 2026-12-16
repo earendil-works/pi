@@ -191,7 +191,7 @@ The contracts' names (each described in its section):
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
 | canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemChange`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `REACH`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_BYTES_MAX`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `TEXT_TOTAL_MAX`, `Unit`, `Viewer` |  |  |  |
-| chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `TitleBarTitle`, `useChrome` |
+| chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsApp`, `Theme`, `TitleBarItem`, `TitleBarTitle`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginRowKey`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
 | environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
@@ -397,7 +397,7 @@ names; facets register with `defineFacet`, the things layer's helpers (`thingSer
   starting with a letter, at most 256 characters.
 - **Chord's name characters have no `~`:** `[a-z0-9@/._-]` (Chord's `design.md`, "Names"), and p4's plugin names are
   narrower still. No name, view or app id holds `~` or `/`, so a host's `~` delimiter is safe by construction (an
-  app's piece segments, `~settings`, `~plugins`).
+  app's piece segments, `~settings`, `~side`).
 - **Stored data carries the plugin's names** (`pi.markdown-documents.document`; plugin-own brands too, section 2 "Typed ids"):
   things-store rows naming a kind or a plugin, marks, Selection and preference names, Chord tables and documents (their
   names are SQL table names). A plugin renamed (another `plugin("<name>")`) renames its stored data (accepted).
@@ -7579,7 +7579,7 @@ The pieces of the built-in views:
 
 | View or app | Its segments | Then |
 |---|---|---|
-| the coding app (`pi.coding.app`) | `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); `~plugins`: the owner's Plugins page; in a session's area its focused view: `~side/<part>` the side entry `part`, `~thing/<thing>` a thing (section 20, "The session's area"); none: the main area by the focus (a session's: its transcript), its whole piece the hosted view's | the hosted view's piece (nothing after `~settings` or `~plugins`); after `~side/<part>` or `~thing/<thing>`, that view's piece |
+| the coding app (`pi.coding.app`) | `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); in a session's area its focused view: `~side/<part>` the side entry `part`, `~thing/<thing>` a thing (section 20, "The session's area"); none: the main area by the focus (a session's: its transcript), its whole piece the hosted view's | the hosted view's piece (nothing after `~settings`); after `~side/<part>` or `~thing/<thing>`, that view's piece |
 | a session's view (`pi.transcript.session`) | its focused pane: none (the transcript), or a thing's id ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned) | that pane's view's piece |
 
 **A session's panes** ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned; today
@@ -7602,7 +7602,7 @@ without that app or view (not installed, not let in) falls back by the order.
 | Shown | Address |
 |---|---|
 | home, its app (the coding app), nothing focused | `/?app=pi.coding.app` |
-| home, the owner's Plugins page in the coding app | `/-/~plugins?app=pi.coding.app` |
+| home, the owner's Plugins app (the chrome's, unlisted) | `/?app=pi.chrome.plugins` |
 | the coding app on Deploy fix, its checklist focused in its area | `/w/<pi>/<webshop>/<deploy-fix>/-/~thing/<checklist>?app=pi.coding.app` |
 | the coding app on Deploy fix, Files focused in its area at `src/app.ts` | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/pi.files.pane/<machine>/home/anna/webshop/src/app.ts?app=pi.coding.app` |
 | the same on a Windows machine, at `C:\Users\anna\webshop\src\app.ts` (its drive a segment of its own) | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/pi.files.pane/<machine>/C:/Users/anna/webshop/src/app.ts?app=pi.coding.app` |
@@ -8013,11 +8013,11 @@ eviction bounds the rest (a session never opened again).
 
 ### Plugins
 
-The owner's Plugins page (`PluginsPage`, the chrome's component; the coding app hosts it under its own header at
-`~plugins`, opened by the Plugins chip, Pi's Settings ("This Pi → Plugins"), ⌘K's Plugins, and, for an owner, Plugins
-in the corner button's menu and the phone's apps sheet, and "Open Plugins" on home with nothing to show): one row per
-plugin by its manifest's title (in
-the reader's language through `PluginTexts`, `usePluginWords`; a folder without a manifest its name in words), its state at the end only when it isn't simply running
+The owner's Plugins page, the chrome's own Plugins app (`PluginsApp`, `pi.chrome.plugins`, unlisted: no Switch app, tile
+or Opens with offers it; `/?app=pi.chrome.plugins`; opened by the Plugins chip, Pi's Settings ("This Pi → Plugins"),
+⌘K's Plugins, and, for an owner, Plugins in the corner button's menu and the phone's apps sheet, and "Open Plugins" on
+home with nothing to show): one row per plugin by its manifest's title (in the reader's language through `PluginTexts`,
+`usePluginWords`; a folder without a manifest its name in words), its state at the end only when it isn't simply running
 (needs install, failed, changed: the first that applies, so a failed build Chord keeps dirty reads "failed"), each
 opening its sheet: its state, its facets, its folder (its root's path and its own, a `PluginPath`), and each failure's
 lines on each host that runs it as Chord gives them (`file:line:column: text` where the build located it). Above the
@@ -8029,14 +8029,13 @@ code changed: restart first", then those files), with a **Restart** button under
 first in the one confirm (`ConfirmSheet`: "Restart the server?", Cancel, Restart), then calls `restart()`: the server
 answers, closes and exits `RESTART_EXIT`, its supervisor starts it again at once; the button says "Restarting…" until
 the page is back on the new server (a page whose base changed reloads, Chord's rule; otherwise its link reconnects and
-the row is gone with the changed files).
-Session workers resume through Durable. A session's agents holding Work on This device apply and restart the same way
-through their tools (section 6, "The control plugin's tools"). After it, discovery's problems and the last apply's
-outcome per host (the server, each worker, the page build). Anyone but an owner sees nothing there and never holds
-`pi.control.plugins`. A failed build keeps the old code, so every view keeps its last good code; the owner sees the
-error on the page and in the title bar's chip ("Apply failed"). The state is the base's (`ServerRuntime.plugins`, read
-only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ... in `/v1`); the control plugin only
-shows it to the owner. The data is the owner's remote object `pi.control.plugins`
+the row is gone with the changed files). Session workers resume through Durable. A session's agents holding Work on This
+device apply and restart the same way through their tools (section 6, "The control plugin's tools"). After it,
+discovery's problems and the last apply's outcome per host (the server, each worker, the page build). Anyone but an
+owner sees nothing there and never holds `pi.control.plugins`. A failed build keeps the old code, so every view keeps
+its last good code; the owner sees the error on the page and in the title bar's chip ("Apply failed"). The state is the
+base's (`ServerRuntime.plugins`, read only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ...
+in `/v1`); the control plugin only shows it to the owner. The data is the owner's remote object `pi.control.plugins`
 (the control plugin's contract, version 5, admitted for the owner only with `admitOwner`, section 10): `plugins` (each
 plugin folder the selection judged as a `PluginEntry`: its Chord name and root, origin, its manifest's display fields,
 how many warnings, how many of its requirements are off, its state by `entryState`, the one rule
@@ -8308,9 +8307,8 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   many, by the control plugin's rule), "Device policy has a problem" (the next start would refuse the device policy's
   file), "Restart needed" (base files changed, or the device policy over plugins), "n plugins changed" (changed or
   needing install), "n plugin updates" (plugin sources with an update: [ERNDL-1737 Install plugins from npm, git or a
-  local folder](https://linear.app/earendil/issue/ERNDL-1737), planned), else nothing. It sits in a link to the Plugins page
-  in the coding app (`/-/~plugins?app=pi.coding.app`, built from the app's id as data, `homePath(["~plugins"],
-  CodingApp)`; a history step; the link takes the status's name); on a phone compact (its icon and "1 change" or
+  local folder](https://linear.app/earendil/issue/ERNDL-1737), planned), else nothing. It sits in a link to the Plugins app
+  (`/?app=pi.chrome.plugins`, `homePath([], PluginsApp)`; a history step; the link takes the status's name); on a phone compact (its icon and "1 change" or
   "Restart", the full words its accessible name). A person who isn't an owner never holds `pi.control.plugins`.
 - **The connection** is a chip in its colour (connecting, offline) with its word, also its accessible name as the
   Plugins chip's is, shown only while not connected, at both widths.

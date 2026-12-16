@@ -317,7 +317,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld({ ...DESKTOP, height: 220 });
 		try {
 			const { browser } = w.page;
-			await w.page.open("/-/~plugins?app=pi.coding.app");
+			await w.page.open("/?app=pi.coding.app");
 			await browser.wait(shown(`${SIDEBAR} [data-coding-pi-settings]`));
 			await browser.evaluate('void (document.documentElement.style.fontSize = "200%")');
 			const width = (await browser.box(SIDEBAR)).width;

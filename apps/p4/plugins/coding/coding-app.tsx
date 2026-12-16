@@ -25,7 +25,7 @@ import { RailFoot, type RailFootProps } from "./rail-foot.tsx";
 import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
 import { codingManage, useSettingsExit } from "./settings-route.tsx";
-import { PluginsScreen, Start, StartOpener } from "./start.tsx";
+import { Start, StartOpener } from "./start.tsx";
 
 /** What the app reads of Pi at home: its id. */
 const INFO = ["info"] as const;
@@ -116,8 +116,7 @@ function useMainArea(
 	useEffect(() => {
 		if (straySide) route.replace(MAIN);
 	}, [straySide, route]);
-	const special = route.value.kind === "plugins" || route.value.kind === "start";
-	const hosted = focus !== null && !special && session === undefined;
+	const hosted = focus !== null && route.value.kind !== "start" && session === undefined;
 	const pick = useViewOrder(hosted ? focus : undefined, { where: "tab" });
 	const close = useSettingsExit(focus, path.at(-1)?.workspace, route, hosted ? pick : undefined);
 	if (root === undefined) return null;
@@ -170,12 +169,6 @@ function OrdinaryArea({
 	if (route.value.kind === "message" && session === undefined) return <NotAvailable />;
 	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
 	if (route.value.kind === "start") return <Start key={route.value.place} place={route.value.place} />;
-	if (route.value.kind === "plugins")
-		return (
-			<Inset>
-				<PluginsScreen />
-			</Inset>
-		);
 	// A session draws in the app's own frame.
 	if (session !== undefined) return <RoutedSessionFrame key={session} route={route} session={session} />;
 	if (focus === null) return <Start place={root} />;

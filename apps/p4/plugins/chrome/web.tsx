@@ -1,9 +1,19 @@
-// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components and editors it offers, and the
-// person's own modal route. Its page holds (`Me`, Pi, the owner's `pi.control.plugins`, the appearance) are held from
+// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components and editors it offers, the
+// owner's Plugins app and the person's own modal route. Its page holds (`Me`, Pi, the owner's `pi.control.plugins`, the appearance) are held from
 // the page's start for its life.
 
 import { defineFacet, PI_WORKSPACE, Translations } from "@earendil-works/p4/v1";
-import { Components, command, componentOf, PiSettings, pageHold, useMe, useWorkspace } from "@earendil-works/p4/v1/web";
+import {
+	appView,
+	Components,
+	command,
+	componentOf,
+	PiSettings,
+	pageHold,
+	ShapesIcon,
+	useMe,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
 import { modalRouteView, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { AppTilesPart } from "./app-tiles.tsx";
@@ -14,7 +24,7 @@ import {
 	MeModalRoute,
 	meRoute,
 	PersonInitial,
-	PluginsPage,
+	PluginsApp,
 	TitleBarItem,
 	TitleBarTitle,
 } from "./contract.web.ts";
@@ -26,7 +36,7 @@ import { messages } from "./messages.ts";
 import { PersonInitialPart } from "./person-initial.tsx";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { PluginsCommandsHold, pluginsCommands } from "./plugins-commands.tsx";
-import { PluginsPage as PluginsPagePart, PluginsSettingRow } from "./plugins-page.tsx";
+import { PluginsAppView, PluginsSettingRow } from "./plugins-page.tsx";
 import { Theme } from "./preferences.ts";
 import { TextBigger, TextReset, TextSizeHold, TextSmaller } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
@@ -40,11 +50,17 @@ export default defineFacet((host, self) => {
 		componentOf(TitleBarTitle, TitleBarTitlePart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(PersonInitial, PersonInitialPart),
-		componentOf(PluginsPage, PluginsPagePart),
 	]);
 	self.contribute(Translations, messages.translations);
 	self.contribute(PiSettings, { key: "plugins", order: 10, component: PluginsSettingRow });
 	modalRouteView(self, { id: MeModalRoute, component: MeModalRoutePart, route: meRoute });
+	appView(self, {
+		id: PluginsApp,
+		title: messages.message("plugins"),
+		icon: ShapesIcon,
+		component: PluginsAppView,
+		listed: false,
+	});
 	pageHold(self, MeHold);
 	pageHold(self, PiHold);
 	pageHold(self, OwnerPluginsHold);

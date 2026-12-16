@@ -1,5 +1,5 @@
-// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, the
-// person's own modal route (its id and its piece's shape, so another plugin links to one of its sections), and whether
+// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, its
+// Plugins app (its id, so another plugin links to it), the person's own modal route (its id and its piece's shape, so another plugin links to one of its sections), and whether
 // the page's host keeps its sign-in (`HostKeepsSignIn`). The components are tokens; their implementations come with
 // the chrome's web facet (`Components`), as the modal route's does (`modalRouteView`).
 
@@ -108,14 +108,11 @@ export const PersonInitial = chromeWeb.component<{ readonly name: string; readon
 );
 
 /**
- * The owner's Plugins page (target §21, "Plugins"): its status, Apply, Restart needed, one row per plugin by title
- * (its state at the end only when it isn't simply running), each opening its sheet (where it is, what fails of it on
- * each host). Nothing for anyone but an owner. The coding app hosts it in its main area.
+ * The owner's Plugins app (target §21, "Plugins"): the chrome's own, unlisted (no Switch app, tile or Opens with
+ * offers it), reached by the Plugins chip, Pi's Settings, the command menu and the corner button; its page the status,
+ * Apply, Restart needed and one row per plugin. Nothing for anyone but an owner.
  */
-export const PluginsPage = chromeWeb.component<{
-	/** `"host"`: the host's header names the page; it draws only its status line over the rows. */
-	readonly titled?: "host";
-}>("plugins-page");
+export const PluginsApp = chromeWeb.app("plugins");
 
 /**
  * Says whether the chrome shows around the app drawing the page, while the calling component is mounted (an app

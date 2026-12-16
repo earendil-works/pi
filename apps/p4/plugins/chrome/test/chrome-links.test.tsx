@@ -58,7 +58,7 @@ describe("the chrome's links", () => {
 				<PluginsSettingRow />
 			</>,
 		);
-		await waitFor(() => assert.equal(linkOf("[data-chrome-plugins-row]")?.includes("~plugins"), true));
+		await waitFor(() => assert.equal(linkOf("[data-chrome-plugins-row]")?.includes("app=pi.chrome.plugins"), true));
 		await press(page, '[data-corner-button="desktop"]');
 		await waitFor(() => assert.equal(linkOf("[data-corner-popup] [data-switcher-home]"), "/"));
 		assert.equal(linkOf("[data-corner-popup] [data-account-me]"), "/?modal=pi.chrome.me");

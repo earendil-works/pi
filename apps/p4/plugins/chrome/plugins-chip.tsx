@@ -1,10 +1,8 @@
 // The owner's Plugins chip (target §21, "Plugins"): the status of `pi.control.plugins` in the title bar, a link to the
 // Plugins page. On a phone its words are short ones; the full words are always its accessible name.
-// The chrome can't import another plugin's files, so it builds the addresses from the apps' ids and pieces as data.
 // A person who isn't an owner never holds the object (the frame's page hold asks only for an owner).
 
 import { Chip, Link } from "@earendil-works/elanor-react";
-import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { ControlPlugins, type PluginsStatus } from "@earendil-works/p4/v1/control";
 import {
 	ErrorIcon,
@@ -17,6 +15,7 @@ import {
 	useMessages,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
+import { PluginsApp } from "./contract.web.ts";
 import { type ChromeWords, messages } from "./messages.ts";
 
 /**
@@ -49,8 +48,8 @@ export function usePluginsChip(): PluginsStatus {
 
 const NO_CHIP: PluginsStatus = { kind: "none" };
 
-/** The coding app's Plugins page, in the home form (the app's id and its piece are the coding app's). */
-export const PLUGINS_PAGE = homePath(["~plugins"], CodingApp);
+/** The owner's Plugins app's page, in the home form. */
+export const PLUGINS_PAGE = homePath([], PluginsApp);
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name

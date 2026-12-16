@@ -10,15 +10,14 @@ import type { EntryId } from "@earendil-works/pi-durable";
 import { CodingApp } from "./plugin.ts";
 
 /**
- * What the app's main area shows for its focus: its own screen, the focus's Settings face, the start screen, the Plugins
- * page, or in a session's area bound to a conversation (`null`: the main one) its focused view: a side entry, a thing,
- * a transcript (`conversation`; the main one's is `main`), or an exact committed message in a named conversation.
+ * What the app's main area shows for its focus: its own screen, the focus's Settings face, the start screen, or in a
+ * session's area bound to a conversation (`null`: the main one) its focused view: a side entry, a thing, a transcript
+ * (`conversation`; the main one's is `main`), or an exact committed message in a named conversation.
  */
 export type CodingRoute =
 	| { readonly kind: "main" }
 	| { readonly kind: "settings" }
 	| { readonly kind: "start"; readonly place: WorkspaceId }
-	| { readonly kind: "plugins" }
 	| { readonly kind: "side"; readonly part: string; readonly conversation: ConversationKey | null }
 	| { readonly kind: "thing"; readonly thing: ThingId; readonly conversation: ConversationKey | null }
 	| { readonly kind: "message"; readonly conversation: ConversationKey; readonly entry: EntryId }
@@ -48,18 +47,11 @@ const ENTRY_SEGMENT = "~entry";
 /** The start screen's segment, followed by the place its Where is preset to. */
 const START_SEGMENT = "~new";
 
-/** The Plugins page's segment. */
-const PLUGINS_SEGMENT = "~plugins";
-
-/** The Plugins page. */
-export const PLUGINS: CodingRoute = { kind: "plugins" };
-
 /** The coding app's route shape (see the file's head). */
 export const codingRoute: RouteShape<CodingRoute> = {
 	parse: (segments) => {
 		const [first, part, ...inner] = segments;
 		if (first === SETTINGS_SEGMENT) return segments.length === 1 ? { value: SETTINGS, inner: [] } : undefined;
-		if (first === PLUGINS_SEGMENT) return segments.length === 1 ? { value: PLUGINS, inner: [] } : undefined;
 		if (first === START_SEGMENT) {
 			// A workspace id, checked: the address is a trust boundary.
 			if (segments.length !== 2 || part === undefined || checkValue(WorkspaceId, part) !== undefined)
@@ -91,8 +83,6 @@ export const codingRoute: RouteShape<CodingRoute> = {
 				return [SETTINGS_SEGMENT];
 			case "start":
 				return [START_SEGMENT, value.place];
-			case "plugins":
-				return [PLUGINS_SEGMENT];
 			case "side":
 				return [...conversationPrefix(value.conversation), SIDE_SEGMENT, value.part];
 			case "thing":

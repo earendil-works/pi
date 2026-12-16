@@ -1,4 +1,5 @@
-// The owner's Plugins page (`PluginsPage`'s component, target §21, "Plugins"): the plugins of `pi.control.plugins`.
+// The owner's Plugins page, the chrome's Plugins app (`PluginsApp`, target §21, "Plugins"): the plugins of
+// `pi.control.plugins`.
 // The Restart button shows only where a supervisor runs the server (`p4 start`): a foreground `p4 server` only stops on
 // a restart. After a restart the page comes back on the new base: Chord reloads a page whose base changed.
 // Anyone but an owner sees nothing: the object admits only an owner, so nobody else holds it.
@@ -21,6 +22,7 @@ import type {
 	PluginsStatus,
 } from "@earendil-works/p4/v1/control";
 import {
+	type AppProps,
 	ConfirmSheet,
 	ErrorLine,
 	type Held,
@@ -42,12 +44,21 @@ import { type ChromeWords, messages } from "./messages.ts";
 import { chipShort, PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
 
-/** The page (see the file's head); `titled: "host"`, without its icon and title (the host's header names it). */
-export function PluginsPage({ titled }: { readonly titled?: "host" }) {
+/** The chrome's Plugins app (`PluginsApp`, unlisted): the page (see the file's head) below the title bar. */
+export function PluginsAppView(_props: AppProps) {
+	return (
+		<div className={styles.app} data-chrome-plugins-app="">
+			<PluginsPage />
+		</div>
+	);
+}
+
+/** The page (see the file's head). */
+export function PluginsPage() {
 	const plugins = useOwnerPlugins(PLUGINS);
 	switch (plugins.kind) {
 		case "ready":
-			return <Plugins held={plugins.held} titled={titled} />;
+			return <Plugins held={plugins.held} />;
 		case "failed":
 			return <ErrorLine text={plugins.error} />;
 		// Loading, or anyone but an owner (who holds nothing, so it stays loading), or the object refusing them.
@@ -107,13 +118,7 @@ type Listed = {
 };
 
 /** What the page shows of the held object (see the file's head). */
-function Plugins({
-	held,
-	titled,
-}: {
-	readonly held: Held<typeof ControlPlugins, typeof PLUGINS>;
-	readonly titled: "host" | undefined;
-}) {
+function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof PLUGINS> }) {
 	const { t } = useMessages(messages);
 	const words = usePluginWords();
 	const { status, plugins, problems, marks, failing, lastApply, supervised, policy } = held.data;
@@ -150,25 +155,19 @@ function Plugins({
 	const open = listed.find(({ row }) => row.plugin === shown?.plugin && row.root === shown.root);
 	return (
 		<div className={styles.page} data-chrome-plugins="">
-			{titled === "host" ? (
-				<Text className={styles.hostStatus} data-chrome-plugins-status="">
-					{said}
-				</Text>
-			) : (
-				<div className={styles.head}>
-					<span className={styles.icon}>
-						<ShapesIcon />
-					</span>
-					<div className={styles.headText}>
-						<Heading className={styles.title} level={2}>
-							{t("plugins")}
-						</Heading>
-						<Text className={styles.status} data-chrome-plugins-status="">
-							{said}
-						</Text>
-					</div>
+			<div className={styles.head}>
+				<span className={styles.icon}>
+					<ShapesIcon />
+				</span>
+				<div className={styles.headText}>
+					<Heading className={styles.title} level={2}>
+						{t("plugins")}
+					</Heading>
+					<Text className={styles.status} data-chrome-plugins-status="">
+						{said}
+					</Text>
 				</div>
-			)}
+			</div>
 			{changes === 0 ? null : (
 				<div className={styles.apply}>
 					<Button

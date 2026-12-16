@@ -57,9 +57,9 @@ const CASES: readonly Case[] = [
 	},
 	{
 		name: "home's piece on the origin",
-		url: `${ORIGIN}/-/~plugins?app=pi.coding.app`,
+		url: `${ORIGIN}/-/~settings?app=pi.coding.app`,
 		base: BASE,
-		expected: "/-/~plugins?app=pi.coding.app",
+		expected: "/-/~settings?app=pi.coding.app",
 	},
 	{ name: "the base is home", url: BASE, base: BASE, expected: "/" },
 	{ name: "the base with its slash is home", url: `${BASE}/`, base: BASE, expected: "/" },

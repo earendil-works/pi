@@ -36,7 +36,7 @@ const DESKTOP: Viewport = { width: 1300, height: 900, phone: false };
 const SHOTS = process.env.P4_SHOTS ?? "/tmp/p4-shots";
 
 /** The Plugins page, in the coding app at home. */
-const PLUGINS_PAGE = "/-/~plugins?app=pi.coding.app";
+const PLUGINS_PAGE = "/?app=pi.chrome.plugins";
 
 /** The page's base file a case edits: an edit is "restart needed", and a restart reloads open pages. */
 const PAGE_BASE = "src/web/page.tsx";

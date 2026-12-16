@@ -2819,7 +2819,8 @@ builds it.
      **the Super Admin plugin is removed.** `plugins/admin`, its app token `AdminApp` (`/v1`), its tests and bench, and
      the page helpers only it used (`AccountTreeIcon`, `useLongPress`, `/v1/web`) go. Nothing in the UI led to it any
      more (no switcher entry, tile, Opens with or account menu item). The owner's Plugins page is the chrome's
-     `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open. Kept as
+     `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open (since the
+     chrome's own unlisted Plugins app, `pi.chrome.plugins`, ERNDL-1838). Kept as
      extension points for other apps: the layout plugin's pane grid (`PaneLayout`, `useStoredGrid`, the tree helpers,
      `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop` (since gone, ERNDL-1789), `appView`'s
      `listed: false`, and the owner flag on Pi's owner row (the control plugin's admission). Stored data: none on the
