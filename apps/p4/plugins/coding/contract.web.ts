@@ -35,7 +35,8 @@ export type {
 /**
  * What a rail row is: a workspace (a level row or a session), or, in the things view, a thing listed at a level
  * (`workspace`: that level; `from`: where it comes from, `null` living there; `letIn: false` a row the reader only
- * manages; `path`: the ids from Pi down to the row's own workspace, or to its level for a thing).
+ * manages; `path`: the ids from Pi down to the row's own workspace, or to its level for a thing; a session a Selection
+ * lists, which names only its parent, `[parent, session]`: what its menu reads, its level and Move's place).
  */
 export type RailRow =
 	| {
@@ -67,17 +68,18 @@ export type RailRow =
 	  };
 
 /**
- * A group of the rail, in order: the tree of places, Active, a plugin's own. `section` draws it from the rail's model
+ * A group of the rail, in order: Pinned, the tree of places, a plugin's own. `section` draws it from the rail's model
  * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu) and holds what it draws: the
  * rail stays mounted for the app's whole life (a phone's drawer keeps it while closed), so what a section holds stays
- * held and its drawer reopens with nothing sent.
+ * held and its drawer reopens with nothing sent. `model.level(held)` gives every row: the tree alone leaves out
+ * sessions shown in Pinned. A refused Pinned list draws nothing and the menus offer neither Pin nor Unpin.
  */
 export type CodingRailSection = {
-	/** Its id: `<plugin>.<name>` (`pi.coding.active`, `pi.coding.places`, `acme.pins.pinned`). */
+	/** Its id: `<plugin>.<name>` (`pi.coding.pinned-section`, `pi.coding.places`, `acme.boards.recent`). */
 	readonly id: string;
-	/** Its heading; none: no heading. */
+	/** Its heading, drawn above it whatever it draws; none: no heading (Pinned draws its own, only with pins). */
 	readonly title?: MessageData;
-	/** Its slot: Active 10, Places 50; ties in plugin order. */
+	/** Its slot: Pinned 10, Places 50; ties in plugin order. */
 	readonly order: number;
 	/** Draws the section; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
@@ -93,9 +95,10 @@ export const CodingRailSections = codingPlugin.registry<readonly CodingRailSecti
 );
 
 /**
- * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Open in
- * 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90; a tie after the base's), 70-89
- * its usual place, between Share and Settings. Archive and Delete… always end the menu, apart: they have no undo.
+ * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Pin or
+ * Unpin 2, Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90; a tie after
+ * the base's), 70-89 its usual place, between Share and Settings. Archive and Delete… always end the menu, apart:
+ * they have no undo.
  */
 export type RailAction = {
 	readonly id: string;
@@ -146,7 +149,7 @@ const codingWeb = plugin("pi.coding");
 /** The rail: the sections its model gives, the switches, "+ New" at its root; desktop sidebar or phone drawer. */
 export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");
 
-/** One rail row over the model: its icon, name (a link), line, fold, ⚙ and "+", and its menu. */
+/** One rail row over the model. Pin and Unpin belong to the built-in row view, not a replacement's menu. */
 export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
 
 /** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */

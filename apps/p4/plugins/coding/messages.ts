@@ -76,10 +76,14 @@ export const messages = codingPlugin.messages({
 		// The rail foot's things switch: what a press does.
 		showThings: "Show things",
 		hideThings: "Hide things",
+		// The rail's Pinned section: its label, More for its next page.
+		pinned: "Pinned",
+		more: "More",
 		nothingArchived: "Nothing archived.",
 		// An open place with nothing to show, where its rows would start.
 		nothingHere: "Nothing here yet.",
-		moreArchived: "More",
+		// An open place whose sessions all show in the Pinned section, in its rows' place.
+		inPinned: (count: number) => (count === 1 ? "1 session in Pinned" : `${count} sessions in Pinned`),
 		restore: "Restore",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `Delete ${name}`,
@@ -100,6 +104,8 @@ export const messages = codingPlugin.messages({
 		newKind: (kind: string) => `New ${kind}`,
 		newAny: "New thing…",
 		// The row menu.
+		pin: "Pin",
+		unpin: "Unpin",
 		open: "Open",
 		newIn: (name: string) => `New in ${name}…`,
 		rename: "Rename",

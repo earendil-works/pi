@@ -15,7 +15,7 @@ import {
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
 import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
-import { type ComponentType, type DragEvent, memo, type ReactNode, useMemo } from "react";
+import { type ComponentType, type DragEvent, memo, type ReactNode, useMemo, useRef } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -92,6 +92,7 @@ const RowLine = memo(function RowLine({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const failure = useFailure(row);
+	const link = useRef<HTMLAnchorElement>(null);
 	// An open place shows its icon's open form where it has one (a folder opened).
 	const shownKind = open && kindIcon !== undefined ? (OPEN_FORMS.get(kindIcon) ?? kindIcon) : kindIcon;
 	// The row's icon as a component of its own, for its menu's sheet: one per row and look.
@@ -118,6 +119,7 @@ const RowLine = memo(function RowLine({
 	return (
 		<RowActions
 			Icon={SheetIcon}
+			link={link}
 			end={<RowEnd Line={Line} row={row} source={source} />}
 			menus={menus}
 			row={row}
@@ -126,6 +128,7 @@ const RowLine = memo(function RowLine({
 			{lead}
 			<SideNavigation.Link
 				active={selected}
+				ref={link}
 				className={styles.link}
 				href={href}
 				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, href)}

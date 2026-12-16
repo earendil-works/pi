@@ -2,6 +2,6 @@
 	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
 	"name": "p4-test-coding-pins",
 	"version": "0.0.0",
-	"title": "Coding pins",
-	"description": "A test plugin of p4's suite: coding pins."
+	"title": "Root sessions",
+	"description": "A test plugin of p4's suite: root sessions in the coding rail."
 }

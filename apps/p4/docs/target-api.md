@@ -6984,12 +6984,16 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   bounded by the rows drawn); an inert level, always open, its own with its `children`; with things on, each open present level's management listing (`useManagedThings`) and an open
   session's listing, and `ThingKindsView` (`useKindGrouping`) while things show; while a row's menu, or a dialog it
   opened, is open, the `Workspace`s its items read (the row's own and its parent's, or a thing's level: shared with
-  the tree's where it holds them); each plugin section what it draws. The frame keeps what outlives the rail's parts:
-  the things switch and the rail's state (`RailState`: what the main area shows, and each level's opening: a level on
-  the address's path opens when the path first reaches it, then only the person's folds and expansions decide; leaving
-  the path folds nothing), read row by row, so a click or a fold renders only the rows it changes, and makes the rail's
-  model (`useRailModel(root, path, focus)`). The page keeps the app drawn while the next address loads (section 21),
-  so the frame survives every move inside the app; another root starts a rail afresh.
+  the tree's where it holds them). Only the open menu (popup or sheet) holds `MyMarks` for a session's Pin or
+  Unpin (its setter alone) and, for Unpin, `Locate` for focus behind a fold. Unpin never waits for `Locate`:
+  without its path it knows the session and its parent. Neither hold stays for a dialog the menu opens.
+  Each plugin section holds what it draws.
+  The frame keeps the things switch and the rail's state (`RailState`: what the main
+  area shows and each level's opening), read row by row, so a click or a fold renders only the rows it changes.
+  The address opens each level on its path the first time it reaches it, unless the person folded it; leaving
+  the path folds nothing. Opening a session shown in Pinned opens none of its path: its row is already visible.
+  The frame makes the rail's model (`useRailModel`). The page keeps the app drawn while the next address loads
+  (section 21), so the frame survives every move inside the app; another root starts a rail afresh.
 - **Built so the look can change:** every rule of the rail lives in a headless model, a pure function of plain inputs
   (`railModelOf`: the coding plugin's own, its model's types `RailModel` and its parts in `/v1/web/coding`) the frame's
   hook feeds (`useRailModel`), with a level source (`RailModel.source`, `LevelSource`: the hooks a view calls to hold
@@ -7013,7 +7017,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   reported and the first kept):
 
   ```ts
-  /** A group of the rail, in order: Active (10) and Places (50) are the coding plugin's own. */
+  /** The coding plugin's own sections: pi.coding.pinned-section (10) and pi.coding.places (50). */
   type CodingRailSection = { id: string; title?: MessageData; order: number;
     section: ComponentType<{ root: WorkspaceId; model: RailModel }> };  // holds what it draws, rows through RailRowView
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
@@ -7033,7 +7037,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     "rail-sections", { version: 1 });                                  // CodingRailRows, CodingRailActions alike
   ```
 
-  The built-ins contribute like any plugin: the coding plugin Active, Places and the session rows' look (their status
+  The built-ins contribute like any plugin: the coding plugin Pinned, Places and the session rows' look (their status
   mark as the mark, none while idle, so a session row has no lead; their last activity as the line). A place's
   settings are no registry: they are its Settings face ("A place's Settings", below).
 - **The rail** shows, at its top, "+ New" at the root where its `makes` offers the reader anything (`rail-new.tsx`): a
@@ -7043,15 +7047,27 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   start screen and another kind the add sheet on its make step (`AddThing`'s `start`), then "New thing…", the add sheet
   at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then
   the sections `CodingRailSections` gives, in order, a plugin's own under its title (nothing drawn that isn't in the
-  registry). The coding plugin's Places (no title) is the tree from the root: per level its sessions newest first (all
-  of them; each its name, then at its end its status mark or, with none, its time, no lead), then its places by name (its icon as
-  its fold, its name as a link; making there is its ⋯'s New…), each with its level below while expanded (one with
-  nothing to show there, no sessions, no places and with things on no things, says "Nothing here yet" where its rows
-  would start, as the empty Archive says so); with things on, then its things at its rows' indent, at Pi under its label
-  "Global", below it with no label (the indent says whose they are; a session's things are in its header's Things · N
-  and its Settings, not the rail) (living here, in groups by kind as a place's Settings face groups them, `groupRows`
-  over the page's `useKindGrouping()`, which the headless model gets from its level source (`useGrouping`): the
-  `override` kinds first, then the rest, by title, the kinds of an interface with a heading as one group under it,
+  registry; a section drawing nothing takes no room). The coding plugin's Pinned (no title in the registry: it draws its
+  own label, "Pinned", as Elanor draws a group's label, the root's things' "Global" alike, and nothing at all, no label
+  either, while the reader has no pins) lists the sessions the reader pinned anywhere below the root (`PinnedSessions`,
+  "Sessions in lists" below), the newest activity first, a page at a time with More, each a session's row at the root's
+  depth through `RailRowView` (its menu, its mark, its time, its link). Through a private context the section
+  reports the ids it draws to the frame. The tree leaves out exactly those sessions, not every marked session:
+  a pin beyond the pages loaded stays in its level until More shows it. Pin and Unpin move a row when the list
+  changes, even when the mark arrives first. While the list loads, fails or is refused, levels keep all their
+  sessions. A refused list (a guest's inert root, for example) draws nothing and the menus offer neither Pin nor
+  Unpin. The coding plugin's Places (no title) is the tree from the root: per level its sessions newest first
+  (except those shown in Pinned; each its name, then its status mark or, with none, its time, no lead), then
+  its places by name (its icon as its fold, its name as a link; making there is its ⋯'s New…), each with its
+  level below while expanded (one with nothing to show there, no sessions, no places and with things on no
+  things, says "Nothing here yet" where its rows
+  would start, as the empty Archive says so, or, where its only sessions are pinned ones Pinned shows, how many show
+  there, "2 sessions in Pinned", in the same quiet note); with things on, then its things at its rows' indent, at Pi
+  under "Global", below it with no label (the indent says whose they are; a session's things are in its header's
+  Things · N and its Settings, not the rail) (living here, in groups by kind as a place's Settings face groups
+  them, `groupRows` over the page's `useKindGrouping()`, which the headless model gets from its level source
+  (`useGrouping`): the `override` kinds first, then the rest, by title. The kinds of an interface with a heading
+  form one group under it,
   "Machines", "MCP server"; a group of one thing is its row, one of more a fold line, its kind's or heading's icon, its
   title, its count and a caret at its end, opening its rows below it, each with its ⋯; a thing whose name another of the
   level's things has (any case) its kind's own title at its end (`kindTitle`, not its group's heading), before where it
@@ -7073,12 +7089,15 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   replaces with its full path: one step), a thing let in its view in the app, a thing only managed its Settings face in
   the app (`~settings`). A row's link dragged carries the row's mention (`RailModel.mentionOf`: a place's workspace, a
   session's session, a mentionable kind's thing; section 18, "Mentions on a drag"), so dropped on a conversation's view
-  it goes in as a chip. A row's menu (right click or ⋯ on a desktop, and from the keyboard on a focused row Shift+F10
+  it goes in as a chip. Pin and Unpin are the built-in row view's: a replaced `RailRowView` doesn't get them.
+  A row's menu (right click or ⋯ on a desktop, and from the keyboard on a focused row Shift+F10
   or the ContextMenu key, the coding plugin's command `pi.coding.open-row-menu`, which the row listens for itself with
   `useKeyMatch` (Chromium on macOS fires no `contextmenu` for them): ⋯'s menu, anchored at the row, Escape giving the
   focus back to the row's link; on a phone ⋯ only, no long press, as the row's
-  `RowSheet`), its items by slot on `RailAction.order`'s scale: "Open in Coding" where it applies (10, below), New in
-  W… (20, a place), Rename (30; in place: the sheet's head on a phone, a rename-only `RowSheet` on a desktop), Move…
+  `RowSheet`), its items by slot on `RailAction.order`'s scale: Pin, or Unpin where the reader pinned it (2, a present
+  session's, only once the Pinned list and the menu's marks are ready: the reader's own mark `Pinned`, "Sessions
+  in lists" below), "Open in Coding" where it applies (10, below), New in W… (20, a place), Rename (30; in place:
+  the sheet's head on a phone, a rename-only `RowSheet` on a desktop), Move…
   (40; never for a thing the reader isn't let in on), Copy link (50, a place), Share… (60, a place), Disable here or
   Enable here (65, a thing from above; on an `override` kind Disable here disables every one of that kind from above,
   section 14), Settings (90); the row kind's `CodingRailRows` actions and every `CodingRailActions` item that applies
@@ -7089,20 +7108,27 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   only by Restore in the root's Archive), so it never sits where a slip on an everyday item lands. Each by the roles rules (the row's own Rename and Share, the
   parent's Move, the level's Hide), read when the menu opens; the root offers only New, Copy link and Settings; an inert
   row nothing. Archive or Delete… of the session the main area shows (or a thing in it) first opens the present session
-  below it at its level (the last one: the one above) in its place, no history step, so the page never shows the place
+  below it at its level (the last one: the one above; its level's sessions by time, pinned ones among them, wherever
+  each shows) in its place, no history step, so the page never shows the place
   above in between; with no other session, or the level not read yet, the page goes up as for any target gone (section
-  21). At its foot: on a desktop the sidebar's collapse control (below), then the things switch, an icon toggle (layers,
-  `LayersIcon`) pressed while the tree shows things, named and tipped by what a press does ("Show things" / "Hide
-  things"), per person on this device (the coding plugin's stored page slot `pi.coding.sidebar`; it becomes the person's
+  21). When Pin or Unpin moves a row, focus follows its link in Pinned or Places, not a copy in another section.
+  Unpin behind a fold focuses the nearest visible place on the path, without opening it, else the next row.
+  Archive hands focus to the session it opens (in Places, or Pinned if listed there) or a
+  neighbouring row. At its foot: on a desktop the sidebar's collapse control (below), then the things switch,
+  an icon toggle (layers, `LayersIcon`) pressed while the tree shows things, named and tipped by what a press
+  does ("Show things" / "Hide things"), per person on this device (the coding plugin's stored page slot
+  `pi.coding.sidebar`; it becomes the person's
   `pi.coding.sidebar` preference with [ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)), and, where Pi is
   present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
   mark and never holds an agent thing or a transcript, so it never starts a worker. Rows are 32 px on a desktop and 40
-  px on a phone, one under the other with no gap (sessions, places, the Archive, things and the root's "Global" label,
-  Elanor's group label as Elanor draws it, a row's height, alike), each one grid at every depth: its lead (the model's
-  `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as Elanor's
-  disclosure does, while hovered or focused, and always on a device without hover; a session none, its name where a lead
-  would start), its name, its end (one right-aligned cell: the words, a session's time, an inherited thing's origin
-  below Pi, a fold's count, or a session's status mark in its time's place while it has one, working, unread or failed
+  px on a phone, one under the other with no gap within a group. Pinned and Global use Elanor's type and colour
+  and a row's height and padding. There are 12 px from Pinned's last row to the tree and from Archive to Global.
+  Each row is one grid at every depth: its lead
+  (the model's `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as
+  Elanor's disclosure does, while hovered or focused, and always on a device without hover; a session none, its
+  name where a lead would start), its name, its end (one right-aligned cell: the words, a session's time, an
+  inherited thing's origin below Pi, a fold's count, or a session's status mark in its time's place while it has
+  one, working, unread or failed
   (the time then read by assistive technology alone); no box is kept for a mark a row hasn't, so the marks and the
   times of a column of rows all end at its edge, as T3 Code's and bb's rows do; on a desktop ⋯ in the same cell in
   place of either, shown while the row is hovered, holds the focus or its menu is open, nothing moving; on a phone ⋯
@@ -7110,8 +7136,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   it: a phone); the working and unread marks pass a click to the link. A desktop's hover puts ⋯ over a failed mark, so
   the row's link has its failure as its description and its menu starts with it ("Failed: <reason>", the mark's
   words), as a fixed thing's starts with saying so. A level nests one icon and its gap (28 px), so a place's rows line
-  up under its name; a row's lead and its end (the mark, the time, ⋯'s glyph) stand 16 px from the rail's edges alike (Elanor's sidebar inset, 8 px, inside the rail's scroller, and a row's padding), the
-  foot's controls in the same columns, no lines inside the rail; the "Inherited" and "Disabled" folds and every row
+  up under its name. A root session's name, a place's icon and the Pinned and Global labels start 22 px from
+  the rail's edge (Elanor's sidebar inset, 8 px, and the row's padding, 14 px). A row's end (the mark, the time,
+  ⋯'s glyph) stands 16 px from the other edge, the foot's controls in the same columns, no lines inside the rail;
+  the "Inherited" and "Disabled" folds and every row
   below them a step quieter than a row living here (a local mix of Elanor's secondary text toward the canvas, still
   4.5:1), their full colour back while hovered, focused or selected. The person is the chrome's account in the title
   bar, as in every app; the title bar holds nothing of the app's on a desktop. On a desktop (from 48rem of the viewport)
@@ -7416,10 +7444,10 @@ const { onShown, error } = useMarkRead(session);
 doesn't exist; a value below the stored one is refused at the write's turn. Marks are private: only their person's
 views read them, on every device.
 
-**Pins are an app's own mark:** the coding app declares `codingPlugin.mark("pinned", bool(), false)` and reads its pins
-in a Selection whose `where` is `marked(Pinned, true)`, paged like any, whatever their age; a
-third-party sidebar declares its own. Only an app's arrangement (order, collapsed groups, time windows) is its
-preference.
+**Pins are an app's own mark:** the coding app declares `codingPlugin.mark("pinned", bool(), false)` (set by Pin and
+Unpin on a session row's menu) and reads its pins in a Selection whose `where` is `marked(Pinned, true)` (its rail's
+Pinned section), paged like any, whatever their age; a third-party sidebar declares its own. Only an app's arrangement
+(order, collapsed groups, time windows) is its preference.
 
 **Status marks** come from the sessions web contract (`/v1/web/sessions`): `markOf(row)` answers, in this priority, `failed` (red
 dot; the summary's reason, as given, its accessible name and its tooltip on hover), `working` (pulsing dots: while a
@@ -7451,28 +7479,33 @@ span's props): under a minute the reader's word for now (the sessions plugin's m
 minute clock keeps every shown time current, its timer running only while one is shown.
 
 **The rail's lists are Selections the app registers by name** on the server, beside the levels' whole lists; the page
-names one and gets the generic list (a page never sends a spec). The coding app registers one, Active:
+names one and gets the generic list (a page never sends a spec). The coding app registers one, its pins, beside its
+mark:
 
 ```ts
-// coding/views.ts: shared by the server (registers it) and the page (names it)
-export const ActiveSessions = codingPlugin.selection("active-sessions", {
-  kinds: [SessionWorkspace], depth: "below",
-  where: anyOf(attention("working", "failed"), unread(ReadAt, SessionSummary.field("answeredAt"))),
+// coding/pins.ts: shared by the server (serves them) and the page (sets the mark, names the Selection); not in the
+// plugin's contract: a third-party sidebar declares its own
+export const Pinned = codingPlugin.mark("pinned", bool(), false);   // "pi.coding.pinned"
+export const PinnedSessions = codingPlugin.selection("pinned-sessions", {
+  kinds: [SessionWorkspace], depth: "below", where: marked(Pinned, true),
   sort: [{ by: "touchedAt", dir: "desc" }],
 });
-serveSelections(host, [ActiveSessions]);                          // coding/server.ts
+serveMarks(host, [Pinned]);                                        // coding/server.ts
+serveSelections(host, [PinnedSessions]);
 
-// a rail section (it stays mounted for the app's life) on the app's own screen, so one list serves the app's whole life
-const active = useSelection(ActiveSessions, { workspace: root, screen: codingPlugin.id("app") });
-// the mark's token per row: a token reads the registry in its first render
-if (active.kind === "ready") active.rows.map((row) => <SessionMark reason={reasonOf(row)} status={markOf(row)} />);
+// the Pinned section (it stays mounted for the app's life) on the app's own screen: one list for the app's whole life
+const pinned = useSelection(PinnedSessions, { workspace: root, screen: CodingApp });
+// each a rail row: its parent and itself its path, all a Selection's row names; present, with the row's facts and marks
+if (pinned.kind === "ready") pinned.rows.map((row) => <RailRowView model={model} row={railRowOf(row)} />);
+// Pin and Unpin (a session row's menu): the reader's `MyMarks`, held while that menu is open
+const marks = useHeld(MyMarks, canPin ? {} : undefined, NO_READ);
+if (marks.kind === "ready") {
+  await marks.held.plain.set({ workspace: session, row: session, mark: Pinned.name, value: !isPinned }, ctx);
+}
 ```
 
-More groups are planned as their own items: pins (an app's own mark, `codingPlugin.mark("pinned", bool(), false)`, read
-in a Selection whose `where` is `marked(Pinned, true)`:
-[ERNDL-1449 The rail: pins](https://linear.app/earendil/issue/ERNDL-1449)),
-a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unread sessions at the top
-([ERNDL-1447](https://linear.app/earendil/issue/ERNDL-1447)), the Archive fold
+More groups are planned as their own items: a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)),
+unread sessions at the top ([ERNDL-1447](https://linear.app/earendil/issue/ERNDL-1447)), the Archive fold
 ([ERNDL-1450](https://linear.app/earendil/issue/ERNDL-1450)), the rest of the rail's polish
 ([ERNDL-1446](https://linear.app/earendil/issue/ERNDL-1446); its swipe-open drawer and its collapsible sidebar are
 built: "The rail" above), and the arrangement as the person's preference

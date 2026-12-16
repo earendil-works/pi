@@ -64,6 +64,8 @@ export {
 	HowToVoteIcon,
 	InfoIcon,
 	InkEraserIcon,
+	KeepIcon,
+	KeepOffIcon,
 	KeyboardArrowDownIcon,
 	KeyboardIcon,
 	KeyIcon,

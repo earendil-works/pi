@@ -3,7 +3,9 @@
 // session's report renders that session's rail item alone, no other row's; the shown session's own facts render its
 // rail row alone (not its frame or area); a click on a rail row renders
 // each open level at most once, and no row's item but the two whose selection changed; a fold renders the folded row
-// alone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// alone; Pin draws only its level and Pinned, its label aligned with the row below; the two labelled groups'
+// gaps from the tree.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -33,6 +35,13 @@ const COUNT_RENDERS = `(() => {
 	};
 	const walk = (next, prev) => {
 		if (FUNCTIONS.has(next.tag) && (prev === null || (next.flags & 1) === 1)) {
+			// The hold above LevelView receives every child (also pins). Count the view that actually draws
+			// the list separately: it gives its child the level id directly.
+			const level = next.child?.memoizedProps?.["data-coding-level"];
+			if (level !== undefined) {
+				const levels = (window.renders["level-view"] ??= {});
+				levels[level] = (levels[level] ?? 0) + 1;
+			}
 			const found = anchorOf(next);
 			if (found !== undefined) {
 				const byValue = (window.renders[found[0]] ??= {});
@@ -78,6 +87,7 @@ async function report(w: CodingWorld, session: WorkspaceId): Promise<void> {
  */
 const RAIL_ROW: ReadonlySet<string> = new Set([
 	"data-coding-level",
+	"level-view",
 	"data-coding-item",
 	"data-coding-row",
 	"data-coding-status",
@@ -88,6 +98,73 @@ const RAIL_ROW: ReadonlySet<string> = new Set([
 ]);
 
 describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
+	it("Pin draws only the session's own level and the Pinned section (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await beforeLoad(browser, COUNT_RENDERS);
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.wait(
+				`document.querySelector("[data-coding-session='${w.deployFix}'] [data-composer]") !== null`,
+			);
+			const row = `[data-coding-row='${w.loose}']`;
+			await browser.wait(`document.querySelector("${row}") !== null`);
+			await reset(w);
+			await browser.evaluate(`document.querySelector("${row}").focus()`);
+			await browser.click(`[data-coding-item='${w.loose}'] [data-coding-more]`);
+			const pin = "[data-coding-menu] [data-coding-action='pi.coding.pin']";
+			await browser.wait(`document.querySelector("${pin}") !== null`);
+			await browser.click(pin);
+			await browser.wait(`document.querySelector("[data-coding-pinned] ${row}") !== null`);
+			assert.deepEqual(Object.keys(await rendersOf(w, "level-view")), [w.pi], "Pin renders only its level");
+			assert.deepEqual(
+				Object.keys(await rendersOf(w, "data-coding-pinned-item")),
+				[w.loose],
+				"Pinned draws its row",
+			);
+			assert.deepEqual(Object.keys(await rendersOf(w, "data-coding-row")), [w.loose], "no unrelated row draws");
+			assert.equal(
+				await browser.evaluate(`document.activeElement?.matches("[data-coding-pinned] ${row}")`),
+				true,
+				"Pin hands focus to Pinned",
+			);
+			const [label, name] = await browser.evaluate<number[]>(`(() => {
+				const range = document.createRange();
+				return ["[data-coding-pinned-label]", "[data-coding-pinned] [data-coding-row-name]"].map(selector => {
+					range.selectNodeContents(document.querySelector(selector));
+					return range.getBoundingClientRect().left;
+				});
+			})()`);
+			assert.ok(Math.abs(label - name) < 0.5, `Pinned at ${label}, the root session's name at ${name}`);
+			await reset(w);
+			await report(w, w.loose);
+			await browser.wait(
+				`document.querySelector("[data-coding-pinned-item='${w.loose}'] [data-session-mark='working']") !== null`,
+			);
+			assert.deepEqual(await rendersOf(w, "level-view"), {}, "a pinned row's facts render no level");
+			assert.deepEqual(await rendersOf(w, "data-coding-app"), {}, "a pinned row's facts render no frame");
+			assert.deepEqual(Object.keys(await rendersOf(w, "data-coding-row")), [w.loose], "only the pinned row draws");
+			await browser.click("[data-coding-things-switch='off']");
+			await browser.wait('document.querySelector("[data-coding-things-label]") !== null');
+			const nested = `[data-coding-level='${w.p3}'] > [role='group'] li`;
+			await browser.wait(`document.querySelector("${nested}") !== null`);
+			const [tree, global, inside] = await browser.evaluate<number[]>(`(() => {
+				const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+				return [
+					box("[data-coding-places] [data-coding-item]").top - box("[data-coding-pinned-item]").bottom,
+					box("[data-coding-things-label]").top - box("[data-coding-archive-fold]").bottom,
+					box("${nested}").top - box("[data-coding-item='${w.deployFix}']").bottom,
+				];
+			})()`);
+			assert.ok(Math.abs(tree - 12) < 0.5, `Pinned to the tree: ${tree}px`);
+			assert.ok(Math.abs(global - 12) < 0.5, `Archive to Global: ${global}px`);
+			assert.ok(Math.abs(inside) < 0.5, `Session to unlabelled things: ${inside}px`);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("renders another session's rail item alone for its report, and for the shown session's own only its rail row (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {

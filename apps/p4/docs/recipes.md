@@ -1270,10 +1270,10 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 ### I want a menu item on the coding rail's rows
 
 A row's menu (right click, ⋯ or Shift+F10 on a focused row; on a phone ⋯ only) is the base items by the roles rules, your
-`CodingRailActions` (`/v1/web/coding`) among them by `order`, on the base items' scale: Open in 10, New 20, Rename 30,
-Move 40, Copy link 50, Share 60, Disable here 65, Settings 90 (70-89 is the usual place; a tie sits after the base
-item); Archive and Delete… always end it, apart (no undo, so away from the everyday items). Yours show on every row, or where `appliesTo` holds; a kind's own items go in
-its `CodingRailRows` entry's `actions`.
+`CodingRailActions` (`/v1/web/coding`) among them by `order`, on the base items' scale: Pin or Unpin 2 (a session's),
+Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90 (70-89 is the usual place;
+a tie sits after the base item). Archive and Delete… always end it, apart (no undo). Yours show on every row, or where
+`appliesTo` holds; a kind's own items go in its `CodingRailRows` entry's `actions`.
 
 ```tsx
 // rc-team/coding.tsx
@@ -1297,9 +1297,10 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
 ### I want my own group in the coding rail
 
-The rail draws the groups `CodingRailSections` (`/v1/web/coding`) holds, by `order`: Active is 10 and Places (the
-tree) 50, the coding plugin's own entries, so yours sits above, between or below them; a person who hides the tree leaves the
-rail to the other groups.
+The rail draws the groups `CodingRailSections` (`/v1/web/coding`) holds, by `order`: Pinned is 10 and Places (the
+tree) 50, the coding plugin's own entries, so yours sits above, between or below them. A `title` is drawn above your
+group whatever it draws; a group that is sometimes empty draws its own label and nothing at all while empty, as Pinned
+does.
 
 ```tsx
 // rc-team/coding.tsx
@@ -1341,9 +1342,8 @@ export function Unavailable({ why }: { readonly why: string | undefined }) {
   refusal's words where the host gave some, else the base's `NotAvailable` (the words every host draws for unavailable),
   a failure's line (`ErrorLine`), so a failure never looks like no teams. The plugin says unavailable in one small
   component of its own (`Unavailable`), which its board, overview, sessions view and team rows draw too.
-- `model.level(held)` gives the level's rows as the rail draws them (the same objects while they stay, each with its
-  path from Pi): draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and
-  the menu.
+- `model.level(held)` gives all the level's rows (the same objects while they stay, each with its path from Pi):
+  draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and the menu.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "The rail"),
 [apps.md "The rail's extension points"](apps.md#the-rails-extension-points).

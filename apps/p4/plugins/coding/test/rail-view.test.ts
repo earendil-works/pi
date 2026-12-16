@@ -1,7 +1,8 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`) in a browser on the real
 // server: every rail fixture drawn on a phone (rows, a place's lead its chevron there, with no hover, folds, things
 // here then "from above" (grouped by kind, a group of two behind its own fold, its whole line pressing) and "hidden"
-// behind their folds, each inherited row with where it comes from, a rail without the coding plugin's sections);
+// behind their folds, each inherited row with where it comes from, pinned sessions only in Pinned with Unpin,
+// a rail without the coding plugin's sections); focus after Unpin in an open or folded level and after Archive;
 // levels' places by name and sessions by newest activity, a level made appearing live; a click steps to the row's full
 // path with the app kept (its arrival address pushed, then replaced) and Back steps back; on a phone ☰ opens the drawer
 // as one entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees the levels above
@@ -350,6 +351,15 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows(`[data-fixture-page="rail:${name}"]`));
 				await browser.wait(shows("[data-coding-rail]"));
 			}
+			await page.open("/?view=rail&fixture=pinned");
+			await browser.wait(shows(`[data-coding-row='${RAIL.rateLimit}']`));
+			for (const id of [RAIL.loose, RAIL.fixDeploy]) {
+				const row = `[data-coding-row='${id}']`;
+				await browser.wait(shows(`[data-coding-pinned] ${row}`));
+				assert.equal(await browser.evaluate(none(`[data-coding-places] ${row}`)), true, "only in Pinned");
+			}
+			await browser.click(`[data-coding-pinned-item='${RAIL.fixDeploy}'] [data-coding-more]`);
+			await browser.wait(shows("[data-coding-menu-sheet] [data-coding-action='pi.coding.unpin']"));
 			// The tree's rows, folds and switches.
 			await page.open("/?view=rail&fixture=tree");
 			await browser.wait(
@@ -597,6 +607,58 @@ describe("the rail's Archive across navigation", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
+	it("Unpin focuses the session or its folded place, Archive the next session (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			const sibling = await w.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: w.p3, name: "Sibling", input: {}, by: BY },
+					ctx,
+				),
+			);
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			const session = `[data-coding-row='${w.deployFix}']`;
+			const inLevel = `[data-coding-level='${w.p3}'] ${session}`;
+			const inPinned = `[data-coding-pinned] ${session}`;
+			const fold = `[data-coding-fold='${w.p3}']`;
+			const act = async (action: "pin" | "unpin" | "archive") => {
+				const item = action === "unpin" ? "data-coding-pinned-item" : "data-coding-item";
+				const more = `[${item}='${w.deployFix}'] [data-coding-more]`;
+				await browser.wait(shows(more));
+				await browser.click(more);
+				const pick = `[data-coding-menu] [data-coding-action='pi.coding.${action}']`;
+				await browser.wait(shows(pick));
+				await browser.click(pick);
+				await browser.wait(none("[data-coding-menu]"));
+			};
+			const focused = (selector: string) => browser.evaluate(`document.activeElement?.matches("${selector}")`);
+			await browser.wait(shows(`[data-coding-session='${w.deployFix}'] [data-composer]`));
+			await act("pin");
+			await browser.wait(shows(inPinned));
+			await act("unpin");
+			await browser.wait(shows(inLevel));
+			assert.equal(await focused(inLevel), true, "Unpin focuses the session back in its level");
+			await act("pin");
+			await browser.wait(shows(inPinned));
+			await browser.click(fold);
+			await browser.wait(shows(`${fold}[aria-expanded=false]`));
+			await act("unpin");
+			await browser.wait(none(inPinned));
+			assert.equal(await focused(`[data-coding-row='${w.p3}']`), true, "Unpin focuses the folded project");
+			assert.equal(await browser.evaluate(none(inLevel)), true, "Unpin leaves the project folded");
+			await browser.click(fold);
+			await act("archive");
+			await browser.wait(none(inLevel));
+			await browser.wait(shows(`[data-coding-session='${sibling}']`));
+			assert.equal(await focused(`[data-coding-row='${sibling}']`), true, "Archive focuses the session it opens");
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("opens on ⋯ and on a right click; Rename renames, Archive archives the place (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {

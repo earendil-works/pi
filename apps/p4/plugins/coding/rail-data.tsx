@@ -3,32 +3,47 @@
 // A level is held only while open and reads only what it draws, so a fold stops it. The rail stays mounted (the phone's
 // drawer keeps it while closed), so closing and reopening the drawer sends nothing. Expansion is kept in page slots per
 // rail root and level (`rail-folds.ts`): a level on the address's path opens when the path first reaches it, then only
-// the person's folds and expansions decide, and those are kept on this device.
+// the person's folds and expansions decide, and those are kept on this device. A row in Pinned needs no level opened.
 
-import type { KindName, PathRow, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type KindName,
+	MyMarks,
+	type PathRow,
+	type SelectionRow,
+	type Workspace,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	Apps,
 	type Held,
 	type Hold,
+	namedContext,
+	type PagedHold,
 	type Target,
+	useHeld,
 	useHost,
 	useKindGrouping,
 	useKindIcon,
 	useLinks,
+	useLocate,
 	useManagedThings,
 	useMessageText,
 	useNames,
 	usePublicHref,
 	useRegistry,
+	useSelection as useSelectionList,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
 	createContext,
+	type ReactNode,
+	use,
 	useCallback,
 	useContext,
 	useEffect,
+	useEffectEvent,
 	useLayoutEffect,
 	useMemo,
 	useState,
@@ -40,15 +55,20 @@ import {
 	CodingRailRows,
 	type CodingRailSection,
 	CodingRailSections,
+	type RailRow,
 } from "./contract.web.ts";
+import { Pinned, PinnedSessions } from "./pins.ts";
+import { CodingApp, codingPlugin } from "./plugin.ts";
 import { foldLevel, reachLevels, useOpening } from "./rail-folds.ts";
 import {
 	type HeldLevel,
+	isPinned,
 	isSelected,
 	type LevelAnswer,
 	type LevelFacts,
 	type LevelMay,
 	type LevelSource,
+	type PinCall,
 	type RailActs,
 	type RailModel,
 	type RailSelection,
@@ -87,6 +107,78 @@ export function useStartPlace(place: WorkspaceId): void {
 	}, [show, place]);
 }
 
+/** Undefined until the section can list pins; an empty set is a ready list with no pins. */
+export type ShownPins = ReadonlySet<WorkspaceId> | undefined;
+
+/** What Pinned draws of a Selection row (not the list's sort keys). */
+export type PinnedRow = Pick<
+	SelectionRow<WorkspaceId>,
+	"row" | "kind" | "name" | "parent" | "touchedAt" | "attention" | "summary" | "marks"
+>;
+
+/** The built-in sections' own reads on the level source, not part of a plugin's LevelSource. */
+export type PinSource = {
+	usePinned(root: WorkspaceId): PagedHold<PinnedRow>;
+	usePin(row: RailRow | undefined): LevelAnswer<{
+		readonly pin: PinCall;
+		readonly path: readonly WorkspaceId[];
+	}>;
+};
+
+// The fixture page provides these to the registered sections in another bundle. Only named contexts cross copies.
+const PinData = namedContext<{ source: PinSource; report: (shown: ShownPins) => void } | undefined>(
+	codingPlugin.id("rail-pin-data"),
+	undefined,
+);
+const RailPins = namedContext<ShownPins>(codingPlugin.id("rail-pins"), undefined);
+
+/** The section reports to the frame; the tree and open menus read its answer, not the public model. */
+export function RailPinsProvider({
+	source = FRAME_LEVELS,
+	shown,
+	report,
+	children,
+}: {
+	readonly source?: PinSource;
+	readonly shown: ShownPins;
+	readonly report: (shown: ShownPins) => void;
+	readonly children: ReactNode;
+}) {
+	const data = useMemo(() => ({ source, report }), [source, report]);
+	return (
+		<PinData value={data}>
+			<RailPins value={shown}>{children}</RailPins>
+		</PinData>
+	);
+}
+
+/** The frame's level source or the fixture's, for Pinned and the session menu. */
+export function usePinSource(): PinSource {
+	return useContext(PinData)?.source ?? FRAME_LEVELS;
+}
+
+/** Report membership before paint. Neither a row's facts nor a new order changes where any session shows. */
+export function useShownPins(rows: readonly PinnedRow[] | undefined): void {
+	const report = useContext(PinData)?.report;
+	const shown = useContext(RailPins);
+	useLayoutEffect(() => {
+		if (rows === undefined && shown === undefined) return;
+		if (rows !== undefined && shown?.size === rows.length && rows.every(({ row }) => shown.has(row))) return;
+		report?.(rows === undefined ? undefined : new Set(rows.map(({ row }) => row)));
+	}, [report, rows, shown]);
+	useLayoutEffect(() => () => report?.(undefined), [report]);
+}
+
+/** A session menu offers Pin only where the Pinned section can list the result. */
+export function useCanPin(sessionMenu: boolean): boolean {
+	return sessionMenu && use(RailPins) !== undefined;
+}
+
+/** The sessions to leave out of the tree: exactly the ones Pinned draws, never the mark alone. */
+export function useRailPins(): ShownPins {
+	return useContext(RailPins);
+}
+
 /**
  * The rail's model for the app rooted at `root` (the address's `path` and `focus`; `start`, the start composer's Where
  * while it shows, selected in place of the focus): one object while what it is made of stays (see the file's head).
@@ -96,6 +188,7 @@ export function useRailModel(
 	path: readonly PathRow[],
 	focus: Target | null,
 	start: WorkspaceId | undefined,
+	pins: ShownPins,
 ): RailModel {
 	const [switches, setSwitches] = useRailSwitches();
 	const selected = useSelection(start === undefined ? focus : { kind: "workspace", workspace: start });
@@ -104,17 +197,16 @@ export function useRailModel(
 	// the address it starts at, so the first frame already shows it.
 	const [frame] = useState(() => new Selected(selected));
 	useLayoutEffect(() => frame.select(selected), [frame, selected]);
-	// A level on the address's path opens the first time the path reaches it (from then on only the person's folds and
-	// expansions decide: leaving the path folds nothing); before the browser draws.
-	useLayoutEffect(
-		() =>
-			reachLevels(
-				root,
-				path.map((row) => row.workspace),
-				host,
-			),
-		[host, root, path],
-	);
+	// Only arriving at an address may open its levels. Unpinning the shown session is not another arrival.
+	const inPinned = useEffectEvent((workspace: WorkspaceId) => pins?.has(workspace));
+	useLayoutEffect(() => {
+		if (focus?.kind === "workspace" && inPinned(focus.workspace)) return;
+		reachLevels(
+			root,
+			path.map((row) => row.workspace),
+			host,
+		);
+	}, [host, root, path, focus]);
 	const toggle = useCallback(
 		(workspace: WorkspaceId, open: boolean) => foldLevel(root, workspace, open, host),
 		[host, root],
@@ -270,8 +362,30 @@ const INFO_CHILDREN = ["info", "children"] as const;
  */
 const INFO = ["info"] as const;
 
+/** Pinned and Archive outlive navigation with the rail: one list each per app, not per entry. */
+export const APP_SCREEN = { screen: CodingApp } as const;
+
+/** Only the setter is needed while the menu is open. */
+const NO_READ = [] as const;
+
 /** The frame's level source (see the file's head): every rail component holds what it draws through it. */
-export const FRAME_LEVELS: LevelSource = {
+export const FRAME_LEVELS: LevelSource & PinSource = {
+	usePinned: (root) => useSelectionList(PinnedSessions, { workspace: root, ...APP_SCREEN }),
+	usePin: (row) => {
+		const marks = useHeld(MyMarks, row === undefined ? undefined : {}, NO_READ);
+		// Locate only improves focus behind a fold. Unpin never waits for it or fails with it.
+		const unpin = row?.kind === "workspace" && isPinned(row);
+		const located = useLocate(unpin ? { kind: "workspace", workspace: row.workspace } : undefined);
+		const value = useMemo(() => {
+			if (!row || marks.kind !== "ready") return undefined;
+			const pin: PinCall = async (session, pinned, ctx) => {
+				await marks.held.plain.set({ workspace: session, row: session, mark: Pinned.name, value: pinned }, ctx);
+			};
+			const path = located.kind === "ready" ? located.path.map((part) => part.workspace) : row.path;
+			return { pin, path };
+		}, [row, marks, located]);
+		return useAnswer(marks, value);
+	},
 	useLevel: (workspace, path) => {
 		const hold = useWorkspace(workspace, INFO_CHILDREN);
 		const held = hold.kind === "ready" ? hold.held : undefined;

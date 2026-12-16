@@ -13,11 +13,12 @@
 // root at home, the sheet's route moves, the rail's holds and its rows' cost; ERNDL-1438's: a folder picked fills
 // the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed grouped
 // with its own tabs, the pending tab's place taken by the next pending view, a side entry only `open` opens not in the
-// "+" menu; and the "+" menu's: a pick placed from its group, an entry with one tab offered only while it isn't open. A
-// rail dialog keeping its row's levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a
+// "+" menu; and the "+" menu's: a pick placed from its group, an entry with one tab offered only while it isn't open;
+// and the rail's pins: Unpin only on a pinned row, Pin first and only on a session's row, a pinned session not repeated
+// in its level, Pinned empty without pins, its rows' focus, paths and render cost. A rail dialog keeping its row's
+// levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a
 // dialog's call made in that time can't tell held from lingering on either tier without a sleep (ERNDL-1768). Run
-// by hand (the
-// page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+// by hand (the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -32,6 +33,7 @@ const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
 const STRIP_STAND_INS = [`${C}/test/session-strip.stand-ins.test.tsx`];
+const RAIL_STAND_INS = [`${C}/test/rail-view.stand-ins.test.tsx`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
 /** Where a group's band begins to draw (`TabBar`'s return). */
 const BAND = '\tconst insert = <span className={styles.insert} data-pane-insert="" />;';
@@ -514,8 +516,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an open place with nothing to show says so; one with rows never",
 		file: `${C}/rail-sections.tsx`,
-		find: "held.present && held.children?.length === 0 && level.workspace !== model.root",
-		replace: "held.present && held.children !== undefined && level.workspace !== model.root",
+		find: " && level.sessions.length + level.places.length === 0",
+		replace: "",
 		tests: [`${C}/test/rail-states.test.tsx`],
 		fails: "no note where there are rows",
 	},
@@ -976,6 +978,142 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (abort.signal.aborted) return;",
 		tests: [`${C}/test/start-apply.test.ts`],
 		fails: "nothing said",
+	},
+	{
+		rule: "Unpin does not depend on Locate",
+		file: `${C}/rail-data.tsx`,
+		find: "return useAnswer(marks, value);",
+		replace: 'return useAnswer(unpin && marks.kind === "ready" ? located : marks, value);',
+		tests: RAIL_STAND_INS,
+		fails: "Locate failure does not replace Unpin",
+	},
+	{
+		rule: "the Pinned section shows the failed list's words",
+		file: `${C}/rail-pinned.tsx`,
+		find: "<ErrorLine text={pinned.error} />",
+		replace: '<ErrorLine text="Other" />',
+		tests: RAIL_STAND_INS,
+		fails: "the failed list says why",
+	},
+	{
+		rule: "the menu shows failed marks' words",
+		file: `${C}/rail-menu.tsx`,
+		find: "<ErrorLine text={marks.error} />",
+		replace: '<ErrorLine text="Other" />',
+		tests: RAIL_STAND_INS,
+		fails: "failed marks say why in the menu",
+	},
+	{
+		rule: "no Pin where the list is refused",
+		file: `${C}/rail-data.tsx`,
+		find: "sessionMenu && use(RailPins) !== undefined",
+		replace: "sessionMenu",
+		tests: RAIL_STAND_INS,
+		fails: "no Pin at an inert root",
+	},
+	{
+		rule: "opening a pinned session leaves every level folded",
+		file: `${C}/rail-data.tsx`,
+		find: 'if (focus?.kind === "workspace" && inPinned(focus.workspace)) return;',
+		replace: "",
+		tests: RAIL_STAND_INS,
+		fails: "Pinned opens no level of its path",
+	},
+	{
+		rule: "Move from Pinned starts at the parent",
+		file: `${C}/rail-model.ts`,
+		find: "parent: row.path.at(-2)!,",
+		replace: "parent: row.path.at(-3)!,",
+		tests: MODEL,
+		fails: "Move starts at the pinned session's parent",
+	},
+	{
+		rule: "a pinned row's facts leave levels alone",
+		file: `${C}/rail-sections.tsx`,
+		find: "const children = same ? kept : visible;",
+		replace: "const children = same && all?.length === visible?.length ? kept : visible;",
+		tests: [`${C}/test/render-counts.test.ts`],
+		fails: "a pinned row's facts render no level",
+	},
+	{
+		rule: "Pin hands focus to the moved row",
+		file: `${C}/rail-menu.tsx`,
+		find: "target = find(pinned, row.workspace);",
+		replace: "",
+		tests: RAIL_STAND_INS,
+		fails: "Pin focuses the moved row",
+	},
+	{
+		rule: "Unpin behind a fold focuses the nearest visible place",
+		file: `${C}/rail-menu.tsx`,
+		find: "i >= 0 && !target",
+		replace: "i === destination.path.length - 1",
+		tests: RAIL_STAND_INS,
+		fails: "focus the nearest visible place",
+	},
+	{
+		rule: "Unpin focuses Places in a replacement rail",
+		file: `${C}/rail-menu.tsx`,
+		find: "find(places, destination.path[i])",
+		replace: "find(rail, destination.path[i])",
+		tests: RAIL_STAND_INS,
+		fails: "Unpin skips the plugin's copy",
+	},
+	{
+		rule: "Archive and focus share one neighbour lookup",
+		file: `${C}/rail-model.ts`,
+		find: "if (kept?.session === row.workspace) return kept.next;",
+		replace: "",
+		tests: MODEL,
+		fails: "focus does not scan the siblings again",
+	},
+	{
+		rule: "Unpin only on a pinned row",
+		file: `${C}/rail-model.ts`,
+		find: "const pinned = isPinned(row);",
+		replace: "const pinned = false;",
+		tests: MODEL,
+		fails: "Unpin only on a pinned row",
+	},
+	{
+		rule: "the tree leaves out exactly the pins shown",
+		file: `${C}/rail-sections.tsx`,
+		find: "!pins.has(row.workspace)",
+		replace: "!new Set([...pins].slice(0, 50)).has(row.workspace)",
+		tests: RAIL_STAND_INS,
+		fails: "only a listed pin leaves its level",
+	},
+	{
+		rule: "a place whose sessions all show in Pinned says how many",
+		file: `${C}/rail-sections.tsx`,
+		find: "<EmptyNote inPinned={inPinned} />",
+		replace: "<EmptyNote inPinned={0} />",
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		fails: "a level whose sessions all show in Pinned says so",
+	},
+	{
+		rule: "Pin first in a session's menu",
+		file: `${C}/rail-model.ts`,
+		find: "\tpin: 2,\n",
+		replace: "\tpin: 95,\n",
+		tests: MODEL,
+		fails: "Pin before Open in, first",
+	},
+	{
+		rule: "Pin only on a session's row",
+		file: `${C}/rail-model.ts`,
+		find: "if (row.workspaceKind === SessionWorkspace.name && pin !== undefined) items.push(pinItem(row, pin));",
+		replace: "if (pin !== undefined) items.push(pinItem(row, pin));",
+		tests: MODEL,
+		fails: "a place's menu offers no Pin",
+	},
+	{
+		rule: "the Pinned section draws nothing without pins",
+		file: `${C}/rail-pinned.tsx`,
+		find: '\tif (pinned.kind === "ready" && pinned.rows.length === 0) return null;\n',
+		replace: "",
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		fails: "the Pinned section draws nothing without pins",
 	},
 ];
 

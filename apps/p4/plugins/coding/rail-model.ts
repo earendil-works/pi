@@ -24,6 +24,8 @@ import {
 	type GroupedRows,
 	groupRows,
 	inEffectOf,
+	KeepIcon,
+	KeepOffIcon,
 	type KindGrouping,
 	type Links,
 	type RegisteredApps,
@@ -33,6 +35,7 @@ import {
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { Pinned } from "./pins.ts";
 import { CodingApp } from "./plugin.ts";
 
 /** The rail's two switches, stored per person on this device (`rail-switches.ts`). */
@@ -138,9 +141,9 @@ export type RailSelection =
 	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /**
- * The rail's state each row reads on its own: what the main area shows, how each level stands. Hooks over the frame's
- * state (`rail-data.tsx`; a fixture's: its named state), so a click or a fold renders again only the rows whose answer
- * changed, never a new model.
+ * The rail's state each row reads on its own: what the main area shows, how each level stands.
+ * Hooks over the frame's state (`rail-data.tsx`; a fixture's: its named state), so a click or a fold renders
+ * again only the rows whose answer changed, never a new model.
  */
 export type RailState = {
 	/** Whether `row` is what the main area shows (a thing's row: that thing at its row's level). */
@@ -206,11 +209,11 @@ export type RailModel = {
 	readonly sections: readonly CodingRailSection[];
 	readonly showThings: boolean;
 	setShowThings(on: boolean): void;
-	/** What the main area shows and how each level stands, read row by row (see `RailState`). */
+	/** Selection and folds, read row by row. The built-in sections share pin placement privately. */
 	readonly state: RailState;
 	/** Where the levels come from: the hooks the views call (see `LevelSource`). */
 	readonly source: LevelSource;
-	/** A held level's rows (`source.useLevel`'s answer). */
+	/** All rows of a held level, including sessions also listed by a section. */
 	level(held: HeldLevel): LevelModel;
 	/** The things of level `workspace` (Pi down to it: `path`) from its listing and the grouping. */
 	things(
@@ -296,9 +299,18 @@ export type MenuLevels = {
 	readonly sessions: LevelAnswer<HeldLevel>;
 };
 
-/**
- * A level's rows: its sessions newest first, then its places by name; its things are `RailModel.things`'.
- */
+/** The built-in row's call on the reader's own marks. */
+export type PinCall = (session: WorkspaceId, pinned: boolean, ctx: Context) => Promise<void>;
+
+// Only the built-in row supplies this extra input. RailMenus.menu and MenuLevels stay the same for replacements.
+type BuiltInMenuLevels = MenuLevels & { readonly pin?: PinCall };
+
+/** Check the built-in row's inputs here; menuOf orders its Pin alongside every other item. */
+export function builtInMenu(menus: RailMenus, row: RailRow, levels: BuiltInMenuLevels): RowMenu {
+	return menus.menu(row, levels);
+}
+
+/** All sessions newest first, then places by name. The tree leaves out the rows the Pinned section draws. */
 export type LevelModel = {
 	readonly workspace: WorkspaceId;
 	readonly sessions: readonly RailRow[];
@@ -488,31 +500,29 @@ function partOf(row: RailRow): MentionPart {
 /** Each row's mention, while its level keeps the row's object (see `partOf`). */
 const rowParts = new WeakMap<RailRow, MentionPart>();
 
-/**
- * A held level's rows (see `LevelModel`), kept per held level: a level answered again only for another level's change
- * gives the same object, and each unchanged row the same object, so the views' memoized rows render again only for
- * their own change.
- */
+/** Each held level's rows, kept while its holder keeps that level's object. */
+const levelModels = new WeakMap<HeldLevel, LevelModel>();
+
+/** One answer per held level, with the same row for each unchanged child so memoized lines stay put. */
 function levelModel(held: HeldLevel): LevelModel {
 	const kept = levelModels.get(held);
 	if (kept !== undefined) return kept;
 	const children = held.children ?? [];
-	const sessions = children
-		.filter((child) => child.kind === SessionWorkspace.name)
-		.sort((a, b) => touchedAt(b) - touchedAt(a));
 	const places = children.filter((child) => child.kind !== SessionWorkspace.name).sort(compareNames);
 	const rowOf = (child: ChildRow) => childRowOf(child, held.path);
-	const level: LevelModel = {
+	const level = {
 		workspace: held.path.at(-1)!,
-		sessions: sessions.map(rowOf),
+		sessions: newestFirst(children).map(rowOf),
 		places: places.map(rowOf),
 	};
 	levelModels.set(held, level);
 	return level;
 }
 
-/** Each held level's rows, while its holder keeps that level's object (see `levelModel`). */
-const levelModels = new WeakMap<HeldLevel, LevelModel>();
+/** Whether the reader's own mark pins this session. */
+export function isPinned(row: Pick<ChildRow, "presence">): boolean {
+	return row.presence.kind === "present" && row.presence.marks[Pinned.name] === true;
+}
 
 /** A child's row below the level at `path`, the same object while the list keeps the child's (and the path). */
 function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
@@ -537,6 +547,11 @@ function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 
 /** Each child's row, while its level's list keeps the child's object (see `childRowOf`). */
 const childRows = new WeakMap<ChildRow, RailRow>();
+
+/** The sessions among `children`, the newest activity first. */
+function newestFirst(children: readonly ChildRow[]): ChildRow[] {
+	return children.filter((child) => child.kind === SessionWorkspace.name).sort((a, b) => touchedAt(b) - touchedAt(a));
+}
 
 /** A child's last activity: its fact when present, else none (an inert session sorts last). */
 function touchedAt(row: ChildRow): number {
@@ -716,7 +731,7 @@ function appOf(app: ViewId, inputs: Pick<RailInputs, "apps">): OpensInApp | unde
  * `row`'s menu (target §20's table), loading until the levels it reads are in; unavailable or failed as its own level
  * is, and failed as a parent that failed (a parent refused gives no Move).
  */
-function menuOf(row: RailRow, { own, parent, sessions }: MenuLevels, inputs: MenuInputs): RowMenu {
+function menuOf(row: RailRow, { own, parent, sessions, pin }: BuiltInMenuLevels, inputs: MenuInputs): RowMenu {
 	// An inert row is a way through to the reader's places: named, nothing to do on it.
 	if (row.kind === "workspace" && row.presence.kind === "inert") return NO_ITEMS;
 	// The parent counts for a workspace row below the root (its Move); a thing row reads its level alone.
@@ -731,6 +746,7 @@ function menuOf(row: RailRow, { own, parent, sessions }: MenuLevels, inputs: Men
 					row,
 					{ own: own.value, parent: withParent && parent.kind === "ready" ? parent.value : undefined },
 					nextOf(row, sessions),
+					pin,
 					inputs,
 				)
 			: thingItems(row, own.value, inputs);
@@ -742,21 +758,32 @@ const UNAVAILABLE = { kind: "unavailable" } as const;
 
 const LOADING_MENU = { kind: "loading" } as const;
 
+/** Archive and focus read the same neighbour from the open menu's level. Keep only its last lookup. */
+const neighbours = new WeakMap<readonly ChildRow[], { session: WorkspaceId; next: WorkspaceId | undefined }>();
+
 /**
  * The session opened in `row`'s place when it leaves (archived or deleted): the present session below it in its
- * level, else the one above; none while the level loads, or with no other.
+ * level, else the one above; none while the level loads, or with no other. Its level's sessions by time, pinned or not
+ * (shown in Pinned or in the level alike): the next one is of the same place, wherever it shows, and a pinned row's
+ * menu, which only knows its parent, reads the same list. Read from the level's children, not its rows: a row a
+ * Selection lists names its level by its parent alone (`RailRow`'s `path`), and rows made for that path would take the
+ * tree's rows' place in their cache.
  */
-function nextOf(
+export function nextOf(
 	row: RailRow & { readonly kind: "workspace" },
 	sessions: LevelAnswer<HeldLevel>,
 ): WorkspaceId | undefined {
-	if (sessions.kind !== "ready") return undefined;
+	if (sessions.kind !== "ready" || !sessions.value.children) return undefined;
+	const { children } = sessions.value;
+	const kept = neighbours.get(children);
+	if (kept?.session === row.workspace) return kept.next;
 	const ids: WorkspaceId[] = [];
-	for (const each of levelModel(sessions.value).sessions)
-		if (each.kind === "workspace" && (each.workspace === row.workspace || each.presence.kind === "present"))
-			ids.push(each.workspace);
+	for (const each of newestFirst(children))
+		if (each.workspace === row.workspace || each.presence.kind === "present") ids.push(each.workspace);
 	const at = ids.indexOf(row.workspace);
-	return at === -1 ? undefined : (ids[at + 1] ?? ids[at - 1]);
+	const next = at === -1 ? undefined : (ids[at + 1] ?? ids[at - 1]);
+	neighbours.set(children, { session: row.workspace, next });
+	return next;
 }
 
 /** A menu item at its slot among the others (`RailAction.order`'s scale, `SLOT`). */
@@ -770,6 +797,7 @@ type BaseItems = { readonly items: readonly Slotted[]; readonly end: readonly Me
  * base's); Archive and Delete… always end the menu, apart (`RowMenu`'s `end`).
  */
 const SLOT = {
+	pin: 2,
 	openIn: 10,
 	new: 20,
 	rename: 30,
@@ -788,12 +816,15 @@ function workspaceItems(
 	row: RailRow & { readonly kind: "workspace" },
 	{ own, parent }: { readonly own: LevelFacts; readonly parent: LevelFacts | undefined },
 	next: WorkspaceId | undefined,
+	pin: PinCall | undefined,
 	inputs: MenuInputs,
 ): BaseItems {
 	const { act, root } = inputs;
 	const m = messages.message;
 	const target = targetOf(row);
 	const items: Slotted[] = [];
+	// Pin or Unpin, first: a session's, by the reader's own mark (an inert row has no menu, an archived one its own).
+	if (row.workspaceKind === SessionWorkspace.name && pin !== undefined) items.push(pinItem(row, pin));
 	// "Open in Coding": the row in the app drawing the rail, where its tap leaves it (a place's own Opens with).
 	const away = row.workspaceKind === SessionWorkspace.name ? undefined : ownApp(own.opensWith, inputs);
 	const shown = away === undefined ? undefined : appOf(CodingApp, inputs);
@@ -936,6 +967,22 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 	return {
 		items,
 		end: removes ? [removeItem(row, (ctx) => move.removeThing({ thing: row.thing }, ctx))] : NO_END,
+	};
+}
+
+/** Pin, or Unpin where the reader's own mark has `row` pinned, ending with `pin`. */
+function pinItem(row: RailRow & { readonly kind: "workspace" }, pin: PinCall): Slotted {
+	const pinned = isPinned(row);
+	return {
+		order: SLOT.pin,
+		item: {
+			id: pinned ? "pi.coding.unpin" : "pi.coding.pin",
+			title: messages.message(pinned ? "unpin" : "pin"),
+			icon: pinned ? KeepOffIcon : KeepIcon,
+			danger: false,
+			kind: "run",
+			run: (ctx) => pin(row.workspace, !pinned, ctx),
+		},
 	};
 }
 

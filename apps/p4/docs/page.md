@@ -516,7 +516,7 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
   `why`) for `unavailable` and `ErrorLine` for `failed` ("Holds").
 - The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
   entry's key, so Back finds its ends; one that outlives navigation in an app names the app's screen
-  (`useSelection(…, { workspace, screen: codingPlugin.id("app") })`). A kind's own `listOf` is a member its holder
+  (`useSelection(…, { workspace, screen: CodingApp })`). A kind's own `listOf` is a member its holder
   reads.
 - **Names of ids a page keeps in its own rows** (a backup's sessions, a sidebar's places it doesn't list): one
   `useTargetNames({ workspaces, things })` over the rows' ids, never a `useWorkspace` or `useLocate` per row; pass each

@@ -642,6 +642,8 @@ describe("the entry points", () => {
 			"HowToVoteIcon",
 			"InfoIcon",
 			"InkEraserIcon",
+			"KeepIcon",
+			"KeepOffIcon",
 			"KeyIcon",
 			"KeyboardArrowDownIcon",
 			"KeyboardIcon",

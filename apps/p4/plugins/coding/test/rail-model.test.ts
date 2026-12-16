@@ -1,22 +1,24 @@
 // The coding rail's model (`rail-model.ts`) over its fixtures (`fixtures/rail.ts`): levels (sessions newest first, then
-// places by name; a fresh Pi's one session; a
-// level answered again keeps its rows), things (here, then from above, each
+// places by name; a fresh Pi's one session; a level answered again keeps its rows), things (here, then from above, each
 // in groups by kind as a place's Settings face groups them: override kinds first, the kinds of one interface under its
 // heading, a group's rows by name; how many come from above; the hidden ones apart, by name; loading, also while the
 // grouping isn't known; kept per listing and grouping), sections (by `order`, ties in plugin order), the things switch,
-// the mention a row drags (a place's, a session's, a mentionable kind's thing; none while the types load),
-// folds and which rows hold their own place, looks (a row's lead: a present place's fold, a mark or not; none where its
-// kind gives a mark; else its icon), links (a row's target by id from the drawing app, a thing the
-// reader only manages its Settings face; a place whose own Opens with names another registered app draws that app's
-// mark, everything below it, sessions and things, none; a view Opens with and an unregistered app none; the one-shot
-// "Open in Coding" only where the tap leaves the coding app), the menu table row by row over the levels an open menu
-// holds (each item offered and not by its tick, its call the granted tick's own, Hide on every thing from above,
-// override kinds' too, Show on a hidden one, nothing on an inert row, the root's own items, the plugins' items by order
-// and `appliesTo`), `newIn` and `settingsOf`, and its caches letting go of what the holders let go of (GC).
+// the mention a row drags (a place's, a session's, a mentionable kind's thing; none while the types load), folds and
+// which rows hold their own place, looks (a row's lead: a present place's fold, a mark or not; none where its kind
+// gives a mark; else its icon), links (a row's target by id from the drawing app, a thing the reader only manages its
+// Settings face; a place whose own Opens with names another registered app draws that app's mark, everything below it,
+// sessions and things, none; a view Opens with and an unregistered app none; the one-shot "Open in Coding" only where
+// the tap leaves the coding app), the menu table row by row over the levels an open menu holds (each item offered and
+// not by its tick, its call the granted tick's own, Hide on every thing from above, override kinds' too, Show on a
+// hidden one, nothing on an inert row, the root's own items, the plugins' items by order and `appliesTo`), pins (Pin
+// first on a present session's menu, Unpin where the reader's own mark pins it, setting the mark; none on a place, a
+// thing or an inert row, nor while the marks aren't held; a Selection row's parent for Move and next session
+// on Archive, pinned or not), `settingsOf`, and its caches letting go of what the holders let go of
+// (GC).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { WorkspaceMention } from "@earendil-works/p4/v1/mentions";
 import { SessionMention } from "@earendil-works/p4/v1/sessions";
 import { collected } from "../../../test/until.ts";
@@ -30,7 +32,7 @@ import {
 	KINDS,
 	level,
 	mayOf,
-	PINNED,
+	PROJECTS,
 	PROVIDER_INTERFACE,
 	RAIL,
 	type RailFixture,
@@ -38,11 +40,14 @@ import {
 	SEND_TO_BOARD,
 } from "../fixtures/rail.ts";
 import {
+	builtInMenu,
 	isSelected,
 	type LevelAnswer,
 	type LevelModel,
 	type LevelThings,
 	type MenuItem,
+	nextOf,
+	type PinCall,
 	type RailInputs,
 	type RailModel,
 	type RowMenu,
@@ -84,12 +89,15 @@ function levelAt(model: RailModel, levels: ReadonlyMap<WorkspaceId, FixtureLevel
 	return model.level(levels.get(workspace)!);
 }
 
+/** A row's id: its workspace's or its thing's. */
+function keyOf(row: RailRow): string {
+	return row.kind === "workspace" ? row.workspace : row.thing;
+}
+
 /** A state's level `workspace`'s rows' ids, in order. */
 function idsOf(name: keyof typeof railFixtures, workspace: WorkspaceId): readonly string[] {
 	const { fixture, model } = stateOf(name);
-	return rowsOf(levelAt(model, fixture.levels, workspace)).map((row) =>
-		row.kind === "workspace" ? row.workspace : row.thing,
-	);
+	return rowsOf(levelAt(model, fixture.levels, workspace)).map(keyOf);
 }
 
 /** The row of `workspace` at level `at` of `levels`. */
@@ -120,13 +128,14 @@ function readyThings(model: RailModel, fixture: RailFixture, workspace: Workspac
 }
 
 /** `row`'s menu over the levels its open menu would hold, as `levels` has them. */
-function menuAt(model: RailModel, levels: ReadonlyMap<WorkspaceId, FixtureLevel>, row: RailRow) {
+function menuAt(model: RailModel, levels: ReadonlyMap<WorkspaceId, FixtureLevel>, row: RailRow, pin?: PinCall) {
 	const { own, parent, sessions } = model.menus.levelsOf(row);
-	return model.menus.menu(row, {
+	const held = {
 		own: answerOf(levels.get(own)),
 		parent: answerOf(parent && levels.get(parent)),
 		sessions: answerOf(sessions && levels.get(sessions.at(-1)!)),
-	});
+	};
+	return pin === undefined ? model.menus.menu(row, held) : builtInMenu(model.menus, row, { ...held, pin });
 }
 
 /** A level's facts as the open menu's source answers them: ready, else on its way. */
@@ -311,7 +320,7 @@ describe("the rail model's sections and switch", () => {
 	it("keeps the registry's order", () => {
 		assert.deepEqual(
 			modelOf("pluginSection").sections.map((section) => section.id),
-			[PINNED.id, "pi.coding.places"],
+			["pi.coding.pinned-section", PROJECTS.id, "pi.coding.places"],
 		);
 		assert.deepEqual(modelOf("noSections").sections, []);
 	});
@@ -667,13 +676,101 @@ describe("the rail model's menus", () => {
 		if (menu.kind !== "ready") assert.fail("menu not ready");
 		const archive = itemIn(menu, "pi.coding.archive");
 		assert.equal(archive.kind, "run");
-		if (archive.kind === "run") await archive.run(undefined as never);
+		if (archive.kind === "run") await archive.run(context);
 		const settings = itemIn(menu, "pi.coding.settings");
 		assert.deepEqual(
 			settings.kind === "link" ? settings.href : settings.kind,
 			fixtureHref({ kind: "workspace", workspace: RAIL.project }, { kind: "settings" }),
 		);
 		assert.deepEqual(fixture.calls, [{ act: "archive", arg: { workspace: RAIL.project, archived: true } }]);
+	});
+});
+
+describe("the rail model's pins", () => {
+	/** `workspace`'s session row at level `at` of the pinned fixture and its menu, its own level held. */
+	function sessionMenu(at: WorkspaceId, workspace: WorkspaceId) {
+		const { fixture, model } = stateOf("pinned");
+		const held = level(workspace, [at, workspace], { kind: KINDS.session, makes: [] });
+		const levels = new Map(fixture.levels).set(workspace, held);
+		const row = rowAt(model, fixture.levels, at, workspace);
+		const calls: { session: WorkspaceId; pinned: boolean }[] = [];
+		const menu = menuAt(model, levels, row, async (session, pinned) => {
+			calls.push({ session, pinned });
+		});
+		if (menu.kind !== "ready") assert.fail("menu not ready");
+		return { calls, menu };
+	}
+
+	it("Pin first on a present session, Unpin on one the reader's mark pins; each sets the reader's mark", async () => {
+		const pin = sessionMenu(RAIL.project, RAIL.rateLimit);
+		assert.equal(idsIn(pin.menu)[0], "pi.coding.pin", "Pin before Open in, first");
+		const unpin = sessionMenu(RAIL.pi, RAIL.loose);
+		assert.equal(idsIn(unpin.menu)[0], "pi.coding.unpin", "Unpin only on a pinned row");
+		assert.ok(!idsIn(unpin.menu).includes("pi.coding.pin"), "no Pin on a pinned row");
+		for (const { calls, menu } of [pin, unpin]) {
+			const [item] = menu.items;
+			if (item?.kind !== "run") assert.fail("Pin runs");
+			await item.run(context);
+			assert.equal(item.title.key, item.id === "pi.coding.pin" ? "pin" : "unpin");
+			assert.deepEqual(calls, [
+				item.id === "pi.coding.pin"
+					? { session: RAIL.rateLimit, pinned: true }
+					: { session: RAIL.loose, pinned: false },
+			]);
+		}
+	});
+
+	it("no Pin on a place, a thing, an inert row, nor while the reader's marks aren't held", () => {
+		const { fixture, model } = stateOf("pinned");
+		const pin = async () => {};
+		const pins = (menu: RowMenu) => {
+			if (menu.kind !== "ready") assert.fail("menu not ready");
+			return idsIn(menu).some((id) => id === "pi.coding.pin" || id === "pi.coding.unpin");
+		};
+		const place = rowAt(model, fixture.levels, RAIL.pi, RAIL.project);
+		assert.equal(pins(menuAt(model, fixture.levels, place, pin)), false, "a place's menu offers no Pin");
+		const things = stateOf("things");
+		const [, plan] = rowsIn(readyThings(things.model, things.fixture, RAIL.project).here);
+		assert.equal(pins(menuAt(things.model, things.fixture.levels, plan!, pin)), false, "no Pin on a thing");
+		const inert = stateOf("inert");
+		const way = rowAt(inert.model, inert.fixture.levels, RAIL.pi, RAIL.project);
+		assert.equal(pins(menuAt(inert.model, inert.fixture.levels, way, pin)), false, "nothing on an inert row");
+		const row = rowAt(model, fixture.levels, RAIL.pi, RAIL.loose);
+		assert.equal(pins(menuAt(model, fixture.levels, row)), false, "no pin action in a replacement's menu");
+	});
+});
+
+describe("a row in Pinned", () => {
+	it("reads its parent for Move and opens the next session at that level on Archive", async () => {
+		const { fixture, model } = stateOf("pinned");
+		const row = {
+			...rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy),
+			path: [RAIL.project, RAIL.fixDeploy],
+		};
+		assert.deepEqual(
+			model.menus.levelsOf(row),
+			{
+				own: RAIL.fixDeploy,
+				parent: RAIL.project,
+				sessions: [RAIL.project],
+			},
+			"the two-id path names the session and its level",
+		);
+		const held = level(row.workspace, row.path, { kind: KINDS.session, makes: [] });
+		const open = new Map(fixture.levels).set(row.workspace, held);
+		const menu = menuAt(model, open, row);
+		if (menu.kind !== "ready") assert.fail("menu not ready");
+		const move = itemIn(menu, "pi.coding.move");
+		if (move.kind !== "dialog" || move.dialog.kind !== "move-workspace") assert.fail("Move dialog missing");
+		assert.equal(move.dialog.parent, RAIL.project, "Move starts at the pinned session's parent");
+		const archive = itemIn(menu, "pi.coding.archive");
+		if (archive.kind !== "run") assert.fail("Archive missing");
+		await archive.run(context);
+		assert.deepEqual(
+			fixture.calls[0],
+			{ act: "leave", arg: { session: row.workspace, next: RAIL.rateLimit } },
+			"Archive opens the next session of the pinned row's own level",
+		);
 	});
 });
 
@@ -688,8 +785,8 @@ describe("the rail model's leaving session", () => {
 		);
 		if (menu.kind !== "ready") assert.fail("menu not ready");
 		const item = itemIn(menu, id);
-		if (item.kind === "run") await item.run(undefined as never);
-		else if (item.kind === "dialog" && item.dialog.kind === "remove") await item.dialog.remove(undefined as never);
+		if (item.kind === "run") await item.run(context);
+		else if (item.kind === "dialog" && item.dialog.kind === "remove") await item.dialog.remove(context);
 		else assert.fail(`${id} runs nothing`);
 	}
 
@@ -717,7 +814,7 @@ describe("the rail model's leaving session", () => {
 		});
 		if (menu.kind !== "ready") assert.fail("menu not ready");
 		const archive = itemIn(menu, "pi.coding.archive");
-		if (archive.kind === "run") await archive.run(undefined as never);
+		if (archive.kind === "run") await archive.run(context);
 		assert.deepEqual(
 			fixture.calls.map((call) => call.act),
 			["archive", "archive"],
@@ -740,12 +837,34 @@ describe("the rail model's + New and ⚙", () => {
 });
 
 describe("the rail model's caches", () => {
+	it("the menu and focus share one lookup of the next session", () => {
+		const { fixture, model } = stateOf("pinned");
+		const held = fixture.levels.get(RAIL.project)!;
+		const row = rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy);
+		let reads = 0;
+		const children = held.children!.map((child) => ({
+			...child,
+			get kind() {
+				reads++;
+				return child.kind;
+			},
+		}));
+		const project = { ...held, children };
+		const menu = menuAt(model, new Map(fixture.levels).set(RAIL.project, project), row);
+		assert.equal(menu.kind, "ready");
+		assert.ok(reads > 0);
+		const before = reads;
+		assert.equal(nextOf(row, { kind: "ready", value: project }), RAIL.rateLimit);
+		assert.equal(reads, before, "focus does not scan the siblings again");
+	});
+
 	it("keeps no held level, child, its row and mention, children list or listed thing alive once its holders let go of them", async () => {
 		const refs = (() => {
 			const { fixture, model } = stateOf("things");
 			for (const held of fixture.levels.values()) model.level(held);
 			const project = fixture.levels.get(RAIL.project)!;
-			const row = rowsOf(model.level(project))[0]!;
+			const row = rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy);
+			nextOf(row, { kind: "ready", value: project });
 			const mention = model.mentionOf(row);
 			assert.ok(mention !== undefined);
 			const listed = model.source.useThings(RAIL.project);

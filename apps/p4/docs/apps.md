@@ -143,9 +143,11 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   times all end at the rows' edge; on a phone ⋯ after the cell; a failed session's menu starts with its failure, as ⋯
   covers its mark on a hover), a level nesting one icon and its gap (28 px), so a
   place's sessions, folders and things start under its name, its lead 22 px and its end 16 px from the rail's edges
-  (Elanor's sidebar inset and a row's padding, wider at its start), with no lines inside the rail (`coding/rail.module.css`); an open place
-  with nothing to show (no sessions, no places, with things on no things) says "Nothing here yet" there, as the empty
-  Archive says so; a session's things are its header's, not the rail's; inherited and disabled things are muted a step,
+  (Elanor's sidebar inset and a row's padding, wider at its start). No lines divide the rail: 12 px separate
+  Pinned from the tree and Archive from Global (`coding/rail.module.css`). An open place with nothing to show
+  (no sessions, no places, with things on no things) says "Nothing here yet" there, as the empty
+  Archive says so, or, where its only sessions show in Pinned (left out while Pinned shows them), "1 session in Pinned"
+  with their count; a session's things are its header's, not the rail's; inherited and disabled things are muted a step,
   and an inherited one names where it comes from only below Global. When expanded, the border is a splitter: drag it or
   use the arrow keys to resize. Reopening restores that width, kept per person on the device (`coding/rail-width.ts`, a
   stored page slot set as a drag ends; a width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact
@@ -305,13 +307,15 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   its children). The rail is plain recursion: a component per open level, a fold unmounting it. What the main area shows
   (`RailSelection`: a workspace, or a thing at the place it is shown in) and how each level stands (page slots per root
   and level, `coding/rail-folds.ts`: the person's own folds and expansions stored per person on the device, a level the
-  address's path opened page state alone) is the model's `state` (`RailState`), hooks each row reads on its own, so a
-  click or a fold renders only the rows whose answer changed. The model turns their answers into everything a view
-  needs: sections in order, a level's rows (`level(held)`), its things (`things(...)`), looks, links (`linkOf`: the
-  row's target by id, `useLinks().href`), the mention a row's link drags (`mentionOf`: the composed `MentionTypes` decide
-  which, target §18, "Mentions on a drag"), the app a place opens in (`opensIn(row, facts)`), `newIn`, `settingsOf`, and
-  the menus (`model.menus`: `levelsOf(row)` names what an open menu holds, `menu(row, levels)` its items, each call the
-  granted tick's own, a move to a target a link item).
+  address's path opened page state alone) are the model's `state` (`RailState`). Each row reads its own answers, so a
+  click or a fold renders only the rows whose answer changed. A level opens when the address first reaches it, unless
+  the person folded it. Opening a session shown in Pinned leaves the whole path alone: its row is already in sight.
+  The model gives the view sections in order, all the rows of a level (`level(held)`), its things (`things(...)`),
+  looks, links (`linkOf`: the row's target by id, `useLinks().href`), the mention a row's link drags
+  (`mentionOf`: the composed `MentionTypes` decide which, target §18, "Mentions on a drag"), the app a place opens in
+  (`opensIn(row, facts)`), `settingsOf` and the menus (`model.menus`: `levelsOf(row)` names what an open menu holds,
+  `menu(row, levels)` its items, a move to a target a link item). The levels give the calls each tick grants.
+  Pin and Unpin are the built-in row view's: a replaced `RailRowView` doesn't get them.
 - **Views:** `RailView`, `RailRowView`, component tokens; a plugin replaces one
   with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
   over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,
@@ -322,8 +326,10 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   only, texts from `messages.ts`, a CSS module per view; desktop and phone are two layouts of one model by
   `useNarrowViewport()`.
 - **Fixtures:** `railFixtures` (`coding/fixtures/rail.ts`, the coding plugin's) are named states of the inputs
-  (`freshPi`, `empty`, `emptyPlace`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`,
-  `managedRow`, `thingsLoading`, `pluginSection`, `noSections`). The model's tests read them; the fixture page
+  (`freshPi`, `empty`, `emptyPlace`, `loading`, `denied`, `levelFailed`, `tree`, `pinned`, `manyRows`, `longNames`,
+  `inert`, `things`, `overridden`, `sameNames`, `managedRow`, `keptRow`, `thingsLoading`, `pluginSection`,
+  `noSections`). The fixture's level source also answers the built-in sections' private reads: the pinned
+  Selection rows and the menu's pin call, from the same state as the tree. The model's tests read them; the fixture page
   (`coding/test/fixture-page.tsx`) draws the rail over one state (`/?view=rail&fixture=things`), putting the
   registered sections in place of the fixtures' stand-ins: `coding/test/fixture-world.ts` runs it as a page plugin
   beside a copy of the built-ins, so it reads the model and fixtures by path as the built-ins import each other
@@ -348,16 +354,24 @@ The transcript opens with ordinary Read admission and says when a message cannot
 
 ### The rail's extension points
 
-- **A group of your own:** `CodingRailSections`, `{ id, title?, order, section }`; Active is 10, Places 50. Its
+- **A group of your own:** `CodingRailSections`, `{ id, title?, order, section }`. Pinned
+  (`pi.coding.pinned-section`) is 10, Places (`pi.coding.places`) 50. Its
   `section` gets `{ root, model }`, holds what it draws (the rail stays mounted for the app's life, a phone's drawer
   keeping it while closed, so its holds stay) and draws rows through `RailRowView` (so they open and have the menu).
+  A `title` is drawn above the section whatever it draws, and a section drawing nothing takes no room: the coding
+  plugin's own Pinned gives none and draws its label itself (Elanor's group label, as the root's things' "Global"),
+  only while the reader has pins. It lists sessions below the root by the reader's own mark (`pi.coding.pinned`).
+  Through a private context it reports to the frame the ids on the pages it shows. The tree leaves out exactly
+  those sessions: another page's pins stay in their levels until More shows them, and a mark arriving before the
+  list changes moves no row. A refused list draws nothing. Only a ready list offers Pin or Unpin, first in a
+  present session's menu.
 - **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions? }` (the first in plugin order
   wins a kind). A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
   the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (among the
-  base items by `order`, 70-89 between Share and Settings; Archive and Delete… always end the menu, apart, having no
-  undo), or a kind's own in its `CodingRailRows` entry.
+  base items by `order`, from Pin or Unpin at 2 to Settings at 90, 70-89 between Share and Settings; Archive and
+  Delete… always end the menu, apart, having no undo), or a kind's own in its `CodingRailRows` entry.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`).
@@ -381,9 +395,10 @@ The transcript opens with ordinary Read admission and says when a message cannot
 
 - **Holds name what they read** ([page.md](page.md)). The rail holds one `Workspace` per open level and per present
   place row shown, none per session row; a folded level's children stop (its row watches them only while it is open),
-  and a fold within the linger reopens at once.
-- **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { workspace: root, screen:
-  codingPlugin.id("app") })` is one list for the app's life; without `screen` it belongs to the history entry.
+  and a fold within the linger reopens at once. A session's open menu holds `MyMarks` to set the pin and, for
+  Unpin, `Locate` to find the nearest visible place. Both end with the popup or sheet, not a dialog it opens.
+- **Paged lists in chrome take the app's screen:** `useSelection(PinnedSessions, { workspace: root, screen:
+  CodingApp })` is one list for the app's life; without `screen` it belongs to the history entry.
 - **Page-wide holds belong in the first wave.** A page hold that walks levels adds a wave per level to every reload;
   the app tiles read only the `Apps` registry, Pi and `DefaultApp`.
 

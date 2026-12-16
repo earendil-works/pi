@@ -1,19 +1,20 @@
 // The coding plugin's own rail section, Places (target §20, "The rail"): a contribution to `CodingRailSections` like
 // any plugin's. Rows draw through `RailRowView`, so a replaced row look applies here too. The tree is plain recursion:
 // each open level is a component holding what it draws, so a fold unmounts it and lets go of it; what opens below a row
-// is nested one step (`Nested`: its rows indent by their own padding, so their fills span the rail's width). A level's
-// things (things on) follow its places at its rows' indent (Pi's under its label, "Global"); an open place with nothing
-// to show says so there. Every fold that is no place's (the root's Archive, a group of things, the inherited and the
-// disabled things) is one `FoldLine`, which toggles; every fold is kept per person on this device (`rail-folds.ts`).
-// `FoldLine` is a button of the rail's own, not Elanor's `SideNavigation` collapsible: its trigger puts all it holds in
-// one clamped label (no lead column for the icon, no count before the chevron) and its panel pads its top, insets its
-// links by its own measure and animates its height, against the rows' grid and their 28 px nesting. The root's Archive
-// is read only while open, as the app's list (its screen the app's, not the history entry's: switching sessions keeps
-// what More loaded and opens no new list); its rows' Restore and Delete go through one hold per distinct place among
-// the loaded rows, shared with the tree.
+// is nested one step (`Nested`: its rows indent by their own padding, so their fills span the rail's width). A level
+// leaves out the reader's pinned sessions while the Pinned section shows them (`rail-pinned.tsx`). A level's things
+// (things on) follow its places at its rows' indent (Pi's under its label, "Global"); an open place with nothing to
+// show says so there (where its sessions all show in Pinned: how many). Every fold that is no place's (the root's
+// Archive, a group of things, the inherited and the disabled things) is one `FoldLine`, which toggles; every fold is
+// kept per person on this device (`rail-folds.ts`). `FoldLine` is a button of the rail's own, not Elanor's
+// `SideNavigation` collapsible: its trigger puts all it holds in one clamped label (no lead column for the icon, no
+// count before the chevron) and its panel pads its top, insets its links by its own measure and animates its height,
+// against the rows' grid and their 28 px nesting. The root's Archive is read only while open, as the app's list (its
+// screen the app's, not the history entry's: switching sessions keeps what More loaded and opens no new list); its
+// rows' Restore and Delete go through one hold per distinct place among the loaded rows, shared with the tree.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
-import { type ArchivedRow, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type ArchivedRow, type ChildRow, type Context, thingsMessages, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ArchiveIcon,
@@ -40,11 +41,12 @@ import {
 	useContext,
 	useId,
 	useMemo,
+	useState,
 } from "react";
 import { type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
+import { APP_SCREEN, useRailPins } from "./rail-data.tsx";
 import { type RailFold, useRailFold } from "./rail-folds.ts";
 import { LineEnd, MenuActions, useMenuState } from "./rail-menu.tsx";
 import type {
@@ -99,13 +101,9 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	);
 }
 
-/** The archive is the app's list: the rail outlives navigation, so its list does too (one per app, not per entry). */
-const APP_SCREEN = { screen: CodingApp } as const;
-
 /** The archived workspaces below the root, the newest archived first, a page at a time (see the file's head). */
 function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
 	const nested = useNested();
 	const archived = useArchived(root, APP_SCREEN);
 	if (archived.kind === "loading") return null;
@@ -119,20 +117,23 @@ function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 				{archived.rows.map((row) => (
 					<ArchivedItem key={row.workspace} root={root} row={row} />
 				))}
-				{archived.moreAfter ? (
-					<SideNavigation.Item>
-						<Button
-							className={styles.foldButton}
-							hierarchy="tertiary"
-							onClick={() => action.run((ctx) => archived.more(ctx))}
-						>
-							{t("moreArchived")}
-						</Button>
-						<ErrorLine text={action.error} />
-					</SideNavigation.Item>
-				) : null}
+				{archived.moreAfter ? <MoreItem more={archived.more} /> : null}
 			</SideNavigation.List>
 		</SideNavigation.Root>
+	);
+}
+
+/** More for either paged list on the rail, with a refusal on the same line. */
+export function MoreItem({ more }: { readonly more: (ctx: Context) => Promise<null> }) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	return (
+		<SideNavigation.Item>
+			<Button className={styles.foldButton} hierarchy="tertiary" onClick={() => action.run(more)}>
+				{t("more")}
+			</Button>
+			<ErrorLine text={action.error} />
+		</SideNavigation.Item>
 	);
 }
 
@@ -147,12 +148,13 @@ function ArchiveNote({ text }: { readonly text: string }) {
 	);
 }
 
-/** An open place's note where it has nothing to show, where its rows would start, as the Archive's note stands. */
-function EmptyNote() {
+/** An open place with no rows says why, where its rows would start. */
+function EmptyNote({ inPinned }: { readonly inPinned: number }) {
 	const { t } = useMessages(messages);
+	const marker = inPinned > 0 ? { "data-coding-pinned-note": "" } : { "data-coding-empty-note": "" };
 	return (
-		<Text className={styles.quiet} data-coding-empty-note="">
-			{t("nothingHere")}
+		<Text className={styles.quiet} {...marker}>
+			{inPinned > 0 ? t("inPinned", inPinned) : t("nothingHere")}
 		</Text>
 	);
 }
@@ -342,11 +344,45 @@ function LevelOf({
 			);
 		case "ready":
 			return (
-				<LevelView held={answer.value} model={model}>
+				<TreeLevel level={answer.value} model={model}>
 					{children}
-				</LevelView>
+				</TreeLevel>
 			);
 	}
+}
+
+/**
+ * The tree holds the full list too, so it sees a pinned session's facts. Keep the visible children by identity:
+ * a change to a row the level doesn't show must not draw it or sort its rows again.
+ */
+function TreeLevel({
+	level,
+	model,
+	children: after,
+}: {
+	readonly level: HeldLevel;
+	readonly model: RailModel;
+	readonly children?: ReactNode;
+}) {
+	const pins = useRailPins();
+	const { children: all, path, present } = level;
+	const visible = useMemo(
+		() => (pins?.size ? all?.filter((row) => row.kind !== SessionWorkspace.name || !pins.has(row.workspace)) : all),
+		[all, pins],
+	);
+	const [kept, setKept] = useState<readonly ChildRow[] | undefined>(visible);
+	const same =
+		visible === kept ||
+		(visible !== undefined && kept?.length === visible.length && visible.every((child, i) => child === kept[i]));
+	if (!same) setKept(visible);
+	const children = same ? kept : visible;
+	const held = useMemo(() => ({ path, present, children }), [path, present, children]);
+	const inPinned = (all?.length ?? 0) - (children?.length ?? 0);
+	return (
+		<LevelView held={held} inPinned={inPinned} model={model}>
+			{after}
+		</LevelView>
+	);
 }
 
 /**
@@ -356,17 +392,20 @@ function LevelOf({
  */
 const LevelView = memo(function LevelView({
 	held,
+	inPinned,
 	model,
 	children,
 }: {
 	readonly held: HeldLevel;
+	readonly inPinned: number;
 	readonly model: RailModel;
 	readonly children?: ReactNode;
 }) {
 	const level = model.level(held);
 	const item = (row: RailRow) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />;
-	// Children not read yet are no answer; the root always has New and its Archive; with things on, the things decide.
-	const none = held.present && held.children?.length === 0 && level.workspace !== model.root ? <EmptyNote /> : null;
+	// Children not read yet are no answer. With things on, the things decide whether to show the note.
+	const empty = held.present && held.children !== undefined && level.workspace !== model.root;
+	const none = empty && level.sessions.length + level.places.length === 0 ? <EmptyNote inPinned={inPinned} /> : null;
 	return (
 		<SideNavigation.Root className={styles.level} data-coding-level={level.workspace}>
 			<SideNavigation.List>
@@ -414,7 +453,7 @@ function LevelThingsGroup({
 			role="group"
 		>
 			{atRoot ? (
-				<SideNavigation.GroupLabel className={styles.thingsLabel} data-coding-things-label="" id={label}>
+				<SideNavigation.GroupLabel className={styles.groupLabel} data-coding-things-label="" id={label}>
 					{/* Pi, the top of every path: its one word (names.md, "The root on the page"). */}
 					{root}
 				</SideNavigation.GroupLabel>

@@ -20,7 +20,7 @@ import { type CodingRoute, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
 import { RailView } from "./contract.web.ts";
-import { RailRootProvider, StartPlaceProvider, useRailModel } from "./rail-data.tsx";
+import { RailPinsProvider, RailRootProvider, type ShownPins, StartPlaceProvider, useRailModel } from "./rail-data.tsx";
 import { RailFoot, type RailFootProps } from "./rail-foot.tsx";
 import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
@@ -71,8 +71,14 @@ function Frame({
 	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
 	// Where the start composer makes its session while it shows: the rail selects it.
 	const [startPlace, setStartPlace] = useState<WorkspaceId>();
-	const model = useRailModel(railRoot, path, focus, startPlace);
-	const rail = useMemo(() => <RailView model={model} />, [model]);
+	const [pins, setPins] = useState<ShownPins>();
+	const model = useRailModel(railRoot, path, focus, startPlace, pins);
+	const view = useMemo(() => <RailView model={model} />, [model]);
+	const rail = (
+		<RailPinsProvider shown={pins} report={setPins}>
+			{view}
+		</RailPinsProvider>
+	);
 	// The rail's things switch, toggled in the foot.
 	const { showThings, setShowThings } = model;
 	const foot = useCallback(

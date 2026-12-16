@@ -45,8 +45,10 @@ import {
 	Fragment,
 	type KeyboardEvent,
 	type ReactNode,
+	type RefObject,
 	type SetStateAction,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -54,9 +56,20 @@ import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { closeOf } from "./open-dialog.ts";
 import styles from "./rail.module.css";
+import { useCanPin, usePinSource } from "./rail-data.tsx";
 import { RailDialogView } from "./rail-dialogs.tsx";
 import { OpenRowMenu } from "./rail-keys.ts";
-import type { MenuIconName, MenuItem, RailDialog, RailMenus, RowMenu } from "./rail-model.ts";
+import {
+	builtInMenu,
+	type MenuIconName,
+	type MenuItem,
+	type MenuLevels,
+	nextOf,
+	type PinCall,
+	type RailDialog,
+	type RailMenus,
+	type RowMenu,
+} from "./rail-model.ts";
 import { useFailure } from "./session-rows.tsx";
 
 /**
@@ -72,6 +85,7 @@ export type RowHead = { readonly Icon: ComponentType; readonly line: string | nu
  */
 export function RowActions({
 	row,
+	link,
 	Icon,
 	menus,
 	end,
@@ -79,6 +93,7 @@ export function RowActions({
 	children,
 }: {
 	readonly row: RailRow;
+	readonly link: RefObject<HTMLAnchorElement | null>;
 	readonly Icon: ComponentType;
 	readonly menus: RailMenus;
 	readonly end: ReactNode;
@@ -101,7 +116,20 @@ export function RowActions({
 	const own = menus.source.useFacts(state.held ? levels.own : undefined);
 	const parent = menus.source.useFacts(state.held ? levels.parent : undefined);
 	const sessions = menus.source.useLevel(state.held ? levels.sessions?.at(-1) : undefined, levels.sessions ?? NO_PATH);
-	const menu = state.held ? menus.menu(row, { own, parent, sessions }) : LOADING;
+	const canPin = useCanPin(state.open && levels.sessions !== undefined);
+	const marks = usePinSource().usePin(canPin ? row : undefined);
+	const move = useRowFocus(link, row, state.held, sessions);
+	const pin: PinCall | undefined =
+		marks.kind === "ready"
+			? (session, pinned, ctx) => {
+					move.current = pinned ? { kind: "pin" } : { kind: "unpin", path: marks.value.path };
+					return marks.value.pin(session, pinned, ctx);
+				}
+			: undefined;
+	const items = state.open ? builtInMenu(menus, row, { own, parent, sessions, pin }) : LOADING;
+	let menu: LineMenu = items;
+	if (marks.kind === "failed") menu = { ...items, pinNotice: <ErrorLine text={marks.error} /> };
+	if (marks.kind === "unavailable") menu = { ...items, pinNotice: <Text>{marks.why ?? t("notAvailable")}</Text> };
 	return (
 		<MenuActions end={end} head={head} menu={menu} name={row.name} narrow={narrow} state={state} status={status}>
 			{children}
@@ -109,10 +137,78 @@ export function RowActions({
 	);
 }
 
+/** A pin hold failure is a notice inside the menu, not a refusal of the row's other actions. */
+type LineMenu = RowMenu & { readonly pinNotice?: ReactNode };
+
+/** Where a pin action sends its session; Unpin can return it behind a fold. */
+type PinMove = { kind: "pin" } | { kind: "unpin"; path: readonly WorkspaceId[] };
+
+/** A moved or archived row loses its trigger. Hand focus on after both sections have committed the move. */
+function useRowFocus(
+	link: RefObject<HTMLAnchorElement | null>,
+	row: RailRow,
+	held: boolean,
+	sessions: MenuLevels["sessions"],
+) {
+	const move = useRef<PinMove | undefined>(undefined);
+	const neighbour = useRef<WorkspaceId | undefined>(undefined);
+	useLayoutEffect(() => {
+		if (held && row.kind === "workspace") {
+			neighbour.current = nextOf(row, sessions);
+		}
+	}, [held, row, sessions]);
+	useLayoutEffect(() => {
+		const anchor = link.current;
+		if (!anchor || row.kind !== "workspace") return;
+		return () => {
+			// The menu can close before the Selection moves its row and leave focus on the body.
+			const pending = move.current !== undefined && document.activeElement === document.body;
+			if (!held && !pending && !anchor.parentElement?.contains(document.activeElement)) return;
+			// The frame owns the scroll area even when a plugin replaces RailView. A plugin's section
+			// may repeat the same session, so only look for links in the destination section.
+			const rail = anchor.closest("[data-coding-rail-scroll]");
+			if (!rail) return;
+			const section = anchor.closest("[data-coding-pinned], [data-coding-places]");
+			const rows = [...(section?.querySelectorAll<HTMLElement>("[data-coding-row]") ?? [])];
+			const at = rows.indexOf(anchor);
+			queueMicrotask(() => {
+				if (anchor.isConnected || !rail.isConnected) return;
+				const places = rail.querySelector("[data-coding-places]");
+				const pinned = rail.querySelector("[data-coding-pinned]");
+				const find = (where: Element | null, id: WorkspaceId | undefined) =>
+					id === undefined ? null : where?.querySelector<HTMLElement>(`[data-coding-row='${id}']`);
+				const destination = move.current;
+				let target: HTMLElement | null | undefined;
+				switch (destination?.kind) {
+					case "pin":
+						target = find(pinned, row.workspace);
+						break;
+					case "unpin":
+						// Unpin never opens a fold. Focus the nearest visible place if the row is hidden.
+						for (let i = destination.path.length - 1; i >= 0 && !target; --i) {
+							target = find(places, destination.path[i]);
+						}
+						break;
+					case undefined:
+						target = find(places, neighbour.current) ?? find(pinned, neighbour.current);
+						break;
+				}
+				const next =
+					target ??
+					rows.slice(at + 1).find((e) => e.isConnected) ??
+					rows.slice(0, at).findLast((e) => e.isConnected) ??
+					places?.querySelector<HTMLElement>("[data-coding-archive-fold]");
+				next?.focus();
+			});
+		};
+	}, [link, row.kind, row.workspace, held]);
+	return move;
+}
+
 /**
  * What a line's menu has open: the desktop's popups (their open states theirs: Back closes them, and so lets go of
- * what they hold), the phone's sheet, the dialog an item opened; `held` while any is, so the line holds what its items
- * read until it closes.
+ * what they hold), the phone's sheet, the dialog an item opened. Only an `open` popup or sheet needs the pin call;
+ * the row's levels stay `held` through a dialog too.
  */
 export type MenuState = {
 	readonly context: Popup;
@@ -121,6 +217,7 @@ export type MenuState = {
 	setSheet(open: boolean): void;
 	readonly dialog: RailDialog | undefined;
 	readonly setDialog: Dispatch<SetStateAction<RailDialog | undefined>>;
+	readonly open: boolean;
 	readonly held: boolean;
 };
 
@@ -130,8 +227,8 @@ export function useMenuState(): MenuState {
 	const [sheet, setSheet] = useState(false);
 	const context = usePopup();
 	const more = usePopup();
-	const held = sheet || context.open || more.open || dialog !== undefined;
-	return { context, more, sheet, setSheet, dialog, setDialog, held };
+	const open = sheet || context.open || more.open;
+	return { context, more, sheet, setSheet, dialog, setDialog, open, held: open || dialog !== undefined };
 }
 
 /**
@@ -152,7 +249,7 @@ export function MenuActions({
 	controls,
 	children,
 }: {
-	readonly menu: RowMenu;
+	readonly menu: LineMenu;
 	readonly name: string;
 	readonly head: RowHead;
 	readonly narrow: boolean;
@@ -258,7 +355,7 @@ function DesktopActions({
 	controls,
 	children,
 }: {
-	readonly menu: RowMenu;
+	readonly menu: LineMenu;
 	readonly name: string;
 	readonly note: string | null;
 	readonly onDialog: (dialog: RailDialog) => void;
@@ -437,7 +534,7 @@ function PhoneActions({
 	status,
 	children,
 }: {
-	readonly menu: RowMenu;
+	readonly menu: LineMenu;
 	readonly name: string;
 	readonly head: RowHead;
 	readonly onDialog: (dialog: RailDialog) => void;
@@ -573,7 +670,7 @@ function Items({
 	close,
 	onDialog,
 }: {
-	readonly menu: RowMenu;
+	readonly menu: LineMenu;
 	readonly render: (item: MenuItem, run: () => void, disabled: boolean) => ReactNode;
 	readonly group: (key: string, rows: ReactNode, first: boolean) => ReactNode;
 	readonly close: () => void;
@@ -594,6 +691,7 @@ function Items({
 	if (menu.kind === "failed") return <ErrorLine text={menu.error} />;
 	return (
 		<>
+			{menu.pinNotice}
 			<ErrorLine text={action.error} />
 			{[menu.items, menu.end]
 				.filter((run) => run.length > 0)

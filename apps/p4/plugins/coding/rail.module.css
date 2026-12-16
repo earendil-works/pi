@@ -19,6 +19,8 @@
 		var(--semantic-dimension-space-padding-small)
 	);
 	--rail-row-end: var(--semantic-dimension-space-control-padding-inline-small);
+	/* Space separating a labelled group (Pinned, Global) from the tree's rows. */
+	--rail-group-gap: calc(var(--semantic-dimension-space-gap-small) + var(--semantic-dimension-space-gap-x-small));
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -130,6 +132,11 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* A section drawing nothing (Pinned without pins) takes no room: no gap of the rail's around it. */
+.section:empty {
+	display: none;
 }
 
 .sectionTitle {
@@ -468,17 +475,30 @@
 	}
 }
 
-/* A level's things (things on): a group right after its places, at the rows' indent; the root's label ("Global") as
- * Elanor draws a group's label (its type, its colour, its padding: where the rows' icons start), a row's height. */
-.things {
+/* Rows follow their label at once. The rail supplies the spacing between groups, not Elanor's group padding. */
+.things,
+.pinned {
 	gap: 0;
 	padding-block-end: 0;
 }
 
-.thingsLabel {
+/* Only Global has a label, after Archive. Unlabelled things below the root follow the other rows flush. */
+.things:has(> .groupLabel) {
+	margin-block-start: var(--rail-group-gap);
+}
+
+/* Pinned and the tree are separate sections. Add only what the section gap doesn't already give them. */
+.pinned {
+	margin-block-end: calc(var(--rail-group-gap) - var(--semantic-dimension-space-gap-small));
+}
+
+/* Keep Elanor's type and colour for Pinned and Global, but use the rows' padding so the labels start in the
+ * same column as a root session's name. */
+.groupLabel {
 	display: flex;
 	align-items: center;
 	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
 }
 
 /* A rail row that is no place, thing or fold ("+ New"): the side navigation link's box (its padding, gap and icon
@@ -609,7 +629,7 @@
 
 /* A label or a note in the tree is a row's height on a phone too. */
 @media (width < 48rem) {
-	:is(.thingsLabel, .quiet) {
+	:is(.groupLabel, .quiet) {
 		min-block-size: var(--semantic-dimension-size-large);
 	}
 }

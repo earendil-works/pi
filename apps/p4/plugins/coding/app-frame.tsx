@@ -125,7 +125,7 @@ export function AppFrame({
 											<CommandMenuButton onPress={sheet.close} />
 										</span>
 									</div>
-									<div className={styles.railScroll}>
+									<div className={styles.railScroll} data-coding-rail-scroll="">
 										<RailDisplay.Provider value={drawerOpen ? "drawer" : "hidden"}>
 											{rail}
 										</RailDisplay.Provider>

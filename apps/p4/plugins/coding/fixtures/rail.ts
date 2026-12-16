@@ -1,13 +1,13 @@
 // The coding rail's fixtures (target §20, apps.md "Built so the look can change"): named states of the rail model's
 // inputs, each a function answering fresh `RailInputs` (its calls recorded in `calls`) with a level source answering
-// the state's levels, listings and grouping instead of holding them, for the model's tests
-// (`test/rail-model.test.ts`) and for rendering a view over one state at both widths with no running Pi
-// (`test/rail-view.test.ts`, through the `coding-fixtures` test plugin). A redesign checks its views against every
-// state here. The world: Pi › Loose ends (a session); Pi › pi (a project, present) › Fix deploy and Rate limit
-// (sessions); Pi › webshop (a project, folded); Pi › Experiments (a board plugin's room that opens in its app); a
-// guest's inert way in; a fresh Pi with one session. Things group as the page groups them (`kindGrouping`): the two
-// model provider kinds under the interface's heading "Model provider", coding tools and session defaults `override`
-// kinds (first), every kind's title its name.
+// the state's levels, listings and grouping instead of holding them, for the model's tests (`test/rail-model.test.ts`)
+// and for rendering a view over one state at both widths with no running Pi (`test/rail-view.test.ts`, through the
+// `coding-fixtures` test plugin). A redesign checks its views against every state here. The world: Pi › Loose ends (a
+// session); Pi › pi (a project, present) › Fix deploy and Rate limit (sessions); Pi › webshop (a project, folded); Pi ›
+// Experiments (a board plugin's room that opens in its app); a guest's inert way in; a fresh Pi with one session; Loose
+// ends and Fix deploy pinned. Things group as the page groups them (`kindGrouping`): the two model provider kinds under
+// the interface's heading "Model provider", coding tools and session defaults `override` kinds (first), every kind's
+// title its name.
 
 import type {
 	ChildRow,
@@ -36,6 +36,8 @@ import {
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "../contract.web.ts";
 import { messages } from "../messages.ts";
+import { Pinned } from "../pins.ts";
+import type { PinnedRow, PinSource } from "../rail-data.tsx";
 import {
 	type HeldLevel,
 	type LevelAnswer,
@@ -111,13 +113,13 @@ const FIXTURE_APPS: RegisteredApps = {
  * first argument (`leave`'s both, as `{ session, next }`).
  */
 export type Call = {
-	readonly act: keyof RailActs | "open" | "rename" | "hide" | "archive" | "remove";
+	readonly act: keyof RailActs | "open" | "rename" | "hide" | "archive" | "remove" | "pin";
 	readonly arg: unknown;
 };
 
 /** A state: its inputs, the calls its acts recorded, and its levels as its source answers them. */
 export type RailFixture = {
-	readonly inputs: RailInputs;
+	readonly inputs: RailInputs & { readonly source: LevelSource & PinSource };
 	readonly calls: Call[];
 	readonly levels: ReadonlyMap<WorkspaceId, FixtureLevel>;
 };
@@ -146,6 +148,13 @@ export const railFixtures = {
 		}),
 	/** Pi's session Loose ends, Pi › pi expanded with two sessions, webshop folded, Experiments opening in Board. */
 	tree: () => fixture({ levels: treeLevels(), expanded: [RAIL.project] }),
+	/** The tree with Loose ends and Fix deploy pinned by the reader (their own mark on its row). */
+	pinned: () =>
+		fixture({
+			levels: treeLevels(),
+			pinned: [RAIL.loose, RAIL.fixDeploy],
+			expanded: [RAIL.project],
+		}),
 	/** The tree with webshop expanded and nothing in it. */
 	emptyPlace: () =>
 		fixture({
@@ -289,7 +298,7 @@ export const railFixtures = {
 		fixture({
 			levels: treeLevels(),
 			expanded: [RAIL.project],
-			sections: [...BUILT_IN_SECTIONS, PINNED],
+			sections: [...BUILT_IN_SECTIONS, PROJECTS],
 			rows: [...BUILT_IN_ROWS, BOARD_ROWS],
 			actions: [SEND_TO_BOARD],
 		}),
@@ -348,12 +357,15 @@ export const FIXTURE_GROUPING: KindGrouping = kindGrouping({
 });
 
 /** The coding plugin's own sections, as its web facet contributes them (their components stand-ins). */
-export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [{ id: "pi.coding.places", order: 50, section: Stub }];
+export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [
+	{ id: "pi.coding.pinned-section", order: 10, section: Stub },
+	{ id: "pi.coding.places", order: 50, section: Stub },
+];
 
-/** A plugin's section, Pinned, before Places, under its own title. */
-export const PINNED: CodingRailSection = {
-	id: "acme.pins.pinned",
-	title: messages.message("app"),
+/** A plugin's section, Projects and sessions, before Places, under its own title. */
+export const PROJECTS: CodingRailSection = {
+	id: "acme.pins.projects",
+	title: messages.message("rail"),
 	order: 20,
 	section: Stub,
 };
@@ -515,6 +527,7 @@ type State = {
 	/** Levels whose holds are refused or failed (a level neither given nor here is on its way). */
 	readonly refused?: Readonly<Record<string, Exclude<LevelAnswer<never>, { readonly kind: "ready" | "loading" }>>>;
 	readonly expanded?: readonly WorkspaceId[];
+	readonly pinned?: readonly WorkspaceId[];
 	readonly switches?: RailSwitches;
 	readonly things?: Readonly<Record<string, WholeHold<ManagedRow>>>;
 	readonly sections?: readonly CodingRailSection[];
@@ -544,9 +557,33 @@ function fixture(state: State): RailFixture {
 		hide: may.hide === undefined ? undefined : { hideThing: record("hide") },
 		share: may.share,
 	});
-	const levels = new Map(
-		state.levels.map((held) => [held.path.at(-1)!, { ...held, may: recorded(held.may) }] as const),
-	);
+	// Derive the Selection and the child's mark together. The session menu reads its own facts and pin call.
+	const levels = new Map<WorkspaceId, FixtureLevel>();
+	const pins: PinnedRow[] = [];
+	const menuPins = new Map<WorkspaceId, ReturnType<PinSource["usePin"]>>();
+	const pin = async (session: WorkspaceId, pinned: boolean) => {
+		calls.push({ act: "pin", arg: { session, pinned } });
+	};
+	const pinnedIds = state.pinned;
+	for (const held of state.levels) {
+		const parent = held.path.at(-1)!;
+		const children =
+			pinnedIds === undefined
+				? held.children
+				: held.children?.map((child) => {
+						const { workspace, name, kind, presence } = child;
+						if (kind !== KINDS.session || presence.kind !== "present") return child;
+						const path = [...held.path, workspace];
+						levels.set(workspace, level(workspace, path, { name, kind, makes: [], may: recorded(ALL) }));
+						menuPins.set(workspace, { kind: "ready", value: { path, pin } });
+						if (!pinnedIds.includes(workspace)) return child;
+						const marks = { [Pinned.name]: true };
+						const { touchedAt, attention, summary } = presence;
+						pins.push({ row: workspace, name, kind, parent, touchedAt, attention, summary, marks });
+						return { ...child, presence: { ...presence, marks } };
+					});
+		levels.set(parent, { ...held, may: recorded(held.may), children });
+	}
 	const things = state.things ?? {};
 	const expanded = new Set(state.expanded ?? []);
 	const act: RailActs = {
@@ -571,7 +608,15 @@ function fixture(state: State): RailFixture {
 			answer.kind === "ready" ? { kind: "ready", value: answer.value.name } : answer,
 		]),
 	);
-	const source: LevelSource = {
+	const pinned = {
+		kind: "ready",
+		rows: pins.sort((a, b) => b.touchedAt - a.touchedAt),
+		moreAfter: false,
+		more: async () => null,
+	} as const;
+	const source: LevelSource & PinSource = {
+		usePinned: () => pinned,
+		usePin: (row) => (row ? (menuPins.get(row.workspace) ?? ON_ITS_WAY) : ON_ITS_WAY),
 		useLevel: answerOf,
 		useRowLevel: answerOf,
 		usePathLevel: answerOf,
@@ -591,7 +636,7 @@ function fixture(state: State): RailFixture {
 		source,
 		act,
 	} satisfies Partial<RailInputs>;
-	const inputs: RailInputs = {
+	const inputs: RailFixture["inputs"] = {
 		...base,
 		rootPath: [RAIL.pi],
 		// As composed: by order.
