@@ -547,7 +547,7 @@ export function builtInModelProvider(providerType: string) {
 			ticks: {},
 			input: ModelProviderInput,
 		})
-		.evolve((e) => e.addState("source", LoginSourceInfoV8))
+		.evolve((e) => e.addState("source", LoginSourceInfoV7))
 		.evolve((e) => e.state("source", LoginSourceInfoV3), { input: ModelProviderInputV3 })
 		.evolve((e) => e.state("source", LoginSourceInfoV7), { input: ModelProviderInput })
 		.evolve((e) => e, { implements: ModelProviderV2 })
