@@ -46,16 +46,20 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 					await store.remove({ workspace: await store.pi({}, ctx), thing, kept }, ctx);
 					return null;
 				}
+				let [place] = (await store.places.one.page({ thing }, 1, ctx)).items;
 				for (;;) {
-					const [place] = (await store.places.one.page({ thing }, 1, ctx)).items;
 					if (place === undefined) return null;
 					try {
 						await store.remove({ workspace: place.workspace, thing }, ctx);
 						return null;
 					} catch (error) {
-						// Moved or gone between the read and the write (`notHere`): look again. A removal that succeeded
-						// never looks again, so it never takes a thing made under the id after it.
+						// `notHere`: gone meanwhile (done), or moved (removed where it lives now). A removal that succeeded
+						// never looks again, so it never takes a thing made under the id after it; one refused where it
+						// still is (an archived place's: the place stands, its rows aren't live) is refused for good.
 						if (!isNotHere(error)) throw error;
+						const [now] = (await store.places.one.page({ thing }, 1, ctx)).items;
+						if (now !== undefined && now.workspace === place.workspace) throw error;
+						place = now;
 					}
 				}
 			},
