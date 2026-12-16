@@ -17,8 +17,9 @@
 // as the view goes: its last word, a call the page doesn't wait on to draw), "+ New here" 1 (the place's things
 // list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
 // plugin is in, the coding plugin too: the chrome reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`),
-// so it adds no wave to a reload or a typed link. Counted separately on Anna's loads: the defaults commands' one
-// `RolePlaces` hold, which can add a background wave (3 total on reload, 4 on a typed link; see `annasLoad`).
+// so it adds no wave to a reload or a typed link. Counted separately: the defaults commands' one `RolePlaces` hold
+// on Anna's loads (`annasLoad`), and Copy link's one `PublicOrigin` hold on opening a document (`counted`). Neither
+// draws anything; each may share a wave with the view or send one of its own.
 // A place's Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its
 // settings lists and the kinds together in one wave, Back and opening it again none.
 // Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
@@ -259,21 +260,23 @@ async function annasLoad(page: OpenedPage, shown: string, path?: string): Promis
 /** What answers a request: what a request sent after it waited for (an `ack` or an event answers none). */
 const ANSWERS: ReadonlySet<string> = new Set(["bound", "state", "result", "failed", "error", "loading", "gone"]);
 
-/** The request waves of `frames` (see the file's head). */
+/**
+ * The document's target commands hold the public origin for Copy link. Neither opening the text nor drawing it
+ * waits for that answer. Pin the hold separately, counting its wave only if it carries another request too.
+ */
 function counted(frames: readonly Frame[]): number {
-	let count = 0;
-	let arrived = false;
-	for (const frame of frames) {
-		if (frame.dir === "in") arrived ||= ANSWERS.has(frame.kind);
-		else if (frame.kind === "hold" || frame.kind === "follow" || frame.kind === "call") {
-			if (count === 0 || arrived) count += 1;
-			arrived = false;
-		}
-	}
-	return count;
+	const waves = heldPerWave(frames);
+	const requests = waves.flat();
+	const origin = "pi.things.public-origin";
+	assert.equal(
+		requests.filter((name) => name === origin).length,
+		requests.includes("pi.markdown-documents.document") ? 1 : 0,
+		"one public origin hold with a new document hold, none on Back",
+	);
+	return waves.filter((wave) => wave.some((name) => name !== origin)).length;
 }
 
-/** The contracts `frames` held, wave by wave (see `counted`), as `pi.<plugin>.<name>` names. */
+/** The contracts `frames` held, wave by wave (see the file's head), as `pi.<plugin>.<name>` names. */
 function heldPerWave(frames: readonly Frame[]): string[][] {
 	const result: string[][] = [];
 	let arrived = false;
