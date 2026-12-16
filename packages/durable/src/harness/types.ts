@@ -795,8 +795,8 @@ export type HarnessSettings = {
 	 */
 	readonly documentRetentionMs?: number;
 	/**
-	 * What a run that fails (`model_error`, `no_model`, `interrupted`, `restart_limit`, `nothing_to_answer`,
-	 * `turn_limit`) does with the inputs queued behind it: `keep` leaves them queued until the next input or queued write, `continue` starts the
+	 * What a run that fails (`model_error`, `empty_answer`, `no_model`, `interrupted`, `restart_limit`,
+	 * `nothing_to_answer`, `turn_limit`) does with the inputs queued behind it: `keep` leaves them queued until the next input or queued write, `continue` starts the
 	 * next run with them, as an answer would, and `withdraw` settles them `unanswered` with reason `run_failed`. Default
 	 * `keep`.
 	 */
@@ -814,7 +814,8 @@ export type HarnessSettings = {
 
 /**
  * What a failed run does with the inputs queued behind it (`HarnessSettings.afterFailedRun`): a run that ends with
- * `model_error`, `no_model`, `interrupted`, `restart_limit`, `nothing_to_answer`, or `turn_limit`.
+ * `model_error`, `empty_answer`, `no_model`, `interrupted`, `restart_limit`, `nothing_to_answer`, or
+ * `turn_limit`.
  */
 export type AfterFailedRun = "keep" | "continue" | "withdraw";
 

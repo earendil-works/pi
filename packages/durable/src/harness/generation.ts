@@ -856,15 +856,23 @@ const INCOMPLETE_ANSWER = "The agent stopped without answering. Ask it what happ
  */
 async function incompleteAnswer(runtime: Runtime, request: Request, context: Context): Promise<void> {
 	const conversationId = runtime.conversationId;
-	const { attempt } = request;
+	const { attempt, compacted } = request;
 	const policy = runtime.settings.retry;
 	const retry = policy.enabled && attempt <= policy.maxRetries;
 	if (retry) {
 		const from = runtime.now();
 		const until = from + retryDelayMs(policy, attempt);
 		await runtime.commit(async (tx): Promise<Next> => {
-			(await tx.doc(LiveDoc, conversationId)).generation = { attempt, retry: { from, at: until, error: INCOMPLETE_ANSWER } };
-			const checkpoint = { phase: "retry", attempt, until } as const;
+			(await tx.doc(LiveDoc, conversationId)).generation = {
+				attempt,
+				retry: { from, at: until, error: INCOMPLETE_ANSWER },
+			};
+			const checkpoint = {
+				phase: "retry",
+				attempt,
+				...(compacted === undefined ? {} : { compacted }),
+				until,
+			} as const;
 			return { status: "sleeping", checkpoint, until };
 		}, context);
 		return;
@@ -872,7 +880,11 @@ async function incompleteAnswer(runtime: Runtime, request: Request, context: Con
 	await runtime.commit(async (tx): Promise<Next> => {
 		const failure = await prepareFailure(tx, runtime);
 		const live = await tx.doc(LiveDoc, conversationId);
-		await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "empty_answer", detail: INCOMPLETE_ANSWER });
+		await endFailedRun(tx, runtime, live, failure, {
+			status: "unanswered",
+			reason: "empty_answer",
+			detail: INCOMPLETE_ANSWER,
+		});
 		return {
 			status: "terminal",
 			outcome: { status: "failed", error: { message: INCOMPLETE_ANSWER, detail: { reason: "empty_answer" } } },

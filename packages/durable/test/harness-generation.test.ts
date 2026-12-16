@@ -6,6 +6,7 @@ import {
 	PI_ATTRIBUTION,
 	type SimpleStreamOptions,
 	type SystemMessage,
+	type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import {
 	AssistantEntry,
@@ -216,6 +217,54 @@ describe("generation", () => {
 		expect(values.some((value) => value.generation?.retry?.error === "503 Service Unavailable")).toBe(true);
 		expect(values.some((value) => value.generation?.attempt === 2)).toBe(true);
 		expect(await live(harness, root)).toEqual({});
+		await harness.close(context);
+	});
+
+	it("retries an empty answer as the same request, without a message the user did not write", async () => {
+		const setup = chatSetup();
+		// What each request carried: the empty answer is retried as the request the model did not answer.
+		const requests: Message[][] = [];
+		const answerWith = (answer: AssistantMessage) => (request: TranscriptContext) => {
+			requests.push([...request.messages]);
+			return answer;
+		};
+		setup.faux.setResponses([answerWith(fauxAssistantMessage([])), answerWith(fauxAssistantMessage("Hello there"))]);
+		setup.settings.retry = { enabled: true, maxRetries: 3, baseDelayMs: 1 };
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		harness.resume();
+		const settled = await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
+		if (settled.status !== "done" || settled.type !== "input") throw new Error(`Unexpected ${settled.status}`);
+
+		// The same request again, byte for byte: one user message, the one the person wrote, and no repair prompt.
+		expect(requests).toHaveLength(2);
+		expect(requests[1]).toEqual(requests[0]);
+		expect(requests[0]!.map((message) => message.role)).toEqual(["user"]);
+		expect(requests[0]![0]).toMatchObject({ role: "user", content: "hi" });
+		// The empty reply is not committed, so the thread holds the question and the answer and nothing else.
+		const answer = await root.commit((tx) => tx.entry(AssistantEntry, settled.answer), context);
+		expect(textOf(answer?.model?.[0])).toBe("Hello there");
+		expect((await allEntries(root)).map((entry) => entry.kind)).toEqual(["pi.user", "pi.assistant"]);
+		expect(await live(harness, root)).toEqual({});
+		await harness.close(context);
+	});
+
+	it("fails with empty_answer once its retries are spent, and says so without inventing a message", async () => {
+		const setup = chatSetup();
+		setup.faux.setResponses([fauxAssistantMessage([]), fauxAssistantMessage([]), fauxAssistantMessage("never")]);
+		setup.settings.retry = { enabled: true, maxRetries: 1, baseDelayMs: 1 };
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		harness.resume();
+		const settled = await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
+		const sentence = "The agent stopped without answering. Ask it what happened.";
+		expect(settled).toMatchObject({ status: "unanswered", reason: "empty_answer", detail: sentence });
+		// Nothing the model returned is committed, and nothing the person did not write is either.
+		expect((await allEntries(root)).map((entry) => entry.kind)).toEqual(["pi.user"]);
+		expect((await live(harness, root))?.runFailure).toMatchObject({
+			reason: "empty_answer",
+			detail: sentence,
+			inputs: [expect.any(Number)],
+		});
+		expect(setup.faux.getPendingResponseCount()).toBe(1);
 		await harness.close(context);
 	});
 

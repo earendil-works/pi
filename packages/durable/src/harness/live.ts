@@ -93,6 +93,8 @@ export type CompactionFailure = {
 /**
  * Why a run ended without an answer:
  * - `model_error`: the model's response failed, after any retries, or the compaction a request needed failed;
+ * - `empty_answer`: the model stopped without readable text and without a tool call, after any retries, so there was
+ *   no answer to commit;
  * - `no_model`: no model is configured, or the configured one is not available;
  * - `aborted`: the run was aborted (`Conversation.abort()`, `abortTask()`); `detail` says when its abort handler was
  *   cut off `settings.restartLimit` times and did not finish;
@@ -109,6 +111,7 @@ export type CompactionFailure = {
  */
 export type RunFailureReason =
 	| "model_error"
+	| "empty_answer"
 	| "no_model"
 	| "aborted"
 	| "reset"
@@ -127,9 +130,10 @@ export type RunFailure = {
 	inputs: SubmissionId[];
 	reason: RunFailureReason;
 	/**
-	 * `model_error`: the error text; `no_model`: which model is missing; `faulted`: the error message; `orphaned`: why
-	 * the task could not run (`missing_task`, `task_too_old`, `migration_failed`); `interrupted` and `restart_limit`: what
-	 * was cut off, and how often; `turn_limit`: the tool rounds the run took, `"1 turn"` or `"N turns"`.
+	 * `model_error`: the error text; `empty_answer`: the sentence the client shows; `no_model`: which model is
+	 * missing; `faulted`: the error message; `orphaned`: why the task could not run (`missing_task`, `task_too_old`,
+	 * `migration_failed`); `interrupted` and `restart_limit`: what was cut off, and how often; `turn_limit`: the tool
+	 * rounds the run took, `"1 turn"` or `"N turns"`.
 	 */
 	detail?: string;
 	/** The failed run's `run.first`, so a continue's `afterRun` hooks see its history too. */
