@@ -459,15 +459,16 @@ describe("descriptors", () => {
 		const dir = await pluginDir("exhausted", { "README.md": "# Exhausted\n" });
 		const reader = pathToFileURL(join(import.meta.dirname, "../src/plugin-files.ts")).href;
 		const script = `
-			import { openSync } from "node:fs";
+			import { openSync, writeSync } from "node:fs";
 			import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 			import { folderLocation, readPluginFile } from ${JSON.stringify(reader)};
 			const location = await folderLocation(${JSON.stringify(dir)});
 			const held = [];
 			try { for (;;) held.push(openSync("/dev/null", "r")); } catch {}
+			// Write to fd 1 directly: on macOS even initializing console stdout can require another descriptor.
 			await readPluginFile(location, { kind: "readme" }, BACKGROUND_CONTEXT).then(
-				(read) => console.log("answered", JSON.stringify(read)),
-				(error) => console.log("rethrown", error.code),
+				(read) => writeSync(1, "answered " + JSON.stringify(read)),
+				(error) => writeSync(1, "rethrown " + error.code),
 			);
 		`;
 		const { stdout } = await run(
