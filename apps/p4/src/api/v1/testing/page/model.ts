@@ -54,7 +54,7 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NO_KIND, NO_WORKSPACE, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
+import { type KeptFrom, NO_KIND, NO_WORKSPACE, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
 import type { GroupInfo } from "../../../../things/group.ts";
 import {
 	type AgentPickRow,
@@ -168,7 +168,7 @@ export type StandInLink = LinkRow & { readonly people?: readonly LinkPerson[] };
 
 /**
  * A thing living at a place, as its rows show it (`ThingListRow`'s fields, each left out as a plain thing has it: no
- * interface, no Opens with, shown, available, not fixed, no Share), the person's ticks on it (what its row carries and
+ * interface, no Opens with, shown, available, not fixed, not kept, no Share), the person's ticks on it (what its row carries and
  * what a stand-in of its kind is granted, `standIn`; none: not let in, so the things list leaves it out and the
  * management listing shows it bare, `letIn: false`), its facts and the person's marks.
  */
@@ -181,6 +181,8 @@ export type StandInThing = {
 	readonly hidden?: boolean;
 	readonly available?: boolean;
 	readonly fixed?: boolean;
+	/** Who keeps it from which config file (target §8, "Kept things"); none: nobody. */
+	readonly kept?: KeptFrom | null;
 	readonly shares?: boolean;
 	readonly ticks?: readonly string[];
 	readonly facts?: StandInFacts;
@@ -1044,6 +1046,7 @@ export class StandInModel {
 					// Let in by any tick on it (the things layer's rule); a row without one is a manager's bare row.
 					letIn: (thing.ticks ?? NO_TICKS).length > 0,
 					fixed: thing.fixed ?? false,
+					kept: thing.kept ?? null,
 					shares: thing.shares ?? false,
 					ticks: [...(thing.ticks ?? NO_TICKS)].sort(),
 				}),

@@ -557,6 +557,7 @@ function thingsOf(
 			from: row.from,
 			letIn: row.letIn,
 			fixed: row.fixed,
+			kept: row.kept !== null,
 			hidden: row.hidden,
 			path,
 		};
@@ -826,7 +827,7 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 		items.push(renameItem(row, (name, ctx) => rename.renameThing({ thing: row.thing, name }, ctx)));
 	const move = may.move;
 	// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
-	if (here && move !== undefined && !row.fixed && row.letIn)
+	if (here && move !== undefined && !row.fixed && !row.kept && row.letIn)
 		items.push({
 			order: SLOT.move,
 			item: {
@@ -853,7 +854,7 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 			},
 		});
 	const remove =
-		here && move !== undefined && !row.fixed
+		here && move !== undefined && !row.fixed && !row.kept
 			? removeItem(row, (ctx) => move.removeThing({ thing: row.thing }, ctx))
 			: undefined;
 	return { items, remove };

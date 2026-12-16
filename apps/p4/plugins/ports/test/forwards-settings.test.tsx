@@ -94,7 +94,7 @@ function forwardsOn(forwards: readonly Forward[] | undefined): StandIn {
 function Settings() {
 	const hold = useThing(PortsKind, pi, ports, NO_READ);
 	return hold.kind === "ready" ? (
-		<ForwardsSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={ports} workspace={pi} />
+		<ForwardsSettings held={hold.held} readOnly={false} kept={null} route={NO_ROUTE} thing={ports} workspace={pi} />
 	) : null;
 }
 

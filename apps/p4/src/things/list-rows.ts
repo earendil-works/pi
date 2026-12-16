@@ -39,6 +39,7 @@ import {
 	type LinkPeopleSource,
 	linkPeople,
 } from "./invite-links.ts";
+import { keptOf } from "./kept.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
 	AgentPickRowOrder,
@@ -74,7 +75,7 @@ import {
 	privateLeaving,
 } from "./previews.ts";
 import type { Answer, ThingHere, WorkspaceAccess } from "./rules.ts";
-import { NO_PARENT } from "./tables.ts";
+import { NO_PARENT, NOT_KEPT } from "./tables.ts";
 import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
 
 /**
@@ -251,6 +252,7 @@ export function thingRow(
 		available: kinds.versionOf(row.kind) > 0,
 		letIn: true,
 		fixed: row.fixed,
+		kept: keptOf(row),
 		shares,
 		ticks,
 	};
@@ -302,7 +304,7 @@ export function managedRow(r: ListReads, here: Here, thing: ThingId, filter: Thi
 /**
  * Thing `thing` as the caller of `here` may manage it without being let in on it (target §14): available there or
  * hidden there (a Hide holder's), shown by `filter`, of a kind with ticks at all, and with an action on it there: Move
- * (it lives here, not fixed), Hide (from above: hiding a shown one or showing a hidden one), or Share
+ * (it lives here, not fixed, not kept), Hide (from above: hiding a shown one or showing a hidden one), or Share
  * (as its write accepts it, `sharesThing`).
  */
 function bareAt(
@@ -322,7 +324,7 @@ function bareAt(
 	const table = r.kinds().tableOf(row.kind);
 	if (table.rungs.people.admin.size === 0 && table.rungs.agents.admin.size === 0) return undefined;
 	const ticks = here.own.ticks;
-	const move = given.at === here.workspace && !row.fixed && ticks.includes("move");
+	const move = given.at === here.workspace && !row.fixed && row.keptBy === NOT_KEPT && ticks.includes("move");
 	const hide = given.at !== here.workspace && ticks.includes("hide");
 	const share = !move && !hide && !hidden && sharesThing(r, here, thing, given);
 	return move || hide || share ? { row, at: given.at, hidden } : undefined;

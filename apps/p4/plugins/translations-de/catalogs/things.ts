@@ -63,6 +63,13 @@ export const catalog = {
 		makeRefused: "Dies konnte nicht erstellt werden: Inzwischen hat sich etwas geändert. Versuche es erneut.",
 		keptArchived: "Dies ist archiviert. Stelle es wieder her, um es erneut zu verwenden.",
 		fixedStays: "Dies gehört zu seinem Arbeitsbereich: Es kann nicht entfernt oder verschoben werden.",
+		keptStaysPi: (file: string) =>
+			`Festgelegt in der Datei ${file} dieses Pi. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
+		keptStaysAdmin: (file: string) => `Vom Administrator dieses Rechners in ${file} festgelegt.`,
+		keptStaysOrganization: (file: string) => `Von deiner Organisation in ${file} festgelegt.`,
+		staleConfig: "Die Konfigurationsdatei hat sich inzwischen geändert: Der neuere Stand gilt.",
+		keptOtherwise: "Ein anderes Ding hat diese Kennung bereits: Es wird nicht aus dieser Datei übernommen.",
+		keptChanged: "Dies wird nicht mehr aus dieser Datei übernommen.",
 		requirementLost:
 			"Dies konnte nicht erstellt werden: Eine Voraussetzung steht dir nicht mehr zur Verfügung. Versuche es erneut.",
 		aThing: "Ein Ding",

@@ -70,6 +70,14 @@ export const messages = thingsPlugin.messages({
 		// A thing server code keeps with a key (`keyed-make.ts`) whose id an archived thing holds.
 		keptArchived: "This is archived. Restore it to use it again.",
 		fixedStays: "This belongs to its workspace: it can't be removed or moved.",
+		// A thing kept from a config file (`kept.ts`): removed or moved only by editing the file, worded by its layer.
+		keptStaysPi: (file: string) => `Set in this Pi's ${file}. Edit the file to change or remove it.`,
+		keptStaysAdmin: (file: string) => `Set by this machine's administrator in ${file}.`,
+		keptStaysOrganization: (file: string) => `Set by your organization in ${file}.`,
+		// A keeper's write decided from a state of its config file that changed meanwhile: the newer state decides.
+		staleConfig: "Its config file changed meanwhile: the newer state applies.",
+		keptOtherwise: "Another thing already has this id: it isn't kept from this file.",
+		keptChanged: "This is no longer kept from this file.",
 		requirementLost: "This could not be made: something it needs is no longer available to you. Try again.",
 		aThing: "A thing",
 		workspaces: "Workspaces",

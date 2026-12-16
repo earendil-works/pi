@@ -56,7 +56,7 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 function Part({ editing = false }: { readonly editing?: boolean }) {
 	const hold = useThing(BackupKind, pi, backup, SETTINGS_READ);
 	return hold.kind === "ready" ? (
-		<BackupSettings held={hold.held} readOnly={!editing} route={NO_ROUTE} thing={backup} workspace={pi} />
+		<BackupSettings held={hold.held} readOnly={!editing} kept={null} route={NO_ROUTE} thing={backup} workspace={pi} />
 	) : null;
 }
 

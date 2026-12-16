@@ -84,6 +84,7 @@ import {
 	asThing,
 	asWorkspace,
 	type Caller,
+	type KeptClaim,
 	managedByKey,
 	managedByOf,
 	takenByRemoveMember,
@@ -93,7 +94,8 @@ import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
-import { KeyedMakes } from "./keyed-make.ts";
+import { keptChanged, keptOf, keptOtherwise, staleConfig } from "./kept.ts";
+import { ANSWER_LIVE, KeyedMakes, type LiveStep } from "./keyed-make.ts";
 import type { KindInfo } from "./kind.ts";
 import { FormRecorder } from "./kind-forms.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
@@ -214,6 +216,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const restores = self.registry(ThingRestores);
 		// Why the restore under way is stuck, if it is: kept here, beside the gate, for the restoring plugin's code now.
 		const stuck = self.writable<Problem | null>(null);
+		// Whether a restore is under way, beside the gate: what keepers follow to pass again when it ends.
+		const restoring = self.writable(restores.value.active());
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
 		// Pi's id, for a group row's home: the queries run once the store is live, when `open` has made the World.
@@ -415,16 +419,23 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					restore = restores.value.begin(kind);
 				}, withoutAbortSignal(ctx));
 			} catch (error) {
-				if (restore !== undefined) restores.value.end(restore);
+				if (restore !== undefined) endRestore(restore);
 				throw error;
 			}
 			// Set by the transaction's callback, which ran (it answered).
 			const begun = restore!;
 			if (ctx.abortSignal?.aborted === true) {
-				restores.value.end(begun);
+				endRestore(begun);
 				throw ctx.abortSignal.reason;
 			}
+			restoring.set(true);
 			return { restore: begun };
+		};
+		/** Ends restore `restore` at the gate (`restoring` follows it); whether it was the one under way. */
+		const endRestore = (restore: RestoreId): boolean => {
+			const ended = restores.value.end(restore);
+			restoring.set(restores.value.active());
+			return ended;
 		};
 		/** `write` through `transact`: `gated` for every write but the cleanup of work begun before a restore. */
 		const writeIn = async <R>(
@@ -545,10 +556,38 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			write: (fn, ctx, checked) => write(fn, ctx, checked),
 			refuseWrite: () => restores.value.refuseWrite(),
 			makeRefusal: async (workspace, caller, kind) => world!.makeRefusalNow(workspace, caller, kind),
+			configCurrent: (file, generation) => runtime.value.config.current(file, generation),
 			asServer: (fn, context) => runtime.value.host.root(fn, context),
 			tree,
 			pending: pendingRun,
 		};
+		/**
+		 * A kept make's live step (`keyed-make.ts`, `kept.ts`): one server write whose body holds the store's line from its
+		 * start through its commit. The thing must be its keeper's from its file in Pi (else `keptOtherwise`); its layer
+		 * is written only when the claim's differs, at the commit only while the claim's generation is current.
+		 */
+		const keptLive =
+			(claim: KeptClaim): LiveStep =>
+			(thing, ctx) =>
+				write(async (tx) => {
+					const row = await tx.get(t.things, { thing });
+					if (row === undefined || row.archivedAt !== NOT_ARCHIVED) return "gone";
+					const place = await tx.get(t.places, { thing });
+					if (
+						place?.workspace !== world!.pi ||
+						row.fixed ||
+						row.keptBy !== claim.keeper ||
+						row.keptFile !== claim.file
+					)
+						throw keptOtherwise(thing);
+					// Unchanged: no check, nothing written.
+					if (row.keptLayer === claim.layer) return "live";
+					tx.check(() => {
+						if (!makeStore.configCurrent(claim.file, claim.generation)) throw staleConfig(claim.file);
+					});
+					tx.update(t.things, { thing }, { keptLayer: claim.layer });
+					return "live";
+				}, ctx);
 		const seeding = new OneSeeding({
 			kinds: () => kinds.value,
 			read: (fn, ctx) => self.tx(fn, ctx),
@@ -614,25 +653,54 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		return {
 			...q,
-			make: ({ key, ...args }, ctx) => {
+			make: ({ key, kept, ...args }, ctx) => {
 				if (args.fixed && (args.caller !== undefined || args.workspace !== world!.pi || key !== undefined))
 					throw invalid("args", "things: a fixed make requires server code, Pi as its workspace, and no key");
+				if (
+					kept !== undefined &&
+					(args.caller !== undefined || args.workspace !== world!.pi || key === undefined || args.fixed)
+				)
+					throw invalid(
+						"args",
+						"things: a kept make requires server code, Pi as its workspace, a key, and no fixed",
+					);
 				if (key === undefined) return make(makeStore, { ...args, makes: "thing" }, ctx);
 				// A keyed make claims its key before `make` runs: refused before the claim, as `make` refuses at its entry.
 				restores.value.refuseWrite();
-				return keyed.make(args.kind, key, (thing) => make(makeStore, { ...args, makes: "thing", thing }, ctx), ctx);
+				const request = { ...args, ...(kept === undefined ? {} : { kept }), makes: "thing" } as const;
+				return keyed.make(
+					args.kind,
+					key,
+					(thing) => make(makeStore, { ...request, thing }, ctx),
+					kept === undefined ? ANSWER_LIVE : keptLive(kept),
+					ctx,
+				);
 			},
 			makeWorkspace: (args, ctx) => make(makeStore, { ...args, makes: "workspace" }, ctx),
-			remove: ({ caller, ...args }, ctx) =>
-				write(
-					(tx, changes) => tree.remove(tx, changes, args),
+			remove: ({ caller, kept, ...args }, ctx) => {
+				if (kept !== undefined && caller !== undefined)
+					throw invalid("args", "things: a kept removal is server code's, with no caller");
+				return write(
+					async (tx, changes) => {
+						if (kept !== undefined) {
+							// Read at its turn: still its keeper's from its file (a thing gone meanwhile is left to the check).
+							const row = await tx.get(t.things, { thing: args.thing });
+							if (row !== undefined && (row.keptBy !== kept.keeper || row.keptFile !== kept.file))
+								throw keptChanged(args.thing);
+							tx.check(() => {
+								if (!makeStore.configCurrent(kept.file, kept.generation)) throw staleConfig(kept.file);
+							});
+						}
+						return tree.remove(tx, changes, args);
+					},
 					ctx,
 					guarded(
 						caller,
 						(c) => tickCheck(args.workspace, "move", c),
-						(asks) => removeRefusal(asks.reads, args),
+						(asks) => removeRefusal(asks.reads, args, caller),
 					),
-				),
+				);
+			},
 			move: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => tree.move(tx, args),
@@ -698,7 +766,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			beginRestore: ({ kind }, ctx) => beginRestore(kind, ctx),
 			endRestore: async ({ restore }) => {
-				if (!restores.value.end(restore)) return null;
+				if (!endRestore(restore)) return null;
 				stuck.set(null);
 				// The seeded things a restore refused are made now (a kind loaded meanwhile is usable at once).
 				if (live !== undefined) void seeding.afterRestore(live);
@@ -710,6 +778,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return null;
 			},
 			stuckRestore: self.derive([stuck], ([now]) => now),
+			restoring: self.derive([restoring], ([now]) => now),
+			// The live row in memory: one keyed read of the cache, no transaction.
+			keptOf: async ({ thing }) => {
+				const row = caches.things.get({ thing });
+				return row === undefined ? null : keptOf(row);
+			},
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name, from }, ctx) =>
 				write((tx) => tree.rename(tx, thing, name), ctx, renameChecked(thing, from)),
@@ -1127,13 +1201,14 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => Workspa
 		things: self.queries(
 			t.things,
 			{
-				map: ({ thing, kind, name, view, madeBy, madeAt }) => ({
+				map: ({ thing, kind, name, view, madeBy, madeAt, ...columns }) => ({
 					thing,
 					kind,
 					name,
 					view,
 					madeBy,
 					madeAt,
+					kept: keptOf(columns),
 				}),
 			},
 			{
@@ -1144,6 +1219,16 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => Workspa
 				// Index `by_maker`: what a source made of a kind (a seeded thing: `OneThing`).
 				ofMaker: ({ sourceKey, kind }: { sourceKey: SourceKey; kind: KindName }) =>
 					query(Things).where((r) => and(eq(r.madeByKey, sourceKey), eq(r.kind, kind))),
+			},
+		),
+		kept: self.queries(
+			t.things,
+			// Only rows a keeper keeps match `ofKeeper` (its `keeper` is a plugin's name, never `NOT_KEPT`).
+			{ map: ({ thing, kind, ...columns }) => ({ thing, kind, kept: keptOf(columns)! }) },
+			{
+				// Index `by_keeper`: a keeper's things from one file, in id order.
+				ofKeeper: ({ keeper, file }: { keeper: PluginName; file: string }) =>
+					query(Things).where((r) => and(eq(r.keptBy, keeper), eq(r.keptFile, file))),
 			},
 		),
 		workspaces: self.queries(

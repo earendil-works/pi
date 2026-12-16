@@ -70,6 +70,7 @@ function Part() {
 		<DefaultsSettings
 			held={hold.held}
 			readOnly={false}
+			kept={null}
 			route={{ value: undefined, inner: [], go: () => {}, replace: () => {} }}
 			thing={thing}
 			workspace={pi}

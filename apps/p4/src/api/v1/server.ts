@@ -205,6 +205,7 @@ export {
 	Gives,
 	givesTo,
 	HasWorkspaceOfKind,
+	KeptRow,
 	OneThing,
 	OwnerAccess,
 	People,
@@ -231,12 +232,14 @@ export {
 export { KeptClaim, KeptFrom, KeptRemoval, NEW_AGENTS } from "../../things/contract.ts";
 export type {
 	ServerHooks,
+	ThingMaking,
 	WorkspaceHooks,
 	WorkspaceMade,
 	WorkspaceMaking,
 	WorkspaceMakingAnswer,
 	WorkspaceThing,
 } from "../../things/hooks.ts";
+export { staleConfig } from "../../things/kept.ts";
 export { KeptDeclaration } from "../../things/kept-declaration.ts";
 export { serveMarks } from "../../things/my-marks.ts";
 export { admitOwner } from "../../things/owner-access.ts";

@@ -51,6 +51,10 @@ export const page = thingsPlugin.messages(
 			// workspace kind words none.
 			fixed: "Part of its workspace",
 			fixedLine: "Part of this workspace: it can't be removed or moved.",
+			// A kept thing's line (target §8, "Kept things"), by the layer of its config file's entry.
+			keptPi: (file: string) => `Set in this Pi's ${file}. Edit the file to change or remove it.`,
+			keptAdmin: (file: string) => `Set by this machine's administrator in ${file}.`,
+			keptOrganization: (file: string) => `Set by your organization in ${file}.`,
 			notAvailable: "Not available",
 			// An app drawing a place it can't show (`app-cannot-show.tsx`): its line and the ways on.
 			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,

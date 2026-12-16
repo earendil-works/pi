@@ -24,6 +24,9 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | interface | a contract many kinds implement (`<plugin>Plugin.interface`: `pi.environments.machine`) | family, trait |
 | kind hooks | a kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), registry `KindHooks` | thing hooks |
 | fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
+| keyed thing | a thing made with a `key` (`makeThing(..., { key })`): its id derives from the key, so a delete and a make again keep the id | kept thing (for any keyed one), stable thing |
+| kept thing, keeper | a keyed thing a plugin (its keeper, `keptBy`) keeps in step with an entry of a config file (`kept`: keeper, layer, file); only server code removes it, nobody moves it out of Pi | managed thing, marked thing (a mark is a person's value on a row) |
+| a thing named by key | a config file's `{ "thing": "<kind>:<key>" }` (a keyed thing) or `{ "thing": "<kind>" }` (a kind's seeded thing): `ThingByKey`, read once where it is applied | thing reference (a reference is Chord's held object) |
 | link | a thing's place in a workspace; shown below unless hidden | share, attach |
 | party | whom a role is given to: a person, a group, a session's agents (`agent:S`) | principal, member |
 | role | a party's rung at a place or on a thing; a plugin role is an extra on a row (`plugin().role`) | permission level |

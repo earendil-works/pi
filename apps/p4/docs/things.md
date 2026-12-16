@@ -70,7 +70,24 @@ attach to the thing made again, which is the point. Known issue: a blocked run (
 version the code doesn't take) keeps its key, but `running` lists it without one, so the wait doesn't see it and a later
 start keyed by the id joins it. A `deleted` hook must never await a keyed make of its own thing: the make waits for that
 retirement. A key is the kind's: a plugin making another plugin's kind qualifies its key with its own name
-(`<plugin>Plugin.id(...)`).
+(`<plugin>Plugin.id(...)`). A keyed make of a live thing takes its live step under the claim (`LiveStep`): a plain one
+answers the thing; one that finds it gone meanwhile has the id's row read again, so a delete that won the race ends in a
+fresh make.
+
+**Kept things** (`kept.ts`): a keyed thing a plugin (its keeper) keeps in step with an entry of a config file. The make
+carries `kept` (`KeptClaim`: keeper, layer, file and the file's generation it was decided from), only from server code,
+in Pi, with a key and not fixed; its row's `keptBy`, `keptLayer` and `keptFile` (`Things` version 2, index
+`by_keeper`) are written in its first commit, never on a live thing nobody keeps (`keptOtherwise`). The make checks
+the generation current (`ServerRuntime.config.current`, through `MakeStore.configCurrent`) before `making` and again in
+its commit's check (`staleConfig`). A live kept thing of the id takes the kept live step (`store.ts` `keptLive`): one
+server write checking it is the keeper's from that file in Pi, writing the layer only when it changed (fenced the same
+way; unchanged writes nothing). `Things.remove`'s `kept` re-reads the row at its turn (`keptChanged`) and fences its
+commit. `removeRefusal` refuses a kept thing to people and agents (`keptStays`, after `notHere`), `moveRefusal` to
+everyone; `list-rows.ts` `bareAt` offers no Move on one. A kept thing is no different from any other thing to the
+rules: rename, roles, switches and marks work as usual.
+
+**Things named by key** (`thing-by-key.ts`): `namedThing` reads a config file's `{ "thing": "<kind>:<key>" }` (or
+`"<kind>"`, a seeded thing); `keyedThingId` (`things-object.ts`) is the id a keyed make of it takes.
 
 **Archive and removal.** An archive (`archive.ts`) stamps one `archivedAt` on every live row of a subtree in one commit.
 The caches keep only rows with `archivedAt` 0, so the subtree leaves the World in that commit: every hold at or below it
@@ -158,7 +175,8 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 | A Selection's rows or order | `selection-spec.ts`, `world-view.ts` (order fields, settle); a row that stays past its window: `expiries.ts` |
 | A make or a move is refused | `make.ts` (`prepareThings` for the things a workspace is made with), `requires.ts`, `makes.ts` (the offer: `make`, an `override` kind's one here, `appliesOnlyBelow`), `tree.ts` refusal functions (`oneHere`, `belowRefusal`) |
 | A `made` hook never ran or keeps failing | `pending-makes.ts`; `Things.madePending` |
-| A keyed make hangs, or a kept thing's id changed | `keyed-make.ts` (the wait: `keyed-waits`, the id's runs in `running`); the thing made without `key` |
+| A keyed make hangs, or a keyed thing's id changed | `keyed-make.ts` (the wait: `keyed-waits`, the id's runs in `running`); the thing made without `key` |
+| A kept thing can't be deleted, or comes back | `kept.ts` (`keptStays`: only server code removes it), `tree.ts` `removeRefusal`; its keeper's loop over the file (`keep-from-file.ts`, planned) and the keeper's report (`p4 config check`) |
 | A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts`; a kind's thing values (their owners, `ThingValueWriters`, their retirement after `deleted`): `thing-value.ts` |
 | An archived workspace, the archive list | `archive.ts`, `archived-lists.ts`; what asks the list again: `list-watches.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |

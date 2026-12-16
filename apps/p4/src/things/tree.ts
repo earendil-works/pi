@@ -30,8 +30,10 @@ import type { Cleanup } from "./cleanup.ts";
 import {
 	asThing,
 	asWorkspace,
+	type Caller,
 	type Item,
 	itemKey,
+	type KeptFrom,
 	managedByKey,
 	type OpensWith,
 	partyKey,
@@ -41,6 +43,7 @@ import {
 	THINGS_PLUGIN,
 } from "./contract.ts";
 import { foldName } from "./fold.ts";
+import { keptColumns, keptOf, keptStays } from "./kept.ts";
 import type { KindInfo } from "./kind.ts";
 import { messages } from "./messages.ts";
 import type { MovedUses } from "./moves.ts";
@@ -93,6 +96,8 @@ export type Made<I extends ThingOrWorkspaceId = ThingOrWorkspaceId> = {
 	 * with").
 	 */
 	readonly fixed: boolean;
+	/** A thing's: who keeps it from which config file (target §8, "Kept things"); `null`: nobody. */
+	readonly kept: KeptFrom | null;
 	/** The plugin of its kind. */
 	readonly plugin: PluginName;
 };
@@ -515,7 +520,15 @@ export class TreeWrites {
 	/** Puts a new thing's row. */
 	#putThing(
 		tx: Tx,
-		{ thing, kind, name, by, view, fixed }: Pick<Made<ThingId>, "thing" | "kind" | "name" | "by" | "view" | "fixed">,
+		{
+			thing,
+			kind,
+			name,
+			by,
+			view,
+			fixed,
+			kept,
+		}: Pick<Made<ThingId>, "thing" | "kind" | "name" | "by" | "view" | "fixed" | "kept">,
 	): void {
 		const now = epochNow();
 		tx.put(this.#t.things, {
@@ -527,6 +540,7 @@ export class TreeWrites {
 			madeByKey: sourceKey(by),
 			madeAt: now,
 			fixed,
+			...keptColumns(kept),
 			...newFacts(now),
 		});
 	}
@@ -707,6 +721,9 @@ export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing
 	const row = c.things.get({ thing });
 	if (row === undefined || c.places.get({ thing })?.workspace !== from) throw notHere(thing, from);
 	if (row.fixed) throw fixedStays(thing);
+	// A kept thing stays in Pi, whoever moves it (server code too).
+	const kept = keptOf(row);
+	if (kept !== null) throw keptStays(thing, kept);
 	const line = mustBeLive(c, workspace);
 	if (workspace === from) throw invalid("args", `things: ${thing} lives in ${workspace} already`);
 	const info = kinds.kind(row.kind).value;
@@ -739,11 +756,20 @@ export function switchRefusal(asks: Asks, { workspace, item }: { workspace: Work
 		});
 }
 
-/** Throws why `thing` may not be removed from `workspace`: it doesn't live there, or it is fixed there. */
-export function removeRefusal(c: Reads, { workspace, thing }: { workspace: WorkspaceId; thing: ThingId }): void {
+/**
+ * Throws why `thing` may not be removed from `workspace` by `caller`: it doesn't live there, it is fixed there, or a
+ * person or an agent asks for a kept one (only server code removes a kept thing, as `permitted` splits callers).
+ */
+export function removeRefusal(
+	c: Reads,
+	{ workspace, thing }: { workspace: WorkspaceId; thing: ThingId },
+	caller: Caller | undefined,
+): void {
 	const row = c.things.get({ thing });
 	if (row === undefined || c.places.get({ thing })?.workspace !== workspace) throw notHere(thing, workspace);
 	if (row.fixed) throw fixedStays(thing);
+	const kept = keptOf(row);
+	if (kept !== null && caller !== undefined && caller.kind !== "server") throw keptStays(thing, kept);
 }
 
 /** The refusal of a removal or a move of a fixed thing (target §8, "Things a workspace is made with"). */

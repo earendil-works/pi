@@ -30,9 +30,10 @@ import type { Asks } from "./access-rules.ts";
 import type { Reads } from "./caches.ts";
 import type { Checked, Permission } from "./checks.ts";
 import type { KindHook } from "./contract.server.ts";
-import type { Caller, Source } from "./contract.ts";
+import type { Caller, KeptClaim, KeptFrom, Source } from "./contract.ts";
 import { pluginOfName } from "./contract.ts";
 import type { MakingAnswer, RegisteredHooks, WorkspaceMakingAnswer, WorkspaceThing } from "./hooks.ts";
+import { staleConfig } from "./kept.ts";
 import type { KindInfo } from "./kind.ts";
 import { type MakeRefusal, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
@@ -61,6 +62,11 @@ export type MakeStore = {
 		kind: KindName,
 		ctx: Ctx<P4Principal>,
 	): Promise<MakeRefusal | undefined>;
+	/**
+	 * Whether `generation` is config file `file`'s current state (`ServerRuntime.config.current`): synchronous, for a
+	 * kept make's fence before its `making` and in its commit's check.
+	 */
+	configCurrent(file: string, generation: number): boolean;
 	/** Runs a `check` requirement as the server. */
 	readonly asServer: AsServer;
 	readonly tree: TreeWrites;
@@ -83,6 +89,11 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 	readonly caller?: Caller;
 	/** A server make in Pi with no derived id (`ThingsStore.make`). */
 	readonly fixed?: true;
+	/**
+	 * A kept make's claim (`ThingsStore.make`, target §8 "Kept things"): its keeper, layer and file written in its first
+	 * commit, which commits only while the claim's generation is the file's current one.
+	 */
+	readonly kept?: KeptClaim;
 	/**
 	 * A thing make's only (`ThingsStore.make`): the id derived from its key (`keyed-make.ts`), whose claim and wait keep
 	 * any other make of it away; none: a new one.
@@ -134,6 +145,9 @@ export async function make<O extends "thing" | "workspace">(
 	// uninstall replaces the contribution; another plugin's reload leaves it, as `one.ts` keys).
 	const target = targetOf(store, request);
 	checkInput(target.info.input, request.input, request.kind);
+	// A kept make decided from a state of its file no longer current prepares nothing; its commit checks again.
+	if (request.kept !== undefined) fresh(store, request.kept);
+	const kept = keptFromClaim(request.kept);
 	const thing = request.thing ?? newId(target);
 	const own: Part = {
 		make: { thing, workspace: request.workspace, kind: request.kind },
@@ -180,6 +194,7 @@ export async function make<O extends "thing" | "workspace">(
 										workspace: request.workspace,
 										input: request.input,
 										by: request.by,
+										kept,
 									},
 									ctx,
 								),
@@ -201,6 +216,7 @@ export async function make<O extends "thing" | "workspace">(
 			showsThings: answer.showsThings,
 			private: answer.private,
 			fixed: request.fixed ?? false,
+			kept,
 			plugin: target.plugin,
 		};
 		const stands = await store.write(
@@ -225,6 +241,7 @@ export async function make<O extends "thing" | "workspace">(
 			{
 				...(wire === undefined ? {} : { permission: offered(request, wire) }),
 				structure: (asks: Asks) => {
+					if (request.kept !== undefined) fresh(store, request.kept);
 					for (const part of parts) unchanged(store, part);
 					write.structure?.(asks.reads, made, target);
 					checkRequirements(asks, answer.requires);
@@ -359,6 +376,7 @@ async function prepareThings(
 			by,
 			view: NO_VIEW,
 			fixed,
+			kept: null,
 			plugin: pluginOfName(registered.value.name),
 		};
 		return { part, made, input };
@@ -370,7 +388,7 @@ async function prepareThings(
 			store,
 			part,
 			"thing",
-			(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),
+			(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by, kept: null }, ctx),
 			ctx,
 		);
 		prepared.push({ part, input, made: { ...made, view: thingAnswerOf(answer).view } });
@@ -399,6 +417,16 @@ async function undo(store: MakeStore, parts: readonly Part[]): Promise<void> {
 		if (started) await store.pending.undo({ thing: make.thing, kind: make.kind });
 		else store.pending.settled(make.thing);
 	}
+}
+
+/** Who keeps a thing a make with `claim` makes, as its row and its kind's `making` get it; `null`: not a kept make. */
+function keptFromClaim(claim: KeptClaim | undefined): KeptFrom | null {
+	return claim === undefined ? null : { keeper: claim.keeper, layer: claim.layer, file: claim.file };
+}
+
+/** Throws (`staleConfig`) unless the generation `claim` was decided from is its file's current one. */
+function fresh(store: MakeStore, claim: KeptClaim): void {
+	if (!store.configCurrent(claim.file, claim.generation)) throw staleConfig(claim.file);
 }
 
 /** Throws (`invalid`) unless `input` fits `schema`, kind `kind`'s input: a trust boundary of the kind's. */

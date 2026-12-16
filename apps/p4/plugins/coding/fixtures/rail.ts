@@ -217,6 +217,20 @@ export const railFixtures = {
 			switches: { showThings: true },
 			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.notes, "Release plan", null, { letIn: false })]) },
 		}),
+	/** Things on, a thing kept from a config file (Move here: none offered on it). */
+	keptRow: () =>
+		fixture({
+			levels: treeLevels(),
+			expanded: [RAIL.project],
+			switches: { showThings: true },
+			things: {
+				[RAIL.project]: ready([
+					thing(RAIL.plan, KINDS.notes, "Release plan", null, {
+						kept: { keeper: "pi.mcp" as PluginName, layer: "pi", file: "mcp.json" },
+					}),
+				]),
+			},
+		}),
 	/** Things on, the level's listing still loading. */
 	thingsLoading: () =>
 		fixture({
@@ -438,6 +452,7 @@ function thing(
 		available: true,
 		letIn: true,
 		fixed: false,
+		kept: null,
 		shares: false,
 		ticks: [],
 		...over,

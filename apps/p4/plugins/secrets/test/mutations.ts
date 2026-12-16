@@ -135,8 +135,8 @@ await mutate([
 	{
 		rule: "fixed makes are only in Pi",
 		file: "src/things/store.ts",
-		find: "args.workspace !== world!.pi || ",
-		replace: "",
+		find: "args.fixed && (args.caller !== undefined || args.workspace !== world!.pi || ",
+		replace: "args.fixed && (args.caller !== undefined || ",
 		tests: ["test/things/tree.test.ts"],
 		fails: "fixed outside Pi",
 	},
@@ -151,8 +151,8 @@ await mutate([
 	{
 		rule: "fixed makes are not made for a wire caller",
 		file: "src/things/store.ts",
-		find: "args.caller !== undefined || args.workspace !== world!.pi",
-		replace: "args.workspace !== world!.pi",
+		find: "args.fixed && (args.caller !== undefined || args.workspace !== world!.pi",
+		replace: "args.fixed && (args.workspace !== world!.pi",
 		tests: ["test/things/tree.test.ts"],
 		fails: "fixed on behalf of a caller",
 	},

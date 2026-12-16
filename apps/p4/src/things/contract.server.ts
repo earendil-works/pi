@@ -66,6 +66,10 @@ import {
 	CleanupSource,
 	callerKeyOf,
 	Item,
+	KeptClaim,
+	KeptFile,
+	KeptFrom,
+	KeptRemoval,
 	ManagedBy,
 	type NEW_AGENTS,
 	OpensWith,
@@ -169,7 +173,10 @@ export const Spent = union([obj({ kind: lit("spent") }), obj({ kind: lit("lost")
 /** Whether spending a one-use link was this completion's (see `Spent`). */
 export type Spent = Static<typeof Spent>;
 
-/** A thing: its id, kind, name, own default view (`""`: none), maker. */
+/**
+ * A thing: its id, kind, name, own default view (`""`: none), maker, and who keeps it from which config file (`null`:
+ * nobody).
+ */
 export const ThingRow = obj({
 	thing: ThingId,
 	kind: KindName,
@@ -177,7 +184,17 @@ export const ThingRow = obj({
 	view: str<ViewId>(),
 	madeBy: Source,
 	madeAt: num<EpochMs>(),
+	kept: union([KeptFrom, nul()]),
 });
+
+/** A thing kept from a config file, as a keeper's sweep reads it: its id, kind and who keeps it from where. */
+export const KeptRow = obj({ thing: ThingId, kind: KindName, kept: KeptFrom });
+
+/** A thing kept from a config file (see `KeptRow`). */
+export type KeptRow = Static<typeof KeptRow>;
+
+/** A keeper's things from one file (`kept.ofKeeper`): by keeper and file. */
+const KEPT_QUERIES = { ofKeeper: obj({ keeper: PluginName, file: KeptFile }) };
 
 /**
  * A workspace: its id, its workspace kind, name and what it opens with (a view, an app or `null`), the workspace
@@ -271,7 +288,7 @@ const MAKE_FIELDS = {
 /** What a make hands over (target §8, server code): see `ThingsStore.make`. */
 export const MakeArgs = obj(MAKE_FIELDS);
 
-const SERVER_MAKE_OPTIONS = { key: opt(str({ min: 1, max: 200 })), fixed: opt(lit(true)) };
+const SERVER_MAKE_OPTIONS = { key: opt(str({ min: 1, max: 200 })), fixed: opt(lit(true)), kept: opt(KeptClaim) };
 
 /** A committed make whose `made` has not succeeded yet: its thing, how often its hooks failed, the last error. */
 export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), error: opt(str()) });
@@ -345,8 +362,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
 	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
 	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
-	// 18: `syncPluginPeople` and `syncPluginGroups`.
-	version: 18,
+	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
+	// `restoring`, a thing row's `kept`.
+	version: 19,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -354,6 +372,12 @@ export const ThingsStore = thingsPlugin.local("store", {
 			ofIds: obj({ things: arr(ThingId) }),
 			ofMaker: obj({ sourceKey: SourceKey, kind: KindName }),
 		}),
+		/** The things kept from config files (see `Things.kept`). */
+		kept: queries(KeptRow, KEPT_QUERIES),
+		/** Who keeps `thing` from which file (see `Things.keptOf`). */
+		keptOf: method(obj({ thing: ThingId }), union([KeptFrom, nul()])),
+		/** Whether a restore is under way now (see `Things.restoring`). */
+		restoring: bool(),
 		workspaces: queries(WorkspaceRow, {
 			one: obj({ workspace: WorkspaceId }),
 			ofIds: obj({ workspaces: arr(WorkspaceId) }),
@@ -388,7 +412,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * (`Workspace.makeThing`'s, not the server), only a kind the caller's `makes` offers in `workspace` at the commit
 		 * (`mayNotMake`), the caller's own rung read there. With `key` (server code only, no `caller`), its id derives from
 		 * the key (`keyed-make.ts`): a live thing of that id is answered and nothing made. With `fixed: true`, only
-		 * server code, in Pi and without a key: a fresh thing fixed from its first commit. Answers its id.
+		 * server code, in Pi and without a key: a fresh thing fixed from its first commit. With `kept` (server code only,
+		 * in Pi, with a key, not fixed): a thing kept from a config file (see `Things.make`). Answers its id.
 		 */
 		make: method(obj({ ...MAKE_FIELDS, ...SERVER_MAKE_OPTIONS, caller: opt(Caller) }), ThingId),
 		/**
@@ -402,15 +427,16 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * Removes thing `thing`, living in `workspace`: removing is deleting (target §8; its kind's `deleted` runs after the
 		 * commit); a fixed one is refused (`fixedStays`). With `caller` (`Workspace.removeThing`'s, not the server), Move
-		 * in `workspace` checked in the same operation as the write.
+		 * in `workspace` checked in the same operation as the write, and a kept one refused (`keptStays`). With `kept`
+		 * (server code only), a kept removal (see `Things.remove`).
 		 */
-		remove: method(obj({ workspace: WorkspaceId, thing: ThingId, caller: opt(Caller) })),
+		remove: method(obj({ workspace: WorkspaceId, thing: ThingId, caller: opt(Caller), kept: opt(KeptRemoval) })),
 		/**
 		 * Moves thing `thing` from workspace `from`, where it lives, into `workspace` in one commit (target §8): its place
 		 * and nothing else changes (its rows and switches stay with it). With `caller` (`Workspace.moveThing`'s, not the
 		 * server), checked in the same operation as the write: Move at both ends, the caller let in on the thing at
-		 * `from`, and, when `from` is above `workspace`, the thing not hidden on its way down; not fixed; one of an
-		 * `override` kind per workspace (`mayNotMove`, `fixedStays`, `oneHere`).
+		 * `from`, and, when `from` is above `workspace`, the thing not hidden on its way down; not fixed and not kept,
+		 * whoever moves it; one of an `override` kind per workspace (`mayNotMove`, `fixedStays`, `keptStays`, `oneHere`).
 		 */
 		move: method(obj({ workspace: WorkspaceId, from: WorkspaceId, thing: ThingId, caller: opt(Caller) })),
 		/**
@@ -708,23 +734,40 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
  */
 export const Things = thingsPlugin.local("things", {
 	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
-	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `markRestoreStuck` and `stuckRestore`.
-	version: 7,
+	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `markRestoreStuck` and `stuckRestore`. 8: kept
+	// things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`, `restoring`.
+	version: 8,
 	params: {},
 	members: {
 		/**
 		 * Makes a thing (see `ThingsStore.make`); answers its id. With `key`, its id derives from the key, so a thing
 		 * deleted and made again comes back under the same id; a live one is answered and nothing made. With
-		 * `fixed: true`, only in Pi and without a key: a fresh thing that cannot be moved or removed.
+		 * `fixed: true`, only in Pi and without a key: a fresh thing that cannot be moved or removed. With `kept` (in Pi,
+		 * with a key, not fixed; target §8 "Kept things"): a thing kept in step with a config file, marked with its keeper,
+		 * layer and file in its first commit, which commits only while `kept.generation` is the file's current one (else
+		 * `staleConfig`, its `making`'s work undone); its kind's `making` gets `kept`. A live thing of the id is answered:
+		 * one kept by `kept.keeper` from `kept.file` in Pi gets the claim's layer (written only when it differs, fenced
+		 * the same way); any other (a plain keyed thing, one moved out of Pi) refuses (`keptOtherwise`).
 		 */
 		make: method(obj({ ...MAKE_FIELDS, ...SERVER_MAKE_OPTIONS }), obj({ thing: ThingId })),
 		/** Makes a workspace (see `ThingsStore.makeWorkspace`); answers its id. */
 		makeWorkspace: method(MakeArgs, obj({ workspace: WorkspaceId })),
 		/**
 		 * Deletes `thing` wherever it lives now (see `ThingsStore.remove`: its kind's `deleted` runs; a fixed one is
-		 * refused); one gone already is left. Safe to repeat.
+		 * refused); one gone already is left. Safe to repeat. With `kept`, a keeper's removal: at its write's turn the
+		 * thing must still be kept by `kept.keeper` from `kept.file` (else `keptChanged`), and its commit must find
+		 * `kept.generation` the file's current one (else `staleConfig`); either refusal removes nothing.
 		 */
-		remove: method(obj({ thing: ThingId })),
+		remove: method(obj({ thing: ThingId, kept: opt(KeptRemoval) })),
+		/** A keeper's live kept things from one file (`ofKeeper`: index `by_keeper`), in id order. */
+		kept: queries(KeptRow, KEPT_QUERIES),
+		/** Whether `thing` is kept, and by whom from where; `null`: not kept, or gone. One keyed read. */
+		keptOf: method(obj({ thing: ThingId }), union([KeptFrom, nul()])),
+		/**
+		 * Whether a restore is under way now (`beginRestore` until `endRestore`): a keeper writes nothing meanwhile and
+		 * passes again when it turns false.
+		 */
+		restoring: bool(),
 		/** Renames `thing` wherever it lives; one gone is left. */
 		rename: method(obj({ thing: ThingId, name: str({ min: 1, max: 200 }) })),
 		/** `thing`'s name now; `null` once it is gone. */

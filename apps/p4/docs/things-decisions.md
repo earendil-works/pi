@@ -3540,3 +3540,36 @@ builds it.
        `self.follow` source with its object, whatever marks its member. A caller's `Workspace` object follows it only
        while its own `activity` is followed, and nothing crosses a link unless a holder reads it.
      - Nothing stored changed: the same rows and columns; the contract and the local `workspace-line` (2) bump.
+
+## Things kept from files (ERNDL-1841, 2026-12-15)
+
+270. DECIDED (Mario, 2026-12-15, the configuration and policy design's answers "all as recommended", on [ERNDL-1841
+     Things kept from files](https://linear.app/earendil/issue/ERNDL-1841); target §4 "Kept things", §8, §14, §18):
+     **a thing a plugin keeps in step with a config file is a kept thing: a keyed thing marked with its keeper, layer
+     and file from its first commit.**
+     - **Problem:** a file (the Pi's `mcp.json`, the admin's) declares things: people and agents mustn't delete or move
+       them (the file would bring them back, or a delete would quietly drop an admin's server), but they share, rename
+       and sign in to them. `fixed` doesn't fit: it is never removed, also not by server code, and a file's entry goes.
+     - **Options:** `fixed` with a server-only exception; a new `kept` make option beside `fixed`; marking a live thing
+       kept later (`setKept`).
+     - **Taken:** `kept` (`KeptClaim`: keeper, layer, file and the file's generation), only on a server make in Pi with
+       a key and not fixed. Kept from birth, never marked later: a kept make whose id is a live thing nobody keeps (or
+       another keeper's, or one moved out of Pi) refuses (`keptOtherwise`), so a check of `kept` before a write can't
+       race a marking. It lives only in Pi; nobody moves it; people and agents never remove it (`keptStays`); server
+       code does (`Things.remove`'s `kept`, its keeper by convention: the store can't tell plugins' server code apart).
+       The words: a *keyed* thing is any thing made with a key (what "kept" meant before), a *kept* thing one kept from
+       a file.
+     - **Fenced writes:** every write a keeper decides from a state of its file commits only while that state's
+       generation is the file's current one (`staleConfig`): the make's first commit (and once before `making`, so a
+       stale state prepares nothing), the live step's layer write, the removal (which also re-reads at its turn that
+       the row is still its keeper's from that file, `keptChanged`). A write queued before a newer state commits
+       nothing.
+     - **The layer is display:** `keptLayer` is written in the first commit and then only by a kept make's live step
+       when it differs (unchanged writes nothing, no sequence). Authority is never judged by it (policy reads the
+       keeper's declarations).
+     - **Things named by key:** a config file names a keyed thing as `{ "thing": "<kind>:<key>" }`, a seeded one as
+       `{ "thing": "<kind>" }`, read once where it is applied (`namedThing`, `keyedThingId`); nothing is followed. Not
+       "reference": Chord's word for a held object.
+     - **Stored:** `pi.things.things` version 2 adds `keptBy` (`""`: nobody), `keptLayer`, `keptFile` and index
+       `by_keeper` (keeper, file, thing), no data step; `ThingsStore` 19, `Things` 8, the lists 3, `Locate` and its
+       source 5.
