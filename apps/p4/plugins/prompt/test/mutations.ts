@@ -216,17 +216,19 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "turning one switch keeps the others",
-		file: `${P}/agents-files-store.ts`,
-		find: "if (given.serverGlobal !== undefined) draft.serverGlobal = given.serverGlobal;",
-		replace: "draft.serverGlobal = given.serverGlobal ?? false;",
+		file: `${P}/switches-policy.ts`,
+		find: "(draft as Record<string, boolean>)[field] = to;",
+		replace:
+			"for (const key of Object.keys(draft)) (draft as Record<string, boolean>)[key] = key === field ? to : false;",
 		tests: FILES_SERVER,
 		fails: "another switch changed with the one turned",
 	},
 	{
 		rule: "a switch already off stays off when another is turned",
-		file: `${P}/agents-files-store.ts`,
-		find: "if (given.machineGlobal !== undefined) draft.machineGlobal = given.machineGlobal;",
-		replace: "draft.machineGlobal = given.machineGlobal ?? true;",
+		file: `${P}/switches-policy.ts`,
+		find: "(draft as Record<string, boolean>)[field] = to;",
+		replace:
+			"for (const key of Object.keys(draft)) (draft as Record<string, boolean>)[key] = key === field ? to : true;",
 		tests: FILES_SERVER,
 		fails: "the switch that was off came back on",
 	},

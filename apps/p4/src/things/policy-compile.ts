@@ -1,12 +1,14 @@
 // Device policy's compile (target §4, "Policy"): the config layers' `kinds` entries merged per kind into its
-// restrictions (`compilePolicy`, `KindPolicy`), and the matchers that judge what a thing runs against them. Pure: the
-// things store compiles at each install, the judgements (`policy.ts`) read the result synchronously.
+// restrictions and a seeded kind's values and lock (`compilePolicy`, `KindPolicy`; the values part is
+// `policy-values.ts`), and the matchers that judge what a thing runs against them. Pure: the things store compiles at
+// each install, the judgements (`policy.ts`) read the result synchronously.
 
 import type { JsonValue, MessageData, Static } from "@earendil-works/p4/v1";
 import { CONFIG_LAYERS, type ConfigGeneration, type ConfigLayer } from "../api/v1/shared/config-layer.ts";
 import { pathBelow } from "../api/v1/shared/full-paths.ts";
 import type { KindFacts } from "./kind-facts.ts";
 import { messages } from "./messages.ts";
+import { type KindValues, kindValuesOf, type ValueEntry, valueEntriesOf } from "./policy-values.ts";
 import type { RunsStored } from "./tables.ts";
 import { sameValue } from "./world-rows.ts";
 
@@ -84,9 +86,12 @@ export type KindPolicy = {
 	readonly deny: readonly { readonly by: RestrictingLayer; readonly matcher: CompiledMatcher }[];
 	/** Blocked whole: a restriction that can't be applied as written (fail closed). */
 	readonly invalid: { readonly by: RestrictingLayer; readonly reason: string } | undefined;
-	/** F2: per field, its value and layer (compared with `sameValue`; no hash). F2's merge fills it. */
+	/** A seeded kind's values from the files: per field, its value and layer (compared with `sameValue`; no hash). */
 	readonly values: ReadonlyMap<string, { readonly value: JsonValue; readonly by: ConfigLayer }>;
-	/** F2: the requested lock and the fields it names. F2's merge fills it. */
+	/**
+	 * The lock a layer requests on a seeded kind and the fields it names (every value field of a kind whose lock
+	 * withholds ticks; else the fields the files set, all of them for a lock with no value).
+	 */
 	readonly lock: { readonly by: ConfigLayer; readonly fields: readonly string[] } | undefined;
 	/** Entries known only against this kind (a kind that can't be restricted, a workspace kind): reported, not applied. */
 	readonly problems: readonly PolicyProblem[];
@@ -144,6 +149,8 @@ export function compilePolicy(
 			else list.push(compiled);
 		}
 	}
+	// Every layer's values and locks, the Pi's own file's too (it sets values; only restricting layers restrict).
+	const valueEntries = valueEntriesOf(layers);
 	const lineage =
 		previous === undefined
 			? { newest: 0, kinds: new WeakMap<KindFacts, KindPolicy | null>() }
@@ -159,7 +166,12 @@ export function compilePolicy(
 			if (known !== undefined) return known ?? undefined;
 			const own = entries.get(facts.kind) ?? NO_ENTRIES;
 			const shared = facts.implements === "" ? NO_ENTRIES : (entries.get(facts.implements) ?? NO_ENTRIES);
-			const merged = kindPolicyOf(facts, own, shared, unreadable);
+			const values = kindValuesOf(
+				facts,
+				valueEntries.get(facts.kind) ?? NO_VALUE_ENTRIES,
+				facts.implements === "" ? NO_VALUE_ENTRIES : (valueEntries.get(facts.implements) ?? NO_VALUE_ENTRIES),
+			);
+			const merged = withValues(kindPolicyOf(facts, own, shared, unreadable), values);
 			const before = lineage.kinds.get(facts);
 			const policy =
 				before !== undefined && sameKindPolicy(before ?? undefined, merged) ? (before ?? undefined) : merged;
@@ -190,6 +202,16 @@ type CompiledList =
 
 /** No entries for a key. */
 const NO_ENTRIES: readonly LayerEntry[] = [];
+
+/** No value entries for a key. */
+const NO_VALUE_ENTRIES: readonly ValueEntry[] = [];
+
+/** Kind policy `restricts` with the values and lock `values` beside it (`undefined`: none names the kind). */
+function withValues(restricts: KindPolicy | undefined, values: KindValues | undefined): KindPolicy | undefined {
+	if (values === undefined) return restricts;
+	const base = restricts ?? UNRESTRICTED;
+	return { ...base, values: values.values, lock: values.lock, problems: [...base.problems, ...values.problems] };
+}
 
 /**
  * What the compiles of one store merged per kind (keyed by the facts object, so a kind's record goes with its

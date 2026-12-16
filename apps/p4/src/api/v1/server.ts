@@ -259,7 +259,11 @@ export {
 // claim, a kept removal's check), for the keepers' and policy's server code.
 export { KeptClaim, KeptFrom, KeptRemoval, NEW_AGENTS } from "../../things/contract.ts";
 export type {
+	Applied,
+	Converted,
 	Current,
+	FieldInput,
+	FieldValues,
 	PolicyHooks,
 	RunsHooks,
 	ServerHooks,

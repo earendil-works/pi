@@ -1,10 +1,25 @@
 // The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4).
 // Each thing's switches are one row of the plugin's own table keyed by the thing (`CodingToolsStore`), written by its
 // `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself but through its
-// `seed`.
+// `seed`. Pi's coding tools take their switched-off tools from the files (`policy.value`, target §4 "Policy"), and a
+// lock there withholds Edit; every write of `disabled` passes the lock check in its commit.
 
-import { arr, bool, defineFacet, eq, json, method, obj, queries, query, str } from "@earendil-works/p4/v1";
-import { thingServer } from "@earendil-works/p4/v1/server";
+import {
+	arr,
+	bool,
+	type Ctx,
+	defineFacet,
+	eq,
+	json,
+	method,
+	obj,
+	type P4Principal,
+	queries,
+	query,
+	str,
+	type Tx,
+} from "@earendil-works/p4/v1";
+import { type Applied, checkLocks, policySnapshot, thingServer } from "@earendil-works/p4/v1/server";
 import { CODING_TOOLS, CodingTool, CodingToolsId, CodingToolsKind, Disabled } from "./contract.ts";
 import { toolsPlugin } from "./plugin.ts";
 
@@ -49,9 +64,29 @@ const inKindOrder = (names: readonly string[]): CodingTool[] => CODING_TOOLS.fil
 /** A coding tools thing's switches while its row is not there (its `making` wrote one; none only once it went). */
 const NONE: readonly CodingTool[] = [];
 
+/** Coding tools `codingTools`' switched-off tools as stored now, in the kind's order (none: no row). */
+async function storedDisabled(codingTools: CodingToolsId, ctx: Ctx<P4Principal>): Promise<CodingTool[]> {
+	const store = await ctx.get(CodingToolsStore, {});
+	return (await store.disabled.ofCodingTools.page({ codingTools }, 1, ctx)).items[0] ?? [];
+}
+
+/** That `apply` wrote a field. */
+const WRITTEN: Applied = { kind: "written" };
+
 export default defineFacet((host) => {
 	host.serve(CodingToolsStore, (_params, self) => {
 		const rows = self.table(Rows);
+		const policy = policySnapshot(self);
+		/** Coding tools `codingTools`' switched-off tools as stored in `tx`, in the kind's order. */
+		const storedIn = async (tx: Tx, codingTools: CodingToolsId) =>
+			inKindOrder((await tx.get(rows, { codingTools }))?.disabled ?? NONE);
+		/** Writes coding tools `codingTools`' `disabled` over `from` (as stored), refused at the commit by a lock. */
+		const put = (tx: Tx, codingTools: CodingToolsId, from: CodingTool[], disabled: CodingTool[]) => {
+			tx.check(() =>
+				checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]),
+			);
+			tx.put(rows, { codingTools, disabled });
+		};
 		return {
 			disabled: self.queries(
 				rows,
@@ -64,14 +99,14 @@ export default defineFacet((host) => {
 			),
 			set: ({ codingTools, disabled }, ctx) =>
 				self.tx(async (tx) => {
-					tx.put(rows, { codingTools, disabled: inKindOrder(disabled) });
+					put(tx, codingTools, await storedIn(tx, codingTools), inKindOrder(disabled));
 					return null;
 				}, ctx),
 			switchTool: ({ codingTools, tool, on }, ctx) =>
 				self.tx(async (tx) => {
-					const off = (await tx.get(rows, { codingTools }))?.disabled ?? NONE;
+					const off = await storedIn(tx, codingTools);
 					const disabled = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
-					tx.put(rows, { codingTools, disabled });
+					put(tx, codingTools, off, disabled);
 					return disabled;
 				}, ctx),
 			remove: ({ codingTools }, ctx) =>
@@ -97,6 +132,25 @@ export default defineFacet((host) => {
 		},
 		deleted: async (codingTools, ctx) => {
 			await (await ctx.get(CodingToolsStore, {})).remove({ codingTools }, ctx);
+		},
+		policy: {
+			value: {
+				fields: { disabled: Disabled },
+				// The file's form is the stored one: a given value passed `Disabled`'s check in the compile.
+				convert: async (_codingTools, { disabled }) => {
+					if (disabled === undefined) return {};
+					if (disabled.kind === "invalid") return { disabled: { kind: "leftOut", why: disabled.why } };
+					// Checked against `Disabled`: tool names the kind knows, stored in its order, each once.
+					return { disabled: { kind: "converted", value: inKindOrder(disabled.value as CodingTool[]) } };
+				},
+				read: async (codingTools, ctx) => ({ disabled: await storedDisabled(codingTools, ctx) }),
+				apply: async (codingTools, { disabled }, ctx) => {
+					if (disabled === undefined) return {};
+					await (await ctx.get(CodingToolsStore, {})).set({ codingTools, disabled: [...disabled] }, ctx);
+					return { disabled: WRITTEN };
+				},
+			},
+			lock: { withholds: ["edit"] },
 		},
 	});
 });

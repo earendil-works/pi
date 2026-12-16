@@ -65,8 +65,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the switches are written in the kind's order, each once",
 		file: `${T}/server.ts`,
-		find: "tx.put(rows, { codingTools, disabled: inKindOrder(disabled) });",
-		replace: "tx.put(rows, { codingTools, disabled });",
+		find: "put(tx, codingTools, await storedIn(tx, codingTools), inKindOrder(disabled));",
+		replace: "put(tx, codingTools, await storedIn(tx, codingTools), disabled);",
 		tests: SERVER,
 		fails: "the row as written",
 	},
@@ -241,8 +241,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: switchTool flips one switch of the row as stored in its commit",
 		file: `${T}/server.ts`,
-		find: "const off = (await tx.get(rows, { codingTools }))?.disabled ?? NONE;",
-		replace: "const off = NONE;",
+		find: "const off = await storedIn(tx, codingTools);",
+		replace: "const off: CodingTool[] = [];",
 		tests: SERVER,
 	},
 	{

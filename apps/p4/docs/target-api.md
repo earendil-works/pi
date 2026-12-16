@@ -891,6 +891,51 @@ thingServer(host, McpServerKind, {
   owners read the restrictions and every problem in `PolicyReportView`, and `p4 config` in `pi.json`'s report. A
   manager's list shows a blocked thing as a bare row with the reason and Delete (ERNDL-1845, planned).
 
+### Device policy: a seeded kind's values and locks
+
+A seeded kind's thing in Pi (one per Pi: coding tools, the prompt's and MCP files' switches) takes values from the
+config layers' `kinds` entries, and a layer may lock them:
+
+```jsonc
+// ~/.config/pi/server/<name>/pi.json (the Pi's own) or /etc/pi/pi.json (device policy)
+"kinds": { "pi.tools.coding": { "value": { "disabled": ["bash"] }, "lock": true } }
+```
+
+```ts
+thingServer(host, CodingToolsKind, {
+  policy: {
+    value: {
+      fields: { disabled: Disabled },                         // the stored form of each settable field
+      // file: { … }                                          // a field's file form where it differs (a reference, a folder)
+      convert: async (thing, { disabled }) => …,              // file form → stored form, per field (absent: as given)
+      read: async (thing, ctx) => ({ disabled: … }),           // the seed's fields as its store holds them now
+      apply: async (thing, { disabled }, ctx) => { …; return { disabled: { kind: "written" } }; },   // per field
+    },
+    lock: { withholds: ["edit"] },                             // ticks taken out of every rung while a lock is in force
+  },
+  …
+});
+// every store write of a value field checks the lock in its commit:
+tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }]));
+```
+
+- **Merging.** Per field the strongest layer that sets it gives its value (admin, organization, then the Pi's own
+  file), checked against the field's file schema; a field that fails is left out with a value-free reason, and no
+  weaker layer steps in. A lock is the strongest locking layer's; on a kind whose lock withholds ticks it names every
+  value field (ticks can't be withheld per field), otherwise the fields the files set (all of them for a lock with no
+  value). `value` and `lock` on a kind that isn't seeded, under an interface's key, or `lock` on a kind without one
+  (Session defaults) are reported problems, never applied (`policy-values.ts`).
+- **Declaration policy** (thrown at registration): `value` only on a seeded kind, `lock` only with `value`, each
+  withheld tick a tick of the kind that gives no state member directly, none given by a kept tick, and no tick left
+  that only a withheld one gives (`checkWithholds`), so every rung's set stays closed.
+- **The check.** `checkLocks` (through the factory's `policySnapshot(self)`) binds only the kind's seeded thing: a
+  write is admitted when it leaves a locked field unchanged or writes its locked value, refused otherwise, server
+  writes included; `unavailable` while the things store isn't open.
+- **Pushed when the file's field changes**, per field, through `apply`; a person's later change stands until that
+  field changes in the file. A lock gates the seed ("Being applied") until the store reads the locked values, then is
+  in force: Edit withheld, other things of the kind not applied, no Disable here; an owner's lock that can't apply is
+  released, an admin's held closed (ERNDL-1844, planned).
+
 ---
 
 ## 5. A thing's page side: `thingPage`

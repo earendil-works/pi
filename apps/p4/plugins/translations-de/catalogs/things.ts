@@ -121,6 +121,10 @@ export const catalog = {
 		policyBadMatcher: "Keine Webadresse mit Host: Die Art ist nicht verfügbar.",
 		policyWorkspaceKind: "Arten von Arbeitsbereichen können nicht eingeschränkt werden.",
 		policyNotRestrictable: "Diese Art kann nicht eingeschränkt werden.",
+		policyValueNotSeeded: "Werte und Sperren gibt es nur für eine Art, von der Pi ein Ding hält.",
+		policyNoSuchField: "Diese Art hat kein solches Feld.",
+		policyFieldInvalid: "Kein gültiger Wert für dieses Feld.",
+		policyNoLock: "Diese Art nimmt Werte, aber keine Sperre.",
 		policyKept: (by: string) =>
 			by === "pi"
 				? "Von pi.json gehalten."

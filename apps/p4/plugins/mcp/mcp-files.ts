@@ -4,15 +4,16 @@
 // The sign-ins of the servers its files name by URL (`file-credentials.ts`): `startSignIn` starts the caller's sign-in
 // of the MCP files flow (`sign-in-flow.ts`) for the server named, once the machine rule lets them use the machine whose
 // requests it sends in the place shown (`checkMachine`: a person's Use there, as Files and Terminals ask); `signIn`
-// keeps their finished one, under the key its own target gives; `signOut` drops one by its key.
+// keeps their finished one, under the key its own target gives; `signOut` drops one by its key. Pi's switches may come
+// from the files, and a lock there withholds Edit (`policy`, target §4 "Policy").
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
-import { Things, thingServer } from "@earendil-works/p4/v1/server";
+import { type Applied, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { checkMachine, machineAnswer } from "@earendil-works/p4/v1/server/environments";
 import { type FileTarget, targetKey } from "./credential.ts";
 import { McpFileCredentials } from "./file-credentials.ts";
-import { McpFilesKind } from "./files-kind.ts";
+import { FIRST_SWITCHES, McpFilesKind, SWITCHES } from "./files-kind.ts";
 import { McpFilesStore } from "./files-store.ts";
 import { MCP_FILES_FLOW, personOf } from "./own.ts";
 
@@ -71,5 +72,24 @@ export function serveMcpFiles(host: FacetHost<P4Principal>): void {
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(McpFilesStore, {})).clear({ thing }, ctx);
 		},
+		// Pi's switches from the files: booleans, as stored; one store write sets those given.
+		policy: {
+			value: {
+				fields: SWITCHES,
+				read: async (thing, ctx) =>
+					(await (await ctx.get(McpFilesStore, {})).switches.get(thing, ctx)) ?? FIRST_SWITCHES,
+				apply: async (thing, switches, ctx) => {
+					await (await ctx.get(McpFilesStore, {})).set({ thing, switches }, ctx);
+					return {
+						...(switches.machineFile === undefined ? {} : { machineFile: WRITTEN }),
+						...(switches.projectFile === undefined ? {} : { projectFile: WRITTEN }),
+					};
+				},
+			},
+			lock: { withholds: ["edit"] },
+		},
 	});
 }
+
+/** That `apply` wrote a field. */
+const WRITTEN: Applied = { kind: "written" };
