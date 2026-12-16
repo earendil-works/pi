@@ -36,7 +36,13 @@ import {
 	uuidv7,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { type ListedSource, ServerRuntime, type Staged, type Submitted } from "@earendil-works/p4/v1/server";
+import {
+	type ListedSource,
+	ServerRuntime,
+	type Staged,
+	type StageResult,
+	type Submitted,
+} from "@earendil-works/p4/v1/server";
 import {
 	type InstallAnswer,
 	type PreviewPlugin,
@@ -186,16 +192,38 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 			}
 		};
 
-		/** Stages `source` again (its request, exactly `target` when given) in the network lane. */
-		const stageAgain = (source: ListedSource, target: Artifact | undefined, ctx: Context) =>
+		/**
+		 * Stages `request` (exactly `target` when given) in the network lane for the caller `ctx`, then `then` with what it
+		 * staged; a copy staged for a caller that left meanwhile is discarded there, never left to the next start.
+		 */
+		const staging = <T>(
+			request: string,
+			target: Artifact | undefined,
+			then: (result: StageResult) => T,
+			ctx: Context,
+		): Promise<T> =>
 			network.run(async () => {
-				setStep(source.source, "fetching");
-				try {
-					return await sources().stage(source.request, target, own);
-				} finally {
-					setStep(source.source, undefined);
-				}
+				const result = await sources().stage(request, target, own);
+				if (result.kind !== "staged" || ctx.abortSignal?.aborted !== true) return then(result);
+				await sources().discard(result, own);
+				// Nobody waits for it: the caller's own abort.
+				throw ctx.abortSignal.reason;
 			}, ctx);
+
+		/** Stages `source` again (its request, exactly `target` when given) in the network lane, for the caller `ctx`. */
+		const stageAgain = async (source: ListedSource, target: Artifact | undefined, ctx: Context) => {
+			setStep(source.source, "fetching");
+			try {
+				return await staging(source.request, target, (result) => result, ctx);
+			} finally {
+				setStep(source.source, undefined);
+			}
+		};
+
+		/** Discards copies staged for a change whose submission never started (its caller left while it waited). */
+		const unsubmitted = async (staged: readonly Staged[]) => {
+			for (const each of staged) await sources().discard(each, own);
+		};
 
 		/**
 		 * Makes `source` match the list and its record (`follow`): a stage first unless nothing needs fetching (a dropped
@@ -210,17 +238,24 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 					if (result.kind !== "staged") return notStaged(source, result);
 					staged = result;
 				}
-				return await mutation.run(async () => {
-					setStep(source.source, source.case === "dropped" ? "removing" : "publishing");
-					try {
-						return await sources().submit(
-							[{ kind: "follow", source: source.source, staged, revision: source.revision }],
-							own,
-						);
-					} finally {
-						setStep(source.source, undefined);
-					}
-				}, ctx);
+				let started = false;
+				try {
+					return await mutation.run(async () => {
+						started = true;
+						setStep(source.source, source.case === "dropped" ? "removing" : "publishing");
+						try {
+							return await sources().submit(
+								[{ kind: "follow", source: source.source, staged, revision: source.revision }],
+								own,
+							);
+						} finally {
+							setStep(source.source, undefined);
+						}
+					}, ctx);
+				} catch (error) {
+					if (!started && staged !== undefined) await unsubmitted([staged]);
+					throw error;
+				}
 			} finally {
 				inFlight.delete(source.source);
 			}
@@ -342,8 +377,13 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				const read = sources().request(source, base);
 				if (read.kind === "refused") return read;
 				if (listed().some((each) => each.source === read.source)) return { kind: "listed", source: read.source };
-				const result = await network.run(() => sources().stage(read.request, undefined, own), ctx);
-				return result.kind === "staged" ? ticketOf(result) : result;
+				// Its ticket taken in the lane: a preview its caller no longer waits for still has an owner.
+				return await staging(
+					read.request,
+					undefined,
+					(result) => (result.kind === "staged" ? ticketOf(result) : result),
+					ctx,
+				);
 			},
 			install: async ({ ticket, turnOn }, ctx) => {
 				const entry = tickets.get(ticket);
@@ -388,39 +428,46 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				);
 				const early: Submitted["changes"][number][] = [];
 				const staged: Staged[] = [];
-				for (const { each, to } of targets) {
-					const result = await stageAgain(each, to, ctx);
-					if (result.kind !== "staged") {
-						early.push({ source: each.source, label: each.label, outcome: result });
-						continue;
+				let started = false;
+				try {
+					for (const { each, to } of targets) {
+						const result = await stageAgain(each, to, ctx);
+						if (result.kind !== "staged") {
+							early.push({ source: each.source, label: each.label, outcome: result });
+							continue;
+						}
+						// Staged against a newer record or pi.json than the one its target was chosen from (another change took
+						// its turn while this waited in the lane): it would roll that change back.
+						const against = result.against;
+						if (against.revision !== each.revision || (against.generation ?? null) !== each.generation) {
+							await sources().discard(result, own);
+							const why = `${each.label} changed since its update was chosen: check again`;
+							early.push({ source: each.source, label: each.label, outcome: { kind: "refused", why } });
+						}
+						// Resolved to what runs already: nothing to update, its copy not kept.
+						else if (each.running !== null && sameArtifact(result.artifact, each.running))
+							await sources().discard(result, own);
+						else staged.push(result);
 					}
-					// Staged against a newer record or pi.json than the one its target was chosen from (another change took
-					// its turn while this waited in the lane): it would roll that change back.
-					const against = result.against;
-					if (against.revision !== each.revision || (against.generation ?? null) !== each.generation) {
-						await sources().discard(result, own);
-						const why = `${each.label} changed since its update was chosen: check again`;
-						early.push({ source: each.source, label: each.label, outcome: { kind: "refused", why } });
-					}
-					// Resolved to what runs already: nothing to update, its copy not kept.
-					else if (each.running !== null && sameArtifact(result.artifact, each.running))
-						await sources().discard(result, own);
-					else staged.push(result);
+					if (staged.length === 0)
+						return changedOf({ changes: early, rollout: { kind: "none" }, restartNeeded: false }, []);
+					const submitted = await mutation.run(async () => {
+						started = true;
+						for (const each of staged) setStep(each.source, "publishing");
+						try {
+							return await sources().submit(
+								staged.map((each) => ({ kind: "update", staged: each })),
+								own,
+							);
+						} finally {
+							for (const each of staged) setStep(each.source, undefined);
+						}
+					}, ctx);
+					return changedOf({ ...submitted, changes: [...early, ...submitted.changes] }, []);
+				} catch (error) {
+					if (!started) await unsubmitted(staged);
+					throw error;
 				}
-				if (staged.length === 0)
-					return changedOf({ changes: early, rollout: { kind: "none" }, restartNeeded: false }, []);
-				const submitted = await mutation.run(async () => {
-					for (const each of staged) setStep(each.source, "publishing");
-					try {
-						return await sources().submit(
-							staged.map((each) => ({ kind: "update", staged: each })),
-							own,
-						);
-					} finally {
-						for (const each of staged) setStep(each.source, undefined);
-					}
-				}, ctx);
-				return changedOf({ ...submitted, changes: [...early, ...submitted.changes] }, []);
 			},
 			retrySource: async ({ source }, ctx) => {
 				const found = listedOf(source);

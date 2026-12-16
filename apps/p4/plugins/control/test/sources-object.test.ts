@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	type ApplyRecord,
 	BACKGROUND_CONTEXT as context,
@@ -30,6 +30,7 @@ import {
 	type PluginSourceKey,
 	type PluginsPolicy,
 	until,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import {
 	type AppliedIdentity,
@@ -102,7 +103,10 @@ beforeEach(async () => {
 	w = await opened();
 });
 
-afterEach(() => w.close(context));
+afterEach(() => {
+	mock.restoreAll();
+	return w.close(context);
+});
 
 /** A server root's context. */
 type Root = Parameters<Parameters<World["host"]["root"]>[0]>[0];
@@ -181,6 +185,33 @@ describe("a lookup and its install", () => {
 			);
 			assert.ok(older.kind === "ready");
 			assert.equal((await sources.install({ ticket: older.ticket, turnOn: [] }, ctx)).kind, "refused");
+		});
+	});
+
+	// Astra, ERNDL-1737 5a/5b review (8): a lookup whose caller left while it staged kept its copy until the next start.
+	it("a lookup whose caller left while it staged discards the copy", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls");
+		base.stagings.set(POLLS, staged);
+		const gate = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const stage = base.sources.stage;
+		mock.method(base.sources, "stage", async (...args: Parameters<typeof stage>) => {
+			entered.resolve();
+			await gate.promise;
+			return stage(...args);
+		});
+		await withSources(async (sources, ctx) => {
+			const caller = withCancel(ctx);
+			const looked = sources.lookUp({ source: POLLS }, caller.context);
+			await entered.promise;
+			caller.cancel(new Error("left"));
+			await assert.rejects(looked);
+			gate.resolve();
+			await eventually(
+				async () => base.asked.discards,
+				(discards) => discards.length === 1,
+			);
+			assert.deepEqual(base.asked.discards, [staged]);
 		});
 	});
 
