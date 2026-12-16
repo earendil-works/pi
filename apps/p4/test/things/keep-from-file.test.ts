@@ -47,6 +47,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { within } from "@earendil-works/p4/v1/testing";
 import { FollowedValue, type ReadonlyJson } from "../../src/followed-value.ts";
+import { KEYED_WAITS } from "../../src/things/keyed-make.ts";
 import { eventually } from "../until.ts";
 import { type World, world } from "./world.ts";
 
@@ -67,6 +68,22 @@ const Absent = keeperNames.thing("absent", {
 	input: obj({ url: str() }),
 	ticks: { use: { label: { namespace: "test", key: "use", params: [] }, atLeast: viewer } },
 });
+
+/** A kept kind of another plugin, which a case unloads and loads again. */
+const otherNames = plugin("p4-test-keeper-other");
+const Other = otherNames.thing("gauge", {
+	version: 1,
+	make: { atLeast: editor },
+	input: obj({ url: str() }),
+	ticks: { use: { label: { namespace: "test", key: "use", params: [] }, atLeast: viewer } },
+});
+
+/** The other kind's plugin, as loaded; `UNLOADED` serves nothing (the kind left). */
+const OTHER_FACET: PluginFacet<P4Principal> = {
+	name: "p4-test-keeper-other",
+	facet: defineFacet((host) => thingServer(host, Other, { implement: () => ({}) })),
+};
+const UNLOADED = defineFacet(() => {});
 
 /** The test's file: `items` maps each key to a raw entry. */
 const ItemsFile = defineConfigFile({
@@ -99,6 +116,8 @@ const KEEPER = {
 	/** What the next `entries` call waits for (once), and its arrival. */
 	gate: undefined as Promise<void> | undefined,
 	entered: Promise.withResolvers<void>(),
+	/** What the kept kind's `deleted` waits for (`undefined`: nothing). */
+	deleteGate: undefined as Promise<void> | undefined,
 	/** Whether `update` throws. */
 	failUpdate: false,
 	/** The keeper's dependency, raised by a case. */
@@ -140,14 +159,16 @@ async function entriesOf(read: LayerValue<FileValue, FileValue>): Promise<Readon
 				entry:
 					fields.absent === true
 						? keptEntry(Absent, prepared)
-						: keptEntry(Item, {
-								...prepared,
-								update: async (thing, generation) => {
-									if (KEEPER.failUpdate) throw new Error("the update failed");
-									KEEPER.updates.push({ thing, url, generation });
-									KEEPER.urls.set(thing, url);
-								},
-							}),
+						: fields.other === true
+							? keptEntry(Other, prepared)
+							: keptEntry(Item, {
+									...prepared,
+									update: async (thing, generation) => {
+										if (KEEPER.failUpdate) throw new Error("the update failed");
+										KEEPER.updates.push({ thing, url, generation });
+										KEEPER.urls.set(thing, url);
+									},
+								}),
 			});
 		}
 	}
@@ -169,7 +190,10 @@ const KEEPER_FACET: PluginFacet<P4Principal> = {
 		thingServer(host, Item, {
 			implement: () => ({}),
 			making: async ({ thing, input }) => void KEEPER.urls.set(thing, input.url),
-			deleted: async (thing) => void KEEPER.urls.delete(thing),
+			deleted: async (thing) => {
+				await KEEPER.deleteGate;
+				KEEPER.urls.delete(thing);
+			},
 		});
 		host.serve(KeeperObject, (_params, self) => {
 			const dependency = self.writable(0);
@@ -177,7 +201,7 @@ const KEEPER_FACET: PluginFacet<P4Principal> = {
 			const kept = keepThingsFrom(self, ItemsFile, {
 				keeper: keeperNames.name,
 				reporter: keeperNames.id("keeper"),
-				kinds: [Item.name, Absent.name],
+				kinds: [Item.name, Absent.name, Other.name],
 				dependencies: [dependency],
 				by: async () => ({ kind: "plugin", plugin: keeperNames.name }),
 				pointer: (key) => `/items/${key}`,
@@ -272,9 +296,10 @@ beforeEach(async () => {
 	KEEPER.gate = undefined;
 	KEEPER.entered = Promise.withResolvers<void>();
 	KEEPER.failUpdate = false;
+	KEEPER.deleteGate = undefined;
 	CONFIG.state = new FollowedValue<ReadonlyJson>(null);
 	publish({});
-	w = await world(context, [RUNTIME, KEEPER_FACET]);
+	w = await world(context, [RUNTIME, KEEPER_FACET, OTHER_FACET]);
 	things = await w.host.get(Things, {}, context);
 	pi = await things.pi({}, context);
 	keeper = await w.host.get(KeeperObject, {}, context);
@@ -627,5 +652,94 @@ describe("the passes", () => {
 			(report) => report !== undefined && recordOf(report, "linear")?.status === "applied",
 		);
 		assert.deepEqual(KEEPER.updates, [{ thing, url: "https://b.example", generation: g }]);
+	});
+});
+
+describe("the passes and their waits", () => {
+	it("removes every kept thing past one page of `kept.ofKeeper`", async () => {
+		const items = Object.fromEntries(
+			Array.from({ length: 1005 }, (_, n) => [`k${n}`, entry(`https://${n}.example`)]),
+		);
+		await reported(publish({ pi: read(items) }));
+		const listed = await things.kept.ofKeeper.page({ keeper: keeperNames.name, file: ItemsFile.name }, 2000, context);
+		assert.equal(listed.items.length, 1005);
+		await reported(publish({ pi: read({}) }));
+		const left = await things.kept.ofKeeper.page({ keeper: keeperNames.name, file: ItemsFile.name }, 2000, context);
+		assert.equal(left.items.length, 0, "every one removed, the second page's too");
+	});
+
+	it("a kind that leaves mid-pass makes its entry wait, the pass goes on; loaded again, the next pass makes it", async () => {
+		const gate = Promise.withResolvers<void>();
+		KEEPER.gate = gate.promise;
+		KEEPER.entered = Promise.withResolvers<void>();
+		const g = publish({
+			pi: read({ gauge: entry("https://g.example", { other: true }), linear: entry("https://a.example") }),
+		});
+		await KEEPER.entered.promise;
+		await w.reload(OTHER_FACET.name, context, UNLOADED);
+		gate.resolve();
+		const report = await eventually(
+			() => CONFIG.reports.findLast((r) => r.generation === g),
+			(r) => r !== undefined && recordOf(r, "gauge")?.status === "waiting",
+		);
+		assert.equal(recordOf(report!, "linear")?.status, "applied", "another entry is applied meanwhile");
+		assert.equal(await keptOf(thingIdFor(pi, Other, "gauge")), null);
+		await w.reload(OTHER_FACET.name, context, OTHER_FACET.facet);
+		await eventually(
+			() => CONFIG.reports.findLast((r) => r.generation === g),
+			(r) => r !== undefined && recordOf(r, "gauge")?.status === "applied",
+		);
+		assert.notEqual(await keptOf(thingIdFor(pi, Other, "gauge")), null, "made once its kind is back");
+	});
+
+	it("a newer state cancels a pass waiting on an earlier thing's retirement; the newest pass applies", async () => {
+		await reported(publish({ pi: read({ linear: entry("https://a.example") }) }));
+		const thing = idOf("linear");
+		const deleting = Promise.withResolvers<void>();
+		KEEPER.deleteGate = deleting.promise;
+		await reported(publish({ pi: read({}) }));
+		assert.equal(await keptOf(thing), null);
+		const waits = w.count(KEYED_WAITS);
+		const stale = publish({ pi: read({ linear: entry("https://b.example") }) });
+		// The pass's kept make waits while the earlier thing's retirement runs.
+		await eventually(
+			() => w.count(KEYED_WAITS),
+			(now) => now > waits,
+		);
+		const passes = KEEPER.entries.length;
+		const newest = publish({ pi: read({ linear: entry("https://c.example") }) });
+		// The routine is serialized: the newest pass prepares only once the waiting one ended, cancelled.
+		await eventually(
+			() => KEEPER.entries.length,
+			(now) => now > passes,
+		);
+		deleting.resolve();
+		const report = await reported(newest);
+		assert.equal(recordOf(report, "linear")?.status, "applied");
+		assert.equal(KEEPER.urls.get(thing), "https://c.example");
+		assert.equal(
+			CONFIG.reports.some((r) => r.generation === stale),
+			false,
+			"the cancelled pass reports nothing",
+		);
+		assert.deepEqual(w.errors, [], "no routine failed");
+	});
+
+	it("an unrelated edit republishes no `settled`", async () => {
+		await reported(publish({ pi: read({ linear: entry("https://a.example") }) }));
+		await until(keeper.settled, (now) => now.length === 1, within("settled", context));
+		const settled = await keeper.settled.watch(context);
+		let calls = 0;
+		settled.start(async () => void calls++);
+		try {
+			// What the watch told of the state before the edit.
+			await new Promise((resolve) => setImmediate(resolve));
+			const before = calls;
+			// A new generation whose entries are the same: an edit elsewhere in the file.
+			await reported(publish({ pi: read({ linear: entry("https://a.example") }) }));
+			assert.equal(calls, before, "settled told nothing new");
+		} finally {
+			await settled.stop();
+		}
 	});
 });
