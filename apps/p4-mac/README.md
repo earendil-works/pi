@@ -1,11 +1,11 @@
 # Pi for macOS (p4)
 
-The macOS app of p4: native windows that show the page of a Pi running on this Mac, each signed in as its owner, with
-the window buttons, Back and Forward, Home and the Pi switcher floating over the page and the page told where they are
-(its safe areas); File > New Window opens another, the switcher switches a window to another of this Mac's Pis and
-lists those of the Radius account the default Pi is signed in to. The plan
-and the decisions are in ERNDL-1084 ("macOS app: skeleton") and, for several Pis, ERNDL-1693. SwiftUI with SwiftUI's
-`WebView`, macOS 26.2 or newer (the first with WebKit 26.2, whose Navigation API p4's page needs), Apple Silicon only.
+The macOS app of p4: native windows that show the page of a Pi running on this Mac, or of one of the Radius account the
+default Pi is signed in to, each signed in as its owner, with the window buttons, Back and Forward, Home and the Pi
+switcher floating over the page and the page told where they are (its safe areas); File > New Window opens another, the
+switcher switches a window to another of this Mac's Pis or of the account's. The plan and the decisions are in
+ERNDL-1084 ("macOS app: skeleton") and, for several Pis, ERNDL-1693. SwiftUI with SwiftUI's `WebView`, macOS 26.2 or
+newer (the first with WebKit 26.2, whose Navigation API p4's page needs), Apple Silicon only.
 
 ## Build and run
 
@@ -474,13 +474,30 @@ Each window shows one Pi and can be switched to another in place:
   relaunch; the page of its Pi (`PiPage.swift`) made anew for each Pi it switches to, the page before dropped; the route
   it last showed of each Pi kept in memory, loaded when it comes back; its title the Pi's name, hidden in the bar. A
   page reaches its Pi through the connection of the Pi's best route (`PiConnection.swift`: the command channel for this
-  Mac's Pis). The app's open windows (`OpenWindows.swift`, values only) and `openPi` (`OpenPiAction.swift`) open a Pi in
-  a new window, or bring forward the window showing it, or open a place on a Pi's page in a new window: the route in its
-  value is the first it loads, never stored by state restoration (a restored window would come back where it opened, not
-  where it was).
-- **A Radius Pi** can be picked, but the app does not open it yet: its route's connection (`PiConnection.swift`) gives
-  no origin and asks nothing, so the window waits for it, its cover saying the app cannot open it yet. Its data store
-  is keyed by its gateway, organization and server id (`PiDataStore.swift`).
+  Mac's Pis, Radius for the account's). The app's open windows (`OpenWindows.swift`, values only) and `openPi`
+  (`OpenPiAction.swift`) open a Pi in a new window, or bring forward the window showing it, or open a place on a Pi's
+  page in a new window: the route in its value is the first it loads, never stored by state restoration (a restored
+  window would come back where it opened, not where it was).
+- **A Radius Pi** opens on its Radius origin (`https://<label>.rdtun.com`) through the default Pi, which holds the
+  account's sign-in (`RadiusConnection.swift`); the window's table is the one of a Pi of this Mac (`WindowState.swift`,
+  unchanged). Its origin: first the account's Pis (`radius-pis`), as Radius mints a grant and the origin exchanges it
+  for a Pi offline too (whose page would then fail and end at the fallback), so only a Pi the account lists `online`
+  goes on; then a grant (`radius-open`, for `/`: the app never loads the grant's path) exchanged, without its path and
+  as a tab's own load, for the origin's view cookie (`ViewCookie.swift`: an ephemeral session that keeps no cookie, 204
+  with `Set-Cookie`), which the app puts into the Pi's own data store, keyed by its gateway, organization and server id
+  (`PiDataStore.swift`); the grant's origin, https (http only on the loopback, for stand-ins), is the Pi's. Its sign-in:
+  p4's `radius` sign-in on that origin (`/_p4/sign-in/radius/`), posted from `/_p4/signed-in` as an owner link is
+  (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi. A Pi offline or unknown, one the account does not
+  list (or another account signed in now), no grant (signed out, Pi not offered, no such Pi, an older default Pi, the
+  default Pi not running) or a refused exchange is a Pi that does not answer: the window waits, backing off (`PiWait`,
+  the page model's wait: each ask is two requests to Radius), 5 s, then twice as long each time up to a minute, from 5 s
+  again once the Pi answered; it asks nothing while no one can see the window (the app not active, or the window
+  minimized), and asks at once, from 5 s again, as the person turns to it (the window becoming key, the app active, the
+  window back from the Dock). A Pi of this Mac is asked every second, seen or not. For the page's life the view cookie
+  (12 hours) is renewed with a fresh grant every 6 hours, 5 minutes after a failure, on the continuous clock, the page
+  never reloaded; a page whose cookie expired all the same is sent by the origin to the gateway's `/pi/forward`, which
+  the window cancels and takes as its Pi lost (`PiConnection.loss`, `PageNavigation.swift`): it asks for a new grant and
+  signs in again at the route the forward names.
 - **The menus**: one SwiftUI view of the Pis (`PiMenuContent.swift`: a section per source, a line while it loads or
   failed, each Pi's state dot and name; Sign In to Radius… while the account is signed out, which opens the default Pi
   at its Settings → Radius in a new window; no Radius section while Radius does not offer Pi to the account or the
@@ -495,7 +512,9 @@ Each window shows one Pi and can be switched to another in place:
   which tell starting from running.
 - **The cover** of a window waiting for a named Pi says what the directory says of it (`WindowCover.swift`): starting,
   not running with the command that starts it (`p4 --pi dev`) and Copy, not answering, no longer on this Mac; for a
-  Radius Pi, that the app cannot open it yet. The default Pi's cover says where the app's start of it is.
+  Radius Pi, that the default Pi is signed out of Radius, with Sign In to Radius… (a new window at its Settings →
+  Radius), that the Pi is offline, "Waiting for <name>…" while Radius does not know its status, or that it isn't in
+  the Radius account (the account answered without it, or no longer has Pi). The default Pi's cover says where the app's start of it is.
 
 ## History: Back, Forward and Home
 
@@ -566,8 +585,8 @@ the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl
   that long. One waiting for another window's sign-in goes at once: the windows of a Pi share one sign-in in flight
   (`SignInGroup.swift`); the page that posts it stays until its post ends.
 - The app starts only the default Pi; a stopped named Pi's cover shows the command that starts it.
-- The app lists the Radius account's Pis but does not open them yet: a window switched to one waits, its cover saying
-  so.
+- A Radius Pi's cover says only what the directory knew at its last refresh: one that came online shows once the
+  window's next ask (within a minute, at once as the person turns to the window) opens it.
 - The directory knows a Pi changed only at its refreshes (the app becoming active, a menu opening, its own start, a
   window whose Pi stopped answering): a Pi started or stopped in Terminal while the app stays in front shows at the
   next of them.
@@ -611,17 +630,17 @@ the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl
   `BridgeOutbox.swift`, `PagePointer.swift`, `PageRoute.swift`, `PageSignIn.swift`, `ChildProcess.swift`,
   `CommandChannel.swift`, `LocalSocket.swift`, `LocalPiState.swift`, `LoginEnvironment.swift`, `Pi.swift`,
   `PiConnection.swift`, `PiDataStore.swift`, `PiDirectoryState.swift`, `Quarantine.swift`, `RadiusCommands.swift`,
-  `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit,
-  WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. Two import no UI either but are `@MainActor`,
-  the window's actor: `PageModel.swift` (the window's table run over a `PageView`: what the window does, testable
-  without WebKit) and `SignInGroup.swift` (a Pi's windows signing in); their run's tasks call back into them, which a
-  nonisolated class could not. `PageHost.swift` is the WebKit side of the page (the `WebPage`, its navigations mapped to
-  `PageModel`'s events), and `PiWindowModel.swift` composes the two and follows the window. The window's states
-  (`WindowState.swift`) are ERNDL-1474's "The window's states" with ERNDL-1185's recovery, shared with the Windows app
-  and checked against the traces of `apps/p4/plugins/host-bridge/spec/reference-window.ts`; the bridge's wire format is
-  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its conformance cases from
-  `apps/p4/plugins/host-bridge/spec/fixture/`, run through `PageModel`. Each file says what it is for in its first
-  comment.
+  `RadiusConnection.swift`, `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`,
+  `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. Two import
+  no UI either but are `@MainActor`, the window's actor: `PageModel.swift` (the window's table run over a `PageView`:
+  what the window does, testable without WebKit) and `SignInGroup.swift` (a Pi's windows signing in); their run's tasks
+  call back into them, which a nonisolated class could not. `PageHost.swift` is the WebKit side of the page (the
+  `WebPage`, its navigations mapped to `PageModel`'s events), and `PiWindowModel.swift` composes the two and follows the
+  window. The window's states (`WindowState.swift`) are ERNDL-1474's "The window's states" with ERNDL-1185's recovery,
+  shared with the Windows app and checked against the traces of `apps/p4/plugins/host-bridge/spec/reference-window.ts`;
+  the bridge's wire format is `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its conformance
+  cases from `apps/p4/plugins/host-bridge/spec/fixture/`, run through `PageModel`. Each file says what it is for in its
+  first comment.
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog), the
   UI tests (`UITests/`) and the packaged app's tests (`AppTests/`). Swift Package Manager alone builds no app bundle
   and runs no UI tests. Its build settings are all in `Config/*.xcconfig`, its folders are synchronized with the disk,

@@ -1268,5 +1268,127 @@ extension OnScreen {
 				#expect(model.page.url?.port == pi.port)
 			}
 		}
+
+		// MARK: - A Pi of the Radius account
+
+		/// A model of a window showing the account's Pi on `origin` (a server id of its own, so a data store of its own),
+		/// reached through `pi` as the default Pi, in a window of its own (`body` gets both), running until `body` returns;
+		/// then the Pi's store is removed.
+		private func runningRadius(
+			_ pi: TestPi, _ origin: StandInRadiusOrigin, status: String = "online",
+			_ body: (PiWindowModel, NSWindow) async throws -> Void
+		) async throws {
+			_ = NSApplication.shared
+			pi.answer("radius-open", with: origin.grantAnswer)
+			let server = UUID().uuidString.lowercased()
+			pi.answer("radius-pis", with: StandInRadiusOrigin.listing([(server, status)]))
+			let route = Pi.Route.radius(
+				gateway: "https://radius.example", organization: "org", server: server, via: pi.dataDirectory)
+			var failure: (any Error)?
+			do {
+				let held = Held(PiWindowModel(route: route, open: { Issue.record("opened \($0)") }))
+				let window = testWindow()
+				held.attach(window)
+				// Seen, as a window the person looks at: the test's runner is no active app.
+				held.model.pageModel.follow(watched: true)
+				let run = held.run()
+				do { try await body(held.model, window) } catch { failure = error }
+				held.model.page.stopLoading()
+				run.cancel()
+				await run.value
+				NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+			}
+			let id = piDataStoreID(gateway: "https://radius.example", organization: "org", server: server)
+			while true {
+				do {
+					try await WKWebsiteDataStore.remove(forIdentifier: id)
+					break
+				} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 {
+					try await Task.sleep(for: .milliseconds(50))
+				}
+			}
+			if let failure { throw failure }
+		}
+
+		/// Waits until the Radius Pi's page at `path` loaded.
+		private func loaded(_ model: PiWindowModel, _ origin: StandInRadiusOrigin, at path: String) async throws {
+			try await until("the Pi's page loaded") {
+				!model.page.isLoading && model.page.url?.port == origin.port && model.page.url?.path() == path
+					&& model.state.page?.document == true
+			}
+		}
+
+		@Test func aRadiusPiSignsInThroughItsGrantsViewCookieAndItsRadiusSignInAndShowsItsPage() async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			let origin = try StandInRadiusOrigin()
+			defer { origin.close() }
+			try await runningRadius(pi, origin) { model, _ in
+				try await loaded(model, origin, at: "/")
+				#expect(origin.grants.count == 1 && origin.cookies == 1)
+				// Every request carried the view cookie the app put into the Pi's store: none was sent to the forward.
+				#expect(origin.pages == ["/_p4/signed-in", "/_p4/sign-in/radius/", "/"])
+				#expect(origin.forwards.isEmpty)
+				#expect(
+					try await signInAtStart(of: model) == "radius-sign-in-1", "the root read the sign-in at its start")
+				try await ready(model)
+				#expect(model.state.isShown)
+				#expect(pi.counts.links == 0, "no owner link of the default Pi asked for")
+			}
+		}
+
+		@Test func aPageWhoseViewCookieExpiredIsThePiLostAndSignedInAgainThroughANewGrantAtItsRoute() async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			let origin = try StandInRadiusOrigin()
+			defer { origin.close() }
+			try await runningRadius(pi, origin) { model, _ in
+				try await loaded(model, origin, at: "/")
+				try await ready(model)
+				origin.expire()
+				_ = try await model.page.callJavaScript("location.href = '/w/next?tab=2'")
+				// The origin sends the load to the gateway's `/pi/forward`: the window asks for a new grant (after its
+				// wait) and signs in again with the kept sign-in, then loads the route the forward named.
+				try await loaded(model, origin, at: "/w/next")
+				#expect(origin.forwards.isEmpty, "the forward cancelled, never loaded")
+				#expect(origin.grants.count == 2)
+				#expect(origin.pages.suffix(2) == ["/_p4/signed-in", "/w/next?tab=2"])
+				#expect(origin.signIns == 1, "the kept sign-in reused")
+			}
+		}
+
+		@Test func theRenewalOfARadiusPisViewCookieGoesIntoThePagesOwnStore() async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			let origin = try StandInRadiusOrigin()
+			defer { origin.close() }
+			try await runningRadius(pi, origin) { model, _ in
+				try await loaded(model, origin, at: "/")
+				let connection = try #require(model.pageModel.connection as? RadiusConnection)
+				// A renewal's step, as `keepUp` takes it after 6 hours.
+				origin.expire()
+				_ = try await connection.origin()
+				_ = try await model.page.callJavaScript("location.href = '/w/renewed'")
+				try await loaded(model, origin, at: "/w/renewed")
+				#expect(origin.forwards.isEmpty && origin.grants.count == 2, "the renewed cookie let the page in")
+			}
+		}
+
+		@Test func aWindowWaitingForAnOfflineRadiusPiAsksAtOnceAsItBecomesKey() async throws {
+			let pi = try TestPi()
+			defer { pi.close() }
+			let origin = try StandInRadiusOrigin()
+			defer { origin.close() }
+			try await runningRadius(pi, origin, status: "offline") { model, window in
+				try await until("waiting for the Pi") { model.state == .waitingForPi }
+				#expect(origin.grants.isEmpty, "no grant for a Pi offline")
+				let asks = pi.channel.requests.count
+				let since = ContinuousClock.now
+				// The next wait is 5 s: an ask before it is the key window's.
+				NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+				try await until("asked at once") { pi.channel.requests.count > asks }
+				#expect(ContinuousClock.now - since < .seconds(3), "not at the end of the wait")
+			}
+		}
 	}
 }

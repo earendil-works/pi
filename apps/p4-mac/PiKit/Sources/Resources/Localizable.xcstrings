@@ -277,8 +277,20 @@
       "comment": "A line under a Pi in a menu of Pis whose page this app cannot show (a Pi of an older version, listed by the Radius account)",
       "extractionState": "manual"
     },
-    "Pi can't open %@ yet.": {
-      "comment": "The window's cover while it shows a Pi of the Radius account, which this version of the app lists but does not open yet; %@ is the Pi's name",
+    "%@ is offline.": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account that Radius lists offline; %@ is the Pi's name",
+      "extractionState": "manual"
+    },
+    "Signed out of %@.": {
+      "comment": "The window's cover while it waits for a Pi of an account the default Pi is signed out of; %@ is the account's source's title, as Radius. Sign In to Radius… follows",
+      "extractionState": "manual"
+    },
+    "%@ isn't in your Radius account.": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account that the account no longer lists, or whose account no longer has Pi; %@ is the Pi's name",
+      "extractionState": "manual"
+    },
+    "Waiting for %@…": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account whose status Radius does not know (not offline); %@ is the Pi's name",
       "extractionState": "manual"
     }
   },

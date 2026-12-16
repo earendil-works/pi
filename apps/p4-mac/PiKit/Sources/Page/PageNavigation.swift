@@ -4,7 +4,9 @@
 // another site a person follows opens in the person's browser, as a browser would open it in another tab. A page's
 // script that goes to another site opens nothing (as the Windows app, which opens outside only what a person started):
 // WebKit tells a link followed apart, not a script's click on one. Frames inside the page are the page's business (its
-// own content security policy decides), never a reason to open the browser.
+// own content security policy decides), never a reason to open the browser. A load of the main frame that the window's
+// model takes as its Pi lost (`losesThePi`: a Radius Pi's origin sending the page to the gateway's `/pi/forward`) is
+// cancelled, in any state: the window signs in again instead.
 
 import Foundation
 import WebKit
@@ -15,6 +17,9 @@ final class PageNavigation: WebPage.NavigationDeciding {
 	var allowed = WindowState.Navigations.none
 	/// Opens a link to another site: in the person's browser (the window model's default).
 	private let open: @MainActor (URL) -> Void
+	/// Whether a load of the main frame to a URL lost the Pi, which the window's model then takes
+	/// (`PageModel.losesThePi`); none before the host tells it the model.
+	var losesThePi: @MainActor (URL) -> Bool = { _ in false }
 
 	/// Keeps the window where its state allows, giving links to other sites to `open`.
 	init(open: @escaping @MainActor (URL) -> Void) {
@@ -27,6 +32,7 @@ final class PageNavigation: WebPage.NavigationDeciding {
 		guard let url = action.request.url else { return .cancel }
 		// A frame inside the page: the page's own business.
 		if let target = action.target, !target.isMainFrame { return .allow }
+		if action.target != nil, losesThePi(url) { return .cancel }
 		switch allowed {
 		case .none:
 			return .cancel

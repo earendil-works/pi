@@ -15,7 +15,12 @@
 // is measured is answered once it is; a hello on its way as the bridge falls silent, and a hello the app does not say,
 // leave no retry asking; a run given up changes nothing in the next run's window, a run started again picks the window
 // up where it is (a load or a navigation under way, a crash with no run, a sign-in waiting for its own post); the
-// directory of Pis is asked once each time the Pi stops answering; Home asks a shown page for the root; the person's
+// directory of Pis is asked once each time the Pi stops answering, and the wait between two asks is the connection's:
+// one that backs off waits twice as long each time up to its cap, from its first again once the Pi answered or the
+// person turned to the window (asked at once then), and pauses while no one sees the window, asking at once when
+// someone does again; one that waits every interval neither pauses nor asks at once;
+// what keeps the Pi's access up runs for each run's life; a navigation the connection says lost the Pi is the Pi lost,
+// at the route it names, else the page's; Home asks a shown page for the root; the person's
 // Reload reloads a page shown in place, signs in again from the fallback and asks a Pi waited for at once.
 
 import CoreGraphics
@@ -163,6 +168,164 @@ import Testing
 			let since = ContinuousClock.now
 			try await until("four more asks") { window.pi.connection.asks >= asks + 5 }
 			#expect(ContinuousClock.now - since >= .milliseconds(2900), "one wait for the Pi at a time")
+		}
+	}
+
+	@Test func `the wait between two asks is the connection's`() async throws {
+		try await window { window in
+			window.pi.connection.waiting = .every(.seconds(2))
+			window.pi.connection.answer = nil
+			try await until("waiting for the Pi") { window.state == .waitingForPi }
+			let asks = window.pi.connection.asks
+			let since = ContinuousClock.now
+			try await until("two more asks") { window.pi.connection.asks >= asks + 2 }
+			#expect(ContinuousClock.now - since >= .milliseconds(3900), "two waits of the connection's 2 s")
+		}
+	}
+
+	/// Runs `body` with a window on a Pi that gives no origin, whose connection backs off from 5 s to a minute, its waits
+	/// on `clock`, once the window waits for it; ends it after.
+	private func backingOff(_ body: (WindowUnderTest, ManualClock) async throws -> Void) async throws {
+		let clock = ManualClock()
+		let window = WindowUnderTest(StandInPi(), clock: clock)
+		window.pi.connection.waiting = .backingOff(first: .seconds(5), cap: .seconds(60))
+		window.pi.connection.answer = nil
+		window.run()
+		var failure: (any Error)?
+		do {
+			try await until("waiting for the Pi") { window.state == .waitingForPi && clock.sleeping == 1 }
+			try await body(window, clock)
+		} catch {
+			failure = error
+		}
+		await window.end()
+		if let failure { throw failure }
+	}
+
+	/// Lets the wait under way on `clock` run `wait` out: no ask a second before its end, one at its end, and the next
+	/// wait under way, `sleeping` waits on the clock then (a wait an ask at once replaced sleeps on, ending in nothing).
+	private func waitsOut(
+		_ wait: Duration, _ window: WindowUnderTest, _ clock: ManualClock, sleeping: Int = 1
+	) async throws {
+		let asks = window.pi.connection.asks
+		clock.advance(by: wait - .seconds(1))
+		try await Task.sleep(for: .milliseconds(50))
+		#expect(window.pi.connection.asks == asks, "not before \(wait)")
+		clock.advance(by: .seconds(1))
+		try await until("asked after \(wait)") {
+			window.pi.connection.asks == asks + 1 && clock.sleeping == sleeping
+		}
+	}
+
+	@Test func `a connection that backs off waits twice as long each time, up to its cap`() async throws {
+		try await backingOff { window, clock in
+			for wait in [5, 10, 20, 40, 60, 60] { try await waitsOut(.seconds(wait), window, clock) }
+		}
+	}
+
+	@Test func `a Pi that answered is waited for from the first wait again`() async throws {
+		try await backingOff { window, clock in
+			try await waitsOut(.seconds(5), window, clock)
+			try await waitsOut(.seconds(10), window, clock)
+			window.pi.connection.answer = window.pi.origin
+			clock.advance(by: .seconds(20))
+			try await window.signIn()
+			window.pi.connection.answer = nil
+			window.start()
+			window.fail(.cannotConnectToHost)
+			#expect(window.state == .waitingForPi)
+			try await until("waiting") { clock.sleeping == 1 }
+			try await waitsOut(.seconds(5), window, clock)
+		}
+	}
+
+	@Test func `the person turning to the window asks at once and starts from the first wait again`() async throws {
+		try await backingOff { window, clock in
+			try await waitsOut(.seconds(5), window, clock)
+			try await waitsOut(.seconds(10), window, clock)
+			let asks = window.pi.connection.asks
+			window.model.attended()
+			// The 20 s wait under way sleeps on, its end asking nothing (within the 20 s wait after it).
+			try await until("asked at once") { window.pi.connection.asks == asks + 1 && clock.sleeping == 2 }
+			try await waitsOut(.seconds(5), window, clock, sleeping: 2)
+			try await waitsOut(.seconds(10), window, clock, sleeping: 2)
+			try await waitsOut(.seconds(20), window, clock)
+		}
+	}
+
+	@Test func `no one seeing the window pauses the waits, and seeing it again asks at once`() async throws {
+		try await backingOff { window, clock in
+			let asks = window.pi.connection.asks
+			window.model.follow(watched: false)
+			clock.advance(by: .seconds(5))
+			try await Task.sleep(for: .milliseconds(50))
+			#expect(window.pi.connection.asks == asks, "the wait under way asks nothing")
+			clock.advance(by: .seconds(3600))
+			try await Task.sleep(for: .milliseconds(50))
+			#expect(window.pi.connection.asks == asks && clock.sleeping == 0, "no wait while no one sees it")
+			window.model.follow(watched: true)
+			try await until("asked at once") { window.pi.connection.asks == asks + 1 && clock.sleeping == 1 }
+			try await waitsOut(.seconds(5), window, clock)
+			window.model.follow(watched: false)
+			clock.advance(by: .seconds(10))
+			try await Task.sleep(for: .milliseconds(50))
+			#expect(window.pi.connection.asks == asks + 2 && clock.sleeping == 0, "paused again")
+		}
+	}
+
+	@Test func `a connection that waits every interval neither pauses nor asks at once`() async throws {
+		let clock = ManualClock()
+		let window = WindowUnderTest(StandInPi(), clock: clock)
+		window.pi.connection.answer = nil
+		window.run()
+		var failure: (any Error)?
+		do {
+			try await until("waiting for the Pi") { window.state == .waitingForPi && clock.sleeping == 1 }
+			window.model.follow(watched: false)
+			let asks = window.pi.connection.asks
+			window.model.attended()
+			try await Task.sleep(for: .milliseconds(50))
+			#expect(window.pi.connection.asks == asks, "no ask at once")
+			clock.advance(by: .seconds(1))
+			try await until("asked after a second, unseen") { window.pi.connection.asks == asks + 1 }
+		} catch {
+			failure = error
+		}
+		await window.end()
+		if let failure { throw failure }
+	}
+
+	@Test func `what keeps the Pi's access up runs for each run's life and ends with it`() async throws {
+		try await window { window in
+			try await until("kept up") { window.pi.connection.keepingUp == 1 }
+			window.run()
+			try await until("the second run's alone") {
+				window.pi.connection.keptUp == 2 && window.pi.connection.keepingUp == 1
+			}
+			window.runs[1].cancel()
+			await window.runs[1].value
+			#expect(window.pi.connection.keepingUp == 0)
+		}
+	}
+
+	@Test func `a navigation the connection says lost the Pi is the Pi lost, at the route it names`() async throws {
+		try await window { window in
+			try await window.show()
+			window.pi.connection.lostAt = "/pi/forward"
+			let forward = { (query: String) in URL(string: "https://radius.example/pi/forward\(query)")! }
+			#expect(!window.model.losesThePi(at: URL(string: "https://radius.example/other")!))
+			#expect(window.state.isShown, "any other navigation is the page's")
+			#expect(window.model.losesThePi(at: forward("?path=/w/next")))
+			#expect(window.state == .waitingForPi)
+			try await window.signIn()
+			#expect(window.view.loads.last == "load /w/next", "the route it named")
+			try window.ready()
+			window.view.address = URL(string: "\(window.pi.origin)/w/here")
+			window.model.addressChanged()
+			// A second loss before a page was shown again would be the fallback: one shown since, it is a wait again.
+			#expect(window.model.losesThePi(at: forward("")))
+			try await window.signIn()
+			#expect(window.view.loads.last == "load /w/here", "none named: the page's")
 		}
 	}
 

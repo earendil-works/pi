@@ -59,7 +59,9 @@ import Testing
 		let source = Self.source(pi)
 		await source.refresh()
 		let route = { (server: String) in
-			Pi.Route.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
+			Pi.Route.radius(
+				gateway: "https://radius.pi.dev", organization: "org", server: server,
+				via: pi.dataDirectory)
 		}
 		#expect(
 			source.listing

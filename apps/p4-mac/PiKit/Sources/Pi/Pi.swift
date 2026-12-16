@@ -44,8 +44,9 @@ public struct Pi: Identifiable, Hashable, Sendable {
 		/// The command channel in its data directory (CommandChannel.swift); its website data store is keyed by that
 		/// directory (PiDataStore.swift).
 		case socket(dataDirectory: URL)
-		/// Through Radius: its gateway, its organization's id and its Radius server id (PiConnection.swift).
-		case radius(gateway: String, organization: String, server: String)
+		/// Through Radius (RadiusConnection.swift): its gateway, its organization's id and its Radius server id, opened
+		/// by the Pi in the data directory `via`, the one signed in to the account (the default Pi).
+		case radius(gateway: String, organization: String, server: String, via: URL)
 	}
 
 	/// Its identity.
@@ -110,13 +111,15 @@ extension Pi.ID {
 	}
 
 	/// How a window reaches it where no source says: a Pi of this Mac in its data directory in the Pis folder of the
-	/// home folder `home` (the app's), as p4 keeps it; a Radius Pi through Radius.
+	/// home folder `home` (the app's), as p4 keeps it; a Radius Pi through Radius, opened by the default Pi there.
 	func presumedRoute(home: URL = .homeDirectory) -> Pi.Route {
 		switch self {
 		case .local(let name):
 			.socket(dataDirectory: Pi.dataDirectory(of: name, home: home))
 		case .radius(let gateway, let organization, let server):
-			.radius(gateway: gateway, organization: organization, server: server)
+			.radius(
+				gateway: gateway, organization: organization, server: server,
+				via: Pi.dataDirectory(of: Pi.defaultName, home: home))
 		}
 	}
 

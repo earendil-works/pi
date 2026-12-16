@@ -8,7 +8,9 @@
 // and to the window's drag while the page is on screen; the pointer in the titlebar area goes from the window's drag to
 // the page, the page's answers about it back to the drag. While the page is covered the web view does not keep the
 // keyboard (PageKeyboard.swift). The window starts no Pi: the app's start is LocalPi.swift's, whose end ends the wait
-// for the Pi at once; when the Pi stops answering, the window asks the app's directory of Pis anew.
+// for the Pi at once; when the Pi stops answering, the window asks the app's directory of Pis anew. It tells the page's
+// model who can see the window (the app active, the window not minimized) and when the person turns to it (the window
+// becoming key, the app active): a Pi whose asks cost waits only while someone can (PiConnection.swift, `PiWait`).
 //
 // Back and Forward (PageHistory.swift) go to the page of the Pi right behind or ahead in WebKit's list (`step`, `go`),
 // while the page is shown; found again at each change of the state, of the page's address, and at each `route` the
@@ -125,7 +127,23 @@ final class PiWindowModel {
 		followCover()
 		let closing = Observers(self)
 		closing.observe(.willClose, of: window) { $0.detach() }
+		// Who can see the window, for a Pi whose asks cost (PiWait): its waits pause while no one can, and start again
+		// at once as the person turns to it.
+		closing.observe(.didBecomeKey, of: window) { $0.pageModel.attended() }
+		closing.observe(.didBecomeActive) { model in
+			model.followWatched()
+			model.pageModel.attended()
+		}
+		closing.observe(.didResignActive) { $0.followWatched() }
+		closing.observe(.didMiniaturize, of: window) { $0.followWatched() }
+		closing.observe(.didDeminiaturize, of: window) { $0.followWatched() }
 		self.closing = closing
+		followWatched()
+	}
+
+	/// Tells the page's model whether someone can see the window: the app active, the window not minimized.
+	private func followWatched() {
+		pageModel.follow(watched: NSApp.isActive && window?.isMiniaturized == false)
 	}
 
 	/// Stops following the window: it closed, or it shows another Pi now (PiWindow.swift).

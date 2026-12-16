@@ -1,13 +1,15 @@
 // The Radius plugin's server commands as the app reads them (`apps/p4/plugins/radius/commands.ts`), run on a Pi's
-// command channel (CommandChannel.swift): the app holds no Radius token, it asks the Pi signed in to Radius. Two of
+// command channel (CommandChannel.swift): the app holds no Radius token, it asks the Pi signed in to Radius. Three of
 // them: `radius-status`, which names the Radius server id the Pi registered as (This Mac's Pis say it,
-// ThisMacSource.swift) and the address of its Settings → Radius (where the person signs in, RadiusSource.swift), and
-// `radius-pis`, the default Pi's account's own Pis (RadiusSource.swift).
+// ThisMacSource.swift) and the address of its Settings → Radius (where the person signs in, RadiusSource.swift);
+// `radius-pis`, the default Pi's account's own Pis (RadiusSource.swift); and `radius-open`, a one-minute grant that
+// opens one of them on its Radius origin (RadiusConnection.swift).
 //
 // Their answers are wire input, a trust boundary: a value of another shape is refused (`unexpected`), a server id is a
 // lowercase UUID as Radius gives it (`RadiusServerId` in the plugin's `contract.ts`), the Settings address a route of
-// the Pi's page, a gateway an http(s) address with a host. In a listing, a Pi without a server id is left out (logged),
-// a status the app has no word for is `unknown`, a Pi whose host bridge is not said speaks none.
+// the Pi's page, a gateway an http(s) address with a host, a grant an https address with a host (http only on this
+// Mac's loopback, for stand-ins) and no user or password, its origin the Pi's. In a listing, a Pi without a server id
+// is left out (logged), a status the app has no word for is `unknown`, a Pi whose host bridge is not said speaks none.
 
 import Foundation
 import OSLog
@@ -40,6 +42,18 @@ enum RadiusPis: Equatable, Sendable {
 		/// Whether its page speaks the host bridge (a p3 or p4 Pi): known only while it is online.
 		let hostBridge: Bool
 	}
+}
+
+/// What `radius-open` answers.
+enum RadiusGrant: Equatable, Sendable {
+	/// The grant's address: it opens the Pi's page on the Pi's Radius origin, valid about a minute.
+	case grant(URL)
+	/// The Pi is not signed in to Radius, or must sign in again.
+	case signedOut
+	/// Radius does not offer Pi to the account.
+	case notEnabled
+	/// Radius has no Pi of the account's with that server id.
+	case notFound
 }
 
 /// The Radius account a Pi is signed in to.
@@ -110,6 +124,37 @@ extension CommandChannel {
 		return .pis(
 			RadiusAccount(gateway: gateway, organization: organization.id, organizationName: organization.name), listed)
 	}
+}
+
+extension CommandChannel {
+	/// Runs `radius-open` for the account's Pi `server` at `path` (a route of its page): a grant, or why there is none.
+	@concurrent func radiusOpen(server: String, path: String) async throws -> RadiusGrant {
+		struct Answer: Decodable, Sendable {
+			let kind: String
+			let url: String?
+		}
+		let answer = try await run("radius-open", args: ["server": server, "path": path], as: Answer.self)
+		switch answer.kind {
+		case "signedOut": return .signedOut
+		case "notEnabled": return .notEnabled
+		case "notFound": return .notFound
+		case "grant": break
+		default: throw CommandChannelError.unexpected("radius-open answered \(answer.kind)")
+		}
+		guard let url = answer.url.flatMap(URL.init(string:)), isGrant(url) else {
+			throw CommandChannelError.unexpected("radius-open answered no grant the app takes")
+		}
+		return .grant(url)
+	}
+}
+
+/// Whether `url` is a grant's address: https with a host, or http on this Mac's loopback (a stand-in's), with no user
+/// or password, whose origin the window then trusts as the Pi's.
+private func isGrant(_ url: URL) -> Bool {
+	guard let host = url.host(), !host.isEmpty, url.user == nil, url.password == nil, Origin(url) != nil else {
+		return false
+	}
+	return url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1", "localhost"].contains(host))
 }
 
 /// The states `radius-pis` gives, by their codes: Radius knows whether a Pi is connected, not whether it starts.

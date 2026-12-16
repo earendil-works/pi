@@ -3,13 +3,14 @@
 // organization's name ("Radius" while it has none). It lists the account's own Pis in Radius's order, each named by
 // its gateway, organization and server id (`Pi.ID.radius`): online running, offline stopped (Radius drops a Pi after
 // 30 days offline, the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge
-// (a p2 Pi) listed but not showable. The directory leaves out the ones This Mac lists (PiDirectory.swift).
+// (a p2 Pi) listed but not showable; each reached through Radius by the Pi asked (`Pi.Route.radius`,
+// RadiusConnection.swift). The directory leaves out the ones This Mac lists (PiDirectory.swift).
 //
 // Signed out (or to sign in again), its listing says where the person signs in: the default Pi's Settings → Radius,
 // whose route `radius-status` names. Radius not offering Pi to the account is a listing of its own, and so is a default
-// Pi without the Radius commands (an older p4: `unknown`); the menus leave both out. While the default Pi does not run, starts or does not answer, the listing keeps what it had: loading
-// before its first answer (the app's own start ends with a refresh), else failed with its Pis before; any other
-// failure fails it the same way. Each is logged.
+// Pi without the Radius commands (an older p4: `unknown`); the menus leave both out. While the default Pi does not run,
+// starts or does not answer, the listing keeps what it had: loading before its first answer (the app's own start ends
+// with a refresh), else failed with its Pis before; any other failure fails it the same way. Each is logged.
 
 import Foundation
 import OSLog
@@ -33,6 +34,11 @@ final class RadiusSource: PiSource {
 		self.channel = channel
 	}
 
+	/// The Radius account's Pis.
+	func lists(_ id: Pi.ID) -> Bool {
+		if case .radius = id { true } else { false }
+	}
+
 	func refresh() async {
 		do {
 			switch try await channel.radiusPis() {
@@ -47,7 +53,7 @@ final class RadiusSource: PiSource {
 				Logger.pis.info("Radius: Pi not offered to the account")
 			case .pis(let account, let listed):
 				organization = account.organizationName.isEmpty ? nil : account.organizationName
-				listing = .loaded(listed.map { Self.pi($0, of: account) })
+				listing = .loaded(listed.map { Self.pi($0, of: account, via: channel.dataDirectory) })
 				Logger.pis.info("Radius: \(listed.count, privacy: .public) Pis listed")
 			}
 		} catch CommandChannelError.unknownCommand(let name) {
@@ -70,12 +76,14 @@ final class RadiusSource: PiSource {
 		}
 	}
 
-	/// The Pi `listed` of `account`: named as it reported, else by its server id; not showable while online without the
-	/// host bridge.
-	private static func pi(_ listed: RadiusPis.Listed, of account: RadiusAccount) -> Pi {
+	/// The Pi `listed` of `account`, opened by the Pi in the data directory `via` (the one asked): named as it
+	/// reported, else by its server id; not showable while online without the host bridge.
+	private static func pi(_ listed: RadiusPis.Listed, of account: RadiusAccount, via: URL) -> Pi {
 		let id = Pi.ID.radius(gateway: account.gateway, organization: account.organization, server: listed.server)
+		let route = Pi.Route.radius(
+			gateway: account.gateway, organization: account.organization, server: listed.server, via: via)
 		return Pi(
-			id: id, name: listed.name ?? id.name, state: listed.state, routes: [id.presumedRoute()],
+			id: id, name: listed.name ?? id.name, state: listed.state, routes: [route],
 			showable: listed.state != .running || listed.hostBridge)
 	}
 }

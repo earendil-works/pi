@@ -1,9 +1,10 @@
 // The cover's lines about a Pi the app does not start (WindowCover.swift's `NamedPiLine`): from what the directory says
 // of the Pi, starting, stopped with its command, not answering; gone once its source answered without it; nothing while
-// it runs, is unknown, or its source has not answered or failed; a Radius Pi's, that the app cannot open it yet, unless
-// This Mac lists it. Each says its words, and Copy puts the stopped Pi's command alone on the pasteboard. That the
-// cover draws the line while the window waits for a Pi the app does not start is checked by hand (SwiftUI's
-// accessibility nodes answer nothing outside an assistive app).
+// it runs, is unknown, or its source has not answered or failed; a Radius Pi's, its account signed out (with its Sign
+// In), offline, waiting for it while Radius does not know its status, not in the account once a source of Radius Pis
+// answered without it, else nothing, unless This Mac lists it. Each says its words, and Copy puts the stopped Pi's
+// command alone on the pasteboard. That the cover draws the line while the window waits for a Pi the app does not start
+// is checked by hand (SwiftUI's accessibility nodes answer nothing outside an assistive app).
 
 import AppKit
 import Testing
@@ -40,12 +41,39 @@ import Testing
 		#expect(NamedPiLine(dev, in: directory(.failed(why: "gone", [.standIn("default")]))) == nil, "no answer")
 	}
 
-	@Test func aRadiusPiCannotBeOpenedYetWhateverItsStateUnlessThisMacListsIt() {
+	@Test func aRadiusPiIsOfflineItsAccountSignedOutOrNothingUnlessThisMacListsIt() {
 		let id = Pi.ID.radius(
 			gateway: "https://radius.pi.dev", organization: "org", server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5")
 		let listed = Pi(id: id, name: "studio", state: .stopped, routes: [id.presumedRoute()])
-		#expect(NamedPiLine(id, in: directory(.loaded([listed]))) == .notOpened(name: "studio"))
-		#expect(NamedPiLine(id, in: directory(.loading)) == .notOpened(name: "0b5f2c3e"), "not listed yet")
+		#expect(NamedPiLine(id, in: directory(.loaded([listed]))) == .offline(name: "studio"))
+		let unknown = Pi(id: id, name: "studio", state: .unknown, routes: [id.presumedRoute()])
+		#expect(NamedPiLine(id, in: directory(.loaded([unknown]))) == .waiting(name: "studio"), "not offline")
+		let running = Pi(id: id, name: "studio", state: .running, routes: [id.presumedRoute()])
+		#expect(NamedPiLine(id, in: directory(.loaded([running]))) == nil)
+		#expect(NamedPiLine(id, in: directory(.loading)) == nil, "not listed yet")
+		// Not listed: only a source of Radius Pis that answered without it, or whose account no longer has Pi, says so.
+		let radius = { (listing: PiListing) in
+			let source = StandInSource(listing)
+			source.listsIDs = { if case .radius = $0 { true } else { false } }
+			return source
+		}
+		let thisMac = StandInSource(.loaded([.standIn("default")]))
+		thisMac.listsIDs = { if case .local = $0 { true } else { false } }
+		#expect(
+			NamedPiLine(id, in: PiDirectory(sources: [thisMac, radius(.loaded([]))])) == .notInAccount(name: "0b5f2c3e")
+		)
+		#expect(
+			NamedPiLine(id, in: PiDirectory(sources: [thisMac, radius(.notEnabled)])) == .notInAccount(name: "0b5f2c3e")
+		)
+		for listing in [PiListing.loading, .failed(why: "gone", []), .unavailable] {
+			#expect(NamedPiLine(id, in: PiDirectory(sources: [thisMac, radius(listing)])) == nil, "\(listing)")
+		}
+		let signIn = PiLocation(pi: .defaultPi, route: "/settings")
+		let account = StandInSource(.signedOut(signIn: signIn))
+		account.title = "Radius"
+		#expect(
+			NamedPiLine(id, in: PiDirectory(sources: [StandInSource(.loaded([listed])), account]))
+				== .signedOut(title: "Radius", signIn: signIn))
 		var dev = Pi.standIn("dev", .stopped)
 		dev.radiusServer = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 		#expect(
@@ -58,7 +86,12 @@ import Testing
 		#expect(NamedPiLine.stopped(name: "dev", command: "p4 --pi dev").words == "dev isn't running.")
 		#expect(NamedPiLine.notAnswering(name: "dev").words == "dev isn't answering.")
 		#expect(NamedPiLine.gone(name: "dev").words == "dev isn't on this Mac any more.")
-		#expect(NamedPiLine.notOpened(name: "studio").words == "Pi can't open studio yet.")
+		#expect(NamedPiLine.offline(name: "studio").words == "studio is offline.")
+		#expect(NamedPiLine.waiting(name: "studio").words == "Waiting for studio…")
+		#expect(NamedPiLine.notInAccount(name: "studio").words == "studio isn't in your Radius account.")
+		#expect(
+			NamedPiLine.signedOut(title: "Radius", signIn: PiLocation(pi: .defaultPi, route: "/")).words
+				== "Signed out of Radius.")
 	}
 
 	@Test func copyPutsTheCommandAloneOnThePasteboard() {

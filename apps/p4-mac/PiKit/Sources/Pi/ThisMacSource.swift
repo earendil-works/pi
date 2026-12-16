@@ -44,6 +44,11 @@ final class ThisMacSource: PiSource {
 		self.defaults = defaults
 	}
 
+	/// This Mac's Pis, by their names.
+	func lists(_ id: Pi.ID) -> Bool {
+		if case .local = id { true } else { false }
+	}
+
 	func refresh() async {
 		do {
 			let outcome = try await p4.run(["list", "--json"], deadline: Self.deadline)

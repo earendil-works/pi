@@ -3,7 +3,9 @@
 // server id (none before the first link) and the Settings route, a server id that is no lowercase UUID or a route that
 // is none of the page's refused; `radius-pis` gives signed out, not enabled, or the account and its Pis, each state by
 // its code (one without a code unknown), a Pi without a server id left out, one listed twice once, an empty name none,
-// a host bridge not said none; Pis without their account and a kind without a code refused.
+// a host bridge not said none; Pis without their account and a kind without a code refused; `radius-open` sends the
+// server and the path and gives the grant (https with a host, http only on the loopback, no user or password), signed
+// out, not enabled or not found, anything else refused.
 
 import Foundation
 import Testing
@@ -115,5 +117,36 @@ import Testing
 	])
 	func `A radius-pis the app does not read is refused`(_ value: String) async throws {
 		await #expect(throws: CommandChannelError.self) { try await Self.pis(value) }
+	}
+
+	/// What `radius-open` reads of the value `value`, and the request it sent.
+	private static func open(_ value: String) async throws -> (RadiusGrant, String?) {
+		let (channel, held) = try channel(answering: value)
+		defer { held.close() }
+		let grant = try await channel.radiusOpen(server: server, path: "/")
+		return (grant, held.requests.first)
+	}
+
+	@Test func radiusOpenSendsTheServerAndThePathAndGivesTheGrantOrWhyNone() async throws {
+		let (grant, request) = try await Self.open(#"{"kind":"grant","url":"https://abc.rdtun.com/__grant?token=t"}"#)
+		#expect(grant == .grant(URL(string: "https://abc.rdtun.com/__grant?token=t")!))
+		#expect(
+			request == #"{"args":{"path":"/","server":"\#(Self.server)"},"kind":"command","name":"radius-open"}"#)
+		#expect(
+			try await Self.open(#"{"kind":"grant","url":"http://127.0.0.1:8080/__grant"}"#).0
+				== .grant(URL(string: "http://127.0.0.1:8080/__grant")!), "a stand-in's on the loopback")
+		#expect(try await Self.open(#"{"kind":"signedOut"}"#).0 == .signedOut)
+		#expect(try await Self.open(#"{"kind":"notEnabled"}"#).0 == .notEnabled)
+		#expect(try await Self.open(#"{"kind":"notFound"}"#).0 == .notFound)
+	}
+
+	@Test(arguments: [
+		#"{"kind":"grant","url":"http://abc.rdtun.com/__grant"}"#, #"{"kind":"grant","url":"ftp://abc.rdtun.com/"}"#,
+		#"{"kind":"grant","url":"https://user:pass@abc.rdtun.com/"}"#, #"{"kind":"grant","url":"https:///__grant"}"#,
+		#"{"kind":"grant","url":"not a url"}"#, #"{"kind":"grant"}"#, #"{"kind":"grant","url":5}"#,
+		#"{"kind":"open","url":"https://abc.rdtun.com/"}"#, #""grant""#,
+	])
+	func `A radius-open the app does not take is refused`(_ value: String) async throws {
+		await #expect(throws: CommandChannelError.self) { try await Self.open(value) }
 	}
 }

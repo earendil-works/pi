@@ -8,13 +8,16 @@
 // events (with no run going on they are dropped, and a load waits: the next run starts a sign-in step over and the
 // load). A result of a sign-in before, or of a run given up, belongs to no window any more and is dropped.
 //
-// So the model signs in (asks the Pi's connection, PiConnection.swift, for its origin, every second while no Pi
-// answers; checks the sign-in kept in the Pi's own data store, and redeems a sign-in link only when none is kept or the
-// kept one is refused, by its turn among the Pi's windows, SignInGroup.swift), and loads the window's last known route
-// (the route it last showed of the Pi, else its root) once the window's safe areas are measured, so the app has values
-// to answer the page's `hello` with. The page shows only once it said `ready` to the latest `hello` the app sent; until
-// then, and again for each new document and each page `hello` or `bye`, the view covers it. The bridge trusts the Pi
-// the state names and speaks while the state does (`followBridge`); the view follows the state after each transition.
+// So the model signs in (asks the Pi's connection, PiConnection.swift, for its origin, again while no Pi answers as the
+// connection's `waiting` says: every second for a Pi of this Mac; for one through Radius after 5 s, twice as long each
+// time up to a minute, only while someone can see the window, and at once, from 5 s again, as the person turns to it;
+// checks the sign-in kept
+// in the Pi's own data store, and redeems a sign-in link only when none is kept or the kept one is refused, by its turn
+// among the Pi's windows, SignInGroup.swift), and loads the window's last known route (the route it last showed of the
+// Pi, else its root) once the window's safe areas are measured, so the app has values to answer the page's `hello`
+// with. The page shows only once it said `ready` to the latest `hello` the app sent; until then, and again for each new
+// document and each page `hello` or `bye`, the view covers it. The bridge trusts the Pi the state names and speaks
+// while the state does (`followBridge`); the view follows the state after each transition.
 //
 // How the model derives the table's events (beside the table, as it asks):
 // - The page's navigations (PageHost.swift maps WebKit's): a provisional start is `navigationStarted`; a commit is
@@ -43,7 +46,13 @@
 //   view only while they count (`takesAnswers`: the current document's, by the values' number), a shown page's `drag`
 //   and its answers to the app's asks for a file's address to the view's drag of files, which a `hello` or `bye` starts
 //   over.
+// - A navigation of the main frame that the Pi's connection says lost the Pi (`PiConnection.loss`: a Radius Pi's origin
+//   sending a page whose view cookie expired to the gateway's `/pi/forward`) is `lost`, at the route it names, else
+//   the page's; the decider cancels it (PageNavigation.swift).
 // - `slow`: 8 s after the window entered `loading`, while it stays there.
+//
+// For the run's life the connection keeps the Pi's access up (`keepUp`: a Radius Pi's view cookie renewed), a child of
+// the run's task group, given up with the run.
 // - SwiftUI starting the window's task again (`run`) is `runStarted`: the run before is given up, with its effects, and
 //   the window picks up where it is.
 // - The person's Reload (on the fallback or a slow cover) and Sign in (on a signed-out one) are `signInStarted`, Show
@@ -155,6 +164,13 @@ final class PageModel: SignInGroup.Member {
 	/// The one rule for a view that went (the window closed, its page released): what the page still tells (its
 	/// navigations, its bridge's messages, a script's end) changes nothing, and the turn's steps fail.
 	@ObservationIgnored private weak var view: (any PageView)?
+	/// The clock the waits for the Pi run on.
+	@ObservationIgnored private let clock: any Clock<Duration>
+	/// The next wait for the Pi, while the connection backs off (`PiWait.backingOff`); none: its first.
+	@ObservationIgnored private var backoff: Duration?
+	/// Whether someone can see the window (the app active, the window not minimized): a connection that backs off asks
+	/// nothing while no one can.
+	@ObservationIgnored private(set) var watched = true
 
 	isolated deinit {
 		if signing { SignInGroup.leave(storeID) }
@@ -162,12 +178,16 @@ final class PageModel: SignInGroup.Member {
 
 	/// The model of a page whose window starts as `machine` (a window just opened: `connecting`, its route the one the
 	/// window last showed of the Pi), reached through `connection`, its data store's identifier `storeID`, speaking to
-	/// the page through `outbox`.
-	init(_ machine: WindowMachine, connection: any PiConnection, storeID: UUID, outbox: BridgeOutbox) {
+	/// the page through `outbox`, waiting for the Pi on `clock`.
+	init(
+		_ machine: WindowMachine, connection: any PiConnection, storeID: UUID, outbox: BridgeOutbox,
+		clock: any Clock<Duration> = ContinuousClock()
+	) {
 		self.machine = machine
 		self.connection = connection
 		self.storeID = storeID
 		self.outbox = outbox
+		self.clock = clock
 		outbox.onScript = { [weak self] outcome in self?.scriptEnded(outcome) }
 		// The bridge trusts and speaks as the state it starts in says; no `hello` is on its way yet.
 		_ = followBridge(machine.state)
@@ -186,8 +206,8 @@ final class PageModel: SignInGroup.Member {
 	///
 	/// A run started again (SwiftUI's task) picks the window up as it is: the page, the signed-out cover and the
 	/// fallback stay; a sign-in step whose effect the run before took with it starts over, once this window's owner
-	/// link post under way ended (its sign-in kept in its document, not spent); a window still measuring loads its route
-	/// once it is measured.
+	/// link post under way ended (its sign-in kept in its document, not spent); a window still measuring loads its
+	/// route once it is measured.
 	func run() async {
 		// A task SwiftUI gave up before it began starts nothing.
 		guard !Task.isCancelled else { return }
@@ -215,7 +235,8 @@ final class PageModel: SignInGroup.Member {
 			// The run before took its timer with it: what is left of the 8 s counts on.
 			pending?.yield(.slow(loading: loadings, at: slowAt, run: runs))
 			// A load asked while no run went on (a crash's reload, say): started now, unless a navigation is under way:
-			// its commit drops the load, its failure starts it; one that never ends leaves it to the 8 s cover's Reload.
+			// its commit drops the load, its failure starts it; one that never ends leaves it to the 8 s cover's
+			// Reload.
 			if let deferred {
 				if view?.isLoading == true { deferredLoad = deferred } else { start(deferred) }
 			}
@@ -225,11 +246,14 @@ final class PageModel: SignInGroup.Member {
 		default:
 			break
 		}
-		// The effects are the run's children: given up with it, their results dropped.
+		// The effects are the run's children: given up with it, their results dropped; so is what keeps the Pi's
+		// access up.
 		await withDiscardingTaskGroup { group in
+			group.addTask { await self.keepUp() }
 			for await effect in effects {
 				group.addTask { await self.perform(effect) }
 			}
+			group.cancelAll()
 		}
 	}
 
@@ -254,10 +278,26 @@ final class PageModel: SignInGroup.Member {
 
 	/// The cover's Reload of a Pi that does not answer, while the window waits for it: the Pi is asked at once.
 	///
-	/// Not once the wait's second is over: the wait it ends counts no more; with no run going on there is no wait.
+	/// Not once the wait is over: the wait it ends counts no more; with no run going on there is no wait.
 	func askAgain() {
 		guard case .waitingForPi = state, pending != nil else { return }
 		apply(.waited)
+	}
+
+	/// The person turned to the window (it became key, or the app active): a connection that backs off waits from its
+	/// first wait again, and the Pi is asked at once while the window waits for it.
+	func attended() {
+		guard case .backingOff = connection.waiting else { return }
+		backoff = nil
+		askAgain()
+	}
+
+	/// Whether someone can see the window (`watched`: the app active, the window not minimized): a connection that
+	/// backs off asks nothing while no one can, and once someone can again, as `attended`.
+	func follow(watched: Bool) {
+		guard watched != self.watched else { return }
+		self.watched = watched
+		if watched { attended() }
 	}
 
 	/// The person's Show anyway: the page there, without the bridge until its next `hello` or a commit.
@@ -287,8 +327,8 @@ final class PageModel: SignInGroup.Member {
 	func navigationStarted() {
 		guard view != nil else { return }
 		// A reload waiting is the crashed document's: once another navigation started, its route (query and fragment
-		// too) loads instead. WebKit starts no reload after a navigation stopped (measured: no request, the page loading
-		// for good), and the history entry may change.
+		// too) loads instead. WebKit starts no reload after a navigation stopped (measured: no request, the page
+		// loading for good), and the history entry may change.
 		if case .reload(let origin, let fallback) = deferredLoad {
 			deferredLoad = .load(origin: origin, route: route ?? fallback)
 		}
@@ -310,6 +350,16 @@ final class PageModel: SignInGroup.Member {
 		guard let view, view.hasAddress else { return }
 		// A load's end may come after the next navigation started: settled only if WebKit loads nothing more.
 		apply(.navigationEnded(settled: !view.isLoading))
+	}
+
+	/// A navigation of the main frame to `url` is about to start: whether the Pi's connection says it lost the Pi
+	/// (`PiConnection.loss`), which the window then takes as `lost`, at the route it names, else the page's.
+	func losesThePi(at url: URL) -> Bool {
+		guard view != nil, let origin = state.origin, let loss = connection.loss(at: url, from: origin) else {
+			return false
+		}
+		apply(.lost(route: loss.route ?? route))
+		return true
 	}
 
 	/// A navigation failed (`failure`).
@@ -426,6 +476,8 @@ final class PageModel: SignInGroup.Member {
 		if next.state != before { Logger.window.info("window: \(next.state.description, privacy: .public)") }
 		// A load waiting for the next run is for the document it was asked about: a commit since is another's.
 		if case .committed = event { deferredLoad = nil }
+		// The Pi answered: a wait for it after this starts from the connection's first again.
+		if case .connected = event { backoff = nil }
 		// A sign-in starts (also the run's): the results of the effects before belong to no window any more.
 		let runStarted = if case .runStarted = event { true } else { false }
 		if (runStarted && next.state.isSigningIn) || (!before.isSigningIn && next.state.isSigningIn) { signIns += 1 }
@@ -471,7 +523,7 @@ final class PageModel: SignInGroup.Member {
 		case .giveAgain: view?.giveAgain()
 		case .wait:
 			waits += 1
-			pending?.yield(.wait(wait: waits, signIn: signIns, run: runs))
+			pending?.yield(.wait(wait: waits, after: nextWait(), signIn: signIns, run: runs))
 		case .ask, .check:
 			pending?.yield(.effect(effect, signIn: signIns, run: runs))
 		// Outside the run's tasks: a window waiting for another's post holds nothing (SignInGroup.swift).
@@ -545,18 +597,15 @@ final class PageModel: SignInGroup.Member {
 	// MARK: - The effects that take time
 
 	/// What the current run's task group runs: an effect that takes time and the sign-in that asked for it, the
-	/// second of the wait for the Pi numbered `wait`, or the 8 s of the window's `loading` numbered `loading`.
+	/// wait for the Pi numbered `wait`, `after` long, or the 8 s of the window's `loading` numbered `loading`.
 	private enum Pending {
 		case effect(WindowState.Effect, signIn: Int, run: Int)
-		case wait(wait: Int, signIn: Int, run: Int)
+		case wait(wait: Int, after: Duration, signIn: Int, run: Int)
 		case slow(loading: Int, at: ContinuousClock.Instant, run: Int)
 	}
 
 	/// How long a page may take to say `ready` before the cover offers Reload and Show anyway (as Radius).
 	static let slowAfter = Duration.seconds(8)
-
-	/// How long the window waits before it asks again for a Pi that did not answer.
-	static let askAgainAfter = Duration.seconds(1)
 
 	/// Runs `pending` and applies its result, if it still counts.
 	private func perform(_ pending: Pending) async {
@@ -568,9 +617,9 @@ final class PageModel: SignInGroup.Member {
 				!Task.isCancelled, signIn == signIns, run == runs
 			else { return }
 			apply(event)
-		case .wait(let wait, let signIn, let run):
-			guard (try? await Task.sleep(for: Self.askAgainAfter)) != nil, wait == waits, signIn == signIns,
-				run == runs
+		case .wait(let wait, let after, let signIn, let run):
+			guard (try? await clock.sleep(for: after)) != nil, wait == waits, signIn == signIns, run == runs,
+				!pausesWaits
 			else { return }
 			apply(.waited)
 		case .slow(let loading, let at, let run):
@@ -578,6 +627,33 @@ final class PageModel: SignInGroup.Member {
 			guard (try? await Task.sleep(until: at)) != nil, loading == loadings, run == runs else { return }
 			apply(.slow)
 		}
+	}
+
+	/// Keeps the Pi's access up through its connection, until the run ends.
+	private func keepUp() async {
+		await connection.keepUp()
+	}
+
+	/// How long the next wait for the Pi is, as the connection waits.
+	///
+	/// A connection that backs off waits twice as long the next time, up to its cap.
+	private func nextWait() -> Duration {
+		switch connection.waiting {
+		case .every(let interval):
+			return interval
+		case .backingOff(let first, let cap):
+			let wait = backoff ?? first
+			backoff = min(wait * 2, cap)
+			return wait
+		}
+	}
+
+	/// Whether the waits for the Pi pause: no one can see the window, and its connection backs off.
+	///
+	/// A wait that ends while they pause asks nothing; the person seeing the window again asks at once (`follow(watched:)`).
+	private var pausesWaits: Bool {
+		guard case .backingOff = connection.waiting else { return false }
+		return !watched
 	}
 
 	/// What `effect` brings back, if anything.
