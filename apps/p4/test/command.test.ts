@@ -881,7 +881,7 @@ export default defineFacet((host) => {
 		);
 		const started = await p4("--port", "0");
 		assert.equal(started.code, 0, started.out);
-		assert.match((await p4("plugin", "list")).out, /^yours\s+acme\.polls\s+on$/m);
+		assert.match((await p4("plugin", "list")).out, /^yours\s+acme\.polls\s+on\s+1\.0\.0$/m);
 		const off = await p4("plugin", "off", "acme.polls");
 		assert.equal(off.code, 0, off.out);
 		assert.match(off.out, /^acme\.polls {2}off$/m);
