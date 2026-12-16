@@ -42,12 +42,18 @@ A reviewer's edge case is not a requirement: ask whether it is in scope before b
 
 ## Check
 
-While working, only what the change touches; every command is in [testing.md](testing.md) "Commands".
+Each test runs once per change, not once per person. While building, the builder runs only the test files of what
+it changes. Whoever lands it runs the final tests once, after rebasing onto the newest main: `npm test -- --changed
+--range origin/main..HEAD` (with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, so the browser files the change needs run
+too; testing.md "Running the suite"), plus the gating tests; green, it pushes. A push that loses a race to another
+push rebases, runs `npm run check` and pushes again; it reruns tests only when the commits it rebased over touch the
+same files. Reviewers read and probe; they don't rerun the suite ("Review"). Every command is in
+[testing.md](testing.md) "Commands".
 
 | When | Run |
 | --- | --- |
-| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes p4's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the gating tests below, the test files of what you changed |
-| every commit, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, every text translated |
+| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes p4's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the test files of what you changed |
+| landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
 | a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
 | a doc's code imports or an API name changed (renamed, moved, removed) | `npm run check:doc-imports`, and a grep of the docs' prose for the name |
@@ -69,17 +75,21 @@ The loop, for every change a person sees:
 3. **Look at it running:** the person who asked tries it there, desktop and phone (Safari on iOS, Chrome or Firefox
    on Android), and asks for changes.
 4. **Iterate** live the same way until it's right.
-5. **Then the review rounds**, for code in the base, `/v1*`, the things layer, the harness, Chord or Durable: two
-   fresh agents read the whole change with the area's guide. **Opus**: fit with the design, clean and simple code
-   (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex where it's available, at present
-   `openai-codex/gpt-6.3-astra`): correctness and robustness (concurrency, failures, cost). Bugs and
-   design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after its rule.
-   Plugins and UI get no separate review round; Mario's and Armin's code review on main catches the rest.
+5. **Then the review rounds**, for every change: base, `/v1*`, the things layer, the harness, Chord, Durable, plugins
+   and pages (their tests too). Two fresh agents read the whole change with the area's guide. **Opus**: fit with the
+   design, clean and simple code (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex
+   where it's available, at present `openai-codex/gpt-6.3-astra`): correctness and robustness (concurrency, failures,
+   cost). Bugs and design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after
+   its rule.
+   A reviewer reads the code and probes it: a failing test for each finding it can show, and it runs only those; it
+   never reruns the existing tests, which the landing ran.
 
 **An agent given a task** (a review, a build, a fix): reads the area's guide ([README.md](README.md) gives the reading
 path) and the change in full first; replies with the task in a few sentences and its open questions before it works;
-works in a worktree of its own, never another agent's; backs each finding with a failing test where one can show it;
-runs every command with a timeout, and nothing long in the foreground (start it in the background, read its log).
+works in the worktree of the work it is given (a reviewer in the builder's: its probes in files of its own, removed
+when it reports; it changes no file of the builder's and runs no git command that writes); backs each finding with a
+failing test where one can show it; runs every command with a timeout, and nothing long in the foreground (start it
+in the background, read its log).
 Brief Astra as a correctness and robustness reviewer, never as an attacker: its provider refuses such sessions.
 
 ## Land
