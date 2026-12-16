@@ -1,21 +1,28 @@
 // The config reader (`src/config/config-reader.ts`) on real files: the start's read of `pi.json` and its refusals (a
 // device policy that doesn't parse, leads nowhere, isn't trusted or pins Radius; a Pi config a shared group may
 // write), live edits through the watcher, a reconciliation that finds what watching can't (a `chmod`), the base's
-// report of `pi.json`, and declarations: the incumbent keeps a name, a newcomer's attach is refused, a winner change
-// is a fresh publication.
+// report of `pi.json`, its reporters that only a running server reports (offline each answered empty and what it covers
+// said unchecked; a running reader's check waits for them), and declarations: the incumbent keeps a name, a newcomer's
+// attach is refused, a winner change is a fresh publication.
 
 import assert from "node:assert/strict";
 import { chmod, chown, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
-import { awaitWithContext } from "@earendil-works/chord/context";
+import { awaitWithContext, withAbortSignal } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT as context, type FollowObserver, map, unknown } from "@earendil-works/p4/v1";
 import { within } from "@earendil-works/p4/v1/testing";
 import type { PluginPath } from "../../src/api/v1/shared/ids.ts";
 import { type ConfigCandidates, type ConfigState, declaredFile } from "../../src/config/config-file.ts";
-import { ConfigRefused, openConfig } from "../../src/config/config-reader.ts";
-import { type AdminPiConfig, type PiConfig, PiConfigFile } from "../../src/config/pi-config.ts";
+import { ConfigRefused, offlineReports, openConfig } from "../../src/config/config-reader.ts";
+import {
+	type AdminPiConfig,
+	type PiConfig,
+	PiConfigFile,
+	POLICY_REPORTER,
+	SOURCES_REPORTER,
+} from "../../src/config/pi-config.ts";
 import type { AdminPlaces, ConfigPlaces } from "../../src/config/places.ts";
 import { recording } from "../observer.ts";
 
@@ -70,8 +77,8 @@ describe("the start's read of pi.json", () => {
 				["/port", "applied", "the port"],
 			],
 		);
-		// A reader with no plugin sources beside it: their report of pi.json, a running server's, is pending.
-		assert.deepEqual(report?.pending, ["pi.plugin-sources"]);
+		// A reader alone: the reports a running server gives (the plugin sources', the things store's) are pending.
+		assert.deepEqual(report?.pending, [SOURCES_REPORTER, POLICY_REPORTER]);
 	});
 
 	it("refuses a device policy that doesn't parse, with its path and place, after a settle", async (t) => {
@@ -184,6 +191,50 @@ describe("a running reader", () => {
 		const state = reader.piConfig;
 		assert.equal(state.layers.pi.kind, "unreadable");
 		assert.equal(state.problems[0]?.kind, "ownership");
+	});
+});
+
+describe("the reporters only a running server reports", () => {
+	it("are answered empty offline, a clean pi.json checking clean, what they cover said unchecked", async (t) => {
+		const { places: at, config, admin } = await places(t);
+		await writeFile(join(admin, "pi.json"), '{ "kinds": { "acme.k": { "allow": [{ "url": "https://acme/" }] } } }');
+		await writeFile(join(config, "pi.json"), '{ "plugins": { "sources": ["npm:@acme/tools"], "off": ["pi.ssh"] } }');
+		const [report] = await offlineReports(at, new Set(), context);
+		assert.equal(report?.name, "pi.json");
+		assert.deepEqual(report?.pending, [], "no reporter pending: the check is complete");
+		assert.deepEqual(report?.problems, []);
+		assert.deepEqual(
+			report?.entries.filter(({ status }) => status === "not-applied" || status === "held"),
+			[],
+			"nothing not applied: the check exits 0",
+		);
+		assert.equal(
+			report?.unchecked,
+			"not checked offline: pi.json's /kinds/acme.k/allow (pi.things.policy), /plugins/sources (pi.plugin-sources): start the Pi",
+		);
+	});
+
+	it("leave nothing unchecked offline where the file sets nothing of theirs", async (t) => {
+		const { places: at, config } = await places(t);
+		await writeFile(join(config, "pi.json"), '{ "port": 9000 }');
+		const [report] = await offlineReports(at, new Set(), context);
+		assert.deepEqual([report?.pending, report?.unchecked], [[], undefined]);
+	});
+
+	it("are waited for by a running reader's check", async (t) => {
+		const { places: at, config } = await places(t);
+		await writeFile(join(config, "pi.json"), "{}");
+		const { reader } = await opened(t, at);
+		const { generation } = reader.piConfig;
+		reader.report("pi.json", { generation, reporter: SOURCES_REPORTER, entries: [] });
+		// The things store never reports here: the check ends at its deadline (the case's, short), that reporter pending.
+		const short = await reader.check(withAbortSignal(AbortSignal.timeout(500), context));
+		assert.equal(short.checked, false, "not checked while the things store is silent");
+		assert.deepEqual(short.files.find(({ name }) => name === "pi.json")?.pending, [POLICY_REPORTER]);
+		reader.report("pi.json", { generation, reporter: POLICY_REPORTER, entries: [] });
+		const full = await reader.check(within("the check with every reporter heard", context));
+		assert.equal(full.checked, true, "checked once the server's reporters reported");
+		assert.deepEqual(full.files.find(({ name }) => name === "pi.json")?.pending, []);
 	});
 });
 

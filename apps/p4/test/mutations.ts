@@ -201,6 +201,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "beneath its own overlay, the view's",
 	},
 	{
+		rule: "offline, a reporter only a running server reports is answered empty",
+		file: "src/config/config-reader.ts",
+		find: "reader.report(PiConfigFile.name, { generation: state.generation, reporter, entries: [] });",
+		replace: "void reporter;",
+		tests: ["test/config/config-reader.test.ts"],
+		fails: "no reporter pending: the check is complete",
+	},
+	{
+		rule: "a running reader's check waits for the reporters only a running server reports",
+		file: "src/config/config-reader.ts",
+		find: "reporters.every(({ id }) => publisher.reports.has(id)),",
+		replace: 'reporters.every(({ id, by }) => by === "server" || publisher.reports.has(id)),',
+		tests: ["test/config/config-reader.test.ts"],
+		fails: "not checked while the things store is silent",
+	},
+	{
 		rule: "the device policy's key changes apply below the Pi's",
 		file: "src/api/v1/web/key-bindings.ts",
 		find: 'const afterPi = changed(id, afterAdmin, rules?.pi.get(id), "pi", problems);',

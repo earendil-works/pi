@@ -18,7 +18,7 @@ const FILE = declaredFile({
 	schema: map(unknown()),
 	adminSchema: map(unknown()),
 	display: {},
-	reporters: ["acme.keeper"],
+	reporters: [{ id: "acme.keeper", by: "server" }],
 });
 
 const PI = "/config/acme.json";
