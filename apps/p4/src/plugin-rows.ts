@@ -135,9 +135,11 @@ function scopeOf(index: Index, applied: AppliedIdentity, name: PluginName): Name
 	// By name: no kind may run the name at a folder other than the winner, nor run it with no winner now.
 	const elsewhere = recordedOf(applied, (folder) => folder.name === name && !sameFolder(folder, winner));
 	if (elsewhere.length > 0) return refused("moved", [...holders.map((p) => index.rows[p]!.plugin), ...elsewhere]);
-	// By Chord path: no Chord name the scope rebuilds may run another folder, or another plugin, now.
+	// By Chord path: no Chord name the scope rebuilds may run another folder, or another plugin, now; nor may its winner
+	// run under another Chord name.
 	const taken = winner === undefined ? claimants : [winner, ...claimants];
 	const moved = taken.flatMap((folder) => movedAt(applied, folder, name));
+	if (held !== undefined) moved.push(...carriedAt(index, applied, held));
 	if (moved.length > 0) return refused("moved", moved);
 	if (held === undefined && contenders.length > 1)
 		return refused(
@@ -163,7 +165,7 @@ function folderScope(index: Index, applied: AppliedIdentity, position: number): 
 		const elsewhere = recordedOf(applied, (each) => each.name === folder.name && !sameFolder(each, folder));
 		if (elsewhere.length > 0) return refused("moved", [folder.plugin, ...elsewhere]);
 	}
-	const moved = movedAt(applied, folder, folder.name);
+	const moved = [...movedAt(applied, folder, folder.name), ...carriedAt(index, applied, position)];
 	if (moved.length > 0) return refused("moved", moved);
 	return { kind: "scope", winner: folder, claimants: [] };
 }
@@ -192,6 +194,21 @@ function movedAt(applied: AppliedIdentity, folder: AppliedFolder, name: PluginNa
 		(each) =>
 			each.plugin === folder.plugin &&
 			(!sameFolder(each, folder) || (each.name !== null && name !== null && each.name !== name)),
+	);
+}
+
+/**
+ * The Chord names some kind runs the folder at `position` under, other than its own now (its root's link renamed): a
+ * build of the new name would leave the old one running. A single-file plugin's folder is its whole root, shared by
+ * every other single file there: it tells no plugin apart and is left out.
+ */
+function carriedAt(index: Index, applied: AppliedIdentity, position: number): PluginPath[] {
+	const { plugin } = index.verdicts[position]!.candidate;
+	if (plugin.layout === "file") return [];
+	const folder = folderAt(index, position);
+	return recordedOf(
+		applied,
+		(each) => each.plugin !== folder.plugin && each.root === folder.root && each.dir === folder.dir,
 	);
 }
 

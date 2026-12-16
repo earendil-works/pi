@@ -63,7 +63,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   shipped roots (required), the device policy's folders of repositories (required), the plugin sources' root (each
   plugin's source and origin by its link, as the sources' list names it now), a test's own roots (required), then the
   owner's roots in order, in one stack ("owner"), so a plugin of one name loads from the Pi's own and the other is
-  shadowed: listed apart, no problem (Chord's roots in a stack; a broken own copy keeps the name, its problem shown).
+  shadowed: listed apart, no problem (Chord's roots in a stack, `discovery.shadowed`: a row of its own, shadowed by the
+  Pi's own row, or by its broken folder's path; a broken own copy keeps the name, its problem shown).
   Under the device policy's `ownFolder: false` neither owner root is made or discovered. `rootSet.sourceOf` and
   `problemSource` say where a plugin or a discovery problem comes from (shipped, the admin's, an owner's source, an
   owner's folder, a test's), by its listing root and link, never by its path.
@@ -314,7 +315,8 @@ plugin that isn't selected is excluded: listed, never built or loaded on any hos
 discovery that can't be judged is refused before Chord installs it. The judgement is kept with the choices it answered,
 so the rows (`ObservedPlugins`) are the judgement of the discovery Chord installed. Every other folder claiming a name
 turned off (a shadowed shared copy, a refused duplicate) is excluded too, so an off name never runs through a second
-copy; any other refused or shadowed folder gets no choice and loads as its root says until the manifest's rules
+copy (a copy Chord shadowed was never handed to the hook: no choice names it); any other refused or shadowed folder
+gets no choice and loads as its root says until the manifest's rules
 exclude refusals ([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2).
 What other plugins contribute to an excluded plugin's registries, and wait for of its types, is expected: the server's
 host reporter drops `registry_undeclared` and `unbound_long` about a name of a plugin excluded on purpose

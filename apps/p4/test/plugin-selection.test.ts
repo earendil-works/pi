@@ -313,6 +313,46 @@ describe("PluginSelection", () => {
 		assert.equal(fresh.rows[0]?.verdict.kind, "chosen");
 	});
 
+	it("lists each copy Chord shadowed in a stack, by the row that shadows it or the broken folder's path, claiming nothing", async () => {
+		const own = join(scratch, "stack-own");
+		const shared = join(scratch, "stack-shared");
+		const roots: SelectionRoot[] = [
+			{ path: own, origin: "yours", required: false, layer: "own" },
+			{ path: shared, origin: "yours", required: false, layer: "shared" },
+		];
+		const selection = new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9");
+		const winner = await folder(own, "polls", polls.replace("acme.polls", "acme.votes"));
+		const copy = await folder(shared, "polls", polls);
+		const broken = await folder(shared, "tally", polls.replace("acme.polls", "acme.tally"));
+		const judged = await selection.judge(
+			{
+				plugins: [winner],
+				shadowed: [
+					{ plugin: copy, by: winner.dir },
+					{ plugin: broken, by: join(own, "tally") },
+				],
+				problems: [],
+			},
+			context,
+		);
+		assert.deepEqual(
+			judged.rows.map((row) => [row.plugin, row.root, row.verdict]),
+			[
+				["polls", own, { kind: "chosen" }],
+				["polls", shared, { kind: "shadowed", by: { kind: "row", plugin: "polls", root: own } }],
+				["tally", shared, { kind: "shadowed", by: { kind: "problem", path: join(own, "tally") } }],
+			],
+		);
+		assert.equal(judged.rows[1]?.manifest?.name, "acme.polls", "its own manifest, read for its row");
+		assert.deepEqual(judged.rows[1]?.warnings, [`shadowed by ${winner.dir}, which is another plugin: "acme.votes"`]);
+		assert.deepEqual(
+			judged.verdicts.map(({ claim }) => claim),
+			["acme.votes", undefined, undefined],
+			"a shadowed copy claims no name",
+		);
+		assert.equal(judged.locations.get(copy)?.dir, copy.dir, "its files' location kept for its view");
+	});
+
 	it("keeps the claims of the judgement adopted, never of one whose discovery wasn't installed", async () => {
 		const root = join(scratch, "adopted");
 		const roots: SelectionRoot[] = [{ path: root, origin: "yours", required: false, layer: undefined }];

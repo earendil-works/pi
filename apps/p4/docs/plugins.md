@@ -80,7 +80,9 @@ manifest it can't read or whose name is bad, a name under `pi` or `earendil` out
 shared folder (`~/.config/pi/plugins`) of a name the Pi's own plugin folder also has (shadowed: listed, no problem), a
 name another folder also claims (all of them refused: nobody takes a name silently, and a folder whose manifest is half
 saved keeps its last name while the Pi runs), a maker naming another plugin, any other field breaking its rule. Each
-folder is a row with its manifest, warnings and verdict (`ServerRuntime.plugins.rows()`); every signed-in person reads a
+folder is a row with its manifest, warnings and verdict (`ServerRuntime.plugins.rows()`), and so is a shared copy of a
+folder name the Pi's own folder has too (Chord shadows it: shadowed by the Pi's own row, or by the Pi's own broken
+folder's path; its manifest read for its row, claiming no name); every signed-in person reads a
 chosen plugin's title and description by name (`PluginInfo`). When the files can't be read (out of descriptors), the
 start fails ("p4: the plugins could not be read: …") and an apply is refused before anything loads, its change kept for
 the next apply. Until the manifest's rules exclude them in the selection's hook ([ERNDL-1838 Plugin

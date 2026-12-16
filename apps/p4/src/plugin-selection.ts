@@ -117,8 +117,8 @@ export class PluginSelection {
 	}
 
 	/**
-	 * Reads every plugin of `discovery` (`READS_AT_ONCE` folders at a time, each one file at a time, in discovery's order)
-	 * and judges them all, each folder's last claim the adopted judgement's. Rejects when the process is out of
+	 * Reads every plugin of `discovery` and every copy it shadowed (`READS_AT_ONCE` folders at a time, each one file at a
+	 * time, in discovery's order) and judges them all, each folder's last claim the adopted judgement's. Rejects when the process is out of
 	 * descriptors (nothing is judged then).
 	 */
 	async judge(discovery: Discovery, context: Context): Promise<SelectionSnapshot> {
@@ -127,27 +127,41 @@ export class PluginSelection {
 			this.#roots.map(async (root) => ({ ...root, path: await realpath(root.path).catch(() => root.path) })),
 		);
 		const locations = new Map<Plugin, PluginLocation>();
-		const candidates = await inTurns(discovery.plugins, async (plugin) => {
-			// A plugin under no configured root is someone's own, never taken for shipped.
-			const configured = roots.find(({ path }) => path === plugin.root);
-			const root: CandidateRoot & Pick<SelectionRoot, "installed"> =
-				configured === undefined
-					? UNKNOWN_ROOT
-					: {
-							...configured,
-							origin: configured.origin === "per_plugin" ? this.#originOf(plugin) : configured.origin,
-						};
-			let read = root.installed === true ? this.#installedReads.get(plugin) : undefined;
-			if (read === undefined) {
-				const location = await pluginLocation(plugin);
-				read = { location, files: await this.#read(location, root, context) };
-				if (root.installed === true) this.#installedReads.set(plugin, read);
-			}
-			locations.set(plugin, read.location);
-			return { plugin, root, ...read.files, lastClaim: this.#claims.get(folderKey(plugin.root, plugin.dir)) };
-		});
-		const verdicts = judgeFolders(candidates);
+		const read = (plugin: Plugin) => this.#candidate(plugin, roots, locations, context);
+		const candidates = await inTurns(discovery.plugins, read);
+		// The copies Chord shadowed in a stack (the same Chord name in a more specific root): read for their rows only,
+		// never claimants of a name.
+		const shadowed = await inTurns(discovery.shadowed, async ({ plugin, by }) =>
+			shadowedVerdict(await read(plugin), by, candidates),
+		);
+		const verdicts = [...judgeFolders(candidates), ...shadowed];
 		return { discovery, verdicts, rows: verdicts.map(rowOf), locations };
+	}
+
+	/** `plugin` as read, its location kept in `locations`: its root among the configured `roots`, its files, its claim. */
+	async #candidate(
+		plugin: Plugin,
+		roots: readonly SelectionRoot[],
+		locations: Map<Plugin, PluginLocation>,
+		context: Context,
+	): Promise<CandidateRead> {
+		// A plugin under no configured root is someone's own, never taken for shipped.
+		const configured = roots.find(({ path }) => path === plugin.root);
+		const root: CandidateRoot & Pick<SelectionRoot, "installed"> =
+			configured === undefined
+				? UNKNOWN_ROOT
+				: {
+						...configured,
+						origin: configured.origin === "per_plugin" ? this.#originOf(plugin) : configured.origin,
+					};
+		let read = root.installed === true ? this.#installedReads.get(plugin) : undefined;
+		if (read === undefined) {
+			const location = await pluginLocation(plugin);
+			read = { location, files: await this.#read(location, root, context) };
+			if (root.installed === true) this.#installedReads.set(plugin, read);
+		}
+		locations.set(plugin, read.location);
+		return { plugin, root, ...read.files, lastClaim: this.#claims.get(folderKey(plugin.root, plugin.dir)) };
 	}
 
 	/** Takes `snapshot`'s claims as each folder's last: its discovery is the one Chord installed. */
@@ -340,6 +354,45 @@ function verdictOf(
 		);
 	if (manifest.kind === "refused") return refusedFor(manifest.error, NOTHING_READ);
 	return { ...shown, verdict: CHOSEN };
+}
+
+/**
+ * A copy Chord shadowed (`discovery.shadowed`): its manifest as read, shown, and shadowed by the folder at `by` (a
+ * candidate's real path: that row; else a broken folder, a discovery problem, not linked). Where both manifests read,
+ * a winner naming another plugin is said among its warnings. It claims no name.
+ */
+function shadowedVerdict(candidate: CandidateRead, by: string, candidates: readonly CandidateRead[]): FolderVerdict {
+	const { manifest } = candidate;
+	const shown: ReadManifest =
+		manifest.kind === "read" ? { manifest: manifest.manifest, warnings: manifest.warnings } : NOTHING_READ;
+	const winner = candidates.find(({ plugin }) => plugin.dir === by);
+	const named = winner === undefined ? undefined : claimOf(winner);
+	const other =
+		shown.manifest !== null && named !== undefined && named !== shown.manifest.name
+			? [`shadowed by ${by}, which is another plugin: ${quoted(named)}`]
+			: [];
+	return {
+		candidate,
+		manifest: shown.manifest,
+		warnings: [...shown.warnings, ...other],
+		verdict: {
+			kind: "shadowed",
+			by:
+				winner === undefined
+					? { kind: "problem", path: by }
+					: { kind: "row", plugin: winner.plugin.name as PluginPath, root: winner.plugin.root },
+		},
+		claim: undefined,
+	};
+}
+
+/**
+ * Whether `row` is a copy Chord shadowed in a stack (`discovery.shadowed`: never handed to the selection's hook, so no
+ * choice of Chord's names it), not one rule 5a shadowed by its manifest's name.
+ */
+export function shadowedByChord(row: PluginRow): boolean {
+	const { verdict } = row;
+	return verdict.kind === "shadowed" && (verdict.by.kind === "problem" || verdict.by.plugin === row.plugin);
 }
 
 /** Chosen: one value. */

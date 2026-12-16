@@ -16,7 +16,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Discovery, PluginChoice } from "@earendil-works/chord/plugins";
 import type { PluginName, PluginOnOff, PluginRow, PluginSwitch, RequiredWhy } from "@earendil-works/p4/v1";
 import { unread } from "./observed-plugins.ts";
-import type { PluginSelection, SelectionSnapshot } from "./plugin-selection.ts";
+import { type PluginSelection, type SelectionSnapshot, shadowedByChord } from "./plugin-selection.ts";
 import { type ListedPlugin, type SwitchInputs, selected, selectionOf } from "./plugin-switches.ts";
 
 /** What the switches read besides the required set: the device policy's deny, the Pi's file, the app's switches. */
@@ -101,12 +101,15 @@ export class SelectionHook {
 /**
  * The plugins the switches decide among, by name: each chosen row's, and each name only refused or shadowed rows claim
  * (by their manifests: a refused duplicate's) so that turning it off reaches them too. A folder whose manifest can't be
- * read claims no name here.
+ * read claims no name here, nor does a copy Chord shadowed.
  */
 function listedOf(snapshot: SelectionSnapshot): ListedPlugin[] {
 	const listed = new Map<PluginName, ListedPlugin>();
-	for (const { verdict, manifest } of snapshot.rows) {
-		if (manifest === null || (listed.has(manifest.name) && verdict.kind !== "chosen")) continue;
+	for (const row of snapshot.rows) {
+		const { verdict, manifest } = row;
+		// A copy Chord shadowed is no candidate: it claims nothing.
+		if (manifest === null || shadowedByChord(row) || (listed.has(manifest.name) && verdict.kind !== "chosen"))
+			continue;
 		listed.set(manifest.name, { name: manifest.name, manifest });
 	}
 	return [...listed.values()];
@@ -152,6 +155,8 @@ function choicesOf(
 		);
 	}
 	for (const row of rows) {
+		// A copy Chord shadowed was never handed to the hook: no choice names it.
+		if (shadowedByChord(row)) continue;
 		const current = row.manifest === null ? undefined : switches.get(row.manifest.name);
 		if (current === undefined || selected(current) || choices.has(row.plugin)) continue;
 		choices.set(row.plugin, { kind: "exclude", reason: offWhy(current) });

@@ -1,12 +1,12 @@
 // Discovery's choice of which plugins load (`src/selection-hook.ts`): each chosen row's switch from the rule and its
 // choice for Chord (a selected plugin loads, required when its switch is; any other is excluded with why); a refused
-// row gets no choice; the required set, while no step gives one, is a required root's chosen plugins; the steps'
+// row gets no choice, nor a copy Chord shadowed; the required set, while no step gives one, is a required root's chosen plugins; the steps'
 // places run in order; the judgement is found again by the choices Chord installed; a discovery that can't be judged
 // is refused before Chord installs it. Then on p4's real server: a plugin off by its manifest's default is listed off
-// and never loaded, and one on loads.
+// and never loaded, and one on loads; a shared copy of a folder the Pi's own root has too is listed shadowed by it.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -65,6 +65,21 @@ describe("which discovered plugins load", () => {
 		const file = { off: new Map([[ids.plugin("pi.chrome"), PI_JSON]]), on: new Map() };
 		const choices = await new SelectionHook(judging(rows), { ...NO_INPUTS, file }).select(FOUND, context);
 		assert.deepEqual(choices, new Map([["chrome", { kind: "load", required: true }]]));
+	});
+
+	it("names no copy Chord shadowed, even with its name off: it was never handed to the hook", async () => {
+		const copy: PluginRow = {
+			...row("polls", "acme.votes"),
+			root: "/shared",
+			verdict: { kind: "shadowed", by: { kind: "row", plugin: ids.pluginPath("polls"), root: "/plugins" } },
+			switch: null,
+		};
+		const file = { off: new Map([[ids.plugin("acme.votes"), PI_JSON]]), on: new Map() };
+		const choices = await new SelectionHook(judging([copy, row("ports", "acme.ports")]), {
+			...NO_INPUTS,
+			file,
+		}).select(FOUND, context);
+		assert.deepEqual(choices, new Map([["ports", { kind: "load", required: false }]]));
 	});
 
 	it("runs the steps' places in order: the sources' verdict, then the required set, then the switches", async () => {
@@ -175,6 +190,31 @@ describe("which plugins load on p4's server", () => {
 			[false, false],
 			"no copy of an off name runs",
 		);
+	});
+
+	it("lists the shared copy of a folder the Pi's own root has too, shadowed by the Pi's own row", async (t) => {
+		const sharedRoot = await realpath(await mkdtemp(join(tmpdir(), "p4-shared-")));
+		t.after(() => rm(sharedRoot, { recursive: true, force: true }));
+		const server = await testServer(
+			{ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed", sharedRoot },
+			context,
+		);
+		t.after(() => server.close(context));
+		await plugin(sharedRoot, "polls", "acme.polls");
+		await plugin(server.userRoot, "polls", "acme.votes");
+		await server.apply(context);
+		const view = (await server.host.registry(ServerRuntime, context)).value.plugins;
+		const own = await realpath(server.userRoot);
+		const polls = view.rows().all.filter(({ plugin }) => plugin === "polls");
+		assert.deepEqual(
+			polls.map(({ root, verdict, manifest }) => [root, verdict, manifest?.name]),
+			[
+				[own, { kind: "chosen" }, "acme.votes"],
+				[sharedRoot, { kind: "shadowed", by: { kind: "row", plugin: "polls", root: own } }, "acme.polls"],
+			],
+		);
+		assert.equal(view.rows().byPath(ids.pluginPath("polls"))?.root, own, "the Chord name's row is the Pi's own");
+		assert.equal(view.rows().byName(ids.plugin("acme.polls")), undefined, "a shadowed copy holds no name");
 	});
 
 	it("a name off in pi.json never runs through a shared copy, nor a duplicate added later", async (t) => {
