@@ -99,8 +99,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session is pending while a wake is set (not only while at work)",
 		file: `${S}/store.ts`,
-		find: "pending: busy > 0 || wakeAt > 0 ? 1 : 0,",
-		replace: "pending: busy > 0 ? 1 : 0,",
+		find: "pending: busy > 0 || wakeAt > 0 || active === 1 ? 1 : 0,",
+		replace: "pending: busy > 0 || active === 1 ? 1 : 0,",
+		tests: STORE,
+	},
+	{
+		rule: "a session is pending while Durable has a task that can run (a compaction outside a run)",
+		file: `${S}/store.ts`,
+		find: "pending: busy > 0 || wakeAt > 0 || active === 1 ? 1 : 0,",
+		replace: "pending: busy > 0 || wakeAt > 0 ? 1 : 0,",
 		tests: STORE,
 	},
 	{

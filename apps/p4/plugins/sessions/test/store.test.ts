@@ -5,15 +5,16 @@
 // reports through the fence: an older worker's or an applied `seq` is stale (also when the worker is replaced between
 // the body and the commit's step), a new worker starts whole, the same one applies only the next change, a whole report
 // replaces what it no longer names, a report writes only the fence and the observed columns (the worker's count as
-// given; pending while at work or a wake is set), the times only move forward, an ended conversation's row and choices
-// go, and a report after A went is `gone`; the things a stored choice names (a location's machine, a model's provider)
-// follow every write of either and go with their rows, read by the thing and by the session; a store written before
+// given; pending while at work, a task can run or a wake is set), the times only move forward, an ended
+// conversation's row and choices go, and a report after A went is `gone`; the things a stored choice names (a
+// location's machine, a model's provider) follow every write of either and go with their rows, read by the thing and by the session; a store written before
 // home was the default (frozen version 1 definitions of the defaults' and A's tables) opens with today's code, its rows
 // read as written; and one written before Windows folders (the location columns' version 1) reads its POSIX folders as
 // written and stores a Windows folder beside them; one written before scratch folders (the defaults' cells at version
 // 2) reads a folder as a folder choice, its `null` as it was, and stores a scratch choice naming its machine; one
 // written before the subagents list (conversations at version 3)
-// lists its subagents by each row's own name, also when restored from a backup taken before.
+// lists its subagents by each row's own name, also when restored from a backup taken before; one written before
+// `active` (agents at version 4) reads its rows with no task that can run, their pending kept until a report.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
@@ -72,9 +73,9 @@ import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore, fence } from "../store.ts";
 import {
-	Agents,
 	AgentsV2,
 	AgentsV3,
+	AgentsV4,
 	ConversationsV1,
 	ConversationsV2,
 	ConversationsV3,
@@ -121,6 +122,7 @@ const whole = (seq: number, more: Partial<Extract<Report, { kind: "whole" }>> = 
 	lastMessageAt: ids.epochMs(0),
 	answeredAt: ids.epochMs(0),
 	wakeAt: null,
+	active: false,
 	...more,
 });
 
@@ -537,6 +539,24 @@ describe("applying a report", () => {
 		assert.deepEqual([(await row(agent))?.wakeAt, await pending()], [0, []]);
 		await report(session, "w1", changes(4, { busy: 1 }));
 		assert.deepEqual(await pending(), [agent], "work in the foreground makes it pending");
+	});
+
+	it("is pending while Durable has a task that can run, also outside a run; a report leaving it out keeps it", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const pending = async () => (await s.store.agents.pending.page({}, 10, context)).items.map((r) => r.agentThing);
+		s.current.set(session, "w1");
+		await report(session, "w1", whole(1));
+		assert.deepEqual(await pending(), []);
+		// A compaction asked by hand on an idle conversation: no run, no wake, a task.
+		await report(session, "w1", changes(2, { active: true }));
+		assert.deepEqual(await pending(), [agent], "a task that can run makes it pending");
+		await report(session, "w1", changes(3, { lastMessageAt: ids.epochMs(5) }));
+		assert.deepEqual(await pending(), [agent], "a report leaving `active` out keeps it");
+		await report(session, "w1", changes(4, { active: false }));
+		assert.deepEqual(await pending(), [], "no task, no run, no wake: not pending");
+		await report(session, "w1", whole(5, { active: true }));
+		assert.deepEqual(await pending(), [agent], "a whole report carries it too");
 	});
 });
 
@@ -1291,7 +1311,7 @@ describe("a store written before the subagents list (conversations at version 3)
 	/** The rows: main, a registered subagent (forked), an archived one, a former main, a row no registry names. */
 	const old = defineFacet((host) => {
 		host.serve(OldAgents, (_params, self) => {
-			const rows = self.table(Agents);
+			const rows = self.table(AgentsV4);
 			const choices = self.table(Settings);
 			const reported = self.table(ConversationsV3);
 			return {
@@ -1395,6 +1415,7 @@ describe("a store written before the subagents list (conversations at version 3)
 				lastMessageAt: ids.epochMs(0),
 				answeredAt: ids.epochMs(0),
 				wakeAt: null,
+				active: false,
 			};
 			assert.equal(
 				(await agents.report({ session: ids.session("s-old"), incarnation: "w1", report }, context)).kind,
@@ -1431,6 +1452,67 @@ describe("a store written before the subagents list (conversations at version 3)
 		}
 		await restoreServerStore(join(dir, "restored"), remote, env, "server-old", context);
 		await migrated(join(dir, "restored", "server", "store.sqlite"));
+	});
+});
+
+describe("a store written before `active` (agents at version 4)", () => {
+	const OldAgents = sessionsPlugin.local("store", {
+		version: 7,
+		params: {},
+		members: { put: method(obj({ agentThing: str(), session: str() })) },
+	});
+	/** A row at work in the foreground, so pending: its worker's last report applied (`w1`, seq 1). */
+	const old = defineFacet((host) => {
+		host.serve(OldAgents, (_params, self) => {
+			const rows = self.table(AgentsV4);
+			return {
+				put: ({ agentThing, session }, ctx) =>
+					self.tx(async (tx) => {
+						tx.put(rows, {
+							agentThing: ids.thing(agentThing, AgentKind),
+							session: ids.session(session),
+							createdAt: ids.epochMs(1),
+							model: null,
+							location: null,
+							machine: NO_MACHINE_ID,
+							provider: ids.thing("", ModelProviderV2),
+							incarnation: "w1",
+							seq: 1,
+							run: { kind: "busy" },
+							busy: 1,
+							pending: 1,
+							lastMessageAt: ids.epochMs(0),
+							answeredAt: ids.epochMs(0),
+							wakeAt: ids.epochMs(0),
+							standIn: "",
+							main: ROOT_CONVERSATION,
+						});
+						return null;
+					}, ctx),
+			};
+		});
+	});
+
+	it("opens with today's code: an old row has no task that can run, its pending kept until a report", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-active-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+			await (await host.get(OldAgents, {}, context)).put({ agentThing: "a-old", session: "s-old" }, context);
+		});
+		await on(path, [THINGS, WORKER_W1, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+			const agents = await host.get(AgentStore, {}, context);
+			const pending = async () =>
+				(await agents.agents.pending.page({}, 10, context)).items.map(({ agentThing }) => agentThing);
+			assert.deepEqual(await pending(), ["a-old"], "the row's pending as version 4 wrote it");
+			// The run ended; the report leaves `active` out, so the row keeps its migrated 0.
+			const report: Report = { kind: "changes", seq: 2, run: { kind: "idle" }, busy: 0 };
+			assert.equal(
+				(await agents.report({ session: ids.session("s-old"), incarnation: "w1", report }, context)).kind,
+				"applied",
+			);
+			assert.deepEqual(await pending(), [], "active is 0: nothing keeps it pending");
+		});
 	});
 });
 

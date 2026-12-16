@@ -329,6 +329,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			return closing();
 		},
 		deadline,
+		active,
 		get objects() {
 			return opened.value.parts.objects;
 		},

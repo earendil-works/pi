@@ -243,6 +243,12 @@ export type OpenHarness = {
 	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each change. */
 	readonly deadline: NativeWatchable<Deadline>;
 	/**
+	 * Whether some task can run now or runs (Durable's `wake().active`: a run, a background compaction outside one, a
+	 * reconcile not landed yet), live: the reporter sends each change, so the start pass resumes such work after a
+	 * restart.
+	 */
+	readonly active: NativeWatchable<boolean>;
+	/**
 	 * The session's objects the parts and kind tools get (`SessionObjects`), for work done as the agents outside a part
 	 * (a mention's check and expansion): `undefined` while no holding is applied (before the first, once withdrawn).
 	 */
@@ -297,4 +303,5 @@ export type OpenHarness = {
 
 /** The open harness (see `OpenHarness`); `undefined` until it is open. */
 // 2: `submit` takes `entry` (a drawn input): a consumer built against 1 never binds to an open harness that ignores it.
-export const SessionHarness = harnessPlugin.registry<OpenHarness, OpenHarness | undefined>("session", { version: 2 });
+// 3: `active`: a consumer built against 3 never binds to an open harness without it.
+export const SessionHarness = harnessPlugin.registry<OpenHarness, OpenHarness | undefined>("session", { version: 3 });

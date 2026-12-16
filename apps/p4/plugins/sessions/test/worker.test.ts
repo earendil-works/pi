@@ -2,9 +2,11 @@
 // sessions server as the route links one: the settings the harness follows (`SessionSettings`, from `OwnAgent`: live,
 // the conversations' choices from its whole list, `ended` once the session is archived, followed again once restored),
 // the reporter (its first report whole and fenced by the worker's own incarnation; a run's failure reported and
-// published; each change of the deadline reported as the next wake, the worker busy while it sleeps), what the agent
-// holds (`HeldThings`: a kind's part and an interface-wide part called with the things the session's agent is given, by
-// their slots; a thing taken away leaves at once), and `SessionStart` (the server only).
+// published; each change of the deadline reported as the next wake, the worker busy while it sleeps; a task outside a
+// run reported active, A's row pending and the worker busy until it ends; an older worker's active cleared by the next
+// worker's first report), what the agent holds (`HeldThings`: a kind's part and an interface-wide part called with the
+// things the session's agent is given, by their slots; a thing taken away leaves at once), and `SessionStart` (the
+// server only).
 // Each case makes its own session, worker and folders; switches and roles change only in that session. The one
 // reload of a server facet gets a private server.
 
@@ -1205,6 +1207,62 @@ describe("the reporter", () => {
 			(value) => value === 0,
 		);
 	});
+	it("reports a task that can run outside a run as active: A's row pending and the worker busy until it ends", async () => {
+		holdingAnew();
+		// Its cleanup goes on as soon as it is aborted.
+		holding.release.resolve();
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const busy = await worker.host.registry(WorkerBusy, context);
+		const row = async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0];
+		const pending = async () =>
+			(await s.store.agents.pending.page({}, 100, context)).items.some((r) => r.agentThing === agent);
+		// A task on the root conversation and no run (a compaction asked by hand on an idle conversation).
+		const task = await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Holder, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		await holding.entered.promise;
+		await until(busy, (count) => count === 1, within("busy with the holder", context));
+		await eventually(pending, (now) => now);
+		const stored = await row();
+		assert.deepEqual([stored?.busy, stored?.wakeAt], [0, 0], "no run, no wake: the task alone makes it pending");
+		await harness.durable.abortTask(task, context);
+		await eventually(pending, (now) => !now);
+		await until(busy, (count) => count === 0, within("no task", context));
+	});
+
+	it("clears an older worker's active with its first whole report: A's row not pending, nothing else at work", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		// The row as a worker left it before a restart: a task that could run, nothing else.
+		s.current.set(session, "old");
+		const stale: Report = {
+			kind: "whole",
+			seq: 1,
+			run: { kind: "idle" },
+			busy: 0,
+			conversations: [],
+			lastMessageAt: ids.epochMs(0),
+			answeredAt: ids.epochMs(0),
+			wakeAt: null,
+			active: true,
+		};
+		assert.equal((await s.store.report({ session, incarnation: "old", report: stale }, context)).kind, "applied");
+		const pending = async () =>
+			(await s.store.agents.pending.page({}, 100, context)).items.some((r) => r.agentThing === agent);
+		assert.equal(await pending(), true);
+		const worker = await workerOf(session);
+		await eventually(
+			async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0],
+			(now) => now?.incarnation === worker.host.incarnation,
+		);
+		await eventually(pending, (now) => !now);
+	});
+
 	// Astra, ERNDL-1250 core round 4: a clear the server applied, its answer lost, then the same deadline armed again
 	// offline: nothing differed from the last answered report, so nothing was sent.
 	it("sends a whole report after one whose answer didn't arrive: a sleep armed again at the same deadline reaches A", async (t) => {
@@ -1541,6 +1599,7 @@ describe("reloads while in use", () => {
 			lastMessageAt: ids.epochMs(0),
 			answeredAt: ids.epochMs(0),
 			wakeAt: null,
+			active: false,
 		};
 		await s.store.report({ session, incarnation: worker.host.incarnation, report }, context);
 		// The reads of A's rows from here: each report reads A's row once.

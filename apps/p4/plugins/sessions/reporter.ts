@@ -14,8 +14,9 @@
 // whole: whether that one applied is unknown. The fence's `seq` is the server's: a reporter started again on the same
 // worker counts from 1, is answered `behind` with the row's `seq`, and goes on after it with a whole report.
 //
-// The next wake is reported for the server's start pass: a worker stays up while a sleep is armed. `stale` can't come
-// from the worker the base records and is reported; `gone` (the agent thing went) ends it.
+// The next wake and `active` (see `OpenHarness.active`) are reported for the server's start pass: a worker stays up
+// while either holds. `stale` can't come from
+// the worker the base records and is reported; `gone` (the agent thing went) ends it.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -25,6 +26,7 @@ import {
 	epochNow,
 	epochOf,
 	type FacetHost,
+	type NativeWatchable,
 	NO_TIME,
 	type P4Principal,
 	type Reference,
@@ -123,6 +125,8 @@ type Applied = {
 	readonly answeredAt: EpochMs;
 	/** The earliest sleep's deadline (`null`: none). */
 	readonly wakeAt: EpochMs | null;
+	/** See `OpenHarness.active`. */
+	readonly active: boolean;
 };
 
 /**
@@ -134,8 +138,8 @@ export class Reporter {
 	readonly #settings: RegistryValue<Settings | undefined | null>;
 	readonly #context: Context;
 	#harness: OpenHarness | undefined;
-	/** Stops the watch of the open harness's deadline. */
-	#stopDeadline: (() => void) | undefined;
+	/** Stops the watches of the open harness's deadline and `active`. */
+	#stopWatches: (() => void)[] = [];
 	readonly #followed = new Map<ConversationKey, Followed>();
 	/**
 	 * Counts the changes that may move where conversations work: the settings'. A location resolved at an older count is
@@ -165,14 +169,8 @@ export class Reporter {
 		this.#detachAll();
 		this.#harness = harness;
 		if (harness === undefined) return;
-		void harness.deadline.watch(this.#context).then(
-			(watch) => {
-				if (this.#harness !== harness) return void watch.stop();
-				this.#stopDeadline = () => void watch.stop();
-				watch.start(async () => this.changed());
-			},
-			(error: unknown) => this.#failed("the deadline", error),
-		);
+		this.#watch(harness, harness.deadline, "the deadline");
+		this.#watch(harness, harness.active, "whether a task can run");
 		this.sync();
 	}
 
@@ -223,6 +221,18 @@ export class Reporter {
 	close(): void {
 		this.#detachAll();
 		this.#gone = true;
+	}
+
+	/** Watches `value` of `harness` (named `what`) while it is the one followed: each change is a report's. */
+	#watch(harness: OpenHarness, value: NativeWatchable<unknown>, what: string): void {
+		void value.watch(this.#context).then(
+			(watch) => {
+				if (this.#harness !== harness) return void watch.stop();
+				this.#stopWatches.push(() => void watch.stop());
+				watch.start(async () => this.changed());
+			},
+			(error: unknown) => this.#failed(what, error),
+		);
 	}
 
 	/** Starts following conversation `key` of `harness` (named `name`), recording into its `Seen`. */
@@ -321,12 +331,12 @@ export class Reporter {
 		this.changed();
 	}
 
-	/** Detaches every conversation's observers and the deadline's watch. */
+	/** Detaches every conversation's observers and the harness's watches. */
 	#detachAll(): void {
 		for (const { detach } of this.#followed.values()) detach();
 		this.#followed.clear();
-		this.#stopDeadline?.();
-		this.#stopDeadline = undefined;
+		for (const stop of this.#stopWatches) stop();
+		this.#stopWatches = [];
 	}
 
 	/**
@@ -384,7 +394,7 @@ export class Reporter {
 		// The main conversation is followed once the settings are known; its attachment failed: nothing to say of it.
 		if (run === undefined) return undefined;
 		const wakeAt = harness.deadline.value.wakeAt ?? null;
-		return { run, busy, conversations, lastMessageAt, answeredAt, wakeAt };
+		return { run, busy, conversations, lastMessageAt, answeredAt, wakeAt, active: harness.active.value };
 	}
 
 	/**
@@ -464,6 +474,7 @@ export class Reporter {
 				lastMessageAt: now.lastMessageAt,
 				answeredAt: now.answeredAt,
 				wakeAt: now.wakeAt,
+				active: now.active,
 			};
 		}
 		// A row not built again since the last applied report is that report's own object.
@@ -481,6 +492,7 @@ export class Reporter {
 			...(applied.lastMessageAt === now.lastMessageAt ? {} : { lastMessageAt: now.lastMessageAt }),
 			...(applied.answeredAt === now.answeredAt ? {} : { answeredAt: now.answeredAt }),
 			...(applied.wakeAt === now.wakeAt ? {} : { wakeAt: now.wakeAt }),
+			...(applied.active === now.active ? {} : { active: now.active }),
 		};
 		if (Object.keys(report).length === 1) return undefined;
 		return { ...report, seq: ++this.#seq };

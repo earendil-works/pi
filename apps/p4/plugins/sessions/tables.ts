@@ -136,7 +136,14 @@ export const ROOT_MAIN = "1" as ConversationKey;
 export const AgentsV3 = evolveTable(AgentsV2, (t) => t.add("main", str<ConversationKey>({ default: ROOT_MAIN })));
 
 /** Every agent thing (see `AgentsV1`), version 4: its location in either system's spelling (`locationColumn`). */
-export const Agents = evolveTable(AgentsV3, (t) => t.json("location", locationColumn(StoredLocationOrNull)));
+export const AgentsV4 = evolveTable(AgentsV3, (t) => t.json("location", locationColumn(StoredLocationOrNull)));
+
+/**
+ * Every agent thing (see `AgentsV1`), version 5: `active` (1 or 0; see `OpenHarness.active`), which makes the row
+ * `pending` as well. The rows version 4 stored are 0 (their `pending` stays as it was: their worker's next report
+ * writes both).
+ */
+export const Agents = evolveTable(AgentsV4, (t) => t.add("active", int({ default: 0 })));
 
 /** An agent thing's row as stored (see `Agents`). */
 export type AgentLine = RowOf<ColumnsOf<typeof Agents>>;

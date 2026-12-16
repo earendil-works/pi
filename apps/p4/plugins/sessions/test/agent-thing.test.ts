@@ -311,6 +311,7 @@ describe("reading it", () => {
 			lastMessageAt: ids.epochMs(0),
 			answeredAt: ids.epochMs(0),
 			wakeAt: null,
+			active: false,
 		});
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
 			const keys = (value: { rows: readonly ConversationInfo[] }) =>
@@ -344,6 +345,7 @@ describe("reading it", () => {
 				lastMessageAt: ids.epochMs(0),
 				answeredAt: ids.epochMs(0),
 				wakeAt: null,
+				active: false,
 			});
 			await until(
 				ref.conversations,
@@ -460,6 +462,7 @@ function wholeWith(conversations: ConversationInfo[]): Report {
 		lastMessageAt: ids.epochMs(0),
 		answeredAt: ids.epochMs(0),
 		wakeAt: null,
+		active: false,
 	};
 }
 
@@ -723,6 +726,7 @@ describe("cost and memory", () => {
 			lastMessageAt: ids.epochMs(0),
 			answeredAt: ids.epochMs(0),
 			wakeAt: null,
+			active: false,
 		});
 		const names = (list: { readonly rows: readonly ConversationInfo[] }) =>
 			list.rows.map((row) => row.conversation).join();

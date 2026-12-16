@@ -70,6 +70,7 @@ function whole(seq: number): Report {
 		lastMessageAt: ids.epochMs(0),
 		answeredAt: ids.epochMs(0),
 		wakeAt: null,
+		active: false,
 	};
 }
 

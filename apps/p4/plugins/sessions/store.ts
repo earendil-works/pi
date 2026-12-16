@@ -134,14 +134,14 @@ export type ChoiceRow = Static<typeof ChoiceRow>;
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = sessionsPlugin.local("store", {
 	// A folder or path is in either system's spelling (`FolderPath`: a Windows one too); a move or a model of the main
-	// conversation sets the default too.
-	version: 7,
+	// conversation sets the default too; a report carries `active`.
+	version: 8,
 	params: {},
 	members: {
 		/**
 		 * The agent things' rows: one by id; all in key order (the facts' start pass); a session's; those the start pass
-		 * starts, with work in the foreground or a wake set, in key order (every row: a session left out would never
-		 * resume).
+		 * starts, with work in the foreground, `active` (see `OpenHarness.active`) or a wake set, in key order (every
+		 * row: a session left out would never resume).
 		 */
 		agents: queries(AgentRow, {
 			one: obj({ agentThing: AgentThingId }),
@@ -414,6 +414,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						seq: 0,
 						run: { kind: "idle" },
 						busy: 0,
+						active: 0,
 						pending: 0,
 						lastMessageAt: NO_TIME,
 						answeredAt: NO_TIME,
@@ -724,6 +725,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			}
 			const busy = report.busy ?? row.busy;
 			const wakeAt = report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? NO_TIME);
+			const active = report.active === undefined ? row.active : report.active ? 1 : 0;
 			tx.update(
 				agents,
 				{ agentThing },
@@ -732,7 +734,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					seq: report.seq,
 					run: report.run ?? row.run,
 					busy,
-					pending: busy > 0 || wakeAt > 0 ? 1 : 0,
+					active,
+					pending: busy > 0 || wakeAt > 0 || active === 1 ? 1 : 0,
 					lastMessageAt: later(row.lastMessageAt, report.lastMessageAt),
 					answeredAt: later(row.answeredAt, report.answeredAt),
 					wakeAt,
@@ -899,10 +902,16 @@ export function fence(
 }
 
 /**
- * An agent thing's row as the queries answer it (the index columns: `pending` is `busy`'s and `wakeAt`'s, `machine`
- * and `provider` the location's and the model's).
+ * An agent thing's row as the queries answer it (the index columns: `pending` is `busy`'s, `active`'s and `wakeAt`'s,
+ * `machine` and `provider` the location's and the model's; `active` only feeds `pending`).
  */
-function agentRowOf({ pending: _pending, machine: _machine, provider: _provider, ...row }: AgentLine): AgentRow {
+function agentRowOf({
+	pending: _pending,
+	active: _active,
+	machine: _machine,
+	provider: _provider,
+	...row
+}: AgentLine): AgentRow {
 	return row;
 }
 

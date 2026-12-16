@@ -185,10 +185,14 @@ The worker reports through `OwnAgent { session }`, admitted for that worker only
 World; a denial (archived, removed) ends the worker, and a restored session's next worker resumes the work. A report is
 fenced by the worker's `ctx.incarnation` (Chord's, never from the report) and a `seq` the server keeps
 (`store.ts` `fence`); then `FactsPublisher` writes the session's World row facts if they changed. The worker stays up
-while a run or a Durable sleep is armed. Whenever the runner changes, the start pass sweeps data of sessions with no A
-row and starts each session whose row reports work or a wake (`SessionStart`). Other plugins' server code lists sessions
-through a Selection of `SessionWorkspace` held as the server (the backup's `LiveSessions`, target §9); nothing there
-starts a worker.
+while Durable has a task that can run or a sleep is armed. A's row is `pending` (its index column) while it reports a
+conversation at work (`busy`), a task Durable can run (`active`, the harness's `wake().active`: also work outside a run,
+such as a compaction asked by hand on an idle conversation or a background one that outlived its run) or a wake
+(`wakeAt`). Whenever the runner changes, the start pass sweeps data of sessions with no A row and starts each pending
+session (`SessionStart`), so such a compaction resumes after a restart without anyone opening the session (resumed, it
+asks for its summary again). A session whose machine is gone is retried at every pass, as a busy one is. Other
+plugins' server code lists sessions through a Selection of `SessionWorkspace` held as the server (the backup's
+`LiveSessions`, target §9); nothing there starts a worker.
 
 ### Searching transcripts
 

@@ -71,6 +71,7 @@ async function answer(session: SessionId, at: EpochMs): Promise<void> {
 		lastMessageAt: at,
 		answeredAt: at,
 		wakeAt: null,
+		active: false,
 	};
 	await s.n.host.root(
 		async (ctx) => void (await (await ctx.get(OwnAgent, { session })).report(report, ctx)),

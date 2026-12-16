@@ -59,6 +59,7 @@ const report = (seq: number, busy: number): Report =>
 				lastMessageAt: ids.epochMs(0),
 				answeredAt: ids.epochMs(0),
 				wakeAt: null,
+				active: false,
 			}
 		: { kind: "changes", seq, busy, run: busy > 0 ? { kind: "busy" } : { kind: "idle" } };
 

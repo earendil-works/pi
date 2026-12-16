@@ -105,6 +105,7 @@ describe("the plans of the agent thing's store's reads", () => {
 							lastMessageAt: ids.epochMs(0),
 							answeredAt: ids.epochMs(0),
 							wakeAt: ids.epochMs(100),
+							active: false,
 						},
 					},
 					context,

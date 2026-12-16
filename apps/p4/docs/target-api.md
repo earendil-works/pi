@@ -3723,10 +3723,10 @@ How `making` resolves the input:
   the worker's address (`Session({ session: S })`) carry S. A is found by `(S, AgentKind)`.
 - **A owns the session's data,** in its kind's own store (`AgentStore`, private, SQL only: nothing cached), keyed by
   thing with the session as an indexed column: A's row (desired `model` and `location`, the report fence, the observed
-  run, busy count, newest message and answer, next wake, the session's stand-in name), one settings row per conversation
-  with its own choice, one row per conversation the worker reported (its observed name, model, location, run and
-  activity, and the `archived` flag `archiveAgent` writes, which a report keeps), and each person's recent folders
-  (below). A subagent's settings row is the session's registry of subagents: its `name` (unique in the session), the
+  run, busy count, whether Durable has a task that can run, newest message and answer, next wake, the session's
+  stand-in name), one settings row per conversation with its own choice, one row per conversation the worker reported
+  (its observed name, model, location, run and activity, and the `archived` flag `archiveAgent` writes, which a report
+  keeps), and each person's recent folders (below). A subagent's settings row is the session's registry of subagents: its `name` (unique in the session), the
   entry a fork read up to, its tools allowlist and whether it is archived, beside its model and location ("Subagents"
   below).
   A's `making` writes A's row at the location S's `making` resolved (nothing is made on disk) before the one commit of S
@@ -3782,21 +3782,21 @@ implement: ({ thing, workspace, caller, self }) => {               // A's one wo
 - **Desired and observed stay apart.** `settings`, `model`, `location` are what people and agents chose, on the server.
   `conversations` is what the worker reported (run states, the model each conversation actually used). A report never
   writes a setting (nor the `archived` flag); the worker follows the settings.
-- **Reports** go through `OwnAgent { session }`, an object admitted for worker S only:
-  `report({ kind: "whole", ... })` or `report({ kind: "changes", ... })`, carrying run states, the conversations,
-  the newest message's and newest final answer's times (`lastMessageAt`, an input or a final answer, never a run's
-  step; `answeredAt`: both only forward) and the next wake
-  (`wakeAt`), sent on transitions only, one at a time. The fence is decided in the report's transaction: A's row keeps
-  the incarnation (Chord's `ctx.incarnation` of the reporting worker, never from input) and `seq` of the last applied
-  report; an incarnation other than the one the base records for S's current worker is refused (`stale`), a new
-  incarnation must start with a `whole` report (`sendWhole` otherwise), the same one applies only the next `seq`; no A
-  row answers `gone`. The `seq` is the server's: the current worker's report at or below the stored `seq` answers
-  `behind` with it, and the reporter goes on after it with a whole report. That covers a reporter restarted on the same
-  worker (a reload of the sessions facet: the same incarnation, counting from 1 again) and one whose answer was lost; a
-  report whose answer didn't arrive (applied or not: unknown) makes the next report whole. A report the old reporter
-  still had under way then arrives behind, so the restarted reporter's whole report is the last applied. The rail's last
-  activity is `lastMessageAt`, never the time a report arrived. The reporter also follows the session's settings: a move
-  changes only them, and the next report reads each conversation's location again.
+- **Reports** go through `OwnAgent { session }`, an object admitted for worker S only: `report({ kind: "whole", ... })`
+  or `report({ kind: "changes", ... })`, carrying run states, the conversations, the newest message's and newest final
+  answer's times (`lastMessageAt`, an input or a final answer, never a run's step; `answeredAt`: both only forward), the
+  next wake (`wakeAt`) and whether Durable has a task that can run (`active`, `wake().active`), sent on transitions
+  only, one at a time. The fence is decided in the report's transaction: A's row keeps the incarnation (Chord's
+  `ctx.incarnation` of the reporting worker, never from input) and `seq` of the last applied report; an incarnation
+  other than the one the base records for S's current worker is refused (`stale`), a new incarnation must start with a
+  `whole` report (`sendWhole` otherwise), the same one applies only the next `seq`; no A row answers `gone`. The `seq`
+  is the server's: the current worker's report at or below the stored `seq` answers `behind` with it, and the reporter
+  goes on after it with a whole report. That covers a reporter restarted on the same worker (a reload of the sessions
+  facet: the same incarnation, counting from 1 again) and one whose answer was lost; a report whose answer didn't arrive
+  (applied or not: unknown) makes the next report whole. A report the old reporter still had under way then arrives
+  behind, so the restarted reporter's whole report is the last applied. The rail's last activity is `lastMessageAt`,
+  never the time a report arrived. The reporter also follows the session's settings: a move changes only them, and the
+  next report reads each conversation's location again.
 - **Conversations:** the main conversation (A's `main`) is known from the start. A new conversation can be configured
   once the worker reported it, which `spawn` does before it returns.
 - **Conversation keys:** the agent thing, `OwnAgent` and `SessionSettings` name a conversation by its
@@ -4267,13 +4267,14 @@ server starts it once when it could have lost it. There is no waker on the serve
   stops after its idle time (5 minutes), as for any idle worker, with the run still busy in its transcript and its
   row; delivering the answer holds the worker, which starts it again. The cost: a session that
   sleeps until a far time keeps its worker up until then. The reporter hands each change of the earliest sleep's
-  deadline to A's row (`wakeAt`).
+  deadline (`wakeAt`) and of `wake().active` (`active`; the open harness's `deadline` and `active`) to A's row.
 - **One start pass when the runner the route uses changes** (a runner appears: the server's start, the runner plugin's
   reload; or a wrap over it changes): first the sweep, then every session whose A row reports work (a conversation
-  working) or a wake set (A's `pending` index column), each once, archived ones skipped (`Things.archivedOf`), at most
-  four starts at once; each worker arms its own sleeps again. Starting is holding the sessions plugin's worker object
-  `SessionStart { session }` until it answers. The pass reads A's own rows, never the World's `attention` (a projection
-  published after A's commit, without `wakeAt`).
+  working, or a task Durable can run outside a run: a compaction asked by hand on an idle conversation, a background
+  one that outlived its run) or a wake set (A's `pending` index column), each once, archived ones skipped
+  (`Things.archivedOf`), at most four starts at once; each worker arms its own sleeps again. Starting is holding the
+  sessions plugin's worker object `SessionStart { session }` until it answers. The pass reads A's own rows, never the
+  World's `attention` (a projection published after A's commit, without `wakeAt`).
 - **One pass at a time, for the runner now:** a change of the runner or the wraps abandons the pass under way. Every
   runner call takes the pass's context (`WorkerRunner.stored(context)`, `remove(id, context)`: an abort lets its caller
   go at once, the work goes on, and nothing is deleted after the abort), so a replaced runner's call holds up nothing.
@@ -6870,7 +6871,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `MachineFetches` (`pi.environments.fetches`) | the machine part's one fetcher: requests leaving from the machine where an environment it gave runs, while its machine lets the agents work there (new) | |
 | worker | `MachineUploads` (`pi.environments.uploads`) | the machine part's one uploader: the uploads folder of the machine where an environment it gave runs, while its machine lets the agents work there (new) | |
 | worker | `HarnessSettings` (`pi.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution in plugin order that sets it, a second reported (an object field is one field, never merged); a field none sets is p4's (`steeringMode` and `followUpMode` `"all"`: every queued steer joins the run's next step together, every queued follow-up one next run, where Durable's default gives each a turn of its own), else Durable's; read at each use, so a change reaches the next decision without a commit (new) | |
-| worker | `SessionHarness` (`pi.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
+| worker | `SessionHarness` (`pi.harness.session`) | the open harness (`deadline` and `active`, Durable's `wake()` live, which the reporter sends; `objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
 The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 13; its
