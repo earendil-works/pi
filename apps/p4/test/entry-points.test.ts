@@ -461,6 +461,7 @@ describe("the entry points", () => {
 			"sameStart",
 			"scanHostKey",
 			"serveMarks",
+			"serveRequestTypes",
 			"serveSelections",
 			"serveThingReferences",
 			"setRowFacts",

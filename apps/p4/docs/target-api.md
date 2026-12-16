@@ -4796,6 +4796,12 @@ calls `APPROVALS` names whether or not a deploy target is held (the tally recipe
 
 ## 13. Requests: "make me a thing" (the inbox)
 
+`plugin(...).request(shortName, declaration)` (`/v1`) declares a request type under the plugin's qualified name. The
+version covers both the input and answer schemas. `serveRequestTypes(self, [Type])` (`/v1/server`) explicitly
+contributes the type from a server facet; declaring it alone does not contribute it. The registry composes
+contributions by qualified name. Pi does not yet serve this registry on its running Things host or use the
+contributions to raise requests. The request flows below are planned.
+
 A request asks people for a thing the asker can't make (an OAuth login needs a person). Participants and above may
 ask (ERNDL-1280, planned: the `request` tick comes with its methods); the answer goes back where the ask came from.
 
