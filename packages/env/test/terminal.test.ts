@@ -191,8 +191,8 @@ describe("openTerminal", () => {
 			terminal.write("echo READY-%COMSPEC:~0,0%1\r");
 			await output.waitFor("READY-1");
 			terminal.resize(100, 30);
-			// The marker's value only appears once `mode con` reported it, never in the echoed input.
-			terminal.write(`for /f "tokens=2" %c in ('mode con ^| findstr Columns') do @echo COLUMNS=%c\r`);
+			// The marker's value only appears once the console's width was printed, never in the echoed input.
+			terminal.write(`"${process.execPath}" -e "console.log('COLUMNS=' + process.stdout.columns)"\r`);
 			await output.waitFor("COLUMNS=100");
 			expect(await terminal.foreground()).toBeUndefined();
 			terminal.write("exit 3\r");

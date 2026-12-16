@@ -1,18 +1,20 @@
 //! Where kept terminals live: the user's private runtime folder, a folder per scope in it, and each holder's metadata
-//! file there (and on Unix its socket, `unix.rs`); the folders are checked before use (`os::private_folder`).
+//! file there (and on Unix its socket, `unix.rs`); the folders are checked before use (`private_folder`).
 
 use super::os;
 use crate::errors::Failure;
 use crate::sys;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Characters of a terminal id: lowercase base32 (256 is a multiple of 32, so every character is equally likely).
 const ID_ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz234567";
 const ID_LENGTH: usize = 12;
-/// Hex characters of a scope folder's name: short, since a socket path is at most 103 bytes on macOS, whose `TMPDIR`
-/// takes about 49 of them. The scope itself is checked by the holder, so a collision does not mix scopes.
-const SCOPE_NAME_LENGTH: usize = 12;
+/// Hex characters of a hash in a name (a scope folder's, a Windows user's): short, since a socket path is at most 103
+/// bytes on macOS, whose `TMPDIR` takes about 49 of them. The scope itself is checked by the holder, so a collision does
+/// not mix scopes.
+const HASH_LENGTH: usize = 12;
 
 /// In the temporary folder (`TMPDIR`; on Windows `TEMP`, which is the user's own), never `XDG_RUNTIME_DIR`:
 /// systemd-logind removes that when the user's last session ends (an SSH connection dropping), and the next connection
@@ -23,18 +25,46 @@ fn runtime_folder() -> PathBuf {
 
 /// The path alone, for the holder's arguments. Check both folders before using them (`scope_folder`).
 pub fn scope_path(scope: &str) -> PathBuf {
-    runtime_folder().join(scope_name(scope))
+    runtime_folder().join(hash_prefix(scope))
 }
 
 /// The private folder of `scope`'s kept terminals, or `None` if missing. A holder creates it and the runtime
 /// folder just before it listens. Another holder may remove the empty folder before we see it.
 pub fn scope_folder(scope: &str, create: bool) -> Result<Option<PathBuf>, Failure> {
     let root = runtime_folder();
-    if !os::private_folder(&root, create)? {
+    if !private_folder(&root, create)? {
         return Ok(None);
     }
-    let folder = root.join(scope_name(scope));
-    Ok(os::private_folder(&folder, create)?.then_some(folder))
+    let folder = root.join(hash_prefix(scope));
+    Ok(private_folder(&folder, create)?.then_some(folder))
+}
+
+/// Whether the folder exists (created first with `create`); `EACCES` unless it is private (`os::is_private`).
+fn private_folder(path: &Path, create: bool) -> Result<bool, Failure> {
+    let display = path.to_string_lossy();
+    if create {
+        match os::create_folder(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(Failure::io(&error, "mkdir", &display)),
+        }
+    }
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(Failure::io(&error, "lstat", &display)),
+    };
+    if !os::is_private(&metadata) {
+        return Err(Failure::new(
+            "EACCES",
+            format!(
+                "Refusing the kept terminals' folder {display}: it must be {}",
+                os::PRIVATE
+            ),
+        )
+        .path(&display));
+    }
+    Ok(true)
 }
 
 /// Create `scope`'s folder (and the runtime folder) and check that it is `folder`, the one the holder was given.
@@ -54,15 +84,13 @@ pub fn claim_folder(folder: &Path, scope: &str) -> Result<(), Failure> {
     }
 }
 
-/// The scope folder's name: the start of the scope's SHA-256 in hex.
-fn scope_name(scope: &str) -> String {
-    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, scope.as_bytes());
-    let hex: String = digest
-        .as_ref()
+/// The start of `text`'s SHA-256 in hex: a scope folder's name, a Windows user's tag.
+pub fn hash_prefix(text: &str) -> String {
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, text.as_bytes());
+    digest.as_ref()[..HASH_LENGTH / 2]
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    hex[..SCOPE_NAME_LENGTH].to_string()
+        .collect()
 }
 
 /// A new random terminal id.
@@ -130,9 +158,8 @@ mod tests {
     }
 
     #[test]
-    fn scope_names_are_stable_hex() {
-        assert_eq!(scope_name("a"), scope_name("a"));
-        assert_ne!(scope_name("a"), scope_name("b"));
-        assert_eq!(scope_name("a").len(), SCOPE_NAME_LENGTH);
+    fn scope_folders_keep_their_names() {
+        // A changed name would hide the holders a daemon of the previous release started.
+        assert_eq!(hash_prefix("a"), "ca978112ca1b");
     }
 }

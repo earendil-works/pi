@@ -14,12 +14,12 @@ use std::io::{self, Read, Write};
 use std::os::windows::fs::MetadataExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_PIPE_BUSY,
-    ERROR_PIPE_CONNECTED, ERROR_PIPE_NOT_CONNECTED, FALSE, GENERIC_READ, GENERIC_WRITE, HANDLE,
-    INVALID_HANDLE_VALUE, LocalFree, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_OPERATION_ABORTED,
+    ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_PIPE_NOT_CONNECTED, FALSE, GENERIC_READ,
+    GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, LocalFree, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -47,62 +47,68 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_QUERY_LIMITED_INFORMATION, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 
-/// A connection between the daemon (the pipe's client) and a holder (its server).
-pub struct Stream(Arc<Connection>);
+/// A connection between the daemon (the pipe's client) and a holder (its server), as one thread uses it: each handle
+/// has an event of its own for its overlapped operations.
+pub struct Stream {
+    connection: Arc<Connection>,
+    done: OwnedHandle,
+    read_timeout: Option<Duration>,
+}
 
 /// What the handles to one connection share.
 struct Connection {
     pipe: OwnedHandle,
     /// Set by `shutdown`: every wait on the connection ends, and reads then report the end.
     shut: OwnedHandle,
-    /// Whether this is the holder's end, which can disconnect the client.
-    server: bool,
-    read_timeout: Mutex<Option<Duration>>,
 }
 
 impl Stream {
-    fn new(pipe: OwnedHandle, server: bool) -> io::Result<Stream> {
-        Ok(Stream(Arc::new(Connection {
+    fn new(pipe: OwnedHandle) -> io::Result<Stream> {
+        Stream::of(Arc::new(Connection {
             pipe,
             shut: event()?,
-            server,
-            read_timeout: Mutex::new(None),
-        })))
+        }))
+    }
+
+    fn of(connection: Arc<Connection>) -> io::Result<Stream> {
+        Ok(Stream {
+            connection,
+            done: event()?,
+            read_timeout: None,
+        })
     }
 
     /// Another handle to the same connection, for a thread of its own.
     pub fn try_clone(&self) -> io::Result<Stream> {
-        Ok(Stream(self.0.clone()))
+        Stream::of(self.connection.clone())
     }
 
     /// End the connection here: reads and writes in other threads end. The other side sees the end once every handle
     /// to the connection is dropped.
     pub fn shutdown(&self) {
         // SAFETY: an event this connection owns.
-        unsafe { SetEvent(self.0.shut.as_raw_handle() as HANDLE) };
+        unsafe { SetEvent(self.connection.shut.as_raw_handle() as HANDLE) };
     }
 
-    /// End what this side sends, after everything sent before: the other side reads the end. A pipe cannot be closed
-    /// one way, so the holder waits until the daemon has read everything, then disconnects it.
+    /// The holder's end of what it sends, after everything sent before: the daemon reads the end. A pipe cannot be
+    /// closed one way, so it waits until the daemon has read everything, then disconnects it.
     pub fn finish_writing(&self) {
         let pipe = self.raw();
         // SAFETY: a valid pipe handle; both calls only wait and disconnect.
         unsafe {
             FlushFileBuffers(pipe);
-            if self.0.server {
-                DisconnectNamedPipe(pipe);
-            }
+            DisconnectNamedPipe(pipe);
         }
     }
 
     /// Reads fail with `TimedOut` after `timeout` without data.
-    pub fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        *self.0.read_timeout.lock().unwrap() = timeout;
+    pub fn set_read_timeout(&mut self, timeout: Option<Duration>) -> io::Result<()> {
+        self.read_timeout = timeout;
         Ok(())
     }
 
     fn raw(&self) -> HANDLE {
-        self.0.pipe.as_raw_handle() as HANDLE
+        self.connection.pipe.as_raw_handle() as HANDLE
     }
 
     /// Run one overlapped operation `start` begins, until it completes, `timeout` passes or the connection is shut
@@ -112,15 +118,14 @@ impl Stream {
         timeout: Option<Duration>,
         start: impl FnOnce(HANDLE, *mut OVERLAPPED) -> i32,
     ) -> io::Result<u32> {
-        let shut = self.0.shut.as_raw_handle() as HANDLE;
+        let shut = self.connection.shut.as_raw_handle() as HANDLE;
         // SAFETY: an event this connection owns.
         if unsafe { WaitForSingleObject(shut, 0) } == WAIT_OBJECT_0 {
             return Err(io::ErrorKind::ConnectionAborted.into());
         }
-        let done = event()?;
-        // SAFETY: a zeroed OVERLAPPED is valid; only its event is set.
+        // SAFETY: a zeroed OVERLAPPED is valid; only its event is set (ReadFile and WriteFile reset it).
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
-        overlapped.hEvent = done.as_raw_handle() as HANDLE;
+        overlapped.hEvent = self.done.as_raw_handle() as HANDLE;
         let pipe = self.raw();
         if start(pipe, &mut overlapped) == FALSE {
             let error = io::Error::last_os_error();
@@ -160,7 +165,7 @@ impl Stream {
 
 impl Read for Stream {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let timeout = *self.0.read_timeout.lock().unwrap();
+        let timeout = self.read_timeout;
         let length = buffer.len().min(u32::MAX as usize) as u32;
         let read = self.transfer(timeout, |pipe, overlapped| {
             // SAFETY: the buffer outlives the operation, which `transfer` completes or cancels before returning.
@@ -239,12 +244,13 @@ pub fn connect(folder: &Path, id: &str) -> io::Result<Stream> {
             break unsafe { OwnedHandle::from_raw_handle(pipe as _) };
         }
         let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(ERROR_PIPE_BUSY as i32) {
+            return Err(error);
+        }
         // Every instance is connected: the holder creates the next one at once.
         // SAFETY: a NUL-terminated wide name.
-        if error.raw_os_error() != Some(ERROR_PIPE_BUSY as i32)
-            || unsafe { WaitNamedPipeW(name.as_ptr(), BUSY_WAIT_MS) } == FALSE
-        {
-            return Err(error);
+        if unsafe { WaitNamedPipeW(name.as_ptr(), BUSY_WAIT_MS) } == FALSE {
+            return Err(io::Error::last_os_error());
         }
     };
     let mut server = 0u32;
@@ -253,7 +259,7 @@ pub fn connect(folder: &Path, id: &str) -> io::Result<Stream> {
     if known == FALSE || !same_user(server) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    Stream::new(pipe, false)
+    Stream::new(pipe)
 }
 
 /// Whether a failed connection means the holder is gone: no instance of its pipe exists. A holder keeps one instance
@@ -266,7 +272,7 @@ pub fn is_gone(error: &io::Error) -> bool {
 pub struct Listener {
     name: Vec<u16>,
     access: Access,
-    waiting: Mutex<Option<OwnedHandle>>,
+    waiting: Option<OwnedHandle>,
 }
 
 impl Listener {
@@ -288,23 +294,32 @@ impl Listener {
         Ok(Listener {
             name: wide_name,
             access,
-            waiting: Mutex::new(Some(first)),
+            waiting: Some(first),
         })
     }
 
     /// A connection of one of the user's processes, after at most `timeout`; `None` without one. Another instance is
     /// waiting before it returns, so the pipe never looks gone to a client.
-    pub fn accept(&self, timeout: Duration) -> Option<Stream> {
-        let mut waiting = self.waiting.lock().unwrap();
-        let pipe = match waiting.take() {
+    pub fn accept(&mut self, timeout: Duration) -> Option<Stream> {
+        let pipe = match self.waiting.take() {
             Some(pipe) => pipe,
             None => instance(&self.name, &self.access, false).ok()?,
         };
-        if !connected(&pipe, timeout) {
-            *waiting = Some(pipe);
-            return None;
+        match connected(&pipe, timeout) {
+            Wait::Connected => {}
+            Wait::TimedOut => {
+                self.waiting = Some(pipe);
+                return None;
+            }
+            // A client that went away before it was accepted: this instance takes no other client until it is
+            // disconnected and waits again; a new one listens at once. Made before the old one closes, so the pipe
+            // never looks gone.
+            Wait::Abandoned => {
+                self.waiting = instance(&self.name, &self.access, false).ok();
+                return None;
+            }
         }
-        *waiting = instance(&self.name, &self.access, false).ok();
+        self.waiting = instance(&self.name, &self.access, false).ok();
         let mut client = 0u32;
         // SAFETY: a connected pipe handle; the call writes the client's process id.
         let known =
@@ -313,7 +328,7 @@ impl Listener {
         if known == FALSE || !same_user(client) {
             return None;
         }
-        Stream::new(pipe, true).ok()
+        Stream::new(pipe).ok()
     }
 
     /// Always: the pipe is no file, so nothing removes it while the holder runs.
@@ -322,11 +337,19 @@ impl Listener {
     }
 }
 
-/// Whether a client connected to `pipe` within `timeout`; a wait that times out is cancelled, so the instance can wait
-/// again.
-fn connected(pipe: &OwnedHandle, timeout: Duration) -> bool {
+/// How waiting for a client ended.
+enum Wait {
+    Connected,
+    /// The wait was cancelled: the instance can wait again as it is.
+    TimedOut,
+    /// A client connected and went away (`ERROR_NO_DATA`), or the wait failed: the instance is of no further use.
+    Abandoned,
+}
+
+/// Wait up to `timeout` for a client on `pipe`.
+fn connected(pipe: &OwnedHandle, timeout: Duration) -> Wait {
     let Ok(done) = event() else {
-        return false;
+        return Wait::Abandoned;
     };
     let raw = pipe.as_raw_handle() as HANDLE;
     // SAFETY: a zeroed OVERLAPPED is valid; only its event is set.
@@ -335,23 +358,36 @@ fn connected(pipe: &OwnedHandle, timeout: Duration) -> bool {
     // SAFETY: a pipe instance waiting for a client; the OVERLAPPED outlives the operation, which completes or is
     // cancelled below.
     if unsafe { ConnectNamedPipe(raw, &mut overlapped) } != FALSE {
-        return true;
+        return Wait::Connected;
     }
     match io::Error::last_os_error().raw_os_error() {
         // A client connected between the instance's creation and the call.
-        Some(code) if code == ERROR_PIPE_CONNECTED as i32 => return true,
+        Some(code) if code == ERROR_PIPE_CONNECTED as i32 => return Wait::Connected,
         Some(code) if code == ERROR_IO_PENDING as i32 => {}
-        _ => return false,
+        _ => return Wait::Abandoned,
     }
     let limit = timeout.as_millis().min(u128::from(INFINITE - 1)) as u32;
     let mut transferred = 0u32;
     // SAFETY: the event and the OVERLAPPED of the operation started above.
     unsafe {
         if WaitForSingleObject(overlapped.hEvent, limit) == WAIT_OBJECT_0 {
-            return GetOverlappedResult(raw, &overlapped, &mut transferred, FALSE) != FALSE;
+            return match GetOverlappedResult(raw, &overlapped, &mut transferred, FALSE) {
+                FALSE => Wait::Abandoned,
+                _ => Wait::Connected,
+            };
         }
         CancelIoEx(raw, &overlapped);
-        GetOverlappedResult(raw, &overlapped, &mut transferred, TRUE) != FALSE
+        match GetOverlappedResult(raw, &overlapped, &mut transferred, TRUE) {
+            // A client connected just before the cancel.
+            FALSE
+                if io::Error::last_os_error().raw_os_error()
+                    == Some(ERROR_OPERATION_ABORTED as i32) =>
+            {
+                Wait::TimedOut
+            }
+            FALSE => Wait::Abandoned,
+            _ => Wait::Connected,
+        }
     }
 }
 
@@ -394,10 +430,8 @@ fn instance(name: &[u16], access: &Access, first: bool) -> io::Result<OwnedHandl
 /// one lets everybody read.
 struct Access(PSECURITY_DESCRIPTOR);
 
-// SAFETY: the descriptor is read-only memory, freed once, by `drop`.
+// SAFETY: the descriptor is read-only memory, freed once, by `drop`, on whichever thread owns it.
 unsafe impl Send for Access {}
-// SAFETY: as above.
-unsafe impl Sync for Access {}
 
 impl Access {
     fn user_only() -> io::Result<Access> {
@@ -446,15 +480,8 @@ pub fn check_address(_folder: &Path, _id: &str) -> Result<(), Failure> {
 /// What names this user in the runtime folder's and the pipes' names: the start of the SHA-256 of the user's SID.
 pub fn user_tag() -> String {
     static TAG: OnceLock<String> = OnceLock::new();
-    TAG.get_or_init(|| {
-        let sid = user_sid().unwrap_or_default();
-        let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, sid.as_bytes());
-        digest.as_ref()[..6]
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
-    })
-    .clone()
+    TAG.get_or_init(|| place::hash_prefix(&user_sid().unwrap_or_default()))
+        .clone()
 }
 
 /// This process's user, as a SID string (`S-1-5-21-…`).
@@ -532,33 +559,19 @@ fn event() -> io::Result<OwnedHandle> {
     }
 }
 
-/// Whether the folder exists (created first with `create`); `EACCES` unless it is a directory, not a link or junction
-/// (which could point anywhere).
-pub fn private_folder(path: &Path, create: bool) -> Result<bool, Failure> {
-    let display = path.to_string_lossy();
-    if create {
-        match fs::create_dir(path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(Failure::io(&error, "mkdir", &display)),
-        }
-    }
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(Failure::io(&error, "lstat", &display)),
-    };
-    if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        return Err(Failure::new(
-            "EACCES",
-            format!(
-                "Refusing the kept terminals' folder {display}: it must be a directory, not a link"
-            ),
-        )
-        .path(&display));
-    }
-    Ok(true)
+/// Create a folder; it inherits the access list of the user's temporary folder, which only the user may enter.
+pub fn create_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir(path)
 }
+
+/// Whether a folder's metadata (not following a link) shows a directory, not a link or junction (which could point
+/// anywhere).
+pub fn is_private(metadata: &fs::Metadata) -> bool {
+    metadata.is_dir() && metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0
+}
+
+/// Why `is_private` refused a folder, for the error.
+pub const PRIVATE: &str = "a directory, not a link";
 
 /// Nothing to set up: a holder started without a console gets no console events.
 pub fn prepare_holder() {}
@@ -574,5 +587,30 @@ pub fn detach_stdio() {
                 CloseHandle(handle);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_client_that_left_before_it_was_accepted_does_not_block_the_next() {
+        let scope = format!("test-{}", place::new_id());
+        let folder = place::scope_path(&scope);
+        let id = place::new_id();
+        let mut listener = Listener::bind(&folder, &id, &scope).unwrap();
+        // Connected and gone before the holder accepted it: the instance needs a disconnect before it can wait again.
+        drop(connect(&folder, &id).unwrap());
+        assert!(listener.accept(Duration::from_millis(200)).is_none());
+        let mut client = connect(&folder, &id).unwrap();
+        let mut accepted = listener
+            .accept(Duration::from_secs(5))
+            .expect("the next client");
+        client.write_all(b"ping").unwrap();
+        let mut bytes = [0u8; 4];
+        accepted.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"ping");
+        place::remove(&folder, &id);
     }
 }

@@ -883,13 +883,8 @@ fn create(
                 startup.StartupInfo.hStdOutput,
                 startup.StartupInfo.hStdError,
             ] = *handles;
-            // A detached process has no console to hide.
-            let window = if flags & DETACHED_PROCESS == 0 {
-                CREATE_NO_WINDOW
-            } else {
-                0
-            };
-            (TRUE, window)
+            // Ignored with `DETACHED_PROCESS`, which has no console at all.
+            (TRUE, CREATE_NO_WINDOW)
         }
         Streams::Console(console) => {
             // The value is the console's handle itself, not a pointer to it.

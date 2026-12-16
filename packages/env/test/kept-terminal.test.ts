@@ -252,7 +252,7 @@ describe("kept terminals", () => {
 		await attached.waitFor("HELLO-42");
 		attachment.resize(100, 30);
 		attachment.write(
-			windows ? `for /f "tokens=2" %c in ('mode con ^| findstr Columns') do @echo COLUMNS=%c\r` : "stty size\n",
+			windows ? `"${process.execPath}" -e "console.log('COLUMNS=' + process.stdout.columns)"\r` : "stty size\n",
 		);
 		await opened.waitFor(windows ? "COLUMNS=100" : "30 100");
 		expect(await listTerminals(connection, "s")).toMatchObject([{ cols: 100, rows: 30 }]);
@@ -315,13 +315,16 @@ describe("kept terminals", () => {
 		const place = newPlace();
 		const connection = connectTo(place);
 		const output = collector();
-		// A program that starts a background job, which ends with the program's group (session or job object).
+		// A background job, which ends with the program's group: on Unix a shell's job (a process group of its own in the
+		// terminal's session), on Windows a child in the program's job object.
 		const background = [
 			"const job = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 100_000)'], { stdio: 'ignore' });",
 			"console.log('JOB=' + job.pid);",
 			"setInterval(() => {}, 100_000);",
 		].join(" ");
-		const terminal = await openTerminal(connection, keptOptions(place, "s", node(background), output.onData));
+		const argv = windows ? node(background) : ["/bin/sh", "-i"];
+		const terminal = await openTerminal(connection, keptOptions(place, "s", argv, output.onData));
+		if (!windows) terminal.write("sleep 100 & echo JOB=$!\n");
 		const job = await until(
 			async () => /JOB=(\d+)/.exec(output.text())?.[1],
 			(match) => match !== undefined,

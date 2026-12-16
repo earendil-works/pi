@@ -122,7 +122,7 @@ export class RemoteTerminal {
 		}
 	}
 
-	/** Change the size; the program receives `SIGWINCH`. */
+	/** Change the size; the program receives `SIGWINCH` (on Windows, a console buffer size event). */
 	resize(cols: number, rows: number): void {
 		this.#send("ptyResize", { cols, rows });
 	}
@@ -145,7 +145,8 @@ export class RemoteTerminal {
 
 	/**
 	 * The job in the terminal's foreground when it is not the program itself: what a shell runs, such as an editor.
-	 * Undefined while the program is in front (a shell at its prompt). Rejects once the terminal has ended.
+	 * Undefined while the program is in front (a shell at its prompt), and always on Windows, which has no process
+	 * groups: there it tells nothing. Rejects once the terminal has ended.
 	 */
 	async foreground(): Promise<TerminalForeground | undefined> {
 		const { connection, id, session } = this.#request;

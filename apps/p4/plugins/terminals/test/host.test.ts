@@ -5,8 +5,8 @@
 // screen, reattached from the start; a program that ended while the server was away keeps its exit code, one whose
 // kept terminal is gone ends with none; an ended program keeps its screen (its last title) until its row goes; a close
 // whose kill the machine refuses is refused, the program and its row kept; an archived session's terminals are killed
-// and their rows deleted; a terminal opened at a typed folder works and is stored at the folder as the machine spells
-// it, a missing one or a file refused in words.
+// and their rows deleted; a Windows machine's terminal opens through its daemon as any other; a terminal opened at a
+// typed folder works and is stored at the folder as the machine spells it, a missing one or a file refused in words.
 //
 // One server for the cases that change nothing the others share: each works in a session, project and folder of its
 // own (its rows, screens and kept terminals the session's). A case that changes what they share (This device's host,
@@ -160,6 +160,21 @@ describe("opening", () => {
 
 	describe("with This device's host changed, on a server of its own", () => {
 		onOwnServer();
+
+		it("opens a terminal on a Windows machine through its daemon, as on any other", async (t) => {
+			const keep = (await w.server.host.registry(MachineConnections, context)).value;
+			const machine = await keep.reach(w.device, ThisDevice.name, context);
+			assert.ok(machine?.terminals);
+			// This device as a Windows machine's host, for this case: the keeper hands the same host to the terminals plugin.
+			const host: { platform: string } = machine;
+			host.platform = "windows";
+			t.after(() => {
+				host.platform = "posix";
+			});
+			const opened = t.mock.method(machine.terminals, "open");
+			await open();
+			assert.equal(opened.mock.callCount(), 1);
+		});
 
 		it("closes a kept program that arrives after its row was closed", async (t) => {
 			const keep = (await w.server.host.registry(MachineConnections, context)).value;

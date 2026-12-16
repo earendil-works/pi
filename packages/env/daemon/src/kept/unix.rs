@@ -27,13 +27,13 @@ impl Stream {
         let _ = self.0.shutdown(Shutdown::Both);
     }
 
-    /// End what this side sends, after everything sent before: the other side reads the end.
+    /// The holder's end of what it sends, after everything sent before: the daemon reads the end.
     pub fn finish_writing(&self) {
         let _ = self.0.shutdown(Shutdown::Write);
     }
 
     /// Reads fail with `WouldBlock` or `TimedOut` after `timeout` without data.
-    pub fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+    pub fn set_read_timeout(&mut self, timeout: Option<Duration>) -> io::Result<()> {
         self.0.set_read_timeout(timeout)
     }
 }
@@ -106,7 +106,7 @@ impl Listener {
     }
 
     /// A connection of one of the user's processes, after at most `timeout`; `None` without one.
-    pub fn accept(&self, timeout: Duration) -> Option<Stream> {
+    pub fn accept(&mut self, timeout: Duration) -> Option<Stream> {
         let mut poll = libc::pollfd {
             fd: self.socket.as_raw_fd(),
             events: libc::POLLIN,
@@ -166,33 +166,18 @@ fn uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
-/// Whether the folder exists (created first with `create`); `EACCES` unless it is a directory (not a link) of this user
-/// that nobody else may enter.
-pub fn private_folder(path: &Path, create: bool) -> Result<bool, Failure> {
-    let display = path.to_string_lossy();
-    if create {
-        match DirBuilder::new().mode(0o700).create(path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(Failure::io(&error, "mkdir", &display)),
-        }
-    }
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(Failure::io(&error, "lstat", &display)),
-    };
-    if !metadata.is_dir() || metadata.uid() != uid() || metadata.mode() & 0o077 != 0 {
-        return Err(Failure::new(
-            "EACCES",
-            format!(
-                "Refusing the kept terminals' folder {display}: it must be a directory owned by this user with mode 0700"
-            ),
-        )
-        .path(&display));
-    }
-    Ok(true)
+/// Create a folder only the user may enter.
+pub fn create_folder(path: &Path) -> io::Result<()> {
+    DirBuilder::new().mode(0o700).create(path)
 }
+
+/// Whether a folder's metadata (not following a link) shows a directory of this user that nobody else may enter.
+pub fn is_private(metadata: &fs::Metadata) -> bool {
+    metadata.is_dir() && metadata.uid() == uid() && metadata.mode() & 0o077 == 0
+}
+
+/// Why `is_private` refused a folder, for the error.
+pub const PRIVATE: &str = "a directory owned by this user with mode 0700";
 
 /// Set up the holder's process before it starts the program. Without a terminal of its own the holder gets no hangup
 /// anyway; this keeps one sent to it by mistake from ending every kept program.

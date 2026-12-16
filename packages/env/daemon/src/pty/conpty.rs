@@ -128,12 +128,18 @@ fn coord(cols: u16, rows: u16) -> COORD {
     }
 }
 
+/// A failed HRESULT as the Win32 error it wraps (`HRESULT_FROM_WIN32`), so it gets its libuv name.
 fn result(hresult: HRESULT) -> io::Result<()> {
-    if hresult < 0 {
-        Err(io::Error::from_raw_os_error(hresult))
-    } else {
-        Ok(())
+    if hresult >= 0 {
+        return Ok(());
     }
+    const FACILITY_WIN32: u32 = 7;
+    let code = if (hresult as u32 >> 16) & 0x1fff == FACILITY_WIN32 {
+        hresult & 0xffff
+    } else {
+        hresult
+    };
+    Err(io::Error::from_raw_os_error(code))
 }
 
 impl ConsoleHost {

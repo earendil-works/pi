@@ -74,7 +74,8 @@ command as a full pipe would.
 Each side sends `ping` every 5 seconds. The daemon kills every process group it started and exits after 30 seconds
 without receiving any bytes, when stdin ends, or on `SIGTERM`, `SIGINT` or `SIGHUP`. A dropped connection or a
 stopped daemon therefore stops remote commands, except kept terminals, whose attachments only detach. On Windows, a terminated daemon cannot clean up, but the job
-objects of running `exec` commands and `process` programs end with it, with everything these started; a packaged
+objects of running `exec` commands, `process` programs and `pty` terminals (not kept ones) end with it, with everything
+these started; a packaged
 app's children (other than those of the Store's PowerShell and of WinGet) leave every job and keep running, as does a
 command that runs without a job. The client fails requests of a lost
 connection with `{ code: "unknown", lost: true }` and starts a new daemon on the next request; handles belong to the
@@ -188,8 +189,10 @@ clears the screen, rewrites links and breaks long lines. The program's escape se
 `\n` sent as `\r\n` as a Unix terminal does; the console adds a few of its own: at the start `CSI 1 t`, a primary
 device attributes request (`CSI c`, which it does not wait for), focus reporting (`CSI ? 1004 h`) and win32-input-mode
 (`CSI ? 9001 h`), and it turns the two modes off at the end. Input is read as VT (keys, `\r` for Enter), not as raw
-bytes: a console's input is keyboard events. The program runs in a job object of its own, as an `exec` command does;
-when it exits, what is left in the job is killed. Without `argv`, it runs OpenSSH's `DefaultShell` (the registry
+bytes: a console's input is keyboard events. The program runs in a job object of its own, as an `exec` command does
+(where none can be set up, it runs without one, and only its descendants found from it are killed); when it exits,
+what is left in the job is killed before the exit is reported. The size change of `ptyResize` reaches the program as a
+console buffer size event, not `SIGWINCH`. Without `argv`, it runs OpenSSH's `DefaultShell` (the registry
 value `HKLM\SOFTWARE\OpenSSH\DefaultShell`) if set, else `pwsh.exe` found on `PATH`, else Windows PowerShell, else
 `ComSpec`; without arguments, since Windows has no login shells. `argv` is found as an `exec` argv command is (batch
 files are refused: start them through `cmd.exe`). The console needs Windows 10 1809 or later.

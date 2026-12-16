@@ -1,43 +1,42 @@
 //! The pseudo-terminal on Unix: `openpty`, the program leading a new session with the terminal as its controlling
-//! terminal, and the master side polled for reads and writes.
+//! terminal, and its master side read and written as a pipe (`sys::read_pipe`, `sys::write_pipe`).
 
 use super::{Foreground, PtyRequest, Started};
 use crate::errors::Failure;
 use serde_json::Value;
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 /// The terminal: its master side and the program leading its session.
 pub struct Pty {
-    master: Arc<File>,
+    master: File,
     /// The program's process id, which is also its process group's (it leads the terminal's session).
     pid: u32,
 }
 
 /// The terminal's output, read on a thread of its own.
-pub struct Reader(Arc<File>);
+pub struct Reader(File);
 
 /// The terminal's input, written on a thread of its own.
-pub struct Writer(Arc<File>);
+pub struct Writer(File);
 
 /// Start the request's program in a new terminal of its size.
 pub fn spawn(request: &PtyRequest) -> Result<Started, Failure> {
     let failed = |error: io::Error| Failure::new("spawn_error", error.to_string());
-    let (master, child) = open(request).map_err(failed)?;
-    let master = Arc::new(master);
+    let (master, reader, writer, child) = open(request).map_err(failed)?;
+    let (reader, writer) = (Reader(reader), Writer(writer));
     let group = crate::sys::group(&child);
     Ok(Started {
         pty: Pty {
-            master: master.clone(),
+            master,
             pid: child.id(),
         },
-        reader: Reader(master.clone()),
-        writer: Writer(master),
+        reader,
+        writer,
         child,
         group,
     })
@@ -73,55 +72,16 @@ impl Pty {
 impl Reader {
     /// Read until the terminal closes (Linux reports `EIO` once no program holds it), `on_data` returns false, or
     /// `stop` is set.
-    pub fn read(self, stop: &AtomicBool, mut on_data: impl FnMut(&[u8]) -> bool) {
-        let master = &*self.0;
-        let mut buffer = vec![0u8; 64 * 1024];
-        while !stop.load(Ordering::SeqCst) {
-            match poll(master.as_raw_fd(), libc::POLLIN) {
-                Ok(false) => continue,
-                Ok(true) => {}
-                Err(_) => return,
-            }
-            match (&*master).read(&mut buffer) {
-                Ok(0) => return,
-                Ok(read) => {
-                    if !on_data(&buffer[..read]) {
-                        return;
-                    }
-                }
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-                    ) => {}
-                Err(_) => return,
-            }
-        }
+    pub fn read(self, stop: &AtomicBool, on_data: impl FnMut(&[u8]) -> bool) {
+        crate::sys::read_pipe(self.0, stop, on_data);
     }
 }
 
 impl Writer {
     /// Write all of `bytes`, waiting while the program does not read its input; false once the terminal is gone or
     /// `stop` is set.
-    pub fn write_all(&mut self, mut bytes: &[u8], stop: &AtomicBool) -> bool {
-        let master = &*self.0;
-        while !bytes.is_empty() {
-            if stop.load(Ordering::SeqCst) {
-                return false;
-            }
-            match (&*master).write(bytes) {
-                Ok(0) => return false,
-                Ok(written) => bytes = &bytes[written..],
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    if poll(master.as_raw_fd(), libc::POLLOUT).is_err() {
-                        return false;
-                    }
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(_) => return false,
-            }
-        }
-        true
+    pub fn write_all(&mut self, bytes: &[u8], stop: &AtomicBool) -> bool {
+        crate::sys::write_pipe(&mut self.0, bytes, stop)
     }
 }
 
@@ -196,8 +156,9 @@ fn command(request: &PtyRequest) -> Command {
     }
 }
 
-/// Open the terminal and start the program in it; the master side, non-blocking.
-fn open(request: &PtyRequest) -> io::Result<(File, std::process::Child)> {
+/// Open the terminal and start the program in it: its master side three times (for resizing, reading and writing,
+/// duplicated before the program starts, so no failure after it leaves it running unregistered) and the program.
+fn open(request: &PtyRequest) -> io::Result<(File, File, File, std::process::Child)> {
     let mut master: libc::c_int = -1;
     let mut slave: libc::c_int = -1;
     let mut size = winsize(request.cols, request.rows);
@@ -252,37 +213,10 @@ fn open(request: &PtyRequest) -> io::Result<(File, std::process::Child)> {
             Ok(())
         });
     }
+    let master = File::from(master);
+    let (reader, writer) = (master.try_clone()?, master.try_clone()?);
     let child = command.spawn()?;
     // Only the program holds the terminal now, so reads end once it and its descendants close it.
     drop(slave);
-    let master = File::from(master);
-    // SAFETY: fcntl on the descriptor owned above; reads and writes poll instead of blocking.
-    unsafe {
-        let flags = check(libc::fcntl(master.as_raw_fd(), libc::F_GETFL))?;
-        check(libc::fcntl(
-            master.as_raw_fd(),
-            libc::F_SETFL,
-            flags | libc::O_NONBLOCK,
-        ))?;
-    }
-    Ok((master, child))
-}
-
-fn poll(fd: libc::c_int, events: libc::c_short) -> io::Result<bool> {
-    let mut poll = libc::pollfd {
-        fd,
-        events,
-        revents: 0,
-    };
-    // SAFETY: one valid pollfd.
-    let ready = unsafe { libc::poll(&mut poll, 1, 100) };
-    if ready < 0 {
-        let error = io::Error::last_os_error();
-        return if error.kind() == io::ErrorKind::Interrupted {
-            Ok(false)
-        } else {
-            Err(error)
-        };
-    }
-    Ok(ready > 0)
+    Ok((master, reader, writer, child))
 }

@@ -60,7 +60,8 @@ as `process.platform` and `process.arch` spell them.
 daemon: raw output, input, resizing and its exit code, for interactive terminals. `localDaemon()` is the daemon for this
 machine, for terminals without SSH (`new Connection({ command: [localDaemon()] })`). On Windows the terminal is a
 pseudo-console of Microsoft's console host, which the daemon bundles (docs/protocol.md), and the default shell is
-PowerShell; a Windows daemon released before it fails the open with `not_supported` (`hello.features` lacks `pty`).
+OpenSSH's `DefaultShell` if set, else PowerShell; `foreground()` is always undefined there, which tells nothing about
+a prompt (Windows has no process groups). A Windows daemon released before it fails the open with `not_supported` (`hello.features` lacks `pty`).
 
 With `keep: { scope, tag? }`, the program outlives the connection, as under `dtach`: a holder process on the machine
 keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` lists a scope's kept terminals,

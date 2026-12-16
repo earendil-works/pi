@@ -576,8 +576,19 @@ impl Holder {
             "end": state.program.exit().map(|_| state.ring.end()),
         });
         let draft = place::metadata_draft(&self.folder, &self.id);
-        let written = std::fs::write(&draft, metadata.to_string())
-            .and_then(|()| std::fs::rename(&draft, place::metadata(&self.folder, &self.id)));
+        let write = || {
+            std::fs::write(&draft, metadata.to_string())
+                .and_then(|()| std::fs::rename(&draft, place::metadata(&self.folder, &self.id)))
+        };
+        let mut written = write();
+        // The last holder of the scope may have removed the empty folder just now (on Windows nothing of a starting
+        // holder's is in it before this file): claim it again, unless this terminal is being closed.
+        if written.is_err()
+            && !state.closing
+            && place::claim_folder(&self.folder, &self.scope).is_ok()
+        {
+            written = write();
+        }
         if written.is_err() {
             let _ = std::fs::remove_file(draft);
         }
