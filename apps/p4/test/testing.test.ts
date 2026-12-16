@@ -7,13 +7,14 @@
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
 // `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
 // removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR` of its own: other test
-// files make such roots too); a `builtIn` copy is discovered again by each server; a test process whose kept page base
+// files make such roots too); a `builtIn` copy is discovered again by each server, and its plugins build against its
+// own contracts (an edit of one marks the plugins that import it); a test process whose kept page base
 // saw an input change fails at its exit (a child). `workerScripts`: a root's worker facets built as a Pi builds them, a
 // failed build among them; a root discovery refuses rejects.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, appendFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { after, describe, it, mock } from "node:test";
@@ -23,6 +24,7 @@ import {
 	plugin as namesOf,
 	type P4Principal,
 	str,
+	until,
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ServerCommands, ThingKinds } from "@earendil-works/p4/v1/server";
@@ -206,6 +208,24 @@ describe("testServer", () => {
 			await (await testServer(options, context)).close(context);
 			await rm(join(copy, "chrome"), { recursive: true });
 			await assert.rejects(testServer(options, context), /leaveOut names no built-in plugin: chrome/);
+		} finally {
+			await rm(copy, { recursive: true, force: true });
+		}
+	});
+
+	it("builds a builtIn copy's plugins against the copy's own contracts: an edit of one marks the plugins importing it", async () => {
+		const copy = await mkdtemp(join(tmpdir(), "p4-builtin-copy-"));
+		try {
+			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
+			const t = await testServer({ builtIn: copy }, context);
+			try {
+				// providers' server facet imports `@earendil-works/p4/v1/server/auth`: the copy's, not the checkout's.
+				await appendFile(join(copy, "auth", "contract.server.ts"), "\n// edited in the copy\n");
+				await until(t.plugins, (state) => state.dirty.includes("providers"), within("providers marked", context));
+				assert.ok(t.plugins.value.dirty.includes("auth"));
+			} finally {
+				await t.close(context);
+			}
 		} finally {
 			await rm(copy, { recursive: true, force: true });
 		}

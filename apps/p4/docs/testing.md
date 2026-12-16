@@ -139,6 +139,15 @@ behind: they have no dependencies), and relative imports between them resolve as
 the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:
 every page holds it from its start, and on a Pi only the chrome serves it.
 
+**A `builtIn` copy** (a copy of `apps/p4/plugins/` a test edits) is the server's built-in root and also where its
+contracts come from: `testServer` writes p4's contract patterns (`@earendil-works/p4/v1/<plugin>`,
+`/v1/<facet>/<plugin>`) into the copy's `package.json`, rebased onto it, and builds against that. So the copy's plugins
+import the copy's contracts: an edit of a copied contract marks the plugins that import it, and every build finds them
+in a root watched from the start. Without that, they would import the checkout's, outside every root: an edit of the
+copy's would reach no importer, and the first apply would build every plugin again (a folder a build's start did not
+list counts as changed). A contract of a plugin `leaveOut` names lies outside the root of links still: the plugins
+importing it build once more at the first apply.
+
 **The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
 base after the file's first; plugin facets build per server. The contract: a test process never edits the

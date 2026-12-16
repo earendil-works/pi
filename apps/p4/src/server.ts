@@ -42,6 +42,7 @@ import {
 } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import {
+	type AppApi,
 	createPlugins,
 	type FacetCache,
 	type PluginsError,
@@ -150,6 +151,11 @@ export type ServerOptions = {
 	 * builds every facet (Chord's decision "A facet build cache for test harnesses").
 	 */
 	readonly facetCache?: FacetCache;
+	/**
+	 * The API plugins build against (`PLUGIN_API` unless given): where `@earendil-works/p4/v1/<plugin>` contracts come
+	 * from. A test server whose built-in plugins are a copy gives one whose contracts are the copy's.
+	 */
+	readonly api?: AppApi;
 	/**
 	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), a restart server code asked for
 	 * (`restart`: close, exit `RESTART_EXIT`, so a supervisor starts it again at once), or a failed store (`failed`:
@@ -315,7 +321,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			createPlugins(
 				{
 					roots: options.roots,
-					api: PLUGIN_API,
+					api: options.api ?? PLUGIN_API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,

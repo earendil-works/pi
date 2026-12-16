@@ -1,7 +1,7 @@
 // A plugin's test's hosts (`/v1/testing`): one facet on a host of its own, or p4's real server in the test's process.
 // Clients sign in as any principal the test names (`identities.ts`): p4's base has no sign-in of its own.
 
-import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import {
@@ -15,6 +15,7 @@ import {
 } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import {
+	type AppApi,
 	testPlugin as chordTestPlugin,
 	createPlugins,
 	discoverPlugins,
@@ -40,7 +41,7 @@ import { WebSocket } from "ws";
 import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
 import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
-import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGINS, ROOT, WORKER } from "../../../install.ts";
+import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, WORKER } from "../../../install.ts";
 import { PluginFailures } from "../../../plugin-failures.ts";
 import {
 	admitRoute,
@@ -460,6 +461,7 @@ async function startTestServer(
 			await symlink(dir, join(tested, basename(dir)), "dir");
 		}
 		if (kept !== undefined) await linkBuiltIn(builtIn, options.leaveOut ?? [], kept, context);
+		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
 		const server = await startServer(
 			{
 				dirs: inOneDirectory(dataDir),
@@ -480,6 +482,7 @@ async function startTestServer(
 				workerIdleMs: idleMs,
 				memo: MEMO,
 				...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
+				...(api === undefined ? {} : { api }),
 				facets: [
 					{ name: "pi.test-sign-in", facet: signIns.facet },
 					...(options.leaveOut?.includes("chrome") === true
@@ -596,6 +599,30 @@ async function linkBuiltIn(
 	if (unknown.length > 0) throw new Error(`testServer: leaveOut names no built-in plugin: ${unknown.join(", ")}`);
 	const left = new Set(leaveOut);
 	for (const name of named) if (!left.has(name)) await symlink(join(root, name), join(kept, name));
+}
+
+/**
+ * The API a server whose built-in root is `builtIn` builds against: p4's, with the built-in contracts
+ * (`@earendil-works/p4/v1/<plugin>`, `/v1/<facet>/<plugin>`) resolved in `builtIn` instead of p4's own `plugins/`. Its
+ * `package.json` gets p4's contract patterns rebased onto it (`./plugins/*` becomes `./*`), so a copy's plugins import
+ * the copy's contracts: an edit of one reaches its importers, and every build finds them in the root it was given
+ * (watched from the start). p4's own built-in root keeps p4's API.
+ */
+async function copyApi(builtIn: string): Promise<AppApi | undefined> {
+	const dir = await realpath(builtIn);
+	if (dir === (await realpath(PLUGINS))) return undefined;
+	const p4 = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as { exports: Record<string, unknown> };
+	const exports: Record<string, { source: string }> = {};
+	for (const [key, target] of Object.entries(p4.exports)) {
+		// p4's own package.json: a pattern's target is a conditions object naming `./plugins/*/<file>` under `source`.
+		const source = (target as { source?: string }).source;
+		if (key.includes("*") && source?.startsWith("./plugins/") === true)
+			exports[key] = { source: `./${source.slice("./plugins/".length)}` };
+	}
+	const manifest = join(dir, "package.json");
+	const own = JSON.parse(await readFile(manifest, "utf8").catch(() => "{}")) as Record<string, unknown>;
+	await writeFile(manifest, `${JSON.stringify({ ...own, exports }, null, "\t")}\n`);
+	return { ...PLUGIN_API, files: { ...PLUGIN_API_FILES, dir } };
 }
 
 /** Removes the tested plugins' root and the built-in root of links, if one was made. */
