@@ -4,8 +4,16 @@
 	overscroll-behavior: contain;
 }
 
-.recipientTabs button {
+.recipientTabs {
+	gap: 0;
+}
+
+/* Put the space between titles inside their tabs so it also gets the hover underline and hit area. */
+.recipientTabs [role="tab"],
+.recipientTabs [role="tab"]:focus-visible {
+	margin-inline: 0;
 	min-block-size: var(--semantic-dimension-size-x-large);
+	padding-inline: calc(var(--semantic-dimension-space-control-gap-x-large) / 2);
 }
 
 .recipientPane {

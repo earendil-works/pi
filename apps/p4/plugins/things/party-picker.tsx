@@ -20,7 +20,6 @@ import { HoldError } from "./hold-error.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
 import styles from "./party-picker.module.css";
-import { usePeopleTexts } from "./people-lines.ts";
 
 type PickParty = (row: PickerRow, description?: string) => void;
 
@@ -67,7 +66,6 @@ export function DirectoryChoices({
 	}, [directory, kind, query]);
 	const { t } = useMessages(page);
 	const label = usePartyLabel();
-	const texts = usePeopleTexts();
 	if (rows === undefined) return <HoldError hold={held} />;
 	return (
 		<PickerResults empty={rows.length === 0}>
@@ -76,7 +74,6 @@ export function DirectoryChoices({
 					<PartyChoice
 						description={row.members === undefined ? undefined : t("pickerMemberCount", row.members)}
 						disabled={disabled}
-						end={row.rosterPlugin === undefined ? undefined : texts.groupKind(row.rosterPlugin)}
 						key={row.partyKey}
 						name={label(row.party, row.name)}
 						onPick={onPick}
@@ -92,14 +89,12 @@ export function DirectoryChoices({
 export const PartyChoice = memo(function PartyChoice({
 	row,
 	name,
-	end,
 	description,
 	disabled,
 	onPick,
 }: {
 	readonly row: PickerRow;
 	readonly name: string;
-	readonly end?: string;
 	readonly description?: string;
 	readonly disabled?: boolean;
 	readonly onPick: PickParty;
@@ -109,7 +104,6 @@ export const PartyChoice = memo(function PartyChoice({
 			data={{ "data-things-pick": row.partyKey }}
 			description={description}
 			disabled={disabled}
-			end={end}
 			Icon={usePartyMark(row.party, name)}
 			name={name}
 			onChoose={() => onPick(row, description)}

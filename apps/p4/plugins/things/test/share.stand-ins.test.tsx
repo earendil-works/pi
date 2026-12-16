@@ -267,8 +267,7 @@ describe("Share on stand-ins (desktop)", () => {
 			await present("[data-things-add-go]:not([disabled])");
 			await pick("[data-things-add-role]", rung);
 			await present(`[data-things-add-role="${rung}"]`);
-			if (key === partyKey(crew))
-				assert.equal((await present("[data-things-add-go]")).textContent, "Add Crew as Admin");
+			assert.equal((await present("[data-things-add-go]")).textContent, "Grant access");
 			await press("[data-things-add-go]");
 			await waitFor(() => assert.ok(document.querySelector("[data-things-add-people-sheet]") === null, "added"));
 		};

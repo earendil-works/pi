@@ -113,10 +113,15 @@ for (const viewport of [DESKTOP, PHONE])
 				assert.ok(
 					document
 						.querySelector("[data-things-add-agent-private]")
-						?.textContent?.startsWith("Chat becomes Private"),
-					"Chat becomes Private",
+						?.textContent?.includes(
+							"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
+						),
+					"the privacy warning explains inherited access",
 				),
 			);
+			const note = await present("[data-things-add-agent-private]");
+			const grant = await present("[data-things-add-go]");
+			assert.ok(grant.getAttribute("aria-describedby")?.split(" ").includes(note.id));
 		});
 
 		// Opus, step 3 round 3: a session Private already doesn't go Private; nothing to warn of.

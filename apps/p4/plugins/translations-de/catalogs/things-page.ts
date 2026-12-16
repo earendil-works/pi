@@ -105,7 +105,7 @@ export const catalog = {
 		sharingOptions: "Freigabeoptionen",
 		addPeople: "Zugriff hinzufügen",
 		addPeopleBack: "Zurück zur Freigabe",
-		addPeopleRecipient: "Empfänger",
+		grantAccess: "Zugriff gewähren",
 		pickerRecipientType: "Empfängertyp",
 		pickerPeople: "Personen",
 		pickerAgents: "Agenten",
@@ -123,12 +123,9 @@ export const catalog = {
 		pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
 		pickerMemberCount: (count: number) => (count === 1 ? "1 Mitglied" : `${count} Mitglieder`),
 		pickerAgentScope: "Der Zugriff gilt für den Hauptagenten und die Unteragenten dieser Sitzung.",
-		pickerAddSessionAgents: (name: string, role: string) => `Agenten aus „${name}“ als ${role} hinzufügen`,
 		clearRecipientSearch: "Empfängersuche leeren",
-		addPeopleAs: (name: string, role: string) => `Hinzufügen: ${name} als ${role}`,
-		pickerPluginGroup: (plugin: string) => `${plugin}-Gruppe`,
-		addAgentPrivate: (name: string) =>
-			`${name} wird privat: Personen mit geerbten Rollen sehen es nicht mehr, außer Admins.`,
+		addAgentPrivate:
+			"Pi macht diese Sitzung privat, um einzuschränken, wer die neuen Berechtigungen der Agenten nutzen kann. Nur Admins behalten geerbten Zugriff.",
 		inviteLinkOpen: "Einladungslink",
 		roleOf: (name: string) => `Rolle von ${name}`,
 		useInherited: (role: string, from: string) => `Geerbte Rolle verwenden (${role} ${from})`,

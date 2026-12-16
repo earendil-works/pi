@@ -10,12 +10,44 @@
 	}
 }
 
-/* Keep the whole named grant readable even when the recipient's name is long. */
-.submit {
-	max-inline-size: 100%;
-	block-size: auto;
-	white-space: normal;
+/* Let the selected recipient's full name wrap, including long session titles or email addresses. */
+.recipientText {
+	min-inline-size: 0;
 	overflow-wrap: anywhere;
+}
+
+.recipientIcon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.recipientIcon svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.accessDetail {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.accessStep > ul {
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.accessStep > ul > li {
+	border-block-end: 0;
+}
+
+.accessStep [data-things-add-role] {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
 }
 
 .list {

@@ -5,27 +5,24 @@
 // given a role outside their session make that session Private in the same commit (target §11, "A setup agent"), so
 // the sheet says so before Add; while that is unknown, Add waits.
 
-import { Button, Heading, Stack } from "@earendil-works/elanor-react";
+import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import type { Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { RUNGS } from "@earendil-works/p4/v1";
 import {
 	ArrowBackIcon,
 	PickRow,
 	RowList,
-	RowNote,
 	SheetFrame,
 	useAction,
 	useMessages,
 	useNarrowViewport,
 	useWorkspace,
-	ValueRow,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { useDialog } from "@earendil-works/p4/v1/web/kit";
-import { useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useId, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
-import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { partyIcon, usePartyLabel } from "./party-label.ts";
 import { RECIPIENT_TABS, type Recipient, RecipientPicker, START_RECIPIENT_BROWSE } from "./recipient-picker.tsx";
@@ -77,12 +74,14 @@ export function AddPeople({
 	const [picked, setPicked] = useState<Recipient | undefined>();
 	const [browse, setBrowse] = useState(START_RECIPIENT_BROWSE);
 	const [role, setRole] = useState<Rung>("viewer");
+	const { row, description } = picked ?? {};
+	const recipientId = useId();
+	const privacyNoteId = `${recipientId}-privacy`;
 	const backButton = useRef<HTMLButtonElement>(null);
-	const backStep = picked !== undefined ? "recipient" : browse.place !== undefined ? "workspace" : "share";
+	const backStep = row !== undefined ? "recipient" : browse.place !== undefined ? "workspace" : "share";
 	useEffect(() => {
 		if (inSheet || backStep !== "share") backButton.current?.focus();
 	}, [backStep, inSheet]);
-	const row = picked?.row;
 	const recipient = row === undefined ? "" : label(row.party, row.name);
 	const session = row?.party.kind === "agent" && row.party.session !== home ? row.party.session : undefined;
 	const privacy = useWorkspace(session, INFO);
@@ -121,7 +120,7 @@ export function AddPeople({
 				? t("pickerBackWorkspaces")
 				: t("addPeopleBack");
 	return (
-		<Stack align="stretch" data-things-add-people-sheet="">
+		<Stack align="stretch" className={styles.accessStep} data-things-add-people-sheet="">
 			<Stack gap="xSmall">
 				<Button
 					className={styles.touchTarget}
@@ -134,13 +133,13 @@ export function AddPeople({
 				>
 					{backText}
 				</Button>
-				{inSheet ? (
+				{inSheet && row === undefined ? (
 					<Heading level={3} size={5}>
 						{t("addPeople")}
 					</Heading>
 				) : null}
 			</Stack>
-			{picked === undefined ? (
+			{row === undefined ? (
 				<RecipientPicker
 					autoFocus={!inSheet}
 					browse={browse}
@@ -149,17 +148,19 @@ export function AddPeople({
 					workspace={workspace}
 				/>
 			) : (
-				<Stack align="stretch" gap="xSmall">
-					<Heading level={4} size={6}>
-						{t("addPeopleRecipient")}
-					</Heading>
+				<>
+					<Stack direction="row" gap="small">
+						<span aria-hidden="true" className={styles.recipientIcon}>
+							{createElement(partyIcon(row.party))}
+						</span>
+						<Stack className={styles.recipientText} data-things-add-recipient="" gap="xxSmall">
+							<Heading id={recipientId} level={3} size={5}>
+								{recipient}
+							</Heading>
+							{description === undefined ? null : <Text className={styles.accessDetail}>{description}</Text>}
+						</Stack>
+					</Stack>
 					<RowList>
-						<ValueRow
-							data={{ "data-things-add-recipient": "" }}
-							description={picked.description}
-							Icon={partyIcon(picked.row.party)}
-							label={recipient}
-						/>
 						<PickRow
 							data={{ "data-things-add-role": role }}
 							label={t("roleLabel")}
@@ -168,30 +169,35 @@ export function AddPeople({
 							value={role}
 						/>
 					</RowList>
-					{picked.row.party.kind === "agent" ? <RowNote>{t("pickerAgentScope")}</RowNote> : null}
-				</Stack>
+					{row.party.kind === "agent" ? (
+						<Stack gap="xSmall">
+							<Text className={styles.accessDetail}>{t("pickerAgentScope")}</Text>
+							{warns ? (
+								<Text className={styles.accessDetail} data-things-add-agent-private="" id={privacyNoteId}>
+									{t("addAgentPrivate")}
+								</Text>
+							) : null}
+						</Stack>
+					) : null}
+				</>
 			)}
 			<ErrorLine text={privacy.kind === "failed" ? privacy.error : undefined} />
-			{warns ? (
-				<RowNote data={{ "data-things-add-agent-private": "" }}>{t("addAgentPrivate", recipient)}</RowNote>
-			) : null}
-			<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
-				<ErrorLine text={action.error} />
-				<HoldError hold={people} />
-				{row === undefined ? null : (
+			<ErrorLine text={action.error} />
+			<HoldError hold={people} />
+			{row === undefined ? null : (
+				<Stack align={narrow ? "stretch" : "end"}>
 					<Button
-						className={`${styles.submit} ${styles.touchTarget}`}
+						aria-describedby={warns ? `${recipientId} ${privacyNoteId}` : recipientId}
+						className={styles.touchTarget}
 						data-things-add-go=""
 						disabled={people.kind !== "ready" || privacyUnknown}
 						onClick={save}
 						pending={action.pending}
 					>
-						{row.party.kind === "agent" && !row.unnamed
-							? t("pickerAddSessionAgents", recipient, t(RUNG_WORD[role]))
-							: t("addPeopleAs", recipient, t(RUNG_WORD[role]))}
+						{t("grantAccess")}
 					</Button>
-				)}
-			</div>
+				</Stack>
+			)}
 		</Stack>
 	);
 }

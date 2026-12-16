@@ -36,18 +36,42 @@ for (const [form, viewport] of [
 				assert.equal(await browser.evaluate('document.querySelectorAll("[data-sheet-frame]").length'), 1);
 				assert.equal(await browser.evaluate(`document.querySelector(${JSON.stringify(list)}) === null`), true);
 				assert.equal(await browser.evaluate('document.querySelector("[data-things-add-role]") === null'), true);
+				if (!viewport.phone) {
+					const [people, groups, agents] = await Promise.all([
+						browser.box('[data-things-recipient-tab="people"]'),
+						browser.box('[data-things-recipient-tab="groups"]'),
+						browser.box('[data-things-recipient-tab="agents"]'),
+					]);
+					assert.ok(Math.abs(groups.x - people.x - people.width) < 0.5, "no gap between People and Groups");
+					assert.ok(Math.abs(agents.x - groups.x - groups.width) < 0.5, "no gap between Groups and Agents");
+					await browser.call("Input.dispatchMouseEvent", {
+						type: "mouseMoved",
+						x: groups.x + 2,
+						y: groups.y + groups.height / 2,
+					});
+					assert.equal(
+						await browser.evaluate(`(() => {
+							const tab = document.querySelector('[data-things-recipient-tab="groups"]');
+							const width = parseFloat(getComputedStyle(tab, "::after").width);
+							return tab.matches(":hover") && Math.abs(width - tab.getBoundingClientRect().width) < 0.5;
+						})()`),
+						true,
+						"hovering the tab padding underlines its full width",
+					);
+				}
 				await press(w, `[data-things-pick="${key}"]`);
 				await w.shows("[data-things-add-recipient]");
 				assert.equal(await browser.evaluate('document.querySelector("[data-things-picker]") === null'), true);
 				await w.shows('[data-things-add-role="viewer"]');
-				assert.equal(await browser.text("[data-things-add-go]"), `Add ${name} as Viewer`);
+				assert.equal(await browser.text("[data-things-add-go]"), "Grant access");
+				assert.equal(await browser.text("[data-things-add-recipient]"), name);
 				assert.equal(
 					await browser.evaluate(`(() => {
-						const button = document.querySelector("[data-things-add-go]");
-						return button.scrollWidth <= button.clientWidth;
+						const recipient = document.querySelector("[data-things-add-recipient]");
+						return recipient.scrollWidth <= recipient.clientWidth;
 					})()`),
 					true,
-					"the full grant fits even with a long name",
+					"the full recipient name wraps within the sheet",
 				);
 				if (viewport.phone) {
 					for (const control of ["back", "role", "go"]) {
@@ -152,7 +176,9 @@ for (const [form, viewport] of [
 				const sessionKind = ids.kind("pi.sessions.session");
 				const first = await w.workspace("Check the rollout", w.team, sessionKind);
 				const other = await w.workspace("Releases", w.pi);
-				const second = await w.workspace("Check the rollout", other, sessionKind);
+				const name =
+					"Check the rollout plan for the new onboarding flow and review any follow-up items before the team meeting";
+				const second = await w.workspace(name, other, sessionKind);
 				const button = (session: string) =>
 					`[data-things-pick="${partyKey({ kind: "agent", session: ids.session(session) })}"]`;
 				const { browser } = w.page;
@@ -171,6 +197,8 @@ for (const [form, viewport] of [
 				assert.equal(await w.gone(button(first)), true, "the workspace shows only its own sessions");
 				await press(w, button(second));
 				await w.shows("[data-things-add-role]");
+				assert.ok((await browser.text("[data-things-add-recipient]")).startsWith(name));
+				assert.equal(await browser.text("[data-things-add-go]"), "Grant access");
 				assert.equal(await browser.text("[data-things-add-back]"), "Back to sessions");
 				await press(w, "[data-things-add-back]");
 				await w.shows(button(second));

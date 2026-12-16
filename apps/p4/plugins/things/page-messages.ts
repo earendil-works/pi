@@ -124,7 +124,7 @@ export const page = thingsPlugin.messages(
 			sharingOptions: "Sharing options",
 			addPeople: "Add access",
 			addPeopleBack: "Back to Share",
-			addPeopleRecipient: "Recipient",
+			grantAccess: "Grant access",
 			pickerRecipientType: "Recipient type",
 			pickerPeople: "People",
 			pickerAgents: "Agents",
@@ -142,12 +142,9 @@ export const page = thingsPlugin.messages(
 			pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
 			pickerMemberCount: (count: number) => (count === 1 ? "1 member" : `${count} members`),
 			pickerAgentScope: "Access applies to this session’s main agent and subagents.",
-			pickerAddSessionAgents: (name: string, role: string) => `Add agents from “${name}” as ${role}`,
 			clearRecipientSearch: "Clear recipient search",
-			addPeopleAs: (name: string, role: string) => `Add ${name} as ${role}`,
-			pickerPluginGroup: (plugin: string) => `${plugin} group`,
-			addAgentPrivate: (name: string) =>
-				`${name} becomes Private: people with inherited roles, but Admins, no longer see it.`,
+			addAgentPrivate:
+				"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
 			inviteLinkOpen: "Invite link",
 			roleOf: (name: string) => `Role of ${name}`,
 			useInherited: (role: string, from: string) => `Use inherited (${role} ${from})`,
