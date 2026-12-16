@@ -7,7 +7,7 @@
 // page (the transcript's sender colours).
 
 import { type Caller, uuidv7, type WorkspaceId } from "@earendil-works/p4/v1";
-import { type Access, useAction, useEvents, useHeld } from "@earendil-works/p4/v1/web";
+import { type Access, PageConnection, useAction, useEvents, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
 	type BoardId,
@@ -136,6 +136,11 @@ export function useLive(props: {
 	});
 	// Keyed by the viewer's link alone: a call's outcome renders the view again (a new `action`), and leaving then
 	// would take the view off the list and put it back, a chip that blinks.
+	// The connection back: the server may have forgotten the view meanwhile, so it says again where it looks.
+	const connection = useRegistry(PageConnection);
+	useEffect(() => {
+		if (connection === "connected") lastLook.current = "";
+	}, [connection]);
 	useEffect(() => {
 		if (plain === undefined) return;
 		lastLook.current = "";

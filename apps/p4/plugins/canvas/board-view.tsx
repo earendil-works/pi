@@ -44,6 +44,7 @@ import { asNew, useGestures } from "./gestures.ts";
 import { ItemSvg, STROKE_WIDTH } from "./items-svg.tsx";
 import { type Other, useLive } from "./live.ts";
 import { messages } from "./messages.ts";
+import { SendToAgent } from "./send.tsx";
 import { type Editing, TextEditor, type Written } from "./text-editor.tsx";
 import { Bar } from "./toolbar.tsx";
 import { BoardUndo, NO_STACKS, redo, type UndoEntry, type Undoer, undo, withDone } from "./undo.ts";
@@ -265,6 +266,11 @@ function Board(props: {
 				onTool={setTool}
 				onUndo={done.done.length > 0 ? onUndo : undefined}
 				present={live.present}
+				send={
+					props.read === undefined ? null : (
+						<SendToAgent read={props.read} region={() => viewportOf(camera, element.current)} />
+					)
+				}
 				style={style}
 				tool={tool}
 			/>

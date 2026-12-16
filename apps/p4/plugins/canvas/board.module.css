@@ -217,3 +217,37 @@
 	inset-inline: var(--semantic-dimension-space-gap-small);
 	inset-block-end: var(--semantic-dimension-space-gap-small);
 }
+
+/* Send to the agent: a note under the bar's button. */
+.sendPopup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: min(22rem, calc(100vw - 2 * var(--semantic-dimension-space-gap-large)));
+	padding: var(--semantic-dimension-space-gap-small);
+}
+
+.sendActions {
+	display: flex;
+	justify-content: flex-end;
+}
+
+/* A person's board sent, in the transcript: the board's chip and what was sent over the note. */
+.sent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.sentFrom {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.sentWhat {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

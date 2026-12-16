@@ -1,5 +1,5 @@
 // The board's bar (`board-view.tsx`), along its top as a widget's: the tools (pen, text, eraser), the colours, the pen's
-// widths, then who is here, undo and redo, and Clear for an Admin. One row, scrolling sideways where the view is too
+// widths, then who is here, Send to the agent, undo and redo, and Clear for an Admin. One row, scrolling sideways where the view is too
 // narrow for it (a phone). Elanor's buttons, pressed or not; it holds no state: the view owns what is picked.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
@@ -13,6 +13,7 @@ import {
 	useCommandKeys,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
+import type { ReactNode } from "react";
 import styles from "./board.module.css";
 import { RedoCommand, TOOL_COMMANDS, type Tool, UndoCommand } from "./commands.ts";
 import type { ItemStyle } from "./contract.ts";
@@ -45,6 +46,8 @@ export function Bar(props: {
 	readonly onRedo: (() => void) | undefined;
 	/** Clearing the board, for an Admin; `undefined` for anyone else. */
 	readonly onClear: (() => void) | undefined;
+	/** Sending the board to the agent (`send.tsx`), for a reader who may. */
+	readonly send: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const { tool, style } = props;
@@ -110,6 +113,7 @@ export function Bar(props: {
 					</li>
 				))}
 			</ul>
+			{props.send}
 			{props.drawing ? <History onRedo={props.onRedo} onUndo={props.onUndo} /> : null}
 			{props.onClear === undefined ? null : (
 				<Button
