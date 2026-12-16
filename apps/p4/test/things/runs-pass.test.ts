@@ -1,7 +1,7 @@
 // The activation pass of what things run (`runs-pass.ts`, target §4 "Device policy"): as the store goes live, each
 // live row of a kind whose things run something and whose fact isn't set (an older thing, a change a crash cut) is
 // handed to the kind's `recover`; settled rows are never read, so a kinds change after the pass reads none; a row whose
-// recovery fails stays as it is and the pass goes on. An archived row waits for its restore (also across a reopening
+// recovery fails stays as it is and the pass goes on, page after page to the last. An archived row waits for its restore (also across a reopening
 // while archived), which asks a pass over the kinds of the rows it brings back still to settle, none when there are
 // none.
 
@@ -163,6 +163,23 @@ describe("the activation pass", () => {
 			0,
 			"the failed row stays unjudged",
 		);
+	});
+
+	it("pages past a full first page whose first row fails, to the last row", async () => {
+		// One more than a page (`PASS_PAGE`, 100): the first row by id fails, the last one is on the second page.
+		const { path, made } = await olderThings(101);
+		const sorted = [...made].sort();
+		failing = sorted[0];
+		w = await open(path);
+		const things = await w.host.get(Things, {}, context);
+		await settled(async () => (await things.judgedRow({ thing: sorted.at(-1)! }, context))?.runsState === 1);
+		assert.equal(
+			(await things.judgedRow({ thing: failing! }, context))?.runsState,
+			0,
+			"the failed row stays unjudged",
+		);
+		// A later pass (the kinds' seeding done) hands the failed row on again: each row at least once.
+		assert.deepEqual([...new Set(RECOVERED)].sort(), sorted, "every row handed to recover");
 	});
 
 	it("defers an archived row to its restore, also across a reopening while archived", async () => {

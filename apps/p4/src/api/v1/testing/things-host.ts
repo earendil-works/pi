@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, createHttp, type ServerConfig, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "@earendil-works/pi-telemetry";
-import { openConfig } from "../../../config/config-reader.ts";
+import { type ConfigReader, openConfig } from "../../../config/config-reader.ts";
 import { configPlaces } from "../../../config/places.ts";
 import thingsServer from "../../../things/server.ts";
 import { standInConfig, testAdmin } from "./test-config.ts";
@@ -129,15 +129,16 @@ export async function thingsHost(
 	{ at, recording = "recorded", without = [], reloadDrainTimeout, admin }: ThingsHostOptions = {},
 ): Promise<ThingsHost> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
-	const configDir = join(dir, "config");
-	await mkdir(configDir, { mode: 0o700 });
-	const reader =
-		admin === undefined
-			? undefined
-			: (await openConfig(await configPlaces(configDir, testAdmin(admin)), context)).reader;
+	// A runtime `more` brings reads no config of this host's: no reader is opened for it.
+	const ownRuntime = more.some(({ name }) => name === RUNTIME.name);
 	const path = at ?? join(dir, "store.sqlite");
+	let reader: ConfigReader | undefined;
 	let store: ChordStore;
 	try {
+		const configDir = join(dir, "config");
+		await mkdir(configDir, { mode: 0o700 });
+		if (admin !== undefined && !ownRuntime)
+			reader = (await openConfig(await configPlaces(configDir, testAdmin(admin)), context)).reader;
 		store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 	} catch (error) {
 		reader?.close();
@@ -157,9 +158,7 @@ export async function thingsHost(
 		reloadDrainTimeout,
 		onError: (error) => errors.push(error),
 	});
-	const base = more.some(({ name }) => name === RUNTIME.name)
-		? []
-		: [reader === undefined ? RUNTIME : runtimeFacet(reader)];
+	const base = ownRuntime ? [] : [reader === undefined ? RUNTIME : runtimeFacet(reader)];
 	const http = createHttp(host, { onError: (error) => console.error("thingsHost: http:", error) }, context);
 	let facets: readonly PluginFacet<P4Principal>[] = [
 		{ name: "chord.http", facet: http.facet },
@@ -167,17 +166,18 @@ export async function thingsHost(
 		...base,
 		...more,
 	].filter(({ name }) => !without.includes(name));
+	// The reader goes with the host: a stopped or crashed host reads no config.
 	let stopped: Promise<void> | undefined;
 	const stop = (ctx: Context) => {
 		stopped ??= http
 			.close(ctx)
 			.then(() => host.close(ctx))
-			.then(() => store.close(ctx));
+			.then(() => store.close(ctx))
+			.finally(() => reader?.close());
 		return stopped;
 	};
 	const close = async (ctx: Context) => {
 		await stop(ctx);
-		reader?.close();
 		await rm(dir, { recursive: true, force: true });
 	};
 	// A start that fails leaves nothing behind: its host and store closed, its directory removed (a given `at` kept).
@@ -219,7 +219,8 @@ export async function thingsHost(
 				.close(ctx)
 				.then(() => http.close(ctx))
 				.then(() => host.close(ctx))
-				.catch(() => {});
+				.catch(() => {})
+				.finally(() => reader?.close());
 			await stopped;
 		},
 		close,

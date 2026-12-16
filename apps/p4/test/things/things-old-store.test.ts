@@ -89,7 +89,7 @@ function thingIds(dataDir: string): string[] {
 }
 
 describe("a store with version 1 of the things table", () => {
-	it("opens: the table migrates to version 2, every row kept by nobody", async () => {
+	it("opens: the table migrates to the current version, every row kept by nobody", async () => {
 		const first = await testServer({}, context);
 		await first.stop(context);
 		writeVersion1(join(first.dataDir, "server", "store.sqlite"));
@@ -157,9 +157,20 @@ describe("a store with version 2 of the things table", () => {
 	it("opens: the table migrates, every row unjudged with no value and no mark, its kept columns kept", async () => {
 		const first = await testServer({}, context);
 		await first.stop(context);
-		writeVersion(join(first.dataDir, "server", "store.sqlite"), ThingsV2);
+		const path = join(first.dataDir, "server", "store.sqlite");
+		writeVersion(path, ThingsV2);
 		const before = thingIds(first.dataDir);
 		assert.ok(before.length > 0, "the first start seeded things");
+		// One row kept from a file, as version 2 wrote kept things.
+		const kept = before[0]!;
+		const written = new DatabaseSync(path);
+		try {
+			written
+				.prepare(`UPDATE "${THINGS}" SET "keptBy" = ?, "keptLayer" = ?, "keptFile" = ? WHERE "thing" = ?`)
+				.run(KEEPER, "admin", FILE, kept);
+		} finally {
+			written.close();
+		}
 		const server = await testServer({ dataDir: first.dataDir }, context);
 		try {
 			await server.stop(context);
@@ -170,13 +181,29 @@ describe("a store with version 2 of the things table", () => {
 				};
 				assert.equal((JSON.parse(definition) as { version: number }).version, Things.version);
 				const rows = db
-					.prepare(`SELECT "thing", "runsState", "runs", "runsMark", "keptBy" FROM "${THINGS}" ORDER BY "thing"`)
+					.prepare(
+						`SELECT "thing", "runsState", "runs", "runsMark", "keptBy", "keptLayer", "keptFile" FROM "${THINGS}" ORDER BY "thing"`,
+					)
 					.all() as { thing: string }[];
-				for (const row of rows.filter(({ thing }) => before.includes(thing)))
+				const old = rows.filter(({ thing }) => before.includes(thing));
+				assert.deepEqual(
+					old.map(({ thing }) => thing),
+					before,
+					"every version 2 row is still there",
+				);
+				for (const row of old)
 					assert.deepEqual(
-						{ ...row, thing: undefined },
-						{ thing: undefined, runsState: 0, runs: null, runsMark: "", keptBy: "" },
-						"an old row is unjudged",
+						{ ...row },
+						{
+							thing: row.thing,
+							runsState: 0,
+							runs: null,
+							runsMark: "",
+							...(row.thing === kept
+								? { keptBy: KEEPER, keptLayer: "admin", keptFile: FILE }
+								: { keptBy: "", keptLayer: "", keptFile: "" }),
+						},
+						"an old row is unjudged, its kept columns as they were",
 					);
 			} finally {
 				db.close();

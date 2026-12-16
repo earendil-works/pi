@@ -2,7 +2,8 @@
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
 // a guest's redemption, a workspace's removal, a move and its report) search an index too. No table of the store is
-// read whole (what is due after a commit is Chord's persisted jobs). The document store's queries are checked in
+// read whole (what is due after a commit is Chord's persisted jobs); the activation pass pages a kind's rows not settled
+// through index `pending_runs`. The document store's queries are checked in
 // its plugin's tests (`plugins/markdown-documents/test/plans.test.ts`).
 
 import assert from "node:assert/strict";
@@ -11,8 +12,12 @@ import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
+	defineFacet,
+	method,
+	obj,
 	openStore,
 	type P4Principal,
+	plugin,
 	Server,
 	type Source,
 	sessionOf,
@@ -20,7 +25,7 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { People } from "@earendil-works/p4/v1/server";
+import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -29,6 +34,34 @@ import { FILE, KEEPER, RUNTIME_WITH_CONFIG as RUNTIME, resetKept } from "./kept-
 import { BOARD, Board, SPACES, TestArea } from "./kinds.ts";
 import { assertPlans, first, pages, type Read, recorded } from "./plans.ts";
 import { THINGS } from "./world.ts";
+
+/** A kind whose things run something: the store's pass reads its rows not settled as it goes live. */
+const Planned = plugin("test").thing("planned-runs", {
+	version: 1,
+	input: obj({}),
+	methods: { ping: method() },
+	ticks: { use: { label: { namespace: "test", key: "use", params: [] }, gives: ["ping"] } },
+});
+
+/** Its plugin: what a thing runs is fixed; nothing to recover. */
+const RUNS = {
+	name: "p4-test-planned-runs",
+	facet: defineFacet((host) =>
+		thingServer(host, Planned, {
+			policy: {
+				restrict: {
+					runs: {
+						prepared: obj({}),
+						prepare: async () => ({}),
+						runsOf: () => ({ kind: "url", url: "https://a.test/" }),
+						recover: async () => {},
+					},
+				},
+			},
+			implement: () => ({ ping: async () => null }),
+		}),
+	),
+};
 
 describe("the plans of the things store's queries", () => {
 	it("search their index or the key, and never sort", async () => {
@@ -42,7 +75,7 @@ describe("the plans of the things store's queries", () => {
 			onError: (e) => assert.fail(e.kind),
 		});
 		try {
-			await host.load([THINGS, RUNTIME, BOARD, SPACES], context);
+			await host.load([THINGS, RUNTIME, BOARD, SPACES, RUNS], context);
 			const things = await host.get(ThingsStore, {}, context);
 			const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 			const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
@@ -150,6 +183,18 @@ describe("the plans of the things store's queries", () => {
 				["home.one", first(things.home.one, {}), undefined],
 			];
 			await assertPlans(recording, cases);
+			// The activation pass's page of a kind's rows not settled (`runs-pass.ts`), read as the store went live:
+			// index `pending_runs` (the state and the kind equalities, then the id in its order), never a sort.
+			const passRead = await eventually(
+				() => [...ever].find((sql) => sql.includes('"runsState" = ')),
+				(sql) => sql !== undefined,
+			);
+			const passPlan = plan(passRead!);
+			assert.ok(
+				passPlan.some((step) => /^SEARCH t USING (COVERING )?INDEX \S+:pending_runs /.test(step)) &&
+					!passPlan.some((step) => step.includes("TEMP B-TREE")),
+				passPlan.join(" | "),
+			);
 			// A move's report and the move (ERNDL-1343): the report's archived-below read seeks index `archived_paths`
 			// (`archived` an equality, the subtree's path range in its order: Astra, round 1), and no read sorts.
 			const moving = await area("moving", team);
