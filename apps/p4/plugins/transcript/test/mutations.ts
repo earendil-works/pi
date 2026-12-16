@@ -904,7 +904,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a send of held files hands them over to upload where it goes",
 		file: `${T}/uploads.ts`,
-		find: "if (sent.some((job) => job.attach === undefined)) {",
+		find: "if (sent.some((job) => job.part === undefined)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/uploads.test.tsx`],
 		fails: "a send of held files hands them over to upload",

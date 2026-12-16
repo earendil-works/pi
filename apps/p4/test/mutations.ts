@@ -2131,9 +2131,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "page slots: a set is stored before its readers are told",
 		file: "src/api/v1/web/page-slot.ts",
-		find: "const saved = stored === undefined || this.#write(slot.name, part, stored, value);\n\t\t\t\tstate.set(value);",
+		find: "const saved = stored === undefined || this.#write(slot.name, part, stored, value);\n\t\t\t\t// Readers told of this change need no telling of the record met with the person.\n\t\t\t\tif (state.set(value)) kept.toldPending = false;",
 		replace:
-			"state.set(value);\n\t\t\t\tconst saved = stored === undefined || this.#write(slot.name, part, stored, value);",
+			"if (state.set(value)) kept.toldPending = false;\n\t\t\t\tconst saved = stored === undefined || this.#write(slot.name, part, stored, value);",
 		tests: ["test/page-slot.test.tsx"],
 		fails: "the reader's remove stayed",
 	},
