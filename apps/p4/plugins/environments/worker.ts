@@ -181,7 +181,6 @@ function machinePart(
 				// plugin may not be installed. Read again at use: another reload or a lost grant can race the wait.
 				if (held.kind !== ThisDevice.name) return undefined;
 				await until(envs, (entries) => entries.has(held.kind), context);
-				context.abortSignal?.throwIfAborted();
 				if (!worksNow(held)) return undefined;
 				entry = envs.value.get(held.kind);
 			}

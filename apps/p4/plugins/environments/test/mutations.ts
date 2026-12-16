@@ -337,12 +337,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an absent foreign kind does not wait",
 	},
 	{
-		rule: "a cancelled lookup stops waiting for This device",
+		rule: "a lookup waits for This device's new entry",
 		file: `${E}/worker.ts`,
 		find: "while (entry === undefined) {",
 		replace: "if (entry === undefined) return undefined;\n\t\t\twhile (entry === undefined) {",
 		tests: [`${E}/test/e2e.test.ts`],
-		fails: "cancel ends the wait for This device",
+		fails: "the lookup gets the new environment",
 	},
 	{
 		rule: "Work is checked again after the wait for This device",
