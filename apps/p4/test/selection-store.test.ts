@@ -158,6 +158,44 @@ describe("readSelectionStore over a store the base wrote", () => {
 	});
 });
 
+describe("publishSources: one publication, both tables, one transaction", () => {
+	it("writes the app's rows and the records, raising each record's revision; removes rows; the start reads them", async () => {
+		await inStore(async (file) => {
+			const { revision: _revision, ...tools } = TOOLS;
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				const first = await store.publishSources(
+					{ app: [POLLS], appRemoved: [], records: [tools], recordsRemoved: [] },
+					context,
+				);
+				assert.deepEqual(
+					first.records.map((record) => record.revision),
+					[1],
+				);
+				const second = await store.publishSources(
+					{ app: [], appRemoved: [], records: [{ ...tools, pending: "none" }], recordsRemoved: [] },
+					context,
+				);
+				assert.deepEqual(
+					second.records.map((record) => [record.revision, record.pending]),
+					[[2, "none"]],
+				);
+			});
+			const { addedAt: _added, ...source } = POLLS;
+			const { publishedAt: _published, boundary: _boundary, ...record } = { ...TOOLS, revision: 2, pending: "none" };
+			assert.deepEqual(readSelectionStore(file), { switches: new Map(), sources: [source], records: [record] });
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				await store.publishSources(
+					{ app: [], appRemoved: [POLLS.source], records: [], recordsRemoved: [TOOLS.source] },
+					context,
+				);
+			});
+			assert.deepEqual(readSelectionStore(file), { switches: new Map(), sources: [], records: [] });
+		});
+	});
+});
+
 describe("readSelectionStore checks each table's record in Chord's catalog", () => {
 	for (const table of [switchesName(), sqlName(AppSources), sqlName(SourceRecords)]) {
 		it(`${table}: a newer version fails the start naming the table`, async () => {

@@ -115,6 +115,12 @@ export const PluginOnOff = obj({ plugin: PluginName, on: bool() });
 /** A plugin by its declared name, on or off (see `PluginOnOff`). */
 export type PluginOnOff = Static<typeof PluginOnOff>;
 
+/**
+ * The most characters a plugin source's text may have where it crosses a wire (a page's lookup, an agent's tool, the
+ * command, a scaffold's folder): a URL's or a path's bound.
+ */
+export const SOURCE_TEXT_MAX = 4096;
+
 /** A plugin source's key: the repository it names, without transport, account or what it asks for. */
 export type PluginSourceKey = Brand<string, "pi.plugin-source">;
 

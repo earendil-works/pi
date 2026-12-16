@@ -771,6 +771,7 @@ export {
 	Rollout,
 	RunningHost,
 	ServerBase,
+	SOURCE_TEXT_MAX,
 	SourceLayer,
 	SourceOutcome,
 	shownVersion,

@@ -173,6 +173,7 @@ describe("the entry points", () => {
 			"RunningHost",
 			"SIGN_IN_STORAGE",
 			"SIGN_OUT_PATH",
+			"SOURCE_TEXT_MAX",
 			"SelectionList",
 			"SelectionRow",
 			"SelectionRowKey",

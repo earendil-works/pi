@@ -45,27 +45,67 @@ const Switches = pluginState.table("switches", {
 	key: ["plugin"],
 });
 
+/** The app's list's columns (see `AppSources`). */
+const APP_SOURCE_COLUMN_SCHEMAS = {
+	source: PluginSourceKey,
+	request: str(),
+	addedAt: EpochMs,
+	artifactKind: str(),
+	npmName: opt(str()),
+	version: opt(str()),
+	url: opt(str()),
+	refKind: opt(str()),
+	refName: opt(str()),
+	commit: opt(str()),
+	path: opt(str()),
+};
+
 /**
  * The app's list of plugin sources: per source its lossless request, when it was added (not a bootstrap column), and
  * the artifact the owner approved, one group of columns per artifact kind.
  */
 export const AppSources = pluginState.table("sources", {
 	version: 1,
-	columns: {
-		source: PluginSourceKey,
-		request: str(),
-		addedAt: EpochMs,
-		artifactKind: str(),
-		npmName: opt(str()),
-		version: opt(str()),
-		url: opt(str()),
-		refKind: opt(str()),
-		refName: opt(str()),
-		commit: opt(str()),
-		path: opt(str()),
-	},
+	columns: APP_SOURCE_COLUMN_SCHEMAS,
+
 	key: ["source"],
 });
+
+/** What's new's boundary per plugin: the version each plugin of a source ran before its last update. */
+const Boundary = arr(obj({ plugin: PluginName, version: str() }));
+
+/** The sources' records' columns (see `SourceRecords`). */
+const SOURCE_RECORD_COLUMN_SCHEMAS = {
+	source: PluginSourceKey,
+	layer: str(),
+	request: str(),
+	revision: int(),
+	runningRequest: opt(str()),
+	runningKind: opt(str()),
+	runningNpmName: opt(str()),
+	runningVersion: opt(str()),
+	runningUrl: opt(str()),
+	runningRefKind: opt(str()),
+	runningRefName: opt(str()),
+	runningCommit: opt(str()),
+	runningPath: opt(str()),
+	copy: opt(str()),
+	targetKind: opt(str()),
+	targetNpmName: opt(str()),
+	targetVersion: opt(str()),
+	targetUrl: opt(str()),
+	targetRefKind: opt(str()),
+	targetRefName: opt(str()),
+	targetCommit: opt(str()),
+	targetPath: opt(str()),
+	targetCopy: opt(str()),
+	pending: str(),
+	pendingWhy: opt(str()),
+	failedRequest: opt(str()),
+	failedWhy: opt(str()),
+	publishedAt: opt(EpochMs),
+	boundary: opt(json(Boundary, { version: 1 })),
+};
 
 /**
  * What each source resolved to: its layer and the request it tracks, the running artifact (its columns absent: nothing
@@ -74,37 +114,8 @@ export const AppSources = pluginState.table("sources", {
  */
 export const SourceRecords = pluginState.table("source-records", {
 	version: 1,
-	columns: {
-		source: PluginSourceKey,
-		layer: str(),
-		request: str(),
-		revision: int(),
-		runningRequest: opt(str()),
-		runningKind: opt(str()),
-		runningNpmName: opt(str()),
-		runningVersion: opt(str()),
-		runningUrl: opt(str()),
-		runningRefKind: opt(str()),
-		runningRefName: opt(str()),
-		runningCommit: opt(str()),
-		runningPath: opt(str()),
-		copy: opt(str()),
-		targetKind: opt(str()),
-		targetNpmName: opt(str()),
-		targetVersion: opt(str()),
-		targetUrl: opt(str()),
-		targetRefKind: opt(str()),
-		targetRefName: opt(str()),
-		targetCommit: opt(str()),
-		targetPath: opt(str()),
-		targetCopy: opt(str()),
-		pending: str(),
-		pendingWhy: opt(str()),
-		failedRequest: opt(str()),
-		failedWhy: opt(str()),
-		publishedAt: opt(EpochMs),
-		boundary: opt(json(arr(obj({ plugin: PluginName, version: str() })), { version: 1 })),
-	},
+	columns: SOURCE_RECORD_COLUMN_SCHEMAS,
+
 	key: ["source"],
 });
 
@@ -120,13 +131,39 @@ export type AppSourceBootstrap = Omit<AppSource, "addedAt">;
 /** What the start reads of a source's record: every column but `publishedAt` and `boundary`. */
 export type SourceRecordBootstrap = Omit<SourceRecord, "publishedAt" | "boundary">;
 
+/**
+ * A source record as a method carries it: its columns, the boundary as plain data (a `json` column's schema describes
+ * the stored cell, not the value).
+ */
+const { boundary: _boundary, ...recordColumns } = SOURCE_RECORD_COLUMN_SCHEMAS;
+const SourceRecordValue = obj({ ...recordColumns, boundary: opt(Boundary) });
+
+/** A source record as a publication writes it: every column but `revision`, which the write raises. */
+const { revision: _revision, ...recordWriteColumns } = recordColumns;
+
+/**
+ * One publication of plugin sources (target §21, "Plugin sources"): the app's rows written and removed, the records
+ * written (whole, their revisions raised) and removed, in one transaction: the durable point.
+ */
+const PublishSources = obj({
+	app: arr(obj(APP_SOURCE_COLUMN_SCHEMAS)),
+	appRemoved: arr(PluginSourceKey),
+	records: arr(obj({ ...recordWriteColumns, boundary: opt(Boundary) })),
+	recordsRemoved: arr(PluginSourceKey),
+});
+
+/** A publication's records as committed, each with its new revision. */
+const PublishedSources = obj({ records: arr(SourceRecordValue) });
+
 /** The plugins' state the base keeps; each write one transaction. */
 export const PluginStateStore = pluginState.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Writes each switch's row whole, stamped now. */
 		switch: method(obj({ switches: arr(PluginOnOff) })),
+		/** Writes a publication of plugin sources in one transaction; answers the records as committed. */
+		publishSources: method(PublishSources, PublishedSources),
 	},
 });
 
@@ -135,9 +172,23 @@ export function servePluginStateStore(host: FacetHost<P4Principal>): void {
 	host.serve(PluginStateStore, (_params, self) => {
 		const switches = self.table(Switches);
 		// The sources' tables belong to this local too: activated with it, so a store has all three.
-		self.table(AppSources);
-		self.table(SourceRecords);
+		const apps = self.table(AppSources);
+		const records = self.table(SourceRecords);
 		return {
+			publishSources: (publication, ctx) =>
+				self.tx(async (tx) => {
+					for (const source of publication.appRemoved) tx.delete(apps, { source });
+					for (const row of publication.app) tx.put(apps, row);
+					for (const source of publication.recordsRemoved) tx.delete(records, { source });
+					const committed: SourceRecord[] = [];
+					for (const row of publication.records) {
+						const revision = ((await tx.get(records, { source: row.source }))?.revision ?? 0) + 1;
+						const record = { ...row, revision };
+						tx.put(records, record);
+						committed.push(record);
+					}
+					return { records: committed };
+				}, ctx),
 			switch: ({ switches: rows }, ctx) =>
 				self.tx(async (tx) => {
 					const switchedAt = epochNow();

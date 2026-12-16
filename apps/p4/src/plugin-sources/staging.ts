@@ -13,6 +13,7 @@ import { readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, readManifest, reservedName } from "../plugin-manifest.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { CommandFailed, METADATA_MS, runCommand } from "./commands.ts";
+import { COPY_MARK, COPY_PACKAGE, writeCopyRecord } from "./disk.ts";
 import {
 	folderKind,
 	type GitWant,
@@ -116,13 +117,6 @@ const VIEW_MAX = 16 * 1024 * 1024;
 
 /** The most bytes of a package's `package.json` read: one past it is refused. */
 const PACKAGE_JSON_MAX = 1024 * 1024;
-
-/** The file marking a copy folder as p4's (written before any fetch), and the one saying what it holds (written last). */
-export const COPY_MARK = ".p4-copy";
-export const COPY_RECORD = "copy.json";
-
-/** The copy's folder holding the repository. */
-export const COPY_PACKAGE = "package";
 
 /**
  * Resolves and fetches `request` (lossless text; exactly `target` when given: a recorded artifact), then checks it,
@@ -476,8 +470,15 @@ async function finish(at: Staging, dir: string, artifact: Artifact, origin: Plug
 		(name) => !names.has(name) && pi.stateOf(name) === "off",
 	);
 	if (at.copy !== undefined) {
-		const record = { source, request: at.request, artifact, deps: "none", provisional: false, loadFailed: false };
-		await writeFile(join(pi.copies, at.copy, COPY_RECORD), JSON.stringify(record));
+		const record = {
+			source,
+			request: at.request,
+			artifact,
+			deps: "none",
+			provisional: false,
+			loadFailed: false,
+		} as const;
+		await writeCopyRecord(pi.copies, at.copy, record);
 	}
 	return {
 		kind: "staged",
