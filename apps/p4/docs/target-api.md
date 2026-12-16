@@ -724,15 +724,16 @@ thingServer(host, NotesKind, {
   - What people and agents may do with it: section 8, "Kept things".
   - **The keeper's loop:** `keepThingsFrom(self, File, spec)` (`/v1/server`), in a local object's factory, keeps one
     kept thing per entry of a config file (`defineConfigFile`, section 28) in step with it: `spec` names the keeper
-    (`keeper`, `reporter`), the kinds it keeps (their registration wakes it), its other `dependencies` (JSON
+    (`keeper`, `reporter`), the kinds it keeps (their registration wakes it, and so does a change of device policy's
+    part for one of them: an entry the policy refused is made once it relaxes), its other `dependencies` (JSON
     watchables: This device's id for the mcp plugin), who makes (`by(ctx, context)`), where a key's entry is
     (`pointer(key)`: every record's pointer), each read layer's raw entries by file key (`rawEntries`, pure) and their
     checked preparation (`entries(read, ctx, context)`: per key an `entry` built by `keptEntry(Kind, ...)` with its
     make's `input`, its `prepared` value and an `update` for a live thing, or `disabled`, `refused` or `waiting` with a
     value-free reason); `ctx` is for `ctx.get`, `context` (cancelled by a newer wake) for every call that may wait. One
-    serialized pass per wake (the file's generation, the kinds, a restore, the dependencies); a different wake cancels
-    a running pass, the same one never. A pass decides one verdict per key and per row the keeper keeps from the file
-    (`Things.kept.ofKeeper`) before it writes anything, the layers from the strongest: an `unreadable` layer holds (no
+    serialized pass per wake (the file's generation, the kinds, their policy, a restore, the dependencies); a different
+    wake cancels a running pass, the same one never. A pass decides one verdict per key and per row the keeper keeps
+    from the file (`Things.kept.ofKeeper`) before it writes anything, the layers from the strongest: an `unreadable` layer holds (no
     takeover, no removal), an entry keeps (a live thing's `update` first, then the kept make, its layer written only
     when it changed), a refused or waiting entry holds, an entry off removes, and a key no layer names is removed only
     when every layer was read whole or is absent; a key's thing of another kind (its entry's kind changed) goes after

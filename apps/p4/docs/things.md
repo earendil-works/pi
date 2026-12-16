@@ -88,7 +88,8 @@ refuses a kept thing to people and agents (`keptStays`, after `notHere`), `moveR
 switches and marks work as usual.
 
 **The keeper's loop** (`keep-from-file.ts`, `keepThingsFrom`): one routine on a JSON wake (the file's generation, the
-kinds' registration, `Things.restoring`, the keeper's dependencies). A pass reads the state once, asks the maker
+kinds' registration, `Things.restoring`, a counter raised when device policy's part for one of its kinds changes
+(`policySlice`, compared by identity: another kind's change raises nothing), the keeper's dependencies). A pass reads the state once, asks the maker
 (`spec.by`), reads the keeper's rows (`readAll` over `kept.ofKeeper`), prepares each read layer's entries
 (`spec.entries`), decides a verdict per key and row before any write (`decide`, `decideKey`), publishes its
 preparation only while its generation is current, then writes in order and reports once. A second routine on the same

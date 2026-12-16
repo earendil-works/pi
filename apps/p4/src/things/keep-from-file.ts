@@ -1,6 +1,7 @@
 // Keeping things in step with a config file (target §4, "Kept things"): `keepThingsFrom`, the loop a plugin (the
 // keeper) runs over its file's state to keep one kept thing per entry. One serialized routine on a JSON wake (the file's
-// generation, its kinds' registration, a restore under way, the keeper's own dependencies): a pass reads the keeper's
+// generation, its kinds' registration, a restore under way, a change of device policy's part for its kinds, the
+// keeper's own dependencies): a pass reads the keeper's
 // rows, prepares every entry (`spec.entries`: its checks, its placement) and decides one verdict per key and row before
 // it writes anything, then makes, updates and removes, each write fenced by the generation it decided from; one report
 // per pass (`file.report`), one record per key.
@@ -49,6 +50,8 @@ import type { KeptDeclaration } from "./kept-declaration.ts";
 import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import { refusalKey } from "./messages.ts";
+import { type PolicySlice, policySlice, sameSlice } from "./policy.ts";
+import { policySnapshot } from "./policy-serve.ts";
 import { readAll } from "./read-all.ts";
 import { isRestoreRefusal } from "./restores.ts";
 import { sameValue } from "./world-rows.ts";
@@ -168,6 +171,8 @@ type Wake = {
 	// Mutable arrays: a derive's value is JSON.
 	readonly registered: boolean[];
 	readonly restoring: boolean;
+	/** How many times device policy's part for the keeper's kinds changed: a relaxed policy makes a refused entry. */
+	readonly policy: number;
 	readonly dependencies: JsonValue[];
 };
 
@@ -237,12 +242,14 @@ export function keepThingsFrom<T, A>(
 	const things = self.get(Things, {});
 	const kinds = self.registry(ThingKinds);
 	const registered = self.derive([kinds], ([table]) => spec.kinds.map((kind) => table.has(kind)));
+	const policy = policyChanges(self, spec.kinds);
 	const wake = self.derive(
-		[state, registered, things.restoring, ...spec.dependencies],
-		([s, r, restoring, ...dependencies]): Wake => ({
+		[state, registered, things.restoring, policy, ...spec.dependencies],
+		([s, r, restoring, changes, ...dependencies]): Wake => ({
 			generation: s.generation,
 			registered: r,
 			restoring,
+			policy: changes,
 			dependencies,
 		}),
 	);
@@ -631,6 +638,32 @@ function stillWinning<T, A>(s: ConfigState<T, A>, r: RawLayers, entry: PreparedE
 	return false;
 }
 
+/**
+ * A counter raised each time device policy's part for one of `kinds` changes (`policySlice`, compared with the last one
+ * followed by identity, so a change folded with others is never lost); a change touching only other kinds raises
+ * nothing. A kind not registered has no part: its registration is a wake of its own.
+ */
+function policyChanges(self: Self<P4Principal>, kinds: readonly KindName[]): NativeWatchable<number> {
+	const table = self.registry(ThingKinds);
+	const snapshot = policySnapshot(self);
+	const changes = self.writable(0);
+	let followed = new Map<KindName, PolicySlice | undefined>();
+	self.on(snapshot, ({ value: now }) => {
+		// The store isn't open yet: nothing to compare.
+		if (now === undefined) return;
+		const next = new Map(
+			kinds.map((kind) => {
+				const facts = table.value.get(kind)?.value.policy;
+				return [kind, facts === undefined ? undefined : policySlice(now, facts)] as const;
+			}),
+		);
+		const changed = kinds.some((kind) => !sameSlice(followed.get(kind), next.get(kind)));
+		followed = next;
+		if (changed) changes.set(changes.value + 1);
+	});
+	return changes;
+}
+
 /** The things whose prepared entry is in force and applied: a record is only ever that very entry's. */
 function settledIds(p: PreparedSet, a: Applied): ThingId[] {
 	return p.entries.filter((entry) => a[entry.thing] !== undefined).map((entry) => entry.thing);
@@ -739,6 +772,7 @@ function sameWake(a: Wake, b: Wake): boolean {
 	return (
 		a.generation === b.generation &&
 		a.restoring === b.restoring &&
+		a.policy === b.policy &&
 		a.registered.length === b.registered.length &&
 		a.registered.every((value, index) => value === b.registered[index]) &&
 		a.dependencies.length === b.dependencies.length &&

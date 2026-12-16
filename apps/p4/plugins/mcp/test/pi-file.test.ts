@@ -4,7 +4,8 @@
 // keeps the sign-in (across an unrelated edit, a rename and a layer change); removed it goes, added again it comes back
 // under the same id; an admin entry wins over the Pi's of the same name and, removed, hands the id to the Pi's; the wire
 // can't change a kept server's address (`keptField`); a folder relative on This device and a name longer than a key are
-// refused; what `p4 config` shows of a refused entry quotes none of its values.
+// refused; an entry device policy refused is made once the policy for MCP servers relaxes, with no edit of the file,
+// while another kind's policy runs no pass; what `p4 config` shows of a refused entry quotes none of its values.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -23,6 +24,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
@@ -61,6 +63,21 @@ async function checked() {
 	const check = await config.check(within("the keeper's report", context));
 	assert.equal(check.files.find(({ name }) => name === "mcp.json")?.pending.length, 0, "the keeper reported");
 	return check.files.find(({ name }) => name === "mcp.json")!;
+}
+
+/** Writes the administrator's pi.json with `kinds` (device policy), installed once the check says so. */
+async function writePolicy(kinds: Readonly<Record<string, JsonValue>>): Promise<void> {
+	await writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+	const { config } = (await server.host.registry(ServerRuntime, context)).value;
+	const check = await config.check(within("the policy installed", context));
+	assert.deepEqual(check.files.find(({ name }) => name === "pi.json")?.problems, [], "pi.json read whole");
+}
+
+/** Server `name`'s status in mcp.json's report as it stands now (no new check: a pass with no edit reports again). */
+async function statusNow(name: string): Promise<string | undefined> {
+	const { config } = (await server.host.registry(ServerRuntime, context)).value;
+	const report = (await config.reports(context)).find((file) => file.name === "mcp.json");
+	return report?.entries.find(({ at }) => at === `/mcpServers/${name}`)?.status;
 }
 
 /** The record of server `name`. */
@@ -148,6 +165,28 @@ describe("this Pi's mcp.json", () => {
 		assert.equal(record?.status, "not-applied");
 		assert.match(record!.text, /at most 200 characters/);
 		assert.equal(recordOf(report, "short")?.status, "applied");
+	});
+
+	it("makes an entry the policy refused once the policy for MCP servers relaxes; another kind's policy runs no pass", async () => {
+		const folder = join(server.home, "later");
+		const deny = { [McpServerKind.name]: { deny: [{ url: "https://web.example/mcp" }] } };
+		await writePolicy(deny);
+		await write({ web: { url: "https://web.example/mcp" }, tool: { command: process.execPath, cwd: folder } });
+		const refused = await checked();
+		assert.equal(recordOf(refused, "web")?.status, "not-applied", "refused by the policy");
+		assert.equal(recordOf(refused, "tool")?.status, "not-applied", "its folder isn't there yet");
+		// The folder appears (no wake of its own); a pass now would keep `tool`.
+		await mkdir(folder);
+		await writePolicy({ ...deny, "pi.ssh.host": { make: "none" } });
+		assert.equal(recordOf(await checked(), "tool")?.status, "not-applied", "no pass for a policy of another kind");
+		await writePolicy({});
+		// Named for what a missing pass leaves: `{"relaxed":"not-applied"}` among the case's waits.
+		await eventually(
+			async () => ({ relaxed: await statusNow("web") }),
+			({ relaxed }) => relaxed === "applied",
+		);
+		assert.equal(await statusNow("tool"), "applied", "the same pass keeps the rest");
+		assert.notEqual(await keptOf(idOf("web")), null, "made with no edit of mcp.json");
 	});
 
 	it("removes a server whose entry left the file; added again, it comes back under the same id", async () => {

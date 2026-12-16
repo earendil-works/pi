@@ -2362,6 +2362,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a missing document is no success",
 	},
 	{
+		rule: "a keeper's pass wakes on device policy's change for its kinds",
+		file: "src/things/keep-from-file.ts",
+		find: "if (changed) changes.set(changes.value + 1);",
+		replace: "",
+		tests: ["plugins/mcp/test/pi-file.test.ts"],
+		fails: '{"relaxed":"not-applied"}',
+	},
+	{
+		rule: "a policy change for another kind wakes no keeper",
+		file: "src/things/keep-from-file.ts",
+		find: "const changed = kinds.some((kind) => !sameSlice(followed.get(kind), next.get(kind)));",
+		replace: "const changed = true;",
+		tests: ["plugins/mcp/test/pi-file.test.ts"],
+		fails: "no pass for a policy of another kind",
+	},
+	{
 		rule: "an mcp.json entry off is off whatever else it holds",
 		file: "plugins/mcp/pi-file-config.ts",
 		find: 'if (raw.enabled === false) return { kind: "disabled" };',
