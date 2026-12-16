@@ -1762,8 +1762,9 @@ const piece = await tools.docs__read({ doc: "pi:recipes", part: 1 });           
   `docs/<topic>.md` `<name>:<topic>`, listed with its manifest's title, description and the Plugins page's state
   (`entryState`, `/v1/server/control`), on or off; `prefix` narrows the plugins. Refused and shadowed folders aren't
   listed: they hold no name. A plugin's README row takes its manifest's title and description; a topic's its head.
-- **Reading:** text, lossless: whole within the plugin-file reader's 1 MiB bound, or one section (a key `h<n>`, the
-  heading's index, or a heading's exact text; to the next heading of its level); `part` cuts any of them into pieces of
+- **Reading:** text, lossless: a whole doc within the plugin-file reader's 1 MiB bound (a section-only doc is read as
+  large as it is, p4's own file, and answered a section at a time, each within that bound), or one section (a key
+  `h<n>`, the heading's index, or a heading's exact text; to the next heading of its level); `part` cuts any of them into pieces of
   at most 30,000 characters, at line breaks, that joined are the text exactly (a script's answer is cut past 40,000
   characters); the outline is paged by 30,000 characters of JSON. Read at each call, nothing cached; every file through
   the base's plugin-file reader.

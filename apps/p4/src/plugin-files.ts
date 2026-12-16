@@ -98,6 +98,17 @@ export async function readPluginFile(
 	);
 }
 
+/**
+ * One of p4's own package files (`folderLocation` of p4's folder, never a plugin's) whole, as large as its descriptor
+ * says when opened: p4 ships it, so no plugin text's bound applies; its reader bounds what it answers instead (the
+ * shipped docs read by section, `shipped-docs.ts`). Grown past that size while read: `too_large`.
+ */
+export async function readOwnFile(location: PluginLocation, file: PluginFile, context: Context): Promise<PluginText> {
+	const found = await checkedPath(location, file);
+	if (found.kind !== "path") return found;
+	return opened(found.path, context, (handle, stats) => wholeText(handle, stats, stats.size, context));
+}
+
 /** The topics of the plugin's `docs/`, by name, each with its `statPluginFile` outcome; a bad entry never fails it. */
 export async function listPluginTopics(location: PluginLocation, context: Context): Promise<readonly TopicEntry[]> {
 	const listed = await topicsIn(location);

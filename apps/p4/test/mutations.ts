@@ -2690,8 +2690,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a shipped doc is read only by a topic of the list",
 		file: "src/shipped-docs.ts",
-		find: "return shipped(topic) ? readPluginFile(",
-		replace: "return true ? readPluginFile(",
+		find: "if (doc === undefined) return Promise.resolve(NONE);",
+		replace: 'if (doc === undefined) return readPluginFile(PACKAGE, { kind: "topic", topic }, context, head);',
 		tests: ["test/shipped-docs.test.ts"],
 		fails: "process reads nothing",
 	},

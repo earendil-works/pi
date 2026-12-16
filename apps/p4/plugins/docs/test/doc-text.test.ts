@@ -1,8 +1,9 @@
 // A doc's text rules (`doc-text.ts`): a head's title and summary; headings outside fenced code with their keys `h<n>`;
 // a section by key or by its one heading's text, to the next heading of its level; a section-only doc's title answering
-// only its introduction (against the real `target-api.md`, `things.md`, `sessions.md`); lossless parts (the real
-// `recipes.md`, a section of it, one 100,000-character line with surrogate pairs); outlines whose sizes add up to the
-// doc, paged within their limit, long headings cut; one short refusal for an unknown section.
+// only its introduction, and every section within one method answer (against the real `target-api.md`, `things.md`,
+// `sessions.md`); lossless parts (the real `recipes.md`, a section of it, one 100,000-character line with surrogate
+// pairs); outlines whose sizes add up to the doc, paged within their limit, long headings cut; one short refusal for an
+// unknown section.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -23,6 +24,12 @@ import {
 
 /** A doc of p4's `docs/`. */
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
+
+/**
+ * One method answer's bound (the plugin-file reader's text bound): a section-only doc is read as large as it is, and
+ * each of its sections, answered whole, keeps within this.
+ */
+const ANSWER_MAX = 1024 * 1024;
 
 /** Every part of `text`, in order. */
 function allParts(text: string): string[] {
@@ -132,6 +139,8 @@ describe("a section-only doc", () => {
 			for (const { key } of tree.headings) {
 				const any = sectionOf(tree, key, false);
 				assert.ok(any.end - any.start < text.length, key);
+				const bytes = Buffer.byteLength(text.slice(any.start, any.end));
+				assert.ok(bytes <= ANSWER_MAX, `${name}'s section ${key} (${bytes} bytes) is answered whole: split it`);
 			}
 		});
 });
