@@ -65,6 +65,29 @@ const Pad = pad.thing("pad", {
 	},
 });
 
+/** A note's first version: a method of its own, no text. */
+const NoteV1 = pad.thing("note", {
+	version: 1,
+	methods: { ping: method(undefined, str()) },
+	ticks: {
+		read: { label: label("read"), gives: ["ping"], atLeast: viewer },
+		write: { label: label("write"), gives: ["read"], atLeast: participant },
+	},
+});
+
+/** A note's text, added to the kind that exists in its next version. */
+const NoteBody = pad.text("body");
+
+/** A note, version 2: the text's members added with Chord's `addMembers`, through the things layer's `Kind.evolve`. */
+const Note = NoteV1.evolve((e) =>
+	e
+		.addMembers(NoteBody)
+		.changeTick("read", { gives: ["ping", ...NoteBody.reads] })
+		.changeTick("write", { gives: ["read", ...NoteBody.writes] }),
+);
+
+const NoteServer = pad.textServer(Note, NoteBody);
+
 /** The outside changes of the pads whose source follows them, by thing: what a file's watcher would call. */
 const OUTSIDE = new Map<ThingId, SourceEdits>();
 
@@ -87,6 +110,15 @@ const PadServer = pad.textServer(Pad, PadText, {
 });
 
 const server = defineFacet((host) => {
+	thingServer(host, Note, {
+		texts: [NoteServer],
+		implement: ({ thing, caller, self }) => ({
+			...NoteServer.at(self, thing, caller).members,
+			ping: async () => "pong",
+		}),
+		// Version 1's holders bind: version 2 only added members, so nothing of version 1 maps.
+		accepts: { 1: {} },
+	});
 	thingServer(host, Pad, {
 		texts: [PadServer],
 		making: async ({ thing, input }, ctx) => {
@@ -799,5 +831,36 @@ describe("following a session", () => {
 		} finally {
 			await holders.release();
 		}
+	});
+});
+
+describe("a text added to a kind that exists (`addMembers` through `Kind.evolve`)", () => {
+	it("loads and serves the text's members on the new version; a holder of the version before still binds", async () => {
+		const note = (await k.things.make(
+			{ kind: Note.name, name: "Note", workspace: k.pi, input: {}, by: BY },
+			context,
+		)) as ThingId;
+		await k.role(k.pi, note, { kind: "person", person: ann.person }, "participant");
+		await k.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Note.contract, { workspace: k.pi, thing: note });
+				const { snapshot, client } = await ref.bodyOpen!({}, ctx);
+				const answer = await ref.bodyEdit!(
+					{
+						lineage: snapshot.lineage,
+						client,
+						seq: 1,
+						mutations: [[2, null, 0, `${client.toString(36)}.0`, 0, "a body"]],
+					},
+					ctx,
+				);
+				assert.equal(answer.kind, "applied");
+				assert.equal((await ref.bodyOpen!({}, ctx)).snapshot.text, "a body");
+				const before = await ctx.get(NoteV1.contract, { workspace: k.pi, thing: note });
+				assert.equal(await before.ping!(ctx), "pong");
+			},
+			context,
+			{ principal: ann },
+		);
 	});
 });
