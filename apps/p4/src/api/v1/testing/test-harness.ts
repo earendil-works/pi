@@ -69,6 +69,7 @@ import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.
 import { FAUX_MODELS, FauxModelProvider } from "./faux-model-provider/contract.ts";
 import { owner } from "./identities.ts";
 import type { PagePerson } from "./open-page.ts";
+import { builtInPlugin } from "./plugin-facet.ts";
 import { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 import type { TestServer } from "./test-server.ts";
 
@@ -172,6 +173,7 @@ export async function testHarness(
 	const provided = await realpath(TEST_MODEL_PROVIDER);
 	const first = await shippedScripts(runtime.value, dirs, provided, context);
 	if (!first.provided) throw new Error("testHarness: the test server has no TEST_MODEL_PROVIDER among its plugins");
+	const mentions = await realpath(builtInPlugin("mentions"));
 	const by = await owner(server, context);
 	const location = options.location ?? null;
 	const place = await agentPlace(server, by, location, context);
@@ -194,7 +196,9 @@ export async function testHarness(
 		session: place.session,
 		dir,
 		errors,
-		fixture: fixtureFacet(model, followed ? "followed" : settings),
+		fixture: fixtureFacet(model, followed ? "followed" : settings, {
+			mentions: first.scripts.some(({ plugin }) => plugin.dir === mentions),
+		}),
 	};
 	// The directory is the setup's until it succeeds: a failure (a cancellation too) leaves nothing behind.
 	let started: Worker | undefined;
@@ -425,18 +429,24 @@ async function agentModel(
 }
 
 /**
- * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), its tools and
- * mention type, the session's settings (the fixture's, or followed from the agent thing as the sessions plugin follows
- * them), and the test model provider's part giving the faux provider while its thing is held.
+ * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), its tools, its
+ * mention type when the worker loads the mentions plugin (`beside.mentions`), the session's settings (the fixture's, or
+ * followed from the agent thing as the sessions plugin follows them), and the test model provider's part giving the
+ * faux provider while its thing is held.
  */
-function fixtureFacet(model: RecordingModel, settings: SessionSettings | "followed"): Facet<P4Principal> {
+function fixtureFacet(
+	model: RecordingModel,
+	settings: SessionSettings | "followed",
+	beside: { readonly mentions: boolean },
+): Facet<P4Principal> {
 	const providers = [model.provider];
 	return defineFacet<P4Principal>((host, self) => {
 		serveHolding(host);
 		// The sessions plugin's kinds' tools and its mention type, as its worker facet gives them (the fixture stands in
-		// for that facet).
+		// for that facet). In a Pi the mentions plugin always runs beside it; here only when the test loads it: a
+		// contribution to a registry nothing serves is reported (`registry_undeclared`) as the worker's error.
 		sessionTools(host);
-		sessionMentionWorker(self);
+		if (beside.mentions) sessionMentionWorker(self);
 		if (settings === "followed") serveSettings(host);
 		else self.contribute(SessionSettings, settings);
 		thingHarness(self, FauxModelProvider, (things) =>
