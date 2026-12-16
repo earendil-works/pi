@@ -214,7 +214,8 @@ describe("applying to a session worker", () => {
 		// A process the wrap says it runs elsewhere. It waits on stdin until teardown.
 		const own = spawn(process.execPath, ["-"], { stdio: ["pipe", "ignore", "ignore"], timeout: CASE_MS });
 		c.after(() => own.kill("SIGKILL"));
-		await writeFile(join(t.userRoot, "elsewhere.server.ts"), wrapPlugin(own.pid!));
+		await written(join(t.userRoot, "elsewhere", "plugin.json"), manifestOf("elsewhere"));
+		await writeFile(join(t.userRoot, "elsewhere", "server.ts"), wrapPlugin(own.pid!));
 		await applied(t, (marks) => marks.set);
 		const status = await askServer(t.dataDir, { kind: "status" }, CASE_MS);
 		assert.ok(status.kind === "answered" && status.answer.kind === "running", JSON.stringify(status));

@@ -560,6 +560,7 @@ export default defineFacet((host) => {
 		await plugin(family, "both", "family");
 		await plugin(family, "family", "family");
 		// The command `family.problems`: the paths of the discovery's problems, as the Plugins page lists them.
+		await written(join(family, "problems", "plugin.json"), manifestOf("p4-test-problems"));
 		await written(
 			join(family, "problems", "server.ts"),
 			`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";

@@ -347,9 +347,11 @@ describe("the server", () => {
 	// Fable, review round 3 (S4): a plugin of the user's root that failed at the start was left out without a word.
 	it("reports a plugin of a root that is not required that fails at the start, and starts without it", async (t) => {
 		const { errors } = await server(t, [], {
-			"broken.server.ts":
+			"broken/plugin.json": manifestOf("broken"),
+			"broken/server.ts":
 				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("broken setup"); });\n',
-			"syntax.server.ts": "export default ((\n",
+			"syntax/plugin.json": manifestOf("syntax"),
+			"syntax/server.ts": "export default ((\n",
 		});
 		const failed = errors.flatMap((error) => (error.kind === "plugin_failed" ? [error.error.plugin] : []));
 		assert.deepEqual(failed.sort(), ["broken", "syntax"]);
@@ -909,7 +911,8 @@ describe("the apply", () => {
 		// Recording builds the first page set before the workers step. The second edit must be of an already
 		// built web plugin for the watcher to name it while that step is held.
 		const { running, reached, finish } = await heldReload(t, "recorded");
-		const file = join(running.userRoot, "race.web.ts");
+		await written(join(running.userRoot, "race", "plugin.json"), manifestOf("race"));
+		const file = join(running.userRoot, "race", "web.ts");
 		const write = (said: string) => writeFile(file, `export default { setup() { globalThis.said = "${said}"; } };`);
 		await write("a");
 		await until(running.plugins, ({ dirty, set }) => set || dirty.includes("race"), context);
@@ -991,7 +994,7 @@ describe("the scripts of a page with no sign-in", () => {
 		await running.apply(context);
 		const edited = await pageHtml(running.port);
 		assert.ok(edited.includes("window.__a = 2;") && !edited.includes("window.__a = 1;"), "the script as edited");
-		await rm(join(running.userRoot, "a-script.server.ts"));
+		await rm(join(running.userRoot, "a-script"), { recursive: true });
 		await running.apply(context);
 		const removed = await pageHtml(running.port);
 		assert.ok(!removed.includes("window.__a") && removed.includes('<div id="root">'), "a page, no removed script");

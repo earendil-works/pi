@@ -1,25 +1,27 @@
-// Applying an install cannot create the private search index before a server restart.
+// Turning search on for a running server cannot create the private search index before a server restart.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { testServer, within } from "@earendil-works/p4/v1/testing";
 import { SearchIndex } from "../own.server.ts";
 
-it("leaves a missing index absent when search is first applied to a running server", async () => {
-	// Installed later as one of Pi's own plugins: its folder in the shipped test root from the start, empty until then.
-	const scratch = await mkdtemp(join(tmpdir(), "p4-search-install-"));
-	const search = join(scratch, "search");
-	await mkdir(search);
-	let t = await testServer({ leaveOut: ["search"], shipped: [search] }, context);
+it("leaves a missing index absent when search is turned on in a running server", async () => {
+	let t = await testServer({}, context);
 	try {
 		const path = join(t.dataDir, "server", "search.sqlite");
-		await cp(new URL("../", import.meta.url), search, { recursive: true });
-		const applied = await t.apply(context);
-		assert.equal(applied.stopped, undefined);
+		const plugins = (await t.host.registry(ServerRuntime, context)).value.plugins;
+		const switched = async (on: boolean) => {
+			const answer = await plugins.change({ kind: "switch", request: { plugins: ["pi.search"], on } }, context);
+			assert.equal(answer.kind, "delivered", JSON.stringify(answer));
+		};
+		// Off, its index gone: turned on again, it is applied to the running server with no index.
+		await switched(false);
+		await rm(path, { force: true });
+		await switched(true);
 		const index = t.host.hold(SearchIndex, {}, context);
 		try {
 			const state = await until(
@@ -37,6 +39,5 @@ it("leaves a missing index absent when search is first applied to a running serv
 		assert.ok((await stat(path)).isFile());
 	} finally {
 		await t.close(context);
-		await rm(scratch, { recursive: true, force: true });
 	}
 });

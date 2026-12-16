@@ -86,7 +86,7 @@ async function runnerServer({
 	plugins = [],
 	leaveOut = onlyBuiltIns("runner"),
 	...options
-}: Pick<TestServerOptions, "plugins" | "leaveOut" | "dataDir"> = {}): Promise<TestServer> {
+}: Pick<TestServerOptions, "plugins" | "shipped" | "leaveOut" | "dataDir"> = {}): Promise<TestServer> {
 	running = await testServer(
 		{ ...options, bases: "installed", plugins: [PROBE, AGENTS_PROBE, ...plugins], leaveOut },
 		context,
@@ -100,7 +100,7 @@ async function editableServer(): Promise<EditableServer> {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-e2e-"));
 	const copy = join(dataDir, "runner");
 	await cp(RUNNER_PLUGIN, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
-	const t = await runnerServer({ dataDir, plugins: [copy], leaveOut: onlyBuiltIns() });
+	const t = await runnerServer({ dataDir, shipped: [copy], leaveOut: onlyBuiltIns() });
 	return { t, copy };
 }
 

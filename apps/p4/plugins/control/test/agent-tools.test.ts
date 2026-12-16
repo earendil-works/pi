@@ -32,6 +32,7 @@ import {
 	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
+import { manifestOf } from "../../../test/support.ts";
 
 /** The control plugin's folder: its worker facet is the session's. */
 const CONTROL = fileURLToPath(new URL("../", import.meta.url));
@@ -130,8 +131,9 @@ async function runs(folder: string): Promise<boolean> {
 
 /** Writes `text` as the user-root plugin `edited`'s server facet. */
 async function edit(text: string): Promise<void> {
-	await mkdir(t.userRoot, { recursive: true });
-	await writeFile(join(t.userRoot, "edited.server.ts"), text);
+	await mkdir(join(t.userRoot, "edited"), { recursive: true });
+	await writeFile(join(t.userRoot, "edited", "plugin.json"), manifestOf("edited"));
+	await writeFile(join(t.userRoot, "edited", "server.ts"), text);
 }
 
 /** Shows or hides This device in the session: hidden, the session's agents hold no Work on it. */
@@ -164,7 +166,7 @@ describe("the agents' apply, restart and config", () => {
 		assert.ok(failed.seq > applied.record.seq);
 		const lines = failed.failed.find(({ plugin }) => plugin === "edited")?.lines ?? [];
 		assert.ok(
-			lines.some((line) => /edited\.server\.ts:\d+:\d+: /.test(line)),
+			lines.some((line) => /edited\/server\.ts:\d+:\d+: /.test(line)),
 			`the failure's located lines: ${JSON.stringify(failed)}`,
 		);
 		assert.equal(await applyStatus(), "error", "a failed apply is an error result, its record still the value");

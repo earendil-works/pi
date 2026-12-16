@@ -461,6 +461,10 @@ describe("a repository of several plugins", () => {
 			for (const plugin of ["a", "b"]) {
 				await mkdir(join(repo, plugin));
 				await writeFile(
+					join(repo, plugin, "plugin.json"),
+					JSON.stringify({ name: `test.suite-${plugin}`, version: "1.0.0", title: plugin, description: "x" }),
+				);
+				await writeFile(
 					join(repo, plugin, "worker.ts"),
 					[
 						'import { defineFacet } from "@earendil-works/p4/v1";',
