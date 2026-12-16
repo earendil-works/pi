@@ -27,6 +27,7 @@ import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { hostKind } from "../../src/contracts/index.ts";
 import { createHost } from "../../src/host/index.ts";
 import { contentHash } from "../../src/node/plugins/base-inputs.ts";
+import { NO_DISCOVERY } from "../../src/node/plugins/discover.ts";
 import { type BuiltFacet, createPlugins, type Plugin, type Plugins } from "../../src/node/plugins/index.ts";
 import { PluginWatcher } from "../../src/node/plugins/watcher.ts";
 import * as surfaces from "../../src/node/surfaces/index.ts";
@@ -231,7 +232,7 @@ async function hold(): Promise<Side["held"]> {
 		package: undefined,
 	};
 	const before = await settled();
-	const discovery = { plugins: [plugin], shadowed: [], problems: [], excluded: [], choices: undefined };
+	const discovery = { ...NO_DISCOVERY, plugins: [plugin] };
 	watcher.know(discovery, watcher.discoverySnapshot());
 	await watcher.built(plugin, built, await watcher.building(plugin, context), context);
 	watcher.firstSet("web", [{ plugin, built }]);

@@ -4203,10 +4203,11 @@ Order: the server, then every running worker by the same rules, then the clients
     finds the set as it chose. A chosen plugin with a facet of a made kind whose current set lacks it is dirty: its
     removal shipped into the set, a host failed the step so its records stayed, and it was chosen again; the next apply
     ships it, so new hosts get it. A build compares with the discovery as of its call (what an apply's marks were
-    computed from), so a discovery published meanwhile hides no change from it. A `Built` reflects the discovery it was
-    made from: an app serializes its direct `build`, `rollout` and `reload` calls with its applies and never ships a
-    `Built` after a later discovery excluded one of its plugins (it would bring it back until the next apply). Cost: the
-    hook once per discovery, the split one pass.
+    computed from), so a discovery published meanwhile hides no change from it, and with a kind's first set made while
+    it waited for its discovery (made from a discovery in between): a plugin that set holds otherwise builds too. A
+    `Built` reflects the discovery it was made from: an app serializes its direct `build`, `rollout` and `reload` calls
+    with its applies and never ships a `Built` after a later discovery excluded one of its plugins (it would bring it
+    back until the next apply). Cost: the hook once per discovery, the split one pass.
   - A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in order (server, workers,
     clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent tool) is the app's. One
     base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in slice

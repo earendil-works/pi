@@ -5827,4 +5827,5 @@ Refines "References share one wire hold".
     `chord.locale.choice`), reloads that pass only `{ name, facet }` and digest-only reuse would all change; the app's
     static plugin check and its manifest rules stand in for now.
 - **Cost:** the hook once per discovery (2-8 ms today plus the app's reads), one pass to split; a discovery waits for
-  the one before it (milliseconds). A hook that never settles holds later discoveries until it settles or the close.
+  the one before it (milliseconds). A hook that never settles holds later discoveries until it settles, its caller
+  aborts (that ends the active discovery) or the close; a first-use caller's abort ends only its own wait.

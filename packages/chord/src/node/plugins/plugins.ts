@@ -344,9 +344,13 @@ class PluginsComponent implements Plugins {
 		// discovery, a concurrent one's too, can replace them: a plugin another discovery found otherwise meanwhile still
 		// builds otherwise now.
 		const before = this.#watcher.plugins;
+		const made = new Set(this.#current.keys());
 		// Discovery runs again in full (an installed root's kept): whatever discovery would find, a build finds, whatever
 		// events came (D191).
 		const now = (await this.#discover(context)).plugins;
+		// A kind's first set made while this build waited for its discovery came from a discovery in between, which
+		// `before` doesn't show: what it holds otherwise than `now` builds too.
+		const fresh = [...this.#current].filter(([kind]) => !made.has(kind));
 		const kept = new Set(now.map((plugin) => plugin.name));
 		// Removed: what the last discovery had, and what still runs (a removal an earlier rollout did not deliver).
 		const removed = [...new Set([...before.keys(), ...this.#watcher.running()])].filter((name) => !kept.has(name));
@@ -362,7 +366,8 @@ class PluginsComponent implements Plugins {
 				names.includes(plugin.name) ||
 				readers.includes(plugin.name) ||
 				previous === undefined ||
-				!samePlugin(previous, plugin)
+				!samePlugin(previous, plugin) ||
+				fresh.some(([kind, set]) => heldOtherwise(set, kind, plugin))
 			);
 		});
 		const facets = await Promise.all(
@@ -756,7 +761,7 @@ class PluginsComponent implements Plugins {
 	}
 
 	/**
-	 * `kind`'s current set, made at its first use from every discovered plugin's facet of it (built if needed). First
+	 * `kind`'s current set, made at its first use from every chosen plugin's facet of it (built if needed). First
 	 * uses at once (a server's start resuming many workers) share one making: each facet is built once, not once per
 	 * caller. It runs in the component's own context, each caller waiting in its own: a caller going away fails only its
 	 * own wait. A making that failed is forgotten: the next use tries again.
@@ -851,6 +856,16 @@ class PluginsComponent implements Plugins {
 		}
 		return built;
 	}
+}
+
+/**
+ * Whether `set`, `kind`'s current set, holds `plugin` otherwise than this record: without it though it has a facet of
+ * `kind`, or as another record (another copy, other requiredness).
+ */
+function heldOtherwise(set: ReadonlyMap<string, PluginScript>, kind: string, plugin: Plugin): boolean {
+	if (plugin.facets[kind] === undefined) return false;
+	const script = set.get(plugin.name);
+	return script === undefined || !samePlugin(script.plugin, plugin);
 }
 
 /**

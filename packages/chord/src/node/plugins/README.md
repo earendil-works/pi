@@ -223,7 +223,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     without one yet the discovery fails (the next use tries again); first uses at once share one first discovery. It
     builds every facet of `names`, of plugins chosen since, and of plugins that build otherwise now (`samePlugin`:
     their files moved, another root wins them with the same files, its import rules; or their requiredness changed),
-    compared with the discovery as of its call (a discovery published meanwhile hides no change): `{ facets,
+    compared with the discovery as of its call (a discovery published meanwhile hides no change) and with a kind's
+    first set made while it waited (a plugin it holds otherwise than now builds too): `{ facets,
     plugins, removed }`, plain data (`plugins`: the built plugins as discovered, by name; a clone reloads the same).
     After a discovery, the plugins whose last build copied a file of a plugin directory no longer discovered are marked
     dirty and built too (`PluginWatcher.markReaders`). A plugin whose build fails keeps its loaded facet and stays dirty

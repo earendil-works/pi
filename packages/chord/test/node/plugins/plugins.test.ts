@@ -5098,7 +5098,7 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		const held = Promise.withResolvers<void>();
 		const holding = Promise.withResolvers<void>();
 		const { plugins, state, asked } = await selecting([root], {
-			install: { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] },
+			install: NO_NPM,
 			answer: async () => {
 				const choices = state.choices;
 				if (asked.length === 2) {
@@ -5272,7 +5272,7 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 			"b/worker.ts": "export default {};",
 		});
 		const { plugins, state } = await selecting([root], {
-			install: { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] },
+			install: NO_NPM,
 		});
 		state.choices = off("suite/b");
 		await plugins.scripts("worker", context);
@@ -5336,6 +5336,59 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 				expect([how, namesOf(worker)]).toEqual([how, how === "excluded" ? ["c"] : ["a", "c"]]);
 				if (how === "required")
 					expect(worker.find(({ plugin }) => plugin.name === "a")!.plugin.required).toBe(true);
+				expect((await marks(plugins)).dirty).toEqual([]);
+			} finally {
+				plugins.close();
+			}
+		}
+	});
+
+	it("builds a plugin a kind's first set, made between two discoveries while the build waited, holds otherwise (Astra)", async () => {
+		const quietStep = (kind: string): RolloutStep => ({
+			name: kind,
+			kinds: [kind],
+			reload: async () => ({ hosts: [] }),
+		});
+		const on = new Map<string, PluginChoice>([["a", { kind: "load", required: true }]]);
+		const optional = new Map<string, PluginChoice>([["a", { kind: "load", required: false }]]);
+		for (const between of [off("a"), optional]) {
+			const root = await tempRoot();
+			await writePlugin(root, "a", { "worker.ts": "export default {};" });
+			await writePlugin(root, "b", { "web.ts": "export default 1;" }, { dependencies: {} });
+			let choice = on;
+			let calls = 0;
+			const [pause, again] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+			const { plugins } = await selecting([root], {
+				install: NO_NPM,
+				answer: async () => {
+					const snapshot = choice;
+					calls++;
+					if (calls === 2) await pause.promise;
+					else if (calls === 3) await again.promise;
+					return snapshot;
+				},
+			});
+			try {
+				await plugins.scripts("server", context);
+				choice = between;
+				// An install's discovery, held in its select, will publish `between`.
+				const installing = plugins.installDependencies("b", context);
+				await waitFor(() => expect(calls).toBe(2));
+				choice = on;
+				// The apply reads its marks and its baseline now; its discovery waits behind the install's.
+				const build = vi.spyOn(plugins, "build");
+				const applied = plugins.apply([quietStep("server"), noHosts, quietStep("web")], context);
+				await waitFor(() => expect(build).toHaveBeenCalled());
+				pause.resolve();
+				await waitFor(() => expect(calls).toBe(3));
+				await installing;
+				// The worker kind's first set is made from `between`, before the apply's discovery publishes `on`.
+				await plugins.scripts("worker", context);
+				again.resolve();
+				expect((await applied).stopped).toBeUndefined();
+				expect(plugins.discovery.choices).toBe(on);
+				const worker = plugins.current("worker")!.map(({ plugin }) => [plugin.name, plugin.required]);
+				expect(worker).toEqual([["a", true]]);
 				expect((await marks(plugins)).dirty).toEqual([]);
 			} finally {
 				plugins.close();
