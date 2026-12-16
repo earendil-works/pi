@@ -39,6 +39,10 @@ export const messages = backupPlugin.messages({
 		noSession: "This session does not exist any more.",
 		// A pick of where backups go that a newer one overtook (the newer one is saved).
 		targetSuperseded: "A newer choice of where backups go was saved.",
+		// A backup value from the config files not pushed (`backup-policy.ts`), value-free.
+		policyWaitsForTarget: "Waits for a valid target.",
+		policyNameOrganization: "Name the organization: a Radius target in a file must say whose account it is.",
+		policyTargetFailed: "The target didn't open.",
 		folder: "A folder",
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",

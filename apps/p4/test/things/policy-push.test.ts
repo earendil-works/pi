@@ -6,7 +6,7 @@
 // value read) and keeps the seed from being hidden below Pi; the records outlast a restart; the Pi's own lock that
 // can't apply is released, device policy's held closed; a push that hangs past the deadline releases the lock, and its
 // late answer brings it in force only after a fresh read; nothing is pushed while a restore runs, and its end pushes
-// what came meanwhile. What comes of it is told: `pi.json`'s report (each field at its own pointer, a field the kind
+// what came meanwhile; effects close while a lock is gated (`effectsOpen`). What comes of it is told: `pi.json`'s report (each field at its own pointer, a field the kind
 // doesn't have never named in the text, the lock, a kind no plugin registers waiting at its key), owners' values, and
 // `FilePolicy` (the seed, the lock, the defaults).
 
@@ -36,6 +36,7 @@ import {
 import {
 	type Applied,
 	checkLocks,
+	effectsOpen,
 	OneThing,
 	policySnapshot,
 	ServerRuntime,
@@ -95,6 +96,9 @@ const Store = lights.local("store", {
 	},
 });
 
+/** Whether effects may act on the light's values now (`effectsOpen`). */
+const Effects = lights.local("effects", { version: 1, params: {}, members: { open: bool() } });
+
 /** The pushes the kind's `apply` was asked for, in order; `hold` (when set) holds each until it resolves. */
 const pushes: Record<string, unknown>[] = [];
 let hold: Promise<void> | undefined;
@@ -105,6 +109,7 @@ const WRITTEN: Applied = { kind: "written" };
 const LIGHTS = {
 	name: "acme-lights",
 	facet: defineFacet((host) => {
+		host.serve(Effects, (_params, self) => ({ open: effectsOpen(self, Switch.name) }));
 		host.serve(Store, (_params, self) => {
 			const values = self.document(Documents);
 			const policy = policySnapshot(self);
@@ -308,6 +313,18 @@ describe("a lock", () => {
 		await file({ "acme.lights.switch": { value: { mode: "dimmed" }, lock: true } }, "admin");
 		await policyUntil((now) => now.gates.get(Switch.name)?.kind === "heldClosed", "held closed");
 		assert.equal(await write({ mode: "auto" }), "forbidden", "a lock held closed keeps the store as it is");
+	});
+
+	it("closes effects while a lock is held closed, open again once it's in force or gone", async () => {
+		const effects = await w.host.get(Effects, {}, context);
+		await until(effects.open, (open) => open, within("open with no lock", context));
+		await file({ "acme.lights.switch": { value: { mode: "dimmed" }, lock: true } }, "admin");
+		await policyUntil((now) => now.gates.get(Switch.name)?.kind === "heldClosed", "held closed");
+		await until(effects.open, (open) => !open, within("closed while held closed", context));
+		await file({ "acme.lights.switch": { value: { on: true }, lock: true } }, "admin");
+		await policyUntil((now) => now.locked.has(Switch.name), "in force");
+		await until(effects.open, (open) => open, within("open once in force", context));
+		effects.release();
 	});
 
 	it("releases a lock whose push outlasts its deadline; the late answer brings it in force after a fresh read", async (t) => {

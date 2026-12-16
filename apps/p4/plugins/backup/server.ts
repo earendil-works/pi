@@ -2,7 +2,8 @@
 // A restore carries what the new Pi's first start set up over on top of the restored Pi (`carry-over.ts`).
 
 import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
-import { callerOfPrincipal, givesTo, thingServer } from "@earendil-works/p4/v1/server";
+import { callerOfPrincipal, effectsOpen, givesTo, thingServer } from "@earendil-works/p4/v1/server";
+import { applyBackup, BACKUP_FIELDS, convertBackup, readBackup } from "./backup-policy.ts";
 import { serveCarryOvers } from "./carry-over.ts";
 import { CatchUp, serveCatchUp } from "./catch-up.ts";
 import { serveCommands } from "./commands.ts";
@@ -59,6 +60,16 @@ export default defineFacet((host) => {
 				cancelRestore: (args, ctx) => onboarding.cancelRestore(args, ctx),
 			};
 		},
+		// The Pi's backup from the config files (`backup-policy.ts`): a lock fixes the fields it names, no tick withheld.
+		policy: {
+			value: {
+				fields: BACKUP_FIELDS,
+				convert: (_backup, inputs, ctx) => convertBackup(inputs, ctx),
+				read: async (_backup, ctx) => readBackup(await ctx.get(BackupStore, {}), ctx),
+				apply: async (_backup, values, ctx) => applyBackup(await ctx.get(BackupStore, {}), values, ctx),
+			},
+			lock: { withholds: [] },
+		},
 		// A gone workspace that is a session this Pi backed up: its backup at the target, then its rows (`deletions.ts`).
 		workspaceGone: async (workspace, ctx) => {
 			await (await ctx.get(Deletions, {})).deleted({ workspace }, ctx);
@@ -94,8 +105,10 @@ export default defineFacet((host) => {
 			const catchUp = self.get(CatchUp, {});
 			const server = self.get(ServerBackup, {});
 			// The session is the worker's own (its admission's), never an argument: a worker uploads only its own store.
+			// The worker uploads only while backup is on and a lock on it isn't being applied (`effectsOpen`).
+			const open = effectsOpen(self, BackupKind.name);
 			return {
-				enabled: store.enabled,
+				enabled: self.derive([store.enabled, open], ([on, effects]) => on && effects),
 				device: device.device,
 				target: self.derive([store.target], ([chosen]) => chosen?.target ?? null),
 				report: async ({ status, target }, ctx) => {

@@ -1179,6 +1179,12 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
 - **Declaration policy** (thrown at registration): `value` only on a seeded kind, `lock` only with `value`, each
   withheld tick a tick of the kind that gives no state member directly, none given by a kept tick, and no tick left
   that only a withheld one gives (`checkWithholds`), so every rung's set stays closed.
+- **Effects follow the lock.** `effectsOpen(self, kind)` (`/v1/server`, a factory's) is live: closed before the
+  things store installed a snapshot, while the kind isn't registered, and while a lock on it is requested but not in
+  force; an effect acting on a seeded kind's stored values (backup's uploads and catch-up) runs only while it is open,
+  and stops when it closes. The Pi's backup takes `enabled` and `target` (a target in its stored form, a folder's
+  machine by key; a Radius target names its organization; `enabled: true` waits for a valid target), its lock fixing
+  only the fields it names.
 - **The check.** `checkLocks` (through the factory's `policySnapshot(self)`) binds only the kind's seeded thing: a
   write is admitted when it leaves a locked field unchanged or writes its locked value, refused otherwise, server
   writes included; `unavailable` while the things store isn't open.

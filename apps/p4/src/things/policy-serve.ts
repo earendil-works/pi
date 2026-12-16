@@ -4,7 +4,7 @@
 // store's handle attaches again), the installed policy's report for owners (`PolicyReportView`), and what the config
 // files fix on seeded kinds (`FilePolicy` for anyone signed in, `PolicyValuesView` for owners).
 
-import type { FacetHost, NativeWatchable, P4Principal, Self, Watchable } from "@earendil-works/p4/v1";
+import type { FacetHost, KindName, NativeWatchable, P4Principal, Self, Watchable } from "@earendil-works/p4/v1";
 import {
 	AccessHandles,
 	attachToWorld,
@@ -24,6 +24,19 @@ import { PolicyReportView } from "./policy-report.ts";
 /** The installed policy snapshot, declared in a factory (`self`'s): read `.value` anywhere, a transaction included. */
 export function policySnapshot(self: Pick<Self<P4Principal>, "registry">): NativeWatchable<PolicyNow | undefined> {
 	return self.registry(PolicySnapshots);
+}
+
+/**
+ * Whether effects may act on kind `kind`'s stored values now (target §4, "a seeded kind's values and locks"): closed
+ * before the things store installed a snapshot, while the kind isn't registered, and while a lock on it is requested
+ * but not in force (`gates`: what the store holds may not be what the lock keeps). Live, declared in a factory (`self`'s):
+ * an effect (an upload, a link) follows it, not only before it starts.
+ */
+export function effectsOpen(self: Pick<Self<P4Principal>, "registry" | "derive">, kind: KindName): Watchable<boolean> {
+	return self.derive(
+		[self.registry(PolicySnapshots), self.registry(ThingKinds)],
+		([now, kinds]) => now !== undefined && kinds.has(kind) && !now.gates.has(kind),
+	);
 }
 
 /** Serves the policy's registries, `ThingBlocks`, `PolicyReportView`, `FilePolicy` and `PolicyValuesView` on `host`. */
