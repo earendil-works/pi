@@ -83,7 +83,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
 | layout | the pane grid: splits, tabs, chips on a phone | |
 | chrome | the page's frame: title bar, statuses, account | shell |
-| title bar | the window's one top row, the chrome's: beside an app window's controls, the statuses and the account at its end, the page's items where it gives any (`TitleBarItem`); no title | top bar, header, toolbar |
+| title bar | the window's one top row, the chrome's: beside an app window's controls, the statuses and the account at its end, the page's items and title where it gives any (`TitleBarItem`, `TitleBarTitle`) | top bar, header, toolbar |
 | ⋯ (the bar's) | where the title bar folds the items that don't fit: a popover on a desktop, a sheet on a phone | overflow menu, more, drawer |
 | plugin source | where plugins come from besides the Pi's plugin folders: an npm package, a git repository or a folder, added on the Plugins page ("Add plugin"), by `p4 plugin install`, an agent's tool, or listed in `pi.json`'s `plugins.sources` (target §21, "Plugin sources") | package, extension, repository (for the source itself) |
 

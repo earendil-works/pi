@@ -26,6 +26,7 @@ import {
 	PersonInitial,
 	PluginsPage,
 	TitleBarItem,
+	TitleBarTitle,
 } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
@@ -40,7 +41,7 @@ import { PluginsPage as PluginsPagePart, PluginsSettingRow } from "./plugins-pag
 import { Theme } from "./preferences.ts";
 import { TextBigger, TextReset, TextSizeHold, TextSmaller } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
-import { TitleBarItemPart } from "./title-bar-items.tsx";
+import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(HostKeepsSignIn, { compose: (table) => table.some((entry) => entry.value) });
@@ -48,6 +49,7 @@ export default defineFacet((host, self) => {
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
 		componentOf(TitleBarItem, TitleBarItemPart),
+		componentOf(TitleBarTitle, TitleBarTitlePart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(PersonInitial, PersonInitialPart),
 		componentOf(PluginsPage, PluginsPagePart),

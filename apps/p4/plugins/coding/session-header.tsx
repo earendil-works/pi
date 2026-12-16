@@ -80,11 +80,11 @@ export function SessionHeader({
 const ACTIVITY = ["activity"] as const;
 
 /**
- * Session `session`'s status mark in the header's slot, from its row facts: the mark while it has one, else the
+ * Session `session`'s status mark in the header's slot (also the coding app's title in the title bar, `SessionTitle`), from its row facts: the mark while it has one, else the
  * session's own icon. Until the facts are in, the slot stays empty (it keeps its size, so the name never moves): no
  * status is shown that wasn't read.
  */
-function HeaderMark({ session }: { readonly session: SessionId }) {
+export function HeaderMark({ session }: { readonly session: SessionId }) {
 	const hold = useWorkspace(session, ACTIVITY);
 	if (hold.kind !== "ready") return <span className={styles.titleMark} />;
 	const { attention, summary } = hold.held.data.activity;

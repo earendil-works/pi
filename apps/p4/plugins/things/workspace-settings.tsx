@@ -168,6 +168,7 @@ function Face({
 							rows={shown.rows}
 							workspace={workspace}
 						/>
+						{pi && owner ? <PiSettingsRows section="things" /> : null}
 						{ready?.can.make === undefined ? null : (
 							<ActionRow
 								data={{ "data-things-new-here": "" }}
@@ -609,7 +610,6 @@ const HiddenHere = memo(function HiddenHere({
 /** Pi's "This Pi" group for its owners: Start app, then the rows plugins contribute. */
 function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(page);
-	const rows = useRegistry(PiSettings) ?? [];
 	return (
 		<>
 			<RowHeading>
@@ -617,15 +617,18 @@ function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 			</RowHeading>
 			<RowList data={{ "data-things-this-pi": "" }}>
 				<StartAppRow />
-				{rows.map(({ key, component: Row }) => (
-					<Row key={key} />
-				))}
+				<PiSettingsRows />
 				<AllPeopleRow />
 				<AllGroupsRow pi={pi} />
 				<AllLinksRow />
 			</RowList>
 		</>
 	);
+}
+
+function PiSettingsRows({ section }: { readonly section?: "things" }) {
+	const rows = useRegistry(PiSettings) ?? [];
+	return rows.filter((row) => row.section === section).map(({ key, component: Row }) => <Row key={key} />);
 }
 
 /** The start app (`DefaultApp`): the app home draws for everyone whose address names none; its sheet the global apps. */

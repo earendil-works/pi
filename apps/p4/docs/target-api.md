@@ -191,7 +191,7 @@ The contracts' names (each described in its section):
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
 | canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemChange`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `REACH`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_BYTES_MAX`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `TEXT_TOTAL_MAX`, `Unit`, `Viewer` |  |  |  |
-| chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `useChrome` |
+| chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `TitleBarTitle`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginRowKey`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
 | environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
@@ -722,21 +722,27 @@ thingServer(host, NotesKind, {
   - **The keeper's loop:** `keepThingsFrom(self, File, spec)` (`/v1/server`), in a local object's factory, keeps one
     kept thing per entry of a config file (`defineConfigFile`, section 28) in step with it: `spec` names the keeper
     (`keeper`, `reporter`), the kinds it keeps (their registration wakes it), its other `dependencies` (JSON
-    watchables: This device's id for the mcp plugin), who makes (`by`), each read layer's raw entries by file key
-    (`rawEntries`, pure) and their checked preparation (`entries`: per key an `entry` built by `keptEntry(Kind, ...)`
-    with its make's `input`, its `prepared` value and an `update` for a live thing, or `disabled`, `refused` or
-    `waiting` with a value-free reason). One serialized pass per wake (the file's generation, the kinds, a restore,
-    the dependencies); a different wake cancels a running pass, the same one never. A pass decides one verdict per key
-    and per row the keeper keeps from the file (`Things.kept.ofKeeper`) before it writes anything, the layers from the
-    strongest: an `unreadable` layer holds (no takeover, no removal), an entry keeps (a live thing's `update` first,
-    then the kept make, its layer written only when it changed), a refused or waiting entry holds, an entry off
-    removes, and a key no layer names is removed only when every layer was read whole or is absent. Every write is
-    fenced by the generation it was decided from; a restore under way holds every key. Each pass ends in one
-    `file.report(...)` with one record per key (the winning layer, `rule: "strongest"`, a weaker layer's entry named as
-    overridden in its text). It answers `{ declarations, settled }`: the declarations in force (`KeptDeclaration`:
-    `{ keeper, kind, key, layer, prepared, file, generation }`, the generation provenance, never a fence), withdrawn
-    per id in the change that brings a state where its entry no longer wins as it was prepared, and never published
-    from a pass a newer state overtook; and the ids whose entry is in force and whose writes succeeded (`settled`).
+    watchables: This device's id for the mcp plugin), who makes (`by(ctx, context)`), where a key's entry is
+    (`pointer(key)`: every record's pointer), each read layer's raw entries by file key (`rawEntries`, pure) and their
+    checked preparation (`entries(read, ctx, context)`: per key an `entry` built by `keptEntry(Kind, ...)` with its
+    make's `input`, its `prepared` value and an `update` for a live thing, or `disabled`, `refused` or `waiting` with a
+    value-free reason); `ctx` is for `ctx.get`, `context` (cancelled by a newer wake) for every call that may wait. One
+    serialized pass per wake (the file's generation, the kinds, a restore, the dependencies); a different wake cancels
+    a running pass, the same one never. A pass decides one verdict per key and per row the keeper keeps from the file
+    (`Things.kept.ofKeeper`) before it writes anything, the layers from the strongest: an `unreadable` layer holds (no
+    takeover, no removal), an entry keeps (a live thing's `update` first, then the kept make, its layer written only
+    when it changed), a refused or waiting entry holds, an entry off removes, and a key no layer names is removed only
+    when every layer was read whole or is absent; a key's thing of another kind (its entry's kind changed) goes after
+    the new one is made, on that same proof. Every write is fenced by the generation it was decided from; a restore
+    under way holds every key. Each pass ends in one `file.report(...)` with one record per key (the winning layer,
+    `rule: "strongest"`, a weaker layer's entry named as overridden in its text), a failed write or removal included
+    (value-free; a failure that isn't a refusal also goes to the server's log); a kept thing whose key the loop doesn't
+    know is reported at `/`, named by its id. It answers `{ declarations, settled }`: the declarations in force
+    (`KeptDeclaration`: `{ keeper, kind, key, layer, prepared, file, generation }`, the generation provenance, never a
+    fence; an unchanged entry keeps its object across passes), withdrawn per id by the state that no longer lets its
+    entry win as it was prepared, back only once a pass prepares it again, and never published from a pass a newer
+    state overtook; and the ids whose entry is in force and whose writes for that very preparation succeeded
+    (`settled`).
 - **Things named by key** (`ThingByKey`, `/v1`): a config file names a thing as `{ "thing": "<kind>:<key>" }` (a keyed
   thing, kept or not: `pi.mcp.server:linear`, Radius's `pi.mcp.server:pi.radius.mcp`) or `{ "thing": "<kind>" }`
   (the kind's seeded thing). `namedThing(byKey)` reads it: `{ kind: "keyed", thingKind, key }`, `{ kind: "seeded",
@@ -5100,7 +5106,7 @@ await secrets.remove({ token, thing }, ctx);
 and clears the returned buffer in `finally`; a caller that uses `get` directly clears its own copy.
 
 - **One active vault:** `put` requires Pi's seeded `pi.secrets.file` thing and uses the active custodian.
-  Plugins' value calls take no vault or workspace selector. The owner's Secrets settings can switch custody for the
+  Plugins' value calls take no vault or workspace selector. The owner's Vault settings can switch custody for the
   whole Pi. A migration makes a new vault Thing and encryption key, switches new writes to it, and re-encrypts the
   existing values. Choosing the current kind rotates the key. An interrupted migration can resume from its saved phase.
 - **Key-only custody:** the custodian receives only the vault id and its registered key fingerprint. It returns a
@@ -5330,7 +5336,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   I and L read as 1, O as 0). The owner can show it in Backup Settings while backups are on (`RecoveryKeyRow`,
   `VaultRecovery.recoveryKey`) or temporarily after switching to or rotating a file vault. A vault that keeps its own
   key, or no vault, has no recovery key (`no-recovery-key`).
-- **Secrets settings:** Settings → This Pi → Secrets shows things with committed secret bindings, grouped by their
+- **Vault settings:** Settings → Things → Vault shows things with committed secret bindings, grouped by their
   plugin, and the active vault. It offers compatible `VaultBackends` registered by their vault kinds' owners. The
   backend can supply the display label and the Thing's make input. The inventory reads metadata without decrypting values.
 
@@ -5500,7 +5506,8 @@ order (section 2, "Names": by `PluginPath`, the folder path).
 | `PaneLayout` (`Components` token `pi.layout.panes`) | the pane grid every view uses: splits and tab groups on a wide viewport, chips on a phone; nests (section 21). The host hands its whole tree and its panes (`Pane`: `pane`, `title`, `icon?`, `closable`, `unseen?`, `header?`, `content`, `keepMounted?`), the grid hides what it isn't given, and every change comes back as an edit by ids (`onChange(edit: PaneEdit)`) the host applies to its whole tree with `applyPaneEdit`. A press on a control inside a pane (a link, a button, a select, a summary, a button-like or check input, an element with a control's role: `button`, `link`, `treeitem`, `tab`, `menuitem`, `option`, `checkbox`, `switch`, `radio`) is that control's act alone, its pane not focused first, so an open's step is the only one and Back returns to what was shown; a press elsewhere in the pane (its text, a field) focuses it. An open made by something else (a plain element with a click handler) keeps the press's focus: its replace comes first, and Back from what it opened skips the view shown before |
 | `HostedView { target, view?, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21); without `view`, the one the view order picks in a tab, else the target's generic Settings face where the order ends there (a workspace's or a thing's); a view not offered to this reader shows "Not available", naming nothing; it never applies an app (apps draw the page's main area only). It renders the view inside `InHostedView`, so `useHostedView()` answers `true` there (`false` in the page's top view); a replacement of `HostedView` does the same |
 | `PageView { page, current }` | the page host: draws the page it's given; a frame gives it what still draws, `useDrawnPage(usePageView())` (the chrome's frame calls them once, so it knows the view's `area` before it renders), with `current` required: `false` while that is a page only still drawn, `true` for the decided page (a frame drawing only that one, as a page test's, passes `current`) (its piece's replaces then leave the address alone, and it draws the page inside `<PageCurrent current>`, so each hosted route below asks its correction again once it turns current; a replacement of `PageView` does the same, its pieces' changes mapped to the address by `usePageStep(page, current)`, which pushes and replaces only while `current`; section 21, "While the next address loads") |
-| `TitleBarItem { children }` | a control an app puts into the window's one title bar, which the chrome draws at both widths, its own items (the statuses and the account) at the end (section 21, "The chrome"); the bar has no title and names nothing; the built-in apps put only what must stay in reach there (the coding app's ☰ on a phone): an item renders where it is declared (it keeps its context) and shows at the row's start; the bar shows the items in tree order (an app frame's before its screen's, a part deeper in the screen after both) and, when they don't fit, folds them into ⋯ (a popover; a sheet on a phone) from the end: the deepest and last declared first, a folded item's own content shown there. One control per item: the item is what folds; controls that must stay together (a segmented control) share one and fold as one. No slot, order or priority: the same rule at both widths, the app giving the same items. A page hold's item (`pageHold`) shows on every page, after the app's and the screen's items, folding first. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items render nothing; with no bar (a whole-page view, the chrome hidden) neither |
+| `TitleBarItem { children }` | a control an app puts into the window's one title bar, which the chrome draws at both widths, its own items (the statuses and the account) at the end (section 21, "The chrome"); the chrome names nothing itself; the built-in apps put only what must stay in reach there (the coding app's ☰ on a phone): an item renders where it is declared (it keeps its context) and shows at the row's start; the bar shows the items in tree order (an app frame's before its screen's, a part deeper in the screen after both) and, when they don't fit, folds them into ⋯ (a popover; a sheet on a phone) from the end: the deepest and last declared first, a folded item's own content shown there. One control per item: the item is what folds; controls that must stay together (a segmented control) share one and fold as one. No slot, order or priority: the same rule at both widths, the app giving the same items. A page hold's item (`pageHold`) shows on every page, after the app's and the screen's items, folding first. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items render nothing; with no bar (a whole-page view, the chrome hidden) neither |
+| `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the title bar after its items (section 21, "The chrome"): a heading, the icon before it, its baseline the bar's text baseline (one line of the bar's `ui-primary` type centred on the bar, as the host's controls are on its titlebar area; the subtitle never moves it), the subtitle under it in `ui-tertiary` and the secondary colour, within the bar's height; any content, not only words (a subagent's breadcrumb). It takes only the room the items leave, never making one fold: as that room shrinks it truncates, drops its icon below 8rem, and goes below 4rem (a container query on the title's own width, which is the bar's room left: the host's controls, the items and the account take shares no viewport width tells). The latest mounted shows; with none mounted the bar has no title. Given only where nothing else on screen names what shows: the coding app names its session or focus there only while its rail is out of view (a phone, a collapsed sidebar). Not inside a hosted view, nor with no bar, as `TitleBarItem` |
 | `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport (40rem wide, growing with its content), a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 | `ConfirmPopover { trigger, title, text, act, onConfirm, data? }` | a row's act asked in place (a sign-in's Sign out): a popover beside the row's act button (`trigger`, which opens it), at the button's start at every width (it covers its own row's words, never another row's act), its title, what happens in words, a refusal as the server words it, Cancel (focused as it opens) and the act in the danger colour at its end; Escape, a press outside, Cancel and Back close it. While `onConfirm` is out only its outcome closes it (Cancel waits, Escape and a press outside are refused); Back still does and aborts the act's context, as `ConfirmSheet`'s; refused, it stays open saying why; done, it closes. Closed, the focus goes back to the trigger, unless the act took the row away or the owner moved the focus on (the next row's act, else a heading): then it is the owner's. Each opening asks afresh. An act with no row to anchor to asks in `ConfirmSheet` |
 | `ConfirmSheet { title, text, act, danger?, onConfirm, onClose, children?, data? }` | the confirm of an act with no row to anchor to (a row's act asks in place: `ConfirmPopover`), a question before it: its title, what happens in words (no counts), optional rows (a `CheckRow`), Cancel at the start and the act at the end (the danger colour unless `danger: false`), a refusal above them as the server words it; a small sheet under a drag handle on a phone, a small modal on a wide viewport; it opens as it mounts and is its own history entry (Back closes it), closes once `onConfirm` is done, then calls `onClose`: the owner renders it while it asks |
@@ -6663,8 +6670,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   an owner of this Pi signs in to one."). It goes once a provider reaches the reader. On the start composer (the start
   screen, a project's view) it shows only once a send finds no model, as a card above the composer: the person types
   first, the message stays in the field ("Choose a model first."), sent again after signing in.
-- **The session frame:** in the coding app no header (the window's title bar names no screen and the rail selects the
-  session; showing it holds the session's presence, `SessionPresence`, so the reader is here); a frame another app
+- **The session frame:** in the coding app no header (the rail selects the session; while the rail is out of view, a
+  phone or a collapsed sidebar, the window's title bar names it with `TitleBarTitle`: its status mark and name, or a
+  subagent's breadcrumb, the place it is in under it, none at Global; a hosted focus likewise by its kind's icon and name; showing it holds the session's presence, `SessionPresence`, so the reader is here); a frame another app
   places, `SessionFrame`, has a header row at its own top (`TitleRow`: the session's status mark from its `activity`,
   read by the mark alone, and its name from its `info`; then, in this order, **who else is here**, **Things · N** (on a
   phone the last chip of the area's strip, also in the coding app), the header items of `SessionParts`; no side entries
@@ -7103,13 +7111,15 @@ Manage (`codingManage`: a thing has a rail row only with things shown, so its fa
    `hiddenLine`, since it hides the kind from above there and below). A row the reader isn't let in on opens the
    thing's Settings face too (its head, the 🔒 line of a fixed one, Share and Manage where they apply); its ⋯ shows only
    where its sheet holds an action for the reader (Delete, Override here, Disable here), so Global's Subagents, which
-   only agents are let in on, has none. **+ New here** ends the list, then
+   only agents are let in on, has none. At Pi, owners see the `PiSettings` rows with `section: "things"` after the
+   thing rows, including Vault. **+ New here** ends the list, then
    **Inherit things**, then **Disabled here** with a count: each thing disabled from above, with Enable for a Hide
    holder. The face reads the place's management listing whole
    (`useManagedThings(place)`, section 14), as the rail reads it, and groups, counts and filters those rows on the
    page; if a place's things ever need paging, that is a things-layer item of its own.
 3. **This Pi** (at Pi, for its owners): the install's own settings, not things: Start app (`DefaultApp`), then the rows
-   plugins contribute (`PiSettings`, `/v1/web`: `{ key, order, Row }`; the chrome's Plugins, opening the Plugins page),
+   plugins contribute without a section (`PiSettings`, `/v1/web`: `{ key, order, component, section? }`; the chrome's
+   Plugins, opening the Plugins page),
    then All people, All groups and All invite links, each a list in a sheet (section 10).
 4. **Share** as rows (section 18), where the workspace kind's face shows it (section 8, `face`; every built-in kind's
    does): the parties with their roles (past a handful, one row with their count opening their list, searched by
@@ -7131,7 +7141,7 @@ face like any other; the coding app keeps no settings registry of its own.
 // coding/coding-app.tsx: a place's or a thing's Settings face in the main area, naming its target in its own head
 <Settings manage={codingManage(target)} target={target} />
 // a plugin's row in Pi's This Pi group (the chrome's Plugins)
-self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow });
+self.contribute(PiSettings, { key: "plugins", order: 10, component: PluginsSettingRow });
 ```
 
 `~settings` on a person's or a group's address is replaced by the app's main area in place. On a phone the app's start
@@ -8195,13 +8205,15 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
 
 - **The title bar** is the window's top row, one per window, the chrome's at both widths; no app or view draws one. In
   the apps it lies in the titlebar area beside the window's controls ("In an app's window" below), in a browser and on a
-  phone it is an ordinary top row. It names nothing itself: no π, no app switcher, no app's or screen's name (an app's
-  own rail says where the page is; apps are switched from the main area, ⌘K and the host's Back and Forward, "Switching
-  apps" in apps.md). In order: the page's items, ⋯, the chrome's end items (the statuses and the account, never folded),
-  the same for every app; there is no title. An app may put items in it (`TitleBarItem`, section 18; the coding app only
-  ☰ on a phone): an item renders where it is declared, so it keeps its context, and leaves an inert marker there (a
+  phone it is an ordinary top row. It names nothing itself: no π, no app switcher, no app's name (an app's own rail says
+  where the page is; apps are switched from the main area, ⌘K and the host's Back and Forward, "Switching apps" in
+  apps.md). In order: the page's items, ⋯, the page's title where it gives one (`TitleBarTitle`, the latest mounted,
+  taking only the room the items leave: truncated, without its icon below 8rem, gone below 4rem), the chrome's end items (the statuses
+  and the account, never folded), the same for every app. An app may put items in it (`TitleBarItem`, section 18; the
+  coding app only ☰ on a phone, and its screen's title while its rail is out of view): an item renders where it is declared, so it keeps its context, and leaves an inert marker there (a
   `<template>`); the bar shows the items in tree order by their markers (an app frame's before its screen's, wherever
-  they mounted), each in a container of its own; what doesn't fit folds into ⋯ from the end, the deepest and last
+  they mounted), each in a container of its own; what doesn't fit folds into ⋯ from the end (never what is no wider than
+  ⋯, which would only take its place), the deepest and last
   declared first, the frame's last, so the frame's items keep their place from screen to screen. An item is measured
   while it shows, a folded one keeps the width it had; the bar measures again as it or the chrome's items change size,
   and in the next frame as an item does. ⋯ is a popover on a desktop and a sheet on a phone (a history entry; it closes

@@ -21,7 +21,7 @@ export const catalog = {
 			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einer Sicherung liegt. Bewahre ihn sicher auf: Wer dieses Pi wiederherstellt, braucht ihn, um die Anmeldungen zurückzubekommen.",
 		recoveryKeyCopy: "Kopieren",
 		recoveryKeyCopied: "Kopiert",
-		secrets: "Zugangsdaten",
+		vault: "Tresor",
 		inventory: "Gespeicherte Zugangsdaten",
 		plugin: "Plugin",
 		provider: "Anbieter",

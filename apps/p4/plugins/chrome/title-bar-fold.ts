@@ -6,8 +6,10 @@
 // closed), so an item keeps its state whether shown or folded. A container is moved only when it is out of place:
 // moving the element that has the focus would drop it.
 //
-// The room: the bar's width less the chrome's end items. An item's width is measured while it shows; a folded one
-// keeps the width it had.
+// The room: the bar's width less the chrome's end items. A title takes only what the items leave (it drops its icon,
+// then itself, as that room shrinks: title-bar.module.css), so it never makes an item fold. Folding only frees room
+// when what folds is wider than ⋯: an item alone no wider than ⋯ stays in the row. An item's width is measured while
+// it shows; a folded one keeps the width it had.
 // Measured again when the bar or the chrome's items change size (a resize, at once, before the frame is drawn), and in
 // the next frame when an item's own size changes (measuring and moving the items from inside their own observation
 // would leave the observer a loop). A bar not laid out (no width) folds nothing.
@@ -106,15 +108,17 @@ function place(parent: HTMLElement, items: readonly BarItem[]): void {
 
 /**
  * How many of the items of `widths` show in `room` (px), `gap` apart: all when they fit, else as many as fit with ⋯
- * (`more` wide, a gap before it) after them. An item of no width (empty) takes no gap either.
+ * (`more` wide, a gap before it) after them; all, too, when what would fold is no wider than ⋯, which would take its
+ * place and free nothing. An item of no width (empty) takes no gap either.
  */
 export function shownCount(widths: readonly number[], room: number, gap: number, more: number): number {
 	const taken = (count: number) =>
 		widths.slice(0, count).reduce((sum, width) => (width === 0 ? sum : sum + width + gap), 0);
-	if (taken(widths.length) - gap <= room) return widths.length;
+	const all = taken(widths.length);
+	if (all - gap <= room) return widths.length;
 	let count = widths.length;
 	while (count > 0 && taken(count) + more > room) count -= 1;
-	return count;
+	return all - taken(count) - gap <= more ? widths.length : count;
 }
 
 /** The room (px) the items have: the bar's content box less the end items and their gap. */

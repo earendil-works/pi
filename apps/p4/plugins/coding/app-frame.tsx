@@ -2,7 +2,9 @@
 // The rail stays mounted at both widths (collapsed, the sidebar only hides it; closed, the drawer keeps it, hidden and
 // inert), so what it holds, its folds and its scroll position wait for its return and reopening sends nothing. The
 // phone drawer is a sheet, so Back closes it before leaving the screen. The app's one title bar item is ☰ on a phone,
-// where the rail has no room beside the main area; on a desktop the sidebar's collapse control is in its foot.
+// where the rail has no room beside the main area; on a desktop the sidebar's collapse control is in its foot. While the
+// rail is out of view (a phone, a collapsed sidebar) the main area's screens name themselves in the title bar
+// (`RailHidden`, `screen-title.tsx`); the expanded rail selects what shows, so the bar names nothing then.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
@@ -30,6 +32,12 @@ const Collapsed = codingWeb.pageSlot("sidebar-collapsed", {
 
 /** Where the rail is visible. The drawer has a sheet entry that a same-address navigation first closes. */
 export const RailDisplay = createContext<"sidebar" | "drawer" | "hidden">("sidebar");
+
+/**
+ * Whether the main area shows without the rail beside it (a phone, its drawer open or not; a collapsed sidebar): its
+ * screens then name what they show in the title bar.
+ */
+export const RailHidden = createContext(false);
 
 /** The frame: the rail and the main area by the viewport. */
 export function AppFrame({
@@ -88,7 +96,7 @@ export function AppFrame({
 				</TitleBarItem>
 			) : null}
 			<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
-				{children}
+				<RailHidden.Provider value={narrow || collapsed}>{children}</RailHidden.Provider>
 			</main>
 			{narrow ? (
 				<Drawer.Root

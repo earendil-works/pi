@@ -679,3 +679,26 @@ describe("the kept make's sequencing", () => {
 		);
 	});
 });
+
+describe("an ordinary removal (review of step 2)", () => {
+	it("refuses a thing whose place is archived once, never trying the same place forever", async (t) => {
+		const workspace = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "A", input: {}, by: BY },
+			context,
+		);
+		const thing = await store.make({ kind: Kept.name, workspace, name: "K", input: { n: 1 }, by: BY }, context);
+		await store.setArchived({ parent: pi, workspace, archived: true }, context);
+		const remove = TreeWrites.prototype.remove;
+		let attempts = 0;
+		t.mock.method(
+			TreeWrites.prototype,
+			"remove",
+			async function (this: TreeWrites, ...args: Parameters<typeof remove>) {
+				assert.ok(++attempts < 4, "tried the same archived thing four times");
+				return remove.call(this, ...args);
+			},
+		);
+		assert.equal(await refusal(things.remove({ thing }, context)), "invalid notHere");
+		assert.equal(attempts, 1, "one try");
+	});
+});

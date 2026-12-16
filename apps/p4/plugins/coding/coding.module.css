@@ -214,6 +214,15 @@
 	}
 }
 
+/* The name gives way first. */
+.titleName {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
 .titleMark {
 	display: inline-flex;

@@ -29,7 +29,7 @@ import { VaultMigration } from "./vault-migration.ts";
 import type { VaultSelection } from "./vault-selection.ts";
 import { type VaultOption, type VaultPosition, VaultSettings } from "./vault-settings.ts";
 
-/** Serves the owner's Secrets screen. The recovery text never enters a traced method or a watchable. */
+/** Serves the owner's Vault screen. The recovery text never enters a traced method or a watchable. */
 export function serveVaultSettings(host: FacetHost<P4Principal>): void {
 	host.serve(
 		VaultSettings,

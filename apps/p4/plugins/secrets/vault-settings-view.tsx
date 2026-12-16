@@ -1,4 +1,4 @@
-// This Pi → Secrets. The inventory shows metadata only; the outcome of a vault change lives in its own sheet.
+// Settings → Things → Vault. The inventory shows metadata only; the outcome of a vault change lives in its own sheet.
 
 import {
 	Button,
@@ -37,16 +37,16 @@ import { useEffect, useId, useState } from "react";
 import { FileVaultKind } from "./contract.ts";
 import { MacKeychainKind } from "./keychain-kind.ts";
 import { messages } from "./messages.ts";
-import styles from "./secrets-settings.module.css";
+import styles from "./vault-settings.module.css";
 import { type VaultAction, type VaultChange, VaultSettings } from "./vault-settings.ts";
 
 const READ = ["backends", "status"] as const;
 const SETTINGS = { kind: "settings" } as const;
-const SHEET = "secrets";
+const SHEET = "vault";
 const COMPLETION = "vault-change-complete";
 
-/** The owner's entry in the This Pi section. */
-export function SecretsSettingsRow() {
+/** Opens the owner's Vault sheet from Pi's Things section. */
+export function VaultSettingsRow() {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const sheet = useSheet();
@@ -54,21 +54,21 @@ export function SecretsSettingsRow() {
 	return (
 		<>
 			<ValueRow
-				data={{ "data-secrets-settings-open": "" }}
+				data={{ "data-vault-settings-open": "" }}
 				Icon={KeyIcon}
-				label={t("secrets")}
+				label={t("vault")}
 				onChoose={() => sheet.open(SHEET)}
 			/>
 			{sheet.isOpen(SHEET) ? (
-				<SheetFrame title={t("secrets")} onClose={sheet.close}>
-					<SecretsContents />
+				<SheetFrame title={t("vault")} onClose={sheet.close}>
+					<VaultContents />
 				</SheetFrame>
 			) : null}
 		</>
 	);
 }
 
-function SecretsContents() {
+function VaultContents() {
 	const { t } = useMessages(messages);
 	const hold = useHeld(VaultSettings, {}, READ);
 	switch (hold.kind) {
@@ -80,7 +80,7 @@ function SecretsContents() {
 			return <Text role="status">{t("vaultLoading")}</Text>;
 		case "ready":
 			return (
-				<Stack align="stretch" data-secrets-settings="" gap="medium">
+				<Stack align="stretch" data-vault-settings="" gap="medium">
 					<SecretInventory held={hold.held} />
 					<CurrentVault held={hold.held} />
 				</Stack>

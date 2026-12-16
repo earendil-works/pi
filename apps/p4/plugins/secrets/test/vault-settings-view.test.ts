@@ -1,4 +1,4 @@
-// The owner's Secrets screen offers the vaults available on the server without starting a migration.
+// Pi's Things section opens the owner's Vault sheet and offers the vaults available on the server.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -8,18 +8,21 @@ import { piSettings, press } from "../../../test/page-tools.ts";
 import { FileVaultKind } from "../contract.ts";
 import { MacKeychainKind } from "../keychain-kind.ts";
 
-const SCREEN = "[data-secrets-settings]";
+const ROW = "[data-things-list] [data-vault-settings-open]";
+const SCREEN = "[data-vault-settings]";
 const ACTIVE = "[data-secrets-active]";
 const KEYCHAIN = `[data-pick-option="${MacKeychainKind.name}"]`;
 
-describe("Secrets settings in a browser", { skip: BROWSER_SKIP }, () => {
+describe("Vault settings in a browser", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`offers Keychain only when the server runs on macOS (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const page = await openPage({ plugins: [], as: owner, viewport }, context);
 			const { browser } = page;
 			try {
 				await page.open(await piSettings(page));
-				await press({ page }, "[data-secrets-settings-open]");
+				await press({ page }, ROW);
+				assert.equal(await browser.evaluate(`document.querySelector('${ROW}')?.textContent?.trim()`), "Vault");
+				await browser.wait(`document.querySelector('[data-sheet-frame] h2')?.textContent?.trim() === 'Vault'`);
 				await press({ page }, "[data-secrets-vault-toggle]");
 				await press({ page }, "[data-secrets-destination]");
 				await browser.wait(`document.querySelector('[data-pick-option="${FileVaultKind.name}"]') !== null`);

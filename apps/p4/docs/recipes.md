@@ -1093,7 +1093,8 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
 - Each control needs its tick: without it a row is read only, never hidden.
 - A Settings face can show in a pane (a session's area shows a kind with no view of its own by its face): a row that
   opens a sheet or another page is a button or a link (`onChoose`, `href`), so a press on it there is that open alone.
-- An install-wide setting of Pi's own, not a thing, is a row in This Pi: `PiSettings` (`/v1/web`), owners only.
+- An install-wide setting uses `PiSettings` (`/v1/web`), owners only. Its row appears in This Pi by default, or in
+  Pi's Things section with `section: "things"`.
 
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
 screens"](apps.md#settings-screens).
@@ -2354,7 +2355,7 @@ describe("a secret", () => {
 
 - Never the value in state, a make input, a log or a feature plugin's store row: a credential comes into a make as a
   one-time sign-in attempt that `making` puts into `Secrets` (the model provider kinds).
-- Every `put` uses Pi's active vault. The owner can change it under Settings → This Pi → Secrets. To offer a vault,
+- Every `put` uses Pi's active vault. The owner can change it under Settings → Things → Vault. To offer a vault,
   serve a `VaultV1` kind and contribute its backend to `VaultBackends` on compatible hosts. Set `migration.label` for
   the name shown in Settings and provide `migration.input` if the kind's make needs input beyond an empty object.
 - Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
@@ -2375,7 +2376,7 @@ See: target [§15](target-api.md#15-secrets-the-vault).
 
 ### I want to keep Pi's vault key in macOS Keychain
 
-When the Pi server itself runs on macOS, open **Settings → This Pi → Secrets**, expand **Current vault**, choose
+When the Pi server itself runs on macOS, open **Settings → Things → Vault**, expand **Current vault**, choose
 **macOS Keychain**, and select **Migrate vault**. If macOS prompts for access, respond on the Mac that runs the server.
 Opening Settings does not read the key. Pi creates a fresh key and moves the saved secrets without changing their
 bindings. If migration stops before the switch, you can resume or cancel it; after the switch, resume to move the
@@ -2884,9 +2885,10 @@ See: target [§18](target-api.md#18-reusing-built-ins); [`testing.md`](testing.m
 ### I want a control in the window's title bar
 
 The window's top row is the chrome's title bar ([`page.md`](page.md) "Phone and desktop"): the chrome's statuses and
-the account at its end, the same for every app, and no title. A control that must stay in reach while your main area
-changes goes in a `TitleBarItem` at its start; it shows while the screen declaring it is mounted. Your screen names
-itself in its content. The hub app at the hub itself:
+the account at its end, the same for every app; the chrome names nothing itself. A control that must stay in reach
+while your main area changes goes in a `TitleBarItem` at its start; it shows while the screen declaring it is mounted.
+Your screen names itself in its content, or in the bar with `TitleBarTitle` where nothing else on screen says where the
+reader is (below). The hub app at the hub itself:
 
 ```tsx
 // rc-team/hub-app.tsx
@@ -2917,13 +2919,19 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 - A folded item's own content shows in ⋯ as it shows in the bar; a press of a button or link there closes ⋯ first, but
   for one opening a popup of its own (`aria-haspopup`).
 - In a hosted view (a pane's view) an item renders nothing: only the page's top view fills the bar.
-- The built-in apps put in the bar only what must stay in reach (the coding app's ☰ on a phone); their rails say where
-  the page is.
+- `TitleBarTitle { title, subtitle?, icon? }` names the screen in the bar after the items: a heading, the icon before
+  it, the title on the bar's text baseline (centred on the bar as the host's controls are, whatever the subtitle), the
+  subtitle under it in Elanor's smallest UI type and the secondary colour, within the bar; any content. It
+  takes only the room the items leave, never making one fold: as that room shrinks it truncates, drops its icon below 8rem, and goes below 4rem (the title's own width, a container query: the bar's room, not the viewport's). The latest mounted shows; with none the bar has no title. Give one only where nothing else on
+  screen names what shows: the coding app's rail selects the session or the focus, so it gives a title only while the
+  rail is out of view (a phone, a collapsed sidebar: `plugins/coding/screen-title.tsx`).
+- The built-in apps put in the bar only what must stay in reach (the coding app's ☰ on a phone) and, while their rail
+  is out of view, the screen's title.
 - A control on every page, not one screen's, is a `TitleBarItem` your page hold renders ([`page.md`](page.md) "Phone
   and desktop"): it shows after the app's and the screen's items and folds first.
 
 Test your items where they show: `[data-title-bar] <your hook>` (folded ones are under `[data-title-bar-panel]` while
-⋯ is open). Where the bar sits in an app's window is the chrome's to test (`plugins/chrome/test/frame.test.ts`).
+⋯ is open; a title under `[data-title-bar-title]`). Where the bar sits in an app's window is the chrome's to test (`plugins/chrome/test/frame.test.ts`).
 
 See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](target-api.md#the-chrome).
 

@@ -77,11 +77,11 @@ p4's folder, the scaffold's output, checked and tested on every change of p4.
 
 ## 5. Configuration and policy in your plugin
 
-The rules in order; the first that fits wins. The APIs are planned:
-`policy.value` [ERNDL-1844 Policy: values and locks](https://linear.app/earendil/issue/ERNDL-1844),
-`defineConfigFile` and `configFile` [ERNDL-1840 Config files](https://linear.app/earendil/issue/ERNDL-1840),
-`keepThingsFrom` [ERNDL-1841 Things kept from files](https://linear.app/earendil/issue/ERNDL-1841),
-`policy.restrict` [ERNDL-1845 Policy: restrictions](https://linear.app/earendil/issue/ERNDL-1845).
+The rules in order; the first that fits wins. `defineConfigFile` and `configFile` ([ERNDL-1840 Config
+files](https://linear.app/earendil/issue/ERNDL-1840)) and `keepThingsFrom` ([ERNDL-1841 Things kept from
+files](https://linear.app/earendil/issue/ERNDL-1841)) are built; planned: `policy.value` [ERNDL-1844 Policy: values and
+locks](https://linear.app/earendil/issue/ERNDL-1844), `policy.restrict` [ERNDL-1845 Policy:
+restrictions](https://linear.app/earendil/issue/ERNDL-1845).
 
 | When | Do | Example |
 | --- | --- | --- |
