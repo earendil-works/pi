@@ -722,21 +722,27 @@ thingServer(host, NotesKind, {
   - **The keeper's loop:** `keepThingsFrom(self, File, spec)` (`/v1/server`), in a local object's factory, keeps one
     kept thing per entry of a config file (`defineConfigFile`, section 28) in step with it: `spec` names the keeper
     (`keeper`, `reporter`), the kinds it keeps (their registration wakes it), its other `dependencies` (JSON
-    watchables: This device's id for the mcp plugin), who makes (`by`), each read layer's raw entries by file key
-    (`rawEntries`, pure) and their checked preparation (`entries`: per key an `entry` built by `keptEntry(Kind, ...)`
-    with its make's `input`, its `prepared` value and an `update` for a live thing, or `disabled`, `refused` or
-    `waiting` with a value-free reason). One serialized pass per wake (the file's generation, the kinds, a restore,
-    the dependencies); a different wake cancels a running pass, the same one never. A pass decides one verdict per key
-    and per row the keeper keeps from the file (`Things.kept.ofKeeper`) before it writes anything, the layers from the
-    strongest: an `unreadable` layer holds (no takeover, no removal), an entry keeps (a live thing's `update` first,
-    then the kept make, its layer written only when it changed), a refused or waiting entry holds, an entry off
-    removes, and a key no layer names is removed only when every layer was read whole or is absent. Every write is
-    fenced by the generation it was decided from; a restore under way holds every key. Each pass ends in one
-    `file.report(...)` with one record per key (the winning layer, `rule: "strongest"`, a weaker layer's entry named as
-    overridden in its text). It answers `{ declarations, settled }`: the declarations in force (`KeptDeclaration`:
-    `{ keeper, kind, key, layer, prepared, file, generation }`, the generation provenance, never a fence), withdrawn
-    per id in the change that brings a state where its entry no longer wins as it was prepared, and never published
-    from a pass a newer state overtook; and the ids whose entry is in force and whose writes succeeded (`settled`).
+    watchables: This device's id for the mcp plugin), who makes (`by(ctx, context)`), where a key's entry is
+    (`pointer(key)`: every record's pointer), each read layer's raw entries by file key (`rawEntries`, pure) and their
+    checked preparation (`entries(read, ctx, context)`: per key an `entry` built by `keptEntry(Kind, ...)` with its
+    make's `input`, its `prepared` value and an `update` for a live thing, or `disabled`, `refused` or `waiting` with a
+    value-free reason); `ctx` is for `ctx.get`, `context` (cancelled by a newer wake) for every call that may wait. One
+    serialized pass per wake (the file's generation, the kinds, a restore, the dependencies); a different wake cancels
+    a running pass, the same one never. A pass decides one verdict per key and per row the keeper keeps from the file
+    (`Things.kept.ofKeeper`) before it writes anything, the layers from the strongest: an `unreadable` layer holds (no
+    takeover, no removal), an entry keeps (a live thing's `update` first, then the kept make, its layer written only
+    when it changed), a refused or waiting entry holds, an entry off removes, and a key no layer names is removed only
+    when every layer was read whole or is absent; a key's thing of another kind (its entry's kind changed) goes after
+    the new one is made, on that same proof. Every write is fenced by the generation it was decided from; a restore
+    under way holds every key. Each pass ends in one `file.report(...)` with one record per key (the winning layer,
+    `rule: "strongest"`, a weaker layer's entry named as overridden in its text), a failed write or removal included
+    (value-free; a failure that isn't a refusal also goes to the server's log); a kept thing whose key the loop doesn't
+    know is reported at `/`, named by its id. It answers `{ declarations, settled }`: the declarations in force
+    (`KeptDeclaration`: `{ keeper, kind, key, layer, prepared, file, generation }`, the generation provenance, never a
+    fence; an unchanged entry keeps its object across passes), withdrawn per id by the state that no longer lets its
+    entry win as it was prepared, back only once a pass prepares it again, and never published from a pass a newer
+    state overtook; and the ids whose entry is in force and whose writes for that very preparation succeeded
+    (`settled`).
 - **Things named by key** (`ThingByKey`, `/v1`): a config file names a thing as `{ "thing": "<kind>:<key>" }` (a keyed
   thing, kept or not: `pi.mcp.server:linear`, Radius's `pi.mcp.server:pi.radius.mcp`) or `{ "thing": "<kind>" }`
   (the kind's seeded thing). `namedThing(byKey)` reads it: `{ kind: "keyed", thingKind, key }`, `{ kind: "seeded",
