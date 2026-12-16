@@ -14,7 +14,7 @@ export function TimeAgo({ at, ...props }: { readonly at: EpochMs } & HTMLAttribu
 	if (at === NO_TIME) return null;
 	const minutesAgo = Math.floor((now - at) / MINUTE);
 	// Made without JSX: the page contract imports this file, and node reads it in plugins' tests.
-	return createElement("span", props, minutesAgo < 1 ? t("now") : ago(minutesAgo, locale));
+	return createElement("span", props, minutesAgo < 1 ? t("underAMinute") : ago(minutesAgo, locale));
 }
 
 /** At least a minute as its largest whole unit, narrow ("2m", "1h", "3d") in `locale`. */

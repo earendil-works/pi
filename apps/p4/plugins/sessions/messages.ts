@@ -127,6 +127,6 @@ export const messages = sessionsPlugin.messages({
 		/** A failure's words as they came, the heading of a page that couldn't list. */
 		errorText: (text: string) => `${text}`,
 		// How long ago (`time-ago.ts`) for under a minute, where a count would read "0m".
-		now: "now",
+		underAMinute: "now",
 	},
 });

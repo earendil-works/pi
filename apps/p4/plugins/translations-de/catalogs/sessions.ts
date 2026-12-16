@@ -112,6 +112,6 @@ export const catalog = {
 		defaultLocation: "Standardort ändern…",
 		defaultForNew: "Standard für neue Sitzungen hier",
 		defaultsWhere: "Vorgaben festlegen für",
-		now: "jetzt",
+		underAMinute: "jetzt",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
