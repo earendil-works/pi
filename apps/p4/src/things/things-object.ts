@@ -1,23 +1,26 @@
 // The things layer's promised server objects (target §2, §4, §10, §21): `Things`, `People`, `HasWorkspaceOfKind`.
 // All trusted, server code only: the store they forward to checks no caller.
 
-import type {
-	Context,
-	Contract,
-	FacetHost,
-	JsonValue,
-	KindName,
-	P4Principal,
-	Reference,
-	Static,
-	ThingId,
-	Watchable,
-	WorkspaceId,
+import {
+	type Context,
+	type Contract,
+	type Ctx,
+	type FacetHost,
+	type JsonValue,
+	type KindName,
+	type P4Principal,
+	type Reference,
+	type Static,
+	type ThingId,
+	until,
+	type Watchable,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	AccessHandles,
 	attachToWorld,
 	HasWorkspaceOfKind,
+	OneThing,
 	People,
 	type RowFactsArgs,
 	Things,
@@ -25,10 +28,12 @@ import {
 	WorkspaceKindOf,
 } from "./contract.server.ts";
 import type { KeptClaim, Source } from "./contract.ts";
+import type { Converted } from "./hooks.ts";
 import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { messages } from "./messages.ts";
 import { attachPulsed } from "./pulse-reads.ts";
-import type { NamedThing } from "./thing-by-key.ts";
+import { type NamedThing, namedThing, type ThingByKey } from "./thing-by-key.ts";
 import { isNotHere } from "./tree.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -185,6 +190,27 @@ export function thingIdFor<C extends Contract, I, F>(
  */
 export function keyedThingId(pi: WorkspaceId, named: Extract<NamedThing, { kind: "keyed" }>): ThingId {
 	return derivedId(pi, named.thingKind, named.key);
+}
+
+/**
+ * The thing a config file names by key (`ThingByKey`), as a seeded kind's `convert` takes it (target §4, "a seeded
+ * kind's values and locks"): a keyed thing's id derived from Pi's, a seeded one's read once (not made yet: waiting on
+ * its kind), one whose key doesn't read left out. Read once: nothing is followed. Server code, under the caller's
+ * scoped root (a seeded thing's hold goes with it).
+ */
+export async function thingNamed(byKey: ThingByKey, ctx: Ctx<P4Principal>): Promise<Converted<ThingId>> {
+	const named = namedThing(byKey);
+	switch (named.kind) {
+		case "invalid":
+			return { kind: "leftOut", why: messages.message("policyNotAThing") };
+		case "keyed":
+			return { kind: "converted", value: keyedThingId(await (await ctx.get(Things, {})).pi({}, ctx), named) };
+		case "seeded": {
+			const one = await ctx.get(OneThing, { kind: named.thingKind });
+			const thing = await until(one.thing, () => true, ctx);
+			return thing === "" ? { kind: "waiting", on: named.thingKind } : { kind: "converted", value: thing };
+		}
+	}
 }
 
 /**

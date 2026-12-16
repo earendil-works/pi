@@ -79,7 +79,7 @@ describe("Pi's session defaults from the files", () => {
 		});
 		assert.deepEqual(
 			[converted?.model, converted?.location].map((one) => (one?.kind === "leftOut" ? one.why.key : one?.kind)),
-			["defaultsNotAThing", "defaultsFolderNotPlaced"],
+			["policyNotAThing", "defaultsFolderNotPlaced"],
 		);
 	});
 

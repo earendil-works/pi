@@ -140,6 +140,7 @@ export const catalog = {
 		policyNoSuchField: "Diese Art hat kein solches Feld.",
 		policyFieldInvalid: "Kein gültiger Wert für dieses Feld.",
 		policyNoLock: "Diese Art nimmt Werte, aber keine Sperre.",
+		policyNotAThing: 'Kein Name eines Dings: Schreibe "<kind>:<key>" oder "<kind>".',
 		policyFieldOverridden: (by: string): string =>
 			by === "admin"
 				? "Stattdessen durch die Geräterichtlinie gesetzt."

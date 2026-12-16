@@ -147,6 +147,7 @@ export const messages = thingsPlugin.messages({
 		policyNoSuchField: "This kind has no such field.",
 		policyFieldInvalid: "Not a valid value for this field.",
 		policyNoLock: "This kind takes values, no lock.",
+		policyNotAThing: 'Not a thing\'s name: write "<kind>:<key>" or "<kind>".',
 		policyFieldOverridden: (by: string): string =>
 			by === "admin"
 				? "Set by device policy instead."

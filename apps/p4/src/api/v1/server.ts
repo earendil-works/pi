@@ -310,8 +310,8 @@ export {
 	writeBlock,
 } from "../../things/policy.ts";
 export { sameRuns, type ThingRuns } from "../../things/policy-compile.ts";
-export { policySnapshot } from "../../things/policy-serve.ts";
-export { raiseAsServer, serveRequestTypes } from "../../things/request-server.ts";
+export { effectsOpen, policySnapshot } from "../../things/policy-serve.ts";
+export { serveRequestTypes } from "../../things/request-server.ts";
 export type { Requirement } from "../../things/requires.ts";
 export { serveSelections } from "../../things/selection-list.ts";
 export {
@@ -335,7 +335,14 @@ export {
 	thingServer,
 	workspaceServer,
 } from "../../things/thing-server.ts";
-export { keyedThingId, makeThing, makeWorkspace, setRowFacts, thingIdFor } from "../../things/things-object.ts";
+export {
+	keyedThingId,
+	makeThing,
+	makeWorkspace,
+	setRowFacts,
+	thingIdFor,
+	thingNamed,
+} from "../../things/things-object.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./shared/check-value.ts";
 export * from "./shared/control.ts";

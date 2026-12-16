@@ -9,7 +9,6 @@ export const catalog = {
 	messages: {
 		agentTitle: "Agent",
 		defaultsTitle: "Sitzungsvorgaben",
-		defaultsNotAThing: 'Kein Name eines Dings: Schreibe "<kind>:<key>" oder "<kind>".',
 		defaultsFolderNotPlaced: "Der Ordner wurde auf seinem Rechner nicht gefunden.",
 		defaultsHidden:
 			"Hier deaktiviert: Neue Sitzungen beginnen hier mit den eingebauten Vorgaben (kein Modell ausgewählt, dein Benutzerordner, geteilt).",

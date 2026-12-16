@@ -10,27 +10,17 @@ import {
 	type JsonValue,
 	lit,
 	type MessageData,
-	type NamedThing,
-	namedThing,
 	nul,
 	obj,
 	type P4Principal,
 	ThingByKey,
 	TypedPath,
 	union,
-	until,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
 import { MODEL_CHOICE_REST } from "@earendil-works/p4/v1/harness";
 import { ProviderId } from "@earendil-works/p4/v1/providers";
-import {
-	type Converted,
-	type FieldInput,
-	type FieldValues,
-	keyedThingId,
-	OneThing,
-	Things,
-} from "@earendil-works/p4/v1/server";
+import { type Converted, type FieldInput, type FieldValues, Things, thingNamed } from "@earendil-works/p4/v1/server";
 import { placedLocation } from "@earendil-works/p4/v1/server/environments";
 import type { LocationChoiceOrNull, ModelChoiceOrNull, SESSION_DEFAULTS_FIELDS } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -129,23 +119,8 @@ async function locationOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Conv
 /** Why a folder from a file isn't written: its machine couldn't place it (missing, unreachable, not a folder). */
 const NOT_PLACED: MessageData = messages.message("defaultsFolderNotPlaced");
 
-/**
- * The thing a file names (`named`: an id as written, or by key) as an id: a keyed thing's derived from Pi's id, a
- * seeded one's read once (not made yet: waiting on its kind), one whose key doesn't read: left out.
- */
+/** The thing a file names: an id as written, or by key (`thingNamed`). */
 async function idOf(named: string | ThingByKey, ctx: Ctx<P4Principal>): Promise<Converted<string>> {
 	// The file's value is an id or a key, as its schema said (a trust boundary: a file).
-	if (typeof named === "string") return { kind: "converted", value: named };
-	const read: NamedThing = namedThing(named);
-	switch (read.kind) {
-		case "invalid":
-			return { kind: "leftOut", why: messages.message("defaultsNotAThing") };
-		case "keyed":
-			return { kind: "converted", value: keyedThingId(await (await ctx.get(Things, {})).pi({}, ctx), read) };
-		case "seeded": {
-			const one = await ctx.get(OneThing, { kind: read.thingKind });
-			const thing = await until(one.thing, () => true, ctx);
-			return thing === "" ? { kind: "waiting", on: read.thingKind } : { kind: "converted", value: thing };
-		}
-	}
+	return typeof named === "string" ? { kind: "converted", value: named } : thingNamed(named, ctx);
 }
