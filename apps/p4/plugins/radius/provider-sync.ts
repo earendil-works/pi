@@ -2,10 +2,10 @@
 // turning the switch back on restores its id and saved model choices work again. Neither turning it off nor deleting
 // it by hand touches the Pi's sign-in or a Radius model provider with its own sign-in.
 
-import { bool, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
+import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { builtInKindOf, ProviderId } from "@earendil-works/p4/v1/providers";
-import { makeThing, Things, thingIdFor } from "@earendil-works/p4/v1/server";
-import { RadiusModels } from "./contract.ts";
+import { LockedKeeps, makeThing, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import { RadiusAccount, RadiusModels } from "./contract.ts";
 import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
 import { RADIUS_PROVIDER } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
@@ -83,4 +83,14 @@ export function serveProviderSync(host: FacetHost<P4Principal>): void {
 			gone: ({ thing }, ctx) => keeping.gone(thing, ctx),
 		};
 	});
+
+	// While the account's `models` switch is locked on, its models are kept: device policy refuses their removal, and a
+	// removal or archive of a workspace holding them, until the lock goes (target §4, "Kept on by a lock").
+	contribute(host, radiusPlugin.id("models-kept"), (object) =>
+		object.contribute(LockedKeeps, {
+			kind: RadiusModels.name,
+			key: MODELS_KEY,
+			lock: { kind: RadiusAccount.name, field: "models" },
+		}),
+	);
 }

@@ -3,7 +3,8 @@
 // `/mcp`, signed in through the plugin's source), none with it off; turning it off deletes it and on makes it again
 // under the same id;
 // deleted by hand it stays deleted and the switch reads off; signed out it stays; nobody else makes a server with the
-// source, nor changes its address; the switch is an owner's.
+// source, nor changes its address; the switch is an owner's. Device policy is told which switch keeps the server and
+// the models while locked on (`LockedKeeps`).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,12 +17,14 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { type McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";
-import { thingIdFor } from "@earendil-works/p4/v1/server";
+import { LockedKeeps, thingIdFor } from "@earendil-works/p4/v1/server";
 import { person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
+import { RadiusAccount, RadiusModels } from "../contract.ts";
 import { MCP_KEY, McpSync } from "../mcp-sync.ts";
 import { radiusPlugin } from "../plugin.ts";
+import { MODELS_KEY } from "../provider-sync.ts";
 import { type RadiusWorld, radiusWorld } from "./radius-world.ts";
 
 let w: RadiusWorld;
@@ -180,6 +183,24 @@ describe("Radius's MCP server kept in Pi", () => {
 			{ principal: w.owner },
 		);
 		assert.equal(await refusal(moved), "sourceFixed", "its address stays the source's");
+	});
+});
+
+describe("device policy's locked keeps", () => {
+	it("name the MCP server and the models, each under the account switch that keeps it while locked on", async () => {
+		const keeps = (await w.t.host.registry(LockedKeeps, context)).value;
+		assert.deepEqual(
+			[...keeps]
+				.filter(({ lock }) => lock.kind === RadiusAccount.name)
+				.sort((a, b) => (a.lock.field < b.lock.field ? -1 : 1)),
+			[
+				{ kind: RadiusModels.name, key: MODELS_KEY, lock: { kind: RadiusAccount.name, field: "models" } },
+				{ kind: McpServerKind.name, key: MCP_KEY, lock: { kind: RadiusAccount.name, field: "tools" } },
+			],
+		);
+		await w.signIn();
+		const [made] = await serversUntil((now) => now.length === 1);
+		assert.equal(made?.thing, thingIdFor(w.pi, McpServerKind, MCP_KEY), "the kept server is the one its key names");
 	});
 });
 

@@ -788,7 +788,8 @@ export class World {
 		if (!this.#views.has(view)) return;
 		const access = this.#accessOf(view.workspace);
 		const before = view.last;
-		const depths = this.rules.depths(view.workspace);
+		// Only the things' answers read how far above each ancestor is: none to answer, no walk up to Pi.
+		const depths = things.length === 0 ? NO_DEPTHS : this.rules.depths(view.workspace);
 		const who = view.caller.kind === "new-agents" ? undefined : this.rules.who(view.caller);
 		const kinds = this.#kinds();
 		let after: Record<string, Answer> | undefined;
@@ -2709,6 +2710,9 @@ const NO_VIEWS: ReadonlySet<View> = new Set();
 
 /** No views routed to. */
 const NO_ROUTES: ReadonlyMap<View, readonly ThingId[]> = new Map();
+
+/** No depths: nothing read through them. */
+const NO_DEPTHS: ReadonlyMap<WorkspaceId, number> = new Map();
 
 /** No things to answer anew. */
 const NO_THINGS: readonly ThingId[] = [];

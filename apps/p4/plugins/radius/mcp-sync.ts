@@ -5,9 +5,10 @@
 
 import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { LockedKeeps, makeThing, Things } from "@earendil-works/p4/v1/server";
 import { McpSignInSources } from "@earendil-works/p4/v1/server/mcp";
 import { RadiusAccess } from "./contract.server.ts";
+import { RadiusAccount } from "./contract.ts";
 import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
@@ -93,4 +94,14 @@ export function serveMcpSync(host: FacetHost<P4Principal>): void {
 			},
 		]);
 	});
+
+	// While the account's `tools` switch is locked on, its server is kept: device policy refuses its removal, and a
+	// removal or archive of a workspace holding it, until the lock goes (target §4, "Kept on by a lock").
+	contribute(host, radiusPlugin.id("mcp-kept"), (object) =>
+		object.contribute(LockedKeeps, {
+			kind: McpServerKind.name,
+			key: MCP_KEY,
+			lock: { kind: RadiusAccount.name, field: "tools" },
+		}),
+	);
 }

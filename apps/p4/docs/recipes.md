@@ -632,8 +632,9 @@ See: target [§3](target-api.md#3-things-definething),
 
 ### I want my kind to be restrictable by an admin
 
-Device policy (`/etc/pi/pi.json`'s `kinds`) binds a kind only when its server says it may. For `make` alone (no more
-of these made, the existing ones blocked):
+An entry of device policy (`/etc/pi/pi.json`'s `kinds`) naming a kind applies only when its server says it may; an
+entry naming an interface also binds the kinds implementing it that don't (seeded ones excepted). For `make` alone (no
+more of these made, the existing ones blocked):
 
 ```ts
 thingServer(host, ModelProviderKind, { policy: { restrict: {} }, implement: ... });
@@ -659,7 +660,8 @@ thingServer(host, ServerKind, {
 - A change of what a thing runs after its make goes through one write: `Things.markRuns`, the document's write with
   `writeBlock` in its `tx.check`, then `Things.settleRuns` with what committed (target §4, "What a thing runs").
 - A blocked thing gives no answer anywhere, server code included: nothing to check in its methods. A connection kept
-  open holds `ThingBlocks { thing, kind }` and runs an attempt only while `runBlock(judged, captured)` admits it.
+  open holds `ThingBlocks { thing, kind }` and runs an attempt only while its `block` is `null`; a runs kind's, only
+  while `runBlock(judged, captured)` admits what the attempt captured.
 - Seeded kinds and workspace kinds can't be restricted; an entry naming one is reported, never applied.
 
 Test: `test/things/policy-answers.test.ts` (a blocked thing, a registration change, what follows a judgement),
