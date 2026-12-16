@@ -252,7 +252,7 @@ function SignOutButton({ label, ...props }: IconButtonProps & { readonly label: 
 			</Tooltip.Trigger>
 			<Tooltip.Portal>
 				<Tooltip.Positioner>
-					<Tooltip.Popup>{label}</Tooltip.Popup>
+					<Tooltip.Popup data-sign-in-tip="">{label}</Tooltip.Popup>
 				</Tooltip.Positioner>
 			</Tooltip.Portal>
 		</Tooltip.Root>

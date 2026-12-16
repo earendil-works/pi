@@ -23,6 +23,8 @@ export function ConfirmPopover({ trigger, title, text, act, onConfirm, data }: C
 	// The act's own abort while it is out (`undefined`: none is), for every opening's question.
 	const running = useRef<AbortController | undefined>(undefined);
 	const anchor = useRef<HTMLButtonElement>(null);
+	// Returning focus must not open the trigger's tooltip: it would take the next Escape from the enclosing dialog.
+	const returning = useRef(false);
 	const frame = useRef<HTMLDivElement>(null);
 	const cancel = useRef<HTMLButtonElement>(null);
 	// Each opening's question is keyed by it: one reopened while its last close still fades asks afresh.
@@ -43,13 +45,25 @@ export function ConfirmPopover({ trigger, title, text, act, onConfirm, data }: C
 	}, [open]);
 	return (
 		<Popover.Root modal="trap-focus" popup={asked}>
-			<Popover.Trigger onClick={() => setOpening((count) => count + 1)} ref={anchor} render={trigger} />
+			<Popover.Trigger
+				onClick={() => setOpening((count) => count + 1)}
+				onFocus={(event) => {
+					if (returning.current) event.preventBaseUIHandler();
+					returning.current = false;
+				}}
+				ref={anchor}
+				render={trigger}
+			/>
 			<Popover.Portal>
 				<Popover.Positioner side="inline-start" sideOffset={4}>
 					<Popover.Popup
 						className={styles.popup}
 						data-things-confirm-popover=""
-						finalFocus={() => backTo(anchor.current, frame.current)}
+						finalFocus={() => {
+							const target = backTo(anchor.current, frame.current);
+							returning.current = target !== false;
+							return target;
+						}}
 						initialFocus={cancel}
 						key={opening}
 						ref={frame}
