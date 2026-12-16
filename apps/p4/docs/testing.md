@@ -164,6 +164,10 @@ of base files, their comparison or "restart needed", keep a checkout's default (
 `runnerServer` (`plugins/runner/test/runner-e2e.test.ts`) uses `"installed"` and keeps only the runner beside its
 probes. Its reload cases edit a copy of the runner and apply with a real worker held.
 
+With installed bases, holding the owner's Plugins view doesn't start the web build. Before editing a web-only plugin
+and waiting for its dirty mark, request the page (`await pageHtml(t.port)` in `plugins/control/test/plugins-e2e.test.ts`):
+only a script already built can be marked changed.
+
 **The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
 base after the file's first; plugin facets build per server. The contract: a test process never edits the

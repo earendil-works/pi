@@ -1,5 +1,5 @@
-// `pi.control.plugins` end to end (p4's real server, its built-in plugins from the checkout but a copy of the one a case edits, the
-// probe, the owner's client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a
+// `pi.control.plugins` end to end (p4's real server with control, runner, harness and the probes, the owner's
+// client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a
 // web-only one included, discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
 // changed, a failing build recorded with Chord's located lines and kept failing and changed until a good apply, the
 // command's answer being the same record, a plugin failing at the server's start shown until an apply repairs it with
@@ -36,15 +36,15 @@ import {
 import { ids, owner as machineOwner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { recording } from "../../../test/observer.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
-import { AGENTS_PROBE, letIn, PROBE, WITHOUT_SESSIONS } from "../../../test/support.ts";
+import { AGENTS_PROBE, letIn, onlyBuiltIns, PROBE, pageHtml } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
+import { warmWorkers } from "../../../test/worker-cache.ts";
 import { ControlPlugins } from "../contract.ts";
 import { failingPlugins, pluginState } from "../plugin-states.ts";
 
 /**
- * The guard of a case whose work is builds, CPU-bound: each case applies or restarts with builds, 3-7 s alone, up to
- * 86 s four at once at load 88, past 120 s in a gate run at load 130 (ERNDL-1516; ERNDL-1515 would cut the work). A
- * hang still fails it.
+ * Builds of the full checkout took 3-7 s alone and over 120 s under gate load. Only the clean apply still needs
+ * the full checkout; even the smaller servers build and roll out real plugins.
  */
 const BUILDS = { timeout: 600_000 };
 
@@ -60,8 +60,8 @@ afterEach(async () => {
 
 /**
  * A server on a new data directory whose user root holds `files` from its start; the built-in plugins of `edited` are
- * copies (no tests) in place of the built-in ones, in `copies`, for the case to edit. The others load from the checkout,
- * whose builds the run's facet cache serves.
+ * copies (no tests) in place of the built-in ones, in `copies`, for the case to edit. Control contributes tools to
+ * the harness on the worker. Only plugins change: the bases need no recording.
  */
 async function serverWith(files: Readonly<Record<string, string>>, edited: readonly string[] = []) {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-control-e2e-"));
@@ -80,10 +80,12 @@ async function serverWith(files: Readonly<Record<string, string>>, edited: reado
 		{
 			dataDir,
 			plugins: [PROBE, AGENTS_PROBE, ...edited.map((name) => join(copies, name))],
-			leaveOut: [...WITHOUT_SESSIONS, ...edited],
+			leaveOut: [...onlyBuiltIns("control", "runner", "harness"), ...edited],
+			bases: "installed",
 		},
 		context,
 	);
+	await warmWorkers((await running.host.registry(ServerRuntime, context)).value.cacheDir);
 	return { t: running, copies, userRoot: await realpath(userRoot) };
 }
 
@@ -188,6 +190,8 @@ describe("pi.control.plugins end to end", () => {
 			assert.equal(before, null, "no apply yet");
 			assert.ok(failuresOf(view).some(({ host, failed }) => host.kind === "server" && failed.length === 0));
 
+			// With installed bases, requesting the page starts the first web build. Edit a script the page runs.
+			await pageHtml(t.port);
 			await writeFile(join(userRoot, "broken.web.tsx"), "export const broken = ;\n");
 			await until(
 				view.marks,
@@ -692,6 +696,7 @@ describe("each host's reports are complete", () => {
 	it("lists every failed web build in each publication, also when nothing changed", BUILDS, async () => {
 		const { t, userRoot } = await serverWith({ "wb.web.tsx": WEB_OK });
 		const view = await ownersView(t);
+		await pageHtml(t.port);
 		await saveAndApply(view, userRoot, "wb.web.tsx", "export const broken = ;\n", ids.pluginPath("wb"));
 		assert.deepEqual(failedIn(view, "web", "web"), ["wb"]);
 		const { seq } = await view.apply({}, context);
@@ -779,8 +784,8 @@ export default defineFacet(() => {
 		async () => {
 			const { t } = await serverWith({});
 			const view = await ownersView(t);
-			// The page's entry comes once its first scripts are built, which the owner's view starts: before the window
-			// watched below (ERNDL-1412: it came in it, a host that came, published as it should be).
+			// The page's first build publishes a new host: finish it before observing the worker's replacement.
+			await pageHtml(t.port);
 			await failuresWhen(view, (failures) => failures.some(({ host }) => host.kind === "web"), "the page's entry");
 			const owner = await machineOwner(t, context);
 			await letIn(t.host, ids.session("s1"), owner, context);
@@ -831,6 +836,8 @@ export default defineFacet(() => {
 		// import outside the roots and count them changed) and no plugin left out.
 		const t = await testServer({ plugins: [PROBE] }, context);
 		running = t;
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		await warmWorkers(runtime.cacheDir);
 		const view = await ownersView(t);
 		const start = (await t.host.registry(ServerCommands, context)).value.get("probe.start");
 		assert.ok(start !== undefined, "the probe's command");
@@ -844,7 +851,6 @@ export default defineFacet(() => {
 			(hosts) => hosts.length === 4 && hosts.every(({ failed }) => failed.length === 0),
 			"the four hosts",
 		);
-		const runtime = (await t.host.registry(ServerRuntime, context)).value;
 		const observer = recording<unknown>();
 		const attached = await runtime.plugins.failures(observer, context);
 		try {
