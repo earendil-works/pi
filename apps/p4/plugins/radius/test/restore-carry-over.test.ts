@@ -50,11 +50,16 @@ import {
 	USER,
 	vaultSeeded,
 } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import type { CarriedSignIn } from "../account-sign-in.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { type AccountState, RadiusAccount } from "../contract.ts";
 import { RadiusCredential } from "../credential.ts";
 import { radiusPlugin } from "../plugin.ts";
+import { RADIUS_BUILT_INS } from "./radius-world.ts";
+
+/** Both Pis run Radius and its dependencies, including the backup plugin's real carry-over registry. */
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 
 /** The secrets plugin's records' owner on the things store: its name. */
 const SECRETS_OWNER = ids.plugin("pi.secrets");
@@ -142,7 +147,7 @@ describe("the Radius sign-in's carry-over on a Pi never signed in", () => {
 	before(async () => {
 		radius = await startOAuthRadius();
 		process.env.P4_RADIUS_GATEWAY = radius.gateway;
-		t = await testServer({}, context);
+		t = await testServer({ leaveOut }, context);
 	});
 
 	after(async () => {
@@ -171,8 +176,8 @@ describe("the Radius sign-in carried over a restore", () => {
 	beforeEach(async () => {
 		radius = await startOAuthRadius();
 		process.env.P4_RADIUS_GATEWAY = radius.gateway;
-		fresh = await testServer({}, context);
-		restored = await testServer({}, context);
+		fresh = await testServer({ leaveOut }, context);
+		restored = await testServer({ leaveOut }, context);
 	});
 
 	afterEach(async () => {
@@ -333,7 +338,7 @@ describe("the Radius sign-in carried over a restore", () => {
 		};
 		await restored.stop(context);
 		await asVersion1(restored.dataDir, { kind: "signedIn", identity });
-		restored = await testServer({ dataDir: restored.dataDir }, context);
+		restored = await testServer({ dataDir: restored.dataDir, leaveOut }, context);
 		const account = await accountUntil(restored, (a) => a.status !== "signedOut", "the upgraded Pi's sign-in");
 		assert.deepEqual(account, {
 			status: "signedIn",
