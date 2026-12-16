@@ -39,6 +39,7 @@ import {
 import {
 	type ListedSource,
 	ServerRuntime,
+	type SourcesListing,
 	type Staged,
 	type StageResult,
 	type Submitted,
@@ -305,6 +306,7 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 
 		self.onLive(async (ctx) => {
 			own = ctx;
+			reconcile(listing.value);
 			// The object ends: the tickets' copies go (their stagings' commands already end with this context).
 			ctx.abortSignal?.addEventListener("abort", () => {
 				for (const { staged, timer } of tickets.values()) {
@@ -337,14 +339,22 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 		};
 
 		// The live reconcile: once ready, a file or app source whose case needs work gets one attempt per set of inputs.
-		self.on(listing, async ({ value }) => {
-			wake();
-			if (value.kind !== "ready") return;
+		/**
+		 * Starts a follow for each source of `value` that needs work, in the object's own context; none before the object
+		 * is live (work started then would outlive a reload): going live reconciles the list then.
+		 */
+		const reconcile = (value: SourcesListing) => {
+			if (value.kind !== "ready" || own === BACKGROUND_CONTEXT) return;
 			for (const source of value.sources) {
 				if (!needsWork(source)) continue;
 				if (inFlight.has(source.source)) missed.add(source.source);
 				else void follow(source, own).catch(() => {});
 			}
+		};
+		self.on(listing, async ({ value }) => {
+			wake();
+			if (value.kind !== "ready") return;
+			reconcile(value);
 			const known = new Set(value.sources.map(({ source }) => source));
 			const gone = [...results.value.keys()].filter((source) => !known.has(source));
 			if (gone.length === 0) return;
