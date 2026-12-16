@@ -58,6 +58,7 @@ export const catalog = {
 		signInAction: "Anmelden",
 		signInAgainAction: "Erneut anmelden",
 		signOut: "Abmelden",
+		movingToSource: "Zieht an die Adresse um, an die seine Anmeldung umgezogen ist.",
 		addressChanged:
 			"Die Adresse des Servers hat sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
 		stdioNeedsDevice: "Nur wer „Dieses Gerät“ verwenden darf, kann darauf ein Programm ausführen.",

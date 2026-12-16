@@ -151,6 +151,8 @@ type Entry = {
 	readonly connection: Promise<MachineConnection>;
 	host: MachineHost | undefined;
 	readonly waiters: Set<Waiter>;
+	/** Why it was dropped, once it is: what a caller still holding it is refused with. */
+	refusal: unknown;
 };
 
 /** A caller waiting for an entry's connect: given the host or refused once, or removed when it leaves. */
@@ -158,12 +160,15 @@ type Waiter = { readonly resolve: (host: MachineHost) => void; readonly reject: 
 
 /**
  * A hold of a machine's judgement (`ThingBlocks`), kept from its first reach while the machine is connected: where it
- * stands, `first` resolving once it stands anywhere but `waiting`, and `release`, which lets go of it.
+ * stands, `first` resolving once it stands anywhere but `waiting`, how many reaches wait for that (`waiting`), why it
+ * was let go (`refusal`, once it is), and `release`, which lets go of it.
  */
 type Gate = {
 	state: GateState;
 	readonly first: Promise<void>;
-	readonly release: () => void;
+	waiting: number;
+	refusal: unknown;
+	readonly release: (refusal: unknown) => void;
 };
 
 /** A gate's standing: no value yet; the machine's judgement now; its hold failed or ended (refused: fail closed). */
@@ -213,20 +218,44 @@ class Keeper {
 	async reach(machine: MachineId, kind: KindName, context: Context): Promise<MachineHost | undefined> {
 		// A caller holding this keeper's value past its end (a reload) makes nothing nobody would close.
 		if (this.#closed) throw notLive(machine);
-		const connector = this.#connectors.value.get(kind);
-		if (connector === undefined) return undefined;
+		if (this.#connectors.value.get(kind) === undefined) return undefined;
+		// What this reach joins: the machine's gate, which every drop of its connection lets go of. A drop while it waits
+		// for the judgement refuses it as it refuses the connection's waiters, never starting a connect nobody holds.
 		const gate = this.#gateOf(machine, kind);
-		await awaitWithContext(gate.first, context);
-		admit(machine, kind, gate);
-		const entry = this.#entries.get(machine);
-		const host =
-			entry === undefined
-				? await this.#connect(machine, connector, context)
-				: (entry.host ?? (await waitFor(entry, context)));
-		// A block coming while it connected dropped the connection and refused its waiters; one coming after the connect
-		// resolved and before this caller resumed is caught here.
-		admit(machine, kind, gate);
+		await this.#judgedFirst(machine, gate, context);
+		// A judgement that refuses (a block, its hold ended) let go of the gate as it stood: refused with its reason.
+		if (this.#gates.get(machine) !== gate) throw gate.refusal ?? dropped(machine);
+		let entry = this.#entries.get(machine);
+		let host: MachineHost;
+		if (entry === undefined) {
+			// The connector now: one replaced while the judgement came is never started.
+			const connector = this.#connectors.value.get(kind);
+			if (connector === undefined) return undefined;
+			const connecting = this.#connect(machine, connector, context);
+			entry = connecting.entry;
+			host = await connecting.waiting;
+		} else host = entry.host ?? (await waitFor(entry, context));
+		// A drop coming after the connect resolved and before this caller resumed (a block, a replaced connector): the
+		// host it gave is no longer the kept one.
+		if (this.#entries.get(machine) !== entry) throw entry.refusal ?? dropped(machine);
 		return host;
+	}
+
+	/**
+	 * Waits under `context` for `gate`'s first standing; a reach that leaves first is let go of it, and the last one to
+	 * leave a gate no connection claims lets go of the gate too (nobody would release its hold).
+	 */
+	async #judgedFirst(machine: MachineId, gate: Gate, context: Context): Promise<void> {
+		gate.waiting++;
+		try {
+			await awaitWithContext(gate.first, context);
+		} catch (error) {
+			if (gate.waiting === 1 && this.#gates.get(machine) === gate && !this.#entries.has(machine))
+				this.#release(machine, gate, dropped(machine));
+			throw error;
+		} finally {
+			gate.waiting--;
+		}
 	}
 
 	/**
@@ -241,10 +270,13 @@ class Keeper {
 		const gate: Gate = {
 			state: { kind: "waiting" },
 			first,
-			release: () => {
+			waiting: 0,
+			refusal: undefined,
+			release: (refusal) => {
+				gate.refusal = refusal;
 				// A reach still waiting for the first value is refused, never left waiting on a hold that ended.
 				if (gate.state.kind === "waiting") {
-					gate.state = { kind: "failed", error: dropped(machine) };
+					gate.state = { kind: "failed", error: refusal };
 					resolve();
 				}
 				// A drop may run inside a batch (the connectors' observer), where a reference is not let go: the hold ends
@@ -284,9 +316,9 @@ class Keeper {
 		return gate;
 	}
 
-	/** Lets go of machine `machine`'s gate `gate` (when it is still the one kept). */
-	#release(machine: MachineId, gate: Gate): void {
-		gate.release();
+	/** Lets go of machine `machine`'s gate `gate` (when it is still the one kept), for `refusal`. */
+	#release(machine: MachineId, gate: Gate, refusal: unknown): void {
+		gate.release(refusal);
 		if (this.#gates.get(machine) === gate) this.#gates.delete(machine);
 	}
 
@@ -301,10 +333,11 @@ class Keeper {
 	/** `drop`, its waiting callers refused with `refusal`; the machine's gate let go. */
 	#drop(machine: MachineId, refusal: unknown): void {
 		const gate = this.#gates.get(machine);
-		if (gate !== undefined) this.#release(machine, gate);
+		if (gate !== undefined) this.#release(machine, gate, refusal);
 		const entry = this.#entries.get(machine);
 		if (entry === undefined) return;
 		this.#entries.delete(machine);
+		entry.refusal = refusal;
 		settle(entry, (waiter) => waiter.reject(refusal));
 		void entry.connection.then(closeConnection, () => {});
 	}
@@ -324,7 +357,7 @@ class Keeper {
 		this.#closed = true;
 		this.#observation?.detach();
 		for (const machine of [...this.#entries.keys()]) this.drop(machine);
-		for (const [machine, gate] of [...this.#gates]) this.#release(machine, gate);
+		for (const [machine, gate] of [...this.#gates]) this.#release(machine, gate, notLive(machine));
 	}
 
 	/** Drops every connection whose kind's connector in `connectors` is no longer the one it was made by. */
@@ -334,10 +367,17 @@ class Keeper {
 		}
 	}
 
-	/** Connects machine `machine` through `connector` for every caller: the first, under `context`, waits for its host. */
-	#connect(machine: MachineId, connector: MachineConnector, context: Context): Promise<MachineHost> {
+	/**
+	 * Connects machine `machine` through `connector` for every caller: its entry, and the first caller's wait (under
+	 * `context`) for its host.
+	 */
+	#connect(
+		machine: MachineId,
+		connector: MachineConnector,
+		context: Context,
+	): { readonly entry: Entry; readonly waiting: Promise<MachineHost> } {
 		const { promise: connection, resolve } = Promise.withResolvers<MachineConnection>();
-		const entry: Entry = { connector, connection, host: undefined, waiters: new Set() };
+		const entry: Entry = { connector, connection, host: undefined, waiters: new Set(), refusal: undefined };
 		// A connect resolving after its entry was dropped is closed by the drop (`drop`), once; its callers were refused.
 		void connection.then(
 			({ host }) => {
@@ -350,8 +390,9 @@ class Keeper {
 				if (this.#entries.get(machine) !== entry) return;
 				// A failed connect is not kept (nor its gate): the next reach tries again.
 				this.#entries.delete(machine);
+				entry.refusal = error;
 				const gate = this.#gates.get(machine);
-				if (gate !== undefined) this.#release(machine, gate);
+				if (gate !== undefined) this.#release(machine, gate, error);
 				this.#setStatus(machine, "unavailable");
 				settle(entry, (waiter) => waiter.reject(error));
 			},
@@ -362,7 +403,7 @@ class Keeper {
 		this.#entries.set(machine, entry);
 		const waiting = waitFor(entry, context);
 		resolve((async () => connector.connect(machine, BACKGROUND_CONTEXT))());
-		return waiting;
+		return { entry, waiting };
 	}
 
 	#setStatus(machine: MachineId, status: Static<typeof MachineStatus>): void {
@@ -413,12 +454,6 @@ function waitFor(entry: Entry, context: Context): Promise<MachineHost> {
 	entry.waiters.add(waiter);
 	signal?.addEventListener("abort", leave, { once: true });
 	return promise;
-}
-
-/** Throws unless machine `machine`'s gate `gate` admits a reach of it (its refusal already dropped the machine). */
-function admit(machine: MachineId, kind: KindName, gate: Gate): void {
-	const refusal = refusalOf(machine, kind, gate.state);
-	if (refusal !== undefined) throw refusal;
 }
 
 /**

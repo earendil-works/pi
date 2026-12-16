@@ -1,11 +1,14 @@
 // A line per key: the work of one key runs one at a time, in the order it was asked, while other keys' work runs
-// beside it. A waiter that is cancelled leaves the line before its turn; a key's entry goes once its line is empty, so
-// the lines held are those with work asked now.
+// beside it. A waiter that is cancelled leaves the line at once, nothing of it kept, however long the work before it
+// takes; a key's entry goes once its line is empty, so the lines held are those with work asked now.
 
-import { awaitWithContext, type Context } from "@earendil-works/p4/v1";
+import type { Context } from "@earendil-works/p4/v1";
 
-/** One key's line: the work running or last asked (its end what the next waits for), and how many are in it. */
-type Line = { tail: Promise<void>; size: number };
+/** A work waiting for its turn: started once it comes. */
+type Waiter = { readonly start: () => void };
+
+/** One key's line: whether a work runs, and the waiters after it in order. */
+type Line = { running: boolean; readonly waiting: Set<Waiter> };
 
 /** Lines by key (see the file's head). */
 export class KeyedLine<K> {
@@ -18,19 +21,46 @@ export class KeyedLine<K> {
 	async run<R>(key: K, context: Context, work: () => Promise<R>): Promise<R> {
 		let line = this.#lines.get(key);
 		if (line === undefined) {
-			line = { tail: Promise.resolve(), size: 0 };
+			line = { running: false, waiting: new Set() };
 			this.#lines.set(key, line);
 		}
-		const before = line.tail;
-		const { promise: done, resolve } = Promise.withResolvers<void>();
-		line.tail = before.then(() => done);
-		line.size++;
+		// The line stays running from one work to the next (handed over), so no caller asking between them goes first.
+		if (line.running) await turn(line, context);
+		else line.running = true;
 		try {
-			await awaitWithContext(before, context);
 			return await work();
 		} finally {
-			resolve();
-			if (--line.size === 0 && this.#lines.get(key) === line) this.#lines.delete(key);
+			const [next] = line.waiting;
+			if (next !== undefined) {
+				line.waiting.delete(next);
+				next.start();
+			} else {
+				line.running = false;
+				if (this.#lines.get(key) === line) this.#lines.delete(key);
+			}
 		}
 	}
+}
+
+/**
+ * Waits in `line` for its turn, or rejects with `context`'s reason once that is cancelled first, leaving the line at
+ * once (its waiter removed, the listener with it).
+ */
+function turn(line: Line, context: Context): Promise<void> {
+	const signal = context.abortSignal;
+	if (signal?.aborted === true) return Promise.reject(signal.reason);
+	const { promise, resolve, reject } = Promise.withResolvers<void>();
+	const leave = (): void => {
+		line.waiting.delete(waiter);
+		reject(signal?.reason);
+	};
+	const waiter: Waiter = {
+		start: () => {
+			signal?.removeEventListener("abort", leave);
+			resolve();
+		},
+	};
+	line.waiting.add(waiter);
+	signal?.addEventListener("abort", leave, { once: true });
+	return promise;
 }

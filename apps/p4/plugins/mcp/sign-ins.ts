@@ -41,7 +41,8 @@ import { McpStore, McpWriter, SetTransportResult } from "./store.ts";
 export const McpSignIns = mcpPlugin.local("sign-ins", {
 	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
 	// (`FolderPath`: a Windows one too); `setAlias`. 6: `make`; `setTransport`'s `writer` and its answer. 7:
-	// `setTransport`'s `life`; `followSource` judged by device policy, followed again when the policy changes.
+	// `setTransport`'s `life`; `followSource` judged by device policy, followed again when the policy changes, and
+	// answered once asked.
 	version: 7,
 	params: {},
 	members: {
@@ -65,8 +66,9 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 			obj({ server: McpServerId, transport: McpTransport, source: str({ min: 1, max: 200 }), by: PluginName }),
 		),
 		/**
-		 * Moves MCP server `server`, signed in through a source, to the source's address now (if it has one), bound to
-		 * the document it read; one device policy refuses there stays where it is until the policy changes.
+		 * Asks MCP server `server`, signed in through a source, to move to the source's address now (if it has one),
+		 * bound to the document it read: answered once asked, the move made by this object's routine; one device policy
+		 * refuses there stays where it is until the policy changes.
 		 */
 		followSource: method(obj({ server: McpServerId })),
 		/** Drops deleted MCP server `server`'s data, telling its source (if it has one) it is gone. Safe to repeat. */
@@ -117,11 +119,12 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		 */
 		const followSource = async (server: McpServerId, ctx: Ctx<P4Principal>) => {
 			const stored = await store.servers.get(server, ctx);
-			const url = stored === undefined || stored.source === "" ? undefined : sources.value.get(stored.source)?.url();
-			if (url === undefined || (stored?.transport?.kind === "http" && stored.transport.url === url)) return;
+			if (stored === undefined || stored.source === "") return;
+			const url = sources.value.get(stored.source)?.url();
+			if (url === undefined || (stored.transport?.kind === "http" && stored.transport.url === url)) return;
 			try {
 				const transport = { kind: "http", url } as const;
-				await store.setTransport({ server, transport, writer: CALLER, life: stored!.life }, ctx);
+				await store.setTransport({ server, transport, writer: CALLER, life: stored.life }, ctx);
 			} catch (error) {
 				if (!isChordError(error, "forbidden")) throw error;
 			}
@@ -236,8 +239,10 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				await store.make({ server, transport, source }, ctx);
 				return null;
 			},
-			followSource: async ({ server }, ctx) => {
-				await followSource(server, ctx);
+			// Asked by a connection finding its server not at its source's address (a move skipped while the thing wasn't
+			// live, a make still under way): every server follows again in this object's routine, under its lifetime.
+			followSource: async () => {
+				follow();
 				return null;
 			},
 			deleted: async ({ server }, ctx) => {

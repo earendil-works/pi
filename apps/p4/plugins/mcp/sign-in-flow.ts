@@ -68,23 +68,34 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			// Signed in only where device policy lets the server run, and only while it does: the address its thing's
 			// fact committed, held from here through completion (its change, or a block, ends the sign-in).
 			const blocks = await ctx.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
-			const admitted = () => runBlock(blocks.judged.value, { kind: "url", url }) === undefined;
-			if (!admitted()) throw new Refusal("Device policy doesn't let this server be reached now.");
+			const refusal = () => runBlock(blocks.judged.value, { kind: "url", url });
+			const refuse = () => {
+				const block = refusal();
+				if (block !== undefined) throw new Refusal(blockedSignIn(block));
+			};
+			refuse();
 			const gate = new AbortController();
 			const watch = await blocks.judged.watch(ctx);
-			watch.start(async () => {
-				if (!admitted()) gate.abort();
+			// The judgement told from here on, a failed or ended watch as a block (fail closed); one that came while the
+			// watch was taken is checked right after.
+			watch.start(async (call) => {
+				if (call.kind !== "value" || refusal() !== undefined) gate.abort();
 			});
+			void watch.closed.then(() => gate.abort());
 			try {
+				refuse();
 				const challenge = await (await ctx.get(McpConnection, { server })).challenge(ctx);
 				const https = httpsReturn(method, browserOrigin, returns);
+				// Checked again right before OAuth: the challenge's wait may have let a block in.
+				if (gate.signal.aborted) throw new Refusal(STOPPED);
+				refuse();
 				const gated: CredentialInteraction = {
 					signal: AbortSignal.any([interaction.signal, gate.signal]),
 					notify: (notice) => interaction.notify(notice),
 					prompt: (question) => interaction.prompt(question),
 				};
 				const state = await signIn(url, challengeOf(challenge), gated, https, fetch).catch((error: unknown) => {
-					if (gate.signal.aborted) throw new Refusal("Device policy stopped this server's sign-in.");
+					if (gate.signal.aborted) throw new Refusal(STOPPED);
 					throw failureOf(error, https !== undefined);
 				});
 				const credential: McpCredential = { url, state };
@@ -95,6 +106,16 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			}
 		},
 	};
+}
+
+/** Why a sign-in stopped while it ran: its server changed, or device policy held it back. */
+const STOPPED = "The server changed, or device policy held it back, while you were signing in. Sign in again.";
+
+/** Why a sign-in doesn't start for a server judged `block`: being changed, or held back by device policy. */
+function blockedSignIn(block: NonNullable<ReturnType<typeof runBlock>>): string {
+	return block.reason === "checking"
+		? "The server is being changed. Sign in again in a moment."
+		: "Device policy doesn't let this server be reached now.";
 }
 
 /**

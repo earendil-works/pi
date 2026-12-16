@@ -55,8 +55,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the keeper keeps one connection per machine for every caller",
 		file: `${E}/keeper.ts`,
-		find: "\t\t\tentry === undefined\n\t\t\t\t? await this.#connect(machine, connector, context)",
-		replace: "\t\t\ttrue\n\t\t\t\t? await this.#connect(machine, connector, context)",
+		find: "\t\tif (entry === undefined) {\n\t\t\t// The connector now",
+		replace: "\t\tif (true) {\n\t\t\t// The connector now",
 		tests: KEEPER,
 		fails: "a single connect for every caller",
 	},
@@ -135,10 +135,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the keeper never connects a machine its judgement holds back",
 		file: `${E}/keeper.ts`,
-		find: "\t\tawait awaitWithContext(gate.first, context);\n\t\tadmit(machine, kind, gate);\n",
-		replace: "\t\tawait awaitWithContext(gate.first, context);\n",
+		find: "\t\tif (this.#gates.get(machine) !== gate) throw gate.refusal ?? dropped(machine);\n\t\tlet entry",
+		replace: "\t\tlet entry",
 		tests: KEEPER,
-		fails: "no connect while held back",
+		fails: "refused while held back",
 	},
 	{
 		rule: "a machine's judgement holding it back drops its connection",
@@ -151,10 +151,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the keeper holds a machine's judgement only while it keeps its connection",
 		file: `${E}/keeper.ts`,
-		find: "\t\tconst gate = this.#gates.get(machine);\n\t\tif (gate !== undefined) this.#release(machine, gate);\n\t\tconst entry = this.#entries.get(machine);",
+		find: "\t\tconst gate = this.#gates.get(machine);\n\t\tif (gate !== undefined) this.#release(machine, gate, refusal);\n\t\tconst entry = this.#entries.get(machine);",
 		replace: "\t\tconst entry = this.#entries.get(machine);",
 		tests: KEEPER,
 		fails: "let go at the drop",
+	},
+	{
+		rule: "a reach waiting for the judgement is refused when the connection it joined is dropped meanwhile",
+		file: `${E}/keeper.ts`,
+		find: "\t\tif (this.#gates.get(machine) !== gate) throw gate.refusal ?? dropped(machine);\n",
+		replace: "",
+		tests: KEEPER,
+		fails: "refused as the connection's waiters are",
+	},
+	{
+		rule: "the last reach leaving a gate no connection claims lets go of its judgement",
+		file: `${E}/keeper.ts`,
+		find: "this.#release(machine, gate, dropped(machine));",
+		replace: "void 0;",
+		tests: KEEPER,
+		fails: "the cancelled reach's hold let go",
 	},
 	{
 		rule: "a drop refuses the callers waiting on its connect at once",

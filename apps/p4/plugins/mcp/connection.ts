@@ -34,6 +34,7 @@ import {
 	opt,
 	type P4Principal,
 	type Reference,
+	reportError,
 	type Static,
 	str,
 	unknown,
@@ -75,6 +76,7 @@ import { messages } from "./messages.ts";
 import { changed, runsOfTransport, sameTransport, statusProblem } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { closedProblem, type McpErrors, problemOf } from "./problems.ts";
+import { McpSignIns } from "./sign-ins.ts";
 import { McpStore, type StoredServer } from "./store.ts";
 
 /** A server's challenge: where its resource metadata is, the scope it asks for, and its error (each: none). */
@@ -115,10 +117,14 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 		const secrets = self.get(Secrets, {});
 		const sources = self.registry(McpSignInSources);
 		const blocks = self.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
+		const signIns = self.get(McpSignIns, {});
 		const parts = {
 			server,
 			secrets,
 			sources,
+			// Asked of `McpSignIns`, which follows the source under its own lifetime (a move marks this server, ending
+			// this connection's holders: a follow of the connection's own would end with them).
+			follow: (context: Context) => signIns.followSource({ server }, context),
 			status,
 			tools,
 			instructions,
@@ -213,6 +219,8 @@ type Parts = {
 	readonly sources: { readonly value: ReadonlyMap<string, McpSignInSource> };
 	/** The server's judgement by the policy now (`ThingBlocks`). */
 	readonly judged: { readonly value: Judged };
+	/** Asks the server to follow its sign-in source (answered once asked, not once moved). */
+	readonly follow: (context: Context) => Promise<unknown>;
 };
 
 /** A connection calls may use: its client, and the check a failed call asks for. */
@@ -245,8 +253,6 @@ class Attempts {
 	#challenge: OAuthChallenge = {};
 	/** What the attempt under way runs, as it captured it (none between attempts). */
 	#captured: ThingRuns | undefined = undefined;
-	/** Whether the attempt under way waits because the policy holds the server back. */
-	#heldBack = false;
 
 	constructor(parts: Parts) {
 		this.#parts = parts;
@@ -289,13 +295,12 @@ class Attempts {
 	}
 
 	/**
-	 * After the policy's judgement changed: an attempt it denies now ends, and one held back waiting for it starts over.
-	 * Any other attempt goes on (one moving the server with its source changes its own judgement on the way).
+	 * After the policy's judgement changed: an attempt it denies now ends, and one that captured nothing yet (held back,
+	 * waiting for a move) starts over, judged again; a running attempt it still admits goes on.
 	 */
 	judgedChanged(): void {
 		const captured = this.#captured;
-		if (captured !== undefined ? runBlock(this.#parts.judged.value, captured) !== undefined : this.#heldBack)
-			this.restart();
+		if (captured === undefined || runBlock(this.#parts.judged.value, captured) !== undefined) this.restart();
 	}
 
 	/** Throws (`forbidden`) unless the policy lets the attempt that captured `captured` run now. */
@@ -361,12 +366,7 @@ class Attempts {
 		if (denied !== undefined) {
 			// Nothing runs while the policy denies it: the judgement's next change ends this wait.
 			this.#parts.status.set({ kind: "failed", problem: { message: blockMessage(denied), details: denied.reason } });
-			this.#heldBack = true;
-			try {
-				await untilAborted(context);
-			} finally {
-				this.#heldBack = false;
-			}
+			await untilAborted(context);
 			return FIRST_PAUSE_MS;
 		}
 		this.#captured = captured;
@@ -449,13 +449,23 @@ class Attempts {
 
 	/**
 	 * Whether the sign-in source followed signs in at another address than `transport`'s now (a sign-in at another
-	 * gateway): then the server moves there (`McpSignIns` follows its source), and this waits until the store's change
-	 * ends the attempt (its token is never sent to the old address).
+	 * gateway): then the server is asked to move there (`McpSignIns` follows its source: a move skipped while it wasn't
+	 * live, or refused by device policy, is asked again here), and this waits, saying so, until the store's change ends
+	 * the attempt or the source changes again (back to this address, signed out): its token never goes to the old address.
 	 */
 	async #moved(transport: NonNullable<Stored>, context: Context): Promise<boolean> {
-		const url = this.#sourceEntry()?.url();
-		if (transport.kind !== "http" || url === undefined || url === transport.url) return false;
-		await untilAborted(context);
+		const source = this.#sourceEntry();
+		const url = source?.url();
+		if (source === undefined || transport.kind !== "http" || url === undefined || url === transport.url) return false;
+		this.#parts.status.set({
+			kind: "connecting",
+			problem: { message: messages.message("movingToSource"), details: "" },
+		});
+		void this.#parts.follow(context).catch((error: unknown) => {
+			if (context.abortSignal?.aborted !== true)
+				reportError(`mcp: ${this.#parts.server} couldn't follow its source`, error, context);
+		});
+		await changed(source.changes, context);
 		return true;
 	}
 

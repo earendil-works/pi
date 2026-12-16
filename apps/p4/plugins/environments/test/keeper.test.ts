@@ -12,7 +12,8 @@
 // `MachineConnections` is reported, the keeper's kept. A machine its judgement holds back (`ThingBlocks`: here its
 // place archived, gone to server code) is never reached: its connection closes, a connect under way is abandoned, a
 // reach is refused, and once it is let in the next reach connects; the keeper holds the judgement only while it keeps
-// the machine's connection.
+// the machine's connection. A reach waiting for the judgement joins the connection kept then: a drop meanwhile refuses
+// it and starts nothing; it connects through the connector of now; cancelled as the only one, the hold goes.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -411,7 +412,7 @@ describe("a machine device policy holds back (its judgement, ThingBlocks)", () =
 			() => boxes.made[0]?.closes,
 			(closes) => closes === 1,
 		);
-		await assert.rejects(reachKept(machine), /is gone/);
+		await assert.rejects(reachKept(machine), /is gone/, "refused while held back");
 		assert.equal(boxes.connects, 1, "no connect while held back");
 		await archived(false);
 		const again = await reachKept(machine);
@@ -448,6 +449,45 @@ describe("a machine device policy holds back (its judgement, ThingBlocks)", () =
 		await holds("held while connected again", before + 1);
 		await w.reload(ENVIRONMENTS.name, context);
 		await holds("let go at the keeper's end", before);
+	});
+});
+
+describe("a reach waiting for the machine's judgement", () => {
+	it("is refused when the connection it joined is dropped meanwhile, starting nothing", async () => {
+		const keeper = await keep();
+		await keeper.reach(box, TestBox.name, context);
+		const pending = keeper.reach(box, TestBox.name, context);
+		boxes.contributed!.set(boxes.connector());
+		await assert.rejects(pending, /closed while it was made/, "refused as the connection's waiters are");
+		assert.equal(boxes.connects, 1, "no connect through the replaced connector");
+		assert.deepEqual(
+			boxes.made.map(({ closes }) => closes),
+			[1],
+			"the dropped connection closed",
+		);
+	});
+
+	it("connects through the connector of now, one replaced while the first judgement came never started", async () => {
+		const keeper = await keep();
+		const first = keeper.reach(box, TestBox.name, context);
+		const replacement = new BoxConnects();
+		boxes.contributed!.set(replacement.connector());
+		await first;
+		await keeper.reach(box, TestBox.name, context);
+		assert.deepEqual([boxes.connects, replacement.connects], [0, 1], "only the replacement connects, once");
+	});
+
+	it("cancelled as the only one, lets go of the judgement nobody else holds", async () => {
+		const before = w.host.references(ThingBlocks).value.length;
+		await cancelledReach();
+		const second = await makeBox("Other");
+		await (await keep()).reach(second, TestBox.name, context);
+		await eventually(() => {
+			const holds = w.host.references(ThingBlocks).value.length;
+			if (holds !== before + 1)
+				throw new Error(`the cancelled reach's hold let go: ${holds} holds, not ${before + 1}`);
+		});
+		assert.equal(boxes.connects, 1, "the other machine's one connect");
 	});
 });
 
