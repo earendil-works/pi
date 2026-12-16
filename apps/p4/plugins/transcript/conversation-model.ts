@@ -153,11 +153,14 @@ export class ConversationModel {
 	 * `retryEarlier`).
 	 */
 	loadEarlier(run: Run): void {
-		if (this.#earlier !== "more") return;
+		if (this.#state !== "ready" || this.#earlier !== "more") return;
 		this.#earlier = "loading";
 		this.#notify();
-		void run((ctx) => this.#transcript.loadEarlier(ctx)).then((loaded) => {
-			if (loaded.kind === "done") return this.#take(this.#current(loaded.value.items), "more");
+		void run((ctx) => this.#transcript.loadEarlier(ctx).catch(cancelDeniedPage)).then((loaded) => {
+			if (loaded.kind === "done") {
+				this.#take(loaded.value === undefined ? this.#items : this.#current(loaded.value.items), "more");
+				return;
+			}
 			this.#earlier = "failed";
 			this.#notify();
 			reportError("transcript: earlier entries", loaded.error);
@@ -208,12 +211,13 @@ export class ConversationModel {
 	 */
 	fillGap(gap: Gap, run: Run): void {
 		// One pass over the items per gap asked for: a gap loading or failed is found in the map first.
+		if (this.#state !== "ready") return;
 		if (this.#gaps.has(gap) || !this.#items.includes(gap)) return;
 		this.#gaps.set(gap, "loading");
-		void run((ctx) => this.#transcript.fillGap(gap, ctx)).then((filled) => {
+		void run((ctx) => this.#transcript.fillGap(gap, ctx).catch(cancelDeniedPage)).then((filled) => {
 			if (filled.kind === "done") {
 				this.#gaps.delete(gap);
-				this.#take(this.#current(filled.value.items), this.#earlier);
+				if (filled.value !== undefined) this.#take(this.#current(filled.value.items), this.#earlier);
 				return;
 			}
 			// A gap no longer shown records no failure: no row waits for its Retry.
@@ -357,6 +361,15 @@ export class ConversationModel {
 	#notify(): void {
 		for (const listener of this.#listeners) listener();
 	}
+}
+
+/**
+ * A lost Read cancels just the outstanding page. Catch it before the action turns errors into text, but after Durable
+ * has rejected the load: an empty page would tell it the start was reached or the gap filled.
+ */
+function cancelDeniedPage(error: unknown): undefined {
+	if (!isChordError(error, "forbidden")) throw error;
+	return undefined;
 }
 
 /** A lower bound in the item list: gaps sit immediately after their lower bound in ID order. */
