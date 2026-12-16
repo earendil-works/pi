@@ -1,6 +1,6 @@
 /* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, a line in the
  * transcript's dock above the composer, hanging with the composer's field so it starts where the field starts, holding
- * the summary chip (Elanor's soft, round chip, as round as the composer: its working mark, its title muted at rest, the
+ * the summary chip (Elanor's soft chip with the composer's corners: its working mark, its title muted at rest, the
  * counts in the secondary colour, a failed count in the negative one); the list in Elanor's popover over the
  * conversation, as wide as the composer's field, its rows as Elanor's menu items space theirs: groups under a label, two
  * lines a row (the name and its time; then what it does), the shown one's row selected, Archive in the time's place on
@@ -29,8 +29,10 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.summary {
+.bar .summary {
 	max-inline-size: 100%;
+	/* Match the composer's corners instead of Elanor's soft pill. */
+	border-radius: var(--semantic-dimension-radius-small);
 	font: var(--semantic-typography-ui-secondary);
 }
 
