@@ -34,8 +34,8 @@ type StandInOptions = {
 	readonly options?: Partial<SourcesOptions>;
 	readonly records?: SelectionStoreRead["records"];
 	readonly store?: (store: SourcesStore) => SourcesStore;
-	/** Runs each time the stand-in reads the plugins' rows (a staging begins). */
-	readonly onRows?: () => void;
+	/** Runs each time the stand-in reads the plugins found (a staging begins: its context lists their folders). */
+	readonly onStaging?: () => void;
 	/** Runs between the start's steps before discovery and the binding (the startup commit's wait). */
 	readonly beforeBind?: (sources: SourcesBase) => Promise<void>;
 	/** The change queue the stand-in's changes take (none: each publishes at once, no rollout). */
@@ -79,11 +79,11 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 				const { outcomes } = await change.publish(ctx);
 				return { kind: "delivered", sources: [...outcomes], switched: [], record: null };
 			},
-			rows: () => {
-				made.onRows?.();
-				return runtime.plugins.rows();
+			rows: () => runtime.plugins.rows(),
+			plugins: () => {
+				made.onStaging?.();
+				return [];
 			},
-			plugins: () => [],
 			candidates: () => [],
 			marks: async () => undefined,
 		},
@@ -144,7 +144,7 @@ describe("the pi.json fence", () => {
 		const { sources } = await standIn(
 			{
 				// pi.json changes as the staging reads the running Pi, once it began.
-				onRows: () => {
+				onStaging: () => {
 					writeFileSync(
 						join(server.dataDir, "pi.json"),
 						JSON.stringify({ plugins: { sources: [folder], updateChecks: false } }),
