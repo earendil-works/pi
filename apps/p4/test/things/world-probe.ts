@@ -48,6 +48,7 @@ import { FormRecorder } from "../../src/things/kind-forms.ts";
 import { type KindsOver, lookupOf } from "../../src/things/lookup.ts";
 import { catalogOf, type MakeCatalog } from "../../src/things/makes.ts";
 import { openPeopleTables } from "../../src/things/people.ts";
+import { NO_LOCKS } from "../../src/things/policy-locks.ts";
 import { Summaries } from "../../src/things/summaries.ts";
 import {
 	ArchiveClock,
@@ -139,6 +140,7 @@ export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly 
 				[WORKSPACE_KIND, WORKSPACE_ITEM],
 			]),
 			new Map(),
+			NO_LOCKS,
 		),
 		catalog: catalogOf(
 			new Map([[Board.name, board]]),

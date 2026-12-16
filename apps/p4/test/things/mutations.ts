@@ -2114,22 +2114,22 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "things-decisions 235: one of the quiet kind shown by its own switch applies",
 		file: "src/things/rules.ts",
-		find: "if (own.switches.get(thingItemKey(thing)) ?? shownByDefault) here.set(thing, given);",
-		replace: "if (shownByDefault && (own.switches.get(thingItemKey(thing)) ?? true)) here.set(thing, given);",
+		find: "(own.switches.get(thingItemKey(thing)) ?? shownByDefault))",
+		replace: "(shownByDefault && (own.switches.get(thingItemKey(thing)) ?? true)))",
 		tests: ["test/things/rules.test.ts", "test/things/making-rules.test.ts"],
 	},
 	{
 		rule: "things-decisions 235: only a hiding switch quiets its kind",
 		file: "src/things/rules.ts",
-		find: "if (own.switches.get(thingItemKey(thing)) === false && kinds.overrides(given.kind)) quiet.add(given.kind);",
-		replace: "if (own.switches.has(thingItemKey(thing)) && kinds.overrides(given.kind)) quiet.add(given.kind);",
+		find: "if (own.switches.get(thingItemKey(thing)) !== false || !kinds.overrides(given.kind)) continue;",
+		replace: "if (!own.switches.has(thingItemKey(thing)) || !kinds.overrides(given.kind)) continue;",
 		tests: ["test/things/rules.test.ts"],
 	},
 	{
 		rule: "things-decisions 235: only an override kind goes quiet",
 		file: "src/things/rules.ts",
-		find: "if (own.switches.get(thingItemKey(thing)) === false && kinds.overrides(given.kind)) quiet.add(given.kind);",
-		replace: "if (own.switches.get(thingItemKey(thing)) === false) quiet.add(given.kind);",
+		find: "if (own.switches.get(thingItemKey(thing)) !== false || !kinds.overrides(given.kind)) continue;",
+		replace: "if (own.switches.get(thingItemKey(thing)) !== false) continue;",
 		tests: ["test/things/rules.test.ts"],
 	},
 	{

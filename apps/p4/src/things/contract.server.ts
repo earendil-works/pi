@@ -387,6 +387,39 @@ const RUNS_MEMBERS = {
 	judgedRow: method(obj({ thing: ThingId }), union([nul(), JudgedRowSchema])),
 };
 
+/**
+ * What the seeded kinds' pushers (`policy-push.ts`) read and write in the store (target §4, "Policy"): the lock
+ * requests and the seeded things they wake on, the records of what was pushed (`policy-records.ts`), and a lock's
+ * binding and settling (`policy-locks.ts`), each fenced by its request's serial. Things-layer code only.
+ */
+const PUSH_MEMBERS = {
+	/** Each locked kind's request now: its serial (a bind's and a settle's fence) and when it was made. */
+	lockRequests: map(obj({ serial: int(), at: EpochMs })),
+	/** Each seeded kind's seeded thing, once made (what a pusher and a conversion wait on). */
+	seeds: map(ThingId),
+	/** Kind `kind`'s records, by field: the file value last pushed to each (a removed field's older record absent). */
+	pushed: method(obj({ kind: KindName }), map(unknown())),
+	/** Clears kind `kind`'s records of `fields` (before their push). */
+	clearPushed: method(obj({ kind: KindName, fields: arr(str()) })),
+	/** Records `value` pushed to kind `kind`'s `field` by a step of `generation`; refused past the field's removal. */
+	setPushed: method(obj({ kind: KindName, field: str(), value: unknown(), generation: int() })),
+	/** Binds kind `kind`'s gated lock request `serial` to its seed and the converted values of its locked fields. */
+	bindLock: method(obj({ kind: KindName, serial: int(), seed: ThingId, values: map(unknown()) })),
+	/** Settles kind `kind`'s gated lock request `serial`: verified (each locked field as read), or failed and why. */
+	settleLock: method(
+		obj({
+			kind: KindName,
+			serial: int(),
+			outcome: union([
+				obj({ kind: lit("verified"), read: map(unknown()) }),
+				obj({ kind: lit("failed"), why: str() }),
+			]),
+		}),
+	),
+	/** Gates kind `kind`'s released or held closed lock request `serial` again, before a retry. */
+	regateLock: method(obj({ kind: KindName, serial: int() })),
+};
+
 /** A restore's id (`Things.beginRestore`): what ends it, so a late end of one never ends the next. */
 export type RestoreId = Brand<string, "pi.things.restore">;
 export const RestoreId = str<RestoreId>();
@@ -401,11 +434,13 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
 	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
 	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
-	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries.
-	version: 22,
+	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
+	// kinds' pushes and locks (`PUSH_MEMBERS`).
+	version: 23,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
+		...PUSH_MEMBERS,
 		things: queries(ThingRow, {
 			one: obj({ thing: ThingId }),
 			ofIds: obj({ things: arr(ThingId) }),

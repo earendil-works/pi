@@ -419,6 +419,17 @@ export const Switches = thingsPlugin.table("switches", {
 	},
 });
 
+/**
+ * The last value from the config files pushed to each seeded kind's field (the file-change record: a field is pushed
+ * again only once the file's value differs from it; `policy-records.ts`). Read whole at open: a row per field a file
+ * sets. No generation is stored: the config reader counts them per process.
+ */
+export const PolicyPushed = thingsPlugin.table("policy-pushed", {
+	version: 1,
+	columns: { kind: KindName, field: str(), value: json(unknown(), { version: 1 }) },
+	key: ["kind", "field"],
+});
+
 /** The install's default app (row `home`; `DefaultApp`): its app id, set by an owner. No row: none set. */
 export const HomeMark = thingsPlugin.table("home", {
 	version: 1,

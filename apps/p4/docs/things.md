@@ -196,6 +196,8 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
 | A page says Not available, or the wrong view or app opens | `page-view.ts`, `located.ts`, `view-order.ts`, `app-order.ts` (the last two pure: one rule per step) |
 | A rung's ticks, a kind's table | `rung-table.ts` (the table, computed at declaration: `kind.ts`), `rungs.ts` (a tick's reach), `kind-forms.ts` (the table's record), `role-at.ts` (`roleAt`, who wins), `thing-rung.ts` (rule (c): the rung of a thing reached from below its place), `rules.ts` (what a place has, a role's ticks), `role-rows.ts` (the system's rows, the role writes) |
+| A value from `pi.json` not pushed, or pushed again | `policy-push.ts` (the step: its inputs, what is due), `policy-records.ts` (what was pushed, removals), the kind's `policy.value` hooks; `test/things/policy-push.test.ts` |
+| A lock stays "Being applied", is released or held closed | `policy-locks.ts` (requests, bind, settle), `policy-push.ts` (`#settle`, the deadline), `lookup.ts` (a locked kind's table and seed), `rules.ts` `accessHere` |
 | An interface hold refused | `binding.ts`, `interface-accepts.ts`, `thing-as.ts` |
 | Who is an owner, an owner-only check, the flag given or taken | `owner-access.ts` (`OwnerAccess`, `admitOwner`: the flag read live); `people.ts` (`setOwner`, `setOwnerRefusal`: the machine's owner stays one); `store.ts` `setOwner` (the owner's Admin row at Pi written and removed with the flag; the machine's owner's id read once at open: the owner mark never changes); `test/things/all-people.test.ts` |
 | A move refused, or its report | `tree.ts` (`moving`, `moveWorkspaceRefusal`), `checks.ts` `moveWorkspaceCheck`, `store.ts` `moveReport`; `test/things/move-workspace.test.ts` |
@@ -228,6 +230,11 @@ the rest are [testing.md](testing.md)'s.
   for a lock's blocks), a thing whose change of what it runs is marked is closed until settled, and a policy change
   judges again by key only the rows of the kinds and things it changed
   ([things-decisions.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md) 271).
+- **A seeded kind's values and locks** (`policy-values.ts`, `policy-push.ts`, `policy-locks.ts`, `policy-records.ts`;
+  target §4 "Device policy: a seeded kind's values and locks"): a pusher per seeded kind with a value hook pushes what
+  the files set, per field, when the file's field changes; a lock is checked in every store write's commit and gates
+  the seed until the store reads the locked values
+  ([things-decisions.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md) 272).
 - **Kinds by their registration:** after a plugin reload the World reads the new kinds; holds catch up; a make that
   started under the old registration is refused.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),

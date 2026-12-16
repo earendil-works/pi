@@ -7,6 +7,7 @@ import {
 	type EpochMs,
 	epochNow,
 	eq,
+	forbidden,
 	invalid,
 	isChordError,
 	type KindName,
@@ -50,6 +51,7 @@ import { messages, refusalKey } from "./messages.ts";
 import type { MovedUses } from "./moves.ts";
 import { type InviteId, Invites } from "./people.ts";
 import type { ThingRuns } from "./policy-compile.ts";
+import type { Locks } from "./policy-locks.ts";
 import { outsideSubtree, type RoleWrites, usableAt } from "./role-rows.ts";
 import {
 	type Changes,
@@ -773,17 +775,29 @@ export function livesHereRefusal(c: Reads, workspace: WorkspaceId, thing: ThingI
 }
 
 /**
- * Throws why `item`'s switch may not be set in `workspace` (`TreeWrites.setSwitch`'s check, target §8): a live
- * workspace and a thing coming down to it from above (available in the workspace above, whatever its switch here: one
- * message for a thing living here, gone, or of another place, `fromAboveOnly`). Any kind may be hidden or shown (one
- * of an `override` kind hidden hides its kind from above there: `accessHere`).
+ * Throws why `item`'s switch may not be set to `shown` in `workspace` (`TreeWrites.setSwitch`'s check, target §8): a
+ * live workspace and a thing coming down to it from above (available in the workspace above, whatever its switch here:
+ * one message for a thing living here, gone, or of another place, `fromAboveOnly`). Any kind may be hidden or shown
+ * (one of an `override` kind hidden hides its kind from above there: `accessHere`), but a locked kind's seeded thing
+ * (`locks`, requested or in force) may not be hidden: it comes down everywhere (a hide stored before stays, ignored).
  */
-export function switchRefusal(asks: Asks, { workspace, item }: { workspace: WorkspaceId; item: Item }): void {
+export function switchRefusal(
+	asks: Asks,
+	{ workspace, item, shown }: { workspace: WorkspaceId; item: Item; shown?: boolean },
+	locks: Locks,
+): void {
 	const line = mustBeLive(asks.reads, workspace);
 	if (line.parent === NO_PARENT || asks.available(line.parent, item.thing) === undefined)
 		throw invalid("args", `things: ${item.thing} does not come down to ${workspace} from above`, {
 			message: messages.message("fromAboveOnly"),
 		});
+	if (shown !== false) return;
+	for (const entry of [...locks.gates.values(), ...locks.locked.values()]) {
+		if (entry.seed === item.thing)
+			throw forbidden(`things: ${item.thing} is locked by ${entry.by}: it can't be hidden`, {
+				message: messages.message("policyLocked", entry.by),
+			});
+	}
 }
 
 /**

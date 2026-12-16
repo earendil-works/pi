@@ -31,6 +31,7 @@ import { WORKSPACE_KIND } from "../../src/things/contract.ts";
 import { type ListReads, managedList, type ThingsFilter, thingsList } from "../../src/things/list-rows.ts";
 import { locatedOf } from "../../src/things/located.ts";
 import { lookupOf } from "../../src/things/lookup.ts";
+import { NO_LOCKS } from "../../src/things/policy-locks.ts";
 import { WORKSPACE_ITEM } from "../../src/things/workspace.ts";
 import { BOARD_PATH, Board } from "./kinds.ts";
 import { type ProbeKinds, probe, probeKinds } from "./world-probe.ts";
@@ -68,7 +69,7 @@ function kinds(): ProbeKinds {
 	]);
 	return {
 		...probeKinds(),
-		lookup: lookupOf(table, new Map()),
+		lookup: lookupOf(table, new Map(), NO_LOCKS),
 	};
 }
 

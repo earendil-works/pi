@@ -32,6 +32,7 @@ import { servePerson } from "./person-object.ts";
 import { stepsByContributor } from "./persons-removed.ts";
 import { pluginGroupManager } from "./plugin-groups.ts";
 import { servePluginInfo } from "./plugin-info-object.ts";
+import { servePolicyPush } from "./policy-push.ts";
 import { servePolicy } from "./policy-serve.ts";
 import { serveRequestInbox } from "./request-objects.ts";
 import { RequestTypes, requestTypesOf } from "./request-server.ts";
@@ -144,6 +145,7 @@ export default defineFacet((host) => {
 	serveInterfaceReports(host);
 	serveGives(host);
 	servePolicy(host);
+	servePolicyPush(host);
 	serveLists(host);
 	serveMovePreview(host);
 	serveSelectionList(host);

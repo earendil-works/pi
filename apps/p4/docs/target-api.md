@@ -1175,10 +1175,16 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
 - **The check.** `checkLocks` (through the factory's `policySnapshot(self)`) binds only the kind's seeded thing: a
   write is admitted when it leaves a locked field unchanged or writes its locked value, refused otherwise, server
   writes included; `unavailable` while the things store isn't open.
-- **Pushed when the file's field changes**, per field, through `apply`; a person's later change stands until that
-  field changes in the file. A lock gates the seed ("Being applied") until the store reads the locked values, then is
-  in force: Edit withheld, other things of the kind not applied, no Disable here; an owner's lock that can't apply is
-  released, an admin's held closed (ERNDL-1844, planned).
+- **Pushed when the file's field changes**, per field, through `apply` (the things layer's pusher, one per seeded kind
+  with a `value` hook): a person's later change stands until that field changes in the file; a field gone from the
+  files loses its record, so set again it is pushed again; nothing is pushed while a restore runs.
+- **A lock** gates the seed ("Being applied": every other caller but server code held back) from the install that
+  requests it until the store reads the locked values (each locked field frozen until the pusher binds its stored
+  form), then is in force: the withheld ticks out of every rung, other things of the kind not applied, the seed coming
+  down through every hide and quiet place, hiding it refused. A lock that can't apply within a minute of its request
+  (or whose fields fail) is released when the Pi's own file set it, held closed when device policy did.
+- **What people and `p4 config` see** (the 🔒 line, "Default from pi.json", the Policy page, the values report):
+  (ERNDL-1844, planned).
 
 ---
 

@@ -76,11 +76,13 @@ describe("a layer's read", () => {
 		assert.equal(compiled.restricts, true);
 	});
 
-	it("takes no restriction from the Pi's own file", () => {
-		const pi: PiConfig = { kinds: { "pi.test.server": { value: { name: "x" } } } };
+	it("takes no restriction from the Pi's own file, only values and locks", () => {
+		// The Pi's entry is open: a restriction in it reads as the file has it (the config read reports it).
+		const pi = { kinds: { "pi.test.server": { value: { name: "x" }, make: "none" } } } as PiConfig;
 		const { input } = piInputOf({ kind: "read", value: pi, sources: [{ source: SOURCE, value: pi, kept: false }] });
+		assert.deepEqual(input.kinds, { "pi.test.server": { value: { name: "x" } } });
 		const compiled = compilePolicy([input], { generation: 1, home: "/", restrictable: new Set() });
-		assert.equal(compiled.of(SERVER), undefined);
+		assert.equal(compiled.of(SERVER)?.make.rule, "kind");
 		assert.equal(compiled.restricts, false);
 	});
 });

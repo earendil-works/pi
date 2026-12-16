@@ -32,6 +32,7 @@ import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf, type VersionMappings } from "./interface-accepts.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import { kindFactsOf } from "./kind-facts.ts";
+import { PolicyPush } from "./policy-push.ts";
 import { type RestoreGate, ThingRestores } from "./restores.ts";
 import { deletedWithTexts, serveThingText, type TextOf } from "./thing-text.ts";
 import { deletedWithValues, serveThingValue, type ValueOf } from "./thing-value.ts";
@@ -163,6 +164,12 @@ export function thingServer<
 			deleted: deletedWithTexts(owners.length === 0 ? deleted : deletedWithValues(deleted, owners), textOwners),
 		});
 	});
+	// A seeded kind taking values from the files: its pusher, held while the kind's plugin is loaded (`policy-push.ts`),
+	// by an object of its own: the pusher waits for the things store, which the kind's registration mustn't.
+	if (hooks.policy?.value !== undefined)
+		contribute(host, `${Kind.name}.push`, (self) => {
+			self.get(PolicyPush, { kind: Kind.name });
+		});
 	// Every method of the object runs counted (target §22): its methods' names, read once per kind; an older holder's
 	// replacement of a removed method too, as the call it stands for.
 	const { methods } = memberNames(Kind.contract);

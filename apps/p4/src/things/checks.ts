@@ -139,7 +139,7 @@ export class Checks {
 		if (known === undefined || inputs.some((value, i) => value !== known.inputs[i])) {
 			this.#kinds = {
 				inputs,
-				kinds: kindsLookupOf(inputs[0], inputs[2]),
+				kinds: kindsLookupOf(inputs[0], inputs[2], inputs[3]),
 				policy: inputs[3],
 				catalog: catalogOf(inputs[0], inputs[1], inputs[3]),
 			};

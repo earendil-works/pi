@@ -307,11 +307,13 @@ describe("the plans of the things store's queries", () => {
 				guestPlans.map((plan) => plan.join(" | ")).join("\n"),
 			);
 			// Of everything read since the start, no table of the store is read whole, but version 1's pending secrets,
-			// which the store moves into `secrets` as it goes live (`movePendingSecrets`): empty after the first start.
+			// which the store moves into `secrets` as it goes live (`movePendingSecrets`): empty after the first start; and
+			// the values pushed from the config files, read whole as the store opens (a row per field a file sets).
 			const scans = [...ever].filter(
 				(sql) =>
 					sql.includes(`"${T}.`) &&
 					!sql.includes(`"${T}.pending-secrets"`) &&
+					!sql.includes(`"${T}.policy-pushed"`) &&
 					plan(sql).some((step) => /^SCAN t( |$)/.test(step)),
 			);
 			assert.deepEqual(scans, []);

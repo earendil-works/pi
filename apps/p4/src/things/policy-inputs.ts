@@ -1,9 +1,10 @@
-// `pi.json`'s layers as the policy compile takes them (`policy.ts`): each layer's read tagged into a `LayerInput`, its
-// matchers from the file's shape into tagged ones. The config read validated them already (a URL by a real parse, a
+// `pi.json`'s layers as the policy compile takes them (`policy.ts`): each layer's read tagged into a `LayerInput` (a
+// kind's values and lock from every layer, its restrictions from device policy's), its matchers from the file's shape
+// into tagged ones. The config read validated them already (a URL by a real parse, a
 // folder made canonical), so nothing here waits; a layer that turned unreadable keeps what the config held for it, and
 // one with nothing held restricts every restrictable kind until a good read.
 
-import type { ConfigLayer } from "@earendil-works/p4/v1";
+import type { ConfigLayer, JsonValue } from "@earendil-works/p4/v1";
 import type { LayerRead } from "@earendil-works/p4/v1/server";
 import type { AdminPiConfig, FileMatcher, PiConfig } from "../config/pi-config.ts";
 import type { KindEntry, LayerInput, Matcher } from "./policy-compile.ts";
@@ -16,12 +17,26 @@ export type LayerTaken = { readonly input: LayerInput; readonly state: LayerRead
 
 /** Device policy's read `read` as the compile takes it (see the file's head). */
 export function adminInputOf(read: LayerRead<AdminPiConfig>): LayerTaken {
-	return taken("admin", read, restrictionsOf);
+	return taken("admin", read, entriesOf);
 }
 
-/** The Pi's own `pi.json` read `read` as the compile takes it: it never restricts, so no entry of its is F3's. */
+/** The Pi's own `pi.json` read `read` as the compile takes it: it never restricts, so its entries are values and locks. */
 export function piInputOf(read: LayerRead<PiConfig>): LayerTaken {
-	return taken("pi", read, () => NO_KINDS);
+	return taken("pi", read, (value) => {
+		if (value.kinds === undefined) return NO_KINDS;
+		const kinds: Record<string, KindEntry> = {};
+		for (const [key, entry] of Object.entries(value.kinds)) kinds[key] = valuesOf(entry);
+		return kinds;
+	});
+}
+
+/** A `kinds` entry's value and lock, as set. */
+function valuesOf(entry: { readonly value?: Readonly<Record<string, unknown>>; readonly lock?: boolean }): KindEntry {
+	return {
+		// A file's value: JSON, as its schema read it.
+		...(entry.value === undefined ? {} : { value: entry.value as Readonly<Record<string, JsonValue>> }),
+		...(entry.lock === undefined ? {} : { lock: entry.lock }),
+	};
 }
 
 /** Layer `layer`'s read `read`, its value's entries taken by `kindsOf`. */
@@ -53,12 +68,14 @@ const LABELS: Readonly<Record<ConfigLayer, string>> = {
 /** No `kinds` entries. */
 const NO_KINDS: Readonly<Record<string, KindEntry>> = {};
 
-/** Device policy's `kinds` entries' restrictions, tagged. */
-function restrictionsOf(value: AdminPiConfig): Readonly<Record<string, KindEntry>> {
+/** Device policy's `kinds` entries: their values and locks, and their restrictions, tagged. */
+function entriesOf(value: AdminPiConfig): Readonly<Record<string, KindEntry>> {
 	if (value.kinds === undefined) return NO_KINDS;
 	const kinds: Record<string, KindEntry> = {};
-	for (const [key, { make, allow, deny }] of Object.entries(value.kinds)) {
+	for (const [key, entry] of Object.entries(value.kinds)) {
+		const { make, allow, deny } = entry;
 		kinds[key] = {
+			...valuesOf(entry),
 			...(make === undefined ? {} : { make }),
 			...(allow === undefined ? {} : { allow: allow.map(matcherOf) }),
 			...(deny === undefined ? {} : { deny: deny.map(matcherOf) }),
