@@ -507,7 +507,7 @@ describe("the composer on page stand-ins", () => {
 
 	// Mario (p4.mariozechner.at): a queued follow-up could not be taken back. The phone's run, and the queue running on
 	// after it, stay in the browser.
-	it("the reader's own queued messages: Cancel takes one back, Edit puts one back in the composer; none for another's", async () => {
+	it("the reader's own queued messages: Cancel and Edit each put one back in the composer; none for another's", async () => {
 		await opened("");
 		await present("[data-composer] [data-message]");
 		await probe().busy({ on: true }, context);
@@ -523,7 +523,7 @@ describe("the composer on page stand-ins", () => {
 		await waitFor(() => assert.ok(queued("drop me")?.querySelector('[data-transcript-action="cancel"]'), "Cancel"));
 		await w!.page.user.click(queued("drop me")!.querySelector<HTMLElement>('[data-transcript-action="cancel"]')!);
 		await waitFor(() => assert.equal(calls("withdraw").length, 1, "Cancel takes it back"));
-		assert.equal(field().trim(), "", "Cancel puts nothing in the composer");
+		await waitFor(() => assert.ok(field().includes("drop me"), "Cancel puts it back in the composer"));
 		await w!.page.user.click(queued("edit me")!.querySelector<HTMLElement>('[data-transcript-action="edit"]')!);
 		await waitFor(() => assert.equal(calls("withdraw").length, 2, "Edit takes it back"));
 		await waitFor(() => assert.ok(field().includes("edit me"), "Edit puts it back in the composer"));
