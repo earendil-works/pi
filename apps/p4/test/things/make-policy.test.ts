@@ -15,11 +15,13 @@ import {
 	editor,
 	isChordError,
 	method,
+	nul,
 	obj,
 	plugin,
 	type Reference,
 	type Source,
 	str,
+	union,
 	until,
 	viewer,
 	type WorkspaceId,
@@ -34,7 +36,10 @@ import { type World, world } from "./world.ts";
 const testNames = plugin("test");
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** A kind whose things run a URL its input names (prepared: made absolute under `https://`). */
+/**
+ * A kind whose things run a URL its input names (prepared: made absolute under `https://`; a keeper's `null`: the
+ * kind's own address).
+ */
 const Server = testNames.thing("made-server", {
 	version: 1,
 	make: { atLeast: editor },
@@ -54,12 +59,12 @@ const SERVER = {
 			policy: {
 				restrict: {
 					runs: {
-						prepared: obj({ url: str() }),
+						prepared: union([obj({ url: str() }), nul()]),
 						prepare: async ({ host }) => {
 							SEEN.prepared.push(host);
 							return { url: `https://${host}/` };
 						},
-						runsOf: ({ url }) => ({ kind: "url", url }),
+						runsOf: (prepared) => ({ kind: "url", url: prepared?.url ?? OWN_URL }),
 						recover: async () => {},
 					},
 				},
@@ -74,6 +79,9 @@ const SERVER = {
 };
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+
+/** What a thing made with a `null` prepared value runs. */
+const OWN_URL = "https://own.test/";
 
 let admin: string;
 let w: World;
@@ -92,7 +100,7 @@ async function installed(kinds: Record<string, object>): Promise<void> {
 }
 
 /** A server make of a server thing at `host`. */
-const make = (host: string, more: { readonly prepared?: { readonly url: string } } = {}) =>
+const make = (host: string, more: { readonly prepared?: { readonly url: string } | null } = {}) =>
 	store.make({ kind: Server.name, name: host, workspace: pi, input: { host }, by: BY, ...more }, context);
 
 beforeEach(async () => {
@@ -162,6 +170,10 @@ describe("a make under device policy", () => {
 			kind: "url",
 			url: "https://placed.test/",
 		});
+		// A JSON `null` the kind's schema allows is a value too: taken as it is, not prepared.
+		const own = await make("ignored-too.test", { prepared: null });
+		assert.deepEqual(SEEN.prepared, [], "nothing prepared for null");
+		assert.deepEqual((await things.judgedRow({ thing: own }, context))?.runs, { kind: "url", url: OWN_URL });
 		await assert.rejects(
 			store.make(
 				{ kind: Server.name, name: "x", workspace: pi, input: { host: "x" }, by: BY, prepared: { address: 1 } },

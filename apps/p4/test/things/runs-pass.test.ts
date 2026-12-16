@@ -1,7 +1,8 @@
 // The activation pass of what things run (`runs-pass.ts`, target §4 "Device policy"): as the store goes live, each
 // live row of a kind whose things run something and whose fact isn't set (an older thing, a change a crash cut) is
 // handed to the kind's `recover`; settled rows are never read, so a kinds change after the pass reads none; a row whose
-// recovery fails stays as it is and the pass goes on.
+// recovery fails stays as it is and the pass goes on. An archived row waits for its restore (also across a reopening
+// while archived), which asks the pass again.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -16,6 +17,7 @@ import {
 	str,
 	type ThingId,
 	viewer,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Things, thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -23,6 +25,7 @@ import { ThingsStore } from "../../src/things/contract.server.ts";
 import { RUNS_PASS_ROWS } from "../../src/things/runs-pass.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
+import { TestArea } from "./kinds.ts";
 
 /** Waits until `check` holds (polled: no watchable says a row's fact). */
 const settled = (check: () => Promise<boolean>) => eventually(check, (ok) => ok);
@@ -88,21 +91,29 @@ async function open(at?: string): Promise<World> {
 }
 
 /**
- * Makes `count` server things and stops the host, keeping its store, their facts unset there as an older version's
- * things have them.
+ * Makes `count` server things in Pi and `archived` more in an area archived, and stops the host, keeping its store,
+ * their facts unset there as an older version's things have them.
  */
-async function olderThings(count: number): Promise<{ readonly path: string; readonly made: ThingId[] }> {
+async function olderThings(
+	count: number,
+	archived = 0,
+): Promise<{ readonly path: string; readonly made: ThingId[]; readonly area: WorkspaceId }> {
 	const first = await open();
 	const store = await first.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+	const area = await store.makeWorkspace(
+		{ kind: TestArea.name, workspace: pi, name: "Archived", input: {}, by: BY },
+		context,
+	);
 	const made: ThingId[] = [];
-	for (let i = 0; i < count; i++)
+	for (let i = 0; i < count + archived; i++)
 		made.push(
 			await store.make(
-				{ kind: Server.name, name: `s${i}`, workspace: pi, input: { url: URL_A.url }, by: BY },
+				{ kind: Server.name, name: `s${i}`, workspace: i < count ? pi : area, input: { url: URL_A.url }, by: BY },
 				context,
 			),
 		);
+	if (archived > 0) await store.setArchived({ parent: pi, workspace: area, archived: true }, context);
 	await first.stop(context);
 	// As an older version wrote them: no fact.
 	const db = new DatabaseSync(first.path);
@@ -114,7 +125,7 @@ async function olderThings(count: number): Promise<{ readonly path: string; read
 		db.close();
 	}
 	RECOVERED.length = 0;
-	return { path: first.path, made };
+	return { path: first.path, made, area };
 }
 
 describe("the activation pass", () => {
@@ -138,6 +149,42 @@ describe("the activation pass", () => {
 			0,
 			"the failed row stays unjudged",
 		);
+	});
+
+	it("defers an archived row to its restore, also across a reopening while archived", async () => {
+		const { path, made, area } = await olderThings(1, 1);
+		const [live, archived] = made as [ThingId, ThingId];
+		w = await open(path);
+		const things = await w.host.get(Things, {}, context);
+		const store = await w.host.get(ThingsStore, {}, context);
+		// The live row settled: the pass ran, and left the archived one alone.
+		await settled(async () => (await things.judgedRow({ thing: live }, context))?.runsState === 1);
+		assert.deepEqual(RECOVERED, [live]);
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		await store.setArchived({ parent: pi, workspace: area, archived: false }, context);
+		await settled(async () => (await things.judgedRow({ thing: archived }, context))?.runsState === 1);
+		assert.deepEqual(RECOVERED, [live, archived], "recovered once restored");
+	});
+
+	it("recovers a row marked before its archive once it is restored, on a running store", async () => {
+		w = await open();
+		const store = await w.host.get(ThingsStore, {}, context);
+		const things = await w.host.get(Things, {}, context);
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const area = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "Archived", input: {}, by: BY },
+			context,
+		);
+		const thing = await store.make(
+			{ kind: Server.name, name: "s", workspace: area, input: { url: URL_A.url }, by: BY },
+			context,
+		);
+		// A change cut by a crash, then the area archived.
+		await things.markRuns({ thing }, context);
+		await store.setArchived({ parent: pi, workspace: area, archived: true }, context);
+		await store.setArchived({ parent: pi, workspace: area, archived: false }, context);
+		await settled(async () => (await things.judgedRow({ thing }, context))?.runsState === 1);
+		assert.deepEqual(RECOVERED, [thing]);
 	});
 
 	it("reads only the rows not settled on a later kinds change", async () => {

@@ -73,9 +73,9 @@ export function admitThing(contract: Contract) {
 				[serverRow(store, thing, self), holderLine(store, workspace, self), judged],
 				([found, holder, { block }]) => {
 					if (!holder) return DENIED;
-					// The policy binds server code too (but a lock's blocks: target §4, "Policy"). Whether the thing is there is
-					// its row's to say (an archived one has no live row, so its judgement is `gone`, and server code keeps it).
-					if (block !== null && block.reason !== "gone" && bindsServer(block)) return BLOCKED[block.reason];
+					// The policy binds server code too (but a lock's blocks: target §4, "Policy"); a thing with no live row (an
+					// archived one among them) is `gone`, so no restriction is lifted by archiving its workspace.
+					if (block !== null && bindsServer(block)) return BLOCKED[block.reason];
 					return serverDecision(found, contract, () => allow({ granted: all, caller: SERVER }));
 				},
 			);

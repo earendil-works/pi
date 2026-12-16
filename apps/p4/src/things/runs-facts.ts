@@ -42,11 +42,13 @@ export class RunsFacts {
 
 	/**
 	 * Settles thing `thing`'s mark `token` with its store's committed value `current`: `SET` with it; an `unknown` one
-	 * leaves the row changing. Dropped when the row's mark isn't `token` (a newer mark; a row gone, or gone and made again).
+	 * leaves the row changing. Dropped when the row isn't changing under mark `token` (a newer mark; a row gone, or gone
+	 * and made again; a row with no mark, whose token is `""` too).
 	 */
 	async settle(tx: Tx, thing: ThingId, token: string, current: Current): Promise<null> {
 		const row = await tx.get(this.#t.things, { thing });
-		if (row === undefined || row.runsMark !== token || current.kind === "unknown") return null;
+		if (row === undefined || row.runsState !== CHANGING || row.runsMark !== token || current.kind === "unknown")
+			return null;
 		tx.update(this.#t.things, { thing }, { runsState: SET, runs: current.runs, runsMark: "" });
 		return null;
 	}

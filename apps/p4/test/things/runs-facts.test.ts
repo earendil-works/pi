@@ -148,6 +148,12 @@ describe("a mark and its settle", () => {
 		blocks.release();
 	});
 
+	it("drops a settle of a row with no mark (its token is empty too)", async () => {
+		const thing = await server();
+		await things.settleRuns({ thing, token: "", current: { kind: "known", runs: B } }, context);
+		assert.deepEqual((await things.judgedRow({ thing }, context))?.runs, A);
+	});
+
 	it("refuses a mark of a thing whose kind runs nothing, or of no live row", async () => {
 		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		await assert.rejects(things.markRuns({ thing: board }, context), { code: "invalid" });

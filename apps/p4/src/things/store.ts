@@ -826,13 +826,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						if (refusal !== undefined) throw refusal;
 					}
 				};
-				return write(
-					(tx, changes) =>
-						archived
-							? archive.archive(tx, args, permission, check(tx), kept)
-							: archive.restore(tx, args, permission, check(tx), changes),
-					ctx,
-				);
+				if (archived) return write((tx) => archive.archive(tx, args, permission, check(tx), kept), ctx);
+				const restored = write((tx, changes) => archive.restore(tx, args, permission, check(tx), changes), ctx);
+				// The rows a restore brings back were skipped by the pass while archived: what they run is settled now.
+				return restored.then((done) => {
+					if (live !== undefined) askPass();
+					return done;
+				});
 			},
 			moveWorkspace: ({ caller, ...args }, ctx) =>
 				write(async (tx) => {

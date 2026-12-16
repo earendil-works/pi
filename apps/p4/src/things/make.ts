@@ -187,7 +187,14 @@ export async function make<O extends "thing" | "workspace">(
 	// policy at `making`'s boundary and again in the commit.
 	const ran =
 		target.kind === "thing"
-			? await preparedOf(hooks, request.kind, request.input, request.prepared, request, ctx)
+			? await preparedOf(
+					hooks,
+					request.kind,
+					request.input,
+					request.prepared,
+					{ workspace: request.workspace, by: request.by },
+					ctx,
+				)
 			: undefined;
 	const own: Part = {
 		make: { thing, workspace: request.workspace, kind: request.kind },
@@ -482,7 +489,8 @@ async function preparedOf(
 		const failed = checkValue(runs.prepared, given);
 		if (failed !== undefined) throw invalid("args", `things: prepared value of ${kind}: ${failed}`);
 	}
-	const prepared = given ?? (await runs.prepare(input, make, ctx));
+	// A JSON `null` is a value the kind's schema may allow: only an absent one is prepared here.
+	const prepared = given === undefined ? await runs.prepare(input, make, ctx) : given;
 	return { prepared, runs: runs.runsOf(prepared) };
 }
 
