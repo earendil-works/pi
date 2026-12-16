@@ -17,9 +17,10 @@
 // as the view goes: its last word, a call the page doesn't wait on to draw), "+ New here" 1 (the place's things
 // list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
 // plugin is in, the coding plugin too: the chrome reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`),
-// so it adds no wave to a reload or a typed link (ERNDL-1510). A place's
-// Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its settings lists
-// and the kinds together in one wave, Back and opening it again none.
+// so it adds no wave to a reload or a typed link. Counted separately on Anna's loads: the defaults commands' one
+// `RolePlaces` hold, which can add a background wave (3 total on reload, 4 on a typed link; see `annasLoad`).
+// A place's Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its
+// settings lists and the kinds together in one wave, Back and opening it again none.
 // Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
 // `PI_WORKSPACE` in the first wave, the defaults thing its row names a wave later (a thing's id comes from its list).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -216,28 +217,50 @@ async function waves(page: OpenedPage, action: string, shown: string): Promise<n
 	const mark = await b.evaluate<number>(`(() => { const at = window.__frames.length; ${action}; return at; })()`);
 	await b.wait(shown);
 	await b.wait(QUIET);
-	return counted(await b.evaluate<{ dir: string; kind: string }[]>(`window.__frames.slice(${mark})`));
+	return counted(await b.evaluate<Frame[]>(`window.__frames.slice(${mark})`));
 }
 
-/**
- * The page reloaded at its address (`path` none), or loaded at `path`: how many waves its first document took until
- * `shown` held (its hello apart).
- */
-async function loaded(page: OpenedPage, shown: string, path?: string): Promise<number> {
+/** A frame logged by `INSTRUMENT`: only a hold carries its text. */
+type Frame = { readonly dir: string; readonly kind: string; readonly text?: string };
+
+/** The frames until `shown` and quiet after a reload (`path` none) or a load at `path`. */
+async function loaded(page: OpenedPage, shown: string, path?: string): Promise<Frame[]> {
 	const b = page.browser;
 	await b.wait(QUIET);
 	if (path === undefined) await b.reload();
 	else await page.open(path);
 	await b.wait(shown);
 	await b.wait(QUIET);
-	return counted(await b.evaluate<{ dir: string; kind: string }[]>("window.__frames"));
+	return b.evaluate<Frame[]>("window.__frames");
+}
+
+/** The places whose defaults the reader may edit, for the defaults commands. */
+function defaultsPlaces(frame: Frame): boolean {
+	return (
+		frame.kind === "hold" &&
+		frame.text?.includes("pi.things.role-places") === true &&
+		frame.text.includes('"makes":"pi.sessions.defaults"')
+	);
+}
+
+/**
+ * Global's answer says Anna can't edit its defaults. Only then do the commands ask where she can edit some, so an
+ * owner who can edit Global's pays for no tree walk. Nothing drawn waits for that hold: it registers handlers for
+ * keys and the command menu. Count it apart since it can share a wave with the document or start one of its own.
+ */
+async function annasLoad(page: OpenedPage, shown: string, path?: string): Promise<number> {
+	const frames = await loaded(page, shown, path);
+	assert.equal(frames.filter(defaultsPlaces).length, 1, "one list of places for the defaults commands");
+	const firstAnswer = frames.findIndex((frame) => frame.dir === "in" && ANSWERS.has(frame.kind));
+	assert.ok(firstAnswer >= 0 && frames.findIndex(defaultsPlaces) > firstAnswer, "after the first wave");
+	return counted(frames.filter((frame) => !defaultsPlaces(frame)));
 }
 
 /** What answers a request: what a request sent after it waited for (an `ack` or an event answers none). */
 const ANSWERS: ReadonlySet<string> = new Set(["bound", "state", "result", "failed", "error", "loading", "gone"]);
 
 /** The request waves of `frames` (see the file's head). */
-function counted(frames: readonly { readonly dir: string; readonly kind: string }[]): number {
+function counted(frames: readonly Frame[]): number {
 	let count = 0;
 	let arrived = false;
 	for (const frame of frames) {
@@ -251,9 +274,7 @@ function counted(frames: readonly { readonly dir: string; readonly kind: string 
 }
 
 /** The contracts `frames` held, wave by wave (see `counted`), as `pi.<plugin>.<name>` names. */
-function heldPerWave(
-	frames: readonly { readonly dir: string; readonly kind: string; readonly text?: string }[],
-): string[][] {
+function heldPerWave(frames: readonly Frame[]): string[][] {
 	const result: string[][] = [];
 	let arrived = false;
 	for (const frame of frames) {
@@ -299,7 +320,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
 			// A workspace's link: its `Locate` and its `Workspace` together, then its face's lists.
-			seen.link = await loaded(page, workspace(tree.team), team);
+			seen.link = await annasLoad(page, workspace(tree.team), team);
 			// Its documents: one row with their count, folding open in place to what the face holds already.
 			seen.list = await waves(
 				page,
@@ -319,9 +340,9 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			// The document's address names its view: a reload holds it with the page's first holds.
 			await page.open(pathTo([tree.pi, tree.team], `/t/${tree.documents[1]}?view=pi.markdown-documents.document`));
 			await page.browser.wait(drawn);
-			seen.reload = await loaded(page, drawn);
+			seen.reload = await annasLoad(page, drawn);
 			// An address naming no view (a typed link): `Locate` decides the view, whose hold opens the text: 3.
-			seen.typed = await loaded(page, drawn, pathTo([tree.pi, tree.team], `/t/${tree.documents[2]}`));
+			seen.typed = await annasLoad(page, drawn, pathTo([tree.pi, tree.team], `/t/${tree.documents[2]}`));
 			// "+ New here": the add sheet over what the face holds already (the place's things, its `makes`).
 			await page.open(team);
 			await page.browser.wait(workspace(tree.team));
@@ -361,7 +382,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			await page.open("/");
 			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
-			seen.link = await loaded(page, workspace(tree.team), pathTo([tree.pi, tree.team]));
+			seen.link = await annasLoad(page, workspace(tree.team), pathTo([tree.pi, tree.team]));
 			seen.list = await waves(
 				page,
 				click('[data-things-kind-group="pi.markdown-documents.document"]'),
@@ -427,16 +448,16 @@ describe("request waves of Global's session defaults", { skip: BROWSER_SKIP }, (
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
 			await page.open("/");
 			await page.browser.wait(present("[data-frame]"));
-			await loaded(page, present("[data-frame]"));
-			const frames = await page.browser.evaluate<{ dir: string; kind: string; text: string }[]>("window.__frames");
+			const frames = await loaded(page, present("[data-frame]"));
+			assert.ok(!frames.some(defaultsPlaces), "no list of places when the owner can edit Global's defaults");
 			const held = heldPerWave(frames);
 			// The list of Pi's defaults: held by `""`, never by Pi's id, so it waits for no answer.
 			const list = frames.filter(
 				({ kind, text }) =>
-					kind === "hold" && text.includes("pi.things.things-list") && text.includes("pi.sessions.defaults"),
+					kind === "hold" && text?.includes("pi.things.things-list") && text.includes("pi.sessions.defaults"),
 			);
 			assert.deepEqual(
-				list.map(({ text }) => text.includes('"workspace":""')),
+				list.map(({ text }) => text?.includes('"workspace":""')),
 				[true],
 				'one list of the defaults, at Pi by `""`',
 			);
