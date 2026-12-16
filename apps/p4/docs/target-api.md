@@ -8744,13 +8744,15 @@ Retry (a `follow`), the update checks (sources that follow something, are admitt
 stored with what they judged in `pi.control.sources-store`) and their schedule (once at a start of the server, then a
 day after the last run, and by hand; off by the app's switch or `plugins.updateChecks` in the Pi's `pi.json`). Two
 lanes: fetches one at a time, submissions in their own, so a submission never waits behind a fetch. The live reconcile
-gives an owner's source that needs work one attempt per set of inputs; the device policy's sources are the start's.
-`ControlPlugins` (version 7) carries its rows, the schedule and its methods; the chip counts the updates. `p4 plugin
-install <source> [--yes]` shows the preview and asks first (`--yes` doesn't; without a terminal `--yes` is needed), a
-relative folder from the working folder; `remove <source>`, `update [<source>]`, `retry <source>`, `check-updates` and
-`sources [--json]` (`{ v: 1, sources }`, every source); only a running Pi installs (a stopped one says to start it or
-list the source in `pi.json`); exit 1 when a change didn't go through (refused, failed, pending, not rolled out, a host
-failing, its requirements' switch refused or owed). They are the control plugin's `ServerCommands` `plugin-look-up`,
+gives an owner's source that needs work one attempt per set of inputs (the base remembers a failure only for a source
+that needs work: a failed update of one running what its list asks leaves it ready); Retry of a ready source running
+what its list asks fetches nothing ("nothing to retry"); the device policy's sources are the start's. `ControlPlugins`
+(version 7) carries its rows, the schedule and its methods; the chip counts the updates. `p4 plugin install <source>
+[--yes]` shows the preview and asks first (`--yes` doesn't; without a terminal `--yes` is needed), a relative folder
+from the working folder; `remove <source>`, `update [<source>]`, `retry <source>`, `check-updates` and `sources
+[--json]` (`{ v: 1, sources }`, every source); only a running Pi installs (a stopped one says to start it or list the
+source in `pi.json`); exit 1 when a change didn't go through (refused, failed, pending, not rolled out, a host failing,
+its requirements' switch refused or owed). They are the control plugin's `ServerCommands` `plugin-look-up`,
 `plugin-install`, `plugin-remove`, `plugin-update`, `plugin-retry`, `plugin-check-updates` and `plugin-sources`.
 
 The agents' tools over them are section 6's ("The control plugin's tools").

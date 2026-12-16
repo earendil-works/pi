@@ -403,7 +403,23 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				}, ctx);
 				return changedOf({ ...submitted, changes: [...early, ...submitted.changes] }, []);
 			},
-			retrySource: async ({ source }, ctx) => changedOf(await follow(listedOf(source), ctx), []),
+			retrySource: async ({ source }, ctx) => {
+				const found = listedOf(source);
+				// Ready, running what its list asks: nothing to fetch or flip again.
+				if (found.case === "current" && found.pending === null && found.state.kind === "ready") {
+					const why = `${found.label} runs what its list asks: nothing to retry`;
+					const outcome = { kind: "refused", why } as const;
+					return changedOf(
+						{
+							changes: [{ source, label: found.label, outcome }],
+							rollout: { kind: "none" },
+							restartNeeded: false,
+						},
+						[],
+					);
+				}
+				return changedOf(await follow(found, ctx), []);
+			},
 			list: async () => rows.value,
 			checkUpdates: async (_args, ctx) => {
 				await awaitWithContext(runChecks(), ctx);

@@ -4,7 +4,7 @@
 // offered, through the switch after its rollout (none when it didn't go through); `add` looks up and installs in one
 // call; a removal names who needs its plugins; an update stages exactly what the last check found (one source without
 // a check result resolved now, nothing submitted when it resolves to what runs, a pinned one not fetched); Retry
-// follows the source (no stage for a drop); the live reconcile gives an owner's source that needs work one attempt,
+// follows the source (no stage for a drop, nothing for a ready current one); the live reconcile gives an owner's source that needs work one attempt,
 // never an admin's, a failed or a pending one; the update checks ask only sources that follow something, are admitted and run a
 // copy, their results shown while they judged what is listed now; the schedule checks once at a start; the app's switch
 // persists across a close and an open of the store, and is refused while pi.json sets it; the chip counts the updates;
@@ -314,6 +314,22 @@ describe("removal, update and retry", () => {
 			);
 			await sources.update({ source: KEY }, ctx);
 			assert.equal(base.asked.stages.length, 2);
+		});
+	});
+
+	// Opus, ERNDL-1737 5a/5b review (M1): Retry of a running, current source fetched again and failed for good.
+	it("Retry of a ready source running what its list asks fetches nothing and says there is nothing to retry", async () => {
+		base.list([listedSource(POLLS)]);
+		await withSources(async (sources, ctx) => {
+			const answer = await sources.retrySource({ source: KEY }, ctx);
+			assert.deepEqual(answer.sources, [
+				{
+					source: KEY,
+					label: POLLS,
+					outcome: { kind: "refused", why: `${POLLS} runs what its list asks: nothing to retry` },
+				},
+			]);
+			assert.deepEqual([base.asked.stages, base.asked.submits], [[], []]);
 		});
 	});
 

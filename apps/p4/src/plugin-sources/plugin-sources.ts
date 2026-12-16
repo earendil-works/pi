@@ -363,7 +363,7 @@ export class SourcesBase implements PluginSources {
 			);
 			result = { kind: "failed", why: `${label}: staging it failed` };
 		}
-		if (result.kind !== "staged") this.#fail(source, inputs, result.why);
+		if (result.kind !== "staged" && this.#needsWork(source)) this.#fail(source, inputs, result.why);
 		return result;
 	}
 
@@ -597,6 +597,16 @@ export class SourcesBase implements PluginSources {
 		const dropped = this.#list.dropped.find((record) => record.source === source);
 		if (dropped !== undefined) return { ...droppedInputs(dropped), request: request ?? dropped.request };
 		return { request: request ?? "", layer: "app", generation: null, revision: 0 };
+	}
+
+	/**
+	 * Whether `source` needs work: not running what its list asks (current, nothing pending). A failed staging of one
+	 * that doesn't (an update's fetch) is that call's answer, never its state, which would offer a Retry with nothing
+	 * to do.
+	 */
+	#needsWork(source: PluginSourceKey): boolean {
+		const view = this.#list.sources.find((each) => each.source === source);
+		return view?.case !== "current" || (view.record?.pending ?? "none") !== "none";
 	}
 
 	/**

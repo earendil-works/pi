@@ -4,7 +4,8 @@
 // stale or doubled change is refused with nothing written; an update keeps the old copy until the next start, whose
 // sweep removes it; the start links from the records (a link lost meanwhile comes back, a folder gone is missing); a
 // `pi.json` entry is listed from the file; a startup commit the server's close cancels ends quietly. Git through
-// `file://` bare repositories (git's `insteadOf`); no network.
+// `file://` bare repositories (git's `insteadOf`); no network. A failure is remembered only for a source that needs
+// work: one running what its list asks stays ready after a failed staging.
 // Each case its own server: every case changes the sources, which the others would see.
 
 import assert from "node:assert/strict";
@@ -337,6 +338,19 @@ describe("failure memory", () => {
 		assert.equal(before?.kind, "failed");
 		assert.equal((await sources.stage(`${repository.source}@other`, undefined, context)).kind, "refused");
 		assert.deepEqual((await listing(sources)).sources[0]?.state, before, "the listed request's failure stays");
+	});
+
+	// Opus, ERNDL-1737 5a/5b review (M1): a failed update marked a running source "couldn't install", for good.
+	it("a failed staging of a source that runs what its list asks leaves it ready: no work, no failure to remember", async () => {
+		const repository = await gitRepository("probe", plugin("acme.probe"), temp);
+		const { sources } = await serve();
+		const first = staged(await sources.stage(`${repository.source}@main`, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		const before = (await listing(sources, (list) => list.sources[0]?.case === "current")).sources[0];
+		// An update's staging of a commit the remote can't give (force-pushed away).
+		const to = first.artifact.kind === "git" ? { ...first.artifact, commit: "0".repeat(40) } : first.artifact;
+		assert.equal((await sources.stage(before?.request ?? "", to, context)).kind, "failed");
+		assert.deepEqual((await listing(sources)).sources[0]?.state, { kind: "ready" });
 	});
 });
 
