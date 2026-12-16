@@ -9012,19 +9012,24 @@ by title, the person's entries naming a command no plugin declares last), by tit
 as key caps (one cap per key, a step's modifiers in the device's order and then its key: ⇧ ⌘ T side by side on a Mac,
 Ctrl + Shift + T elsewhere, a two-step key's steps parted by a space; `bindingsOf`: the device policy's and the Pi's
 layers from `KeyRules`, the person's from their preference as the editor holds it, so a write shows at once) with each
-one's source (Default, From device policy, From this Pi, Yours) and the other commands it is also on ("Also on: …": information; two commands on one key are fine where
+one's args in words ("args 3", for a command whose keys hand some), its source where that isn't the plugin's default
+(From device policy, From this Pi, Yours), and the other commands it is also on ("Also on: …": information; two commands on one key are fine where
 different views handle them), the keys the person removed with Restore, a skipped change's reason, to owners how each
 layer of `keybindings.json` stands (`PiKeysFile`: one that can't be read, with its problems and whether its last good
 keys are in effect; entries skipped, each with why), and a
 row per entry naming a command no plugin declares. On
 a desktop a command is a row of four columns as a setting's (its title over the first two, its keys in the last: each
-key a line of its caps, its source and ×, the first line ending with +, so the acts stand in columns at the end, × and +
-shown on the row a pointer is over or the focus is in; a key being added takes the row's whole width); on a phone rows
+key a line of its caps, its args and source and ×, the first line ending with +, so the acts stand in columns at the end,
+× and + shown on the row a pointer is over or the focus is in; past three keys the rest under "Show all N keys"; a key
+being added takes the row's whole width); on a phone rows
 whose tap opens the command's sheet. Search by title and plugin, or
 switched to "Press keys", by a key pressed or typed by name. + records a key: a press holding `mod`, `ctrl`, `alt` or
 `super`, or a function key, is a first step, any press within a second of it the second (`mod+k s`); plain keys type, so
 a key no press can record is written by name (`escape`: Escape cancels, Enter takes the key); the field prevents the
-default of what it records, so the dispatcher, which leaves a prevented press alone, runs nothing meanwhile. The actions
+default of what it records, so the dispatcher, which leaves a prevented press alone, runs nothing meanwhile. For a
+command declaring args, + also asks what the new key hands it: one of the values its default keys hand (Go to tab's 1
+to 9), or none where the schema takes none; JSON checked by the schema for a command whose defaults hand none. A key
+with args the layers below have under the same text replaces theirs (it goes into `remove` too). The actions
 are the format's, on the person's entry: + adds to `add` (or takes the key out of `remove`), × on one of theirs takes it
 out of `add`, × on a default or one from the device policy or this Pi puts it in `remove`, Restore takes it out of `remove`, Reset deletes the
 entry. Each write replaces the person's whole value (it is theirs alone): the editor's writes go one at a time, each

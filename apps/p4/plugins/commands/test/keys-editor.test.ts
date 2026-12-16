@@ -166,6 +166,12 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 	it("lines up a command's many keys on a desktop: Go to tab's caps in one column, each source after them", async () => {
 		const browser = await opened(DESKTOP);
 		await openEditor(browser);
+		await browser.evaluate(
+			`document.querySelector('[data-command-keys="${GO_TO_TAB}"]').scrollIntoView({ block: "center" })`,
+		);
+		await browser.screenshot(`${SHOTS}commands-keys-folded-desktop.png`);
+		await browser.click(`[data-command-keys="${GO_TO_TAB}"] [data-keys-fold]`);
+		await browser.wait(`document.querySelectorAll('[data-command-keys="${GO_TO_TAB}"] [data-key]').length === 9`);
 		const lines = await browser.evaluate<readonly (readonly number[])[]>(`[...document.querySelectorAll(
 			'[data-command-keys="${GO_TO_TAB}"] [data-key]')].map((line) => {
 			const caps = line.firstElementChild.getBoundingClientRect();
@@ -173,6 +179,7 @@ describe("the keys editor", { skip: BROWSER_SKIP }, () => {
 			return [caps.left, caps.right, source.left];
 		})`);
 		assert.equal(lines.length, 9, "a line per key");
+		await browser.screenshot(`${SHOTS}commands-keys-unfolded-desktop.png`);
 		const lefts = new Set(lines.map(([left]) => left));
 		assert.equal(lefts.size, 1, `every key's caps in the first column: ${[...lefts].join(", ")}`);
 		const rightmost = Math.max(...lines.map(([, right = 0]) => right));

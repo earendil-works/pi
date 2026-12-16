@@ -1,10 +1,11 @@
 // The keys editor (`keys-editor.tsx`, `command-list.tsx`, `command-keys.tsx`, `key-recorder.tsx`, `keys-json.tsx`,
 // `editor-rows.ts`) on page stand-ins, off a Mac (Ctrl), a test plugin's commands declared and the Pi's file's change
 // contributed as `KeyRules` would: what the person changed is summed up above the commands (nothing when nothing is);
-// every command is listed under its plugin's title, by title, with its keys and where each comes from (Default, From
-// this Pi, Yours), a key also on another command says so, and a person's entry for a command no plugin declares has a
+// every command is listed under its plugin's title, by title, with its keys, their args and where each comes from
+// unless a default (From this Pi, Yours), the keys past three folded, a key also on another command says so, and a person's entry for a command no plugin declares has a
 // row of its own in a group last; an owner is told how the Pi's file stands (broken, entries skipped); the search
-// reads titles, or a key pressed; + records a key (two steps within a second) while the dispatcher runs nothing,
+// reads titles, or a key pressed; + records a key (two steps within a second) while the dispatcher runs nothing, with
+// its args picked from the defaults' (one over a default of the same key replacing it),
 // Escape cancels and a key typed by name is added; × on yours takes it out of `add`, × on a default or the Pi's puts it
 // in `remove`, Restore and Reset undo; the tools' menu's Edit as JSON checks before it saves; Import shows what changes
 // before Replace; for one command alone it shows that one, Show all asking for every one; on a phone a tap opens a
@@ -18,7 +19,10 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type FacetSelf,
+	int,
+	opt,
 	plugin,
+	type Schema,
 	Translations,
 } from "@earendil-works/p4/v1";
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
@@ -36,7 +40,7 @@ import { Keys, type KeysLayerStatus, PiKeysFile, type StoredChanges } from "../o
 /** The test plugin's maker and its texts. */
 const tools = plugin("acme.tools");
 const toolMessages = tools.messages({
-	en: { terminal: "New terminal", clear: "Clear screen", find: "Find", save: "Save all" },
+	en: { terminal: "New terminal", clear: "Clear screen", find: "Find", save: "Save all", slot: "Go to slot" },
 });
 
 const NewTerminal: Command = {
@@ -48,6 +52,13 @@ const NewTerminal: Command = {
 const Clear: Command = { id: tools.id("clear"), title: toolMessages.message("clear"), keys: ["ctrl+shift+t"] };
 const Find: Command = { id: tools.id("find"), title: toolMessages.message("find") };
 const Save: Command = { id: tools.id("save"), title: toolMessages.message("save") };
+// Its args a slot, 1 to 5, or none (it asks), as Go to tab's: five keys, each handing its number.
+const Slot: Command<number | undefined> = {
+	id: tools.id("slot"),
+	title: toolMessages.message("slot"),
+	args: opt(int({ min: 1, max: 5 })) as unknown as Schema<number | undefined>,
+	keys: Array.from({ length: 5 }, (_, at) => ({ key: `mod+${at + 1}`, args: at + 1 })),
+};
 
 /** What New terminal's handler ran. */
 const ran: string[] = [];
@@ -55,6 +66,7 @@ const ran: string[] = [];
 /** The test plugin: its commands, its title, the Pi's file giving Find Ctrl+F and the device policy's Save all Ctrl+S. */
 const toolsWeb = defineFacet((_host, self: FacetSelf) => {
 	for (const each of [NewTerminal, Clear, Find, Save]) command(self, each);
+	command(self, Slot);
 	self.contribute(KeyRules, {
 		admin: new Map([[Save.id, { add: ["mod+s"] }]]),
 		pi: new Map([[Find.id, { add: ["mod+f"] }]]),
@@ -210,14 +222,18 @@ describe("the keys editor", () => {
 		await waitFor(() => assert.ok(rowOf(NewTerminal.id).includes("Ctrl+TYours")));
 		assert.equal(
 			rowOf(NewTerminal.id),
-			"New terminalCtrl+TYoursCtrl+Shift+TDefaultAlso on: Clear screenReset",
-			"the person's key first, the default after; the shared key says where else",
+			"New terminalCtrl+TYoursCtrl+Shift+TAlso on: Clear screenReset",
+			"the person's key first, the default after (saying nothing of where); the shared key says where else",
 		);
 		assert.ok(rowOf(Find.id).startsWith("FindCtrl+FFrom this Pi"), rowOf(Find.id));
 		assert.ok(rowOf(Save.id).startsWith("Save allCtrl+SFrom device policy"), rowOf(Save.id));
 		assert.ok(rowOf("acme.gone.cmd").startsWith("acme.gone.cmdReset"), rowOf("acme.gone.cmd"));
 		const acme = groups().find(([heading]) => heading === "Acme tools");
-		assert.deepEqual(acme?.[1], [Clear.id, Find.id, NewTerminal.id, Save.id], "the plugin's commands, by title");
+		assert.deepEqual(
+			acme?.[1],
+			[Clear.id, Find.id, Slot.id, NewTerminal.id, Save.id],
+			"the plugin's commands, by title",
+		);
 		assert.deepEqual(groups().at(-1), ["Not declared by any plugin", ["acme.gone.cmd"]], "an unknown entry last");
 	});
 
@@ -315,6 +331,36 @@ describe("the keys editor", () => {
 		await open.user.keyboard("{Enter}");
 		await waitFor(() => assert.deepEqual(written(open), [{ [Save.id]: { add: ["mod+k s"] } }]));
 		await waitFor(() => assert.ok(rowOf(Save.id).includes("Ctrl+K SYours"), rowOf(Save.id)));
+	});
+
+	it("shows each key's args, folds the keys past three, and adds a key with args picked", async () => {
+		const open = await opened();
+		await listsCommands();
+		assert.equal(rowOf(Slot.id), "Go to slotCtrl+1args 1Ctrl+2args 2Ctrl+3args 3Show all 5 keys");
+		await open.user.click(found(`[data-key-command="${Slot.id}"] [data-keys-fold]`));
+		await waitFor(() => assert.ok(rowOf(Slot.id).endsWith("Ctrl+5args 5Show fewer keys"), rowOf(Slot.id)));
+		await open.user.click(found(`[data-key-add="${Slot.id}"]`));
+		await open.user.type(found("[data-key-input]"), "ctrl+alt+9");
+		assert.ok(found("[data-key-args]").textContent?.includes("1"), "the first value offered");
+		await open.user.click(found("[data-key-args]"));
+		await open.user.click(await waitFor(() => found('[data-pick-option="3"]')));
+		await open.user.click(found("[data-key-save]"));
+		await waitFor(() => assert.deepEqual(written(open), [{ [Slot.id]: { add: [{ key: "ctrl+alt+9", args: 4 }] } }]));
+		await waitFor(() => assert.ok(rowOf(Slot.id).includes("Ctrl+Alt+9args 4 · Yours"), rowOf(Slot.id)));
+	});
+
+	it("adds a key with args over a default of the same key, which goes, and offers none where the args may be left out", async () => {
+		const open = await opened();
+		await listsCommands();
+		await open.user.click(found(`[data-key-add="${Slot.id}"]`));
+		await open.user.type(found("[data-key-input]"), "mod+2");
+		await open.user.click(found("[data-key-args]"));
+		await waitFor(() => found('[data-pick-option=""]'));
+		await open.user.click(found('[data-pick-option="4"]'));
+		await open.user.click(found("[data-key-save]"));
+		await waitFor(() =>
+			assert.deepEqual(written(open), [{ [Slot.id]: { add: [{ key: "mod+2", args: 5 }], remove: ["mod+2"] } }]),
+		);
 	});
 
 	it("cancels on Escape, and adds Escape itself typed by name", async () => {
