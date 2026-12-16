@@ -12,6 +12,13 @@
 	 * one icon and its gap per level, so a child's lead or name starts under its parent's name. Resolved on each row
 	 * (`:is(.line, .quiet)` below): `--rail-depth` is its block's (rail-sections.tsx `Nested`). */
 	--rail-step: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-control-gap-large));
+	/* A row's own padding inside its fill: more at its start than at its end, so a name stands clear of the selection's
+	 * edge. "+ New" and the search field start their content at the same column. */
+	--rail-row-start: calc(
+		var(--semantic-dimension-space-control-padding-inline-small) +
+		var(--semantic-dimension-space-padding-small)
+	);
+	--rail-row-end: var(--semantic-dimension-space-control-padding-inline-small);
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -25,9 +32,15 @@
 }
 
 /* The search field's box on the rows' fills' edges: the rail's inset gives its focus ring room at its sides, so the
- * field keeps its own room above and below only (the things plugin's `SearchField`, `--search-field-ring-room`). */
+ * field keeps its own room above and below only (the things plugin's `SearchField`, `--search-field-ring-room`). Its
+ * icon stands in the column of the rows' content below. */
 .find {
 	--search-field-ring-room: var(--semantic-dimension-border-width-focus-halo) 0;
+}
+
+.find :has(> input[type="search"]) {
+	padding-inline: calc(var(--rail-row-start) - var(--semantic-dimension-border-width-default))
+		calc(var(--rail-row-end) - var(--semantic-dimension-border-width-default));
 }
 
 .searchHint {
@@ -96,7 +109,7 @@
 .top {
 	display: flex;
 	align-items: center;
-	padding-inline-end: var(--semantic-dimension-space-control-padding-inline-small);
+	padding-inline-end: var(--rail-row-end);
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
@@ -124,8 +137,8 @@
 /* A row's line, the same grid at every depth: its lead (its icon, or its fold), its name, its end (its words: a time,
  * where an inherited thing comes from, a count; on a desktop ⋯ in the words' cell; then a status mark, last). A row
  * with no lead (a session's) starts with its name, where a lead would stand. A lead and a gap as Elanor's side
- * navigation link has them, so "+ New" (`.plainRow`, that link's box) stands in the same columns; the same padding at
- * both ends, so its icon and its end stand as far from their edges. 32 px tall on a desktop, 40 px on a phone. */
+ * navigation link has them; its padding `.rail`'s `--rail-row-start` and `--rail-row-end`, so a name starts under
+ * "+ New"'s glyph. 32 px tall on a desktop, 40 px on a phone. */
 .line {
 	position: relative;
 	display: grid;
@@ -134,7 +147,7 @@
 	column-gap: var(--semantic-dimension-space-control-gap-large);
 	min-inline-size: 0;
 	min-block-size: var(--semantic-dimension-size-medium);
-	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	padding-inline-end: var(--rail-row-end);
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
@@ -467,7 +480,7 @@
 	gap: var(--semantic-dimension-space-control-gap-large);
 	min-inline-size: 0;
 	padding-block: var(--semantic-dimension-space-control-padding-block-small);
-	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	padding-inline: var(--rail-row-start) var(--semantic-dimension-space-control-padding-inline-small);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: var(--semantic-color-background-fill-ghost-neutral);
@@ -573,19 +586,15 @@
 	display: flex;
 	align-items: center;
 	min-block-size: var(--semantic-dimension-size-medium);
-	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	padding-inline-end: var(--rail-row-end);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
 
 /* A row's and a note's content start at their depth's indent (`.rail`'s `--rail-step` per level of `--rail-depth`):
- * their own padding, so their fills span the rail's whole width. After both, so it wins over their `padding-inline`. */
+ * their own padding, so their fills span the rail's whole width. */
 :is(.line, .quiet) {
-	padding-inline-start: calc(
-		var(--semantic-dimension-space-control-padding-inline-small) +
-		var(--rail-depth, 0) *
-		var(--rail-step, 0px)
-	);
+	padding-inline-start: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px));
 }
 
 /* A label or a note in the tree is a row's height on a phone too. */
@@ -605,7 +614,7 @@
 .touch {
 	min-block-size: var(--semantic-dimension-size-large);
 	min-inline-size: var(--semantic-dimension-size-x-large);
-	margin-inline-end: calc(-1 * var(--semantic-dimension-space-control-padding-inline-small));
+	margin-inline-end: calc(-1 * var(--rail-row-end));
 }
 
 /* A row menu's destructive item (Remove): the danger colour, its icon too. */

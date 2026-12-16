@@ -14,10 +14,10 @@
 	min-block-size: 0;
 }
 
-/* The rows' fills stand `--rail-inset` from the sidebar's or the drawer's edges, on both sides alike, so a row's icon,
- * its end's words and its ⋯'s glyph stand 16 px from their edge (the inset and a row's own padding, rail.module.css's
- * `.line`). The inset is the rail's own padding, inside its scroller, so a focus ring at a row's or the search field's
- * side has room and isn't cut. The foot's controls and the drawer's head stand in the same columns. */
+/* The rows' fills and the search field stand `--rail-inset` from the sidebar's or the drawer's edges, on both sides
+ * alike; a row's content stands the inset and a row's own padding from its edge (rail.module.css's `--rail-row-start`,
+ * `--rail-row-end`). The inset is the rail's own padding, inside its scroller, so a focus ring at a row's or the search
+ * field's side has room and isn't cut. The foot's controls and the drawer's head stand in the same columns. */
 :is(.sidebar, .drawer) {
 	--rail-inset: var(--semantic-dimension-space-padding-medium);
 }

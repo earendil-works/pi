@@ -140,8 +140,8 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   without hover, a session none, starting with its name; its name; its end: a time, an origin or a count, ⋯ shown in the
   words' place while the row is hovered or focused, then last a session's status mark in a box of its own, kept while
   idle, so the marks and the times before them stand in columns), a level nesting one icon and its gap (28 px), so a
-  place's sessions, folders and things start under its name, its lead and its end 16 px from the rail's edges alike
-  (Elanor's sidebar inset and a row's padding), with no lines inside the rail (`coding/rail.module.css`); an open place
+  place's sessions, folders and things start under its name, its lead 22 px and its end 16 px from the rail's edges
+  (Elanor's sidebar inset and a row's padding, wider at its start), with no lines inside the rail (`coding/rail.module.css`); an open place
   with nothing to show (no sessions, no places, with things on no things) says "Nothing here yet" there, as the empty
   Archive says so; a session's things are its header's, not the rail's; inherited and disabled things are muted a step,
   and an inherited one names where it comes from only below Global. When expanded, the border is a splitter: drag it or
