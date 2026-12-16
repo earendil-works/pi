@@ -8724,6 +8724,33 @@ settled generation, within 30 s, and says who is pending.
 - `ServerRuntime.config` (`pi.server-runtime` version 6): `piConfig`, `state(file)`, `attach(file)`,
   `current(name, generation)`, `report(name, report)`, `reconcile`, `check`, `reports`.
 
+**The device policy's plugins section** (planned, [ERNDL-1843 Admin file: which plugins load](https://linear.app/earendil/issue/ERNDL-1843);
+its schema and compile are in `src/plugin-policy.ts`, not yet read at the start): closed, compiled once per start and
+holding for the server's life; an edit shows "restart to apply" and `next-start` in `p4 config`.
+
+```jsonc
+// /etc/pi/pi.json
+{ "plugins": {
+    "ownFolder": false,                     // neither of the owner's plugin roots loads
+    "sources": ["/opt/acme/pi-plugins", "npm:@acme/tools@2.1.0"],  // required; relative to the declaring file
+    "allowSources": [{ "npm": "@acme/*" }, { "git": "github.com/acme/*" }, { "folder": "/opt/acme" }],  // [] admits none
+    "required": ["acme.tools"],             // only a shipped or an admin source supplies it
+    "deny": ["pi.ssh"] } }                  // never loads, on any host, no switch
+```
+
+- `on`, `off` and `updateChecks` are the Pi's own: the device policy refuses them with a hint ("use deny (never
+  loads)", "use required (always loads)").
+- The start is refused (`PolicyRefused`, each problem with its pointer and file) for a name the manifest's rule
+  refuses, a source that doesn't parse (a folder in the registry's policy: files only), one key listed with two
+  requests, an admin folder that is missing, no folder, holds no repository or isn't root's alone on its whole real
+  path, a pattern that can't match as written, a name both required and denied, a denied plugin the base requires or
+  keeps always on.
+- `allowSources` matches a source's key only (`npm:<name>` by scope and name, `*` within a part; `git:<host>[:<port>]/
+  <path>` by host, port when given, then segment by segment; `dir:<real path>` at or below the folder), never its
+  version or ref; it binds the Pi's file and the app's sources, never the shipped plugins or the admin's own.
+- Its report (`pi.plugin-policy`) gives each field `applied` or `next-start` (`running` beside `effective`; sources by
+  their labels), a problem `not-applied` at its pointer, and a denied name matching no plugin `not-applied`.
+
 Planned with [ERNDL-1840 Config files](https://linear.app/earendil/issue/ERNDL-1840): `p4 config` and `p4 config
 check` (online and offline) and the agents' tool `pi__control__plugins__config`; the start result (`p4 start` prints
 a refused start's file, place and reason, also after the supervisor gave up); the generated schemas
