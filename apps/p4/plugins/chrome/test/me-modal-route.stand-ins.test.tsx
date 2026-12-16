@@ -188,10 +188,8 @@ const preferences: PluginFacet<P4Principal> = {
 const at = (section?: string) => `/?modal=pi.chrome.me${section === undefined ? "" : `/${section}`}`;
 
 let page: PageStandIns | undefined;
-const realFetch = globalThis.fetch;
 
 afterEach(async () => {
-	globalThis.fetch = realFetch;
 	renamed = () => undefined;
 	revoking = revoked;
 	SIGN_IN_ROWS.set([OWN]);
@@ -341,24 +339,29 @@ async function opened(
 async function signsOutOnce(signOut: HTMLElement): Promise<void> {
 	let sent = 0;
 	let answer: (response: Response) => void = () => {};
-	globalThis.fetch = async (input) => {
-		assert.equal(String(input), SIGN_OUT_PATH, "only the sign-out is sent");
-		sent++;
-		return new Promise<Response>((resolve) => {
-			answer = resolve;
-		});
-	};
-	await page!.user.click(signOut);
-	await waitFor(() =>
-		assert.ok(
-			sent === 1 && (signOut.hasAttribute("disabled") || signOut.getAttribute("aria-busy") === "true"),
-			"sent once, disabled",
-		),
-	);
-	signOut.click();
-	answer(new Response(null, { status: 500 }));
-	await waitFor(() => assert.equal(document.querySelector("[data-error-line]")?.textContent, SIGN_OUT_FAILED));
-	assert.equal(sent, 1, "one sign-out for two clicks");
+	const realFetch = globalThis.fetch;
+	try {
+		globalThis.fetch = async (input) => {
+			assert.equal(String(input), SIGN_OUT_PATH, "only the sign-out is sent");
+			sent++;
+			return new Promise<Response>((resolve) => {
+				answer = resolve;
+			});
+		};
+		await page!.user.click(signOut);
+		await waitFor(() =>
+			assert.ok(
+				sent === 1 && (signOut.hasAttribute("disabled") || signOut.getAttribute("aria-busy") === "true"),
+				"sent once, disabled",
+			),
+		);
+		signOut.click();
+		answer(new Response(null, { status: 500 }));
+		await waitFor(() => assert.equal(document.querySelector("[data-error-line]")?.textContent, SIGN_OUT_FAILED));
+		assert.equal(sent, 1, "one sign-out for two clicks");
+	} finally {
+		globalThis.fetch = realFetch;
+	}
 }
 
 describe("the person's own modal route on a desktop", () => {

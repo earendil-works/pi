@@ -6,7 +6,7 @@
 // own.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -17,27 +17,10 @@ import {
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { KeyRules } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { onPlatform } from "../../../test/platform.ts";
 import { A, C, chromeStandIns, PI } from "./chrome-stand-ins.tsx";
 
 let page: PageStandIns | undefined;
-
-beforeEach(() => {
-	// Off a Mac: `mod` is Ctrl. The platform is read at each press.
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-	localStorage.clear();
-	document.documentElement.style.removeProperty("font-size");
-});
-
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
-});
 
 /** The person's changes: Bigger text on Ctrl+Shift+B in place of Ctrl+=. */
 const annaKeys = defineFacet((_host, self: FacetSelf) => {
@@ -81,6 +64,18 @@ const MINUS = { key: "-", code: "Minus", ctrlKey: true } as const;
 const ZERO = { key: "0", code: "Digit0", ctrlKey: true } as const;
 
 describe("the text size's commands", () => {
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		if (done === undefined) return;
+		try {
+			assert.deepEqual(done.errors, []);
+		} finally {
+			await done.close(context);
+		}
+	});
+
 	it("Ctrl+= and Ctrl+- step through the sizes, Ctrl+0 brings the page's own back, each kept for the device", async () => {
 		await opened();
 		const event = press(null, EQUAL);

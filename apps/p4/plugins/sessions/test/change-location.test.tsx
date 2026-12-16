@@ -7,7 +7,7 @@
 // screen sit in their view's. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
 	allow,
 	constant,
@@ -37,6 +37,7 @@ import {
 	piKeysStandIn,
 	menuRows as rows,
 } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "../contract.ts";
 import { LocationCommand } from "../contract.web.ts";
 import { RecentFolders } from "../own.ts";
@@ -185,21 +186,26 @@ async function openMenu(page: PageStandIns, title?: string): Promise<void> {
 }
 
 let page: PageStandIns | undefined;
-beforeEach(() => {
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	picked.length = 0;
-	try {
-		assert.deepEqual(done?.errors, []);
-	} finally {
-		await done?.close(context);
-	}
-});
+
+/** Each Change location suite runs off a Mac and checks and closes only the page its case opened. */
+function locationCases(): void {
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		picked.length = 0;
+		if (done === undefined) return;
+		try {
+			assert.deepEqual(done.errors, []);
+		} finally {
+			await done.close(context);
+		}
+	});
+}
 
 describe("Change location… on the start screen", () => {
+	locationCases();
+
 	it("lists the machines, then the picked one's folders, and hands the holder a pick", async () => {
 		page = await opened();
 		page.render(<Start value={{ machine: box, folder: "/home/box" as FolderPath }} />);
@@ -233,6 +239,8 @@ describe("Change location… on the start screen", () => {
 });
 
 describe("Change location… of a session's conversation", () => {
+	locationCases();
+
 	it("moves the conversation through its agent thing's moveLocation", async () => {
 		page = await opened();
 		page.render(<Conversation />);

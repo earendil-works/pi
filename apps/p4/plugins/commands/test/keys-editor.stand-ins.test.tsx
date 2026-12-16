@@ -11,7 +11,7 @@
 // command's sheet. Its section in the person's settings, and the menu's "Change keys…": `keys-section.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
 	allow,
 	constant,
@@ -28,6 +28,7 @@ import { type Command, command, pluginTitle, ShapesIcon, useCommand } from "@ear
 import { KeyRules } from "@earendil-works/p4/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { onPlatform } from "../../../test/platform.ts";
 import { KeysEditor } from "../keys-editor.tsx";
 import { type FileStatus, Keys, PiKeysFile, type StoredChanges } from "../own.ts";
 
@@ -98,24 +99,6 @@ class Slow extends File {
 }
 
 let page: PageStandIns | undefined;
-
-beforeEach(() => {
-	// Off a Mac: `mod` is Ctrl, as the dispatcher and the editor read it.
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	ran.length = 0;
-	showAll.length = 0;
-	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
-});
 
 /** The Pi's file as its owners see it: at `path`, standing as `status`. */
 function piFile(status: FileStatus): StandIn {
@@ -193,6 +176,20 @@ function written(open: PageStandIns): readonly unknown[] {
 }
 
 describe("the keys editor", () => {
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		ran.length = 0;
+		showAll.length = 0;
+		if (done === undefined) return;
+		try {
+			assert.deepEqual(done.errors, []);
+		} finally {
+			await done.close(context);
+		}
+	});
+
 	it("sums up the person's changes above the commands, and says nothing when nothing changed", async () => {
 		await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
 		await waitFor(() => assert.equal(found("[data-keys-summary]").textContent, "2 commands changed by you"));

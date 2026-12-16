@@ -5,7 +5,7 @@
 // first, then one step), and Show all shows every command in place.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
@@ -13,6 +13,7 @@ import { type Command, command, pluginTitle, ShapesIcon, useCommand, useRegistry
 import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { openMenu, piKeysStandIn } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import commandsWeb from "../web.tsx";
 
 /** The test plugin's maker and its texts. */
@@ -54,22 +55,6 @@ const at = (piece: string) => `/?modal=pi.chrome.me/${piece}`;
 
 let page: PageStandIns | undefined;
 
-beforeEach(() => {
-	// Off a Mac: `mod` is Ctrl, as the dispatcher reads it.
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
-});
-
 /** Anna's page at `address`, the chrome's frame drawn. */
 async function opened(address: string): Promise<PageStandIns> {
 	page = await pageStandIns(
@@ -107,6 +92,18 @@ const listed = () =>
 	);
 
 describe("the keys editor's section", () => {
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		if (done === undefined) return;
+		try {
+			assert.deepEqual(done.errors, []);
+		} finally {
+			await done.close(context);
+		}
+	});
+
 	it("is listed under Your preferences after Preferences, and its address opens it with the editor", async () => {
 		await opened(at("keys"));
 		await present(`[data-me-shown="keys"] [data-keys-editor] [data-key-command="${NewTerminal.id}"]`);

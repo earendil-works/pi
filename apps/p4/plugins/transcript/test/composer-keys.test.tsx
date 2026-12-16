@@ -5,13 +5,14 @@
 // nothing and Ctrl+. stops. The page's own sends in a browser: `composer.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type FacetSelf } from "@earendil-works/p4/v1";
 import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { KeyRules } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { onPlatform } from "../../../test/platform.ts";
 import { MessageComposer } from "../composer.tsx";
 
 const pi = ids.workspace("pi");
@@ -31,22 +32,6 @@ const annaKeys = defineFacet((_host, self: FacetSelf) => {
 const field = () => document.querySelector<HTMLElement>("[data-message]")!;
 
 let page: PageStandIns | undefined;
-
-beforeEach(() => {
-	// Off a Mac: `mod` is Ctrl. The platform is read at each press.
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
-});
 
 /** What the composer sent (its parts and how) and how often it stopped. */
 type Seen = { readonly sent: [readonly SendPart[], WhenBusy][]; stops: number };
@@ -93,6 +78,18 @@ async function write(text: string, keys: string): Promise<void> {
 }
 
 describe("the composer's keys", () => {
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		if (done === undefined) return;
+		try {
+			assert.deepEqual(done.errors, []);
+		} finally {
+			await done.close(context);
+		}
+	});
+
 	it("by default: Enter sends, Alt+Enter queues, Ctrl+Enter sends nothing, Escape stops only with nothing written", async () => {
 		const seen = await opened(false);
 		await write("one", "{Enter}");
