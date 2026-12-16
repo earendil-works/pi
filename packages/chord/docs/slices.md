@@ -422,8 +422,10 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
 - **A selection of plugins** (built 2026-12-15, no slice of its own; ERNDL-1839): `PluginsOptions.select`, `chooseAmong`
   and `PluginsDiscovery` (`excluded`, `choices`) in `node/plugins/discover.ts` and `plugins.ts`, requiredness per
   plugin on the `Plugin` record, discoveries one at a time in order, excluded plugins as path owners and name holders
-  in the watcher (`nameHolders`). Tests in `discover.test.ts`, `plugins.test.ts`, `watcher.test.ts` (each a describe
-  naming ERNDL-1839); decision "The app chooses which discovered plugins load; required per plugin".
+  in the watcher (`nameHolders`), a kind's first set made again from a discovery published during its builds, the made
+  kinds' membership in the dirty check (`PluginWatcher.sets` by kind). Tests in `discover.test.ts`, `plugins.test.ts`,
+  `watcher.test.ts` (each a describe naming ERNDL-1839); decision "The app chooses which discovered plugins load;
+  required per plugin". `applyOnly` and example 103: "Carry-over".
 
 ## The slices
 
@@ -863,6 +865,14 @@ Left by the first part itself:
 - Upload, acknowledgement and `store.outbox.trim`, epochs, pull-back, the split (S5, S7); a store opened with an
   outbox (decision "The outbox is optional, internal and versioned") starts its sync from an archive.
 - Snapshot reads for large exports on a second SQLite connection (S4), if exports get large.
+
+### A selection of plugins, its next step (ERNDL-1839)
+
+- **`applyOnly(which, steps, ctx)`**: `apply` for the plugins whose names `which` takes, on `apply`'s queue, other
+  edits staying pending; `ObservedPlugins.applyOnly` in p4. Its tests include the membership case through `applyOnly`
+  (a failed removal, then on, then an unrelated scoped apply, then `applyOnly` of the plugin). (Design §3, §5.)
+- **Example `test/examples/103-plugin-selection.ts`**: a plugin turned off, a required one failing `load`, a scoped
+  apply switching plugins while another's edit stays pending. (Design §5.)
 
 ### Outside the slices
 

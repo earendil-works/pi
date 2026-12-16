@@ -4185,19 +4185,27 @@ Order: the server, then every running worker by the same rules, then the clients
     paths (its folder is on disk): an edit inside it asks for nothing, a copy of one of its files stays its root's (and
     evaluates in the importer's script, as any copy), its linked repository stays watched, its `package.json` stays
     tracked by name (an edit made while it is off asks for an install once it is chosen), and an install of a plugin
-    sharing its install top credits it too. Requiredness is per plugin: the answer's `required` is written onto the
-    `Plugin` record (a new record only when it differs), which ships to every host with the script, so the server and
-    every worker reject `load` on the same answer; a root's `required` flag still makes its discovery problems fatal. A
-    requiredness change rebuilds the plugin once (the record differs). The hook rejects only when it has no answer or
-    for what must stop the app (a required plugin missing): that discovery fails (the first use's `load` rejects with
-    it, an apply ships nothing) and the next use asks again. Discoveries run one at a time in the order they start (a
-    caller that stops waiting leaves its place; a discovery queued after it still waits for the one before), so the
-    hook's answers are installed in the order they were asked: a stalled install's discovery never publishes over a
-    later switch's. A build compares with the discovery as of its call (what an apply's marks were computed from), so a
-    discovery published meanwhile hides no change from it. A `Built` reflects the discovery it was made from: an app
-    serializes its direct `build`, `rollout` and `reload` calls with its applies and never ships a `Built` after a later
-    discovery excluded one of its plugins (it would bring it back until the next apply). Cost: the hook once per
-    discovery, the split one pass.
+    sharing its install top credits it too. That sets it apart from a folder `PluginRoot.only` leaves out, which is not
+    discovered at all (no row, no path owner, no name holder). Requiredness is per plugin: the answer's `required` is
+    written onto the `Plugin` record (a new record only when it differs), which ships to every host with the script, so
+    the server and every worker reject `load` on the same answer (the runtime checks each shipped `Plugin.required`); a
+    root's `required` flag still makes its own discovery problems (missing, an invalid package) fatal. A requiredness
+    change rebuilds the plugin once (the record differs). The hook rejects only when it has no answer or for what must
+    stop the app (a required plugin missing): that discovery fails (the first use's `load` rejects with it, an apply
+    ships nothing) and the next use asks again. The hook reads `found` only: a call of the component's discovering
+    methods from it waits for itself. Discoveries run one at a time in the order they start, so the hook's answers are
+    installed in the order they were asked: a stalled install's discovery never publishes over a later switch's. The
+    next starts once the one before installed, failed or was cancelled (its caller's abort ends an active discovery,
+    whose late answer is dropped; a first use's discovery runs in the component's own context, so a first-use caller's
+    abort ends only its wait), or at the close. A kind's first set whose builds ran while a newer discovery was
+    published is made again from that one (the builds still valid reused), so an apply that read the newer discovery
+    finds the set as it chose. A chosen plugin with a facet of a made kind whose current set lacks it is dirty: its
+    removal shipped into the set, a host failed the step so its records stayed, and it was chosen again; the next apply
+    ships it, so new hosts get it. A build compares with the discovery as of its call (what an apply's marks were
+    computed from), so a discovery published meanwhile hides no change from it. A `Built` reflects the discovery it was
+    made from: an app serializes its direct `build`, `rollout` and `reload` calls with its applies and never ships a
+    `Built` after a later discovery excluded one of its plugins (it would bring it back until the next apply). Cost: the
+    hook once per discovery, the split one pass.
   - A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in order (server, workers,
     clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent tool) is the app's. One
     base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in slice

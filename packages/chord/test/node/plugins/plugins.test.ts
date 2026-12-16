@@ -213,6 +213,9 @@ vi.mock("../../../src/node/plugins/build.ts", async (importOriginal) => {
 	};
 });
 
+/** An npm that installs nothing. */
+const NO_NPM = { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] };
+
 /**
  * An npm that installs nothing and is held until `release()` (`started()` waits until it runs; `rearm()` before another
  * install). The child polls for its release and gives up after 60 s (exit 1), so a failed test never leaves it
@@ -4606,9 +4609,6 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		reload: async () => ({ hosts: [] }),
 	});
 
-	/** An npm that installs nothing. */
-	const NO_NPM = { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] };
-
 	/** The component over two roots of the stack "owner" (the Pi's own first), what it reported; `install`: its npm. */
 	const stacked = async (install?: PluginsOptions["install"]) => {
 		const own = await realpath(await tempRoot());
@@ -5261,6 +5261,122 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		plugins.close();
 	});
 
+	/** A step of `kinds` whose one host failed. */
+	const crashing = (kinds: readonly string[]): RolloutStep => ({
+		name: kinds.join(),
+		kinds,
+		reload: async () => ({ hosts: [{ kind: "failed", host: "w1", error: new Error("crashed") }] }),
+	});
+	const namesOf = (scripts: readonly { readonly plugin: { readonly name: string } }[] | undefined) =>
+		scripts?.map(({ plugin }) => plugin.name).sort();
+
+	it("makes a kind's first set again from a discovery published during its builds: excluded, required, turned on (Astra)", async () => {
+		const cases = [
+			{ how: "excluded", held: "a", from: new Map<string, PluginChoice>(), to: off("a") },
+			{
+				how: "required",
+				held: "a",
+				from: new Map<string, PluginChoice>(),
+				to: new Map<string, PluginChoice>([["a", { kind: "load", required: true }]]),
+			},
+			{ how: "turned on", held: "c", from: off("a"), to: new Map<string, PluginChoice>() },
+		] as const;
+		for (const { how, held: building, from, to } of cases) {
+			const root = await realpath(await tempRoot());
+			await writePlugin(root, "a", { "worker.ts": "export default {};" });
+			await writePlugin(root, "c", { "worker.ts": "export default {};" });
+			await writePlugin(root, "b", { "server.ts": "export default {};" }, { dependencies: {} });
+			const { plugins, state } = await selecting([root], { install: NO_NPM });
+			try {
+				state.choices = from;
+				await plugins.scripts("server", context);
+				// The worker kind's first making waits at a read of `building`'s build.
+				holdRead(join(root, building, "worker.ts"));
+				const first = plugins.scripts("worker", context);
+				await reads.reached.promise;
+				state.choices = to;
+				// A discovery publishes the new choice while no worker set exists yet.
+				await plugins.installDependencies("b", context);
+				const server: RolloutStep = {
+					name: "server",
+					kinds: ["server"],
+					reload: async () => {
+						reads.resume.resolve();
+						await first;
+						return { hosts: [] };
+					},
+				};
+				const applied = await plugins.apply([server, noHosts], context);
+				expect(applied.stopped).toBeUndefined();
+				const worker = plugins.current("worker")!;
+				expect([how, namesOf(worker)]).toEqual([how, how === "excluded" ? ["c"] : ["a", "c"]]);
+				if (how === "required")
+					expect(worker.find(({ plugin }) => plugin.name === "a")!.plugin.required).toBe(true);
+				expect((await marks(plugins)).dirty).toEqual([]);
+			} finally {
+				plugins.close();
+			}
+		}
+	});
+
+	it("ships a plugin turned on again after its removal's delivery failed, a discovery between: missing from a made kind's set, it is dirty (Opus)", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		await writePlugin(root, "b", { "worker.ts": itemSource("b", "b1") }, { dependencies: {} });
+		const { plugins, state } = await selecting([root], { install: NO_NPM });
+		try {
+			await plugins.scripts("worker", context);
+			state.choices = off("a");
+			await plugins.apply([crashing(["worker"])], context);
+			expect(namesOf(plugins.current("worker"))).toEqual(["b"]);
+			state.choices = new Map();
+			// A discovery before the next apply: `a` chosen, its records matching disk.
+			await plugins.installDependencies("b", context);
+			expect((await marks(plugins)).dirty).toContain("a");
+			await plugins.apply([noHosts], context);
+			expect(namesOf(plugins.current("worker"))).toEqual(["a", "b"]);
+			expect((await marks(plugins)).dirty).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("drops an active discovery's late answer when its caller aborts; the next discovery runs and installs meanwhile (Astra)", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const answers: { readonly release: (choices: Map<string, PluginChoice>) => void }[] = [];
+		const { plugins } = await selecting([root], {
+			answer: () => {
+				const held = Promise.withResolvers<Map<string, PluginChoice>>();
+				answers.push({ release: held.resolve });
+				return held.promise;
+			},
+		});
+		try {
+			// The first use's discovery answers at once: later ones are each held in their select.
+			const first = plugins.build([], context);
+			await waitFor(() => expect(answers).toHaveLength(1));
+			answers[0]!.release(new Map());
+			await first;
+			const controller = new AbortController();
+			const left = rejection(plugins.build([], withAbortSignal(controller.signal, context)));
+			await waitFor(() => expect(answers).toHaveLength(2));
+			const next = plugins.build([], context);
+			controller.abort(new Error("left"));
+			expect(String(await left)).toContain("left");
+			await waitFor(() => expect(answers).toHaveLength(3));
+			const nextChoices = off("a");
+			answers[2]!.release(nextChoices);
+			await next;
+			expect(plugins.discovery.choices).toBe(nextChoices);
+			answers[1]!.release(new Map());
+			await flushed();
+			expect(plugins.discovery.choices).toBe(nextChoices);
+		} finally {
+			plugins.close();
+		}
+	});
+
 	it("credits the bytes the install's own discovery read, not a later discovery's; a late install of a directory replaced credits nothing there", async () => {
 		const npm = await heldNpm();
 		const install = npm.install;
@@ -5268,13 +5384,19 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		const root = await tempRoot();
 		await writePlugin(root, "a", { "worker.ts": "export default {};" }, { dependencies: {} });
 		const edited = await selecting([root], { install });
-		await edited.plugins.scripts("worker", context);
-		await held(edited.plugins, "a", npm, async () => {
-			await writeFile(join(root, "a", "package.json"), JSON.stringify({ type: "module", dependencies: { x: "1" } }));
-			await edited.plugins.build([], context);
-		});
-		expect((await marks(edited.plugins)).install).toEqual(["a"]);
-		edited.plugins.close();
+		try {
+			await edited.plugins.scripts("worker", context);
+			await held(edited.plugins, "a", npm, async () => {
+				await writeFile(
+					join(root, "a", "package.json"),
+					JSON.stringify({ type: "module", dependencies: { x: "1" } }),
+				);
+				await edited.plugins.build([], context);
+			});
+			expect((await marks(edited.plugins)).install).toEqual(["a"]);
+		} finally {
+			edited.plugins.close();
+		}
 		// A link flipped from one complete copy to another while the install of the first runs: the second's record stays.
 		const linked = await realpath(await tempRoot());
 		const copies = await realpath(await tempRoot());
@@ -5283,20 +5405,23 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		await writePlugin(copies, "two", { "worker.ts": "export default {};" }, { version: "2.0.0", dependencies: {} });
 		symlinkSync(one, join(linked, "a"));
 		const flipped = await selecting([linked], { install });
-		await flipped.plugins.scripts("worker", context);
-		await held(flipped.plugins, "a", npm, async () => {
-			symlinkSync(two, join(linked, "staged"));
-			replaceLink(join(linked, "staged"), join(linked, "a"));
-			await flipped.plugins.build([], context);
-		});
-		await flipped.plugins.apply([noHosts], context);
-		expect(await marks(flipped.plugins)).toMatchObject({ install: [], dirty: [] });
-		expect(flipped.plugins.current("worker")![0]!.plugin.dir).toBe(two);
-		await writeFile(
-			join(two, "package.json"),
-			JSON.stringify({ type: "module", version: "2.0.1", dependencies: {} }),
-		);
-		expect((await marks(flipped.plugins)).install).toEqual(["a"]);
-		flipped.plugins.close();
+		try {
+			await flipped.plugins.scripts("worker", context);
+			await held(flipped.plugins, "a", npm, async () => {
+				symlinkSync(two, join(linked, "staged"));
+				replaceLink(join(linked, "staged"), join(linked, "a"));
+				await flipped.plugins.build([], context);
+			});
+			await flipped.plugins.apply([noHosts], context);
+			expect(await marks(flipped.plugins)).toMatchObject({ install: [], dirty: [] });
+			expect(flipped.plugins.current("worker")![0]!.plugin.dir).toBe(two);
+			await writeFile(
+				join(two, "package.json"),
+				JSON.stringify({ type: "module", version: "2.0.1", dependencies: {} }),
+			);
+			expect((await marks(flipped.plugins)).install).toEqual(["a"]);
+		} finally {
+			flipped.plugins.close();
+		}
 	});
 });

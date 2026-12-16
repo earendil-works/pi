@@ -34,6 +34,7 @@ import {
 	facetKey,
 	inside,
 	installedRoot,
+	NO_DISCOVERY,
 	nameHolders,
 	type Plugin,
 	type PluginRoot,
@@ -126,8 +127,11 @@ export class PluginWatcher extends Source {
 	#kept = new WeakMap<BuiltFacet, Kept>();
 	/** The kinds whose first set was made: a facet of one without a record was never built. */
 	readonly #made = new Set<string>();
-	/** The plugins in a kind's current set: one discovery no longer has still runs (a removal to ship). */
-	#inSets: ReadonlySet<string> = new Set();
+	/**
+	 * The plugins in each kind's current set, by kind: one discovery no longer has still runs (a removal to ship), one a
+	 * made kind's set lacks does not run there (a removal shipped, then chosen again).
+	 */
+	#members: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 	/** The plugins latched as readers of a plugin directory discovery no longer has: a build builds them unnamed. */
 	readonly #readers = new Set<string>();
 	/**
@@ -139,7 +143,7 @@ export class PluginWatcher extends Source {
 	#retiredInstall = 0;
 	/** The latest raise of `set` not yet cleared (0: none). */
 	#set = 0;
-	#discovery: PluginsDiscovery = { plugins: [], shadowed: [], problems: [], excluded: [], choices: undefined };
+	#discovery: PluginsDiscovery = NO_DISCOVERY;
 	/**
 	 * The last discovery's chosen plugins by name; of the plugins owning paths (excluded and shadowed ones too), directory
 	 * ones by directory, files by file.
@@ -239,7 +243,8 @@ export class PluginWatcher extends Source {
 		// A discovery ending after the close (its apply abandoned) leaves nothing.
 		if (this.#closed) return;
 		this.#discovery = discovery;
-		const owners = pathOwners(discovery);
+		const holders = nameHolders(discovery);
+		const owners = pathOwners(holders, discovery.shadowed);
 		this.#owners = owners;
 		this.#plugins = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
 		this.#byDirectory = new Map();
@@ -253,7 +258,7 @@ export class PluginWatcher extends Source {
 		// Linked repositories first: their manifests' reread needs their trees held.
 		this.#watchLinked(owners);
 		this.#skipTests(owners);
-		this.#packages.know(nameHolders(discovery));
+		this.#packages.know(holders);
 		this.#changed();
 	}
 
@@ -265,7 +270,7 @@ export class PluginWatcher extends Source {
 		return this.#owners;
 	}
 
-	/** The chosen plugins of the last discovery by name, one map per discovery (never changed: a discovery replaces it). */
+	/** The chosen plugins of the last discovery by name, one map per discovery (a discovery replaces it, never edits). */
 	get plugins(): ReadonlyMap<string, Plugin> {
 		return this.#plugins;
 	}
@@ -399,12 +404,13 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * The plugins in the kinds' current sets now: one discovery no longer has still runs, and stays dirty until its removal
-	 * ships.
+	 * The plugins in each kind's current set now, by kind: one discovery no longer has still runs, and stays dirty until
+	 * its removal ships; a chosen plugin with a facet of a made kind whose set lacks it is dirty (its removal shipped
+	 * there, a host failed the step so its records stayed, and it was chosen again: nothing else would ship it).
 	 */
-	sets(names: ReadonlySet<string>): void {
+	sets(members: ReadonlyMap<string, ReadonlySet<string>>): void {
 		if (this.#closed) return;
-		this.#inSets = names;
+		this.#members = members;
 		this.#changed();
 	}
 
@@ -413,7 +419,8 @@ export class PluginWatcher extends Source {
 	 * shipped to no host, or not to every host, keeps its records). One discovery no longer has is a removal to ship.
 	 */
 	running(): Set<string> {
-		const names = new Set(this.#inSets);
+		const names = new Set<string>();
+		for (const members of this.#members.values()) for (const name of members) names.add(name);
 		for (const name of this.#records.plugins()) names.add(name);
 		return names;
 	}
@@ -653,7 +660,10 @@ export class PluginWatcher extends Source {
 		return { dirty: dirty.sort(), install, set: this.#set > 0, base: this.#base.list() };
 	}
 
-	/** Whether `plugin` (as discovered) is dirty: a latched mark, or a facet of a made kind not running as it is now. */
+	/**
+	 * Whether `plugin` (as discovered) is dirty: a latched mark, or a facet of a made kind not running as it is now (or
+	 * missing from that kind's current set).
+	 */
 	#dirty(plugin: Plugin): boolean {
 		if (this.#latched.has(plugin.name)) return true;
 		for (const kind of this.#made) {
@@ -665,6 +675,7 @@ export class PluginWatcher extends Source {
 				continue;
 			}
 			if (record === undefined || !samePlugin(record.plugin, plugin) || this.#records.differs(key)) return true;
+			if (this.#members.get(kind)?.has(plugin.name) === false) return true;
 		}
 		return false;
 	}

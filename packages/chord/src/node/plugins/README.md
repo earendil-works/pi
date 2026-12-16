@@ -77,7 +77,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
 - `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
   repository's `shared/`, another repository's, also one linked into the root, which `plugins` tells: the discovery's
-  plugins that own paths, the shadowed ones too, `[...found.plugins, ...found.shadowed.map(({ plugin }) => plugin)]`:
+  plugins that own paths, the shadowed ones too, `[...found.plugins, ...found.shadowed.map(({ plugin }) => plugin)]`
+  (of a component's `PluginsDiscovery`, its excluded ones too: `...found.excluded.map(({ plugin }) => plugin)`):
   copies, listed in `copied` and `inputs`, and the links a relative import went through in `links`, so an edit or a link
   pointing elsewhere (its directory's listing names another target) rebuilds the importer; decision
   "Contracts come from where the plugin's code came from"), and npm packages: a bare import from any source file
@@ -167,8 +168,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   Per host it keeps each plugin's loaded facet; `load(host, { kind, core, scripts, modules }, ctx)` evaluates the
   complete set `scripts` (`PluginScript`: `{ plugin, built }`, plain data) with `modules` (the host packages, this
   process's instances, kept for the host's reloads) and calls `host.load([...core, ...facets])`; a plugin whose build
-  or evaluation fails is left out, reported in the report's `failed` beside the host's own; when one of a required
-  root is among them, `load` rejects with a `PluginError` (`required`, `failed`) after the host's load settled.
+  or evaluation fails is left out, reported in the report's `failed` beside the host's own; when a required one is
+  among them (its shipped `Plugin.required`: the app's choice, else its root's), `load` rejects with a `PluginError`
+  (`required`, `failed`) after the host's load settled.
   `reload(host, scripts, ctx)`, one after another per host, passes the complete set: core facets and unchanged plugins
   (same digest from the same plugin directory: `pluginFile` binds it; ERNDL-1548) as the same objects, new scripts
   evaluated, loaded plugins not in `scripts` left out; a plugin whose build or evaluation failed is passed as its loaded
@@ -185,22 +187,29 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   ships it; it changes only by an upgrade, which restarts) is listed once, never watched and never read at an apply;
   Chord infers this from no path, and every other root is source; roots of one `stack` shadow by specificity (as
   `discoverPlugins`). A record that changed under a name (another copy wins it) drops the name's builds at that
-  discovery, so no kind's first set pairs it with another copy's build. It starts the watcher and uses a plugin
-  runtime. A test harness passes `cache` (`FacetCache`): every facet build goes through it.
-  **`select(found, ctx)`** (ERNDL-1839), optional: after every discovery (each build, the first use, an install's) the
-  app chooses among `found.plugins` (the merged discovery, read-only: `shadowed` and `problems` with `root`, `entry`
-  and `claim` beside them), answering per Chord name `{ kind: "load", required }` or `{ kind: "exclude", reason }`; one
-  it does not name loads as its root says. `discovery` is a `PluginsDiscovery`: `plugins` the chosen ones (a plugin
-  loaded with other requiredness is a new record carrying it, which ships to every host, so the server and every
-  worker reject `load` on the same answer), `excluded` (`{ plugin, reason }`), `choices` (the map answered, by
-  identity). An excluded plugin is one discovery did not find, on every host: never built, in no set, removed by the
-  next apply when it runs, no failure or problem; it still owns its paths (an edit inside it asks for nothing, a copy
-  of its file stays its root's and evaluates in the importer, its linked repository stays watched) and holds its name
-  for installs (its `package.json` tracked, credited by an install at its top; it asks for an install once chosen).
-  The hook rejects only without an answer or for what must stop the app: that discovery fails (`load` rejects with it,
-  an apply ships nothing), the next use asks again. Discoveries run one at a time in the order they start, so its
-  answers are installed in that order. A `Built` reflects its discovery: an app serializes direct `build`, `rollout`
-  and `reload` calls with its applies and never ships a `Built` after a later discovery excluded one of its plugins.
+  discovery, so no kind's first set pairs it with another copy's build. It starts the watcher and uses a plugin runtime.
+  A test harness passes `cache` (`FacetCache`): every facet build goes through it. **`select(found, ctx)`**
+  (ERNDL-1839), optional: after every discovery (each build, the first use, an install's) the app chooses among
+  `found.plugins` (the merged discovery, read-only: `shadowed` and `problems` with `root`, `entry` and `claim` beside
+  them), answering per Chord name `{ kind: "load", required }` or `{ kind: "exclude", reason }`; one it does not name
+  loads as its root says. `discovery` is a `PluginsDiscovery`: `plugins` the chosen ones (a plugin loaded with other
+  requiredness is a new record carrying it, which ships to every host, so the server and every worker reject `load` on
+  the same answer), `excluded` (`{ plugin, reason }`), `choices` (the map answered, by identity). An excluded plugin is
+  one discovery did not find, on every host: never built, in no set, removed by the next apply when it runs, no failure
+  or problem; it still owns its paths (an edit inside it asks for nothing, a copy of its file stays its root's and
+  evaluates in the importer, its linked repository stays watched) and holds its name for installs (its `package.json`
+  tracked, credited by an install at its top; it asks for an install once chosen). That sets it apart from a folder
+  `PluginRoot.only` leaves out, which is not discovered at all: no row, no path owner, no name holder. A plugin answered
+  required is required on every host; a required root's own discovery problems stay fatal whatever the hook answers. The
+  hook reads `found` only: a call of the component's discovering methods (`scripts`, `load`, `build`, `apply`,
+  `installDependencies`) from it waits for itself until the close. It rejects only without an answer or for what must
+  stop the app: that discovery fails (`load` rejects with it, an apply ships nothing), the next use asks again.
+  Discoveries run one at a time in the order they start, so its answers are installed in that order: the next starts
+  once the one before installed, failed, or was cancelled (its caller's abort ends an active discovery and drops its
+  late answer; a first use's discovery runs in the component's own context, so a first-use caller's abort ends only its
+  own wait) or the component closed. A kind's first set made while a newer discovery is published is made again from
+  that one. A `Built` reflects its discovery: an app serializes direct `build`, `rollout` and `reload` calls with its
+  applies and never ships a `Built` after a later discovery excluded one of its plugins.
   - `scripts(kind, ctx)`: the kind's complete current set, every chosen plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
@@ -265,7 +274,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   plugin is **dirty** while one of its facets' records differs from disk (a file's bytes, a link's target, a listing,
   the folder's files: any file added or removed in it, assets too), was built as another plugin record (`samePlugin`:
   its files moved, another root wins it), or is missing once its kind's first set exists (a plugin discovered since, a
-  failed first build; before a kind's first set, nothing of it runs and nothing is dirty); while it still runs (a kind's
+  failed first build, one the kind's current set lacks: its removal shipped there, a step failed, and it was chosen
+  again; before a kind's first set, nothing of it runs and nothing is dirty); while it still runs (a kind's
   current set, a running record) though discovery no longer has it (a removal to deliver: `build` names it removed until
   a rollout delivers the removal to every host of its kinds, a host failing a step delivering nothing of that step's
   kinds, and its records go only then, `retired`); or while it holds a **latched mark**, something disk cannot show: a
@@ -337,6 +347,6 @@ marks, a JSON watchable over the file watcher), `running-records.ts` (each facet
 with disk), `package-records.ts` (the packages compared with what is installed, manifests followed through links),
 `base-records.ts` (the base records and the changed base files), `base-inputs.ts` (what a base build read: each file's
 bytes hashed as esbuild's loader gets them), `css-modules.ts` (CSS modules scoped per plugin and file), `runtime.ts`
-(evaluated scripts as complete sets for the portable `LoadedFacets` of `src/surfaces`, required roots, no esbuild),
+(evaluated scripts as complete sets for the portable `LoadedFacets` of `src/surfaces`, required plugins, no esbuild),
 `plugins.ts` (the component: kinds, current sets, `build`, `load`, `reload`, `step`, `rollout`, installs), `testing.ts`
 (`testPlugin`).

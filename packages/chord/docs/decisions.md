@@ -5803,11 +5803,18 @@ Refines "References share one wire hold".
   contract another plugin copied from it stays that root's file. `required` is written onto the `Plugin` record (a new
   record only when it differs), which ships to every host, so the server and every worker decide `load` alike; a
   requiredness change rebuilds once; a root's flag still makes its discovery problems fatal. The hook rejects only
-  without an answer or for what must stop the app (the discovery fails; the next use asks again). Discoveries run one
-  at a time in the order they start (a stalled install's discovery never publishes over a later switch's), and a
-  build compares with the discovery as of its call. A `Built` is not replayed across a selection change (a stated rule
+  without an answer or for what must stop the app (the discovery fails; the next use asks again). Discoveries run one at
+  a time in the order they start (a stalled install's discovery never publishes over a later switch's), and a build
+  compares with the discovery as of its call; a kind's first set whose builds ran while a newer discovery was published
+  is made again from that one. An excluded plugin differs from a folder `PluginRoot.only` leaves out: that one is not
+  discovered (no row, no path owner, no name holder). A `Built` is not replayed across a selection change (a stated rule
   for direct `build`/`rollout`/`reload` callers, no fence in `ship`: the rollout's accounting would still adopt what a
   fence skipped).
+  - **Membership of made kinds:** a chosen plugin with a facet of a made kind whose current set lacks it is dirty. The
+    case: `a` off, its removal shipped into the worker set and the worker step failed, so its records stayed; `a` on
+    again and any discovery before the next apply (an install's): its record matched disk, so it was not dirty, no
+    apply shipped it, and new workers never got it. One test in the dirty check, nothing invented for a kind where no
+    facet ran.
 - **Rejected:**
   - a per-plugin predicate without the whole list: a duplicate manifest name needs all candidates at once, and reading
     `plugin.json` needs I/O;

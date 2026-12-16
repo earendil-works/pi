@@ -29,6 +29,7 @@ import {
 	type ListedRoot,
 	listPluginRoot,
 	mergeRootListings,
+	NO_DISCOVERY,
 	nameHolders,
 	type Plugin,
 	type PluginChoice,
@@ -92,9 +93,13 @@ export type PluginsOptions = {
 	 * (a required plugin missing, a policy that failed closed): a rejection fails that discovery (the first use's: `load`
 	 * rejects with it; an apply's: nothing ships; the next use asks again). A plugin it can judge as bad (an invalid
 	 * manifest) is excluded with its reason, not a rejection. It publishes nothing of its own: the app pairs what it
-	 * judged with the discovery Chord installed through `discovery.choices`. Discoveries run one at a time, so its
-	 * answers are installed in the order they were asked; it must settle (a hook that never does holds every later
-	 * discovery until the close).
+	 * judged with the discovery Chord installed through `discovery.choices`. It reads `found` only: a call of the
+	 * component's discovering methods from it waits for itself until the close. Discoveries run one at a time, so its
+	 * answers are installed in the order they were asked: the next starts once the one before installed, failed or was
+	 * cancelled (its caller's abort ends an active discovery and drops its late answer; a first use's runs in the
+	 * component's own context, so a first-use caller's abort ends only its own wait), or the close. A hook that never
+	 * settles holds every later discovery until its caller aborts or the component closes. Unlike a folder
+	 * `PluginRoot.only` leaves out (not discovered at all), an excluded plugin is listed and owns its paths.
 	 */
 	readonly select?: (found: Discovery, context: Context) => Promise<ReadonlyMap<string, PluginChoice>>;
 	/** The watcher cannot watch (reported once), and the marks' watch listeners that threw. */
@@ -230,8 +235,9 @@ export interface Plugins {
 	/**
 	 * Installs chosen plugin `name`'s dependencies at its package's install top (`installDependencies`): what every
 	 * plugin sharing that top installs from (an excluded one too) counts as installed as the discovery before it read it
-	 * (an edit made while it ran still asks again; a plugin found at another directory since keeps its own record), and
-	 * they are dirty.
+	 * (an edit made while it ran still asks again; a plugin found at another directory since keeps its own record). The
+	 * chosen plugins installing at that top when it ends are dirty, as is every running facet that bundled a package
+	 * from it; an excluded sharer gets the credit, no mark.
 	 */
 	installDependencies(name: string, context: Context): Promise<void>;
 	/**
@@ -269,7 +275,7 @@ class PluginsComponent implements Plugins {
 	readonly #options: PluginsOptions;
 	readonly #watcher: PluginWatcher;
 	readonly #runtime: PluginRuntime;
-	#discovery: PluginsDiscovery = { plugins: [], shadowed: [], problems: [], excluded: [], choices: undefined };
+	#discovery: PluginsDiscovery = NO_DISCOVERY;
 	#discovered = false;
 	/** The first discovery while under way: every first use meanwhile waits for it, none lists again (D207). */
 	#first: Promise<void> | undefined;
@@ -383,7 +389,8 @@ class PluginsComponent implements Plugins {
 		const { kind, core, modules } = options;
 		const scripts = await this.scripts(kind, context);
 		this.#kinds.set(host, kind);
-		// A required root guarantees its plugins: what discovery reported in one is as fatal as a plugin that failed.
+		// A required root guarantees its listing: what discovery reported in one (missing, an invalid package) is as fatal
+		// as a required plugin that failed; which plugins are required is each record's (`Plugin.required`).
 		const problems = this.#discovery.problems.filter(({ required }) => required);
 		let report: LoadReport;
 		try {
@@ -402,7 +409,7 @@ class PluginsComponent implements Plugins {
 		const set = await this.#set(kind, context);
 		// Applied and read in one step: two reloads started together each pass the set their own build made.
 		ship(set, kind, built);
-		this.#watcher.sets(this.#runningNames());
+		this.#watcher.sets(this.#members());
 		// One host reloaded alone: what runs elsewhere of the facets it took is not known.
 		this.#watcher.notRunning(built.facets.filter(({ facet }) => facet === kind));
 		return this.#runtime.reload(host, [...set.values()], context);
@@ -451,7 +458,7 @@ class PluginsComponent implements Plugins {
 				for (const kind of step.kinds) sets.push({ kind, set: await this.#set(kind, context) });
 				shipping = withoutSuperseded(built, superseded, outcome.left);
 				for (const { kind, set } of sets) ship(set, kind, shipping);
-				this.#watcher.sets(this.#runningNames());
+				this.#watcher.sets(this.#members());
 				hosts = (await step.reload(shipping, context)).hosts;
 			} catch (error) {
 				// Stopped: what this step shipped may run on its hosts or not.
@@ -513,11 +520,12 @@ class PluginsComponent implements Plugins {
 		this.#watcher.retired(gone);
 	}
 
-	/** The plugins in a kind's current set: what runs somewhere (a removal not shipped everywhere among them). */
-	#runningNames(): Set<string> {
-		const names = new Set<string>();
-		for (const set of this.#current.values()) for (const name of set.keys()) names.add(name);
-		return names;
+	/**
+	 * The plugins in each kind's current set, by kind: what runs somewhere (a removal not shipped everywhere among them),
+	 * and what a made kind lacks.
+	 */
+	#members(): Map<string, ReadonlySet<string>> {
+		return new Map([...this.#current].map(([kind, set]) => [kind, new Set(set.keys())]));
 	}
 
 	/**
@@ -601,7 +609,8 @@ class PluginsComponent implements Plugins {
 	/**
 	 * Discovers the plugins again (`#discoverNow`), one discovery at a time: it starts once the one before it installed
 	 * or failed, so the app's answers are installed in the order they were asked. A caller whose context aborts, or the
-	 * close, stops its wait; a discovery queued after it still waits for the one before. Answers the discovery installed.
+	 * close, ends its discovery (an active one publishes nothing, a late answer of `select` is dropped) or its wait; a
+	 * discovery queued after it still waits for the one before to settle. Answers the discovery installed.
 	 */
 	#discover(context: Context): Promise<PluginsDiscovery> {
 		// `withCancel` gives its context a signal.
@@ -767,24 +776,34 @@ class PluginsComponent implements Plugins {
 	}
 
 	/**
-	 * Makes `kind`'s first set and keeps it as the current one, unless `context` (the component's) aborted meanwhile: a
-	 * close during the making publishes nothing, also when every build it needed was done already.
+	 * Makes `kind`'s first set from the latest discovery and keeps it as the current one, unless `context` (the
+	 * component's) aborted meanwhile: a close during the making publishes nothing, also when every build it needed was
+	 * done already. A discovery published during its builds has it made again from that one (its builds reused).
 	 */
 	async #makeSet(kind: string, context: Context): Promise<Map<string, PluginScript>> {
 		await this.#discoverFirst(context);
-		const plugins = this.#discovery.plugins.filter((plugin) => plugin.facets[kind] !== undefined);
-		const scripts = await Promise.all(
-			plugins.map(async (plugin): Promise<PluginScript> => {
-				const built = this.#built.get(facetKey(plugin.name, kind)) ?? (await this.#buildOne(plugin, kind, context));
-				return { plugin, built };
-			}),
-		);
-		context.abortSignal?.throwIfAborted();
+		let discovery: PluginsDiscovery;
+		let scripts: PluginScript[];
+		// A discovery published while the builds ran (a plugin excluded or chosen, another copy, other requiredness): the
+		// set is assembled again from it, the builds still valid reused. Else an apply that already read the newer
+		// discovery would neither remove nor add what this set carries otherwise.
+		do {
+			discovery = this.#discovery;
+			const plugins = discovery.plugins.filter((plugin) => plugin.facets[kind] !== undefined);
+			scripts = await Promise.all(
+				plugins.map(async (plugin): Promise<PluginScript> => {
+					const built =
+						this.#built.get(facetKey(plugin.name, kind)) ?? (await this.#buildOne(plugin, kind, context));
+					return { plugin, built };
+				}),
+			);
+			context.abortSignal?.throwIfAborted();
+		} while (discovery !== this.#discovery);
 		const set = new Map(scripts.map((script) => [script.plugin.name, script]));
 		this.#current.set(kind, set);
 		// The kind's first set is what its hosts load: its facets run.
 		this.#watcher.firstSet(kind, scripts);
-		this.#watcher.sets(this.#runningNames());
+		this.#watcher.sets(this.#members());
 		return set;
 	}
 

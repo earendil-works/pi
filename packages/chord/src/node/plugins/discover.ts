@@ -21,8 +21,9 @@ import { outOfDescriptors } from "../files/content-reads.ts";
 import { contentHash } from "./base-inputs.ts";
 
 /**
- * A root plugins are listed in: a path (a source root), or a path marked `required` (a plugin of it failing at `load`
- * is fatal) and `installed` (shipped with the app, which changes it only by an upgrade that restarts: listed once by
+ * A root plugins are listed in: a path (a source root), or a path marked `required` (its discovery problems, a
+ * missing root among them, are fatal at `load`, and its plugins are required unless the app's `select` says otherwise)
+ * and `installed` (shipped with the app, which changes it only by an upgrade that restarts: listed once by
  * the plugins component, never watched, never read at an apply; D26, D210), with `only` some of its folders, in a
  * `stack`. Chord infers none of them from the path.
  */
@@ -123,7 +124,7 @@ export type Discovery = {
 	readonly problems: readonly DiscoveryProblem[];
 };
 
-/** The app's choice for one discovered plugin: it loads (required or not), or it is excluded (`reason`: display text). */
+/** The app's choice for a discovered plugin: it loads (required or not), or it is excluded (`reason`: display text). */
 export type PluginChoice =
 	| { readonly kind: "load"; readonly required: boolean }
 	| { readonly kind: "exclude"; readonly reason: string };
@@ -138,6 +139,15 @@ export type ExcludedPlugin = { readonly plugin: Plugin; readonly reason: string 
 export type PluginsDiscovery = Discovery & {
 	readonly excluded: readonly ExcludedPlugin[];
 	readonly choices: ReadonlyMap<string, PluginChoice> | undefined;
+};
+
+/** The plugins component's discovery before its first: nothing found. */
+export const NO_DISCOVERY: PluginsDiscovery = {
+	plugins: [],
+	shadowed: [],
+	problems: [],
+	excluded: [],
+	choices: undefined,
 };
 
 /**
@@ -437,11 +447,11 @@ export function nameHolders(discovery: PluginsDiscovery): Plugin[] {
 }
 
 /**
- * The plugins of `discovery` that own paths: the name holders and the shadowed ones (their folders are on disk: a copy
- * of one's file is still its root's, an edit inside one is no edit of another plugin's).
+ * The plugins of a discovery that own paths: its name `holders` (`nameHolders`) and its `shadowed` ones (their folders
+ * are on disk: a copy of one's file is still its root's, an edit inside one is no edit of another plugin's).
  */
-export function pathOwners(discovery: PluginsDiscovery): Plugin[] {
-	return [...nameHolders(discovery), ...discovery.shadowed.map(({ plugin }) => plugin)];
+export function pathOwners(holders: readonly Plugin[], shadowed: readonly ShadowedPlugin[]): Plugin[] {
+	return [...holders, ...shadowed.map(({ plugin }) => plugin)];
 }
 
 /** The facets `discovery` found, each by its `facetKey`. */
