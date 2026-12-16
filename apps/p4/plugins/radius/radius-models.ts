@@ -154,6 +154,8 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 		};
 	});
 	thingServer(host, RadiusModels, {
+		// Device policy may restrict making the account's models (`make`: only the plugin's server make makes them).
+		policy: { restrict: {} },
 		values: [PromptCacheValue],
 		implement: ({ thing, self }) => {
 			const login = self.get(RadiusAccountSignIn, {});

@@ -76,6 +76,8 @@ export function serveBuiltInKind(
 	// A model provider kind's flow is named as the kind.
 	const flow = flowOf(Kind);
 	thingServer(host, Kind, {
+		// Device policy may restrict making providers (`make`, by the kind's entry or the interface's).
+		policy: { restrict: {} },
 		implement: ({ thing: provider, caller, self }) => {
 			const { store, account, members } = providerMembers(provider, caller, type, flow, self);
 			return {
