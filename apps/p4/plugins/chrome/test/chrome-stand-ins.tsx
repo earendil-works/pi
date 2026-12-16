@@ -2,9 +2,9 @@
 // with the test app, its children `C` and `O`, `N` below `A`, opening with the nested app, with a child `M`; a place
 // `Secret` beside them) seen by Anna (in `A` only), Kim (in `C` only) or Lea (in `O` only), on a page whose root is the
 // chrome's (`PageRoot`), the test app's page facet, the test plugins a case names and its own facets beside it, at an
-// address.
+// address; and a host keeping the page's sign-in, as the host bridge's in an app or a framing shell (`HOST_KEEPS`).
 
-import type { Context, P4Principal, PluginFacet } from "@earendil-works/p4/v1";
+import { type Context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
 import { ids, Place, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -21,6 +21,7 @@ import framingHost from "../../../test/plugins/framing-host/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import testHome from "../../../test/plugins/test-home/web.tsx";
 import testTiles from "../../../test/plugins/test-tiles/web.tsx";
+import { HostKeepsSignIn } from "../contract.web.ts";
 
 /** The tree's places. */
 export const PI = ids.workspace("pi");
@@ -135,3 +136,11 @@ export async function chromeStandIns(
 	page.render(<Root />);
 	return page;
 }
+
+/** A host keeping the page's sign-in, as the host bridge says it in an app or a framing shell: no Sign out offered. */
+export const HOST_KEEPS: PluginFacet<P4Principal> = {
+	name: "x-host-keeps",
+	facet: defineFacet((_host, self) => {
+		self.contribute(HostKeepsSignIn, true);
+	}),
+};

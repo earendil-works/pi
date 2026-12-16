@@ -1,6 +1,7 @@
 // The signed-in page's bridge (`signed-in.ts`) in Chromium (only when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`),
 // on p4's real server: in an app (`app-page.ts`) and framed by the shell's stand-in (`shell-page.ts`). The handshake's
-// rules are `handshake.test.ts`'s; here they run end to end, with the reader, the capabilities and the link base.
+// rules are `handshake.test.ts`'s; here they run end to end, with the reader, the capabilities and the link base; and
+// the host keeps the page's sign-in, so the person's own modal route offers no Sign out (a browser tab's does).
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -95,6 +96,23 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 		}
+
+		it("offers no Sign out in the person's own modal route, which a browser tab offers", async () => {
+			for (const [first, offered] of [
+				[undefined, true],
+				[areas(DESKTOP.width), false],
+			] as const) {
+				await app.open(first);
+				await browser.click(ACCOUNT);
+				// The side navigation drawn, with Sign out at its foot where it is offered.
+				await browser.wait(`document.querySelector("[data-me-section='profile']") !== null`);
+				assert.equal(
+					await browser.evaluate<boolean>(`document.querySelector("[data-me-sign-out]") !== null`),
+					offered,
+					first === undefined ? "a browser tab offers it" : "an app does not",
+				);
+			}
+		});
 
 		it("leaves a page as it is: no bridge, no properties, no messages", async () => {
 			await app.open(undefined);
@@ -320,6 +338,15 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			await browser.wait("window.__ports.length === 1");
 			assert.deepEqual(await browser.evaluate("window.__ports"), [1], "the bye on the first hello's port");
 			assert.deepEqual(await shell.kinds("port"), ["bye"]);
+		});
+
+		it("offers no Sign out in the person's own modal route", async () => {
+			await browser.evaluate("__hello()");
+			await shell.posted(`m.kind === "ready"`);
+			await shell.frameWait(`document.querySelector(${JSON.stringify(ACCOUNT)}) !== null`);
+			await shell.inFrame(`document.querySelector(${JSON.stringify(ACCOUNT)}).click()`);
+			await shell.frameWait(`document.querySelector("[data-me-section='profile']") !== null`);
+			assert.equal(await shell.inFrame<boolean>(`document.querySelector("[data-me-sign-out]") === null`), true);
 		});
 
 		it("takes the shell's link base for the page's links, never one of another origin", async () => {

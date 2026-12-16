@@ -21,7 +21,9 @@
 // this browser's row, one request for two clicks while its answer is on its way, its failure in the chrome's words; the
 // close button closes it in place for a page that came with it. On a phone: the head, the groups as rows, Sign out
 // below them (the same), a row chooses its section in place, its bar Back, the section's title, then the close button,
-// Back to the rows in place; a row's end stacks under its label; a sign-in signed out in place as on a desktop. In a
+// Back to the rows in place; a row's end stacks under its label; a sign-in signed out in place as on a desktop. Where
+// the page's host keeps its sign-in: no Sign out at the navigation's foot, below the phone's rows or in this browser's
+// row, the other rows' kept. In a
 // browser (`me-modal-route.test.ts`): opened from the account at both widths and both colour schemes, Back and Forward,
 // the sign-ins listed and signed out, Escape, the focus after a reload, the sizes.
 
@@ -59,7 +61,7 @@ import {
 } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
 import { SIGN_OUT_FAILED } from "./chrome-page.ts";
-import { Root } from "./chrome-stand-ins.tsx";
+import { HOST_KEEPS, Root } from "./chrome-stand-ins.tsx";
 
 const anna = ids.person("anna");
 
@@ -285,8 +287,16 @@ const renames = () =>
 		method === "renamePerson" ? [(args as { readonly name: string }).name] : [],
 	);
 
-/** Anna's page at `address`, an owner or a member, this tab's sign-in `s1`, at `viewport`, the chrome's frame drawn. */
-async function opened(address: string, viewport: Viewport = DESKTOP, owner = false): Promise<PageStandIns> {
+/**
+ * Anna's page at `address`, an owner or a member, this tab's sign-in `s1`, at `viewport`, the chrome's frame drawn;
+ * `host` a host's facet beside it (none: a browser tab).
+ */
+async function opened(
+	address: string,
+	viewport: Viewport = DESKTOP,
+	owner = false,
+	host?: PluginFacet<P4Principal>,
+): Promise<PageStandIns> {
 	const row = annaRow("Anna", owner);
 	page = await pageStandIns(
 		{
@@ -296,7 +306,7 @@ async function opened(address: string, viewport: Viewport = DESKTOP, owner = fal
 			groups: [KIDS],
 			serve: [SIGN_INS],
 			builtIns: ["chrome", "things", "layout", "preferences"],
-			facets: [preferences],
+			facets: host === undefined ? [preferences] : [preferences, host],
 			address,
 			viewport,
 			// A rename's and a revoke's arguments as their schemas checked them.
@@ -751,5 +761,27 @@ describe("the person's own modal route on a phone", () => {
 	it("offers Sign out below the sections' rows: one sign-out for two clicks, its failure said", async () => {
 		await opened(at(), PHONE);
 		await signsOutOnce(await present("[data-me-sign-out]"));
+	});
+});
+
+describe("the person's own modal route where the page's host keeps its sign-in", () => {
+	it("offers no Sign out at the navigation's foot on a desktop", async () => {
+		await opened(at(), DESKTOP, false, HOST_KEEPS);
+		await present("[data-me-section='profile']");
+		assert.ok(document.querySelector("[data-me-sign-out]") === null, "no Sign out");
+	});
+
+	it("offers no Sign out below the sections' rows on a phone", async () => {
+		await opened(at(), PHONE, false, HOST_KEEPS);
+		await present("[data-me-section='sign-ins']");
+		assert.ok(document.querySelector("[data-me-sign-out]") === null, "no Sign out");
+	});
+
+	it("offers no Sign out in this browser's row, the other rows' kept", async () => {
+		SIGN_IN_ROWS.set([OWN, SAFARI]);
+		await opened(at("sign-ins"), DESKTOP, false, HOST_KEEPS);
+		await signOutOf("s2");
+		await present("[data-this-browser]");
+		assert.ok(document.querySelector('[data-sign-in-out="s1"]') === null, "none for this browser");
 	});
 });

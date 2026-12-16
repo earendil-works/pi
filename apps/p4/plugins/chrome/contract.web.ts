@@ -1,7 +1,7 @@
-// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, and the
-// person's own modal route (its id and its piece's shape, so another plugin links to one of its sections). The
-// components are tokens; their implementations come with the chrome's web facet (`Components`), as the modal route's
-// does (`modalRouteView`).
+// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, the
+// person's own modal route (its id and its piece's shape, so another plugin links to one of its sections), and whether
+// the page's host keeps its sign-in (`HostKeepsSignIn`). The components are tokens; their implementations come with
+// the chrome's web facet (`Components`), as the modal route's does (`modalRouteView`).
 
 import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext, useLayoutEffect } from "react";
@@ -20,6 +20,13 @@ const chromeWeb = plugin("pi.chrome");
  * Sign out, over whatever page shows (`?modal=pi.chrome.me[/<section>]`); the account opens it.
  */
 export const MeModalRoute = chromeWeb.modalRoute("me");
+
+/**
+ * Whether the page's host keeps its sign-in (the macOS and Windows apps, the Radius shell: the host bridge contributes
+ * `true`): it signs the page in again whenever it shows signed out, so signing out would only sign in anew, and the
+ * chrome offers no Sign out of this page. True once any contribution is; none: a browser tab, Sign out offered.
+ */
+export const HostKeepsSignIn = chromeWeb.registry<boolean, boolean>("host-keeps-sign-in", { version: 1 });
 
 /**
  * A section of the person's own modal route: their profile (their name, role and groups), their preferences (every

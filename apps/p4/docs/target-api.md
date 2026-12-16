@@ -183,7 +183,7 @@ The contracts' names (each described in its section):
 |---|---|---|---|---|
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
-| chrome |  |  |  | `AppTiles`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `useChrome` |
+| chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `ControlPluginsV1`, `failingPlugins`, `messages`, `PluginState`, `pluginState` |  |  |  |
 | environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
@@ -3920,7 +3920,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   browser's "Signed in <day> with <provider>"), one a line on a phone, and ends with Sign out, an icon button named
   "Sign out <name>" ("Sign out of this browser"), which asks in place (`ConfirmPopover`, section 18): this browser's
   signs the page out (`signOut`), another's `revoke`s it; its row goes, the focus moves to the next row's Sign out
-  (else to the section's heading) and the page announces "Signed out <name>". No row has a sheet. **Signing out** is `signOut(ctx)` (`/v1/web/sign-in`): a `POST` to
+  (else to the section's heading) and the page announces "Signed out <name>". No row has a sheet. Where the page's
+  host keeps its sign-in (`HostKeepsSignIn`, `/v1/web/chrome`: the macOS and Windows apps and the Radius shell, which
+  sign the page in again whenever it shows signed out) the page offers no Sign out of its own sign-in: not in this
+  browser's row, not in the modal route, not as a command; the other rows keep theirs. **Signing out** is `signOut(ctx)` (`/v1/web/sign-in`): a `POST` to
   `SIGN_OUT_PATH` (`/_p4/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without one),
   ends the sign-in it is authenticated as and answers 204 (also when a request just before ended it); then the page
   forgets its token, only while it is still the one stored, and loads again: signed out, or, when another tab stored
@@ -6035,6 +6038,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `SessionParts` (`pi.transcript.session-parts`, the transcript plugin's) | what any plugin adds to a session view: header items and side entries, in plugin order, a `part` once (section 18) (new) | replaces the coding app's `CodingSessionParts` |
 | page | `entryRenderer` (`EntryRenderers`, the transcript plugin's) and `composerPart` (`ComposerParts`, the transcript plugin's) | renderers keyed by entry kind; composer buttons and completions, by part name in plugin order (section 18) (new) | |
 | page | `mentionType`, `thingMention` (`MentionTypes`, the mentions plugin's) | mention types' page sides by type name: source, chip, where a click goes, group (section 18, "Mentions on the page") (new) | |
+| page | `HostKeepsSignIn` (`pi.chrome.host-keeps-sign-in`, the chrome's, `/v1/web/chrome`) | whether the page's host keeps its sign-in: the host bridge's `true` in an app or a framing shell; true once any contribution is (none: a browser tab), read by the chrome, which then offers no Sign out of the page (sections 10, 21) (new) | |
 | page | `LinkBase` (`pi.link-base`, the base's, beside `pi.page-root` and `pi.page-connection`) | the link base a framing host gives: the host bridge's from the host's checked value, a test plugin's fixed one (`test/plugins/framing-host`); the first contribution that is not `null` (none: `null`), read by `useLinkHref` and by the base's link listener at each click (sections 18, 21) (new) | replaces the host bridge's own `pi.host-bridge.link-base` |
 | page | `command` (`Commands`, `pi.command-declarations`, the base's, `/v1/web/kit`) | the page's commands, one per id, the first in plugin order kept and a second reported, a default key that doesn't parse reported (section 21, "Commands and keys") (new) | |
 | page | `KeyRules` (`pi.key-rules`, the base's, `/v1/web/kit`) | the key changes in effect, the Pi's file's and the person's per command id: the first contribution, the commands plugin's; none: the declarations' defaults alone (section 21, "Commands and keys") (new) | |
@@ -7262,7 +7266,7 @@ export const MeModalRoute = chromeWeb.modalRoute("me");   // `pi.chrome.me`, a `
   field of its row, their role and their groups), Your preferences (`preferences`: every `preferenceView`'s row, by its
   group, then each plugin's `preferenceSection`, the keys editor's Keyboard shortcuts among them, section 16) and
   Sign-ins and security (`sign-ins`), then Sign out (neutral; a sign-in's own Sign out, on its row, asks first and
-  its act is in the danger colour, section 10). Every row of its sections is one of its own on Elanor's grid of four
+  its act is in the danger colour, section 10; none where the page's host keeps its sign-in, `HostKeepsSignIn`). Every row of its sections is one of its own on Elanor's grid of four
   columns: a label (its line under it) over two, a column of room, the control or the value at the end (a sign-in's row
   its name and facts over three, its Sign out at the end); where the grid is narrower than 40rem (a phone) a control
   stacks under its label, a value and a row's act stay beside it. The name's field saves as it
@@ -7816,7 +7820,8 @@ chrome knows nothing of apps beyond the routes and views above.
 - **The account**, the bar's last item for every app, is the person's name (on a phone their icon), a link opening their own modal route over the page shown
   (section 21, "Modal routes"; a history step), named by their name and what it opens ("Anna, your settings"); no menu.
   Sign out is in the modal route (section 10): at the side navigation's foot on a desktop, below the sections' rows on a
-  phone, and on this browser's row of its sign-ins, asked there first. A sign-out that fails or that the server refuses is said in the chrome's
+  phone, and on this browser's row of its sign-ins, asked there first; in an app's window or the Radius shell's frame
+  none of them (the host keeps the page's sign-in, `HostKeepsSignIn`, section 10). A sign-out that fails or that the server refuses is said in the chrome's
   words, whole, under the Sign out pressed (the modal route keeps it while it shows, at either form); the bar shows
   none. The page stays signed in and Sign out stays offered beside it.
 - **The corner button** stands in for the bar over a view that takes the whole page (`area: "page"`): it is the

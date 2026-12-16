@@ -534,7 +534,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a failed Sign out shows under it at the person's own modal route's side navigation",
 		file: `${C}/me-modal-route.tsx`,
-		find: "</Button>\n\t\t\t\t\t\t\t\t\t<ErrorLine text={signOut.error} />",
+		find: "</Button>\n\t\t\t\t\t\t\t\t\t\t<ErrorLine text={signOut.error} />",
 		replace: "</Button>",
 		tests: [`${C}/test/account.test.ts`, `${C}/test/corner-button.test.ts`],
 	},

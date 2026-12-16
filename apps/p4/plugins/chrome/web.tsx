@@ -18,7 +18,15 @@ import { modalRouteView, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeCommandsHold, chromeCommands } from "./commands.tsx";
-import { AppTiles, MeModalRoute, meRoute, PersonInitial, PluginsPage, TitleBarItem } from "./contract.web.ts";
+import {
+	AppTiles,
+	HostKeepsSignIn,
+	MeModalRoute,
+	meRoute,
+	PersonInitial,
+	PluginsPage,
+	TitleBarItem,
+} from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
 import { Language } from "./language-preference.ts";
@@ -34,7 +42,8 @@ import { TextBigger, TextReset, TextSizeHold, TextSmaller } from "./text-size.ts
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
 import { TitleBarItemPart } from "./title-bar-items.tsx";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(HostKeepsSignIn, { compose: (table) => table.some((entry) => entry.value) });
 	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), icon: MenuIcon });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [

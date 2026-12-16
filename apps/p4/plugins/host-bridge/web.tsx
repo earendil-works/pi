@@ -1,10 +1,12 @@
-// The host bridge's page facet: starts the signed-in bridge at once, with the theme this browser saw last.
-// A browser tab has no host.
+// The host bridge's page facet: starts the signed-in bridge at once, with the theme this browser saw last, and tells the
+// chrome that the host keeps the page's sign-in (every host signs the page in again once it shows signed out: the apps
+// with a fresh owner link, the Radius shell through its sign-in provider), so the page offers no Sign out. A browser tab
+// has no host.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
 import { LinkBase } from "@earendil-works/p4/v1/web";
-import { rememberedTheme, Theme } from "@earendil-works/p4/v1/web/chrome";
+import { HostKeepsSignIn, rememberedTheme, Theme } from "@earendil-works/p4/v1/web/chrome";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import { dragData, dragFiles } from "./drag-files.ts";
 import { hostBridgePlugin } from "./plugin.ts";
@@ -18,6 +20,7 @@ export default defineFacet((host) => {
 		self.contribute(LinkBase, linkBase);
 		const transport = hostTransport();
 		if (transport === undefined) return;
+		self.contribute(HostKeepsSignIn, true);
 		// Started at once with the theme this browser saw last, not after the person's preference answers: the host
 		// holds its cover until `ready`, and the page draws before its connection is up. The preference follows.
 		const opened = self.open(
