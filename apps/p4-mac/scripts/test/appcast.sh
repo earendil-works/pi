@@ -56,7 +56,7 @@ dmg() {
 	rm -f "$dmg"
 	# hdiutil create fails now and then on CI's runner ("Resource busy"): tried again, its last answer said.
 	for attempt in 1 2 3 4 5; do
-		said="$(hdiutil create -volname Pi -srcfolder "$stage" -fs HFS+ -format ULMO "$dmg" 2>&1)" && break
+		said="$(hdiutil create -volname Pi -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg" 2>&1)" && break
 		[ "$attempt" != 5 ] || fail "hdiutil create: $said"
 		rm -f "$dmg"
 		sleep 2
