@@ -5,7 +5,8 @@
 // folders on This device go only to a session whose agents hold Work there, asked at each call (This device hidden in
 // the session: none). A topic that can't be read is a row saying why (a link out of the folder, a FIFO, not UTF-8, a
 // folder), and the rest is listed; a 2 MB topic is listed by its head, a character cut at the head's end dropped;
-// repeated lists keep no descriptor open. A README added or removed shows at the next call, no apply. A section-only
+// repeated lists keep no descriptor open. A README added or removed shows at the next call, no apply. Of one name in
+// both owner roots, the Pi's own copy is listed and read. A section-only
 // doc is refused whole and read by section; a topic is read only while its plugin's `docs/` lists it; an unknown id
 // is refused naming a near one; an outline answers the headings.
 //
@@ -22,7 +23,7 @@ import { after, before, describe, it } from "node:test";
 import { promisify } from "node:util";
 import { type Ctx, BACKGROUND_CONTEXT as context, isChordError, type P4Principal, until } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { OneThing, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerRuntime, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
 import {
 	person,
 	TEST_MODEL_PROVIDER,
@@ -42,13 +43,17 @@ let root: string;
 /** The test plugins' folders. */
 let probe: string;
 let edited: string;
+/** The Pi's own copy of `test.docs-twin` (a copy of that name is in the shared root too). */
+let own: string;
+
+/** A copy of `test.docs-twin`: its README and its topic `which` say which copy it is. */
+const TWIN = (which: string) => ({ "README.md": `# Twin\n\n${which}\n`, "docs/which.md": `# Which\n\n${which}\n` });
 
 let t: TestServer;
 let h: TestHarness;
 
-/** A plugin folder `name` under the root, named `test.<name>`, with `files` (path: text or bytes). */
-async function writePlugin(name: string, files: Record<string, string | Uint8Array>): Promise<string> {
-	const dir = join(root, name);
+/** Plugin folder `dir`, named `test.<name>`, with `files` (path: text or bytes). */
+async function writePlugin(dir: string, name: string, files: Record<string, string | Uint8Array>): Promise<string> {
 	const all = {
 		"plugin.json": JSON.stringify({
 			name: `test.${name}`,
@@ -76,7 +81,7 @@ function straddling(start: string): string {
 before(async () => {
 	root = await mkdtemp(join(tmpdir(), "p4-docs-"));
 	await writeFile(join(root, "secret.md"), "# Secret\n\nOutside every plugin.\n");
-	probe = await writePlugin("docs-probe", {
+	probe = await writePlugin(join(root, "docs-probe"), "docs-probe", {
 		"README.md": "# Probe\n\nThe README's own words.\n",
 		"docs/guide.md": "# Guide\n\nHow to use the probe.\n\n## Setup\n\nSteps.\n",
 		"docs/binary.md": new Uint8Array([0x23, 0x20, 0xff, 0xfe, 0x0a]),
@@ -86,8 +91,13 @@ before(async () => {
 	await symlink(join(root, "secret.md"), join(probe, "docs", "outside.md"));
 	await mkdir(join(probe, "docs", "folder.md"));
 	if (process.platform !== "win32") await run("mkfifo", [join(probe, "docs", "fifo.md")]);
-	edited = await writePlugin("docs-edited", {});
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER, probe, edited] }, context);
+	edited = await writePlugin(join(root, "docs-edited"), "docs-edited", {});
+	// One name in both owner roots: the Pi's own copy (in the data directory's `plugins/`) and the shared one.
+	const dataDir = await mkdtemp(join(tmpdir(), "p4-docs-data-"));
+	own = await writePlugin(join(dataDir, "plugins", "docs-twin"), "docs-twin", TWIN("The Pi's own copy."));
+	const sharedRoot = join(root, "shared");
+	await writePlugin(join(sharedRoot, "docs-twin-shared"), "docs-twin", TWIN("The shared copy."));
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER, probe, edited], dataDir, sharedRoot }, context);
 	// A real session, whose agents hold Work on This device while it is shown there.
 	h = await testHarness(t, { plugins: [] }, context);
 });
@@ -236,7 +246,7 @@ describe("pi.docs.docs", () => {
 		const listed = await list("test.docs-");
 		assert.deepEqual(
 			listed.plugins.map(({ plugin }) => plugin),
-			["test.docs-edited", "test.docs-probe"],
+			["test.docs-edited", "test.docs-probe", "test.docs-twin"],
 		);
 		assert.equal(listed.base.length, SHIPPED_DOCS.length);
 	});
@@ -276,6 +286,27 @@ describe("pi.docs.docs", () => {
 		assert.equal(docOf(pluginOf(await list(), "test.docs-probe"), "test.docs-probe:gone")?.kind, "doc");
 		await rm(join(probe, "docs", "gone.md"));
 		await assert.rejects(read({ doc: "test.docs-probe:gone" }), (error) => isChordError(error, "invalid"));
+	});
+
+	it("lists and reads the Pi's own copy of a name both owner roots hold", async () => {
+		const rows = (await t.host.registry(ServerRuntime, context)).value.plugins.rows().all;
+		assert.deepEqual(
+			rows
+				.filter(({ manifest }) => manifest?.name === "test.docs-twin")
+				.map(({ dir, verdict }) => [dir, verdict.kind]),
+			[
+				[own, "chosen"],
+				[join(root, "shared", "docs-twin-shared"), "shadowed"],
+			],
+			"the shared copy is there, shadowed",
+		);
+		const twins = (await list()).plugins.filter(({ plugin }) => plugin === "test.docs-twin");
+		assert.equal(twins.length, 1, "one plugin of the name");
+		assert.equal(twins[0]!.folder, own);
+		const which = docOf(twins[0]!, "test.docs-twin:which");
+		assert.ok(which?.kind === "doc" && which.summary === "The Pi's own copy.", JSON.stringify(which));
+		assert.equal((await read({ doc: "test.docs-twin" })).text, "# Twin\n\nThe Pi's own copy.\n");
+		assert.equal((await read({ doc: "test.docs-twin:which" })).text, "# Which\n\nThe Pi's own copy.\n");
 	});
 
 	it("refuses a person and the server", async () => {
