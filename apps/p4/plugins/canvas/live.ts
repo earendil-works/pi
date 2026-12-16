@@ -16,6 +16,7 @@ import {
 	type ItemId,
 	type ItemStyle,
 	type Motion,
+	type NewItem,
 	type Rect,
 	type TabId,
 	type Viewer,
@@ -28,11 +29,15 @@ export type Other = {
 	readonly name: string;
 	readonly color: string;
 	readonly cursor: BoardPoint | undefined;
+	/** What of the board their view shows (`look`), for following them. */
+	readonly viewport: Rect | undefined;
 	readonly strokes: readonly {
 		readonly item: ItemId;
 		readonly style: ItemStyle;
 		readonly points: readonly number[];
 	}[];
+	/** The shapes, lines and texts they are drawing, as they stand now (an agent's draw shows each one first). */
+	readonly shapes: readonly NewItem[];
 };
 
 /** One person (or agent) with the board open, for the list of who is here. */
@@ -110,7 +115,9 @@ export function useLive(props: {
 	useEffect(() => {
 		const timer = setInterval(() => {
 			setHeard((now) => {
-				const stale = [...now].filter(([, one]) => Date.now() - one.at > STALE_MS && one.strokes.size === 0);
+				const stale = [...now].filter(
+					([, one]) => Date.now() - one.at > STALE_MS && one.strokes.size === 0 && one.shapes.size === 0,
+				);
 				if (stale.length === 0) return now;
 				const kept = new Map(now);
 				for (const [key] of stale) kept.delete(key);
@@ -224,7 +231,15 @@ export function useLive(props: {
 			const key = keyOf(viewer.by);
 			if (key === myKey || byKey.has(key)) continue;
 			const cursor = viewer.cursor === null ? undefined : ([viewer.cursor.x, viewer.cursor.y] as const);
-			byKey.set(key, { key, name: viewer.name, color: colorOf(key), cursor, strokes: [] });
+			byKey.set(key, {
+				key,
+				name: viewer.name,
+				color: colorOf(key),
+				cursor,
+				viewport: viewer.viewport,
+				strokes: [],
+				shapes: [],
+			});
 		}
 		for (const [key, one] of heard) {
 			const known = byKey.get(key);
@@ -233,6 +248,7 @@ export function useLive(props: {
 				...known,
 				cursor: one.cursor ?? known.cursor,
 				strokes: [...one.strokes].map(([item, stroke]) => ({ item, ...stroke })),
+				shapes: [...one.shapes.values()],
 			});
 		}
 		return [...byKey.values()];
@@ -244,13 +260,15 @@ export function useLive(props: {
 type Heard = {
 	readonly cursor: BoardPoint | undefined;
 	readonly strokes: ReadonlyMap<ItemId, { readonly style: ItemStyle; readonly points: readonly number[] }>;
+	readonly shapes: ReadonlyMap<ItemId, NewItem>;
 	readonly at: number;
 };
 
 /** `now` with `motion` from `key` taken in. */
-function heardWith(now: ReadonlyMap<string, Heard>, key: string, motion: Motion): ReadonlyMap<string, Heard> {
-	const was = now.get(key) ?? { cursor: undefined, strokes: new Map(), at: 0 };
+export function heardWith(now: ReadonlyMap<string, Heard>, key: string, motion: Motion): ReadonlyMap<string, Heard> {
+	const was = now.get(key) ?? { cursor: undefined, strokes: new Map(), shapes: new Map(), at: 0 };
 	const strokes = new Map(was.strokes);
+	const shapes = new Map(was.shapes);
 	let cursor = was.cursor;
 	switch (motion.kind) {
 		case "cursor":
@@ -266,14 +284,19 @@ function heardWith(now: ReadonlyMap<string, Heard>, key: string, motion: Motion)
 			if (last !== undefined) cursor = [last[0]!, last[1]!];
 			break;
 		}
+		case "shape":
+			shapes.set(motion.item.id, motion.item);
+			cursor = [motion.item.x, motion.item.y];
+			break;
 		case "end":
 		case "cancel":
 			strokes.delete(motion.item);
+			shapes.delete(motion.item);
 			break;
 		default:
 			return now;
 	}
 	const next = new Map(now);
-	next.set(key, { cursor, strokes, at: Date.now() });
+	next.set(key, { cursor, strokes, shapes, at: Date.now() });
 	return next;
 }

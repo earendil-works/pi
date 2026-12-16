@@ -6131,7 +6131,7 @@ text's words, by item, in one transaction); version 1's holders are accepted fro
   Undo and redo take back the person's own strokes, texts and erases (a stored page slot per board, 100 entries and
   512 KB at most). A reader sees who is here and pans. Selecting, moving, shapes and connectors are not the people's:
   a board is a sketch, and the agent draws boxes and arrows.
-- Follow and the send's row (ERNDL-1866, planned).
+- **Follow:** another's chip follows their view (the camera shows what their `look` says, fitted), until this person presses or scrolls the board, presses the chip again or the other leaves. An agent's draw shows each shape first (`sketch` `shape`), faded, until its row arrives.
 
 ### Built-in kinds an app makes
 

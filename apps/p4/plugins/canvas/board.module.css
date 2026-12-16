@@ -85,13 +85,28 @@
 	list-style: none;
 }
 
-.who li {
+.who li,
+.chip {
 	padding: 0 var(--semantic-dimension-space-gap-x-small);
 	border-radius: var(--semantic-dimension-radius-full);
 	color: var(--semantic-color-background-canvas);
 	font-size: var(--semantic-font-size-small, 0.75rem);
 	line-height: 1.6;
 	white-space: nowrap;
+}
+
+.who li:has(.chip) {
+	padding: 0;
+}
+
+.chip {
+	border: 0;
+	cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
 }
 
 /* The board: a tinted dot grid that pans and zooms with it (`--canvas-grid-*`, set by the view from its camera). */

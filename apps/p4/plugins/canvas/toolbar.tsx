@@ -1,5 +1,5 @@
 // The board's bar (`board-view.tsx`), along its top as a widget's: the tools (pen, text, eraser), the colours, the pen's
-// widths, then who is here, Send to the agent, undo and redo, and Clear for an Admin. One row, scrolling sideways where the view is too
+// widths, then who is here (another's chip follows their view), Send to the agent, undo and redo, and Clear for an Admin. One row, scrolling sideways where the view is too
 // narrow for it (a phone). Elanor's buttons, pressed or not; it holds no state: the view owns what is picked.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
@@ -48,6 +48,9 @@ export function Bar(props: {
 	readonly onClear: (() => void) | undefined;
 	/** Sending the board to the agent (`send.tsx`), for a reader who may. */
 	readonly send: ReactNode;
+	/** Whose view this one follows (their key), and following someone or no one. */
+	readonly following: string | undefined;
+	readonly onFollow: (key: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { tool, style } = props;
@@ -107,11 +110,33 @@ export function Bar(props: {
 			) : null}
 			<span className={styles.spacer} />
 			<ul aria-label={t("here")} className={styles.who} data-canvas-who="">
-				{props.present.map((one) => (
-					<li data-canvas-present={one.key} key={one.key} style={{ background: one.color }} title={one.name}>
-						{one.me ? t("you", one.name) : one.name || t("agent")}
-					</li>
-				))}
+				{props.present.map((one) => {
+					const name = one.name || t("agent");
+					if (one.me) {
+						return (
+							<li data-canvas-present={one.key} key={one.key} style={{ background: one.color }} title={name}>
+								{t("you", name)}
+							</li>
+						);
+					}
+					// Another's chip follows their view; pressed again, it stops.
+					const followed = props.following === one.key;
+					return (
+						<li key={one.key}>
+							<button
+								aria-pressed={followed}
+								className={styles.chip}
+								data-canvas-present={one.key}
+								onClick={() => props.onFollow(followed ? undefined : one.key)}
+								style={{ background: one.color }}
+								title={followed ? t("stopFollowing", name) : t("follow", name)}
+								type="button"
+							>
+								{followed ? t("following", name) : name}
+							</button>
+						</li>
+					);
+				})}
 			</ul>
 			{props.send}
 			{props.drawing ? <History onRedo={props.onRedo} onUndo={props.onUndo} /> : null}

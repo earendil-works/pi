@@ -2,7 +2,7 @@
 // an empty board saying what to do; a pen stroke shown to the others as it is drawn and done once added, undone and
 // redone as the person's own; the eraser
 // erasing what it passes over; the text tool writing a text added as the person leaves the field; a reader shown no
-// tools; Clear asked before it clears. What the others see live (`live.ts`) is `board-view.test.ts`'s. What only a browser has (the layout at both widths, pinch, the wheel, the
+// tools; another's view followed from their chip until the person presses the board; Clear asked before it clears. What the others see live (`live.ts`) is `board-view.test.ts`'s. What only a browser has (the layout at both widths, pinch, the wheel, the
 // export's pixels) is `board-view.test.ts`'s.
 
 import assert from "node:assert/strict";
@@ -56,12 +56,13 @@ function View(props: {
 	readonly calls: Call[];
 	readonly drawing?: boolean;
 	readonly admin?: boolean;
+	readonly here?: readonly unknown[];
 }) {
 	const viewProps = {
 		workspace: ids.workspace("w1"),
 		thing: ids.thing("b1", BoardKind),
 		held: {
-			data: { items: { rows: props.rows, moreAfter: false }, here: [] },
+			data: { items: { rows: props.rows, moreAfter: false }, here: props.here ?? [] },
 			can: {
 				read: recording(props.calls, ["point"]),
 				...(props.drawing === false ? {} : { draw: recording(props.calls, ["add", "erase", "change", "sketch"]) }),
@@ -176,6 +177,33 @@ describe("the board view", () => {
 		await waitFor(() => assert.deepEqual(methods(calls), ["add"]));
 		const [made] = (calls.find(({ method }) => method === "add")!.args as { items: Item[] }).items;
 		assert.deepEqual([made?.body, made?.x, made?.y], [{ kind: "text", text: "Plan", size: 24 }, 100, 80]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("follows another's view from their chip, until the person moves the board", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const bea = {
+			// A test's ids, as the server and a page mint them.
+			tab: "t-bea",
+			by: { kind: "person", person: "bea" },
+			name: "Bea",
+			viewport: { x: 1000, y: 2000, w: 400, h: 300 },
+			cursor: null,
+			since: 0,
+		};
+		page.render(<View calls={[]} here={[bea]} rows={[]} />);
+		const camera = () => document.querySelector("[data-canvas-surface] > g")?.getAttribute("transform");
+		const before = camera();
+		await page.user.click(await shown('[data-canvas-present="person:bea"]'));
+		await waitFor(() => assert.notEqual(camera(), before, "the camera moved to Bea's view"));
+		assert.equal((await shown('[data-canvas-present="person:bea"]')).getAttribute("aria-pressed"), "true");
+		await drag([[5, 5]]);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector('[data-canvas-present="person:bea"]')?.getAttribute("aria-pressed"),
+				"false",
+			),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 
