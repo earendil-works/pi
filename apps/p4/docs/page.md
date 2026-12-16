@@ -983,7 +983,8 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
   on that page, which draws its choices with the commands plugin's `CommandGroup` and `CommandItem` (`/v1/web/commands`;
   a choice's `onPick` answers as a handler does, another `{ page }` going deeper, Backspace in the empty field back up;
   `onContinue` goes on within the page, Tab on the highlighted choice) and filters them by `useCommandMenuQuery()`
-  (`useCommandMenuInput().setQuery` sets the query, `useCommandMenuChip` adds a chip of the page's own to the field).
+  (`useCommandMenuInput().setQuery` sets the query, `useCommandMenuChip` adds a chip of the page's own to the field, a
+  parent's before its parts').
   A control opens the menu on a titled page with `useOpenCommandMenu()`.
 - **A narrower part** (a list whose Backspace deletes the selected row) wraps itself in `<CommandScope>`; the base and
   the built-ins draw every other scope (the page, the main area, each hosted view and pane, the sheets and popups, and

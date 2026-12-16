@@ -7,7 +7,7 @@
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import { type Command, type CommandResult, SearchIcon, StepsIcon, useRegistry } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import { type ComponentType, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import { messages } from "./messages.ts";
 import { commandsWeb, MenuInput, MenuQuery } from "./own.web.ts";
 import { commandsPlugin } from "./plugin.ts";
@@ -74,15 +74,23 @@ export function useCommandMenuInput(): CommandMenuInput {
 	return useContext(MenuInput);
 }
 
-/** A chip a menu page shows in the field after the pages' own (the machine a location page searches). */
+/**
+ * A chip a menu page shows in the field after the pages' own (the place whose session defaults a page changes, the
+ * machine a location page searches).
+ */
 export type CommandMenuChip = { readonly label: string; readonly onRemove: () => void };
 
 /**
- * Shows `chip` in the command menu's field while the calling page is drawn (`undefined`: none): the last chip, which
- * Backspace in the empty field removes (`onRemove`) before it goes up a page. Outside the menu it shows nothing.
+ * Shows `chip` in the command menu's field while the calling component is drawn (`undefined`: none). A page may show
+ * several, in the order their callers are drawn (a parent's before its children's), whatever order they show in: the
+ * last one is what Backspace in the empty field removes (`onRemove`) before it goes up a page. Outside the menu it
+ * shows nothing.
  */
 export function useCommandMenuChip(chip: CommandMenuChip | undefined): void {
 	const input = useContext(MenuInput);
+	// Taken at the first render: React draws a parent before its children, so a page's chip comes before the chip of a
+	// part it draws (a location page's machine after the place it changes), even when the part's shows first.
+	const [place] = useState(() => input.chipPlace());
 	// The newest `onRemove`, read at the removal: a page's callback is new each render, the chip is not.
 	const remove = useRef(chip?.onRemove);
 	useLayoutEffect(() => {
@@ -91,8 +99,8 @@ export function useCommandMenuChip(chip: CommandMenuChip | undefined): void {
 	const label = chip?.label;
 	useLayoutEffect(() => {
 		if (label === undefined) return;
-		return input.showChip(label, () => remove.current?.());
-	}, [input, label]);
+		return input.showChip(place, label, () => remove.current?.());
+	}, [input, place, label]);
 }
 
 /** A page the menu opens on: its title (the chip that stands for it in the field) and what it draws. */

@@ -106,5 +106,6 @@ export const catalog = {
 		defaultModel: "Standardmodell festlegen…",
 		defaultLocation: "Standardort ändern…",
 		defaultForNew: "Standard für neue Sitzungen hier",
+		defaultsWhere: "Vorgaben festlegen für",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

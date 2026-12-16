@@ -116,6 +116,7 @@ export const messages = sessionsPlugin.messages({
 		defaultModel: "Set default model…",
 		defaultLocation: "Change default location…",
 		defaultForNew: "Default for new sessions here",
+		defaultsWhere: "Set the defaults of",
 		/** A failure's words as they came, the heading of a page that couldn't list. */
 		errorText: (text: string) => `${text}`,
 	},

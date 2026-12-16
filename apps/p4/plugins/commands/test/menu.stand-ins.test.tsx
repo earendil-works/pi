@@ -6,7 +6,8 @@
 // `{ page }` answer keeps the menu open on that page, titled in the field by the row picked, a page's choice going
 // deeper, Backspace in the empty field back up and from the bottom to the root page, a chip's press back to below it;
 // a control opens the menu on a titled page (`useOpenCommandMenu`), whose own chip Backspace takes away first and
-// whose continues set the query and keep the menu open; a handler's page from a key opens the menu on it, untitled;
+// whose continues set the query and keep the menu open; a page's own chips go in the order their callers are drawn,
+// a press on one taking it and those after it away, the last first; a handler's page from a key opens the menu on it, untitled;
 // mod+K pressed again, Escape and Back close it whole; a view that
 // draws its handlers after the menu opened fills its rows in; Go to lists what a mention type's source finds with
 // `purpose: "open"`, a side pane's left out, a late answer dropped, a failed search said in its place, and a row found
@@ -151,13 +152,49 @@ function ScopedPage() {
 	);
 }
 
-/** A control opening the menu on the scoped page. */
+/**
+ * A page with two chips of its own, the outer one shown only after a continue, so the inner part's shows first; each
+ * chip's removal says so (`ran`) and hides it.
+ */
+function TwoChipsPage() {
+	const [outer, setOuter] = useState(false);
+	const [inner, setInner] = useState(true);
+	const removeOuter = () => {
+		ran.push("outer");
+		setOuter(false);
+	};
+	const removeInner = () => {
+		ran.push("inner");
+		setInner(false);
+	};
+	useCommandMenuChip(outer ? { label: "Outer", onRemove: removeOuter } : undefined);
+	return (
+		<>
+			<CommandItem onContinue={() => setOuter(true)} title="Show outer" />
+			<CommandItem onContinue={() => setInner(true)} title="Show inner" />
+			<InnerChip onRemove={removeInner} shown={inner} />
+		</>
+	);
+}
+
+/** The part of the page with two chips drawing the inner chip. */
+function InnerChip({ shown, onRemove }: { readonly shown: boolean; readonly onRemove: () => void }) {
+	useCommandMenuChip(shown ? { label: "Inner", onRemove } : undefined);
+	return null;
+}
+
+/** A control opening the menu on the scoped page, and one opening it on the page with two chips. */
 function Opener() {
 	const open = useOpenCommandMenu();
 	return (
-		<button data-opener="" onClick={() => open?.({ title: "Pick a thing…", page: <ScopedPage /> })} type="button">
-			open
-		</button>
+		<>
+			<button data-opener="" onClick={() => open?.({ title: "Pick a thing…", page: <ScopedPage /> })} type="button">
+				open
+			</button>
+			<button data-two-chips="" onClick={() => open?.({ title: "Two…", page: <TwoChipsPage /> })} type="button">
+				two
+			</button>
+		</>
 	);
 }
 
@@ -536,6 +573,24 @@ describe("the command menu", () => {
 		await at.user.click(await row("Both"));
 		await waitFor(menuGone);
 		assert.deepEqual(ran, ["both"], "a choice with both: a pick runs onPick");
+	});
+
+	it("orders a page's own chips as their callers are drawn; a press takes those after it away first", async () => {
+		const at = await opened();
+		await at.user.click(document.querySelector<HTMLElement>("[data-two-chips]")!);
+		await row("Show outer");
+		assert.deepEqual(chips(), ["page:Two", "own:Inner"]);
+		await at.user.click(await row("Show outer"));
+		await waitFor(() => assert.deepEqual(chips(), ["page:Two", "own:Outer", "own:Inner"], "the parent's chip first"));
+		await at.user.click(field());
+		await at.user.keyboard("{Backspace}");
+		await waitFor(() => assert.deepEqual(chips(), ["page:Two", "own:Outer"], "Backspace: the last own chip"));
+		assert.deepEqual(ran, ["inner"]);
+		await at.user.click(await row("Show inner"));
+		await waitFor(() => assert.deepEqual(chips(), ["page:Two", "own:Outer", "own:Inner"]));
+		await at.user.click(chipNamed("Outer"));
+		await waitFor(() => assert.deepEqual(chips(), ["page:Two"], "a press: it and those after it"));
+		assert.deepEqual(ran, ["inner", "inner", "outer"], "the last first");
 	});
 
 	it("opens on a page a key's handler answered, and runs a page's pick", async () => {

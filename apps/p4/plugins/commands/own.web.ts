@@ -11,15 +11,18 @@ export const commandsWeb = plugin("pi.commands");
 /** The query typed in the command menu, for the page it shows: one context per page, whichever copy asks. */
 export const MenuQuery = namedContext<string>(commandsPlugin.id("menu-query"), "");
 
-/** The command menu's field as the page it shows changes it: the query, and the page's own chip. */
+/** The command menu's field as the page it shows changes it: the query, and the page's own chips. */
 export type MenuInputValue = {
 	readonly setQuery: (query: string) => void;
-	/** Shows a chip labelled `label`, removed by `remove`; the answer takes it away again. */
-	readonly showChip: (label: string, remove: () => void) => () => void;
+	/** A chip's place among the page's own, taken once by each caller of `useCommandMenuChip` as it is first drawn. */
+	readonly chipPlace: () => number;
+	/** Shows a chip labelled `label` at `place`, removed by `remove`; the answer takes it away again. */
+	readonly showChip: (place: number, label: string, remove: () => void) => () => void;
 };
 
 /** The command menu's field for the page it shows: one context per page; outside the menu it changes nothing. */
 export const MenuInput = namedContext<MenuInputValue>(commandsPlugin.id("menu-input"), {
 	setQuery: () => {},
+	chipPlace: () => 0,
 	showChip: () => () => {},
 });
