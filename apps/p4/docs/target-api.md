@@ -8862,6 +8862,9 @@ settled generation, within 30 s, and says who is pending.
   start: a bad one is held and reported.
 - **The port**, the first that applies: `--port` (this start only), `pi.json`'s `port`, the port the Pi picked at an
   earlier start (`<data>/port.json`), else 8799 for the default Pi and a free one for others, then kept there.
+- **The start result:** a refused start says why: `p4 start` and `p4 server` print each problem's file, place and
+  reason (`StartFailure`, `base.md` "The start result"), also after the supervisor gave up (`start.json` in the state
+  folder, which the Mac app reads), and `p4 status` repeats it; a long start prints its steps.
 - `ServerRuntime.config` (`pi.server-runtime` version 6): `piConfig`, `state(file)`, `attach(file)`,
   `current(name, generation)`, `report(name, report)`, `reconcile`, `check`, `reports`.
 
@@ -8893,7 +8896,6 @@ holding for the server's life; an edit shows "restart to apply" and `next-start`
   their labels), a problem `not-applied` at its pointer, and a denied name matching no plugin `not-applied`.
 
 Planned with [ERNDL-1840 Config files](https://linear.app/earendil/issue/ERNDL-1840): `p4 config` and `p4 config
-check` (online and offline) and the agents' tool `pi__control__plugins__config`; the start result (`p4 start` prints
-a refused start's file, place and reason, also after the supervisor gave up); the generated schemas
+check` (online and offline) and the agents' tool `pi__control__plugins__config`; the generated schemas
 (`p4.schema.json`, `p4-admin.schema.json`, `p4-keys.schema.json`); `keybindings.json` read through `configFile`
 (section 21), with the device policy's keys below the Pi's.

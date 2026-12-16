@@ -295,6 +295,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		throw new Error(`p4: another server runs on ${dataDir}${pipe}`);
 	}
 	const { socket } = taken;
+	// What the start does now, for the status (`p4 start` prints each new one): value-free, a step that may take long.
+	const startStep = (step: string): void => {
+		answering.status = { kind: "starting", step };
+	};
 	// The reader closes after the host whose objects follow it, right before the socket is released.
 	const closers: ((context: Context) => Promise<void> | void)[] = [() => socket.release(), () => reader.close()];
 	let closing: Promise<void> | undefined;
@@ -309,6 +313,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 	signedOutPageScripts.promise.catch(() => {});
 	try {
 		// Data staged to replace this Pi's (a restore's) is taken before anything opens it.
+		startStep("taking staged data");
 		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
 		for (const { path } of options.roots) await madeRoot(path);
@@ -333,6 +338,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			piFile: join(dirs.config, "pi.json"),
 			log: (line) => options.onError({ kind: "sources", error: line }),
 		});
+		startStep("preparing the plugin sources");
 		await sources.prepare(readSelectionStore(storeFile), options.config.boot, context);
 		// Shipped and required roots first, then the sources' links, then the owner's folders (target §21).
 		const roots = [
@@ -342,6 +348,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ path: sources.root, required: false, origin: "installed" as const },
 			...options.roots.filter(({ required }) => !required),
 		];
+		startStep("opening the store");
 		const store = await openPrivateStore(storeFile, context);
 		closers.push((ctx) => store.close(ctx));
 		const listen = { host: "127.0.0.1", port: options.port };
@@ -590,6 +597,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
 		];
+		startStep("building and reading the plugins");
 		// The server's set is built and its discovery judged before anything loads: every host-lifetime object reads the
 		// judged rows from its activation on.
 		await plugins.scripts("server", context);
@@ -601,6 +609,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				},
 			);
 		});
+		startStep("loading the plugins");
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
 		await sources.bind(
 			{
@@ -632,6 +641,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// Its registries read now: a status while the host closes (which refuses reads) still names the workers.
 		await used.now(context);
 		answering.runner = used;
+		startStep("listening");
 		listening = await Promise.race([http.listening(context), unheard.promise]);
 		await options.keepPort?.(listening.port);
 		reader.listening(listening.port);
@@ -675,11 +685,19 @@ async function homeFolder(path: string): Promise<FolderPath> {
 	return home.value;
 }
 
+/** A start that failed to listen: its port in use, or the listen refused. */
+export class ListenFailed extends Error {
+	constructor(message: string, options: { readonly cause: unknown }) {
+		super(message, options);
+		this.name = "ListenFailed";
+	}
+}
+
 /** The error of a listen on `address` that failed with `cause`: `EADDRINUSE` names the port. */
-function listenFailed(address: ListenAddress, cause: unknown): Error {
+function listenFailed(address: ListenAddress, cause: unknown): ListenFailed {
 	const code = (cause as NodeJS.ErrnoException | undefined)?.code;
 	const why = code === "EADDRINUSE" ? "the port is in use" : cause instanceof Error ? cause.message : String(cause);
-	return new Error(`p4: cannot listen on ${address.host}:${address.port}: ${why}`, { cause });
+	return new ListenFailed(`cannot listen on ${address.host}:${address.port}: ${why}`, { cause });
 }
 
 /**
@@ -799,8 +817,8 @@ async function closeAll(closers: readonly ((context: Context) => Promise<void> |
  * plugin, which kills its own workers after their grace).
  */
 type Answering = {
-	status:
-		| { readonly kind: "starting" }
+	status: /** `step`: what the start does now, value-free (`startStep`), while that may take long. */
+		| { readonly kind: "starting"; readonly step?: string }
 		| {
 				readonly kind: "running";
 				readonly port: number;
@@ -826,7 +844,7 @@ async function answer(request: unknown, answering: Answering, context: Context):
 	const status = async (): Promise<ServerStatus> => {
 		const own = { pid: process.pid, workers: (await answering.runner?.last(context))?.pids() ?? [] };
 		return answering.status.kind === "starting"
-			? { kind: "starting", ...own }
+			? { ...answering.status, ...own }
 			: { ...answering.status, ...own, applying: answering.applying?.waiting ?? null };
 	};
 	if (kind === "status") return status();

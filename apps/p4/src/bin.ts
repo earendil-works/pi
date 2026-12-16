@@ -13,8 +13,9 @@ import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { type JsonValue, reportError } from "@earendil-works/p4/v1";
 import type { ApplyAnswer, LayerRead } from "@earendil-works/p4/v1/server";
+import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
-import { openConfig } from "./config/config-reader.ts";
+import { ConfigRefused, openConfig } from "./config/config-reader.ts";
 import { parseConfigText } from "./config/formats.ts";
 import type { PiConfig } from "./config/pi-config.ts";
 import { configPlaces } from "./config/places.ts";
@@ -51,9 +52,10 @@ import {
 	supervisorSocket,
 } from "./local-socket.ts";
 import { type CommandRun, pluginCheckCommand } from "./plugin-kit/commands.ts";
-import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
+import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { watchStalls } from "./stall-watch.ts";
 import { startCheck } from "./start-check.ts";
+import { lastStartFailure, type StartFailure, startFailureLines } from "./start-result.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--json]
           [--from <folder> | --radius] [--device <id>]
@@ -99,7 +101,11 @@ Options:
   --version     Print p4's version
   --help        Print this help`;
 
-/** How long a background start may take. */
+/**
+ * How long a background start may go without a status answer (no server socket answers while its supervisor runs:
+ * a config refusal comes before the server takes its socket, the supervisor may be between tries). A start that
+ * answers `starting` is waited for as long as it does: a long start (an install) says its steps.
+ */
 const START_MS = 30_000;
 
 /**
@@ -228,7 +234,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 			await stop(dirs.data, waitMs);
 			await start(dirs, port);
 		} else if (command === "stop") await stop(dirs.data, waitMs);
-		else if (command === "status") await status(dirs.data);
+		else if (command === "status") await status(dirs);
 		else if (command === "apply") await apply(dirs.data);
 		else if (command === "list") await list(flags.json === true);
 		else if (command === "paths") paths(dirs, flags.json === true);
@@ -292,7 +298,6 @@ function pinnedDirs(): PiDirs | undefined {
  * 1: a supervisor starts it again).
  */
 async function serve(resolved: PiDirs, port: number | undefined): Promise<void> {
-	const dirs = await openPiDirs(resolved);
 	const started = Promise.withResolvers<RunningServer>();
 	const end = (code: number): void =>
 		void started.promise
@@ -305,7 +310,34 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 				},
 			);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => end(0));
-	// The config before anything starts: a device policy that can't be read, or a config others may change, refuses.
+	// A supervisor runs its server with an IPC channel (it hears that the server listens, or why its start failed): only
+	// then does a restart start it again.
+	const supervised = process.send !== undefined;
+	let server: RunningServer;
+	try {
+		server = await startedServer(resolved, port, supervised, end);
+	} catch (error) {
+		return refused(error);
+	}
+	started.resolve(server);
+	watchStalls((ms) => reportError("p4", `the event loop was blocked for ${(ms / 1000).toFixed(1)} s`, context));
+	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
+	const link = supervised ? "" : await opening(server.dataDir);
+	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
+	process.send?.({ kind: "listening", port: server.port });
+}
+
+/**
+ * The server of the Pi with the directories `resolved`, started: its directories opened, its config read before
+ * anything starts (a device policy that can't be read, or a config others may change, refuses), its port chosen.
+ */
+async function startedServer(
+	resolved: PiDirs,
+	port: number | undefined,
+	supervised: boolean,
+	end: (code: number) => void,
+): Promise<RunningServer> {
+	const dirs = await openPiDirs(resolved);
 	const config = await openConfig(await configPlaces(dirs.config), context);
 	let listenOn: { readonly port: number; readonly keep: boolean };
 	try {
@@ -314,10 +346,7 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 		config.reader.close();
 		throw error;
 	}
-	// A supervisor runs its server with an IPC channel (it hears that the server listens): only then does a restart start
-	// it again.
-	const supervised = process.send !== undefined;
-	const server = await startServer(
+	return startServer(
 		{
 			dirs,
 			config,
@@ -349,12 +378,40 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 		},
 		context,
 	);
-	started.resolve(server);
-	watchStalls((ms) => reportError("p4", `the event loop was blocked for ${(ms / 1000).toFixed(1)} s`, context));
-	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
-	const link = supervised ? "" : await opening(dirs.data);
-	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
-	process.send?.("listening");
+}
+
+/**
+ * Ends a start that failed with `error`: its problems on stderr (another error whole to the log alone), and to a
+ * supervisor, which keeps them for `p4 start` and `p4 status` (`start-result.ts`); exits 1 only once that is sent.
+ */
+async function refused(error: unknown): Promise<never> {
+	const failure = startFailureOf(error);
+	if (failure.code === "other") reportError("p4: the server failed to start", error, context);
+	for (const line of startFailureLines(failure)) console.error(`p4: ${line}`);
+	const send = process.send?.bind(process);
+	if (send !== undefined)
+		await new Promise<void>((resolve) => send({ kind: "start-failed", failure }, () => resolve()));
+	process.exit(1);
+}
+
+/** The start failure `error` is: the config's refusal, the port's, or another (its error only to the log). */
+function startFailureOf(error: unknown): StartFailure {
+	if (error instanceof ConfigRefused) {
+		return {
+			code: "config",
+			problems: error.problems.map((problem) => ({
+				path: configSourceText(problem.source),
+				...(problem.line !== undefined
+					? { at: `line ${problem.line}, column ${problem.column}` }
+					: problem.at === undefined
+						? {}
+						: { at: problem.at }),
+				text: problem.text,
+			})),
+		};
+	}
+	if (error instanceof ListenFailed) return { code: "port", problems: [{ text: error.message }] };
+	return { code: "other", problems: [{ text: "the server failed to start; see the log" }] };
 }
 
 /**
@@ -433,31 +490,53 @@ async function startedOn(
 }
 
 /**
- * The server of the Pi with the directories `dirs` once it runs. Fails at once when nothing holds the data directory's
- * sockets while no supervisor of this command's can still take them: none was spawned, or it exited (a busy port,
- * another server). A supervisor of another `p4` started at the same moment may hold them instead of ours: that one is
- * waited for. Else fails after 30 s. The error says which: the early end names the exit, the late one the time waited;
- * both name the log.
+ * The server of the Pi with the directories `dirs` once it runs, each new step of its start printed. Fails at once when
+ * nothing holds the data directory's sockets while no supervisor of this command's can still take them: none was
+ * spawned, or it exited, saying why from the failure it kept (`start.json`: each problem's file, place and reason), else
+ * that it exited. A supervisor of another `p4` started at the same moment may hold them instead of ours: that one is
+ * waited for. A server answering `starting` is waited for; 30 s without an answer (`START_MS`) ends the wait saying it
+ * is still starting, never that it failed. Each error names the log.
  */
 async function untilRunning(dirs: PiDirs, spawned: ChildProcess | undefined): Promise<Running> {
 	let exited = spawned === undefined;
 	spawned?.once("exit", () => {
 		exited = true;
 	});
-	const deadline = Date.now() + START_MS;
 	const dataDir = dirs.data;
 	const log = serverLog(dirs.state);
+	let answered = Date.now();
+	let step: string | undefined;
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
+		if (server.kind === "starting") {
+			answered = Date.now();
+			if (server.step !== undefined && server.step !== step) console.error(`starting: ${server.step}`);
+			step = server.step;
+		}
 		if (exited && server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
 		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
-			throw new Error(`p4: the server did not start: it exited; see ${log}`);
+			throw new Error(await whyNotStarted(dirs.state, log));
 		}
-		if (Date.now() > deadline)
-			throw new Error(`p4: the server did not start within ${START_MS / 1000} s; see ${log}`);
+		if (Date.now() - answered > START_MS) throw new Error(stillStarting(log));
 		await sleep(50);
 	}
+}
+
+/** Why the start of the Pi with the state folder `stateDir` failed: its kept failure's problems, else that it exited. */
+async function whyNotStarted(stateDir: string, log: string): Promise<string> {
+	const kept = await lastStartFailure(stateDir);
+	if (kept === undefined) return `p4: the server did not start: it exited; see ${log}`;
+	return [
+		"p4: the server did not start:",
+		...startFailureLines(kept.failure).map((line) => `  ${line}`),
+		`see ${log}`,
+	].join("\n");
+}
+
+/** What a start that answered nothing for `START_MS` says: still starting, not failed. */
+function stillStarting(log: string): string {
+	return `p4: still starting after ${START_MS / 1000} s; \`p4 status\` says when it runs; see ${log}`;
 }
 
 /**
@@ -543,12 +622,19 @@ function untilDeadline(deadline: number): number {
 }
 
 /** Says whether the server runs, and what it is. */
-async function status(path: string): Promise<void> {
-	const dataDir = (await existingDataDir(path)) ?? path;
+async function status(dirs: PiDirs): Promise<void> {
+	const dataDir = (await existingDataDir(dirs.data)) ?? dirs.data;
 	const server = await serverOn(dataDir);
 	if (server.kind !== "running") {
 		const state = await stateOf(dataDir, server);
-		console.log(`${state === "stopped" ? "not running" : STATE_LABELS[state]}\n  data directory  ${dataDir}`);
+		const lines = [`${state === "stopped" ? "not running" : STATE_LABELS[state]}`, `  data directory  ${dataDir}`];
+		// A start that failed since the last that listened: why (the supervisor kept it).
+		const kept = state === "stopped" ? await lastStartFailure(dirs.state) : undefined;
+		if (kept !== undefined) {
+			lines.push(`  last start      failed ${new Date(kept.at).toISOString()}`);
+			for (const line of startFailureLines(kept.failure)) lines.push(`    ${line}`);
+		}
+		console.log(lines.join("\n"));
 		process.exitCode = 1;
 		return;
 	}
@@ -692,7 +778,7 @@ async function restore(
 	} finally {
 		prompts.close();
 	}
-	const restarted = await untilRestarted(dataDir, running.startedAt);
+	const restarted = await untilRestarted({ ...resolved, data: dataDir }, running.startedAt);
 	console.log(`p4 on ${dataDir}, port ${restarted.port}${await opening(dataDir)}`);
 }
 
@@ -851,13 +937,22 @@ async function choose(prompts: Answers, question: string, options: readonly stri
 	}
 }
 
-/** The server on `dataDir` once it runs again after a start at `before`: a restart into the restored Pi. */
-async function untilRestarted(dataDir: string, before: number): Promise<Running> {
-	const deadline = Date.now() + START_MS;
+/**
+ * The server on `dirs.data` once it runs again after a start at `before`: a restart into the restored Pi. Waited for
+ * as `untilRunning` waits: while a server answers, as long as it takes; 30 s without an answer is still starting; its
+ * supervisor gone, the failure it kept.
+ */
+async function untilRestarted(dirs: PiDirs, before: number): Promise<Running> {
+	const log = serverLog(dirs.state);
+	let answered = Date.now();
 	for (;;) {
-		const server = await serverOn(dataDir);
+		const server = await serverOn(dirs.data);
 		if (server.kind === "running" && server.startedAt !== before) return server;
-		if (Date.now() > deadline) throw new Error(`p4: the restored Pi did not start within ${START_MS / 1000} s`);
+		if (server.kind === "running" || server.kind === "starting") answered = Date.now();
+		if (server.kind === "none" && (await supervisorOn(dirs.data)).kind === "none") {
+			throw new Error(await whyNotStarted(dirs.state, log));
+		}
+		if (Date.now() - answered > START_MS) throw new Error(stillStarting(log));
 		await sleep(200);
 	}
 }

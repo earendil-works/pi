@@ -238,6 +238,19 @@ disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died 
 again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones (`FAILED_STARTS`,
 `ServerRuntime.failedStarts`): `p4 status`' "failed starts" row and the agents' restart answer say them, with the log.
 
+**The start result** (`src/start-result.ts`). A server tells its supervisor over IPC `{ kind: "listening", port }` once
+it listens (the picked port kept first: only that message counts as served) or `{ kind: "start-failed", failure }`
+before it exits (it exits only once the message is sent). `StartFailure` is `{ code: "config" | "policy" | "sources" |
+"plugins" | "port" | "other", problems: { path?, at?, text }[] }`, value-free: the config reader's refusal (the file,
+the place in it, why), a busy port, or "the server failed to start; see the log" (the error itself only to the log).
+The supervisor keeps a start's failure in the Pi's state folder, `start.json` (`{ "v": 1, "at", "failure" }`, version
+1, stable: the Mac app reads it from `p4 paths --json`'s `state`), before it releases its socket, and removes it once a
+start listens; a start that said nothing leaves none. `p4 start` (`untilRunning`) waits while the server answers
+`starting` and prints each new step of it (`ServerStatus`'s `step`: "opening the store", "loading the plugins"; a
+long step says itself), fails with the kept failure's lines and the log once the supervisor is gone, and after 30 s
+with no answer at all (`START_MS`) says it is still starting, never that it failed. `p4 status` of a stopped Pi prints
+a kept failure. A foreground `p4 server` prints the problems to stderr and exits 1.
+
 **One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply` (and
 the agents' `pi__control__plugins__apply`).
 One at a time; a requester's abort counts only before the rollout's first step; recorded in

@@ -34,6 +34,7 @@ import { FAILED_STARTS, RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { pipeOf } from "../src/local-pipe.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
+import { lastStartFailure } from "../src/start-result.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { copyApp } from "./copied.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
@@ -171,7 +172,7 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 		const first = !fs.existsSync(${JSON.stringify(crashed)});
 		if (first) fs.writeFileSync(${JSON.stringify(crashed)}, "");
 		process.on("SIGTERM", () => process.exit(0));
-		process.send("listening", () => first && process.exit(1));
+		process.send({ kind: "listening", port: 1 }, () => first && process.exit(1));
 		setInterval(() => {}, 1000);`,
 	];
 	const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
@@ -275,7 +276,7 @@ function supervisorCases() {
 			const first = !fs.existsSync(${JSON.stringify(asked)});
 			if (first) fs.writeFileSync(${JSON.stringify(asked)}, "");
 			process.on("SIGTERM", () => process.exit(0));
-			process.send("listening", () => first && process.exit(${RESTART_EXIT}));
+			process.send({ kind: "listening", port: 1 }, () => first && process.exit(${RESTART_EXIT}));
 			setInterval(() => {}, 1000);`,
 		];
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
@@ -300,11 +301,11 @@ function supervisorCases() {
 		// A stand-in server: the first start serves and asks to restart; the next two die before they serve (the
 		// incident's unbuilt checkout); the fourth writes the failed starts it was handed and serves.
 		const server = standIn(home, [
-			`process.send("listening", () => process.exit(${RESTART_EXIT}));`,
+			`process.send({ kind: "listening", port: 1 }, () => process.exit(${RESTART_EXIT}));`,
 			"process.exit(1);",
 			"process.exit(1);",
 			`fs.writeFileSync(${JSON.stringify(handed)}, process.env.${FAILED_STARTS} ?? "none");
-			process.send("listening");`,
+			process.send({ kind: "listening", port: 1 });`,
 		]);
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
 		t.after(() => supervisor.kill("SIGKILL"));
@@ -336,6 +337,48 @@ function supervisorCases() {
 		assert.equal(await exited, 0);
 	});
 
+	it("keeps a start's reported failure in the state folder when it gives up, and removes it once a start listens", async (t) => {
+		const { home } = await homeOf(t);
+		const dataDir = join(home, "refused");
+		await mkdir(dataDir, { mode: 0o700 });
+		const failure = { code: "config", problems: [{ path: "/etc/pi/pi.json", at: "/radius", text: "not supported" }] };
+		// A stand-in server: the first start reports why it failed and exits; the next one listens.
+		const server = standIn(home, [
+			`process.send({ kind: "start-failed", failure: ${JSON.stringify(failure)} }, () => process.exit(1));`,
+			'process.send({ kind: "listening", port: 1 });',
+		]);
+		const first = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => first.kill("SIGKILL"));
+		assert.equal(await new Promise((resolve) => first.once("exit", resolve)), 1, "no start served: it ends");
+		assert.deepEqual((await lastStartFailure(dataDir))?.failure, failure, "kept before the supervisor ended");
+		const second = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => second.kill("SIGKILL"));
+		const exited = new Promise<number | null>((resolve) => second.once("exit", resolve));
+		await eventually(
+			() => lastStartFailure(dataDir),
+			(kept) => kept === undefined,
+		);
+		await exchange(supervisorSocket(dataDir), { kind: "stop" });
+		assert.equal(await exited, 0);
+	});
+
+	it("counts only a server's listening message as served", async (t) => {
+		const { home } = await homeOf(t);
+		const dataDir = join(home, "unsaid");
+		await mkdir(dataDir, { mode: 0o700 });
+		// A stand-in server that sends another message, then dies: no start served, so the supervisor ends.
+		const server = standIn(home, ['process.send("listening", () => process.exit(1));']);
+		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => supervisor.kill("SIGKILL"));
+		assert.equal(
+			await new Promise((resolve) => supervisor.once("exit", resolve)),
+			1,
+			"an old-style message is no listen",
+		);
+		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
+		assert.equal([...log.matchAll(/the server starts/g)].length, 1, "started once, not again as a crash");
+	});
+
 	it("gives up after five tries of a start that dies before it serves, and ends", async (t) => {
 		const { home } = await homeOf(t);
 		const dataDir = join(home, "giving-up");
@@ -343,7 +386,7 @@ function supervisorCases() {
 		// Short first delay: the case above checks the real waits, this one the count and exit code.
 		const entry = fileURLToPath(new URL("./quick-supervisor.ts", import.meta.url));
 		const server = standIn(home, [
-			`process.send("listening", () => process.exit(${RESTART_EXIT}));`,
+			`process.send({ kind: "listening", port: 1 }, () => process.exit(${RESTART_EXIT}));`,
 			"process.exit(3);",
 		]);
 		const supervisor = spawn(process.execPath, ["--conditions=source", entry, dataDir, ...server], {
@@ -547,6 +590,25 @@ export default defineFacet((host) => {
 		assert.equal((await stat(family)).mode & 0o777, 0o700, "the made plugin root is private");
 		assert.equal((await p4("--pi", "other", "--port", "0")).code, 0, "another Pi starts beside it");
 		await p4("stop", "--pi", "other");
+	});
+
+	it("says why a start was refused, its config file and reason, also in `p4 status` once the supervisor gave up", async (t) => {
+		const { home, p4, configDir } = await homeOf(t);
+		const file = join(configDir, "pi.json");
+		await mkdir(configDir, { recursive: true, mode: 0o700 });
+		await writeFile(file, "{}");
+		await chmod(file, 0o666);
+		const refused = await p4("--port", "0");
+		assert.equal(refused.code, 1, refused.out);
+		const why = new RegExp(`${file}: owned by uid \\d+, mode 666: others may write it; chmod o-w it`);
+		assert.match(refused.out, why, "the start says the file and why");
+		const status = await p4("status");
+		assert.match(status.out, /last start\s+failed/, "status says the last start failed");
+		assert.match(status.out, why, "status says why");
+		await chmod(file, 0o600);
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		assert.equal(await lastStartFailure(piDirsIn(home).state), undefined, "a start that listens forgets the failure");
 	});
 
 	it("lists a Pi that runs with no config file at all", async (t) => {
@@ -969,6 +1031,48 @@ export default defineFacet((host) => {
 		);
 	});
 
+	it("waits for a start that says its steps, printing each new one once", async (t) => {
+		const { env, dataDir } = await homeOf(t);
+		await mkdir(dataDir, { recursive: true, mode: 0o700 });
+		const named = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+		t.after(() => named.kill("SIGKILL"));
+		// A stand-in supervisor (so the command spawns none) and a server that says two steps, then runs.
+		const supervisor = await takeSocket(supervisorSocket(dataDir), context, async () => ({
+			kind: "supervising",
+			pid: named.pid,
+			server: named.pid,
+		}));
+		const steps = ["installing npm:@acme/tools", "installing npm:@acme/tools", "loading the plugins"];
+		const server = await takeSocket(serverSocket(dataDir), context, async (request) => {
+			const { kind } = request as { readonly kind: string };
+			if (kind !== "status") return { kind: "unknown", name: "owner-link" };
+			const step = steps.shift();
+			return step === undefined
+				? {
+						kind: "running",
+						pid: named.pid,
+						workers: [],
+						port: 4242,
+						version: "test",
+						startedAt: 0,
+						applying: null,
+						failedStarts: [],
+					}
+				: { kind: "starting", pid: named.pid, workers: [], step };
+		});
+		t.after(async () => {
+			if (server.kind === "taken") await server.socket.release();
+			if (supervisor.kind === "taken") await supervisor.socket.release();
+		});
+		const { stdout, stderr } = await run(process.execPath, [...COMMAND, "--port", "0"], { env, timeout: 60_000 });
+		assert.match(stdout, /port 4242/);
+		assert.deepEqual(
+			stderr.split("\n").filter((line) => line.startsWith("starting: ")),
+			["starting: installing npm:@acme/tools", "starting: loading the plugins"],
+			"each new step said once",
+		);
+	});
+
 	// Astra (S2) and Fable (S5), review round 3: a foreground server still starting answered the stop with its status;
 	// nobody asked again, and the wait ended in a kill. A stand-in on the socket answers as such a server does.
 	it("asks a server that starts again to stop until it runs its commands, and kills nothing", async (t) => {
@@ -1290,9 +1394,14 @@ export default defineFacet((host) => {
 			const port = (busy.address() as { readonly port: number }).port;
 			const failed = await p4("--port", String(port));
 			assert.equal(failed.code, 1);
-			// The early end names the exit; waiting out the start's 30 s names the time (ERNDL-1412: an upper bound on the
-			// elapsed time, 15 s, then 30 s, failed under four suites at once on a busy machine).
-			assert.match(failed.out, /did not start: it exited; see /);
+			// The early end says why, from the failure the supervisor kept; waiting out the start's 30 s would say it is still
+			// starting (ERNDL-1412: an upper bound on the elapsed time, 15 s, then 30 s, failed under four suites at once on a
+			// busy machine).
+			assert.match(
+				failed.out,
+				new RegExp(`did not start:\\n {2}cannot listen on 127\\.0\\.0\\.1:${port}: the port is in use\\nsee `),
+				"the start says why it failed",
+			);
 		} finally {
 			busy.close();
 		}
