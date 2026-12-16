@@ -4844,6 +4844,30 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		}
 	});
 
+	it("loads no shared copy of a selected repository whose listing turns empty (Astra)", async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		await writeFiles(own, {
+			"suite/package.json": JSON.stringify({ chord: { plugins: ["."] } }),
+			"suite/server.ts": facet("own"),
+		});
+		await writeFiles(shared, { "suite/server.ts": facet("shared") });
+		await settleFileEvents();
+		const roots: PluginRoot[] = [
+			{ path: own, stack: "owner", only: ["suite"] },
+			{ path: shared, stack: "owner" },
+		];
+		const plugins = createPlugins({ roots, kinds: KINDS, onError: () => {} }, context);
+		try {
+			expect((await plugins.scripts("server", context))[0]!.plugin.root).toBe(own);
+			await writeFiles(own, { "suite/package.json": JSON.stringify({ chord: { plugins: [] } }) });
+			expect((await plugins.apply([quiet(["server"])], context)).stopped).toBeUndefined();
+			expect(plugins.current("server")).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
 	it("keeps a root's stack with its last complete listing when its discovery finds no descriptor", async () => {
 		await deaf(async () => {
 			const { own, shared, plugins, reported } = await stacked();

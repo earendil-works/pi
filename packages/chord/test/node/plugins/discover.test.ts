@@ -699,6 +699,56 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		}
 	});
 
+	it("claims the selected names of a repository broken as a whole whatever only selects of it, never of a valid one (Astra)", async () => {
+		const cases = [
+			{
+				how: "lists nothing",
+				own: { "suite/package.json": JSON.stringify({ chord: { plugins: [] } }) },
+				only: ["suite/a"],
+			},
+			{ how: "no plugin", own: { "suite/package.json": "{}" }, only: ["suite/a"] },
+			{ how: "no plugin, both selected", own: { "suite/package.json": "{}" }, only: ["suite", "suite/a"] },
+			{
+				how: "a valid listing without it",
+				own: { "suite/package.json": JSON.stringify({ chord: { plugins: ["b"] } }), "suite/b/server.ts": "" },
+				only: ["suite/a"],
+			},
+		] as const;
+		for (const { how, own: files, only } of cases) {
+			const { own, shared } = await stacked();
+			await writeFiles(own, files);
+			await writeFiles(shared, {
+				"suite/package.json": JSON.stringify({ chord: { plugins: ["a", "b"] } }),
+				"suite/a/server.ts": "",
+				"suite/b/server.ts": "",
+			});
+			const found = await discoverPlugins(
+				[
+					{ path: own, stack: "owner", only },
+					{ path: shared, stack: "owner" },
+				],
+				{ kinds: KINDS },
+				context,
+			);
+			const real = await realpath(own);
+			if (how === "a valid listing without it") {
+				// The selected name is no folder of a valid repository: a plain problem, no claim.
+				expect(found.problems.map(({ error, claim }) => [error, claim])).toEqual([
+					['only: "suite/a" is not a plugin folder of this root', undefined],
+				]);
+				expect([how, found.plugins.map(({ name }) => name)]).toEqual([how, ["suite/a", "suite/b"]]);
+				continue;
+			}
+			// One problem, the repository's, which accounts for every selected name of it.
+			expect([how, found.problems.map(({ path, entry }) => [path, entry])]).toEqual([
+				how,
+				[[join(real, "suite"), "suite"]],
+			]);
+			expect([how, shadowsOf(found)]).toEqual([how, [["suite/a", "suite/a", join(real, "suite")]]]);
+			expect([how, found.plugins.map(({ name }) => name)]).toEqual([how, ["suite/b"]]);
+		}
+	});
+
 	it("is as today without stacks: the first root's plugin wins, the other is a problem", async () => {
 		const first = await tempRoot();
 		const second = await tempRoot();

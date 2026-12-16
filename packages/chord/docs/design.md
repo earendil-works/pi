@@ -3990,15 +3990,16 @@ Order: the server, then every running worker by the same rules, then the clients
   it was written against (decision "Contracts come from where the plugin's code came from"): plugins of one root import
   each other's files by relative path (copied into the importer's script); others take contracts as an npm dependency at
   a fixed version (built in slice 12, which removed slice 10's imports by plugin name).
-- **Selecting plugin folders:** `{ path, only: ["notes", "suite/polls"] }` discovers just those folders, by exact
-  plugin name in that root. Without `only` discovery takes everything as above; `only: []` takes nothing. A name
-  that isn't a plugin folder (a single-file plugin too) is a discovery problem. Other folders give neither a plugin
-  nor a problem, even in a required root. The roots' merge rules apply among the selected plugins (the first root, or
-  the more specific root of a stack); a folder left out holds no name and claims none in its stack (a broken
-  repository's claim covers only the selected names in it). Selection changes neither the root nor what its plugins
+- **Selecting plugin folders:** `{ path, only: ["notes", "suite/polls"] }` discovers just those folders, by exact plugin
+  name in that root. Without `only` discovery takes everything as above; `only: []` takes nothing. A name that isn't a
+  plugin folder (a single-file plugin too) is a discovery problem. Other folders give neither a plugin nor a problem,
+  even in a required root. The roots' merge rules apply among the selected plugins (the first root, or the more specific
+  root of a stack); a folder left out holds no name and claims none in its stack (a broken repository's claim covers
+  only the selected names in it; a repository visited for a selected name is checked as a whole: an invalid or empty
+  listing, or no plugin, is its problem and claims those names). Selection changes neither the root nor what its plugins
   may import. The watcher still scans the tree, but entries in folders `only` leaves out don't raise `set` or mark a
-  plugin just for being there. A file copied from one by a running facet (by relative path or
-  through the app's API) still counts: an edit of it or a change to its directory's listing dirties its readers.
+  plugin just for being there. A file copied from one by a running facet (by relative path or through the app's API)
+  still counts: an edit of it or a change to its directory's listing dirties its readers.
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet
   kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with

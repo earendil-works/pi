@@ -239,8 +239,33 @@ export function discoveryIo(run: <T>(call: () => Promise<T>) => Promise<T>): Dis
 export type ListedRoot = {
 	readonly discovery: Discovery;
 	readonly oneRepository: boolean;
-	readonly only: readonly string[] | undefined;
+	readonly selection: Selection | undefined;
 };
+
+/** A root's `only`: its names, and the names of each repository (by its name: a first segment, two for `@scope`). */
+export type Selection = {
+	readonly names: ReadonlySet<string>;
+	readonly byRepository: ReadonlyMap<string, readonly string[]>;
+};
+
+/** `only` as a `Selection`, made once per listing. */
+function selectionOf(only: readonly string[]): Selection {
+	const byRepository = new Map<string, string[]>();
+	for (const name of only) {
+		const repository = repositoryOf(name);
+		const names = byRepository.get(repository) ?? [];
+		byRepository.set(repository, [...names, name]);
+	}
+	return { names: new Set(only), byRepository };
+}
+
+/** The repository a plugin name lies in, in a root of repositories: its first segment (two for `@scope/name`). */
+function repositoryOf(name: string): string {
+	return name
+		.split("/")
+		.slice(0, name.startsWith("@") ? 2 : 1)
+		.join("/");
+}
 
 /**
  * One root's discovery: complete, or without an answer (`unknown`: a call at `path` found no descriptor, `error`
@@ -298,7 +323,7 @@ export function mergeRootListings(listings: readonly RootDiscovery[]): Discovery
 	const problems: DiscoveryProblem[] = [];
 	const owners = new PathOwners();
 	const claims = new Map<string, StackClaims>();
-	for (const [rootIndex, { discovery, stack, oneRepository, only }] of listings.entries()) {
+	for (const [rootIndex, { discovery, stack, oneRepository, selection }] of listings.entries()) {
 		problems.push(...discovery.problems);
 		const claimed = stack === undefined ? undefined : claims.get(stack);
 		for (const plugin of discovery.plugins) {
@@ -330,7 +355,7 @@ export function mergeRootListings(listings: readonly RootDiscovery[]): Discovery
 		claims.set(stack, stackClaims);
 		for (const problem of discovery.problems) {
 			if (problem.claim === undefined) continue;
-			for (const claim of selectedClaims(problem.claim, only)) stackClaims.add(claim, problem.path);
+			for (const claim of selectedClaims(problem.claim, selection)) stackClaims.add(claim, problem.path);
 		}
 	}
 	const sorted = [...plugins.values()]
@@ -379,15 +404,11 @@ class StackClaims {
  * What `claim` claims in its stack when its root selected `only` folders: a repository claim only the selected names it
  * covers, each exactly (a folder left out holds and claims no name), an exact claim only a selected name.
  */
-function selectedClaims(claim: NameClaim, only: readonly string[] | undefined): readonly NameClaim[] {
-	if (only === undefined) return [claim];
-	if (claim.kind === "exact") return only.includes(claim.name) ? [claim] : [];
-	return only.filter((name) => covers(claim.name, name)).map((name): NameClaim => ({ kind: "exact", name }));
-}
-
-/** Whether repository `repository`'s names include `name`: it or a name below it (`@acme/polls` not `@acme/polls2`). */
-function covers(repository: string, name: string): boolean {
-	return name === repository || name.startsWith(`${repository}/`);
+function selectedClaims(claim: NameClaim, selection: Selection | undefined): readonly NameClaim[] {
+	if (selection === undefined) return [claim];
+	if (claim.kind === "exact") return selection.names.has(claim.name) ? [claim] : [];
+	const names = selection.byRepository.get(claim.name) ?? [];
+	return names.map((name): NameClaim => ({ kind: "exact", name }));
 }
 
 /**
@@ -395,13 +416,7 @@ function covers(repository: string, name: string): boolean {
  * root is `oneRepository` (a single-file plugin's name is one segment).
  */
 function entryOf(name: string, oneRepository: boolean): { readonly entry?: string } {
-	if (oneRepository) return {};
-	return {
-		entry: name
-			.split("/")
-			.slice(0, name.startsWith("@") ? 2 : 1)
-			.join("/"),
-	};
+	return oneRepository ? {} : { entry: repositoryOf(name) };
 }
 
 /**
@@ -425,7 +440,7 @@ export async function discoverRepository(
 	// The rules a root's listing applies between its plugins (one owner per path, one plugin per name), so an install
 	// refuses what discovery would leave out.
 	const discovery = { plugins: pluginsOf(found), shadowed: [], problems: problemsOf(found, at, undefined) };
-	return mergeRootListings([{ discovery, oneRepository: false, only: undefined, stack: undefined }]);
+	return mergeRootListings([{ discovery, oneRepository: false, selection: undefined, stack: undefined }]);
 }
 
 /**
@@ -493,10 +508,11 @@ async function listRoot(
 	io: DiscoveryIo,
 	context: Context,
 ): Promise<ListedRoot> {
+	const selection = only === undefined ? undefined : selectionOf(only);
 	const entries = await entriesOf(path, io);
 	if (entries === undefined && required) {
 		const problem = { path, error: "the required root does not exist", root: path, required };
-		return { discovery: { plugins: [], shadowed: [], problems: [problem] }, oneRepository: false, only };
+		return { discovery: { plugins: [], shadowed: [], problems: [problem] }, oneRepository: false, selection };
 	}
 	const root = entries === undefined ? path : await io.realpath(path);
 	const at = { root, required, kinds };
@@ -505,26 +521,25 @@ async function listRoot(
 	// A root's package.json that can't be read says nothing of its folders: none is taken under another rule.
 	if (own?.kind === "invalid") {
 		const problems = [{ path: root, error: own.error, root, required }];
-		return { discovery: { plugins: [], shadowed: [], problems }, oneRepository: false, only };
+		return { discovery: { plugins: [], shadowed: [], problems }, oneRepository: false, selection };
 	}
-	// Each selected folder the listing accounts for (a plugin or its problem) leaves this set.
-	const missing = only === undefined ? undefined : new Set(only);
+	const picking = selection === undefined ? undefined : { selection, missing: new Set(selection.names) };
 	const listed =
-		own?.kind === "listed" ? await manifestPlugins(root, "", own.listed, at, manifests, missing) : undefined;
+		own?.kind === "listed" ? await manifestPlugins(root, "", own.listed, at, manifests, picking) : undefined;
 	const { plugins, problems } =
 		listed === undefined
-			? await repositoryPlugins(entries?.dirs ?? [], at, manifests, context, missing)
+			? await repositoryPlugins(entries?.dirs ?? [], at, manifests, context, picking)
 			: { plugins: pluginsOf(listed), problems: problemsOf(listed, at, undefined) };
 	const oneRepository = listed !== undefined;
-	if (missing !== undefined) {
-		for (const name of missing) {
+	if (picking !== undefined) {
+		for (const name of picking.missing) {
 			const error = `only: "${name}" is not a plugin folder of this root`;
 			problems.push({ path: root, root, required, error, ...entryOf(name, oneRepository) });
 		}
-		return { discovery: { plugins, shadowed: [], problems }, oneRepository, only };
+		return { discovery: { plugins, shadowed: [], problems }, oneRepository, selection };
 	}
 	if (entries === undefined || oneRepository) {
-		return { discovery: { plugins, shadowed: [], problems }, oneRepository, only };
+		return { discovery: { plugins, shadowed: [], problems }, oneRepository, selection };
 	}
 	const files = singleFilePlugins(entries.files, at);
 	problems.push(...files.problems);
@@ -533,7 +548,7 @@ async function listRoot(
 		if (other === undefined) plugins.push(plugin);
 		else problems.push({ path: pathOf(plugin), error: taken(plugin, other), root, required, entry: plugin.name });
 	}
-	return { discovery: { plugins, shadowed: [], problems }, oneRepository: false, only };
+	return { discovery: { plugins, shadowed: [], problems }, oneRepository: false, selection };
 }
 
 /**
@@ -545,17 +560,13 @@ async function repositoryPlugins(
 	at: RootContext,
 	manifests: Manifests,
 	context: Context,
-	missing?: Set<string>,
+	picking?: Picking,
 ): Promise<{ plugins: Plugin[]; problems: DiscoveryProblem[] }> {
-	const selected =
-		missing === undefined
-			? undefined
-			: new Set([...missing].map((name) => name.split("/", name.startsWith("@") ? 2 : 1).join("/")));
 	const plugins: Plugin[] = [];
 	const problems: DiscoveryProblem[] = [];
 	for (const { real, name } of await repositoriesOf(dirs, manifests.io, context)) {
-		if (selected !== undefined && !selected.has(name)) continue;
-		const found = await repositoryAt(real, name, at, manifests, missing);
+		if (picking !== undefined && !picking.selection.byRepository.has(name)) continue;
+		const found = await repositoryAt(real, name, at, manifests, picking);
 		plugins.push(...pluginsOf(found));
 		problems.push(...problemsOf(found, at, name));
 	}
@@ -796,31 +807,43 @@ async function repositoryAt(
 	name: string,
 	at: RootContext,
 	manifests: Manifests,
-	missing?: Set<string>,
+	picking?: Picking,
 ): Promise<Found[]> {
 	const claim: NameClaim = { kind: "repository", name };
 	const own = listingOf(await manifests.of(dir));
 	if (own.kind === "invalid") {
-		accountFor(name, missing);
+		accountFor(name, picking);
 		return [{ kind: "problem", path: dir, error: own.error, claim }];
 	}
-	if (own.kind === "listed") return manifestPlugins(dir, name, own.listed, at, manifests, missing);
-	if (missing !== undefined && !missing.delete(name)) return [];
+	if (own.kind === "listed") return manifestPlugins(dir, name, own.listed, at, manifests, picking);
 	const top = await facetsIn(dir, at.kinds, manifests.io);
 	const facets = top.kind === "none" ? await facetsIn(join(dir, SOURCE_FOLDER), at.kinds, manifests.io) : top;
+	// A repository with no plugin is broken whichever of its names are selected: its problem claims them.
 	if (facets.kind === "none") {
+		accountFor(name, picking);
 		return [{ kind: "problem", path: dir, error: "no plugin found: list your plugins in chord.plugins", claim }];
 	}
-	return [claiming(await pluginAt(dir, name, facets, dir, at, manifests), claim)];
+	// It is one plugin named as the repository: one name below it is no folder of it.
+	if (picking !== undefined && !picking.missing.delete(name)) return [];
+	const found = claiming(await pluginAt(dir, name, facets, dir, at, manifests), claim);
+	if (found.kind === "problem") accountFor(name, picking);
+	return [found];
 }
 
 /**
- * Takes the selected names (`PluginRoot.only`) repository `name` covers out of `missing` (`""`: the root itself, every
- * one): its problem accounts for them.
+ * A listing's selection under way (`PluginRoot.only`): the names selected, and those no plugin or problem accounted for
+ * yet.
  */
-function accountFor(name: string, missing: Set<string> | undefined): void {
-	if (missing === undefined) return;
-	for (const each of missing) if (name === "" || covers(name, each)) missing.delete(each);
+type Picking = { readonly selection: Selection; readonly missing: Set<string> };
+
+/**
+ * Takes the selected names of repository `name` (`""`: the root itself, every one) out of `picking.missing`: its problem
+ * accounts for them.
+ */
+function accountFor(name: string, picking: Picking | undefined): void {
+	if (picking === undefined) return;
+	const names = name === "" ? picking.selection.names : (picking.selection.byRepository.get(name) ?? []);
+	for (const each of names) picking.missing.delete(each);
 }
 
 /** `found` claiming `claim` when it is a problem (`undefined`: it claims nothing). */
@@ -866,13 +889,13 @@ async function manifestPlugins(
 	listed: unknown,
 	at: RootContext,
 	manifests: Manifests,
-	missing?: Set<string>,
+	picking?: Picking,
 ): Promise<Found[]> {
 	const io = manifests.io;
 	// A repository's problem claims its names; the root's own (`name` ""), none.
 	const claim: NameClaim | undefined = name === "" ? undefined : { kind: "repository", name };
 	const problem = (error: string): Found[] => {
-		accountFor(name, missing);
+		accountFor(name, picking);
 		return [claiming({ kind: "problem", path: dir, error: `package.json: chord.plugins ${error}` }, claim)];
 	};
 	if (!Array.isArray(listed) || !listed.every((each) => typeof each === "string")) {
@@ -889,22 +912,22 @@ async function manifestPlugins(
 			if (!excludes.some((exclude) => matchesGlob(posix(rest) || ".", exclude))) folders.add(folder);
 		}
 	}
-	const nameOf = (folder: string) => [name, posix(relative(dir, folder))].filter((part) => part !== "").join("/");
-	// Select by the listed path (not a link's target), before even a broken folder can give a problem.
-	if (missing !== undefined) {
-		for (const folder of folders) if (!missing.delete(nameOf(folder))) folders.delete(folder);
-		if (folders.size === 0) return [];
-	}
+	// A listing broken as a whole is the repository's problem, whatever `only` selects of it: it claims them all.
 	// One plugin inside another's directory would make the outer one's imports of it its own files, not copies.
-	const sorted = [...folders].sort();
-	for (const inner of sorted) {
-		const outer = sorted.find((folder) => inside(folder, inner));
+	const listedFolders = [...folders].sort();
+	for (const inner of listedFolders) {
+		const outer = listedFolders.find((folder) => inside(folder, inner));
 		if (outer !== undefined) {
 			const shown = (folder: string) => posix(relative(dir, folder)) || ".";
 			return problem(`lists "${shown(inner)}" inside the listed "${shown(outer)}"`);
 		}
 	}
 	if (folders.size === 0) return problem("lists no plugin folder");
+	const nameOf = (folder: string) => [name, posix(relative(dir, folder))].filter((part) => part !== "").join("/");
+	// Select by the listed path (not a link's target), before even a broken folder can give a problem; a valid listing
+	// `only` takes nothing of claims nothing.
+	const sorted =
+		picking === undefined ? listedFolders : listedFolders.filter((folder) => picking.missing.delete(nameOf(folder)));
 	const found: Found[] = [];
 	for (const folder of sorted) {
 		const named = nameOf(folder);
