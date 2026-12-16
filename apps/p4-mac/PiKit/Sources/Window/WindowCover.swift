@@ -1,7 +1,7 @@
 // The cover over the page while it is not on screen (PiPage.swift): the page's background colour, the window's state
 // and what the person can do about it. While the window waits for its Pi, the cover says why: for the default Pi, which
 // the app starts, where its start is; for another Pi, what the directory of Pis says of it (the app starts no named Pi,
-// it shows the command that does).
+// it shows the command that does); for a Pi of the Radius account, that the app cannot open it yet.
 
 import AppKit
 import SwiftUI
@@ -138,6 +138,8 @@ enum NamedPiLine: Equatable {
 	case notAnswering(name: String)
 	/// "dev isn't on this Mac any more.": its source answered without it.
 	case gone(name: String)
+	/// "Pi can't open dev yet.": a Pi of the Radius account, which the app lists but does not open yet.
+	case notOpened(name: String)
 
 	/// What the line says.
 	var words: String {
@@ -146,6 +148,7 @@ enum NamedPiLine: Equatable {
 		case .stopped(let name, _): String(localized: "\(name) isn't running.", bundle: .module)
 		case .notAnswering(let name): String(localized: "\(name) isn't answering.", bundle: .module)
 		case .gone(let name): String(localized: "\(name) isn't on this Mac any more.", bundle: .module)
+		case .notOpened(let name): String(localized: "Pi can't open \(name) yet.", bundle: .module)
 		}
 	}
 
@@ -155,10 +158,18 @@ enum NamedPiLine: Equatable {
 		pasteboard.setString(command, forType: .string)
 	}
 
-	/// The line for the Pi `id` names in `directory`; none while its state says nothing (running, unknown), or while
-	/// no source answered without it (none answered yet, or the last answers failed).
+	/// The line for the Pi `id` names in `directory`: for a Radius Pi This Mac does not list, that the app cannot open it
+	/// yet; else none while
+	/// its state says nothing (running, unknown), or while no source answered without it (none answered yet, or the
+	/// last answers failed).
 	@MainActor init?(_ id: Pi.ID, in directory: PiDirectory) {
-		guard let pi = directory.pi(id) else {
+		let found = directory.pi(id)
+		// A Radius Pi This Mac lists is found as This Mac's.
+		if case .radius = found?.id ?? id {
+			self = .notOpened(name: found?.name ?? id.name)
+			return
+		}
+		guard let pi = found else {
 			let answered = directory.sources.contains { if case .loaded = $0.listing { true } else { false } }
 			guard answered else { return nil }
 			self = .gone(name: id.name)
@@ -166,7 +177,9 @@ enum NamedPiLine: Equatable {
 		}
 		switch pi.state {
 		case .starting: self = .starting(name: pi.name)
-		case .stopped: self = .stopped(name: pi.name, command: id.command)
+		case .stopped:
+			// The asked Pi's own command; a Radius identity has none, This Mac's Pi it found has.
+			self = .stopped(name: pi.name, command: id.command ?? pi.id.command)
 		case .notAnswering: self = .notAnswering(name: pi.name)
 		case .running, .unknown: return nil
 		}

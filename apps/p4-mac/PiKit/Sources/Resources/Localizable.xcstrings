@@ -264,6 +264,22 @@
     "Another app named “%@” is already in %@. Move it to the Trash or rename it, then open Pi again.": {
       "comment": "Says in the alert why Pi couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Pi), the second the folder's (as Applications)",
       "extractionState": "manual"
+    },
+    "Radius": {
+      "comment": "The title of the menus' section of the Radius account's Pis while the account names no organization",
+      "extractionState": "manual"
+    },
+    "Sign In to %@…": {
+      "comment": "An item in a menu of Pis while a source's account is signed out: it opens the default Pi's Settings where the person signs in; %@ is the source's title, as Radius",
+      "extractionState": "manual"
+    },
+    "This app can't show this Pi.": {
+      "comment": "A line under a Pi in a menu of Pis whose page this app cannot show (a Pi of an older version, listed by the Radius account)",
+      "extractionState": "manual"
+    },
+    "Pi can't open %@ yet.": {
+      "comment": "The window's cover while it shows a Pi of the Radius account, which this version of the app lists but does not open yet; %@ is the Pi's name",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

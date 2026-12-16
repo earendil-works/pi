@@ -29,7 +29,8 @@ public final class LocalPi {
 	/// Where the start is.
 	var state: LocalPiState { machine.state }
 
-	@ObservationIgnored private let channel: CommandChannel
+	/// The default Pi's command channel, which the Radius source asks too (the same Pi by construction).
+	@ObservationIgnored let channel: CommandChannel
 	/// The runtime's copies, which the p4 that lists this Mac's Pis shares.
 	@ObservationIgnored private let copies: RuntimeCopies
 	@ObservationIgnored private let environment: @Sendable () async -> [String: String]
@@ -61,9 +62,8 @@ public final class LocalPi {
 	/// The start of the default Pi where p4 keeps it in the app's home folder, from the bundle's payload `payload`, its
 	/// copies `copies` (the ones This Mac's p4 shares).
 	static func forApp(payload: URL?, copies: RuntimeCopies) -> LocalPi {
-		switch Pi.ID.defaultPi.presumedRoute() {
-		case .socket(let dataDirectory): LocalPi(dataDirectory: dataDirectory, payload: payload, copies: copies)
-		}
+		LocalPi(
+			dataDirectory: Pi.dataDirectory(of: Pi.defaultName, home: .homeDirectory), payload: payload, copies: copies)
 	}
 
 	/// A start, unless one runs: at the app's launch, and at the person's Start Pi or Try Again.

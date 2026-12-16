@@ -1,5 +1,6 @@
 // A Pi as the app knows it (Pi.swift): its identity, the value a window keeps across launches, comes back as it was
-// stored; p4's rule for a Pi's name; where no source says, a Pi is reached in the Pis folder of the app's home folder;
+// stored, in the stored format a version before wrote (a Radius Pi's added beside it); a Radius Pi is named by its
+// server id's first group where no source names it, has no command and is reached through Radius; p4's rule for a Pi's name; where no source says, a Pi is reached in the Pis folder of the app's home folder;
 // the command that starts it is `p4` or `p4 --pi <name>`, none for a name p4 does not take. The Pis folder: the Pis'
 // data directories lie where the shared fixture of every Pi tool's paths (`packages/env/docs/platform-paths.json`) puts
 // them on macOS, also when it sets the `XDG_*` variables, which macOS reads none of; the default Pi is the one named
@@ -11,10 +12,35 @@ import Testing
 @testable import PiKit
 
 @Suite struct PiTests {
-	@Test(arguments: [Pi.ID.defaultPi, .local(name: "dev"), .local(name: "x; rm")])
+	/// A Radius Pi's identity.
+	private static let radius = Pi.ID.radius(
+		gateway: "https://radius.pi.dev", organization: "org", server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5")
+
+	@Test(arguments: [Pi.ID.defaultPi, .local(name: "dev"), .local(name: "x; rm"), radius])
 	func anIdentityComesBackAsItWasStored(_ id: Pi.ID) throws {
 		let stored = try JSONEncoder().encode(id)
 		#expect(try JSONDecoder().decode(Pi.ID.self, from: stored) == id)
+	}
+
+	@Test func theStoredFormatIsTheOneVersionsBeforeWroteARadiusPisBesideIt() throws {
+		let decoder = JSONDecoder()
+		#expect(try decoder.decode(Pi.ID.self, from: Data(#"{"local":{"name":"dev"}}"#.utf8)) == .local(name: "dev"))
+		#expect(
+			try decoder.decode(
+				Pi.ID.self,
+				from: Data(
+					(#"{"radius":{"gateway":"https://radius.pi.dev","organization":"org","#
+						+ #""server":"0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"}}"#).utf8)) == Self.radius)
+	}
+
+	@Test func aRadiusPiIsNamedByItsServerIdHasNoCommandAndIsReachedThroughRadius() {
+		#expect(Self.radius.name == "0b5f2c3e")
+		#expect(Self.radius.command == nil)
+		#expect(
+			Self.radius.presumedRoute()
+				== .radius(
+					gateway: "https://radius.pi.dev", organization: "org",
+					server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"))
 	}
 
 	@Test func theDefaultPiIsTheOneNamedDefault() {

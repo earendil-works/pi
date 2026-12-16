@@ -1,9 +1,11 @@
-// A window of the app (PiWindow.swift). Its value comes back as it was stored (restoration), and two windows of one Pi
-// stay apart. In a real window on two stand-in Pis (TestPi.swift) listed by a stand-in source: the window's title is
-// its Pi's name; switching makes a new page on the other Pi, its own data store and command channel, and frees the one
-// before with its page, also when it was still connecting or loading, once its requests end; switching back loads the
-// route the window last showed of that Pi, also after the page left the Pi's documents; the app's open windows hold the
-// window's value while it is open, its new Pi once it switched, and none once it closed.
+// A window of the app (PiWindow.swift). Its value comes back as it was stored (restoration), a route it opened at not
+// stored, and two windows of one Pi stay apart. In a real window on two stand-in Pis (TestPi.swift) listed by a
+// stand-in source: the window's title is its Pi's name; switching makes a new page on the other Pi, its own data store
+// and command channel, and frees the one before with its page, also when it was still connecting or loading, once its
+// requests end; switching back loads the route the window last showed of that Pi, also after the page left the Pi's
+// documents; the app's open windows hold the window's value while it is open, its new Pi once it switched, and none
+// once it closed; a window on the Radius identity of a Pi This Mac lists takes the local identity and reaches it
+// through its socket.
 
 import AppKit
 import Foundation
@@ -19,6 +21,17 @@ import WebKit
 		let value = PiWindow.Value(pi: .local(name: "dev"))
 		let stored = try JSONEncoder().encode(value)
 		#expect(try JSONDecoder().decode(PiWindow.Value.self, from: stored) == value)
+	}
+
+	@Test func aWindowOpenedAtAPlaceKeepsItsRouteOutOfTheStoredValue() throws {
+		let value = PiWindow.Value(at: PiLocation(pi: .defaultPi, route: "/at/w/p/t/radius/settings"))
+		#expect(value.route == "/at/w/p/t/radius/settings")
+		let stored = try JSONEncoder().encode(value)
+		let object = try JSONSerialization.jsonObject(with: stored) as? [String: Any]
+		#expect(object.map { Set($0.keys) } == ["window", "pi"])
+		let restored = try JSONDecoder().decode(PiWindow.Value.self, from: stored)
+		#expect(restored.route == nil)
+		#expect(restored.window == value.window && restored.pi == value.pi)
 	}
 
 	@Test func twoWindowsOfOnePiStayApart() {
@@ -53,17 +66,24 @@ extension OnScreen {
 				id: .local(name: name), name: name, state: .running, routes: [.socket(dataDirectory: pi.dataDirectory)])
 		}
 
-		/// A window on `one` (the Pi `one` of a directory that also lists `two`) until `body` returns.
+		/// The Radius server id the Pi `two` registered as.
+		private static let twosServer = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
+
+		/// A window on `pi`, by default `one` (the Pi `one` of a directory that also lists `two`, which registered with
+		/// Radius as `twosServer`) until `body` returns.
 		///
 		/// `body` gets the window, the scene's value and the app's open windows. Then the window closes, its page goes
 		/// and both data stores are removed.
 		private func showing(
-			_ one: TestPi, _ two: TestPi, _ body: (NSWindow, Scene, OpenWindows) async throws -> Void
+			_ one: TestPi, _ two: TestPi, on pi: Pi.ID = .local(name: "one"),
+			_ body: (NSWindow, Scene, OpenWindows) async throws -> Void
 		) async throws {
 			_ = NSApplication.shared
-			let directory = PiDirectory(sources: [StandInSource(.loaded([listed("one", one), listed("two", two)]))])
+			var listedTwo = listed("two", two)
+			listedTwo.radiusServer = Self.twosServer
+			let directory = PiDirectory(sources: [StandInSource(.loaded([listed("one", one), listedTwo]))])
 			let windows = OpenWindows()
-			let scene = Scene(PiWindow.Value(pi: .local(name: "one")))
+			let scene = Scene(PiWindow.Value(pi: pi))
 			let window = NSWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 800, height: 500),
 				styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
@@ -182,6 +202,19 @@ extension OnScreen {
 				scene.value.pi = .local(name: "two")
 				_ = try await page(of: two, in: window)
 				try await until("the page before freed") { before == nil }
+			}
+		}
+
+		@Test func aWindowOnTheRadiusIdentityOfAPiThisMacListsTakesTheLocalOneAndReachesItsSocket() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			let restored = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: Self.twosServer)
+			try await showing(one, two, on: restored) { window, scene, open in
+				try await until("its value rewritten") { scene.value.pi == .local(name: "two") }
+				_ = try await page(of: two, in: window)
+				try await until("the open windows hold the local one") { open.values == [scene.value] }
 			}
 		}
 

@@ -12,7 +12,8 @@
 // directory, so the store and the Pi it signs in to never part. A directory moved, or first seen through a link before
 // it existed, gets a new store: the app signs in again by itself, and the Pi's data is untouched, but what the page
 // kept in the browser (its local storage: pane layouts) starts empty, and the old store stays on disk. The same holds
-// once, when the key becomes the Pi's id.
+// once, when the key becomes the Pi's id. A Pi reached through Radius has no data directory here: its key is
+// `radius:<gateway>/<organization>/<server id>`, which names it at Radius.
 
 import CryptoKit
 import Darwin
@@ -34,6 +35,17 @@ func piDataStoreID(for directory: URL) -> UUID {
 	// The path of a directory's URL ends with a slash; the key is the path without it.
 	var key = directory.path(percentEncoded: false)
 	if key.count > 1, key.hasSuffix("/") { key.removeLast() }
+	return piDataStoreID(key: key)
+}
+
+/// The identifier of the data store of the Pi of a Radius account at `gateway`, in the organization `organization`,
+/// with the Radius server id `server`: the same in every run.
+func piDataStoreID(gateway: String, organization: String, server: String) -> UUID {
+	piDataStoreID(key: "radius:\(gateway)/\(organization)/\(server)")
+}
+
+/// The identifier of the data store of the Pi `key` names: the first 16 bytes of SHA-256 of `p4:<key>`.
+private func piDataStoreID(key: String) -> UUID {
 	let digest = Array(SHA256.hash(data: Data("p4:\(key)".utf8)))
 	return UUID(
 		uuid: (

@@ -10,7 +10,10 @@
 // can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional; `holdSignInDocument`,
 // that one alone; `holdRedeems`, the owner links' posts, the first ones let through by `letRedeemsThrough`;
 // `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the channel's owner links), its pages made unreachable
-// (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's (`answerStarting`).
+// (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's (`answerStarting`, which
+// answers its commands so too). Its
+// channel answers other server commands, as the Radius plugin's, with what the test gives (`answer(_:with:)`), else as
+// p4 answers a command it does not have (`unknown`).
 
 import AppKit
 import Darwin
@@ -80,6 +83,13 @@ final class TestPi: Sendable {
 					return
 						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
 				}
+				// A command asked while the plugins load is answered with the status, as p4 does.
+				if answers.starting.withLock({ $0 }) { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
+				let name = TestPi.commandName(request)
+				if name != "owner-link" {
+					return answers.commands.withLock { $0[name ?? ""] }
+						?? #"{"kind":"unknown","name":"\#(name ?? "")"}"#
+				}
 				while answers.holdingLinks.withLock({ $0 }) { usleep(10_000) }
 				return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p4/sign-in/owner/#\#(links.next())"}"#
 			}
@@ -94,6 +104,22 @@ final class TestPi: Sendable {
 	/// Has the Pi's status say it is starting (`on`), or running again.
 	func answerStarting(_ on: Bool) {
 		answers.starting.withLock { $0 = on }
+	}
+
+	/// Has the channel answer the server command `name` with the line `answer` (none: as a command p4 does not have).
+	func answer(_ name: String, with answer: String?) {
+		answers.commands.withLock { $0[name] = answer }
+	}
+
+	/// The answer of a command that answered `value` (a JSON value).
+	static func answered(_ value: String) -> String {
+		#"{"kind":"answer","value":\#(value)}"#
+	}
+
+	/// The name of the command `request` (a line on the channel) runs, if it runs one.
+	private static func commandName(_ request: String) -> String? {
+		let object = try? JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any]
+		return object?["name"] as? String
 	}
 
 	/// Has the Pi also listen on another port, which its channel names from now on, as a Pi started again with the
@@ -390,6 +416,8 @@ private final class ChannelAnswers: Sendable {
 	let silent = Mutex(0)
 	/// Whether owner link asks wait before they are answered.
 	let holdingLinks = Mutex(false)
+	/// The lines other server commands are answered with, by name.
+	let commands = Mutex<[String: String]>([:])
 
 	init(port: Int) {
 		self.port = Mutex(port)

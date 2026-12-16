@@ -1,10 +1,11 @@
 // A source of Pis: one place the app learns of Pis from, with a title the menus show over its section, its listing and
-// a refresh. This Mac's Pis are one (ThisMacSource.swift); Pis added by a link and a relay account's Pis come as
-// others. The app's directory (PiDirectory.swift) holds the sources in order, merges their Pis and decides when each
-// refreshes, one run at a time.
+// a refresh. This Mac's Pis are one (ThisMacSource.swift), the Radius account's another (RadiusSource.swift); Pis added
+// by a link come as others. The app's directory (PiDirectory.swift) holds the sources in order, merges their Pis and
+// decides when each refreshes, one run at a time.
 //
-// A source's listing is one value: it is loading, loaded its Pis, or failed with the Pis it had before, so its state
-// and its Pis never disagree.
+// A source's listing is one value: it is loading, loaded its Pis, failed with the Pis it had before, or, for a source
+// of an account, signed out (with where the person signs in), not offered to the account or unavailable where it asks,
+// so its state and its Pis never disagree.
 
 import Observation
 
@@ -16,14 +17,27 @@ enum PiListing: Hashable, Sendable {
 	case loaded([Pi])
 	/// Its last refresh failed, for the reason `why` (for the log, not the person); the Pis are the last it had.
 	case failed(why: String, [Pi])
+	/// Its account is signed out: it lists nothing until the person signs in at `signIn`.
+	case signedOut(signIn: PiLocation)
+	/// Its account is not offered Pis: it lists nothing, and the menus leave it out.
+	case notEnabled
+	/// It cannot list here (the default Pi has no Radius commands: an older p4): it lists nothing, and the menus leave
+	/// it out.
+	case unavailable
 
-	/// Its Pis, as it last knew them: none while loading.
+	/// Its Pis, as it last knew them: none while loading, signed out, not enabled or unavailable.
 	var pis: [Pi] {
 		switch self {
-		case .loading: []
+		case .loading, .signedOut, .notEnabled, .unavailable: []
 		case .loaded(let pis), .failed(_, let pis): pis
 		}
 	}
+}
+
+/// A place on a Pi's page: the Pi, and a route of its page (a path with its query and fragment).
+struct PiLocation: Hashable, Sendable {
+	let pi: Pi.ID
+	let route: String
 }
 
 /// A source of Pis.

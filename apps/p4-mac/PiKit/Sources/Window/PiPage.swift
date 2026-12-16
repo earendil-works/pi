@@ -7,8 +7,8 @@
 // of the accessibility tree then, and out of the keyboard (PageKeyboard.swift). The window drags from the parts of the
 // titlebar area the page marks for dragging and answers free (TitlebarDrag.swift).
 //
-// The page reaches its Pi by the best route the directory of Pis knows (PiDirectory.swift), else where p4 keeps a Pi of
-// that name; the default Pi's start (LocalPi.swift) on its cover. As it goes (the window switching away), it tells the
+// The page reaches its Pi by the best route the directory of Pis knows (PiDirectory.swift), else as its identity says
+// (`Pi.ID.presumedRoute`: where p4 keeps a Pi of that name, a Radius Pi through Radius); the default Pi's start (LocalPi.swift) on its cover. As it goes (the window switching away), it tells the
 // window the route it shows, for the window to load again when it comes back to this Pi. When its Pi stops answering,
 // its model asks the directory anew (`refreshPis`), once per wait: the cover says what the directory then knows of it.
 // It tells the window its model while it is the window's page, for Back and Forward in the bar and the History menu
