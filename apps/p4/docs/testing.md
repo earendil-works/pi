@@ -30,8 +30,8 @@ server's start itself.
 
 ## Running the suite
 
-`npm test` runs every test file of apps/p4, each in a process of its own (`scripts/test.ts`, its plan
-`scripts/test-plan.ts`), as many at once as the machine takes. What it does:
+`npm test` runs every test file of apps/p4 (`scripts/test.ts`, its plan `scripts/test-plan.ts`), one process per
+file except for slow cases and grouped stand-ins. What it does:
 
 - **As many at once as the machine takes:** half the CPUs for the test files (a file's process uses about two at
   its busiest: its server, workers and esbuild), a third for the browser files, bounded by memory (1.5 GiB a file, 2.5
@@ -40,9 +40,9 @@ server's start itself.
 - **Longest first**, by the seconds `test/timings.json` records for each file (a file it doesn't know first), so no long
   file starts last. The file is each checkout's own (gitignored); `npm run test:timings` records a run's into it.
 - **Slow cases** (rule 3, "Slow cases": a title ending in ` (slow)`, a case that waits out a real product bound) run
-  in a lane of their own that starts with the run, all at once, one process per file (`--test-name-pattern`); the rest
-  of the file skips them (`--test-skip-pattern`). Their waits are idle time beside the other files, so they never
-  lengthen the run, and nothing skips them.
+  beside the main pool from the start, one job per file (`<file>.slow`, `--test-name-pattern`); the rest of the
+  file skips them (`--test-skip-pattern`). Both jobs run the file's hooks; the timings record their sum. With
+  `--name` or `--serial` there's no separate slow job (`--record` refuses `--name`).
 - **Heavy files** (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of p4 or apply with
   builds) run at most a few at once.
 - **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
@@ -78,11 +78,9 @@ server's start itself.
   `node --test <file>`.
 - **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
-  A session worker uses its Pi's own `cacheDir/node`. In built-in tests, before the first worker of a fresh Pi,
-  `await warmWorkers(cacheDir)` (`test/worker-cache.ts`, `cacheDir` from `ServerRuntime`) links just `node` to a
-  compile cache in this run's temporary folder (`P4_TEST_WORKER_CACHE`). Other caches stay private to that Pi.
-  Call once, not again on a restart. Outside the runner nothing is shared. The runner's process tests
-  (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
+  A session worker uses its Pi's own `cacheDir/node`. `warmWorkers` ("Fast tests") links just `node` to a compile
+  cache in this run's temporary folder (`P4_TEST_WORKER_CACHE`). Outside the runner nothing is shared. The runner's
+  tests (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
   stand-in takes the real control messages from `test/worker-control.ts` without loading the server's whole API.
 - Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with
   everything it started. Each job's output goes to its log in a temporary folder (`--logs <dir>`); the run prints a line
@@ -128,7 +126,7 @@ in [base.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/base.md
 | the things layer | `world(ctx, facets)` (`test/things/world.ts`) | the things store and the World, with the test kinds (`test/things/kinds.ts`) | built-in |
 | a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart`, `close` | `/v1/testing` |
 | the harness runtime | `harnessWorld(ctx)` (`test/harness-world.ts`; the harness plugin's own tests: `plugins/harness/test/world.ts`, on its module) | a worker host with stand-in `HeldThing`s and settings the test sets, on a sessions server (`test/sessions-server.ts`) | built-in plugins' tests (harness, sessions, environments, tools, prompt) |
-| end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(edited, ctx)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
+| end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(edited, ctx, plugins?, options?)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
 | a kind implementing an interface | its contract's case set from `/v1/testing`, called with a setup: `machineConnectorCases(name, setup)` (a machine kind's connector, `MachineV1`), `modelProviderCases` (`ModelProviderV4`), `vaultBackendCases` (a vault's key custody, `VaultV1`) | the cases every implementation must pass, as `describe`/`it` | `/v1/testing`; models `plugins/environments/test/machine-kit.test.ts`, `plugins/providers/test/model-provider-kit.test.ts`, `plugins/secrets/test/vault-kit.test.ts` |
 | the page, stand-ins | `pageStandIns({ tree, people, groups, selections, serve, kinds, workspaceKinds, builtIns, facets, components, address, viewport, sizes }, ctx)` (`*.test.tsx`) | the plugin's own components and every `/v1/web` hook in jsdom, on a real page host linked in memory to a stand-in server the test seeds and changes live: milliseconds a case ("The page, stand-ins" below) | `/v1/testing/page` |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
@@ -145,9 +143,7 @@ behind: they have no dependencies), and relative imports between them resolve as
 the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:
 every page holds it from its start, and on a Pi only the chrome serves it.
 
-In built-in tests that need just a few plugins, `leaveOut: onlyBuiltIns("runner")` (`test/support.ts`) keeps just
-those named, `leaveOut: onlyBuiltIns()` none. Include everything the case uses at runtime (the providers of the
-registries it waits for, for one). A contract import doesn't need its plugin running.
+For which plugins to keep and which to copy, see [Fast tests](#fast-tests).
 
 **A `builtIn` copy** (a copy of `apps/p4/plugins/` a test edits) is the server's built-in root and also where its
 contracts come from: `testServer` writes p4's contract patterns (`@earendil-works/p4/v1/<plugin>`,
@@ -158,20 +154,9 @@ copy's would reach no importer, and the first apply would build every plugin aga
 list counts as changed). A contract of a plugin `leaveOut` names lies outside the root of links still: the plugins
 importing it build once more at the first apply.
 
-**Applies that touch only plugins:** use `testServer({ bases: "installed", … }, ctx)` to skip recording and comparing
-base files, as in a release. Plugin watching, builds and the rollout still run. A restart keeps the choice. For a test
-of base files, their comparison or "restart needed", keep a checkout's default (`bases: "recorded"`).
-`runnerServer` (`plugins/runner/test/runner-e2e.test.ts`) uses `"installed"` and keeps only the runner beside its
-probes. Its reload cases edit a copy of the runner and apply with a real worker held.
-
-With installed bases, holding the owner's Plugins view doesn't start the web build. Before editing a web-only plugin
-and waiting for its dirty mark, request the page (`await pageHtml(t.port)` in `plugins/control/test/plugins-e2e.test.ts`):
-only a script already built can be marked changed.
-
 **The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
-base after the file's first; plugin facets use the run's facet cache. `starting` (`test/support.ts`, for tests of
-startup or with extra core facets) shares both caches and takes `leaveOut` and `bases` in its final options too.
+base after the file's first; plugin facets use the run's facet cache. `starting` shares both caches.
 The contract: a test process never edits the checkout (a test edits a copy). The harness checks it at the process's
 exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
@@ -229,11 +214,7 @@ plugin's contract.
 
 1. **One case per rule, named after the rule.** The file header lists what it pins; one `describe` per
    mechanism; each case sets up what is its own in `beforeEach`, never in an earlier case. **One server per file**
-   (`before`/`after`) when no case changes what the others share: each case makes its own people, things and
-   folders, and none changes the server's settings, owner, plugins (an edit, an apply) or runs (a restart). A server
-   start costs about half a second, the cases of such a file a few milliseconds each (`plugins/files/test/server.test.ts`:
-   31 cases, 17 s with a server each, 2.4 s with one). The header says why sharing is safe; a case that changes what
-   is shared gets a server of its own (`beforeEach`), in a `describe` or a file of its own.
+   when no case changes what the others share. The header says why sharing is safe ([Fast tests](#fast-tests)).
 2. **Wait on the effect.** Use `until` for a change made elsewhere, `eventually` only for what no watchable shows. No
    sleeps, no frame counts. **Click what is drawn for good:** `click` aims at the element's box, then clicks; a row or
    line drawn later above it (a list's late rows, a loading line's final text, a menu completing) moves it, and the
@@ -256,16 +237,8 @@ plugin's contract.
      timeout: 600_000 }` and a comment giving the measured times; its socket asks use `BUILDS.timeout`
      (`plugins/runner/test/runner-e2e.test.ts`, `BUILDS`).
    - **Slow cases.** A case that waits out a real product bound (the harness's ready bound, 10 s; the backup's ordinary
-     flush) ends its title in ` (slow)`, with a comment naming the bound: every gate runs it, in a lane of its own
-     beside the main pool, started first, so it never lengthens the gate. Nothing is skipped. Each such bound keeps one
-     case at its real value; every other case reaches the effect without waiting it out: it wakes what it waits for
-     (`syncNow`), passes a bound where the code takes one (a deadline argument, an option), or answers and ends the
-     calls it holds, so no close drains them for its bound (`plugins/tools/test/agent-tools.test.ts`, "say not yet for
-     a make a quiet session hides"). A bound the object is built with needs no slow case: the server hands in its real
-     value, a constant, and the case a short one (the Radius sync's minute between passes, `passMs`:
-     `plugins/radius/test/sync.test.ts`, "passes again once its interval passed, unwoken, not sooner"). For a process
-     use a test entry, not an environment switch: `test/quick-supervisor.ts` passes `supervise` a 5 ms first delay to
-     count all five retries, while `test/command.test.ts` checks the real entry's 1 s and 2 s waits separately.
+     flush) ends its title in ` (slow)`, with a comment naming the bound. Every gate runs it. Keep one such case per
+     bound, none for a bound handed in at construction ([Fast tests](#fast-tests)).
 4. **Access.** Every object refuses whom it does not serve (`refused(p, "forbidden")`): each tick alone, the owner,
    the agent, an outsider, and a grant changed while held.
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.
@@ -293,6 +266,79 @@ plugin's contract.
       its expression is the rule's `fails` (`'[data-action][data-pending=\\"true\\"]") !== null'`), not the case's title.
     - A rule's `find` stays in its file exactly once: a change that moves the code updates the rule in the same commit.
       `--check` checks every rule's `find` and runs nothing; `test/mutation-paths.test.ts` runs it over every runner.
+
+## Fast tests
+
+For a `.test.ts` without a browser, start at the lowest tier that runs the rule: a function, `testPlugin` for one
+facet, `kindServer` for a kind's grants, lists and reload. Don't start a Pi just to call a method.
+
+**Count starts first.** In one run 687 server starts took about a quarter of the jobs' total time. A full `testServer`
+takes about 0.5 s alone (1.4 s under load). Chord spends about 250 ms evaluating the plugins' server code even with
+builds cached. With just the built-ins a case needs, a start can take 65 ms.
+
+- **Share the server, not the case's data** (rule 1). `plugins/files/test/server.test.ts`: 31 cases, 17 s with a
+  server each, 2.4 s with one. Give each case its own people, folders, things and sessions. If a case changes Pi's
+  settings, owner or plugins, applies or restarts, give it its own server (`beforeEach`/`afterEach` in a separate
+  `describe`). `test/skeleton.test.ts` shares only in "session workers". Before the first fork, `warmWorkers`
+  (`test/worker-cache.ts`) shares just the run's bytecode cache: about 900 ms cold, 440 ms warm. Call once per fresh
+  Pi, not again on restart:
+
+  ```ts
+  before(async () => {
+      t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: onlyBuiltIns("runner") }, context);
+      await warmWorkers((await t.host.registry(ServerRuntime, context)).value.cacheDir);
+      runner = (await t.host.registry(WorkerRunners, context)).value!;
+  });
+  after(() => t?.close(context));
+  beforeEach(async () => {
+      id = ids.session(`s${++sessions}`);
+      await letIn(t.host, id, ANN, context);
+  });
+  afterEach(() => runner.stop(id));
+  ```
+
+- **Name what runs.** `plugins: []` still loads every built-in. `leaveOut: onlyBuiltIns()` keeps none; name the
+  folders to keep (`test/support.ts`), including whoever serves the registries you wait on. A contract import alone
+  needs no running plugin. Keep the full set when that's the test ("publishes nothing for a clean apply with nothing
+  edited", `plugins/control/test/plugins-e2e.test.ts`).
+- **A tool in a conversation:** `testServer({ plugins: [TEST_MODEL_PROVIDER], leaveOut: harnessBuiltIns("terminals") },
+  context)` keeps the built-ins `testHarness` needs plus terminals (`test/support.ts`). Give each case its own
+  `testHarness(t, { plugins: [TERMINALS], location }, context)` (`plugins/terminals/test/worker.test.ts`). Its worker
+  runs in-process: no `warmWorkers`.
+- **Copy only the plugin you edit.** Pass the copy in `plugins` and `leaveOut` the original. Copying all of `plugins/`
+  rebuilds every facet of every plugin: the run's facet cache serves the checkout's, not copies. Keep `builtIn: copy`
+  for a change to the root itself, such as a contract edit that must reach its importers ("A `builtIn` copy" above).
+  `kindE2E` copies the folders in its first argument (`[]` for no edits); the third adds test plugins, the fourth
+  takes `leaveOut` and `bases` (`plugins/radius/test/sync.test.ts`):
+
+  ```ts
+  const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
+  const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
+  ```
+
+- **Plugin-only apply:** `bases: "installed"` skips recording and comparing base files (first apply about 0.7 s
+  instead of 2.2 s). Watching, builds and rollout still run; a restart keeps the choice. Keep the checkout's default
+  `"recorded"` for a base comparison or "restart needed". With installed bases, `await pageHtml(t.port)` before
+  editing a web-only plugin: holding the owner's Plugins view won't build it, and only a built script can be marked
+  changed (`plugins/control/test/plugins-e2e.test.ts`). For startup or extra core facets `starting` (`test/support.ts`)
+  takes the same options last: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
+- **Wait on the event** (rules 2 and 3). `await e.reload("radius")` edits, waits for the watcher's mark and applies
+  once. Don't apply in a loop. Answer held calls so close needn't wait for them to drain. Wake a sync (`syncNow`)
+  unless testing the interval itself. Then hand it in at construction: `MachineSync` gets `passMs: PASS_MS` (a minute)
+  on the server, `passMs: SHORT_PASS_MS` in `plugins/radius/test/sync.test.ts`, "the wait between passes". Wait for
+  the machine the second pass makes and check it came no sooner. For a process use a test entry, not an environment
+  switch: `test/quick-supervisor.ts` passes `supervise` 5 ms to count five retries. `test/command.test.ts` checks the
+  real waits separately ("waits 1 s before starting a crashed server again, then 2 s after the next crash (slow)").
+
+**Measure through the runner.** It gives each run its own `TMPDIR` (a crowded `/tmp` made esbuild over ten times
+slower). From `apps/p4`, compare the same file alone before and after. The runner prints seconds per job; its log
+folder holds the cases' times. To find the slowest files, sort the run's output (`run.log`) by seconds:
+
+```sh
+npm test -- test/skeleton.test.ts
+npm test -- test/skeleton.test.ts --name 'a worker starts' --node-arg=--cpu-prof
+grep -E '\.test\.ts(\.slow)? \([0-9.]+ s' run.log | sort -t '(' -k2,2nr | head
+```
 
 ## A kind's tests
 
@@ -719,9 +765,8 @@ await browser.click("[data-pane-close]");
 
 ## Don't copy
 
-- `readyTimeout` on holds (`test/things/world.ts`, `test/topology.ts`
-  (`READY`), `test/things/make.test.ts`, and per-test ones in sessions, backup, coding, environments,
-  control): deadlines.
+- `readyTimeout` on holds (`test/topology.ts`'s `READY`, `test/things/make.test.ts`, and per-test ones in sessions,
+  backup, coding, control): deadlines.
 - `plugins/coding/test/mutations.ts` (and sessions', providers'): rules without `fails`, so a page that never loads
   counts as caught.
 
