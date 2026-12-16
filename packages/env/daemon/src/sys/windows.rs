@@ -1615,15 +1615,12 @@ mod tests {
 
     #[test]
     fn a_child_pipe_admits_only_this_user() {
-        use windows_sys::Win32::Security::Authorization::{
-            ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SE_KERNEL_OBJECT,
-        };
+        use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
         use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
         let (ours, _theirs) = pipe(Flow::FromChild).unwrap();
         let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-        let mut text: *mut u16 = std::ptr::null_mut();
-        // SAFETY: a valid pipe handle; both calls allocate what they return, freed below.
-        let sddl = unsafe {
+        // SAFETY: a valid pipe handle; the call allocates the descriptor, freed below.
+        unsafe {
             assert_eq!(
                 GetSecurityInfo(
                     ours.as_raw_handle() as HANDLE,
@@ -1637,6 +1634,37 @@ mod tests {
                 ),
                 0
             );
+        }
+        let sddl = dacl_text(descriptor);
+        // SAFETY: the descriptor GetSecurityInfo allocated.
+        unsafe { LocalFree(descriptor) };
+        // Protected (no inherited entries), one entry: full access for this user, nobody else. Rendered the same way,
+        // as SDDL names some users by an alias (`LA` for the built-in Administrator a CI runner may run as).
+        let expected = wide(format!("D:P(A;;FA;;;{})", user_sid().unwrap())).unwrap();
+        let mut made: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: a NUL-terminated wide SDDL string; the descriptor is freed when `UserOnly` drops.
+        let made = unsafe {
+            assert_ne!(
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    expected.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut made,
+                    std::ptr::null_mut(),
+                ),
+                FALSE
+            );
+            UserOnly(made)
+        };
+        assert_eq!(sddl, dacl_text(made.0));
+    }
+
+    /// A descriptor's access list as SDDL.
+    fn dacl_text(descriptor: PSECURITY_DESCRIPTOR) -> String {
+        use windows_sys::Win32::Security::Authorization::ConvertSecurityDescriptorToStringSecurityDescriptorW;
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+        let mut text: *mut u16 = std::ptr::null_mut();
+        // SAFETY: a valid descriptor; the call allocates the string, freed once read.
+        unsafe {
             assert_ne!(
                 ConvertSecurityDescriptorToStringSecurityDescriptorW(
                     descriptor,
@@ -1650,12 +1678,10 @@ mod tests {
             let length = (0..).take_while(|&index| *text.add(index) != 0).count();
             let sddl = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
             LocalFree(text.cast());
-            LocalFree(descriptor);
             sddl
-        };
-        // Protected (no inherited entries), one entry: full access for this user, nobody else.
-        assert_eq!(sddl, format!("D:P(A;;FA;;;{})", user_sid().unwrap()));
+        }
     }
+
     use std::io::Read;
     use std::sync::mpsc;
     use std::time::Duration;
