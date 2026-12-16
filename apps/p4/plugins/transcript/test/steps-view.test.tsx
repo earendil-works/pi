@@ -134,6 +134,47 @@ describe("the steps view's run", () => {
 		}
 	});
 
+	it("describes a thought by its first line's plain words: markers out, snake_case and code spans kept", async () => {
+		id = 0;
+		const first = [
+			entry("pi.user", { role: "user", content: "go", timestamp: 1 }),
+			entry("pi.assistant", {
+				role: "assistant",
+				content: [
+					{ type: "thinking", thinking: "I'll **check** `pi__things__workspace` and model_provider.\nMore." },
+					{ type: "toolCall", id: "c0", name: "bash", arguments: { command: "ls" } },
+				],
+				stopReason: "toolUse",
+				timestamp: 1000,
+			}),
+			result("c0"),
+		];
+		const { live } = liveStore();
+		const conversation = items(first);
+		const shared = {
+			model: { live, subscribe: conversation.subscribe, items: conversation.items, earlier: () => "start" },
+			session: ids.session("session"),
+			conversation: ids.conversation("1"),
+		} as unknown as TranscriptShared;
+		const page = await pageStandIns({}, context);
+		try {
+			page.render(
+				<TranscriptContext value={shared}>
+					<Steps spot={{ conversation: ids.conversation("1"), run: "c0" }} />
+				</TranscriptContext>,
+			);
+			const thought = await waitFor(() => {
+				const step = document.querySelector('[data-transcript-step="thought"]');
+				assert.ok(step !== null);
+				return step;
+			});
+			assert.match(thought.textContent ?? "", /I'll check pi__things__workspace and model_provider\./);
+			assert.deepEqual(page.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+
 	// Page audit round 2 (transcript-b P2): after a reload the address's run is not in the newest page, and the view
 	// told the reader to press a run.
 	it("says a run not loaded is further back, and Load earlier loads the page before", async () => {
