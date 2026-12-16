@@ -229,16 +229,23 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 
 		/**
 		 * Makes `source` match the list and its record (`follow`): a stage first unless nothing needs fetching (a dropped
-		 * source, a pending flip), then the submission. The live reconcile's and Retry's.
+		 * source, a pending flip, the artifact its case names on disk already), then the submission; an unshadowed source
+		 * whose fetch failed is followed without it. The live reconcile's and Retry's.
 		 */
 		const follow = async (source: ListedSource, ctx: Context): Promise<Submitted> => {
 			inFlight.add(source.source);
 			try {
 				let staged: Staged | undefined;
-				if (source.case !== "dropped" && source.pending?.kind !== "install") {
+				// The artifact its case names is the one on disk already (an unshadowed app source approved at the version
+				// the file's entry ran): the base follows without a fetch.
+				const present =
+					source.wanted !== null && source.running !== null && sameArtifact(source.wanted, source.running);
+				if (source.case !== "dropped" && source.pending?.kind !== "install" && !present) {
 					const result = await stageAgain(source, source.wanted ?? undefined, ctx);
-					if (result.kind !== "staged") return notStaged(source, result);
-					staged = result;
+					// An unshadowed source whose approved artifact can't be fetched still follows without it: the dropped
+					// file entry's copy stops, the approved one its target.
+					if (result.kind !== "staged" && source.case !== "unshadowed") return notStaged(source, result);
+					staged = result.kind === "staged" ? result : undefined;
 				}
 				let started = false;
 				try {

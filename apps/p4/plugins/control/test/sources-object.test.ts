@@ -463,6 +463,30 @@ describe("removal, update and retry", () => {
 });
 
 describe("the live reconcile", () => {
+	// Astra, ERNDL-1737 5a/5b review (3): a pi.json override dropped offline left the file's copy running.
+	it("an unshadowed source follows without a fetch when its approved artifact runs, and without it when the fetch fails", async () => {
+		const approved = { kind: "npm", name: "@acme/polls", version: "1.0.0" } as const;
+		const fileRan = { kind: "npm", name: "@acme/polls", version: "2.0.0" } as const;
+		// The file's copy ran 2.0.0; its approved 1.0.0 can't be fetched (offline: nothing staged in this test).
+		base.list([listedSource(POLLS, { case: "unshadowed", wanted: approved, running: fileRan, revision: 3 })]);
+		await withSources(async () => {
+			await eventually(
+				async () => base.asked.submits,
+				(submits) => submits.length === 1,
+			);
+			assert.deepEqual(base.asked.stages, [{ request: POLLS, target: approved }]);
+			assert.deepEqual(base.asked.submits[0], [{ kind: "follow", source: KEY, staged: undefined, revision: 3 }]);
+			// Approved at the version the file's entry ran: nothing to fetch.
+			base.list([listedSource(POLLS, { case: "unshadowed", wanted: approved, running: approved, revision: 4 })]);
+			await eventually(
+				async () => base.asked.submits,
+				(submits) => submits.length === 2,
+			);
+			assert.equal(base.asked.stages.length, 1);
+			assert.deepEqual(base.asked.submits[1], [{ kind: "follow", source: KEY, staged: undefined, revision: 4 }]);
+		});
+	});
+
 	// Astra, ERNDL-1737 5a/5b review (4): a pi.json generation that came while the older one's attempt ran was never tried.
 	it("a source whose request changed while its follow ran gets an attempt at the newer request once it settles", async () => {
 		const first = "npm:@acme/polls@heads-absent";
