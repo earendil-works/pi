@@ -251,6 +251,23 @@ describe("a running reader", () => {
 		assert.equal(lines.filter((line) => /this Pi/.test(line)).length, 1);
 	});
 
+	// Astra, code review: the Pi's owners (the user's private group) were judged once, at the reader's start.
+	it("judges who may own the Pi's config again at each full reconciliation", async (t) => {
+		const { places: at, config } = await places(t);
+		await writeFile(join(config, "pi.json"), "{}");
+		let asked = 0;
+		const { reader } = await opened(t, {
+			...at,
+			piAgain: async () => {
+				asked++;
+				return { kind: "posix", owners: [0], groups: [0] };
+			},
+		});
+		await reader.reconcile(context);
+		assert.equal(asked, 1);
+		assert.equal(reader.piConfig.layers.pi.kind, "unreadable", "the file judged by the owners read again");
+	});
+
 	it("finds a chmod watching can't see at a reconciliation", async (t) => {
 		const { places: at, config } = await places(t);
 		await writeFile(join(config, "pi.json"), "{}");
