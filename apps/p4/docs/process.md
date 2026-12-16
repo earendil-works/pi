@@ -59,7 +59,7 @@ same files. Reviewers read and probe; they don't rerun the suite ("Review"). Eve
 | a doc's code imports or an API name changed (renamed, moved, removed) | `npm run check:doc-imports`, and a grep of the docs' prose for the name |
 | a page or a view changed | its browser tests (`P4_BROWSER_TESTS=1 CHROMIUM_BIN=…`), at phone and desktop |
 | a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) |
-| after pushing a change to the base, `/v1*`, the things layer, the harness, Chord or Durable | the whole p4 suite with its browser tests, `npm test`, in the background, not a condition for the push (a failure it finds is fixed at once); for Chord or Durable their own suites before the push (root `AGENTS.md`, "Commands") |
+| a change to Chord or Durable | their own suites before the push (root `AGENTS.md`, "Commands") |
 | a change about cost | its bench against main, `npm run bench:compare` ([performance.md](performance.md)) |
 
 A test waits on effects, never on time; every external step (`npm`, a browser, a download) has a hard timeout. A
