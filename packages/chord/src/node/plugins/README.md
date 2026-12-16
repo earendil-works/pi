@@ -53,27 +53,27 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   of a root that is no repository: the files of one `<name>` are one plugin (`layout: "file"`, `dir` the root),
   importing host packages only.
 - `discoverPlugins(roots, { kinds }, ctx)`: `roots` are paths or `{ path, required, installed, only, stack }` (`only`:
-  just these plugin folders, a missing one a problem). Lists each root, reads only `package.json` files, follows
-  symlinks to real paths (a linked repository named by its link; a `chord.plugins` glob follows a link inside the
-  repository while segments are left to match, never in a cycle, the plugin named by the path it matched; a glob reads a
-  folder only while a remaining segment may match below it, a plain `*` the top alone); single-file plugins grouped by
-  name. The first root wins a duplicate name, a repository's plugin a single-file one of its root. `{ plugins, shadowed,
-  problems }`: a root whose own `package.json` can't be read (none of its folders taken under another rule), a
-  repository with no plugin found, an invalid `package.json` or manifest, a listed folder without a facet file or
-  leaving the repository, a folder named no plugin name, two files of one kind, an invalid single-file name, a later
-  duplicate, a plugin inside or around an earlier root's plugin directory or a shadowed one's (plugins never overlap:
-  every path has one owner), or a required root that does not exist is a problem (with the `root` whose listing reported
-  it, `required`, the top-level `entry` of a root of repositories it came from, a link's name included, and what it
-  `claim`s), not a plugin. **Roots in a stack** (`stack: "owner"`, ERNDL-1839): of two roots of one stack the earlier is
-  more specific; a plugin whose name an earlier root of its stack holds is `shadowed` (`{ plugin, by }`, `by` the path
-  of the holder), no problem, and so is one whose name such a root's problem claims (`NameClaim`: a repository folder
-  that is no plugin claims its name and every name below it, a listed folder or single-file group that is no plugin
-  exactly its name): a broken more specific copy keeps the name. Between roots of different stacks or of none, a taken
-  name stays a problem. A shadowed plugin is never built, and owns its paths (`pathOwners`: the watcher's maps, the copy
-  rules). `mergeRootListings` merges the roots' listings (each with its root's stack), as the plugins component does
-  with its own. Each `Plugin` records its `root`, its `repo`, whether that root is `required` and its `package` (`dir`,
-  `top`, `dependencies`, `external`, and `hash`: of the bytes an install reads, its own with its install top's when that
-  is another `package.json`).
+  just these plugin folders, a missing one a problem; a folder left out holds and claims no name in a stack). Lists each
+  root, reads only `package.json` files, follows symlinks to real paths (a linked repository named by its link; a
+  `chord.plugins` glob follows a link inside the repository while segments are left to match, never in a cycle, the
+  plugin named by the path it matched; a glob reads a folder only while a remaining segment may match below it, a plain
+  `*` the top alone); single-file plugins grouped by name. The first root wins a duplicate name, a repository's plugin a
+  single-file one of its root. `{ plugins, shadowed, problems }`: a root whose own `package.json` can't be read (none of
+  its folders taken under another rule), a repository with no plugin found, an invalid `package.json` or manifest, a
+  listed folder without a facet file or leaving the repository, a folder named no plugin name, two files of one kind, an
+  invalid single-file name, a later duplicate, a plugin inside or around an earlier root's plugin directory or a
+  shadowed one's (plugins never overlap: every path has one owner), or a required root that does not exist is a problem
+  (with the `root` whose listing reported it, `required`, the top-level `entry` of a root of repositories it came from,
+  a link's name included, and what it `claim`s), not a plugin. **Roots in a stack** (`stack: "owner"`, ERNDL-1839): of
+  two roots of one stack the earlier is more specific; a plugin whose name an earlier root of its stack holds is
+  `shadowed` (`{ plugin, by }`, `by` the path of the holder), no problem, and so is one whose name such a root's problem
+  claims (`NameClaim`: a repository folder that is no plugin claims its name and every name below it, a listed folder or
+  single-file group that is no plugin exactly its name): a broken more specific copy keeps the name. Between roots of
+  different stacks or of none, a taken name stays a problem. A shadowed plugin is never built, and owns its paths
+  (`pathOwners`: the watcher's maps, the copy rules). `mergeRootListings` merges the roots' listings (each with its
+  root's stack), as the plugins component does with its own. Each `Plugin` records its `root`, its `repo`, whether that
+  root is `required` and its `package` (`dir`, `top`, `dependencies`, `external`, and `hash`: of the bytes an install
+  reads, its own with its install top's when that is another `package.json`).
 - `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
   repository's `shared/`, another repository's, also one linked into the root, which `plugins` tells: the discovery's

@@ -223,8 +223,20 @@ describe("discovery: roots", () => {
 			["same", root],
 		]);
 		expect(problems).toEqual([
-			{ path: root, root, required: true, error: 'only: "missing" is not a plugin folder of this root' },
-			{ path: root, root, required: true, error: 'only: "hello" is not a plugin folder of this root' },
+			{
+				path: root,
+				root,
+				required: true,
+				error: 'only: "missing" is not a plugin folder of this root',
+				entry: "missing",
+			},
+			{
+				path: root,
+				root,
+				required: true,
+				error: 'only: "hello" is not a plugin folder of this root',
+				entry: "hello",
+			},
 			{
 				path: join(other, "same"),
 				root: other,
@@ -659,6 +671,32 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		expect(found.problems.map(({ error, claim }) => [error, claim])).toEqual([
 			['only: "c" is not a plugin folder of this root', undefined],
 		]);
+	});
+
+	it("claims only the selected names a broken repository of a root with only covers; its unselected sibling loads (Astra)", async () => {
+		for (const suite of ["suite", "@org/suite"]) {
+			const { own, shared } = await stacked();
+			await writeFiles(own, { [`${suite}/package.json`]: "{" });
+			await writeFiles(shared, {
+				[`${suite}/package.json`]: JSON.stringify({ chord: { plugins: ["a", "b"] } }),
+				[`${suite}/a/server.ts`]: "",
+				[`${suite}/b/server.ts`]: "",
+			});
+			const found = await discoverPlugins(
+				[
+					{ path: own, stack: "owner", only: [`${suite}/a`] },
+					{ path: shared, stack: "owner" },
+				],
+				{ kinds: KINDS },
+				context,
+			);
+			// One problem for the broken repository, which accounts for the selected name: no "not a plugin folder" beside it.
+			expect(found.problems.map(({ path, entry }) => [path, entry])).toEqual([
+				[join(await realpath(own), suite), suite],
+			]);
+			expect(shadowsOf(found)).toEqual([[`${suite}/a`, `${suite}/a`, join(await realpath(own), suite)]]);
+			expect(found.plugins.map(({ name }) => name)).toEqual([`${suite}/b`]);
+		}
 	});
 
 	it("is as today without stacks: the first root's plugin wins, the other is a problem", async () => {

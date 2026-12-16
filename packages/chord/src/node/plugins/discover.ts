@@ -23,8 +23,8 @@ import { contentHash } from "./base-inputs.ts";
 /**
  * A root plugins are listed in: a path (a source root), or a path marked `required` (a plugin of it failing at `load`
  * is fatal) and `installed` (shipped with the app, which changes it only by an upgrade that restarts: listed once by
- * the plugins component, never watched, never read at an apply; D26, D210), in a `stack`. Chord infers none of them
- * from the path.
+ * the plugins component, never watched, never read at an apply; D26, D210), with `only` some of its folders, in a
+ * `stack`. Chord infers none of them from the path.
  */
 export type PluginRoot =
 	| string
@@ -32,7 +32,11 @@ export type PluginRoot =
 			readonly path: string;
 			readonly required?: boolean;
 			readonly installed?: boolean;
-			/** Discover just these plugin folders by name (`notes`, `suite/polls`); a missing one is a problem. */
+			/**
+			 * Discover just these plugin folders by name (`notes`, `suite/polls`); a missing one is a problem. A folder left
+			 * out is not discovered: it neither holds nor claims a name (a broken repository claims only the selected names
+			 * it covers).
+			 */
 			readonly only?: readonly string[];
 			/**
 			 * The stack this root belongs to: of roots in one stack, the earlier is more specific. A plugin whose name an
@@ -218,8 +222,15 @@ export function discoveryIo(run: <T>(call: () => Promise<T>) => Promise<T>): Dis
 	};
 }
 
-/** One root's complete listing: what it found, and whether the root is one repository (its own `chord.plugins`). */
-export type ListedRoot = { readonly discovery: Discovery; readonly oneRepository: boolean };
+/**
+ * One root's complete listing: what it found, whether the root is one repository (its own `chord.plugins`), and the
+ * plugin folders it selected (`PluginRoot.only`; `undefined`: every folder).
+ */
+export type ListedRoot = {
+	readonly discovery: Discovery;
+	readonly oneRepository: boolean;
+	readonly only: readonly string[] | undefined;
+};
 
 /**
  * One root's discovery: complete, or without an answer (`unknown`: a call at `path` found no descriptor, `error`
@@ -277,7 +288,7 @@ export function mergeRootListings(listings: readonly RootDiscovery[]): Discovery
 	const problems: DiscoveryProblem[] = [];
 	const owners = new PathOwners();
 	const claims = new Map<string, StackClaims>();
-	for (const [rootIndex, { discovery, stack, oneRepository }] of listings.entries()) {
+	for (const [rootIndex, { discovery, stack, oneRepository, only }] of listings.entries()) {
 		problems.push(...discovery.problems);
 		const claimed = stack === undefined ? undefined : claims.get(stack);
 		for (const plugin of discovery.plugins) {
@@ -294,7 +305,7 @@ export function mergeRootListings(listings: readonly RootDiscovery[]): Discovery
 					error,
 					root: plugin.root,
 					required: plugin.required,
-					...entryOf(plugin, oneRepository),
+					...entryOf(plugin.name, oneRepository),
 				});
 				continue;
 			}
@@ -307,8 +318,10 @@ export function mergeRootListings(listings: readonly RootDiscovery[]): Discovery
 		if (stack === undefined) continue;
 		const stackClaims = claimed ?? new StackClaims();
 		claims.set(stack, stackClaims);
-		for (const problem of discovery.problems)
-			if (problem.claim !== undefined) stackClaims.add(problem.claim, problem.path);
+		for (const problem of discovery.problems) {
+			if (problem.claim === undefined) continue;
+			for (const claim of selectedClaims(problem.claim, only)) stackClaims.add(claim, problem.path);
+		}
 	}
 	const sorted = [...plugins.values()]
 		.map(({ plugin }) => plugin)
@@ -353,13 +366,32 @@ class StackClaims {
 }
 
 /**
- * A problem's `entry` for `plugin` losing at a merge: its name's first segment (two for `@scope/name`), unless its
+ * What `claim` claims in its stack when its root selected `only` folders: a repository claim only the selected names it
+ * covers, each exactly (a folder left out holds and claims no name), an exact claim only a selected name.
+ */
+function selectedClaims(claim: NameClaim, only: readonly string[] | undefined): readonly NameClaim[] {
+	if (only === undefined) return [claim];
+	if (claim.kind === "exact") return only.includes(claim.name) ? [claim] : [];
+	return only.filter((name) => covers(claim.name, name)).map((name): NameClaim => ({ kind: "exact", name }));
+}
+
+/** Whether repository `repository`'s names include `name`: it or a name below it (`@acme/polls` not `@acme/polls2`). */
+function covers(repository: string, name: string): boolean {
+	return name === repository || name.startsWith(`${repository}/`);
+}
+
+/**
+ * A problem's `entry` for plugin name `name` in a root's listing: its first segment (two for `@scope/name`), unless the
  * root is `oneRepository` (a single-file plugin's name is one segment).
  */
-function entryOf(plugin: Plugin, oneRepository: boolean): { readonly entry?: string } {
+function entryOf(name: string, oneRepository: boolean): { readonly entry?: string } {
 	if (oneRepository) return {};
-	const parts = plugin.name.split("/");
-	return { entry: parts.slice(0, plugin.name.startsWith("@") ? 2 : 1).join("/") };
+	return {
+		entry: name
+			.split("/")
+			.slice(0, name.startsWith("@") ? 2 : 1)
+			.join("/"),
+	};
 }
 
 /**
@@ -383,7 +415,7 @@ export async function discoverRepository(
 	// The rules a root's listing applies between its plugins (one owner per path, one plugin per name), so an install
 	// refuses what discovery would leave out.
 	const discovery = { plugins: pluginsOf(found), shadowed: [], problems: problemsOf(found, at, undefined) };
-	return mergeRootListings([{ discovery, oneRepository: false, stack: undefined }]);
+	return mergeRootListings([{ discovery, oneRepository: false, only: undefined, stack: undefined }]);
 }
 
 /**
@@ -454,7 +486,7 @@ async function listRoot(
 	const entries = await entriesOf(path, io);
 	if (entries === undefined && required) {
 		const problem = { path, error: "the required root does not exist", root: path, required };
-		return { discovery: { plugins: [], shadowed: [], problems: [problem] }, oneRepository: false };
+		return { discovery: { plugins: [], shadowed: [], problems: [problem] }, oneRepository: false, only };
 	}
 	const root = entries === undefined ? path : await io.realpath(path);
 	const at = { root, required, kinds };
@@ -463,7 +495,7 @@ async function listRoot(
 	// A root's package.json that can't be read says nothing of its folders: none is taken under another rule.
 	if (own?.kind === "invalid") {
 		const problems = [{ path: root, error: own.error, root, required }];
-		return { discovery: { plugins: [], shadowed: [], problems }, oneRepository: false };
+		return { discovery: { plugins: [], shadowed: [], problems }, oneRepository: false, only };
 	}
 	// Each selected folder the listing accounts for (a plugin or its problem) leaves this set.
 	const missing = only === undefined ? undefined : new Set(only);
@@ -477,11 +509,13 @@ async function listRoot(
 	if (missing !== undefined) {
 		for (const name of missing) {
 			const error = `only: "${name}" is not a plugin folder of this root`;
-			problems.push({ path: root, root, required, error });
+			problems.push({ path: root, root, required, error, ...entryOf(name, oneRepository) });
 		}
-		return { discovery: { plugins, shadowed: [], problems }, oneRepository };
+		return { discovery: { plugins, shadowed: [], problems }, oneRepository, only };
 	}
-	if (entries === undefined || oneRepository) return { discovery: { plugins, shadowed: [], problems }, oneRepository };
+	if (entries === undefined || oneRepository) {
+		return { discovery: { plugins, shadowed: [], problems }, oneRepository, only };
+	}
 	const files = singleFilePlugins(entries.files, at);
 	problems.push(...files.problems);
 	for (const plugin of files.plugins) {
@@ -489,7 +523,7 @@ async function listRoot(
 		if (other === undefined) plugins.push(plugin);
 		else problems.push({ path: pathOf(plugin), error: taken(plugin, other), root, required, entry: plugin.name });
 	}
-	return { discovery: { plugins, shadowed: [], problems }, oneRepository: false };
+	return { discovery: { plugins, shadowed: [], problems }, oneRepository: false, only };
 }
 
 /**
@@ -756,7 +790,10 @@ async function repositoryAt(
 ): Promise<Found[]> {
 	const claim: NameClaim = { kind: "repository", name };
 	const own = listingOf(await manifests.of(dir));
-	if (own.kind === "invalid") return [{ kind: "problem", path: dir, error: own.error, claim }];
+	if (own.kind === "invalid") {
+		accountFor(name, missing);
+		return [{ kind: "problem", path: dir, error: own.error, claim }];
+	}
 	if (own.kind === "listed") return manifestPlugins(dir, name, own.listed, at, manifests, missing);
 	if (missing !== undefined && !missing.delete(name)) return [];
 	const top = await facetsIn(dir, at.kinds, manifests.io);
@@ -765,6 +802,15 @@ async function repositoryAt(
 		return [{ kind: "problem", path: dir, error: "no plugin found: list your plugins in chord.plugins", claim }];
 	}
 	return [claiming(await pluginAt(dir, name, facets, dir, at, manifests), claim)];
+}
+
+/**
+ * Takes the selected names (`PluginRoot.only`) repository `name` covers out of `missing` (`""`: the root itself, every
+ * one): its problem accounts for them.
+ */
+function accountFor(name: string, missing: Set<string> | undefined): void {
+	if (missing === undefined) return;
+	for (const each of missing) if (name === "" || covers(name, each)) missing.delete(each);
 }
 
 /** `found` claiming `claim` when it is a problem (`undefined`: it claims nothing). */
@@ -815,9 +861,10 @@ async function manifestPlugins(
 	const io = manifests.io;
 	// A repository's problem claims its names; the root's own (`name` ""), none.
 	const claim: NameClaim | undefined = name === "" ? undefined : { kind: "repository", name };
-	const problem = (error: string): Found[] => [
-		claiming({ kind: "problem", path: dir, error: `package.json: chord.plugins ${error}` }, claim),
-	];
+	const problem = (error: string): Found[] => {
+		accountFor(name, missing);
+		return [claiming({ kind: "problem", path: dir, error: `package.json: chord.plugins ${error}` }, claim)];
+	};
 	if (!Array.isArray(listed) || !listed.every((each) => typeof each === "string")) {
 		return problem("is not a list of plugin folders");
 	}

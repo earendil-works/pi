@@ -5729,8 +5729,9 @@ Refines "References share one wire hold".
   same facets again: the run's facet cache rightly serves only plugins rooted in the unchanging checkout.
 - **Options:** keep the links and rebuild; let the cache reuse builds across different roots (but the root decides
   what a plugin may import); or select folders during discovery in the original root.
-- **Decision:** `PluginRoot.only` selects by plugin folder name before roots are merged (design §21). Excluded folders
-  do not ask for discovery. A file copied from one is still a tracked input. No change to builds or the cache.
+- **Decision:** `PluginRoot.only` selects by plugin folder name before roots are merged (design §21). Folders it
+  leaves out do not ask for discovery, and hold or claim no name in a stack (a broken repository's claim covers only
+  the selected names in it). A file copied from one is still a tracked input. No change to builds or the cache.
 
 ## Roots in a stack: a Pi's own plugins over the shared ones (ERNDL-1839, 2026-12-15; the owner approved it)
 

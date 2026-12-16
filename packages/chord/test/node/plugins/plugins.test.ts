@@ -4803,6 +4803,47 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		}
 	});
 
+	it("removes only the selected name a broken repository of a root with only claims; the shared sibling keeps running (Astra)", async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		const listing = JSON.stringify({ chord: { plugins: ["a", "b"] } });
+		await writeFiles(own, { "suite/package.json": listing, "suite/a/server.ts": facet("own a") });
+		await writeFiles(shared, {
+			"suite/package.json": listing,
+			"suite/a/server.ts": facet("shared a"),
+			"suite/b/server.ts": facet("shared b"),
+		});
+		await settleFileEvents();
+		const roots: PluginRoot[] = [
+			{ path: own, stack: "owner", only: ["suite/a"] },
+			{ path: shared, stack: "owner" },
+		];
+		const plugins = createPlugins({ roots, kinds: KINDS, onError: () => {} }, context);
+		try {
+			const named = (scripts: readonly { readonly plugin: { readonly name: string; readonly dir: string } }[]) =>
+				scripts.map(({ plugin }) => [plugin.name, plugin.dir]);
+			expect(named(await plugins.scripts("server", context))).toEqual([
+				["suite/a", join(own, "suite", "a")],
+				["suite/b", join(shared, "suite", "b")],
+			]);
+			await writeFile(join(own, "suite", "package.json"), "{");
+			const shipped: string[][] = [];
+			const step: RolloutStep = {
+				name: "server",
+				kinds: ["server"],
+				reload: async (built) => {
+					shipped.push([...built.removed]);
+					return { hosts: [] };
+				},
+			};
+			await plugins.apply([step], context);
+			expect(shipped).toEqual([["suite/a"]]);
+			expect(named(plugins.current("server")!)).toEqual([["suite/b", join(shared, "suite", "b")]]);
+		} finally {
+			plugins.close();
+		}
+	});
+
 	it("keeps a root's stack with its last complete listing when its discovery finds no descriptor", async () => {
 		await deaf(async () => {
 			const { own, shared, plugins, reported } = await stacked();

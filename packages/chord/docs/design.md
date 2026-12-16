@@ -3993,9 +3993,11 @@ Order: the server, then every running worker by the same rules, then the clients
 - **Selecting plugin folders:** `{ path, only: ["notes", "suite/polls"] }` discovers just those folders, by exact
   plugin name in that root. Without `only` discovery takes everything as above; `only: []` takes nothing. A name
   that isn't a plugin folder (a single-file plugin too) is a discovery problem. Other folders give neither a plugin
-  nor a problem, even in a required root. The first root still wins among selected plugins. Selection changes neither
-  the root nor what its plugins may import. The watcher still scans the tree, but entries in excluded folders don't
-  raise `set` or mark a plugin just for being there. A file copied from one by a running facet (by relative path or
+  nor a problem, even in a required root. The roots' merge rules apply among the selected plugins (the first root, or
+  the more specific root of a stack); a folder left out holds no name and claims none in its stack (a broken
+  repository's claim covers only the selected names in it). Selection changes neither the root nor what its plugins
+  may import. The watcher still scans the tree, but entries in folders `only` leaves out don't raise `set` or mark a
+  plugin just for being there. A file copied from one by a running facet (by relative path or
   through the app's API) still counts: an edit of it or a change to its directory's listing dirties its readers.
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet
