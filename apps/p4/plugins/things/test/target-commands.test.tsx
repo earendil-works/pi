@@ -10,12 +10,11 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, PublicOrigin } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
-	type StandIn,
 	type StandInAnswers,
 	type StandInPlace,
 } from "@earendil-works/p4/v1/testing/page";
@@ -67,22 +66,23 @@ async function opened(
 		readonly hosted?: boolean;
 		readonly ticks?: StandInPlace["ticks"];
 		readonly answers?: StandInAnswers;
-		readonly serve?: readonly StandIn[];
+		readonly publicOrigin?: string;
 	} = {},
 ): Promise<PageStandIns> {
+	const { hosted, ticks, ...seed } = options;
 	const opening = await pageStandIns(
 		{
-			tree: tree(options.ticks ?? ["move", "rename", "hide", "share"]),
+			...seed,
+			tree: tree(ticks ?? ["move", "rename", "hide", "share"]),
 			builtIns: ["commands", "things", "preferences"],
 			facets: [{ name: "test-app", facet: testApp }],
-			serve: [piKeysStandIn(), ...(options.serve ?? [])],
-			...(options.answers === undefined ? {} : { answers: options.answers }),
+			serve: [piKeysStandIn()],
 		},
 		context,
 	);
 	opening.render(
 		<Main>
-			{options.hosted === false ? null : (
+			{hosted === false ? null : (
 				<HostedView onPiece={() => undefined} piece={[]} target={{ kind: "workspace", workspace: C }} />
 			)}
 		</Main>,
@@ -152,8 +152,7 @@ describe("the commands on a hosted view's target", () => {
 	describe("Copy link at a public origin", () => {
 		it("copies the shown target's link at the Pi's public origin", async () => {
 			const origin = "https://pi.relay.test";
-			const named: StandIn = { serve: (host) => host.serve(PublicOrigin, () => ({ origin: constant(origin) })) };
-			page = await opened({ serve: [named] });
+			page = await opened({ publicOrigin: origin });
 			await openMenu(page, "Copy link");
 			await pickRow(page, "Copy link");
 			await waitFor(menuClosed);
