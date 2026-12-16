@@ -1009,6 +1009,23 @@ export default defineFacet((host) => {
 		);
 	});
 
+	// Opus, ERNDL-1843 W1 review: a restart started a server its config would refuse.
+	it("refuses to restart while the start would refuse the Pi's config, and leaves the server running", async (t) => {
+		const { p4, configDir } = await homeOf(t);
+		const file = join(configDir, "pi.json");
+		await mkdir(configDir, { recursive: true, mode: 0o700 });
+		await writeFile(file, "{}");
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		await chmod(file, 0o666);
+		const refused = await p4("restart");
+		assert.equal(refused.code, 1, refused.out);
+		assert.match(refused.out, /not restarted: the start would refuse its config; the server keeps running/);
+		assert.match(refused.out, new RegExp(`${file}: owned by uid \\d+, mode 666: others may write it`));
+		assert.match((await p4("status")).out, /running/, "the server still runs");
+		await chmod(file, 0o600);
+	});
+
 	it("refuses to restart onto a checkout the server would not start on, and leaves the server running", async (t) => {
 		const copy = await copyApp();
 		// Its own directory, which the Pi's teardown removes once the Pi stopped.

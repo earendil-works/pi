@@ -250,7 +250,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		if (command === "server") await serve(dirs, port);
 		else if (command === "start") await start(dirs, port);
 		else if (command === "restart") {
-			await startable();
+			await startable(dirs);
 			await stop(dirs.data, waitMs);
 			await start(dirs, port);
 		} else if (command === "stop") await stop(dirs.data, waitMs);
@@ -272,14 +272,44 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 
 /**
  * Refuses a restart that would not start (`start-check.ts`): this command's own checkout, which the start runs, not
- * installed, built or loading; the server keeps running.
+ * installed, built or loading; or the Pi's config as it is now, which the start would refuse (the device policy's file:
+ * unreadable, or its plugins section with a problem). The server keeps running.
  */
-async function startable(): Promise<void> {
+async function startable(dirs: PiDirs): Promise<void> {
 	const check = await startCheck(CHECKOUT, context);
 	if (check.kind === "unbuilt") {
 		throw new Error(
 			["p4: not restarted: it would not start; the server keeps running", ...check.problems].join("\n  "),
 		);
+	}
+	const refused = await configRefusal(dirs);
+	if (refused !== undefined) {
+		throw new Error(
+			[
+				"p4: not restarted: the start would refuse its config; the server keeps running",
+				...startFailureLines(refused),
+			].join("\n  "),
+		);
+	}
+}
+
+/** Why a start now would refuse the config of the Pi with `dirs`, as `serve` reads and compiles it; none when it wouldn't. */
+async function configRefusal(dirs: PiDirs): Promise<StartFailure | undefined> {
+	let config: Awaited<ReturnType<typeof openConfig>>;
+	try {
+		config = await openConfig(await configPlaces(dirs.config), context);
+	} catch (error) {
+		if (error instanceof ConfigRefused) return startFailureOf(error);
+		throw error;
+	}
+	try {
+		await pluginPolicyOf(config.boot, config.reader.adminPlaces, homedir(), context);
+		return undefined;
+	} catch (error) {
+		if (error instanceof PolicyRefused) return startFailureOf(error);
+		throw error;
+	} finally {
+		config.reader.close();
 	}
 }
 

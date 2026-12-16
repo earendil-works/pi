@@ -27,10 +27,14 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { nodeBaseInputs, processConditions } from "@earendil-works/chord/surfaces";
 import { BASE_RECORD_MS } from "./base-code.ts";
 
-/** Whether a restart would start: ready, or not, with each problem and what to run for it. */
+/**
+ * Whether a restart would start: ready; or not, with each problem and what to run for it (the checkout), or each
+ * problem of the device policy the start would refuse (its file, place and reason: the server's own check).
+ */
 export type StartCheck =
 	| { readonly kind: "ready" }
-	| { readonly kind: "unbuilt"; readonly problems: readonly string[] };
+	| { readonly kind: "unbuilt"; readonly problems: readonly string[] }
+	| { readonly kind: "policy"; readonly problems: readonly string[] };
 
 /** A Node process a start runs: its entry and Node's flags. */
 export type NodeEntry = { readonly entry: string; readonly execArgv: readonly string[] };

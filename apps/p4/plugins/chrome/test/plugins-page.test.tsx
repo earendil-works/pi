@@ -319,6 +319,49 @@ describe("the owner's Plugins page", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	// Astra, W1 review: the confirm stayed open, its Restart enabled, after the device policy turned invalid.
+	it("withdraws Restart's confirm once the next start would refuse, and asks afresh once it is fixed", async () => {
+		supervised.set(true);
+		marks.set({ ...MARKS, base: ["src/server.ts"] });
+		page.render(<PluginsPage />);
+		const go = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-chrome-plugins-restart-go]");
+			assert.ok(found !== null);
+			return found;
+		});
+		const at = page.history.index;
+		await page.user.click(go);
+		const confirm = "[data-chrome-plugins-restart-confirm]";
+		await waitFor(() => assert.ok(document.querySelector(confirm) !== null));
+		await waitFor(() => assert.equal(page.history.index, at + 1));
+		policy.set({ ...NO_POLICY, change: { kind: "invalid", problems: ["/etc/pi/pi.json /plugins/deny/0: bad"] } });
+		await waitFor(() => assert.ok(document.querySelector(confirm) === null, "the confirm withdrawn"));
+		await waitFor(() => assert.equal(page.history.index, at, "its history entry with it"));
+		assert.ok(document.querySelector("[data-chrome-plugins-restart-go]") === null, "no Restart");
+		policy.set(NO_POLICY);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-restart-go]") !== null));
+		assert.ok(document.querySelector(confirm) === null, "fixed, nothing asks by itself");
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, W1 review: the sheet stayed open, empty, once its last reason went.
+	it("closes Restart needed's sheet with its history entry once no reason is left", async () => {
+		policy.set({ ...NO_POLICY, change: { kind: "changed", fields: ["deny"], origins: ["/etc/pi/pi.json"] } });
+		page.render(<PluginsPage />);
+		const row = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-chrome-plugins-restart-row]");
+			assert.ok(found !== null);
+			return found;
+		});
+		const at = page.history.index;
+		await page.user.click(row);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-restart-sheet]") !== null));
+		policy.set(NO_POLICY);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-restart-sheet]") === null));
+		await waitFor(() => assert.equal(page.history.index, at));
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("titles a refused folder by its own manifest, also while its old code runs, never by the running page's title", async () => {
 		plugins.set([row("team/notes", { kind: "refused_running", reason: "name reserved" }, "/own", "My copy")]);
 		page.render(<PluginsPage />);

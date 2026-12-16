@@ -54,6 +54,9 @@ describe("the device policy over plugins on a running server", () => {
 		assert.doesNotMatch(JSON.stringify(policy.values.at(-1)), /not-for-display/);
 		const file = (await runtime.config.reports(context)).find(({ name }) => name === "pi.json");
 		assert.equal(file?.problems[0]?.at, "/", "where `p4 config` says it too");
+		// Opus, W1 review: a restart into a start that would refuse is refused, with the same problems.
+		const check = await runtime.startCheck(context);
+		assert.deepEqual(check, { kind: "policy", problems: [shown] });
 		await writeFile(join(admin, "pi.json"), "{}");
 		await eventually(
 			() => policy.values.at(-1)?.change,

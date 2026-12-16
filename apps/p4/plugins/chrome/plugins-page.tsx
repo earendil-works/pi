@@ -7,8 +7,10 @@ import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor
 import {
 	type ApplyRecord,
 	appendedPath,
+	type Context,
 	type PluginMarks,
 	type PluginPath,
+	type PluginsPolicy,
 	type RunningHost,
 } from "@earendil-works/p4/v1";
 import type { ControlPlugins, FailingPlugin, PluginEntry, PluginEntryState } from "@earendil-works/p4/v1/control";
@@ -95,11 +97,6 @@ function Plugins({
 	const { plugins, problems, marks, failing, lastApply, supervised, policy } = held.data;
 	const action = useAction(held);
 	const more = useAction(held);
-	// Whether the restart's confirm is open.
-	const [asking, setAsking] = useState(false);
-	// The marks when a restart answered: "Restarting…" until the server back sends its own (a page whose base changed
-	// reloads instead).
-	const [restartedAt, setRestartedAt] = useState<PluginMarks | undefined>(undefined);
 	const sheet = useSheet();
 	// The folder whose sheet is open, by its row's key: its sheet is its own `PluginDialog`'s, so a folder gone from the
 	// list takes its sheet (and the sheet's history entry) with it.
@@ -184,41 +181,14 @@ function Plugins({
 				</RowNote>
 			) : null}
 			{!restartNeeded ? null : (
-				<RowList data={{ "data-chrome-plugins-restart": "" }}>
-					<ValueRow
-						data={{ "data-chrome-plugins-restart-row": "" }}
-						Icon={WarningIcon}
-						label={t("restartNeeded")}
-						onChoose={() => sheet.open(RESTART)}
-						value={marks.base.length > 0 ? t("restartFileCount", marks.base.length) : t("restartPolicy")}
-					/>
-				</RowList>
-			)}
-			{!restartNeeded || supervised !== true || change.kind === "invalid" ? null : (
-				<div className={styles.apply}>
-					<Button
-						data-chrome-plugins-restart-go=""
-						disabled={asking || restartedAt === marks}
-						onClick={() => setAsking(true)}
-					>
-						{restartedAt === marks ? t("restarting") : t("restart")}
-					</Button>
-				</div>
-			)}
-			{asking ? (
-				<ConfirmSheet
-					act={t("restart")}
-					danger={false}
-					data={{ "data-chrome-plugins-restart-confirm": "" }}
-					onClose={() => setAsking(false)}
-					onConfirm={async (ctx) => {
-						await held.plain.restart({}, ctx);
-						setRestartedAt(marks);
-					}}
-					text={t("restartWhat")}
-					title={t("restartAsk")}
+				<RestartNeeded
+					change={change}
+					marks={marks}
+					restart={
+						supervised === true && change.kind !== "invalid" ? (ctx) => held.plain.restart({}, ctx) : undefined
+					}
 				/>
-			) : null}
+			)}
 			{policy.ownFolder.on ? null : (
 				<RowNote data={{ "data-chrome-plugins-own-folder": "" }}>
 					{t("ownFolderOff", policy.ownFolder.origin ?? "")}
@@ -277,6 +247,47 @@ function Plugins({
 					onClose={closeShown}
 				/>
 			)}
+			{sheet.isOpen(LAST_APPLY) && lastApply !== null ? (
+				<SheetFrame onClose={sheet.close} title={t("lastApply", lastApply.seq)}>
+					<LastApply record={lastApply} />
+				</SheetFrame>
+			) : null}
+		</div>
+	);
+}
+
+/** The page's own sheet: the last apply (a plugin's is its `PluginDialog`'s, Restart needed's its `RestartNeeded`'s). */
+const LAST_APPLY = "last-apply";
+
+/**
+ * "Restart needed" while there is a reason (base files changed, the device policy over plugins changed): its row and
+ * the sheet listing each reason apart, and Restart while one is offered (`restart`: a supervisor runs the server and the
+ * next start wouldn't refuse). Each part is mounted only while it applies, so a sheet or a confirm whose reason went
+ * goes with its history entry, and a Restart withdrawn and offered again asks afresh.
+ */
+function RestartNeeded({
+	change,
+	marks,
+	restart,
+}: {
+	readonly change: PluginsPolicy["change"];
+	readonly marks: PluginMarks;
+	readonly restart: ((ctx: Context) => Promise<unknown>) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	return (
+		<>
+			<RowList data={{ "data-chrome-plugins-restart": "" }}>
+				<ValueRow
+					data={{ "data-chrome-plugins-restart-row": "" }}
+					Icon={WarningIcon}
+					label={t("restartNeeded")}
+					onChoose={() => sheet.open(RESTART)}
+					value={marks.base.length > 0 ? t("restartFileCount", marks.base.length) : t("restartPolicy")}
+				/>
+			</RowList>
+			{restart === undefined ? null : <RestartControl marks={marks} restart={restart} />}
 			{sheet.isOpen(RESTART) ? (
 				<SheetFrame onClose={sheet.close} title={t("restartNeeded")}>
 					<Stack data-chrome-plugins-restart-sheet="" gap="small">
@@ -294,18 +305,55 @@ function Plugins({
 					</Stack>
 				</SheetFrame>
 			) : null}
-			{sheet.isOpen(LAST_APPLY) && lastApply !== null ? (
-				<SheetFrame onClose={sheet.close} title={t("lastApply", lastApply.seq)}>
-					<LastApply record={lastApply} />
-				</SheetFrame>
-			) : null}
-		</div>
+		</>
 	);
 }
 
-/** The page's own sheets: Restart needed's files, the last apply (a plugin's is its `PluginDialog`'s). */
+/** Restart needed's own sheet: the reasons. */
 const RESTART = "restart";
-const LAST_APPLY = "last-apply";
+
+/** Restart, asking first in the one confirm; "Restarting…" once it answered, until the server back sends new marks. */
+function RestartControl({
+	marks,
+	restart,
+}: {
+	readonly marks: PluginMarks;
+	readonly restart: (ctx: Context) => Promise<unknown>;
+}) {
+	const { t } = useMessages(messages);
+	// Whether the restart's confirm is open.
+	const [asking, setAsking] = useState(false);
+	// The marks when a restart answered: "Restarting…" until the server back sends its own (a page whose base changed
+	// reloads instead).
+	const [restartedAt, setRestartedAt] = useState<PluginMarks | undefined>(undefined);
+	return (
+		<>
+			<div className={styles.apply}>
+				<Button
+					data-chrome-plugins-restart-go=""
+					disabled={asking || restartedAt === marks}
+					onClick={() => setAsking(true)}
+				>
+					{restartedAt === marks ? t("restarting") : t("restart")}
+				</Button>
+			</div>
+			{asking ? (
+				<ConfirmSheet
+					act={t("restart")}
+					danger={false}
+					data={{ "data-chrome-plugins-restart-confirm": "" }}
+					onClose={() => setAsking(false)}
+					onConfirm={async (ctx) => {
+						await restart(ctx);
+						setRestartedAt(marks);
+					}}
+					text={t("restartWhat")}
+					title={t("restartAsk")}
+				/>
+			) : null}
+		</>
+	);
+}
 
 /** A row's key: its Chord name and its root (a copy shadowed in a stack shares its winner's Chord name). */
 type RowKey = { readonly plugin: PluginPath; readonly root: string };

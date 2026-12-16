@@ -47,6 +47,11 @@ export class PluginsPolicyView {
 		this.#value = new FollowedValue(shownPolicy(options.policy, { kind: "same" }));
 	}
 
+	/** The owner's plugin roots and the pending change now. */
+	get value(): PluginsPolicy {
+		return this.#value.value;
+	}
+
 	/** `ServerRuntime.plugins.policy`: the owner's plugin roots and the pending change, a new value only when it changes. */
 	get attach() {
 		return this.#value.attach;

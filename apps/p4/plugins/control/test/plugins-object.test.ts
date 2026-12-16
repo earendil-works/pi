@@ -439,6 +439,31 @@ describe("pi.control.plugins", () => {
 		);
 		assert.equal(b.asked.restarts, 0);
 	});
+
+	// Opus, ERNDL-1843 W1 review: a restart started into a start the device policy's file would refuse.
+	it("refuses a restart while the start would refuse the device policy's file, saying each problem; it keeps running", async () => {
+		await w.close(context);
+		const problem = "/etc/pi/pi.json /plugins/deny/0: pi.ssh is both required and denied";
+		b = base(true, { kind: "policy", problems: [problem] });
+		await start();
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(ControlPlugins, {});
+				await assert.rejects(
+					ref.restart({}, ctx),
+					(error) =>
+						isChordError(error) &&
+						error.code === "unavailable" &&
+						error.message.includes("the device policy has a problem the start would refuse; it keeps running") &&
+						error.message.includes(`- ${problem}`),
+					"refused with the device policy's problem",
+				);
+			},
+			context,
+			{ principal: owner },
+		);
+		assert.equal(b.asked.restarts, 0);
+	});
 });
 
 it("refuses a topic the plugin doesn't list before reading anything, also one longer than a file name", async () => {

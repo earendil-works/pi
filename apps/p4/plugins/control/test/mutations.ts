@@ -89,7 +89,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a restart is refused where the checkout would not start",
 		file: `${C}/restart.ts`,
-		find: 'if (check.kind === "unbuilt") {',
+		find: 'if (check.kind !== "ready") {',
 		replace: "if (false) {",
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},

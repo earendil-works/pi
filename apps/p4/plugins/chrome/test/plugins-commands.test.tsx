@@ -1,12 +1,13 @@
 // The owner's plugin commands (`plugins-commands.tsx`) on page stand-ins, the owner's `pi.control.plugins` served by
 // the test, run from the command menu (the commands plugin loaded): Plugins opens the Plugins page; Apply plugin
 // changes is offered only while the chip says plugins changed, and runs the Plugins page's call; Restart server is
-// offered only under a supervisor, asks in the confirm once the menu closed, whose Restart restarts the server; a
-// person who isn't an owner is offered none of them. The platform is Windows here, so `mod` is Ctrl.
+// offered only under a supervisor and while the device policy's file has no problem the next start would refuse, asks in
+// the confirm once the menu closed, whose Restart restarts the server; a person who isn't an owner is offered none of
+// them. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, type PluginsPolicy } from "@earendil-works/p4/v1";
 import {
 	ControlPlugins,
 	FailingOrder,
@@ -33,8 +34,14 @@ const NO_DETAILS: PluginDetails = {
 	folder: "",
 };
 
-/** The owner's plugins as the case sets them: the chip's status and whether a supervisor runs the server. */
-function served(status: PluginsStatus, supervised: boolean): StandIn {
+/** No device policy over plugins: nothing waits for a restart. */
+const NO_POLICY: PluginsPolicy = { ownFolder: { on: true, origin: null }, change: { kind: "same" } };
+
+/**
+ * The owner's plugins as the case sets them: the chip's status, whether a supervisor runs the server, and the device
+ * policy over plugins.
+ */
+function served(status: PluginsStatus, supervised: boolean, policy: PluginsPolicy = NO_POLICY): StandIn {
 	const plugins = standInRows("plugins", PluginEntryOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
@@ -53,7 +60,7 @@ function served(status: PluginsStatus, supervised: boolean): StandIn {
 					marks: constant({ dirty: [], install: [], set: true, base: [] }),
 					lastApply: constant(null),
 					supervised: constant(supervised),
-					policy: constant({ ownFolder: { on: true, origin: null }, change: { kind: "same" } }),
+					policy: constant(policy),
 					apply: async (args) => {
 						calls.record({ contract: ControlPlugins.name, params, method: "apply", args });
 						return { seq: 1 };
@@ -142,6 +149,15 @@ describe("the owner's plugin commands", () => {
 		assert.deepEqual(calls(page, "restart"), [], "nothing restarts before the confirm");
 		await page.user.click(go);
 		await waitFor(() => assert.deepEqual(calls(page!, "restart"), [{}]));
+	});
+
+	// Astra, W1 review: Restart server was offered while the next start would refuse the device policy's file; the chip
+	// says a failure first, so the device policy's own state decides.
+	it("offers no Restart while the device policy has a problem the next start would refuse", async () => {
+		const invalid: PluginsPolicy = { ...NO_POLICY, change: { kind: "invalid", problems: ["/etc/pi/pi.json: bad"] } };
+		page = await openedPage(served({ kind: "failed", count: 1 }, true, invalid));
+		await openMenu(page, "Plugins");
+		assert.ok(!menuRows().includes("Restart server"), menuRows().join(", "));
 	});
 
 	it("offers a person who isn't an owner none of them", async () => {

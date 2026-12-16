@@ -627,7 +627,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			supervised: options.supervised,
 			stop: () => options.onStop({ kind: "stopped" }),
 			restart: () => options.onStop({ kind: "restart" }),
-			startCheck: (ctx) => startCheck(CHECKOUT, ctx),
+			// The device policy's file as it is now first: a start it would refuse is no restart, whatever the checkout.
+			startCheck: (ctx) => {
+				const { change } = policyView.value;
+				return change.kind === "invalid"
+					? Promise.resolve({ kind: "policy", problems: change.problems })
+					: startCheck(CHECKOUT, ctx);
+			},
 			failedStarts: options.failedStarts,
 			log: serverLog(dirs.state),
 			closeLinks: (signIn) => signInLinks.close(signIn),

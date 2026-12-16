@@ -8045,7 +8045,9 @@ example `examples/hello` is the scaffold's output, kept equal and tested.
 agent that checks out a newer commit without `npm ci` and `npm run build`, then restarts, would start a base importing
 a built file that isn't there, and the server would die before it served. So every restart for a base change (the
 owner's `restart()`, the agents' tool, `p4 restart`) first asks `ServerRuntime.startCheck(ctx)`: `{ kind: "ready" }`,
-or `{ kind: "unbuilt", problems }`, each problem saying what to run; refused, the server keeps running. It checks, in a
+`{ kind: "unbuilt", problems }`, each problem saying what to run, or `{ kind: "policy", problems }` while the device
+policy's file has a problem the start would refuse (each with its file, place and reason, as the Plugins page says
+them; `p4 restart` reads and compiles the config itself, as a start does); refused, the server keeps running. It checks, in a
 few seconds, that the packages are installed as `package-lock.json` says (against npm's `node_modules/.package-lock.json`;
 a package optional on another system aside), that no built file of a workspace package the server's or the workers'
 base loads is older than its source (each package's build rewrites all its outputs), and that the server's command
