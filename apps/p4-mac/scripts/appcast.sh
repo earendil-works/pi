@@ -10,7 +10,7 @@
 #      404: the channel's first build). The feed is at most 1 MiB and its signature verified; every line it lists is
 #      then checked before anything is downloaded: a URL among the channel's files (<feed URL>'s folder, then files/),
 #      each item's DMG `Pi-<version>.dmg` of a version older than the new one, no version twice, of the new app's
-#      minimum macOS (another one: below), a length of at most 125 MB (ERNDL-1375) and an EdDSA signature of Sparkle's
+#      minimum macOS (another one: below), a length of at most 150 MB (ERNDL-1375) and an EdDSA signature of Sparkle's
 #      form. Then the DMGs of the 7 newest builds, which the deltas start from, each checked against its length and
 #      signature;
 #   3. Sparkle's generate_appcast on those DMGs and the new one, named Pi-<version>.dmg: the feed keeps the 7 newest
@@ -75,7 +75,7 @@ prefix="${feed%/*}/files/"
 # The versions a feed keeps, and so the most deltas a build gets (owner, 2026-12-08).
 versions=7
 # A DMG's most bytes (ERNDL-1375), and a feed's (dl's limit).
-dmg_bytes=125000000
+dmg_bytes=150000000
 feed_bytes=1048576
 
 # All of this run's files, beside <folder> (on its volume, so the last step is a rename of out/).

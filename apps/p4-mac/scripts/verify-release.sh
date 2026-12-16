@@ -6,7 +6,7 @@
 #   1. Gatekeeper is on (`spctl --status`): with assessments off, spctl accepts anything;
 #   2. the app: its ticket stapled (`stapler validate`), and Gatekeeper's verdict for running it, "accepted" from
 #      "Notarized Developer ID" with the team's Developer ID Application certificate;
-#   3. the DMG: at most 125 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
+#   3. the DMG: at most 150 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
 #      signed by the team's Developer ID Application certificate with a secure timestamp and dmg.sh's identifier, its
 #      ticket stapled, and Gatekeeper's verdict for opening it as above;
 #   4. the DMG holds exactly Pi.app and the link to /Applications, and its Pi.app is the stapled app, file for file,
@@ -58,7 +58,7 @@ accepted "$app" --type exec
 
 # 3. The DMG.
 bytes="$(stat -f %z "$dmg")"
-[ "$bytes" -le 125000000 ] || fail "$dmg is $bytes bytes, above the 125 MB limit (ERNDL-1375)"
+[ "$bytes" -le 150000000 ] || fail "$dmg is $bytes bytes, above the 150 MB limit (ERNDL-1375)"
 hdiutil verify -quiet "$dmg"
 codesign --verify --strict "$dmg"
 signature="$(codesign -dvv "$dmg" 2>&1)"

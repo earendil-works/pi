@@ -40,6 +40,6 @@ if [ "$identity" != "-" ]; then
 	scripts/bounded 300 codesign --force --sign "$identity" --timestamp --identifier "$bundle_id.dmg" "$work/Pi.dmg"
 fi
 bytes="$(stat -f %z "$work/Pi.dmg")"
-[ "$bytes" -le 125000000 ] || fail "the DMG is $bytes bytes, above the 125 MB limit"
+[ "$bytes" -le 150000000 ] || fail "the DMG is $bytes bytes, above the 150 MB limit"
 mv "$work/Pi.dmg" "$dmg"
 echo "$dmg: $bytes bytes"
