@@ -192,7 +192,7 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 				await rm(dirname(file), { recursive: true });
 				await server.apply(context);
 				await waitLanguage(browser, "en", "de (not available)");
-				await copyFile(source, file);
+				await copyFile(source, await pluginFile(server.userRoot, "language-probe", "web.ts"));
 				await server.apply(context);
 				await waitLanguage(browser, "de", "Deutsch");
 				assert.equal(await browser.evaluate("window.sameDocument"), true);

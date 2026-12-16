@@ -51,6 +51,7 @@ export async function startWorld(
 	options: {
 		readonly colorScheme?: "light" | "dark";
 		readonly plugins?: readonly string[];
+		readonly shipped?: readonly string[];
 		readonly leaveOut?: readonly string[];
 	} = {},
 ): Promise<CodingWorld> {
@@ -60,6 +61,7 @@ export async function startWorld(
 		"owner",
 		[ANSWER, ...(options.plugins ?? [])],
 		options.leaveOut,
+		options.shipped,
 	);
 	await testModelProvider(w.page.server, { workspace: w.pi, by: await owner(w.page.server, context) }, context);
 	await recordFrames(w.page);

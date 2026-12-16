@@ -19,6 +19,7 @@ import { BROWSER_SKIP, Browser, callAnswer, DESKTOP } from "@earendil-works/p4/v
 import { type CopiedApp, copyApp } from "../../../test/copied.ts";
 import { askServer } from "../../../test/local-socket.ts";
 import { type SupervisedPi, supervisedPi } from "../../../test/supervised.ts";
+import { manifestOf, written } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 
 /**
@@ -74,10 +75,15 @@ async function startedTurn(
 ): Promise<Ran> {
 	const dataDir = join(tmpdir(), `p4-agent-${name}-${process.pid}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-	// The copy's own test model provider, and the test's plugin making one in Pi.
-	await cp(join(copy.app, "src/api/v1/testing/faux-model-provider"), join(dataDir, "plugins", "faux-model-provider"), {
-		recursive: true,
-	});
+	// The copy's own test model provider, one of its shipped plugins (it is named `pi.test-model-provider`, a name only
+	// Pi's own plugins take), and the test's plugin making one in Pi.
+	await cp(
+		join(copy.app, "src/api/v1/testing/faux-model-provider"),
+		join(copy.app, "plugins", "faux-model-provider"),
+		{
+			recursive: true,
+		},
+	);
 	await cp(AGENT_RESTART, join(dataDir, "plugins", "agent-restart"), { recursive: true });
 	await writeFile(join(dataDir, "agent-restart-script.json"), JSON.stringify(script));
 	const pi = await supervisedPi(t, copy.command, dataDir, ASK_MS);
@@ -87,7 +93,7 @@ async function startedTurn(
 	const { pi: piId } = setup.answer.value as { readonly pi: string };
 	const before = await pi.serverPid();
 	assert.ok(before !== undefined);
-	for (const [file, text] of Object.entries(edits)) await writeFile(join(dataDir, "plugins", file), text);
+	for (const [file, text] of Object.entries(edits)) await written(join(dataDir, "plugins", file), text);
 	const browser = await Browser.start();
 	pi.closeFirst(() => browser.close());
 	await browser.size(DESKTOP);
@@ -157,7 +163,7 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 			if (!plugins.includes("edited")) throw new Error("not applied: " + plugins.join(", "));
 		`;
 			// A worker facet: the apply reloads the session's worker too, the one whose script asked for it.
-			const edits = { "edited.worker.ts": WORKER_OK };
+			const edits = { "edited/plugin.json": manifestOf("edited"), "edited/worker.ts": WORKER_OK };
 			const { browser } = await startedTurn(t, "apply", [callAnswer("codemode", { code }), AFTER_APPLY], edits);
 			assert.equal(
 				await ranThrough(
