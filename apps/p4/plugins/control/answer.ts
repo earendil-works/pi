@@ -9,6 +9,7 @@ import {
 	type AppliedHost,
 	type ApplyRecord,
 	type Blocker,
+	type ChangeAnswer,
 	type Context,
 	configSourceText,
 	type JsonValue,
@@ -99,6 +100,15 @@ const STATE_WORDS: Readonly<Record<PluginEntryStateKind, string>> = {
 
 /** One refusal of `request` in words, `hints` saying what to send instead of a request that needs more names. */
 export function refusalText(request: SwitchRequest, refusal: SwitchRefusal, hints: SwitchHints): string {
+	if (refusal.kind !== "also") return refusalReason(refusal);
+	const named = request.plugins.join(", ");
+	const more = request.on ? refusal.on : refusal.off;
+	const how = `name them too (${hints.also(request.plugins, more)}), or switch ${named} alone (${hints.alone})`;
+	return request.on ? `${named} needs ${more.join(", ")}: ${how}` : `${named} is needed by ${more.join(", ")}: ${how}`;
+}
+
+/** A refusal that names no other plugins to switch, in words. */
+function refusalReason(refusal: Exclude<SwitchRefusal, { kind: "also" }>): string {
 	switch (refusal.kind) {
 		case "unknown":
 			return `${refusal.name}: ${refusal.why}`;
@@ -106,14 +116,6 @@ export function refusalText(request: SwitchRequest, refusal: SwitchRefusal, hint
 			return `${refusal.plugin} is required: ${requiredText(refusal.why)}`;
 		case "locked":
 			return `${refusal.plugin} is locked: ${lockText(refusal.by)}`;
-		case "also": {
-			const named = request.plugins.join(", ");
-			const more = request.on ? refusal.on : refusal.off;
-			const how = `name them too (${hints.also(request.plugins, more)}), or switch ${named} alone (${hints.alone})`;
-			return request.on
-				? `${named} needs ${more.join(", ")}: ${how}`
-				: `${named} is needed by ${more.join(", ")}: ${how}`;
-		}
 		case "blocked":
 			return `${refusal.plugin} can't be switched: ${refusal.through.at(-1)} ${blockerText(refusal.reason)} (through ${[refusal.plugin, ...refusal.through].join(" → ")})`;
 		case "identity":
@@ -214,8 +216,9 @@ export async function configAnswer(report: () => Promise<ConfigCheck>, context: 
 
 /**
  * A plugin source answer's lines and whether it failed: refused, failed, a pending outcome, an owed rollout, a failing
- * host or a stopped step (the record's lines, `applyAnswer`'s, naming `restartBy` as what applies a restart) all count
- * as failed; listed already doesn't.
+ * host or a stopped step (the record's lines, `applyAnswer`'s, naming `restartBy` as what applies a restart), and an
+ * install's switch turning its requirements on (`switched`) refused or owed, all count as failed; listed already
+ * doesn't.
  */
 export function sourceAnswer(
 	answer: InstallAnswer | SourcesChanged,
@@ -230,9 +233,10 @@ export function sourceAnswer(
 		case "installed": {
 			const rollout = rolloutLines(answer.rollout, restartBy);
 			const restart = answer.restartNeeded ? [`restart needed: ${restartBy} loads its native modules`] : [];
+			const switched = switchedLines(answer.switched);
 			return {
-				lines: [outcomeLine(answer.label, answer.outcome), ...rollout.lines, ...restart],
-				failed: rollout.failed || unsettled(answer.outcome),
+				lines: [outcomeLine(answer.label, answer.outcome), ...rollout.lines, ...switched.lines, ...restart],
+				failed: rollout.failed || unsettled(answer.outcome) || switched.failed,
 			};
 		}
 		case "changed": {
@@ -249,6 +253,34 @@ export function sourceAnswer(
 				failed: rollout.failed || answer.sources.some(({ outcome }) => unsettled(outcome)),
 			};
 		}
+	}
+}
+
+/**
+ * An install's switch turning its requirements on, as lines (each plugin turned on; else why not) and whether it
+ * failed: refused or owed. None asked: nothing.
+ */
+function switchedLines(switched: ChangeAnswer | null): { readonly lines: string[]; readonly failed: boolean } {
+	if (switched === null) return { lines: [], failed: false };
+	switch (switched.kind) {
+		case "refused":
+			return {
+				lines: switched.refusals.map(
+					(refusal) =>
+						`not turned on: ${refusal.kind === "also" ? `they need ${refusal.on.join(", ")} on too` : refusalReason(refusal)}`,
+				),
+				failed: true,
+			};
+		case "delivered":
+			return { lines: switched.switched.map(({ plugin }) => `${plugin}  on`), failed: false };
+		case "owed":
+			return {
+				lines: [
+					...switched.switched.map(({ plugin }) => `${plugin}  on`),
+					`not turned on everywhere yet: ${switched.why} (Apply, or the same switch again)`,
+				],
+				failed: true,
+			};
 	}
 }
 

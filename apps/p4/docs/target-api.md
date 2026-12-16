@@ -1703,7 +1703,8 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   on the server's machine with access to all of this Pi's data) and answers an `InstallAnswer`;
   `pi__control__plugins__remove({ source })`, `update({ source? })` and `retry({ source })` answer `SourcesChanged`
   (`retry` installs and rolls out code). Their text is `sourceAnswer`'s lines (as `p4 plugin` prints them); a refusal,
-  a failure, a pending outcome, an owed rollout or a failing host is an error result with the answer as its value.
+  a failure, a pending outcome, an owed rollout, a failing host or an install's switch turning its requirements on
+  refused or owed is an error result with the answer as its value.
   Cards: "Installed a plugin" or "Install failed", and alike; the four changes are `standalone`.
 - **Who may:** the session's agents while they hold Work on This device (the machine rule, section 14: their answer on
   the one This device thing at their session), asked at each call, so a role taken back or This device hidden in the
@@ -8748,8 +8749,9 @@ start's. `ControlPlugins` (version 7) carries its rows, the schedule and its met
 needed), a relative folder from the working folder; `remove <source>`, `update [<source>]`, `retry <source>`,
 `check-updates` and `sources [--json]` (`{ v: 1, sources }`, every source); only a running Pi installs (a stopped one
 says to start it or list the source in `pi.json`); exit 1 when a change didn't go through (refused, failed, pending,
-not rolled out, a host failing). They are the control plugin's `ServerCommands` `plugin-look-up`, `plugin-install`,
-`plugin-remove`, `plugin-update`, `plugin-retry`, `plugin-check-updates` and `plugin-sources`.
+not rolled out, a host failing, its requirements' switch refused or owed). They are the control plugin's
+`ServerCommands` `plugin-look-up`, `plugin-install`, `plugin-remove`, `plugin-update`, `plugin-retry`,
+`plugin-check-updates` and `plugin-sources`.
 
 The agents' tools over them are section 6's ("The control plugin's tools").
 

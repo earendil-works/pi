@@ -2,11 +2,12 @@
 // it: one per host, each failure's lines indented under its host, the step that stopped the apply, the base files that
 // need a restart and a base not compared; and the restart tool's text, with the starts that died before the new server
 // served; a plugin source answer's lines and whether it failed (`sourceAnswer`: a refusal, a failure, a pending outcome,
-// an owed rollout, a failing host or a stopped step fail; listed already doesn't).
+// an owed rollout, a failing host or a stopped step fail, and an install's requirement switch refused or owed; listed
+// already doesn't).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ApplyRecord, PluginSourceKey } from "@earendil-works/p4/v1";
+import type { ApplyRecord, ChangeAnswer, PluginSourceKey } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { applyAnswer, restartedText, sourceAnswer, sourceRowLines } from "../answer.ts";
 import type { InstallAnswer, SourceRow, SourcesChanged } from "../contract.ts";
@@ -162,6 +163,47 @@ describe("a plugin source answer", () => {
 		assert.equal(of({ sources: [{ source, label: "x", outcome: { kind: "pending", why: "restart" } }] }), true);
 		assert.equal(of({ rollout: { kind: "owed", record: null, why: "a host failed" } }), true);
 		assert.equal(of({ rollout: { kind: "applied", record: failedHost } }), true);
+	});
+
+	// Opus, ERNDL-1737 5a/5b review (M2): a refused requirement switch passed as success.
+	it("fails an install whose switch turning its requirements on was refused or owed, saying why", () => {
+		const installed = (switched: ChangeAnswer | null) =>
+			sourceAnswer(
+				{
+					kind: "installed",
+					source,
+					label: "npm:@acme/polls",
+					outcome: { kind: "installed", artifact: v12 },
+					plugins: [ids.plugin("acme.polls")],
+					rollout: { kind: "applied", record: null },
+					switched,
+					restartNeeded: false,
+				},
+				"p4 restart",
+			);
+		assert.deepEqual(
+			installed({ kind: "refused", refusals: [{ kind: "also", off: [], on: [ids.plugin("pi.files")] }] }),
+			{
+				lines: ["installed npm:@acme/polls 1.2.0", "not turned on: they need pi.files on too"],
+				failed: true,
+			},
+		);
+		const owed = installed({
+			kind: "owed",
+			switched: [{ plugin: ids.plugin("acme.base"), on: true }],
+			sources: [],
+			record: null,
+			why: "a host failed",
+		});
+		assert.equal(owed.failed, true);
+		assert.ok(owed.lines.includes("not turned on everywhere yet: a host failed (Apply, or the same switch again)"));
+		const delivered = installed({
+			kind: "delivered",
+			switched: [{ plugin: ids.plugin("acme.base"), on: true }],
+			sources: [],
+			record: null,
+		});
+		assert.deepEqual(delivered, { lines: ["installed npm:@acme/polls 1.2.0", "acme.base  on"], failed: false });
 	});
 
 	it("names the plugins needing a removed one", () => {
