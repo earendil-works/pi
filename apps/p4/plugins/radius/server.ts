@@ -3,13 +3,13 @@
 // (`restore-carry-over.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
-import { type Connection, ServerCommands } from "@earendil-works/p4/v1/server";
+import type { Connection } from "@earendil-works/p4/v1/server";
 import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { type MachineHost, MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import { serveAccount } from "./account.ts";
 import { type AccountAccess, RADIUS_SIGN_IN, RadiusAccountSignIn, serveAccountSignIn } from "./account-sign-in.ts";
-import { RADIUS_COMMANDS, runCommand } from "./commands.ts";
+import { serveCommands } from "./commands.ts";
 import { radiusConnector } from "./connector.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { serveCredential } from "./credential.ts";
@@ -82,13 +82,7 @@ export default defineFacet((host, self) => {
 		object.on(signIn.access, ({ value }) => follow(value));
 		object.contribute(RadiusAccess, access);
 	});
-	// One contribution per object and registry: an object per command.
-	for (const command of RADIUS_COMMANDS) {
-		contribute(host, radiusPlugin.id(command.name), (object) => {
-			const signIn = object.get(RadiusAccountSignIn, {});
-			object.contribute(ServerCommands, { name: command.name, run: (ctx) => runCommand(command, signIn, ctx) });
-		});
-	}
+	serveCommands(host);
 });
 
 /** Sign-in `value` as `RadiusAccess` gives it: its gateway, its organization, and its fresh access tokens. */

@@ -1,14 +1,16 @@
 // A stand-in Radius for the Radius machines' tests (as p2's `radius-fixture.ts` and `radius-machine.ts`, in one): an
 // HTTP server on a loopback port answering Radius's sign-in side (`test/radius-stand-in.ts`, every access token it
 // grants the one bearer, so a Pi connects to it through the real plugin), the owner's API (list the machines of kind
-// `env`, mint an enrollment code with its install commands, remove a machine) for that bearer, and each owner's client
-// channel (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an online machine with a real `pi-env serve` of this
-// machine's daemon (or, for a machine a case gave one, a scripted agent with forwards: `pi-env-agent.ts`), after the
-// head `{ type: "pi-env", token }`, as a machine running `pi-env agent` serves it. A refused channel answers as Radius
+// `env`, mint an enrollment code with its install commands, remove a machine; list the Pis, of kind `pi`, and mint a
+// grant that opens one of the owner's; every `/v1/pi/` request a 404 of the feature gate while a case turns the person's
+// Pi off) for that bearer, and each owner's client channel (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an
+// online machine with a real `pi-env serve` of this machine's daemon (or, for a machine a case gave one, a scripted
+// agent with forwards: `pi-env-agent.ts`), after the head `{ type: "pi-env", token }`, as a machine running
+// `pi-env agent` serves it. A refused channel answers as Radius
 // does: 401 for another bearer, 404 for a machine it doesn't list, 503 for one offline; every refusal's body echoes the
 // request's Authorization (as a careless gateway might), and the bearer is a sentinel, so a case finds it wherever it
 // leaks. A listing can be broken or down, the bearer refused, and open channels dropped. What the cases check is kept:
-// the heads it saw, the channels open, the enrollments and listings asked for. Its `/v1/config` lists the organization's
+// the heads it saw, the channels open, the enrollments, listings and grants asked for. Its `/v1/config` lists the organization's
 // models (`models`, `radius-chat` until a case changes them) at its own base URL; it can be down or held.
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
@@ -37,6 +39,20 @@ export type StandInMachine = {
 	name: string;
 	status: "online" | "offline";
 	agent?: ScriptedAgent;
+};
+
+/**
+ * A Pi at the stand-in (`kind: "pi"`): the owner's, or another person's shared with them (`shared`); `bridge` as Radius
+ * says it, only while it is online.
+ */
+export type StandInPi = {
+	serverId: string;
+	name?: string;
+	status: "online" | "offline" | "unknown";
+	shared?: true;
+	bridge?: "pi-host";
+	/** Its organization, the stand-in's own unless given. */
+	organization?: string;
 };
 
 /** A chat model as the gateway's `/v1/config` lists it. */
@@ -69,6 +85,12 @@ export type StandInRadius = {
 	/** The sign-in side. */
 	readonly oauth: StandInOAuth;
 	readonly machines: StandInMachine[];
+	/** The Pis it lists (change them freely). */
+	readonly pis: StandInPi[];
+	/** Whether Pi is on for the person (Radius's feature `pi_shell`); off, every `/v1/pi/` request is a 404 of its gate. */
+	piShell: boolean;
+	/** The grants asked for, in order: the Pi's organization, server id and path. */
+	readonly opens: { organization: string; server: string; path: string | null }[];
 	/** The models `/v1/config` lists now (change them freely). */
 	models: GatewayModel[];
 	/** The base URL `/v1/config` gives the models. */
@@ -108,6 +130,8 @@ export type StandInRadius = {
 /** Starts the stand-in. */
 export async function startRadius(): Promise<StandInRadius> {
 	const machines: StandInMachine[] = [];
+	const pis: StandInPi[] = [];
+	const opens: StandInRadius["opens"] = [];
 	const heads: unknown[] = [];
 	const enrollments: unknown[] = [];
 	const children = new Set<ChildProcessWithoutNullStreams>();
@@ -145,6 +169,27 @@ export async function startRadius(): Promise<StandInRadius> {
 			void hold.promise.then(() => answer(response, 200, config));
 			return;
 		}
+		if (url.pathname.startsWith("/v1/pi/") && !stand.piShell) {
+			return answer(response, 404, { ok: false, error: "pi_shell_not_enabled" });
+		}
+		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "pi") {
+			listings++;
+			if (broken !== undefined) {
+				const instead = broken.body;
+				broken = undefined;
+				return answer(response, 200, instead);
+			}
+			return answer(response, 200, {
+				servers: pis.map(({ organization = ORGANIZATION, ...pi }) => ({
+					...pi,
+					kind: "pi",
+					organization: { id: organization, name: "Org", slug: null },
+					connectedAt: null,
+					lastSeenAt: "2026-12-01T10:00:00Z",
+					activeClients: null,
+				})),
+			});
+		}
 		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "env") {
 			listings++;
 			if (stand.listingDown) return answer(response, 500, { error: echo });
@@ -181,6 +226,17 @@ export async function startRadius(): Promise<StandInRadius> {
 					ps1: `iwr ${gateway}/install.ps1 | iex # ${code}`,
 				},
 			});
+		}
+		const grant = /^\/v1\/pi\/servers\/([^/]+)\/([^/]+)\/open$/.exec(url.pathname);
+		if (request.method === "POST" && grant !== null) {
+			const [, organization = "", server = ""] = grant.map(decodeURIComponent);
+			const path = url.searchParams.get("path");
+			opens.push({ organization, server, path });
+			const own = pis.some(
+				(pi) => pi.serverId === server && (pi.organization ?? ORGANIZATION) === organization && pi.shared !== true,
+			);
+			if (!own) return answer(response, 404, { ok: false, error: "not_found" });
+			return answer(response, 200, { url: `${gateway}/__grant?token=grant-${opens.length}&path=${path ?? "/"}` });
 		}
 		const removal = /^\/v1\/pi\/servers\/([^/]+)\/([^/]+)$/.exec(url.pathname);
 		if (request.method === "DELETE" && removal !== null && removal[1] === ORGANIZATION) {
@@ -250,6 +306,9 @@ export async function startRadius(): Promise<StandInRadius> {
 		gateway,
 		oauth,
 		machines,
+		pis,
+		piShell: true,
+		opens,
 		models: [gatewayModel("radius-chat")],
 		baseUrl: `${gateway}/v1`,
 		configDown: false,

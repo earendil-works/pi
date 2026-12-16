@@ -46,13 +46,18 @@ import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
 import { RemoteOwnerSignIn, serveRemoteSignIn } from "./remote-sign-in.ts";
 
-/** Remote access: whether it is `on`, how it stands (`status`), and `setOn` (answered once stored; the link follows). */
+/**
+ * Remote access: whether it is `on`, how it stands (`status`), the server id this Pi last registered as (`server`,
+ * `null` before its first link; kept when the switch goes off, as Radius keeps listing the Pi for a while), and
+ * `setOn` (answered once stored; the link follows).
+ */
 export const RadiusRemote = radiusPlugin.local("remote", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		on: bool(),
 		status: RemoteStatus,
+		server: union([RadiusServerId, nul()]),
 		setOn: method(obj({ on: bool() })),
 	},
 });
@@ -188,6 +193,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		return {
 			on,
 			status: self.derive([status], ([now]) => now),
+			server: self.derive([remote], ([{ registration }]) => registration?.server ?? null),
 			setOn: async ({ on: next }, ctx) => {
 				await remote.change((draft) => {
 					draft.on = next;

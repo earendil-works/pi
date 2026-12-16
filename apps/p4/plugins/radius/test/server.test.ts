@@ -487,7 +487,7 @@ describe("the Pi's sign-in to Radius", () => {
 	it("answers the owner's commands: status, sign-in by device code, and sign-out", async () => {
 		radius.oauth.approveAtOnce = false;
 		const commands = (await t.host.registry(ServerCommands, context)).value;
-		const run = (name: string) => commands.get(name)!.run(context) as Promise<{ status: string; code?: string }>;
+		const run = async (name: string) => signInOf(await commands.get(name)!.run(context));
 		assert.deepEqual(await run("radius-status"), { status: "signedOut", problem: null });
 		const started = await run("radius-login");
 		assert.equal(started.status, "signingIn");
@@ -506,12 +506,9 @@ describe("the commands' sign-in", () => {
 	beforeEach(() => start());
 	afterEach(close);
 
-	/** Runs the owner's command `name`: its answer. */
+	/** Runs the owner's command `name`: its answer's sign-in. */
 	const run = async (name: string) =>
-		(await (await t.host.registry(ServerCommands, context)).value.get(name)!.run(context)) as {
-			status: string;
-			problem?: unknown;
-		};
+		signInOf(await (await t.host.registry(ServerCommands, context)).value.get(name)!.run(context));
 
 	it("ends with the server: a device sign-in waiting when it stops throws nothing and writes nothing after", async () => {
 		radius.oauth.approveAtOnce = false;
@@ -619,3 +616,17 @@ describe("a reload of the Radius plugin", () => {
 		}
 	});
 });
+
+/** A sign-in command's `answer` without what it names beside the sign-in (`commands.test.ts` checks those). */
+function signInOf(answer: unknown): { status: string; code?: string; problem?: unknown } {
+	const {
+		server: _server,
+		settings: _settings,
+		...signIn
+	} = answer as {
+		status: string;
+		server: unknown;
+		settings: unknown;
+	};
+	return signIn;
+}

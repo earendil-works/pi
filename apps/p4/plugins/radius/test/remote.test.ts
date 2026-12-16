@@ -2,7 +2,8 @@
 // relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on, the
 // Pi connects as a v5 host with its name, the bridge and `replace=1`, and the Radius thing shows it online with the
 // Pi's page in the shell; turned off or signed out, the link closes. One server id is kept across reconnects, a restart
-// and a reload of the plugin, a new one made for another account; each connect has a fresh bearer.
+// and a reload of the plugin, a new one made for another account; `radius-status` names it from the first link on, also
+// once the switch is off; each connect has a fresh bearer.
 
 import assert from "node:assert/strict";
 import { hostname } from "node:os";
@@ -97,6 +98,19 @@ describe("the registration", () => {
 			(attempt) => attempt !== undefined,
 		);
 		assert.match(serverOf(other!.url), /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+	});
+
+	it("is named by radius-status from its first link on, also once the switch is off", async () => {
+		const status = async () =>
+			(await (await w.t.host.registry(ServerCommands, context)).value.get("radius-status")!.run(context)) as {
+				server: string | null;
+			};
+		assert.equal((await status()).server, null, "none before the first link");
+		await w.online();
+		const server = serverOf((await w.relay.attempt(0)).url);
+		assert.equal((await status()).server, server);
+		await w.setRemote(false);
+		assert.equal((await status()).server, server, "kept while off: Radius still lists the Pi");
 	});
 
 	it("connects with a fresh bearer each time (slow)", async () => {
