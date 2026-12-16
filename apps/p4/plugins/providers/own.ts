@@ -4,6 +4,7 @@
 import {
 	type KindName,
 	listOf,
+	lit,
 	type MessageData,
 	map,
 	method,
@@ -64,13 +65,14 @@ export const ModelProviderModels = providersPlugin.remote("model-provider-models
 export const NOT_OFFERED = providersPlugin.id("not-offered");
 
 /**
- * The definitions of this plugin's model providers for a session's own worker (`workspace`: the session), each with
- * the revision a request of it is authorized for (`definition`; the Use rule `SessionModels.definition` has: a
- * provider the session's agents may Use, a model it offers now; another plugin's kind: `NOT_OFFERED`). Admitted as
- * `SessionModels` is; it hands out definitions, never auth.
+ * The definitions of the session's model providers for a session's own worker (`workspace`: the session), the one way
+ * it fetches one (`definition`; the Use rule `SessionModels.definition` has: a provider the session's agents may Use, a
+ * model it offers now): of this plugin's kinds `bound`, with the revision a request of it is authorized for; of another
+ * plugin's kind `plain`, as its kind defines it. Admitted as `SessionModels` is; it hands out definitions, never auth.
  */
 export const WorkerDefinitions = providersPlugin.remote("worker-definitions", {
-	version: 1,
+	// 2: every listed provider's, tagged (was: this plugin's kinds only).
+	version: 2,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -78,7 +80,10 @@ export const WorkerDefinitions = providersPlugin.remote("worker-definitions", {
 	methods: {
 		definition: method(
 			obj({ provider: ProviderId, model: ModelId }),
-			obj({ definition: unknown(), revision: str() }),
+			union([
+				obj({ kind: lit("bound"), definition: unknown(), revision: str() }),
+				obj({ kind: lit("plain"), definition: unknown() }),
+			]),
 		),
 	},
 	ticks: { worker: { gives: ["definition"] } },

@@ -54,7 +54,7 @@ import {
 } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
 import { ModelProviderAccount, ModelProviderStore, ProviderCatalog } from "../own.server.ts";
-import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
+import { ModelProviderModels, NOT_OFFERED, WorkerDefinitions } from "../own.ts";
 import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
@@ -376,13 +376,16 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	const complete = settable(true);
 	// The provider's models as its list tells them: whole, no more after.
 	const offered = settable({ rows: rows.map((id) => info(id)), moreAfter: false });
-	const definition = async ({ model }: { model: string }) => define(model);
+	// Another plugin's kind's definitions: `WorkerDefinitions` answers them plain.
+	const definition = async ({ model }: { model: string }) => ({ kind: "plain", definition: await define(model) });
 	// A stand-in worker host whose holds answer the settables (`hold` takes the host from the context).
 	const host = {
 		hold: (Type: { name: string }) =>
 			Type.name === SessionModels.name
-				? { providers, complete, definition, release: () => {} }
-				: { models: offered, refreshedAt: settable({ kind: "none" }), defined: settable(""), release: () => {} },
+				? { providers, complete, release: () => {} }
+				: Type.name === WorkerDefinitions.name
+					? { definition, release: () => {} }
+					: { models: offered, refreshedAt: settable({ kind: "none" }), defined: settable(""), release: () => {} },
 	} as unknown as Parameters<typeof withChordHost>[0];
 	const objects = objectsOf(STAND_IN);
 	const holding = (give: Context) => withChordHost(host, give);

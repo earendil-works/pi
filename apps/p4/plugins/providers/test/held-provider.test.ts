@@ -199,7 +199,7 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 			auth: { apiKey: "k", headers: { "nvcf-poll-seconds": "30" }, baseUrl: "https://proxy.example.invalid" },
 		}));
 		const { seen, code } = recording();
-		const defined: Defined = { model: base, revision: "r1", headers: { "NVCF-POLL-SECONDS": "3600" } };
+		const defined: Defined = { kind: "bound", model: base, revision: "r1", headers: { "NVCF-POLL-SECONDS": "3600" } };
 		const provider = heldProvider(held, { ...source(() => defined), code: async () => code });
 		const models = createModels();
 		models.setProvider(provider);
@@ -221,10 +221,10 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 	});
 
 	it("takes the newer definition once refused stale, and asks once more with its revision", async () => {
-		let now: Defined = { model: base, revision: "r1", headers: undefined };
+		let now: Defined = { kind: "bound", model: base, revision: "r1", headers: undefined };
 		const { held, asked } = bound(async ({ revision }) => {
 			if (revision === "r1") {
-				now = { model: { ...base, name: "newer" }, revision: "r2", headers: { "X-Catalog": "c" } };
+				now = { kind: "bound", model: { ...base, name: "newer" }, revision: "r2", headers: { "X-Catalog": "c" } };
 				throw new PluginError("pi.providers.stale", "stale");
 			}
 			return { auth: { apiKey: "k" } };
@@ -248,11 +248,11 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 
 	it("is available by its plain status, with no call", async () => {
 		const signedIn = heldProvider(bound(async () => ({ auth: {} })).held, {
-			...source(() => ({ model: base, revision: "r1", headers: undefined })),
+			...source(() => ({ kind: "bound", model: base, revision: "r1", headers: undefined })),
 			code: async () => faux.provider,
 		});
 		const out = heldProvider(bound(async () => ({ auth: {} }), "signInAgain").held, {
-			...source(() => ({ model: base, revision: "r1", headers: undefined })),
+			...source(() => ({ kind: "bound", model: base, revision: "r1", headers: undefined })),
 			code: async () => faux.provider,
 		});
 		const check = (provider: typeof signedIn) =>
@@ -276,7 +276,7 @@ describe("a bound request's errors", () => {
 				const model = { ...faux.provider.getModels()[0]!, provider: "P", api, baseUrl: "http://127.0.0.1:1/v1" };
 				const provider = heldProvider(h, {
 					...modelsSource(() => [model]),
-					definition: () => ({ model, revision: "r1", headers: undefined }),
+					definition: () => ({ kind: "bound" as const, model, revision: "r1", headers: undefined }),
 					code: async () => compatibleProvider(streams),
 					sent: unheard,
 					dispatchable: () => true,

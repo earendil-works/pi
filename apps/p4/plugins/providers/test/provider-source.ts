@@ -12,7 +12,7 @@ export function modelsSource(
 		models,
 		definition: (_provider, id) => {
 			const model = models().find((one) => one.id === id);
-			return model === undefined ? undefined : { model, revision: undefined, headers: undefined };
+			return model === undefined ? undefined : { kind: "plain" as const, model };
 		},
 		redefined: async () => {},
 		streams: (api) => {

@@ -13,8 +13,8 @@
 // rows; any other failure is tried again at the next reconciliation. The harness configures a conversation only once
 // the part's providers offer its model: definition before configure.
 //
-// The providers plugin's own kinds' definitions come with their revisions (`WorkerDefinitions`): a request of them is
-// authorized for the revision it holds. Their catalog headers are kept apart from the model `Models` sees, so no part
+// Every definition comes through one read, `WorkerDefinitions`: the providers plugin's own kinds' tagged `bound`, with
+// the revision a request of them is authorized for; another plugin's kind's `plain`. Their catalog headers are kept apart from the model `Models` sees, so no part
 // of pi-ai folds them in; the held provider merges them once at dispatch. A new composition of such a provider's
 // account (`ModelProviderModels.defined`: its configuration changed a definition no row shows) fetches its models in
 // use again, as a new refresh time does.
@@ -46,7 +46,7 @@ import {
 } from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
 import { type Defined, heldProvider, type RequestWarming } from "./held-provider.ts";
-import { accountTypeOf, ModelProviderModels, NOT_OFFERED, WorkerDefinitions } from "./own.ts";
+import { ModelProviderModels, NOT_OFFERED, WorkerDefinitions } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model provider held as the interface. */
@@ -108,7 +108,6 @@ export class ModelsInUse {
 	/** Each held model provider's pi-ai provider, while its reference is the same. */
 	#providers = new Map<ProviderId, { readonly ref: Held["ref"]; readonly provider: Provider }>();
 	/** Each held model provider's kind, as its provider was asked for (a thing's kind never changes). */
-	readonly #kinds = new Map<ProviderId, KindName>();
 	/** pi-ai's request code of each API a model on an API its provider doesn't stream uses, made at its first use. */
 	readonly #streams = new CompatibleStreams();
 	/** The parts' refreshes (`again`) and the waits for the next change (`ready`). */
@@ -187,7 +186,6 @@ export class ModelsInUse {
 
 	/** The provider of held model provider `held` (the same object while its reference is). */
 	provider(held: Held): Provider {
-		this.#kindIs(held.thing, held.kind);
 		const known = this.#providers.get(held.thing);
 		if (known?.ref === held.ref) return known.provider;
 		const provider = heldProvider(held, {
@@ -211,19 +209,6 @@ export class ModelsInUse {
 			if (known !== undefined) kept.set(thing, known);
 		}
 		this.#providers = kept;
-	}
-
-	/**
-	 * Model provider `provider` is of kind `kind`: one whose kind is known only now (or another) fetches its models in use
-	 * again, since whether they come with revisions depends on it.
-	 */
-	#kindIs(provider: ProviderId, kind: KindName): void {
-		if (this.#kinds.get(provider) === kind) return;
-		this.#kinds.set(provider, kind);
-		const state = this.#states.get(provider);
-		if (state === undefined) return;
-		state.rows++;
-		this.sync();
 	}
 
 	/** Model provider `provider`'s models as defined, under its id (the same array while its definitions are unchanged). */
@@ -349,21 +334,16 @@ export class ModelsInUse {
 	}
 
 	/**
-	 * `provider`'s `model` through `held`, under the model provider's id here: of the providers plugin's own kinds with
-	 * its revision and its catalog headers apart (`WorkerDefinitions`), of another kind as `SessionModels` defines it.
+	 * `provider`'s `model` through `held`'s `WorkerDefinitions`, under the model provider's id here: of the providers
+	 * plugin's own kinds with its revision and its catalog headers apart, of another kind as that kind defines it.
 	 */
 	async #definitionOf(held: Attached, provider: ProviderId, model: ModelId): Promise<Defined> {
-		const kind = this.#kinds.get(provider);
 		// Granted to the session's own worker (`worker`): the only holder this runs as.
-		if (kind !== undefined && accountTypeOf(kind) !== undefined) {
-			const found = await held.definitions.definition!({ provider, model }, held.context);
-			// pi-ai's definition (`unknown` in the schema: the account made it from pi-ai's model).
-			const { headers, ...rest } = found.definition as Model<Api>;
-			return { model: { ...rest, provider }, revision: found.revision, headers };
-		}
-		const found = await held.ref.definition!({ provider, model }, held.context);
-		// pi-ai's definition, as the provider's kind gives it.
-		return { model: { ...(found as Model<Api>), provider }, revision: undefined, headers: undefined };
+		const found = await held.definitions.definition!({ provider, model }, held.context);
+		// pi-ai's definition (`unknown` in the schema: its kind or its account made it from pi-ai's model).
+		const { headers, ...rest } = found.definition as Model<Api>;
+		if (found.kind === "plain") return { kind: "plain", model: { ...(found.definition as Model<Api>), provider } };
+		return { kind: "bound", model: { ...rest, provider }, revision: found.revision, headers };
 	}
 
 	/**
@@ -371,17 +351,18 @@ export class ModelsInUse {
 	 * or can't be (its rows refused it, its fetch failed, its rows no longer followed): the caller reads the definition
 	 * then and refuses what it can't use; rejects when `signal` ends first.
 	 */
-	async #redefined(
-		provider: ProviderId,
-		model: ModelId,
-		revision: string | undefined,
-		signal: AbortSignal,
-	): Promise<void> {
+	async #redefined(provider: ProviderId, model: ModelId, revision: string, signal: AbortSignal): Promise<void> {
 		const context = withAbortSignal(signal, BACKGROUND_CONTEXT);
 		for (;;) {
 			const state = this.#states.get(provider);
 			const now = state?.definitions.get(model);
-			if (state === undefined || now === undefined || now.defined.revision !== revision) return;
+			if (
+				state === undefined ||
+				now === undefined ||
+				now.defined.kind !== "bound" ||
+				now.defined.revision !== revision
+			)
+				return;
 			if (
 				state.stop === undefined ||
 				state.refused.get(model) === state.rows ||

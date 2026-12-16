@@ -110,14 +110,21 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 		WorkerDefinitions,
 		({ workspace }, _principal, _admitted, self) => {
 			const chosen = self.get(SessionModelSet, { workspace, agents: "own" }).set;
+			const definitions = self.registry(ModelDefinitions);
 			return {
 				definition: async ({ provider, model }, ctx) => {
-					const providerType = accountTypeOf(offeredKind(chosen.value, provider, model));
-					if (providerType === undefined) throw notOffered(provider, model);
+					const kind = offeredKind(chosen.value, provider, model);
+					const providerType = accountTypeOf(kind);
+					// Another plugin's kind: as its kind defines it, its requests not bound.
+					if (providerType === undefined) {
+						const found = await definitions.value.get(kind)?.value.definition(provider, model, ctx);
+						if (found === undefined) throw notOffered(provider, model);
+						return { kind: "plain", definition: found };
+					}
 					const account = await ctx.get(ModelProviderAccount, { provider, providerType });
 					const found = await account.bound({ model }, ctx);
 					if (found === null) throw notOffered(provider, model);
-					return { definition: found.definition, revision: found.revision };
+					return { kind: "bound", definition: found.definition, revision: found.revision };
 				},
 			};
 		},

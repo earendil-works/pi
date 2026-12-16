@@ -44,13 +44,22 @@ import { accountTypeOf, NOT_OFFERED, REQUEST_BUDGET_MS } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 import { apisOf } from "./provider-config.ts";
 
-/** A model's definition as the worker holds it: pi-ai's model without headers, its revision and its catalog headers. */
-export type Defined = {
-	readonly model: Model<Api>;
-	/** The revision a request of it is authorized for (`undefined`: another plugin's kind, whose requests aren't bound). */
-	readonly revision: string | undefined;
-	readonly headers: Readonly<Record<string, string>> | undefined;
-};
+/**
+ * A model's definition as the worker holds it: of this plugin's kinds (`bound`) pi-ai's model without headers, the
+ * revision a request of it is authorized for and its catalog headers; of another plugin's kind (`plain`) its model,
+ * whose requests aren't bound.
+ */
+export type Defined =
+	| {
+			readonly kind: "bound";
+			readonly model: Model<Api>;
+			readonly revision: string;
+			readonly headers: Readonly<Record<string, string>> | undefined;
+	  }
+	| { readonly kind: "plain"; readonly model: Model<Api> };
+
+/** A definition of this plugin's kinds (see `Defined`). */
+type BoundDefined = Extract<Defined, { readonly kind: "bound" }>;
 
 /** What a held provider reads of the session: its definitions now, and its kind's request code (loaded once). */
 export type ProviderSource = {
@@ -62,12 +71,7 @@ export type ProviderSource = {
 	 * Settles once model `model` of `provider` is no longer defined at `revision` (another definition, none, the hold
 	 * gone); rejects when `signal` ends first.
 	 */
-	readonly redefined: (
-		provider: ProviderId,
-		model: string,
-		revision: string | undefined,
-		signal: AbortSignal,
-	) => Promise<void>;
+	readonly redefined: (provider: ProviderId, model: string, revision: string, signal: AbortSignal) => Promise<void>;
 	/** The request code of kind `kind`: pi-ai's provider, loaded at its first use. */
 	readonly code: (kind: KindName) => Promise<Provider>;
 	/** pi-ai's request code of API `api`, for a model on an API its provider doesn't stream (made once). */
@@ -103,6 +107,12 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source
 		if (now === undefined) throw new PluginError(NOT_OFFERED, `providers: ${thing} offers no model ${model}`);
 		return now;
 	};
+	/** The defined model `model` of this plugin's kind, with its revision (a plain one is refused: not bound here). */
+	const boundNow = (model: string): BoundDefined => {
+		const now = definedNow(model);
+		if (now.kind !== "bound") throw new PluginError(NOT_OFFERED, `providers: ${thing}'s ${model} is not bound`);
+		return now;
+	};
 	/**
 	 * The auth of a request of `model`, bound to its definition's revision: on `stale`, once more with the newer
 	 * definition (waited for while the held one is still the same), all within the request's budget.
@@ -115,23 +125,19 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source
 		const context = withAbortSignal(budget, BACKGROUND_CONTEXT);
 		const authorize = ref.authorize;
 		if (authorize === undefined) throw new PluginError(NOT_OFFERED, `providers: ${thing} is not given with Use`);
-		let defined = definedNow(model);
-		// One fetched before the provider's kind was known has no revision yet: its refetch with one is under way.
-		if (defined.revision === undefined) {
-			await source.redefined(thing, model, undefined, budget);
-			defined = definedNow(model);
-		}
-		// Bound kinds' definitions have revisions (`WorkerDefinitions`).
-		const ask = (now: Defined) => authorize({ model, revision: now.revision! }, context);
+		const ask = async (now: BoundDefined) => ({
+			defined: now,
+			auth: await authorize({ model, revision: now.revision }, context),
+		});
+		const defined = boundNow(model);
 		try {
-			return { defined, auth: await ask(defined) };
+			return await ask(defined);
 		} catch (error) {
 			if (!(error instanceof PluginError) || error.code !== STALE) throw error;
-			if (definedNow(model).revision === defined.revision) {
-				await source.redefined(thing, model, defined.revision!, budget);
+			if (boundNow(model).revision === defined.revision) {
+				await source.redefined(thing, model, defined.revision, budget);
 			}
-			defined = definedNow(model);
-			return { defined, auth: await ask(defined) };
+			return await ask(boundNow(model));
 		}
 	};
 	/**
@@ -160,7 +166,7 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source
 				// pi-ai's model id, of a model of this provider's.
 				const { defined, auth } = await bind(model.id as ModelId, options?.signal);
 				const at: BoundAt = {
-					revision: defined.revision!,
+					revision: defined.revision,
 					destination: auth.auth.baseUrl ?? defined.model.baseUrl,
 				};
 				if (!source.dispatchable(options?.signal, defined.model, at))
@@ -274,7 +280,7 @@ const STALE = providersPlugin.id("stale");
  * provider settings under the options' own, and the headers merged once (the definition's catalog headers, the
  * auth's, the request's own).
  */
-function withAuth<O extends StreamOptions>(options: O | undefined, defined: Defined, auth: RequestAuth): O {
+function withAuth<O extends StreamOptions>(options: O | undefined, defined: BoundDefined, auth: RequestAuth): O {
 	const env = auth.env !== undefined || options?.env !== undefined ? { ...auth.env, ...options?.env } : undefined;
 	// A spread of `O` widens to its fields; every field set here is one of a stream's options.
 	return {

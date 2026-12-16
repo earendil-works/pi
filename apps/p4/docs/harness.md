@@ -475,10 +475,12 @@ value never reaches the worker; a login gives it request auth, in memory, for mo
 plugin's own model providers compose their models with their configuration on the server (the account's
 composition, each composed model with a revision, each composition with a `defined` mark its `ModelProviderModels`
 carries, so the worker fetches the models in use again when a configuration changed one no row shows): the worker
-fetches their definitions with their revisions (`WorkerDefinitions`, the session's own worker only), keeps their
+fetches every model's definition through one read (`WorkerDefinitions`, the session's own worker only: this plugin's
+kinds' tagged `bound` with their revisions, another plugin's kind's `plain`), keeps their
 catalog headers apart from the model pi-ai's `Models` sees, and binds each request at dispatch: `authorize({ model,
 revision })` on the agent's held reference (Use, the call counted, a restore refusing it), refused `stale` when the
-configuration moved, then once more with the newer definition within the request's one budget. The request goes with
+configuration moved, then once more with the newer definition within the request's one budget (a configuration that
+moved while the model's definition stayed the same, a new key, resolves once more with the configuration now). The request goes with
 that definition, the auth's address over the definition's, its headers merged once (catalog, auth, request), so no
 request pairs one configuration's definition with another's auth. Cache warming repeats a bound request only to the
 same definition and address as the one it repeats. Another plugin's model provider (Radius's models, the test kind)

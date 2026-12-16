@@ -815,7 +815,7 @@ describe("a refresh's dispatch, after its auth", () => {
 			const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
 			const provider = heldProvider(held, {
 				...modelsSource(() => [MODEL]),
-				definition: () => ({ model: MODEL, revision: "r1", headers: undefined }),
+				definition: () => ({ kind: "bound" as const, model: MODEL, revision: "r1", headers: undefined }),
 				code: async () => ({
 					...faux.provider,
 					chatApis: [MODEL.api],
